@@ -1,89 +1,79 @@
-# Requirements: Cycle 11 — Security, Visibility Control & Creator-Lens
+# Requirements: Cycle 13 — Deck Evaluation & Creator Output
 
-**Milestone goal:** Close two HIGH-priority security/data holes, give the admin full tool-visibility control over the public site, validate whether the Content KB actually improves AI output, and run a design pass on Studio.
+**Milestone goal:** Extend the paste-artifact engine into deck *evaluation* (official bracket classification + balancer, multi-axis score) and *creator output* (auto-refreshing primer), plus surface the manabase tap-analysis DeckFlow already computes — closing the top uncontested gaps from the 2026-06-27 commander-feature-wants research.
 
-**Core value alignment:** Every supported workflow must still produce paste-ready AI output in one round-trip. This cycle hardens that surface (SSRF), keeps prod content consistent (artifact gap), lets the operator curate which workflows are exposed (toggles), and tests/strengthens the one feature whose value is still unproven (Content KB / creator-lens).
+**Core value alignment:** Every requirement produces or strengthens output the user can paste into ChatGPT / Claude / Gemini and get a useful answer in one round-trip. Bracket + score + tap metrics fold into existing paste artifacts; the balancer is itself a paste artifact; the primer stale-flag protects the creator artifact's correctness. No requirement adds a non-paste surface.
+
+**Scope decisions (2026-06-27):** Balancer = hybrid (local floor-violation + starter cuts, AI refines) · Primer = stale-FLAG only (no auto-rebuild) · **Bracket = its own flag-gated tool tile** (`tool.bracket.enabled`, full registry entry) · **Multi-axis score folds into the existing `/deck-analysis` packet** (no new tile) · Power axis = proxy signals (Game Changers + combo density + fast mana), no card-quality DB.
 
 ---
 
-## Cycle 11 Requirements
+## Cycle 13 Requirements
 
-### Security — deck-source host hardening (SEC)
+### Deck Bracket Classifier + Balancer (BRACKET)
 
-- [x] **SEC-01**: Deck-URL loading treats only exact or approved-subdomain Moxfield/Archidekt hosts as trusted; look-alike hosts (`moxfield.com.evil.tld`, `evilmoxfield.com`, `moxfield.com@evil.tld`) are rejected across every deck tool (`/deck-analysis`, `/deck-comparison`, `/cedh-meta-gap`, `/manabase`, sync, convert, primer).
-- [x] **SEC-02**: On the Moxfield fallback path the app forwards only a canonical reconstructed `https://moxfield.com/decks/{deckId}` URL to Commander Spellbook — never the user-submitted URL.
-- [x] **SEC-03**: Regression tests lock the spoof-host cases above so the hole cannot silently reopen.
+- [x] **BRACKET-01**: User sees their deck auto-classified into the official 5-tier Commander bracket (B1 Exhibition … B5 cEDH), derived from Game Changers count, two-card-combo presence, and mass-land-denial / extra-turns / extra-cards detection — explicitly NOT tutor count (removed from the official rubric Oct-2025).
+- [x] **BRACKET-02**: The Game Changers list and bracket rubric live as versioned data (a seed file stamped with an effective-date, loaded at startup and cached) — not a `.cs` literal — so a WotC update is a data change; the existing `DeckFlow.Web/Models/CommanderBracketCatalog.cs` hardcoded brackets are migrated into this model in `DeckFlow.Core`.
+- [ ] **BRACKET-03**: User selects a target bracket and gets a paste artifact listing the deck's floor-violations (the specific cards/combos that exceed the target) plus a starter set of suggested cuts, framed so the AI refines them into fair swaps in one round-trip.
+- [ ] **BRACKET-04**: The bracket classification and balancer output render in all three prompt variants (ChatGpt/Claude/Gemini) with no shared helper (ADR-0001), guarded by a parity test.
+- [ ] **BRACKET-05**: The classification artifact is stamped with the Game Changers list effective-date and instructs the AI to re-confirm membership, so a stale list degrades gracefully rather than misclassifying silently.
 
-### Data integrity — prod content artifact gap (DATA)
+### Multi-Axis Deck Score (SCORE)
 
-- [ ] **DATA-01**: Determine and document whether the live site serves content-KB body from `/data` `.md` files or from the DB content column (decides the severity and the fix path for the 86 orphaned rows).
-- [ ] **DATA-02**: Prod `content_site_index` and its backing artifacts are reconciled to a consistent state — every row either has its `.md` artifact present on `/data`, or is reconciled down / formally downgraded to cosmetic with the decision recorded.
+- [x] **SCORE-01**: User sees their deck scored on four axes — Power, Speed, Control, Consistency — each a coarse 0-5 labeled band (no false-decimal precision).
+- [x] **SCORE-02**: Speed and Consistency derive from signals DeckFlow already computes (avg MV, fast mana, ramp/draw-under-three, combo density, tutor count); Power derives from proxy signals (Game Changers count + combo density + fast mana); Control derives from a new interaction/removal classifier over deck categories.
+- [x] **SCORE-03**: Each axis reports the signals that produced its band (inline rationale), and the score is cross-checked against the bracket classification for consistency.
+- [x] **SCORE-04**: The multi-axis score block folds into the existing `/deck-analysis` paste artifact across all three prompt variants (ADR-0001, parity test) — no new tool tile.
 
-### Admin tool-visibility toggles (TOGGLE)
+### Auto-Refreshing Primer (PRIMER)
 
-- [ ] **TOGGLE-01**: A single tool registry is the source of truth for each public tool's route, nav section, display label, help topic, feature-flag key, and home-tile copy.
-- [ ] **TOGGLE-02**: Admin can enable or disable any public tool (Analysis, Comparison, cEDH Meta Gap, Mana Base, Sync, Convert, Primer, Card Lookup, Mechanic Rules, Ask a Judge, Knowledge Base, Category tools) from the admin console.
-- [ ] **TOGGLE-03**: Disabling a tool hides its home-page tile, its help entry, and its nav dropdown link together — no orphaned surface remains.
-- [ ] **TOGGLE-04**: A disabled tool's page is not reachable directly — the route returns not-found (or redirects), not merely hidden from nav.
-- [ ] **TOGGLE-05**: When every tool in a nav section is disabled, the section's header/trigger and its dropdown disappear too.
-- [ ] **TOGGLE-06**: The existing ad-hoc flags (`feature.manabase.enabled`, `content.kb.enabled`, `feature.categories.enabled`) are folded into the unified registry model with no double-gating, and all tool flags default ON so an existing deploy exposes the same tools as before.
-- [ ] **TOGGLE-07**: The admin toggle UI warns (but does not block) when disabling a core-workflow tool such as Deck Analysis.
+- [x] **PRIMER-01**: When a generated Deck Primer's source deck has changed since the primer was produced, the user sees a clear "deck changed — regenerate?" stale indicator.
+- [x] **PRIMER-02**: Staleness is detected via a canonical card-name + quantity multiset hash (reusing the primer's existing cache-key computation); reordering cards or swapping printings does NOT flag stale, while adding/removing a card or changing a quantity DOES.
+- [x] **PRIMER-03**: Regeneration is the existing explicit user action — no silent auto-rebuild, no upstream re-fetch hammering; the stale flag never clobbers a generated primer on its own.
+- [x] **PRIMER-04**: Golden tests lock the staleness semantics (reorder / printing-swap = fresh; card add/remove / quantity change = stale).
 
-### Content KB value validation (KBVAL)
+### Tap Analyzer Surface (TAP)
 
-- [x] **KBVAL-01**: An A/B harness produces the deck-analysis prompt twice for a representative deck set — once with and once without expert-context clips — so the two outputs can be run through ChatGPT and compared. _(Met — `Spike001KbValueAbHarness.cs`, promoted from spike 001.)_
-- [x] **KBVAL-02**: The comparison is judged (blind where feasible) and a clear lift / marginal decision is recorded, gating the creator-philosophy work and the eventual `content.kb.enabled` flip. _(Met — verdict MARGINAL/NEGATIVE, gate NOT cleared; see `phases/67-content-kb-value-a-b-validation/67-DECISION.md`. content.kb.enabled stays OFF; Phase 68 drops.)_
-
-### Creator-philosophy research (CREATOR)
-
-- [ ] ~~**CREATOR-01**~~ ⊘ **DROPPED** (Phase 68 does not run): conditional on KBVAL-02 showing clear lift; the verdict is marginal, so the creator-philosophy research/design phase drops this cycle. Original: A research/design document specifies the per-creator philosophy representation — distilled style-card + RAG-over-transcript grounding, principle-level provenance, contradiction preservation, temporal-drift handling, and a hallucination gate.
-
-### Studio UI design pass (STUI)
-
-- [ ] **STUI-01**: DeckFlow.Studio has a real shell + shared design tokens (color/spacing/type) aligned to the deckflow.gg brand, replacing the stock Blazor template chrome.
-- [ ] **STUI-02**: The Studio Home page is a real dashboard showing pipeline state at a glance (counts by status / publish-state) with quick links to Harvest / Review / Publish.
-- [ ] **STUI-03**: Studio pages handle responsive/table-overflow and dark mode consistently.
+- [x] **TAP-01**: The manabase report surfaces untapped-source frequency — how many of the deck's mana sources enter untapped, overall and per color — as a discrete metric.
+- [x] **TAP-02**: The manabase report surfaces opening-turn (turn-1) untapped availability — the chance of having untapped mana of the needed colors on turn 1.
+- [x] **TAP-03**: These metrics are read out of the existing `CastabilitySimulator` tapped/untapped state within its single simulation pass (no second pass, no new sim, additive `{ get; init; }` fields only), with a single source of truth per metric (no two contradictory untapped numbers in one report).
+- [x] **TAP-04**: The tap metrics appear in both the `/manabase` page and its paste artifact, behind a namespaced feature flag seeded OFF (flag OFF = prod byte-identical).
 
 ---
 
 ## Future Requirements (deferred)
 
-- **Deck Primer generator** — new paste-ready primer workflow (31-section catalog, bracket presets, Spellbook/category/EdhTop16 grounding). Deferred to **Cycle 12** (large, own cycle). Seed + design notes retained.
-- **Creator-philosophy build** — the actual style-card synthesizer + persona injection into the analysis prompt. Deferred until after KBVAL confirms lift (this cycle delivers research only).
-- **Scheduled / bulk auto-harvest (AUTO-03/04)** — operator prefers manual curation for now.
-- **SEO / growth lane (SEO-01..05)** — off-Render growth work.
-- **Embedding / vector retrieval (pgvector / ONNX)** — deferred until corpus > ~500 videos (RAM cap risk).
-- **Gemini paste-limit workaround** — still flag-gated; needs split-message vs direct-API decision.
+- **Section-scoped primer regeneration** — regenerate only the changed sections; Cycle 13 ships stale-flag only.
+- **cEDH meta-gap deepening** — tie deck → EDHTop16 tournament cut/add + missing-staple flags (research gap #3-meta); separate milestone.
+- **Standalone bracket/score tool tile** — if folding into `/deck-analysis` proves cramped, promote to its own flag-gated tool later.
 
-## Out of Scope (explicit exclusions)
+## Out of Scope (explicit)
 
-- **Creator-philosophy production build this cycle** — gated on KBVAL; building before validation risks investing in an unproven KB. Research/design only.
-- **New deck workflows** — Deck Primer is the only candidate and it is deferred to Cycle 12.
-- **Studio P2 per-page consistency** — already shipped in Cycle 10 (shared `StatusBadge`, creator filtering, grouped nav); not re-done here.
-- **Framework / stack migration** — ASP.NET 10 + Razor pinned; Studio stays Blazor Server.
-- **Writing to prod from the AI** — the prod artifact-gap fix is operator-run for any write; AI stays read-only against prod.
+- **Folder-level deck sharing** — off-thesis (produces no paste artifact).
+- **Live stream / Twitch deck overlays** — Arena/Twitch-bound, not paper-pod; outside DeckFlow's lane.
+- **Rebuilding the manabase castability ENGINE** — already shipped P70-72; Cycle 13 only *surfaces* existing tap state.
+- **A card-quality / card-strength database** — Power axis uses proxy signals + AI delegation instead.
+- **Live Scryfall call in the bracket classification hot path** — Game Changers list is preloaded versioned data; Scryfall touches it only out-of-band to refresh the seed.
+- **New NuGet / npm dependencies** — every feature builds on in-solution tech.
 
 ## Traceability
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SEC-01 | Phase 64 — Deck-Source Host Hardening | Partial — predicate built (Plan 01); call-site adoption pending (Plan 02) |
-| SEC-02 | Phase 64 — Deck-Source Host Hardening | Not started |
-| SEC-03 | Phase 64 — Deck-Source Host Hardening | Partial — regression matrix built (Plan 01); call-site tests pending (Plan 02) |
-| DATA-01 | Phase 65 — Prod Content Artifact Reconcile | Not started |
-| DATA-02 | Phase 65 — Prod Content Artifact Reconcile | Not started |
-| TOGGLE-01 | Phase 66 — Admin Tool-Visibility Toggles | ✅ Met (code-complete + reviewed; operator UAT pending) |
-| TOGGLE-02 | Phase 66 — Admin Tool-Visibility Toggles | ✅ Met (code-complete + reviewed; operator UAT pending) |
-| TOGGLE-03 | Phase 66 — Admin Tool-Visibility Toggles | ✅ Met (code-complete + reviewed; operator UAT pending) |
-| TOGGLE-04 | Phase 66 — Admin Tool-Visibility Toggles | ✅ Met (route + API gating; coverage test hardened; operator UAT pending) |
-| TOGGLE-05 | Phase 66 — Admin Tool-Visibility Toggles | ✅ Met (code-complete + reviewed; operator UAT pending) |
-| TOGGLE-06 | Phase 66 — Admin Tool-Visibility Toggles | ✅ Met (code-complete + reviewed; operator UAT pending) |
-| TOGGLE-07 | Phase 66 — Admin Tool-Visibility Toggles | ✅ Met (code-complete + reviewed; operator UAT pending) |
-| KBVAL-01 | Phase 67 — Content KB Value A/B Validation | ✅ Met (harness from spike 001) |
-| KBVAL-02 | Phase 67 — Content KB Value A/B Validation | ✅ Met (verdict MARGINAL/NEGATIVE recorded) |
-| CREATOR-01 | Phase 68 — Creator-Philosophy Research (conditional) | ⊘ Dropped (KBVAL-02 marginal — gate not cleared) |
-| STUI-01 | Phase 69 — Studio UI Design Pass | Not started |
-| STUI-02 | Phase 69 — Studio UI Design Pass | Not started |
-| STUI-03 | Phase 69 — Studio UI Design Pass | Not started |
-
-**Coverage:** 15/15 requirements mapped to exactly one phase. 6 phases (64-69).
+| TAP-01 | Phase 75 | Complete |
+| TAP-02 | Phase 75 | Complete |
+| TAP-03 | Phase 75 | Complete |
+| TAP-04 | Phase 75 | Complete |
+| BRACKET-01 | Phase 76 | Complete |
+| BRACKET-02 | Phase 76 | Complete |
+| BRACKET-03 | Phase 76 | Pending |
+| BRACKET-04 | Phase 76 | Pending |
+| BRACKET-05 | Phase 76 | Pending |
+| SCORE-01 | Phase 77 | Complete |
+| SCORE-02 | Phase 77 | Complete |
+| SCORE-03 | Phase 77 | Complete |
+| SCORE-04 | Phase 77 | Complete |
+| PRIMER-01 | Phase 78 | Complete |
+| PRIMER-02 | Phase 78 | Complete |
+| PRIMER-03 | Phase 78 | Complete |
+| PRIMER-04 | Phase 78 | Complete |
