@@ -45,6 +45,37 @@ public sealed class MetaGapViewRenderTests
         Assert.Contains("data-busy-message=\"Reading your pasted analysis and building the report.\"", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task PrintButton_RendersInResultsToolbar_WhenAnalysisPresent()
+    {
+        var model = new MetaGapViewModel
+        {
+            ActiveTab = DeckPageTab.CedhMetaGap,
+            Request = new MetaGapRequest { WorkflowStep = 3 },
+            AnalysisResponse = new MetaGapResponse(),
+        };
+
+        string html = await RenderCedhMetaGapViewAsync(model);
+
+        Assert.Contains("data-chatgpt-print", html, StringComparison.Ordinal);
+        Assert.Contains("Print results", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PrintButton_AbsentWhenNoAnalysis()
+    {
+        var model = new MetaGapViewModel
+        {
+            ActiveTab = DeckPageTab.CedhMetaGap,
+            Request = new MetaGapRequest(),
+        };
+
+        string html = await RenderCedhMetaGapViewAsync(model);
+
+        Assert.DoesNotContain("data-chatgpt-print", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Print results", html, StringComparison.Ordinal);
+    }
+
     private static async Task<string> RenderCedhMetaGapViewAsync(MetaGapViewModel model)
     {
         var services = new ServiceCollection();
