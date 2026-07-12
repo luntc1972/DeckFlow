@@ -17,4 +17,7 @@ public sealed record PendingDistillVideo
 
     /// <summary>UTC publication timestamp, or <see langword="null"/> when unavailable.</summary>
     public DateTimeOffset? PublishedUtc { get; init; }
+
+    /// <summary>Raw <c>content_distill_status.status</c> for this video, or <see langword="null"/> when no status row exists.</summary>
+    public string? DistillStatus { get; init; }
 }
