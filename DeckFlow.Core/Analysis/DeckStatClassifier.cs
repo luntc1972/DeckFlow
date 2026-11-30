@@ -208,10 +208,10 @@ public static partial class DeckStatClassifier
                             && !HasOtherTargetCard(subject);
                         if (!isSelfReturn && (ContainsAny(subject, RecursionSubjectMarkers) || isAnaphoricSubject))
                         {
-                            bool hasSource = ContainsAny(effect, RecursionSourceNeedles);
+                            bool hasSource = HasGraveyardSource(effect, source);
                             bool hasDestination = ContainsAny(effect, RecursionDestinationNeedles);
                             if (hasDestination && (hasSource
-                                || (isAnaphoricSubject && HasGraveyardAntecedent(precedingSentences + sentence[..action]))))
+                                || (isAnaphoricSubject && HasGraveyardAntecedent(precedingSentences + "." + sentence[..action]))))
                             {
                                 return true;
                             }
@@ -242,6 +242,11 @@ public static partial class DeckStatClassifier
 
     private static bool IsAnaphoricRecursionSubject(string subject, string needle)
     {
+        if (subject.Length <= needle.Length)
+        {
+            return false;
+        }
+
         string remainder = subject[needle.Length..].TrimStart();
         return StartsWithWord(remainder, "it")
             || StartsWithWord(remainder, "them")
@@ -256,21 +261,73 @@ public static partial class DeckStatClassifier
     {
         // Why: Victimize and Meren attach an anaphor to an earlier selection. Reject count
         // antecedents (G5), self antecedents (G3, G4), and a non-anaphoric graveyard exile (G2).
-        bool hasSelection = (text.Contains("target", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("choose", StringComparison.OrdinalIgnoreCase))
-            && text.Contains("card", StringComparison.OrdinalIgnoreCase)
-            && (text.Contains("card in your graveyard", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("card in a graveyard", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("card in an opponent's graveyard", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("cards in your graveyard", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("cards in a graveyard", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("cards in an opponent's graveyard", StringComparison.OrdinalIgnoreCase));
-        bool hasNonSelfTrigger = !text.Contains("this card is put into", StringComparison.OrdinalIgnoreCase)
-            && !text.Contains("this creature is put into", StringComparison.OrdinalIgnoreCase)
-            && (text.Contains("card is put into", StringComparison.OrdinalIgnoreCase)
-                || text.Contains("cards are put into", StringComparison.OrdinalIgnoreCase))
-            && text.Contains("graveyard", StringComparison.OrdinalIgnoreCase);
-        return hasSelection || hasNonSelfTrigger;
+        return HasGraveyardSelection(text) || HasNonSelfGraveyardTrigger(text);
+    }
+
+    private static bool HasGraveyardSource(string effect, int source)
+    {
+        string sourceClause = source < 0 ? effect : effect[source..];
+        int nextClause = sourceClause.IndexOf(", then", StringComparison.OrdinalIgnoreCase);
+        if (nextClause >= 0)
+        {
+            sourceClause = sourceClause[..nextClause];
+        }
+
+        return ContainsAny(sourceClause, RecursionSourceNeedles);
+    }
+
+    private static bool HasGraveyardSelection(string text)
+    {
+        foreach (string clause in text.Split(['.', ';']))
+        {
+            int selection = Math.Max(
+                clause.LastIndexOf("target", StringComparison.OrdinalIgnoreCase),
+                clause.LastIndexOf("choose", StringComparison.OrdinalIgnoreCase));
+            if (selection < 0)
+            {
+                continue;
+            }
+
+            int card = clause.IndexOf("card", selection, StringComparison.OrdinalIgnoreCase);
+            if (card >= 0 && ContainsAny(clause[card..], RecursionSourceNeedles))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasNonSelfGraveyardTrigger(string text)
+    {
+        int trigger = Math.Max(
+            text.LastIndexOf("when ", StringComparison.OrdinalIgnoreCase),
+            text.LastIndexOf("whenever ", StringComparison.OrdinalIgnoreCase));
+        if (trigger < 0)
+        {
+            return false;
+        }
+
+        string antecedent = text[trigger..];
+        int putInto = Math.Max(
+            antecedent.IndexOf(" is put into ", StringComparison.OrdinalIgnoreCase),
+            antecedent.IndexOf(" are put into ", StringComparison.OrdinalIgnoreCase));
+        if (putInto < 0 || !antecedent[..putInto].Contains("card", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string triggerSubject = antecedent[..putInto];
+        if (triggerSubject.Contains("this card", StringComparison.OrdinalIgnoreCase)
+            || triggerSubject.Contains("this creature", StringComparison.OrdinalIgnoreCase)
+            || triggerSubject.Contains("this permanent", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return antecedent.Contains("put into your graveyard", StringComparison.OrdinalIgnoreCase)
+            || antecedent.Contains("put into a graveyard", StringComparison.OrdinalIgnoreCase)
+            || antecedent.Contains("put into an opponent's graveyard", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool StartsWithWord(string text, string value)
