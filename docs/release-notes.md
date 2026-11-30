@@ -6,6 +6,10 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Cut Lab EDHREC theme pages (2026-11-30)
+
+- **Missing theme pages:** When EDHREC has no page for a commander's theme, Cut Lab now remembers that for a few minutes instead of asking EDHREC again on every run. A failed EDHREC request is still retried next time.
+
 ### 2026.11.2 — Cut Lab and deck stats tutors (2026-11-25)
 
 - **Land tutors:** Fetch lands such as Polluted Delta and Krosan Verge no longer count as tutors in Cut Lab or deck stats. Deck stats now count Urza's Saga, Inventors' Fair and Tolaria West as tutors, matching Cut Lab. All of them still count as lands.
