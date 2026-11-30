@@ -242,6 +242,14 @@ public sealed class DeckStatClassifierTests
     [InlineData("Synthetic wording pattern — self anaphor after put-into-graveyard trigger", "When this card is put into your graveyard from your library, you may put it onto the battlefield.", false)]
     [InlineData("Synthetic wording pattern — self anaphor after creature-to-graveyard trigger", "When this creature is put into a graveyard from the battlefield, return it to its owner's hand.", false)]
     [InlineData("Synthetic wording pattern — anaphor after graveyard count", "If there are seven or more cards in your graveyard, return it to its owner's hand.", false)]
+    [InlineData("Synthetic wording pattern — condition sentence shorter than the action needle must not throw", "Return if there are seven or more cards in your graveyard. Return target creature card from your graveyard to the battlefield.", true)]
+    [InlineData("Synthetic wording pattern — graveyard count is not a selection of the anaphor", "Choose target creature. If there are seven or more cards in your graveyard, return it to its owner's hand.", false)]
+    [InlineData("Synthetic wording pattern — card put into exile is not a graveyard antecedent", "Whenever a card is put into exile, if you have a card in your graveyard, return it to the battlefield.", false)]
+    [InlineData("Synthetic wording pattern — this creature card trigger is a self antecedent", "When this creature card is put into a graveyard from anywhere, return it to the battlefield.", false)]
+    [InlineData("Synthetic wording pattern — battlefield bounce with a later graveyard exile", "Return this card and up to one other target creature card from the battlefield to your hand, then exile a card from your graveyard.", false)]
+    [InlineData("Synthetic wording pattern — selection with words between card and in your graveyard", "At the beginning of your upkeep, choose a card at random in your graveyard. If it's a creature card, put it onto the battlefield. Otherwise, put it into your hand.", true)]
+    [InlineData("Synthetic wording pattern — earlier self trigger must not veto a later non-self graveyard trigger", "When this card is put into your graveyard from anywhere, you gain 1 life. Whenever a creature card is put into a graveyard from the battlefield, return it to the battlefield.", true)]
+    [InlineData("Synthetic wording pattern — from your graveyard selection antecedent (Codex P2)", "Choose target creature card from your graveyard. Return it to the battlefield.", true)]
     public void IsRecursionCard_SourceAttachment_MatchesContract(string evidence, string oracleText, bool expected)
     {
         Assert.True(expected == DeckStatClassifier.IsRecursionCard(oracleText), evidence);
