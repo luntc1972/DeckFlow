@@ -6,6 +6,11 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Recursion counts (2026-11-30)
+
+- **Recursion counts:** Cut Lab's Recursion role, deck stats and the interaction audit now count cards that choose graveyard cards first and return them later (Victimize, Meren of Clan Nel Toth, Colossal Grave-Reaver), and cards that return themselves together with another card (Slimefoot and Squee).
+- **Bounce spells:** A bounce spell that mentions your graveyard only in an "unless" condition or a "where X is" count no longer counts as recursion.
+
 ### Unreleased — DeckFlow Bridge 0.1.3 (2026-11-30)
 
 - DeckFlow Bridge now allows local DeckFlow instances at `localhost` and `127.0.0.1` on any port by default. Reload the extension from your browser's extensions page after updating. If you saved a custom allow list, the extension continues to use it.
