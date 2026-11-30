@@ -267,6 +267,12 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
 
         if (body is null)
         {
+            if (fetchResult.Succeeded)
+            {
+                // Why: an absent theme page is a legitimate result; cache it briefly to avoid repeated requests.
+                _memoryCache.Set(cacheKey, Array.Empty<string>(), EmptyThemeCardCacheDuration);
+            }
+
             return new([], fetchResult.Succeeded);
         }
 

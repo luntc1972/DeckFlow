@@ -267,6 +267,42 @@ public sealed class EdhrecCommanderThemeServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetThemeCardNamesAsync_403AccessDeniedTwice_FetchesThemePageOnce()
+    {
+        var handler = new RecordingHandler(
+            Response(HttpStatusCode.Forbidden, "<Error><Code>AccessDenied</Code></Error>"),
+            Response(HttpStatusCode.Forbidden, "<Error><Code>AccessDenied</Code></Error>"));
+        var service = CreateService(handler);
+
+        var first = await service.GetThemeCardNamesAsync("Atraxa", "counters");
+        var second = await service.GetThemeCardNamesAsync("Atraxa", "counters");
+
+        Assert.True(first.Succeeded);
+        Assert.True(second.Succeeded);
+        Assert.Empty(first.Names);
+        Assert.Empty(second.Names);
+        Assert.Equal(1, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task GetThemeCardNamesAsync_500Twice_FetchesThemePageTwice()
+    {
+        var handler = new RecordingHandler(
+            Response(HttpStatusCode.InternalServerError, "nope"),
+            Response(HttpStatusCode.InternalServerError, "nope"));
+        var service = CreateService(handler);
+
+        var first = await service.GetThemeCardNamesAsync("Atraxa", "counters");
+        var second = await service.GetThemeCardNamesAsync("Atraxa", "counters");
+
+        Assert.False(first.Succeeded);
+        Assert.False(second.Succeeded);
+        Assert.Empty(first.Names);
+        Assert.Empty(second.Names);
+        Assert.Equal(2, handler.CallCount);
+    }
+
+    [Fact]
     public async Task GetThemeCardNamesAsync_RealEdhrecCardviewsShape_ReturnsCardNames()
     {
         const string body = """{"container":{"json_dict":{"cardlists":[{"header":"Game Changers","tag":"gamechangers","cardviews":[{"name":"Rhystic Study"},{"name":"Sol Ring"}]},{"header":"Creatures","tag":"creatures","cardviews":[{"name":"sol ring"},{"name":"Zur the Enchanter"}]}]}}}""";
