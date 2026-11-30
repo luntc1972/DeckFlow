@@ -6,6 +6,10 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — DeckFlow Bridge 0.1.3 (2026-11-30)
+
+- DeckFlow Bridge now allows local DeckFlow instances at `localhost` and `127.0.0.1` on any port by default. Reload the extension from your browser's extensions page after updating. If you saved a custom allow list, the extension continues to use it.
+
 ### Unreleased — Cut Lab EDHREC theme pages (2026-11-30)
 
 - **Missing theme pages:** When EDHREC has no page for a commander's theme, Cut Lab now remembers that for a few minutes instead of asking EDHREC again on every run. A failed EDHREC request is still retried next time.
