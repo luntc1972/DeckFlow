@@ -232,7 +232,9 @@ public static partial class DeckStatClassifier
     {
         // Why: Accumulate Wisdom counts graveyard cards in a condition, not as the
         // moved objects. Keep comparison qualifiers such as Alesha's "less than or equal to"
-        // while excluding condition/count tails from the action's source.
+        // while excluding condition/count tails such as "where X is the number of ... cards in
+        // your graveyard" and "unless there are ... cards in your graveyard". Marshal's Anthem
+        // keeps its source because it precedes the boundary.
         foreach (string boundary in RecursionSourceBoundaries)
         {
             int condition = effect.IndexOf(boundary, StringComparison.OrdinalIgnoreCase);
@@ -251,6 +253,8 @@ public static partial class DeckStatClassifier
         " as long as ",
         " for each ",
         " equal to the number of ",
+        " where x is ",
+        " unless ",
     ];
 
     // Why: match action verbs independently of quantities and target modifiers.
