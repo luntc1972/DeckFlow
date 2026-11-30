@@ -2,15 +2,7 @@
   'use strict';
 
   const allowedOriginsStorageKey = 'deckflowAllowedOrigins';
-  const defaultAllowedOrigins = [
-    'https://deckflow.gg',
-    'https://www.deckflow.gg',
-    'http://localhost',
-    'https://localhost',
-    'http://localhost:5173',
-    'http://127.0.0.1',
-    'https://127.0.0.1'
-  ];
+  const { DEFAULT_ALLOWED_ORIGINS, normalizeOriginPattern } = globalThis.DeckFlowOriginAllowList;
 
   const textarea = document.getElementById('allowed-origins');
   const saveButton = document.getElementById('save-button');
@@ -56,10 +48,10 @@
     const result = await chrome.storage.sync.get(allowedOriginsStorageKey);
     const configured = Array.isArray(result[allowedOriginsStorageKey]) ? result[allowedOriginsStorageKey] : [];
     const normalized = configured
-      .map(normalizeOrigin)
+      .map(normalizeOriginPattern)
       .filter(Boolean);
 
-    return normalized.length > 0 ? Array.from(new Set(normalized)).sort() : defaultAllowedOrigins;
+    return normalized.length > 0 ? Array.from(new Set(normalized)).sort() : DEFAULT_ALLOWED_ORIGINS;
   }
 
   async function saveOrigins() {
@@ -82,23 +74,15 @@
     return Array.from(new Set(
       input
         .split(/\r?\n/)
-        .map((value) => normalizeOrigin(value))
+        .map(normalizeOriginPattern)
         .filter(Boolean)
     )).sort();
-  }
-
-  function normalizeOrigin(value) {
-    try {
-      return new URL(value.trim()).origin;
-    } catch {
-      return '';
-    }
   }
 
   function readRequestedOrigin() {
     try {
       const origin = new URLSearchParams(window.location.search).get('origin');
-      return origin ? normalizeOrigin(origin) : '';
+      return origin ? new URL(origin.trim()).origin : '';
     } catch {
       return '';
     }

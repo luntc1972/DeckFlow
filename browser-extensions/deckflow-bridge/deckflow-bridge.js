@@ -2,15 +2,7 @@
   'use strict';
 
   const allowedOriginsStorageKey = 'deckflowAllowedOrigins';
-  const defaultAllowedOrigins = [
-    'https://deckflow.gg',
-    'https://www.deckflow.gg',
-    'http://localhost',
-    'https://localhost',
-    'http://localhost:5173',
-    'http://127.0.0.1',
-    'https://127.0.0.1'
-  ];
+  const { DEFAULT_ALLOWED_ORIGINS, normalizeOriginPattern, isOriginAllowed } = globalThis.DeckFlowOriginAllowList;
   const pageBridgeEnabled = document.body?.dataset.deckflowExtensionBridge === 'enabled'
     || document.documentElement?.dataset.deckflowExtensionBridge === 'enabled';
 
@@ -74,7 +66,7 @@
   async function getOriginAccess() {
     const allowedOrigins = await loadAllowedOrigins();
     return {
-      allowed: allowedOrigins.includes(window.location.origin),
+      allowed: isOriginAllowed(window.location.origin, allowedOrigins),
       optionsUrl: chrome.runtime.getURL(`options.html?origin=${encodeURIComponent(window.location.origin)}`)
     };
   }
@@ -83,14 +75,14 @@
     const result = await chrome.storage.sync.get(allowedOriginsStorageKey);
     const configured = Array.isArray(result[allowedOriginsStorageKey]) ? result[allowedOriginsStorageKey] : [];
     const normalized = configured
-      .map(normalizeOrigin)
+      .map(normalizeOriginPattern)
       .filter(Boolean);
 
     if (normalized.length > 0) {
       return Array.from(new Set(normalized));
     }
 
-    return defaultAllowedOrigins;
+    return DEFAULT_ALLOWED_ORIGINS;
   }
 
   function createOriginNotAllowedError(optionsUrl) {
@@ -106,14 +98,6 @@
       requestId,
       ...payload
     }, window.location.origin);
-  }
-
-  function normalizeOrigin(value) {
-    try {
-      return new URL(value).origin;
-    } catch {
-      return '';
-    }
   }
 
   function getDeckIdFromUrl(url) {

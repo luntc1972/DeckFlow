@@ -18,9 +18,9 @@ Moxfield's edge blocks requests from server / datacenter IP ranges. When that ha
 2. Download the ZIP from that page.
 3. Unzip it locally.
 4. Load it unpacked via `chrome://extensions` or `edge://extensions` (enable Developer mode first).
-5. On the public `deckflow.gg` site you are done — v0.1.1 and later ship with `deckflow.gg` and localhost pre-allowed. Only if you run DeckFlow on another host: open the extension's Options page and add that origin to the allowed-origin list.
+5. Version 0.1.1 and later allow the public `deckflow.gg` site by default. Version 0.1.3 and later also allow `localhost` and `127.0.0.1` on any port over HTTP or HTTPS by default. If you run DeckFlow on another host, open the extension's Options page and add that origin to the allowed-origin list.
 
-The extension only responds on origins on its allow list (which now includes `deckflow.gg` and localhost by default) — explicit allow-listing is the security boundary that stops other sites from driving the bridge. The Moxfield URL import works anywhere DeckFlow serves the deck tools (Moxfield–Archidekt Deck Sync, Deck Analysis, Commander Mana Base Analyzer, and Deck Primer).
+The extension only responds on origins on its allow list. This stops other sites from driving the bridge. The Moxfield URL import works anywhere DeckFlow serves the deck tools (Moxfield–Archidekt Deck Sync, Deck Analysis, Commander Mana Base Analyzer, and Deck Primer).
 
 ## What it contains
 
