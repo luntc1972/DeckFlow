@@ -222,7 +222,27 @@ public sealed class DeckStatClassifierTests
     [InlineData("Alesha, Who Laughs at Fate — Manabase/fixtures/.manabase-arch-23563520-facts.json", "First strike\nWhenever Alesha attacks, put a +1/+1 counter on it.\nRaid — At the beginning of your end step, if you attacked this turn, return target creature card with mana value less than or equal to Alesha's power from your graveyard to the battlefield.", true)]
     [InlineData("Synthetic wording pattern — comparison qualifier", "Return target creature card with mana value less than or equal to 2 from your graveyard to your hand.", true)]
     [InlineData("Synthetic wording pattern — life count", "Return target creature to its owner's hand and you gain life equal to the number of cards in your graveyard.", false)]
+    [InlineData("Synthetic wording pattern — unless condition", "Return target nonland permanent to its owner's hand unless there are seven or more cards in your graveyard.", false)]
+    [InlineData("Synthetic wording pattern — where-X count", "Return up to X target creatures to their owners' hands, where X is the number of creature cards in your graveyard.", false)]
+    [InlineData("Synthetic wording pattern — where-X count in a later sentence", "Return target creature to its owner's hand. Draw X cards, where X is the number of creature cards in your graveyard.", false)]
+    [InlineData("Marshal's Anthem — Manabase/fixtures/.manabase-arch-7084567-facts.json", "Multikicker {1}{W} (You may pay an additional {1}{W} any number of times as you cast this spell.)\nCreatures you control get +1/+1.\nWhen this enchantment enters, return up to X target creature cards from your graveyard to the battlefield, where X is the number of times this enchantment was kicked.", true)]
+    [InlineData("Synthetic wording pattern — source before unless", "Return target creature card from your graveyard to your hand unless an opponent pays 3 life.", true)]
     public void IsRecursionCard_ConditionsAndComparisons_MatchesContract(string evidence, string oracleText, bool expected)
+    {
+        Assert.True(expected == DeckStatClassifier.IsRecursionCard(oracleText), evidence);
+    }
+
+    [Theory]
+    [InlineData("Slimefoot and Squee — Manabase/fixtures/.manabase-arch-23753514-facts.json", "Whenever Slimefoot and Squee enters or attacks, create a 1/1 green Saproling creature token.\n{1}{B}{R}{G}, Sacrifice a Saproling: Return this card and up to one other target creature card from your graveyard to the battlefield. Activate only as a sorcery.", true)]
+    [InlineData("Victimize — Manabase/fixtures/.manabase-arch-23753514-facts.json", "Choose two target creature cards in your graveyard. Sacrifice a creature. If you do, return the chosen cards to the battlefield tapped.", true)]
+    [InlineData("Meren of Clan Nel Toth — Manabase/fixtures/.manabase-golgari-facts.json", "Whenever another creature you control dies, you get an experience counter.\nAt the beginning of your end step, choose target creature card in your graveyard. If that card's mana value is less than or equal to the number of experience counters you have, return it to the battlefield. Otherwise, put it into your hand.", true)]
+    [InlineData("Colossal Grave-Reaver — Manabase/fixtures/.manabase-arch-23753514-facts.json", "Flying\nWhenever this creature enters or attacks, mill three cards.\nWhenever one or more creature cards are put into your graveyard from your library, put one of them onto the battlefield.", true)]
+    [InlineData("Six — Manabase/fixtures/.manabase-arch-8066726-facts.json", "Reach\nWhenever Six attacks, mill three cards. You may put a land card from among them into your hand.\nDuring your turn, nonland permanent cards in your graveyard have retrace. (You may cast permanent cards from your graveyard by discarding a land card in addition to paying their other costs.)", false)]
+    [InlineData("Synthetic wording pattern — unrelated return after graveyard exile", "Exile target card from a graveyard. Return target creature to its owner's hand.", false)]
+    [InlineData("Synthetic wording pattern — self anaphor after put-into-graveyard trigger", "When this card is put into your graveyard from your library, you may put it onto the battlefield.", false)]
+    [InlineData("Synthetic wording pattern — self anaphor after creature-to-graveyard trigger", "When this creature is put into a graveyard from the battlefield, return it to its owner's hand.", false)]
+    [InlineData("Synthetic wording pattern — anaphor after graveyard count", "If there are seven or more cards in your graveyard, return it to its owner's hand.", false)]
+    public void IsRecursionCard_SourceAttachment_MatchesContract(string evidence, string oracleText, bool expected)
     {
         Assert.True(expected == DeckStatClassifier.IsRecursionCard(oracleText), evidence);
     }
