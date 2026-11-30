@@ -181,43 +181,46 @@ public static partial class DeckStatClassifier
     /// <param name="oracleText">Raw oracle text, including any reminder text.</param>
     public static bool IsRecursionCard(string oracleText)
     {
-        // Why: every source needle and the Animate Dead pair contain "graveyard".
+        // Why: every source needle, antecedent, and the Animate Dead pair contain "graveyard".
         if (!oracleText.Contains("graveyard", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        foreach (string clause in oracleText.Split(['.', '\n', ';']))
+        foreach (string line in oracleText.Split('\n'))
         {
-            if (!clause.Contains("graveyard", StringComparison.OrdinalIgnoreCase))
+            string[] sentences = line.Split(['.', ';']);
+            for (int sentenceIndex = 0; sentenceIndex < sentences.Length; sentenceIndex++)
             {
-                continue;
-            }
+                string sentence = sentences[sentenceIndex];
+                string precedingSentences = string.Join('.', sentences[..sentenceIndex]);
 
-            foreach (string needle in RecursionActionNeedles)
-            {
-                int action = clause.IndexOf(needle, StringComparison.OrdinalIgnoreCase);
-                if (action < 0)
+                foreach (string needle in RecursionActionNeedles)
                 {
-                    continue;
-                }
+                    int action = sentence.IndexOf(needle, StringComparison.OrdinalIgnoreCase);
+                    while (action >= 0)
+                    {
+                        string effect = RecursionSourceEffect(sentence[action..]);
+                        int source = effect.IndexOf("from ", StringComparison.OrdinalIgnoreCase);
+                        string subject = source < 0 ? effect : effect[..source];
+                        bool isAnaphoricSubject = IsAnaphoricRecursionSubject(subject, needle);
+                        bool isSelfReturn = subject.StartsWith(needle + "this ", StringComparison.OrdinalIgnoreCase)
+                            && !HasOtherTargetCard(subject);
+                        if (!isSelfReturn && (ContainsAny(subject, RecursionSubjectMarkers) || isAnaphoricSubject))
+                        {
+                            bool hasSource = ContainsAny(effect, RecursionSourceNeedles);
+                            bool hasDestination = ContainsAny(effect, RecursionDestinationNeedles);
+                            if (hasDestination && (hasSource
+                                || (isAnaphoricSubject && HasGraveyardAntecedent(precedingSentences + sentence[..action]))))
+                            {
+                                return true;
+                            }
+                        }
 
-                string effect = RecursionSourceEffect(clause[action..]);
-                // Why: reject self references and bare names without limiting target counts.
-                // A named subject has no card/type reference or selection determiner.
-                int source = effect.IndexOf("from ", StringComparison.OrdinalIgnoreCase);
-                string subject = source < 0 ? effect : effect[..source];
-                if (subject.StartsWith(needle + "this ", StringComparison.OrdinalIgnoreCase)
-                    || !ContainsAny(subject, RecursionSubjectMarkers))
-                {
-                    continue;
-                }
-
-                bool hasSource = ContainsAny(effect, RecursionSourceNeedles);
-                bool hasDestination = ContainsAny(effect, RecursionDestinationNeedles);
-                if (hasSource && hasDestination)
-                {
-                    return true;
+                        // Why: Colossal Grave-Reaver has a trigger antecedent before a later action,
+                        // and every occurrence must be examined rather than only the first action.
+                        action = sentence.IndexOf(needle, action + needle.Length, StringComparison.OrdinalIgnoreCase);
+                    }
                 }
             }
         }
@@ -226,6 +229,54 @@ public static partial class DeckStatClassifier
         // the separate return instruction. Require both rather than matching any Aura return.
         return oracleText.Contains("enchant creature card in a graveyard", StringComparison.OrdinalIgnoreCase)
             && oracleText.Contains("return enchanted creature card to the battlefield", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HasOtherTargetCard(string subject)
+    {
+        // Why: Slimefoot and Squee returns itself together with another card, unlike a sole self-return.
+        return subject.Contains(" and ", StringComparison.OrdinalIgnoreCase)
+            && (subject.Contains("other target", StringComparison.OrdinalIgnoreCase)
+                || subject.Contains("another target", StringComparison.OrdinalIgnoreCase))
+            && subject.Contains("card", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAnaphoricRecursionSubject(string subject, string needle)
+    {
+        string remainder = subject[needle.Length..].TrimStart();
+        return StartsWithWord(remainder, "it")
+            || StartsWithWord(remainder, "them")
+            || StartsWithWord(remainder, "that card")
+            || StartsWithWord(remainder, "those cards")
+            || StartsWithWord(remainder, "the chosen card")
+            || StartsWithWord(remainder, "the chosen cards")
+            || StartsWithWord(remainder, "one of them");
+    }
+
+    private static bool HasGraveyardAntecedent(string text)
+    {
+        // Why: Victimize and Meren attach an anaphor to an earlier selection. Reject count
+        // antecedents (G5), self antecedents (G3, G4), and a non-anaphoric graveyard exile (G2).
+        bool hasSelection = (text.Contains("target", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("choose", StringComparison.OrdinalIgnoreCase))
+            && text.Contains("card", StringComparison.OrdinalIgnoreCase)
+            && (text.Contains("card in your graveyard", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("card in a graveyard", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("card in an opponent's graveyard", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("cards in your graveyard", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("cards in a graveyard", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("cards in an opponent's graveyard", StringComparison.OrdinalIgnoreCase));
+        bool hasNonSelfTrigger = !text.Contains("this card is put into", StringComparison.OrdinalIgnoreCase)
+            && !text.Contains("this creature is put into", StringComparison.OrdinalIgnoreCase)
+            && (text.Contains("card is put into", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("cards are put into", StringComparison.OrdinalIgnoreCase))
+            && text.Contains("graveyard", StringComparison.OrdinalIgnoreCase);
+        return hasSelection || hasNonSelfTrigger;
+    }
+
+    private static bool StartsWithWord(string text, string value)
+    {
+        return text.StartsWith(value, StringComparison.OrdinalIgnoreCase)
+            && (text.Length == value.Length || !char.IsLetterOrDigit(text[value.Length]));
     }
 
     private static string RecursionSourceEffect(string effect)
