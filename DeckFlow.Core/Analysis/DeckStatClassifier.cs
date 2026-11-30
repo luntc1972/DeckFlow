@@ -280,18 +280,26 @@ public static partial class DeckStatClassifier
     {
         foreach (string clause in text.Split(['.', ';']))
         {
-            int selection = Math.Max(
-                clause.LastIndexOf("target", StringComparison.OrdinalIgnoreCase),
-                clause.LastIndexOf("choose", StringComparison.OrdinalIgnoreCase));
-            if (selection < 0)
+            int searchStart = 0;
+            while (searchStart < clause.Length)
             {
-                continue;
-            }
+                int target = clause.IndexOf("target", searchStart, StringComparison.OrdinalIgnoreCase);
+                int choose = clause.IndexOf("choose", searchStart, StringComparison.OrdinalIgnoreCase);
+                int selection = target < 0 ? choose : choose < 0 ? target : Math.Min(target, choose);
+                if (selection < 0)
+                {
+                    break;
+                }
 
-            int card = clause.IndexOf("card", selection, StringComparison.OrdinalIgnoreCase);
-            if (card >= 0 && ContainsAny(clause[card..], RecursionSourceNeedles))
-            {
-                return true;
+                int card = clause.IndexOf("card", selection, StringComparison.OrdinalIgnoreCase);
+                if (card >= 0
+                    && !clause[selection..card].Contains("number of", StringComparison.OrdinalIgnoreCase)
+                    && ContainsAny(clause[card..], SelectionGraveyardNeedles))
+                {
+                    return true;
+                }
+
+                searchStart = selection + 1;
             }
         }
 
@@ -394,6 +402,16 @@ public static partial class DeckStatClassifier
         "from a graveyard",
         "from an opponent's graveyard",
         "in your graveyard",
+    ];
+
+    private static readonly string[] SelectionGraveyardNeedles =
+    [
+        "in your graveyard",
+        "in a graveyard",
+        "in an opponent's graveyard",
+        "from your graveyard",
+        "from a graveyard",
+        "from an opponent's graveyard",
     ];
 
     private static readonly string[] RecursionDestinationNeedles =
