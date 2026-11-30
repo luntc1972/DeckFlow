@@ -2,7 +2,7 @@
   'use strict';
 
   const allowedOriginsStorageKey = 'deckflowAllowedOrigins';
-  const { DEFAULT_ALLOWED_ORIGINS, normalizeOriginPattern, isOriginAllowed } = globalThis.DeckFlowOriginAllowList;
+  const { isOriginAllowed, resolveAllowedOrigins } = globalThis.DeckFlowOriginAllowList;
   const pageBridgeEnabled = document.body?.dataset.deckflowExtensionBridge === 'enabled'
     || document.documentElement?.dataset.deckflowExtensionBridge === 'enabled';
 
@@ -73,16 +73,7 @@
 
   async function loadAllowedOrigins() {
     const result = await chrome.storage.sync.get(allowedOriginsStorageKey);
-    const configured = Array.isArray(result[allowedOriginsStorageKey]) ? result[allowedOriginsStorageKey] : [];
-    const normalized = configured
-      .map(normalizeOriginPattern)
-      .filter(Boolean);
-
-    if (normalized.length > 0) {
-      return Array.from(new Set(normalized));
-    }
-
-    return DEFAULT_ALLOWED_ORIGINS;
+    return resolveAllowedOrigins(result[allowedOriginsStorageKey]);
   }
 
   function createOriginNotAllowedError(optionsUrl) {

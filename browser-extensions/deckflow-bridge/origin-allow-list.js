@@ -11,6 +11,11 @@
   ];
   const wildcardPortPattern = /^(https?:\/\/(?:\[[0-9a-f:.]+\]|[^\s:/\\?#@*[\]]+)):\*$/i;
 
+  // Why: one key format shared by the pattern writer and the matcher so they cannot drift.
+  function wildcardPortPatternFor(protocol, hostname) {
+    return `${protocol}//${hostname}:*`;
+  }
+
   function normalizeOriginPattern(value) {
     if (typeof value !== 'string') {
       return '';
@@ -21,7 +26,7 @@
     try {
       if (wildcard) {
         const { protocol, hostname } = new URL(wildcard[1]);
-        return hostname.includes('*') ? '' : `${protocol}//${hostname}:*`;
+        return hostname.includes('*') ? '' : wildcardPortPatternFor(protocol, hostname);
       }
 
       return new URL(trimmed).origin;
@@ -38,13 +43,22 @@
     try {
       const { protocol, hostname } = new URL(origin);
       return (protocol === 'http:' || protocol === 'https:')
-        && patterns.includes(`${protocol}//${hostname}:*`);
+        && patterns.includes(wildcardPortPatternFor(protocol, hostname));
     } catch {
       return false;
     }
   }
 
-  const api = { DEFAULT_ALLOWED_ORIGINS, normalizeOriginPattern, isOriginAllowed };
+  // Why: a saved list replaces the defaults; an empty or fully invalid one falls back to them.
+  function resolveAllowedOrigins(configured) {
+    const normalized = (Array.isArray(configured) ? configured : [])
+      .map(normalizeOriginPattern)
+      .filter(Boolean);
+
+    return normalized.length > 0 ? Array.from(new Set(normalized)).sort() : DEFAULT_ALLOWED_ORIGINS;
+  }
+
+  const api = { DEFAULT_ALLOWED_ORIGINS, normalizeOriginPattern, isOriginAllowed, resolveAllowedOrigins };
   globalThis.DeckFlowOriginAllowList = api;
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;

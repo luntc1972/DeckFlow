@@ -5,7 +5,8 @@ const require = createRequire(import.meta.url);
 const {
   DEFAULT_ALLOWED_ORIGINS,
   isOriginAllowed,
-  normalizeOriginPattern
+  normalizeOriginPattern,
+  resolveAllowedOrigins
 } = require('../../browser-extensions/deckflow-bridge/origin-allow-list.js');
 
 describe('DeckFlow Bridge origin allow list', () => {
@@ -67,5 +68,16 @@ describe('DeckFlow Bridge origin allow list', () => {
     expect(isOriginAllowed('https://localhost:5173', patterns)).toBe(false);
     expect(isOriginAllowed('https://staging.example.com', patterns)).toBe(true);
     expect(isOriginAllowed('https://deckflow.gg', patterns)).toBe(false);
+  });
+
+  it('falls back to defaults when the saved list is missing, empty, or all invalid', () => {
+    expect(resolveAllowedOrigins(undefined)).toBe(DEFAULT_ALLOWED_ORIGINS);
+    expect(resolveAllowedOrigins([])).toBe(DEFAULT_ALLOWED_ORIGINS);
+    expect(resolveAllowedOrigins(['not a url', 'ftp://localhost:*'])).toBe(DEFAULT_ALLOWED_ORIGINS);
+  });
+
+  it('replaces defaults with a normalized, de-duplicated, sorted saved list', () => {
+    expect(resolveAllowedOrigins([' https://b.example/path ', 'http://LOCALHOST:*', 'https://b.example', 'junk']))
+      .toEqual(['http://localhost:*', 'https://b.example']);
   });
 });

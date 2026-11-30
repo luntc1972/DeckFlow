@@ -2,7 +2,7 @@
   'use strict';
 
   const allowedOriginsStorageKey = 'deckflowAllowedOrigins';
-  const { DEFAULT_ALLOWED_ORIGINS, normalizeOriginPattern } = globalThis.DeckFlowOriginAllowList;
+  const { normalizeOriginPattern, resolveAllowedOrigins } = globalThis.DeckFlowOriginAllowList;
 
   const textarea = document.getElementById('allowed-origins');
   const saveButton = document.getElementById('save-button');
@@ -46,12 +46,7 @@
 
   async function loadAllowedOrigins() {
     const result = await chrome.storage.sync.get(allowedOriginsStorageKey);
-    const configured = Array.isArray(result[allowedOriginsStorageKey]) ? result[allowedOriginsStorageKey] : [];
-    const normalized = configured
-      .map(normalizeOriginPattern)
-      .filter(Boolean);
-
-    return normalized.length > 0 ? Array.from(new Set(normalized)).sort() : DEFAULT_ALLOWED_ORIGINS;
+    return resolveAllowedOrigins(result[allowedOriginsStorageKey]);
   }
 
   async function saveOrigins() {
@@ -80,11 +75,6 @@
   }
 
   function readRequestedOrigin() {
-    try {
-      const origin = new URLSearchParams(window.location.search).get('origin');
-      return origin ? new URL(origin.trim()).origin : '';
-    } catch {
-      return '';
-    }
+    return normalizeOriginPattern(new URLSearchParams(window.location.search).get('origin') ?? '');
   }
 })();
