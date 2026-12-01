@@ -566,7 +566,7 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public async Task HarvestHealthStrip_BacklogFlag_IsWarningAlertBadge()
     {
-        var stats = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true).Stats! with { Health = new HarvestHealthSignals(true, HarvestBacklogReason.AboveFloor, 100, 3, 0, false) };
+        var stats = CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true).Stats! with { Health = new HarvestHealthSignals(HarvestBacklogReason.AboveFloor, 100, 3, 0, false) };
         var html = await RenderPartialViewAsync("_HarvestHealthStrip", stats);
         Assert.Contains("admin-badge--warning", html, StringComparison.Ordinal);
         Assert.Contains("admin-badge--alert", html, StringComparison.Ordinal);
@@ -607,7 +607,7 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public async Task HarvestIndex_Stats_RendersPerKindLastAndNextRuns()
     {
-        var stats = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, new(2026, 9, 23, 6, 0, 0, TimeSpan.Zero), new(2026, 9, 23, 10, 0, 0, TimeSpan.Zero), new(2026, 9, 23, 11, 45, 0, TimeSpan.Zero), new(2026, 9, 23, 12, 0, 0, TimeSpan.Zero), new HarvestHealthSignals(false, HarvestBacklogReason.None, 100, 3, 0, false));
+        var stats = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, new(2026, 9, 23, 6, 0, 0, TimeSpan.Zero), new(2026, 9, 23, 10, 0, 0, TimeSpan.Zero), new(2026, 9, 23, 11, 45, 0, TimeSpan.Zero), new(2026, 9, 23, 12, 0, 0, TimeSpan.Zero), new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false));
         var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true, new(15, false, DateTimeOffset.UtcNow), new(4, false, DateTimeOffset.UtcNow), stats));
 
         Assert.Contains("Last scheduled bulk run: 2026-09-23 06:00 UTC", html, StringComparison.Ordinal);
@@ -620,7 +620,7 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public async Task HarvestIndex_SkipReasonCounts_RendersEachReasonInOrdinalOrder()
     {
-        var stats = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, null, null, null, null, new HarvestHealthSignals(false, HarvestBacklogReason.None, 100, 3, 0, false))
+        var stats = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, null, null, null, null, new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false))
         {
             SkipReasonCounts = new Dictionary<string, int>(StringComparer.Ordinal)
             {
@@ -654,7 +654,7 @@ public sealed class AdminHarvestControllerTests
     [InlineData(HarvestRunKind.Update, true, true, "Paused")]
     public async Task HarvestIndex_Stats_NoNextRun_RendersLiveScheduleState(HarvestRunKind kind, bool enabled, bool paused, string expected)
     {
-        var stats = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, null, kind == HarvestRunKind.Bulk && (paused || !enabled) ? new DateTimeOffset(2026, 9, 23, 10, 0, 0, TimeSpan.Zero) : null, null, kind == HarvestRunKind.Update ? new DateTimeOffset(2026, 9, 23, 12, 0, 0, TimeSpan.Zero) : null, new HarvestHealthSignals(false, HarvestBacklogReason.None, 100, 3, 0, false));
+        var stats = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, null, kind == HarvestRunKind.Bulk && (paused || !enabled) ? new DateTimeOffset(2026, 9, 23, 10, 0, 0, TimeSpan.Zero) : null, null, kind == HarvestRunKind.Update ? new DateTimeOffset(2026, 9, 23, 12, 0, 0, TimeSpan.Zero) : null, new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false));
         var bulk = kind == HarvestRunKind.Bulk ? new HarvestScheduleSnapshot(enabled ? 4 : null, paused, DateTimeOffset.UtcNow) : new HarvestScheduleSnapshot(4, false, DateTimeOffset.UtcNow);
         var update = kind == HarvestRunKind.Update ? new HarvestUpdateScheduleSnapshot(enabled ? 15 : null, paused, DateTimeOffset.UtcNow) : new HarvestUpdateScheduleSnapshot(15, false, DateTimeOffset.UtcNow);
         var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), true, update, bulk, stats));
@@ -672,7 +672,7 @@ public sealed class AdminHarvestControllerTests
             UpdateSchedule = updateSchedule ?? DefaultUpdateSchedule,
             RecentRuns = runs,
             Stats = includesStats
-                ? stats ?? new HarvestStatsPayload(0, 0, 0, 0, 0, runs, null, null, null, null, null, new HarvestHealthSignals(false, HarvestBacklogReason.None, 100, 3, 0, false))
+                ? stats ?? new HarvestStatsPayload(0, 0, 0, 0, 0, runs, null, null, null, null, null, new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false))
                 : null,
         };
 
@@ -1743,7 +1743,7 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public async Task HarvestHealthStrip_RendersValuesAndUnknownDatabaseSize()
     {
-        var known = new HarvestStatsPayload(1234, 0, 56, 78, 0, Array.Empty<HarvestRunRow>(), 2048, null, null, null, null, new HarvestHealthSignals(false, HarvestBacklogReason.None, 100, 3, 0, false));
+        var known = new HarvestStatsPayload(1234, 0, 56, 78, 0, Array.Empty<HarvestRunRow>(), 2048, null, null, null, null, new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false));
         var unknown = known with { DatabaseSizeBytes = null };
 
         var knownHtml = await RenderPartialViewAsync("_HarvestHealthStrip", known);
@@ -1769,7 +1769,7 @@ public sealed class AdminHarvestControllerTests
         string expectedText,
         string expectedTitle)
     {
-        var payload = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, null, null, null, null, new HarvestHealthSignals(true, reason, 100, 3, 0, false));
+        var payload = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, null, null, null, null, new HarvestHealthSignals(reason, 100, 3, 0, false));
 
         var html = await RenderPartialViewAsync("_HarvestHealthStrip", payload);
 
@@ -1781,7 +1781,7 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public async Task HarvestHealthStrip_NoneReason_DoesNotRenderBacklogBadge()
     {
-        var payload = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, null, null, null, null, new HarvestHealthSignals(false, HarvestBacklogReason.None, 100, 3, 0, false));
+        var payload = new HarvestStatsPayload(0, 0, 0, 0, 0, Array.Empty<HarvestRunRow>(), null, null, null, null, null, new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false));
 
         var html = await RenderPartialViewAsync("_HarvestHealthStrip", payload);
 
@@ -1800,7 +1800,7 @@ public sealed class AdminHarvestControllerTests
         string expectedText,
         bool expectsWarning)
     {
-        var signals = new HarvestHealthSignals(false, HarvestBacklogReason.None, 100, threshold, streak, capped);
+        var signals = new HarvestHealthSignals(HarvestBacklogReason.None, 100, threshold, streak, capped);
 
         var html = await RenderPartialViewAsync("_HarvestZeroDiscovery", signals);
 
@@ -2037,7 +2037,7 @@ public sealed class AdminHarvestControllerTests
                 null,
                 null,
                 null,
-                new HarvestHealthSignals(false, HarvestBacklogReason.None, 100, 3, 0, false)));
+                new HarvestHealthSignals(HarvestBacklogReason.None, 100, 3, 0, false)));
 
         public void Invalidate()
         {

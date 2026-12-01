@@ -59,9 +59,12 @@ public enum HarvestBacklogReason
 
 /// <summary>Derived harvest-health values displayed by the admin overview.</summary>
 public sealed record HarvestHealthSignals(
-    bool BacklogFlagged,
     HarvestBacklogReason BacklogReason,
     int BacklogFloor,
     int BacklogGrowthRunCount,
     int ZeroDiscoveryStreak,
-    bool ZeroDiscoveryStreakCapped);
+    bool ZeroDiscoveryStreakCapped)
+{
+    /// <summary>Gets whether there is a reason to flag the backlog.</summary>
+    public bool BacklogFlagged => BacklogReason != HarvestBacklogReason.None;
+}

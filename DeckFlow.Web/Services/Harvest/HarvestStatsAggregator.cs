@@ -309,7 +309,6 @@ public sealed class HarvestStatsAggregator : IHarvestStatsAggregator
         var zeroStreak = window.TakeWhile(run => run.DecksEnqueued == 0).Count();
         var capped = truncated && zeroStreak == window.Count && sentinel!.DecksEnqueued == 0;
         return new HarvestHealthSignals(
-            reason != HarvestBacklogReason.None,
             reason,
             options.BacklogFloor,
             options.BacklogGrowthRunCount,
