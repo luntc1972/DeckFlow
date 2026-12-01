@@ -239,6 +239,24 @@ public sealed class CutLabCutRoundEngineTests
     }
 
     [Fact]
+    public void BuildQueue_RejectedCard_IsExcludedWhetherLockedOrUnlocked()
+    {
+        CutLabDecision[] decisions =
+        [
+            new CutLabDecision { CardName = "Rejected Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 },
+        ];
+
+        CutLabRoundPlan lockedPlan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Rejected Card", 1, isLocked: true)], Findings(), decisions, cardsToCutTarget: 1);
+        CutLabRoundPlan unlockedPlan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Rejected Card", 1)], Findings(), decisions, cardsToCutTarget: 1);
+
+        Assert.Empty(lockedPlan.Queue);
+        Assert.Empty(unlockedPlan.Queue);
+        Assert.Null(unlockedPlan.NextProposal);
+    }
+
+    [Fact]
     public void BuildQueue_CardQuantityExceedsRemainingTarget_ExcludesCardFromQueueAndNextProposal()
     {
         IReadOnlyList<CutLabRoundInputCard> workingList =

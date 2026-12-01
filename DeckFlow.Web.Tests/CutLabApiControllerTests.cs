@@ -1926,6 +1926,54 @@ public sealed class CutLabApiControllerTests
         Assert.Equal("role-override", method.GetCustomAttribute<HttpPostAttribute>()!.Template);
     }
 
+    [Fact]
+    public async Task PostRefreshAsync_PreservesDecisions()
+    {
+        CutLabState state = CreateState(decisions:
+        [
+            new CutLabDecision { CardName = "Arcane Signet", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 },
+        ]);
+        TrackingPatchBuilder patchBuilder = new();
+        CutLabApiController controller = CreateController(new FakeAnalysisContextBuilder(_ => CreateAnalysisContext()), new FakeSimulationService(), patchBuilder);
+
+        ActionResult<CutLabDecideApiResponse> response = await controller.PostRefreshAsync(
+            new CutLabRefreshApiRequest { CutLabStateJson = CutLabStateSerializer.Serialize(state) }, default);
+
+        Assert.IsType<OkObjectResult>(response.Result);
+        Assert.Equal(state.Decisions, patchBuilder.LastState!.Decisions);
+    }
+
+    [Fact]
+    public async Task PostRefreshAsync_ReturnsBadRequest_WhenPostedStateIsGarbage()
+    {
+        CutLabApiController controller = CreateController(new FakeAnalysisContextBuilder(_ => CreateAnalysisContext()), new FakeSimulationService());
+
+        ActionResult<CutLabDecideApiResponse> response = await controller.PostRefreshAsync(
+            new CutLabRefreshApiRequest { CutLabStateJson = "not-json" }, default);
+
+        Assert.IsType<BadRequestObjectResult>(response.Result);
+    }
+
+    [Fact]
+    public async Task PostRefreshAsync_ReturnsForbidden_WhenOriginIsCrossSite()
+    {
+        CutLabApiController controller = CreateController(new FakeAnalysisContextBuilder(_ => CreateAnalysisContext()), new FakeSimulationService(), sameOrigin: false);
+
+        ActionResult<CutLabDecideApiResponse> response = await controller.PostRefreshAsync(
+            new CutLabRefreshApiRequest { CutLabStateJson = CutLabStateSerializer.Serialize(CreateState()) }, default);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(response.Result).StatusCode);
+    }
+
+    [Fact]
+    public void PostRefreshAsync_RequiresFeatureGateAndSizeLimit()
+    {
+        var method = typeof(CutLabApiController).GetMethod(nameof(CutLabApiController.PostRefreshAsync))!;
+        Assert.Equal("tool.cut-lab.enabled", method.GetCustomAttribute<FeatureFlagGateAttribute>()!.Key);
+        Assert.Equal(2L * 1024 * 1024, method.CustomAttributes.Single(attribute => attribute.AttributeType == typeof(RequestSizeLimitAttribute)).ConstructorArguments[0].Value);
+        Assert.Equal("refresh", method.GetCustomAttribute<HttpPostAttribute>()!.Template);
+    }
+
     private static CutLabRoleOverrideApiRequest RoleRequest() => new()
     {
         CutLabStateJson = CutLabStateSerializer.Serialize(CreateState()),
