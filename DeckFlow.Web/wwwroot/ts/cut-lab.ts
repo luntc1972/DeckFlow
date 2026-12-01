@@ -1414,6 +1414,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   let whatifHandlersAttached = false;
   let planPanelHandlersAttached = false;
   let decisionSubmitInFlight = false;
+  let lockRevision = 0;
+  let activeLockRefresh: { controller: AbortController; restoreButtons: () => void } | null = null;
+  let restoreLockedProposal: (() => void) | null = null;
   let adjustSubmitInFlight = false;
   let whatifSubmitInFlight = false;
   let whatifPreviewGeneration = 0;
@@ -1458,6 +1461,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
   const getPlanApplySubmitButton = (): HTMLButtonElement | null =>
     document.querySelector<HTMLButtonElement>('[data-cut-lab-plan-apply-submit]');
+
+  const getCutLabRefreshApi = (): string =>
+    getForm()?.dataset.cutLabRefreshApi?.trim() || '/api/cut-lab/refresh';
 
   const getCutLabRestartRoundsApi = (): string =>
     getRestartRoundsForm()?.dataset.cutLabRestartRoundsApi?.trim() || cutLabRestartRoundsApiEndpoint;
@@ -5016,29 +5022,25 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
 
+  const setGroupLocks = (checkboxes: Array<HTMLInputElement | null>, locked: boolean): boolean => {
+    const changed = checkboxes.filter((checkbox): checkbox is HTMLInputElement =>
+      checkbox !== null && !checkbox.disabled && checkbox.checked !== locked);
+    changed.forEach(checkbox => { checkbox.checked = locked; });
+    return changed.length > 0;
+  };
+
   const applyPackageToggle = (packageId: string, locked: boolean): void => {
-    const memberRows = getPackageMemberRows(packageId);
-    memberRows.forEach(row => {
-      const checkbox = getLockCheckbox(row);
-      if (!checkbox || checkbox.disabled) {
-        return;
-      }
-
-      checkbox.checked = locked;
-    });
-
-    refreshAndSerialize();
+    if (setGroupLocks(getPackageMemberRows(packageId).map(getLockCheckbox), locked)) {
+      handleLockChange(locked);
+    }
   };
 
   const toggleRoleLock = (roleKey: string): void => {
     const lockableMembers = getLockableRoleCheckboxes(roleKey);
     const nextLockedState = !areAllLocked(lockableMembers);
-
-    lockableMembers.forEach(checkbox => {
-      checkbox.checked = nextLockedState;
-    });
-
-    refreshAndSerialize();
+    if (setGroupLocks(lockableMembers, nextLockedState)) {
+      handleLockChange(nextLockedState);
+    }
   };
 
   const updateFloorRow = (row: HTMLTableRowElement, input: HTMLInputElement, isUserSet: boolean): void => {
@@ -5186,16 +5188,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    getPackageMemberRows(packageId).forEach(row => {
-      const checkbox = getLockCheckbox(row);
-      if (checkbox && !checkbox.disabled) {
-        checkbox.checked = false;
-      }
-    });
-
+    const unlocked = setGroupLocks(getPackageMemberRows(packageId).map(getLockCheckbox), false);
     removePackageOptionFromSelects(packageId);
     findPackageContainer(packageId)?.remove();
-    refreshAndSerialize();
+    if (unlocked) {
+      handleLockChange(false);
+    } else {
+      refreshAndSerialize();
+    }
   };
 
   const handlePackageSelectChange = (select: HTMLSelectElement): void => {
@@ -5298,34 +5298,133 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
   };
 
-  const syncLockedProposalState = (row: HTMLTableRowElement, checkbox: HTMLInputElement): void => {
-    const proposal = document.querySelector<HTMLDivElement>('.cutlab-proposal[data-cut-lab-card]');
-    if (!proposal || normalizeAsciiCase(proposal.dataset.cutLabCard ?? '') !== normalizeAsciiCase(row.dataset.cutLabCard ?? '')) {
+  const syncLockedProposalState = (proposal: HTMLElement, cardName: string): void => {
+    const decisionForm = proposal.querySelector<HTMLFormElement>('form[data-cut-lab-decide-form]');
+    if (!decisionForm) {
       return;
     }
 
-    const decisionForms = proposal.querySelectorAll<HTMLFormElement>('form[data-cut-lab-decide-form]');
-    if (decisionForms.length === 0) {
+    // A failed refresh leaves the locked proposal on screen. Match the server's locked-decision message.
+    const restoreButtons = disableUntilRestored(Array.from(
+      proposal.querySelectorAll<HTMLButtonElement>('form[data-cut-lab-decide-form] button[type="submit"]'),
+    ));
+    renderDecisionError(decisionForm, `${cardName} is locked. Unlock it before deciding.`);
+    const error = proposal.querySelector('[data-cut-lab-decision-error]');
+    restoreLockedProposal = () => {
+      restoreButtons();
+      error?.remove();
+    };
+  };
+
+  const renderRowLockRefreshError = (button: HTMLButtonElement): void => {
+    const section = button.closest('#cut-lab-section-kept, #cut-lab-section-deferred');
+    if (!section) {
       return;
     }
 
-    decisionForms.forEach(decisionForm => {
-      decisionForm.querySelectorAll<HTMLButtonElement>('button[type="submit"]').forEach(button => {
-        button.disabled = checkbox.checked;
+    button.closest('.cutlab-cuts-made__row')?.remove();
+    section.querySelector('[data-cut-lab-row-lock-error]')?.remove();
+    const alert = createTextElement('p', 'cutlab-degradation-note', 'Card locked. Could not refresh Cut Lab. ');
+    alert.dataset.cutLabRowLockError = '';
+    alert.setAttribute('role', 'alert');
+    const dismiss = createTextElement('button', 'cutlab-decision-btn', 'Dismiss');
+    dismiss.setAttribute('type', 'button');
+    dismiss.addEventListener('click', () => alert.remove());
+    alert.appendChild(dismiss);
+    section.querySelector('summary')?.after(alert);
+  };
+
+  const postLockRefresh = async (
+    revision: number,
+    proposal: HTMLElement | null,
+    lockedProposalName: string,
+    rowLock?: HTMLButtonElement,
+  ): Promise<void> => {
+    const form = getForm();
+    const stateInput = form ? getStateInput(form) : null;
+    if (!form || !stateInput) {
+      return;
+    }
+
+    const antiForgeryToken = getAntiForgeryToken(form);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (antiForgeryToken !== '') {
+      headers.RequestVerificationToken = antiForgeryToken;
+    }
+
+    const controller = new AbortController();
+    const decisionForm = proposal?.querySelector<HTMLFormElement>('form[data-cut-lab-decide-form]');
+    const restoreButtons = setDecisionButtonsBusy(decisionForm ?? form, null);
+    activeLockRefresh = { controller, restoreButtons };
+    const timeout = window.setTimeout(() => controller.abort(), cutLabDecisionTimeoutMs);
+    let patch: CutLabUiPatch | undefined;
+    try {
+      const response = await fetch(getCutLabRefreshApi(), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ cutLabStateJson: stateInput.value }),
+        signal: controller.signal,
       });
-    });
+      if (response.ok && revision === lockRevision) {
+        const data = await response.json() as CutLabPatchResponse;
+        patch = data.patch ?? undefined;
+      }
+    } catch {
+      // Keep the local lock change and use the fallback below.
+    } finally {
+      window.clearTimeout(timeout);
+      if (revision === lockRevision) {
+        restoreButtons();
+        activeLockRefresh = null;
+      }
+    }
 
-    if (checkbox.checked) {
-      // Why: locking changes only local state, so there is no server patch to replace this proposal. This text mirrors CutLabDecisionApplier.GetLockedDecisionMessage on the server and must stay in sync (e2e cut-lab-scenarios.spec.ts asserts it).
-      renderDecisionError(decisionForms[0], `${row.dataset.cutLabCard ?? 'This card'} is locked. Unlock it before deciding.`);
-    } else {
-      proposal.querySelector<HTMLElement>('[data-cut-lab-decision-error]')?.remove();
+    if (revision !== lockRevision) {
+      return;
+    }
+
+    if (patch?.cutLabStateJson && !controller.signal.aborted) {
+      applyServerPatch(patch, antiForgeryToken);
+      return;
+    }
+
+    if (proposal && lockedProposalName) {
+      syncLockedProposalState(proposal, lockedProposalName);
+    }
+
+    if (rowLock && normalizeAsciiCase(rowLock.dataset.cutLabRowLock ?? '') !== normalizeAsciiCase(lockedProposalName)) {
+      renderRowLockRefreshError(rowLock);
+    } else if (!lockedProposalName) {
+      renderDecisionError(decisionForm ?? form, 'Could not refresh Cut Lab. Try again.');
     }
   };
 
-  const handlePoolLockChange = (row: HTMLTableRowElement, checkbox: HTMLInputElement): void => {
+  const handleLockChange = (locked: boolean, rowLock?: HTMLButtonElement): void => {
+    const revision = ++lockRevision;
+    const interruptedRefresh = activeLockRefresh !== null;
+    if (activeLockRefresh) {
+      activeLockRefresh.controller.abort();
+      activeLockRefresh.restoreButtons();
+      activeLockRefresh = null;
+    }
     refreshAndSerialize();
-    syncLockedProposalState(row, checkbox);
+
+    const proposal = getProposalCard();
+    const cardName = proposal?.dataset.cutLabCard ?? '';
+    const proposedRow = cardName ? getCardRowByName(cardName) : null;
+    const lockedProposalName = proposedRow && getLockCheckbox(proposedRow)?.checked ? cardName : '';
+    const shouldRefresh = rowLock || (locked ? lockedProposalName : proposal && !cardName);
+    if (shouldRefresh || !lockedProposalName) {
+      restoreLockedProposal?.();
+      restoreLockedProposal = null;
+    }
+
+    if (shouldRefresh) {
+      void postLockRefresh(revision, proposal, lockedProposalName, rowLock);
+    } else if (interruptedRefresh && proposal && lockedProposalName) {
+      // A local unlock can cancel the refresh while the proposal itself remains locked.
+      syncLockedProposalState(proposal, lockedProposalName);
+    }
   };
 
   const attachRowHandlers = (): void => {
@@ -5333,7 +5432,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       const checkbox = getLockCheckbox(row);
       if (checkbox) {
         checkbox.addEventListener('change', () => {
-          handlePoolLockChange(row, checkbox);
+          handleLockChange(checkbox.checked);
         });
       }
 
@@ -5551,6 +5650,19 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         return;
       }
 
+      const lockButton = target.closest<HTMLButtonElement>('[data-cut-lab-proposal-lock], [data-cut-lab-row-lock]');
+      if (lockButton && !lockButton.hidden) {
+        const rowCardName = lockButton.dataset.cutLabRowLock;
+        const cardName = rowCardName ?? lockButton.closest<HTMLElement>('.cutlab-proposal')?.dataset.cutLabCard;
+        const row = cardName ? getCardRowByName(cardName) : null;
+        const checkbox = row ? getLockCheckbox(row) : null;
+        if (checkbox && !checkbox.disabled && !checkbox.checked) {
+          checkbox.checked = true;
+          handleLockChange(true, rowCardName === undefined ? undefined : lockButton);
+        }
+        return;
+      }
+
       const lockRoleButton = target.closest<HTMLElement>('[data-cut-lab-lock-role], [data-cut-lab-floor-lock-role]');
       const lockRoleKey = lockRoleButton ? roleKeyOf(lockRoleButton) : '';
       if (lockRoleKey) {
@@ -5628,7 +5740,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
 
       event.preventDefault();
-      if (decisionSubmitInFlight || roleOverrideSubmitInFlight) {
+      if (decisionSubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh) {
         return;
       }
 
@@ -5804,7 +5916,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         }
 
         checkbox.checked = !checkbox.checked;
-        handlePoolLockChange(row, checkbox);
+        handleLockChange(checkbox.checked);
         syncCardModalLockButton(cardName, false);
       });
     }
@@ -6038,6 +6150,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     attachPoolFilterHandlers();
     attachSubtypeSearchHandlers();
     attachPackageHandlers();
+    document.querySelectorAll<HTMLButtonElement>('[data-cut-lab-proposal-lock], [data-cut-lab-row-lock]').forEach(button => {
+      button.hidden = false;
+    });
     attachDecisionSubmitHandler();
     attachAdjustSubmitHandler();
     attachRestartRoundsSubmitHandler();
