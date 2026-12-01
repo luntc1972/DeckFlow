@@ -206,7 +206,7 @@ a:hover { text-decoration: underline; }
 .admin-shell .admin-hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-md); margin-top: var(--space-md); }
 
 .admin-shell .admin-hub-personal-tools { margin-top: var(--space-xl); padding-top: var(--space-lg); border-top: 1px solid var(--border); }
-.admin-shell .admin-hub-personal-tools__title { margin: 0 0 var(--space-xs); font-size: var(--text-heading); font-weight: 600; color: var(--text); }
+.admin-shell .admin-hub-personal-tools__title { margin: 0 0 var(--space-xs); font-size: var(--text-heading); font-weight: var(--text-heading-weight); color: var(--text); }
 
 .admin-shell .admin-section-header {
   display: flex;
@@ -315,7 +315,7 @@ a:hover { text-decoration: underline; }
 
 /* Phase 8 — Analytics admin page (ANLY-04, ANLY-05) */
 .admin-shell .admin-page-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-md); margin-bottom: var(--space-lg); }
-.admin-shell .admin-page-header__title { margin: 0; font-size: var(--text-heading); font-weight: 600; overflow-wrap: anywhere; }
+.admin-shell .admin-page-header__title { margin: 0; font-size: var(--text-heading); font-weight: var(--text-heading-weight); overflow-wrap: anywhere; }
 .admin-shell .admin-page-header__lede { color: var(--muted); margin: var(--space-xs) 0 0; }
 .admin-shell .admin-page-header__actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
 
@@ -461,7 +461,7 @@ a:hover { text-decoration: underline; }
 .admin-shell .admin-modal__title {
   margin: 0 0 var(--space-md) 0;
   font-size: var(--text-heading);
-  font-weight: 600;
+  font-weight: var(--text-heading-weight);
   line-height: var(--text-heading-leading);
   text-wrap: balance;
   color: var(--text);
