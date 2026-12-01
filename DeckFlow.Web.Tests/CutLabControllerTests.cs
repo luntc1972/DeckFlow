@@ -465,6 +465,32 @@ public sealed class CutLabControllerTests
     }
 
     [Fact]
+    public async Task Decide_Undo_RemovesOnlyLatestSoftKeepBeforeRerender()
+    {
+        var service = new FakeCutLabPageService
+        {
+            Result = new CutLabProcessResult { State = new CutLabState(), SerializedStateJson = "{\"pool\":[]}", CardCount = 101, HasResult = true },
+        };
+        var controller = CreateController(service);
+        var request = new CutLabRequest
+        {
+            CutLabStateJson = CutLabStateSerializer.Serialize(CreateState(decisions:
+            [
+                new CutLabDecision { CardName = "Arcane Signet", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 },
+                new CutLabDecision { CardName = "Arcane Signet", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 2 },
+            ])),
+            PlayExperience = "Focused",
+        };
+
+        IActionResult result = await controller.Decide(request, "Arcane Signet", CutLabDecideAction.Undo, CutLabCutRoundEngine.Round2Key);
+
+        Assert.IsType<ViewResult>(result);
+        CutLabState updated = CutLabStateSerializer.Deserialize(service.LastRequest!.CutLabStateJson);
+        CutLabDecision remaining = Assert.Single(updated.Decisions);
+        Assert.Equal(CutLabDecisionKind.Deferred, remaining.Kind);
+    }
+
+    [Fact]
     public async Task Decide_InvalidPostedRoundKey_FallsBackToLatestDecisionRound()
     {
         var service = new FakeCutLabPageService

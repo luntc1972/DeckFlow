@@ -251,6 +251,27 @@ public sealed class CutLabApiControllerTests
     }
 
     [Fact]
+    public async Task PostDecideAsync_UndoLockedCard_ReturnsOkAndRemovesLatestSoftKeep()
+    {
+        CutLabState state = CreateState(decisions:
+        [
+            new CutLabDecision { CardName = "Arcane Signet", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 },
+        ]) with
+        {
+            Pool = CreateState().Pool.Select(card => card.Name == "Arcane Signet" ? card with { IsLocked = true } : card).ToArray(),
+        };
+        CutLabApiController controller = CreateController(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)), new FakeSimulationService());
+
+        ActionResult<CutLabDecideApiResponse> response = await controller.PostDecideAsync(
+            new CutLabDecideApiRequest { CutLabStateJson = CutLabStateSerializer.Serialize(state), CardName = "Arcane Signet", Decision = CutLabDecideAction.Undo },
+            CancellationToken.None);
+
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(response.Result);
+        CutLabDecideApiResponse payload = Assert.IsType<CutLabDecideApiResponse>(ok.Value);
+        Assert.Empty(CutLabStateSerializer.Deserialize(payload.Patch.CutLabStateJson).Decisions);
+    }
+
+    [Fact]
     public async Task PostDecideAsync_Accept_AppendsAcceptedDecisionAndRoundTripsState()
     {
         CutLabState state = CreateState();
