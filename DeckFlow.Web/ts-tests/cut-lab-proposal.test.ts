@@ -68,6 +68,8 @@ interface CutLabUiPatch {
   floorWarnings: Array<{ message: string }>;
   cardsRemaining: number;
   cutsMade: Array<{ cardName: string; roundKey: string; roundLabel: string; ordinal: number }>;
+  kept?: CutLabUiPatch['cutsMade'];
+  deferred?: CutLabUiPatch['cutsMade'];
   structuralFindings: CutLabDecideFindingGroupDto[];
   comboDataAvailable: boolean;
   categoryDataAvailable: boolean;
@@ -371,6 +373,124 @@ const buildPatch = (overrides: Partial<CutLabUiPatch> = {}): CutLabUiPatch => ({
 });
 
 describe('cut-lab proposal enhancement', () => {
+  const keptCard = { cardName: 'Fire // Ice', roundKey: 'round-1', roundLabel: 'Round 1 · Obvious cuts', ordinal: 1 };
+  const deferredCard = { cardName: 'Counterspell', roundKey: 'round-2', roundLabel: 'Round 2 · Structural choices', ordinal: 2 };
+
+  const submit = (selector: string): boolean => {
+    const button = document.querySelector<HTMLButtonElement>(selector)!;
+    return button.form!.dispatchEvent(new SubmitEvent('submit', {
+      bubbles: true,
+      cancelable: true,
+      submitter: button,
+    }));
+  };
+
+  const mockPatch = (overrides: Partial<CutLabUiPatch>): void => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ patch: buildPatch(overrides) }) });
+  };
+
+  it('intercepts a server-rendered Undo form and applies its decide patch', async () => {
+    buildDecisionFixture();
+    document.body.insertAdjacentHTML('beforeend', `
+      <section class="result-panel">
+        <details id="cut-lab-section-kept">
+          <form method="post" action="/cut-lab/decide" data-cut-lab-decide-form>
+            <input type="hidden" name="__RequestVerificationToken" value="token-123" />
+            <input type="hidden" name="CutLabStateJson" value='{&quot;version&quot;:1}' />
+            <input type="hidden" name="CardName" value="Fire // Ice" />
+            <input type="hidden" name="RoundKey" value="round-1" />
+            <input type="hidden" name="Decision" value="undo" />
+            <button type="submit" data-cut-lab-decision="undo">Undo</button>
+          </form>
+        </details>
+      </section>
+    `);
+    mockPatch({ kept: [] });
+
+    expect(submit('[data-cut-lab-decision="undo"]')).toBe(false);
+    await flushDecisionSubmit();
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/cut-lab/decide', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ cutLabStateJson: '{"version":1}', cardName: 'Fire // Ice', decision: 'undo' }),
+    }));
+    expect(document.querySelector('.cutlab-proposal__heading')?.textContent).toBe('Proposed cut: Arcane Signet');
+    expect(document.querySelector('#cut-lab-section-kept')).toBeNull();
+  });
+
+  it.each<[string, Partial<CutLabUiPatch>]>([
+    ['empty', { kept: [], deferred: [] }],
+    ['absent', {}],
+  ])('renders soft keeps from a restart patch and removes their sections when lists are %s', async (_shape, lists) => {
+    buildDecisionFixture();
+    confirmMock.mockReturnValue(true);
+    mockPatch({ kept: [keptCard], deferred: [deferredCard] });
+    mockPatch({ ...lists, cutLabStateJson: '{"version":3}' });
+
+    submit('[data-cut-lab-restart-rounds]');
+    await flushDecisionSubmit();
+
+    for (const [id, title, action, displayName, card] of [
+      ['kept', 'Kept', 'keep', 'Fire / Ice', keptCard],
+      ['deferred', 'Deferred', 'defer', 'Counterspell', deferredCard],
+    ] as const) {
+      const details = document.querySelector(`#cut-lab-section-${id}`);
+      expect(details?.matches('section.result-panel > details.cutlab-collapsible[data-cutlab-mobile-collapse]')).toBe(true);
+      expect(details?.querySelector('summary.cutlab-collapsible__summary')?.textContent).toBe(title);
+      const row = details?.querySelector('.cutlab-cuts-made__row');
+      expect(row?.querySelector(`button[data-cutlab-card-open="${card.cardName}"][data-cutlab-card-view-only="true"]`)?.textContent).toBe(displayName);
+      expect(row?.querySelector('.prompt-size-note')?.textContent).toBe(`${id} in ${card.roundLabel}`);
+      const undo = row?.querySelector<HTMLButtonElement>('form[data-cut-lab-decide-form] button[data-cut-lab-decision="undo"]');
+      expect(undo?.getAttribute('aria-label')).toBe(`Undo ${action} for ${card.cardName}`);
+      expect(undo?.form?.getAttribute('action')).toBe('/cut-lab/decide');
+      expect(undo?.form?.querySelector<HTMLInputElement>('input[name="RoundKey"]')?.value).toBe(card.roundKey);
+      const lock = row?.querySelector<HTMLButtonElement>(`button[type="button"][data-cut-lab-row-lock="${card.cardName}"]`);
+      expect(lock?.hidden).toBe(false);
+    }
+
+    submit('[data-cut-lab-restart-rounds]');
+    await flushDecisionSubmit();
+
+    expect(document.querySelector('#cut-lab-section-kept, #cut-lab-section-deferred')).toBeNull();
+    expect(document.querySelector<HTMLInputElement>('input[name="CutLabStateJson"]')?.value).toBe('{"version":3}');
+  });
+
+  it('removes a deferred row after its Lock button successfully refreshes the patch', async () => {
+    buildDecisionFixture();
+    document.querySelector('table tbody')!.insertAdjacentHTML('beforeend', `
+      <tr data-cut-lab-card="Counterspell" data-cut-lab-type-line="Instant" data-cut-lab-quantity="1">
+        <td><input type="checkbox" data-cut-lab-lock-card="Counterspell" /></td>
+      </tr>
+    `);
+    mockPatch({ kept: [keptCard], deferred: [deferredCard] });
+    mockPatch({ kept: [keptCard], deferred: [] });
+
+    submit('[data-cut-lab-decision="accept"]');
+    await flushDecisionSubmit();
+    const lock = document.querySelector<HTMLButtonElement>('button[data-cut-lab-row-lock="Counterspell"]');
+    expect(lock?.hidden).toBe(false);
+    lock!.click();
+    await flushDecisionSubmit();
+
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/cut-lab/refresh', expect.objectContaining({ method: 'POST' }));
+    expect(document.querySelector('#cut-lab-section-deferred')).toBeNull();
+    expect(document.querySelector('#cut-lab-section-kept .cutlab-cuts-made__row')).not.toBeNull();
+  });
+
+  it('renders a JS-only proposal Lock button beside the three decision forms after a patch', async () => {
+    buildDecisionFixture();
+    mockPatch({});
+    submit('[data-cut-lab-decision="accept"]');
+    await flushDecisionSubmit();
+
+    const actions = document.querySelector('.cutlab-proposal__pinned-actions');
+    expect(Array.from(actions?.querySelectorAll('form [data-cut-lab-decision]') ?? []).map(button =>
+      button.getAttribute('data-cut-lab-decision'))).toEqual(['accept', 'reject', 'defer']);
+    const lock = actions?.querySelector<HTMLButtonElement>(':scope > button[type="button"].cutlab-decision-btn[data-cut-lab-proposal-lock]');
+    expect(lock?.textContent).toBe('Lock');
+    expect(lock?.hidden).toBe(false);
+  });
+
   it.each([
     ['round-2', 'No structural finding flags this card, but it is off your plan.'],
     ['infrastructure', 'This card provides mana ramp, so it is proposed after other cut candidates.', 1],
@@ -1321,7 +1441,9 @@ describe('cut-lab proposal enhancement', () => {
     await flushDecisionSubmit();
 
     expect(confirmMock).toHaveBeenCalledTimes(1);
-    expect(confirmMock).toHaveBeenCalledWith(expect.stringContaining("Re-run all rounds?"));
+    expect(confirmMock).toHaveBeenCalledWith(
+      'Re-run all rounds? Your accepted cuts are kept. Rejected and deferred cards from every round are re-scored, along with second-pass rejections. Second-pass deferrals are kept.',
+    );
     expect(fetchMock).toHaveBeenCalledWith('/api/cut-lab/restart-rounds', expect.objectContaining({
       method: 'POST',
       headers: expect.objectContaining({
