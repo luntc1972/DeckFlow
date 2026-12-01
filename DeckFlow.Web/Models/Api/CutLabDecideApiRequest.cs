@@ -31,4 +31,7 @@ public enum CutLabDecideAction
 
     /// <summary>Restore a previously accepted cut by removing all recorded decisions for the card.</summary>
     Restore,
+
+    /// <summary>Remove only the latest rejected or deferred entry for the card.</summary>
+    Undo,
 }

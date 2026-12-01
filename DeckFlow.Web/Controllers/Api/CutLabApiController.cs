@@ -152,7 +152,7 @@ public sealed class CutLabApiController : ControllerBase
                 afterPreResolvedCards,
                 afterPoolKey,
                 floorWarnings,
-                request.Decision == CutLabDecideAction.Restore ? null : planAffinityResult.Affinities,
+                request.Decision is CutLabDecideAction.Restore or CutLabDecideAction.Undo ? null : planAffinityResult.Affinities,
                 planAffinityResult.CheckedCommanderThemesAvailable,
                 cancellationToken).ConfigureAwait(false);
             return Ok(BuildDecideApiResponse(patch));
@@ -648,7 +648,7 @@ public sealed class CutLabApiController : ControllerBase
 
     private static string DetermineRoundKey(CutLabState state, CutLabDecideApiRequest request, CutLabRoundPlan roundPlan)
     {
-        if (request.Decision == CutLabDecideAction.Restore)
+        if (request.Decision is CutLabDecideAction.Restore or CutLabDecideAction.Undo)
         {
             return CutLabDecisionApplier.LatestRoundForCard(state, request.CardName);
         }

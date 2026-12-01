@@ -6,7 +6,7 @@ namespace DeckFlow.Web.Services.CutLab;
 /// <summary>Pure immutable decision-application rules shared by the JSON and no-JS Cut Lab flows.</summary>
 public static class CutLabDecisionApplier
 {
-    /// <summary>Determines whether a non-restore decision targets a locked pool card.</summary>
+    /// <summary>Determines whether a decision other than restore or undo targets a locked pool card.</summary>
     /// <param name="state">Current working-session state.</param>
     /// <param name="cardName">Card receiving the decision.</param>
     /// <param name="action">Requested decision action.</param>
@@ -16,8 +16,8 @@ public static class CutLabDecisionApplier
         ArgumentNullException.ThrowIfNull(state);
         ArgumentException.ThrowIfNullOrWhiteSpace(cardName);
 
-        // Why: restore must remain available for an already-cut card even when it is later locked.
-        return action != CutLabDecideAction.Restore
+        // Why: restore and undo must remain available even when a card is later locked.
+        return action is not CutLabDecideAction.Restore and not CutLabDecideAction.Undo
             && state.Pool.Any(card => card.IsLocked && string.Equals(card.Name, cardName, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -43,6 +43,11 @@ public static class CutLabDecisionApplier
         if (action == CutLabDecideAction.Restore)
         {
             return Restore(state, cardName);
+        }
+
+        if (action == CutLabDecideAction.Undo)
+        {
+            return Undo(state, cardName);
         }
 
         if (IsLockedDecision(state, cardName, action))
@@ -140,6 +145,25 @@ public static class CutLabDecisionApplier
         return CutLabLockRules.EnforceCommanderLock(state with
         {
             Decisions = remainingDecisions,
+        });
+    }
+
+    private static CutLabState Undo(CutLabState state, string cardName)
+    {
+        CutLabDecision? latestDecision = state.Decisions
+            .Where(decision => string.Equals(decision.CardName, cardName, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(decision => decision.Ordinal)
+            .FirstOrDefault();
+
+        if (latestDecision is null
+            || latestDecision.Kind is not (CutLabDecisionKind.Rejected or CutLabDecisionKind.Deferred))
+        {
+            return state;
+        }
+
+        return CutLabLockRules.EnforceCommanderLock(state with
+        {
+            Decisions = state.Decisions.Where(decision => !ReferenceEquals(decision, latestDecision)).ToArray(),
         });
     }
 
