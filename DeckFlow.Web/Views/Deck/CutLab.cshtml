@@ -944,7 +944,7 @@
                 <div class="panel-heading">
                     <div>
                         <p>Cut Lab skips rounds with no candidates. Each proposal shows what changes if you cut the card.</p>
-                        <p>Cut Lab picks each card for you. Accept cut removes it and proposes the next; Reject keeps it; Defer revisits it later.</p>
+                        <p>Cut Lab picks each card for you. Accept cut removes it and proposes the next; Reject keeps it and Cut Lab will not propose it again; Lock protects it from every cut.</p>
                     </div>
                     <div class="panel-heading__actions clear-cache-button--wrap">
                         <form class="clear-cache-button--wrap" method="post" action="@Url.Content("~/cut-lab/restart-rounds")" data-cut-lab-restart-rounds-form data-cut-lab-restart-rounds-api="@Url.Content("~/api/cut-lab/restart-rounds")">
@@ -1028,6 +1028,7 @@
                                 @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "reject", "Reject cut", "reject", $"Reject cut for {Model.Proposal.CardName}"); }
                             </div>
                             @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "defer", "Defer decision", "defer", $"Defer cut for {Model.Proposal.CardName}"); }
+                            <button type="button" class="cutlab-decision-btn" data-cut-lab-proposal-lock hidden>Lock</button>
                         </div>
                     </div>
                     <div class="cutlab-proposal__body">
@@ -1210,6 +1211,40 @@
                             </div>
                         }
                     </details>
+                </details>
+            </section>
+        }
+        @if (Model.Kept.Count > 0)
+        {
+            <section class="result-panel">
+                <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-kept">
+                    <summary class="cutlab-collapsible__summary">Kept</summary>
+                    @foreach (var row in Model.Kept)
+                    {
+                        <div class="cutlab-cuts-made__row">
+                            <button type="button" class="cutlab-card-link" data-cutlab-card-open="@row.CardName" data-cutlab-card-view-only="true">@(CutLabCardNames.ToDisplayName(row.CardName))</button>
+                            <span class="prompt-size-note">kept in @row.RoundLabel</span>
+                            @{ await RenderDecisionForm(row.CardName, row.RoundKey, "undo", "Undo", "undo", $"Undo keep for {row.CardName}"); }
+                            <button type="button" class="cutlab-decision-btn" data-cut-lab-row-lock="@row.CardName" hidden>Lock</button>
+                        </div>
+                    }
+                </details>
+            </section>
+        }
+        @if (Model.Deferred.Count > 0)
+        {
+            <section class="result-panel">
+                <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-deferred">
+                    <summary class="cutlab-collapsible__summary">Deferred</summary>
+                    @foreach (var row in Model.Deferred)
+                    {
+                        <div class="cutlab-cuts-made__row">
+                            <button type="button" class="cutlab-card-link" data-cutlab-card-open="@row.CardName" data-cutlab-card-view-only="true">@(CutLabCardNames.ToDisplayName(row.CardName))</button>
+                            <span class="prompt-size-note">deferred in @row.RoundLabel</span>
+                            @{ await RenderDecisionForm(row.CardName, row.RoundKey, "undo", "Undo", "undo", $"Undo defer for {row.CardName}"); }
+                            <button type="button" class="cutlab-decision-btn" data-cut-lab-row-lock="@row.CardName" hidden>Lock</button>
+                        </div>
+                    }
                 </details>
             </section>
         }

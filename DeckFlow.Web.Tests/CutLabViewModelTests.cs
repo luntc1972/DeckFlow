@@ -221,6 +221,12 @@ public sealed class CutLabViewModelTests
         {
             State = new CutLabState
             {
+                Pool =
+                [
+                    new CutLabPoolCard { Name = "Kept Card" },
+                    new CutLabPoolCard { Name = "Deferred Card" },
+                    new CutLabPoolCard { Name = "Locked Card", IsLocked = true },
+                ],
                 Decisions =
                 [
                     new CutLabDecision
@@ -231,6 +237,9 @@ public sealed class CutLabViewModelTests
                         CheckedCommanderThemesAvailable = true,
                         Ordinal = 1,
                     },
+                    new CutLabDecision { CardName = "Kept Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 4 },
+                    new CutLabDecision { CardName = "Deferred Card", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 3 },
+                    new CutLabDecision { CardName = "Locked Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 5 },
                 ],
             },
             RoundPlan = new CutLabRoundPlan { Queue = [], CardsRemainingToTarget = 1, CheckedCommanderThemesAvailable = false },
@@ -241,6 +250,8 @@ public sealed class CutLabViewModelTests
         Assert.Equal(CutLabCutRoundEngine.Round1Label, Assert.Single(model.CutsMade).RoundLabel);
         Assert.Equal(typeof(IReadOnlyList<CutLabCutMadeRowView>), typeof(CutLabViewModel).GetProperty("Kept")?.PropertyType);
         Assert.Equal(typeof(IReadOnlyList<CutLabCutMadeRowView>), typeof(CutLabViewModel).GetProperty("Deferred")?.PropertyType);
+        Assert.Equal("Kept Card", Assert.Single(model.Kept).CardName);
+        Assert.Equal("Deferred Card", Assert.Single(model.Deferred).CardName);
     }
 
     [Fact]

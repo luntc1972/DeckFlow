@@ -201,6 +201,12 @@ public sealed record CutLabViewModel
     /// <summary>Accepted cuts rendered in restore-list order.</summary>
     public IReadOnlyList<CutLabCutMadeRowView> CutsMade { get; init; } = [];
 
+    /// <summary>Latest rejected decisions for unlocked cards.</summary>
+    public IReadOnlyList<CutLabCutMadeRowView> Kept { get; init; } = [];
+
+    /// <summary>Latest deferred decisions for unlocked cards.</summary>
+    public IReadOnlyList<CutLabCutMadeRowView> Deferred { get; init; } = [];
+
     /// <summary>Baseline-versus-current comparison rows.</summary>
     public IReadOnlyList<CutLabCompareRowView> CompareRows { get; init; } = [];
 
@@ -361,6 +367,8 @@ public sealed record CutLabViewModel
         IReadOnlyDictionary<string, CutLabComboBadgeView> comboBadgeByCardName = result.ComboBadgeByCardName;
         IReadOnlyDictionary<CutLabFindingKind, string> findingHeadingsByKind = BuildFindingHeadingsByKind(result.Findings.Findings);
         IReadOnlyList<CutLabCutMadeRowView> cutsMade = BuildCutsMade(result.State?.Decisions, result.RoundPlan?.CheckedCommanderThemesAvailable ?? false);
+        IReadOnlyList<CutLabCutMadeRowView> kept = BuildDecisionRows(result.State?.Decisions, pool, CutLabDecisionKind.Rejected, result.RoundPlan?.CheckedCommanderThemesAvailable ?? false);
+        IReadOnlyList<CutLabCutMadeRowView> deferred = BuildDecisionRows(result.State?.Decisions, pool, CutLabDecisionKind.Deferred, result.RoundPlan?.CheckedCommanderThemesAvailable ?? false);
         int baselineCount = pool.Sum(card => card.Quantity);
         int currentCount = derivedWorkingList.Sum(card => card.Quantity);
         int lockedCount = pool.Where(card => card.IsLocked).Sum(card => card.Quantity);
@@ -431,6 +439,8 @@ public sealed record CutLabViewModel
             CurrentTargetLands = result.CurrentTargetLands,
             Proposal = proposal,
             CutsMade = cutsMade,
+            Kept = kept,
+            Deferred = deferred,
             CompareRows = compareRows,
             Whatif = whatif ?? new(),
             Export = export ?? new(),
@@ -984,6 +994,27 @@ public sealed record CutLabViewModel
 
         return decisions
             .Where(decision => decision.Kind == CutLabDecisionKind.Accepted)
+            .OrderByDescending(decision => decision.Ordinal)
+            .Select(decision => new CutLabCutMadeRowView
+            {
+                CardName = decision.CardName,
+                RoundKey = decision.Round,
+                RoundLabel = CutLabCutRoundEngine.LabelFor(decision, checkedCommanderThemesAvailable),
+            })
+            .ToArray();
+
+    }
+
+    private static IReadOnlyList<CutLabCutMadeRowView> BuildDecisionRows(IReadOnlyList<CutLabDecision>? decisions, IReadOnlyList<CutLabPoolCard> pool, CutLabDecisionKind kind, bool checkedCommanderThemesAvailable)
+    {
+        if (decisions is null)
+        {
+            return [];
+        }
+
+        HashSet<string> lockedCards = pool.Where(card => card.IsLocked).Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return CutLabWorkingList.LatestDecisionsByCard(decisions).Values
+            .Where(decision => decision.Kind == kind && !lockedCards.Contains(decision.CardName))
             .OrderByDescending(decision => decision.Ordinal)
             .Select(decision => new CutLabCutMadeRowView
             {

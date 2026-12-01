@@ -140,6 +140,9 @@ public sealed class CutLabUiPatchBuilderTests
                 Card("Arcane Signet", quantity: 1),
                 Card("Counterspell", quantity: 1),
                 Card("Cut Card", quantity: 1),
+                Card("Kept Card", quantity: 1),
+                Card("Deferred Card", quantity: 1),
+                Card("Locked Card", quantity: 1, isLocked: true),
                 Card("Basic Filler", quantity: 98, isLocked: true),
             ],
             decisions:
@@ -158,6 +161,10 @@ public sealed class CutLabUiPatchBuilderTests
                     Round = CutLabCutRoundEngine.Round1Key,
                     Ordinal = 1,
                 },
+                new CutLabDecision { CardName = "Kept Card", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 3 },
+                new CutLabDecision { CardName = "Kept Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 5 },
+                new CutLabDecision { CardName = "Deferred Card", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 4 },
+                new CutLabDecision { CardName = "Locked Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 6 },
             ]);
         CutLabUiPatchBuilder builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)));
 
@@ -184,7 +191,9 @@ public sealed class CutLabUiPatchBuilderTests
 
         Assert.Equal(typeof(IReadOnlyList<CutLabDecideCutRecordDto>), typeof(CutLabUiPatchDto).GetProperty("Kept")?.PropertyType);
         Assert.Equal(typeof(IReadOnlyList<CutLabDecideCutRecordDto>), typeof(CutLabUiPatchDto).GetProperty("Deferred")?.PropertyType);
-        Assert.Equal(["Arcane Signet"], patch.WhatifCardOutOptions);
+        Assert.Equal("Kept Card", Assert.Single(patch.Kept).CardName);
+        Assert.Equal("Deferred Card", Assert.Single(patch.Deferred).CardName);
+        Assert.Equal(["Arcane Signet", "Deferred Card", "Kept Card"], patch.WhatifCardOutOptions);
         Assert.Equal(["Counterspell", "Cut Card"], patch.WhatifCardInOptions);
     }
 

@@ -984,11 +984,15 @@ public sealed class CutLabViewRenderTests
         var model = BuildTwinBadgeModel() with
         {
             Proposal = new CutLabProposalView { HasProposal = true, CardName = "Pending Card", RoundKey = "test-round" },
+            Kept = [new CutLabCutMadeRowView { CardName = "Kept Card", RoundKey = "round-1", RoundLabel = "Round 1" }],
+            Deferred = [new CutLabCutMadeRowView { CardName = "Deferred Card", RoundKey = "round-2", RoundLabel = "Round 2" }],
         };
 
         string html = await RenderAsync(model);
 
         Assert.Matches("<button[^>]*data-cut-lab-proposal-lock[^>]*hidden[^>]*>", html);
+        Assert.Matches("cut-lab-section-kept[\\s\\S]*name=\"Decision\" value=\"undo\"[\\s\\S]*data-cut-lab-row-lock=\"Kept Card\"[^>]*hidden", html);
+        Assert.Matches("cut-lab-section-deferred[\\s\\S]*name=\"Decision\" value=\"undo\"[\\s\\S]*data-cut-lab-row-lock=\"Deferred Card\"[^>]*hidden", html);
         Assert.DoesNotContain("Reject &amp; lock", html, StringComparison.Ordinal);
     }
 
