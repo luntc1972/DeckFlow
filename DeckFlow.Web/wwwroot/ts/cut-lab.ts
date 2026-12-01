@@ -117,7 +117,11 @@ interface Window {
   };
 }
 
-type CutLabDecisionAction = 'accept' | 'reject' | 'defer' | 'restore' | 'undo';
+const cutLabDecisionActions = ['accept', 'reject', 'defer', 'restore', 'undo'] as const;
+type CutLabDecisionAction = typeof cutLabDecisionActions[number];
+
+const isCutLabDecisionAction = (decision: string | undefined): decision is CutLabDecisionAction =>
+  cutLabDecisionActions.some(action => action === decision);
 type CutLabMetricDirection = 'Up' | 'Down' | 'None';
 type CutLabMetricUnit = 'Percent' | 'Cards';
 type CutLabMetricKind =
@@ -1497,10 +1501,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     document.querySelector<HTMLDivElement>('[data-cut-lab-subtype-results]');
 
   const getCutRoundsSection = (): HTMLElement | null =>
-    document.getElementById('cut-lab-section-cut-rounds')
-    ?? Array.from(document.querySelectorAll<HTMLElement>('section.result-panel'))
-      .find(section => section.querySelector('.cutlab-proposal, .cutlab-sticky-bar, .cutlab-round-banner') !== null)
-      ?? null;
+    document.getElementById('cut-lab-section-cut-rounds');
 
   const getStickyRound = (): HTMLElement | null =>
     document.querySelector<HTMLElement>('[data-cut-lab-sticky-round]');
@@ -2276,7 +2277,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
   const isDecisionForm = (form: HTMLFormElement): boolean => {
     const decision = getDecisionInput(form)?.value.trim().toLowerCase();
-    return decision === 'accept' || decision === 'reject' || decision === 'defer' || decision === 'restore' || decision === 'undo';
+    return isCutLabDecisionAction(decision);
   };
 
   const isAdjustForm = (form: HTMLFormElement): boolean =>
@@ -3277,6 +3278,21 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     });
   };
 
+  const createLockButton = (): HTMLButtonElement => {
+    const lock = createTextElement('button', 'cutlab-decision-btn', 'Lock') as HTMLButtonElement;
+    lock.type = 'button';
+    return lock;
+  };
+
+  const createCutsMadeRow = (cardName: string, noteText: string, ...actions: HTMLElement[]): HTMLDivElement => {
+    const row = document.createElement('div');
+    row.className = 'cutlab-cuts-made__row';
+    const trigger = createCardOpenButton(cardName, 'cutlab-card-link');
+    trigger.dataset.cutlabCardViewOnly = 'true';
+    row.append(trigger, createTextElement('span', 'prompt-size-note', noteText), ...actions);
+    return row;
+  };
+
   const renderCutsMade = (
     cutsMade: CutLabDecisionCutRecord[],
     serializedState: string,
@@ -3312,27 +3328,27 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     });
 
     cutsMade.forEach(cut => {
-      const row = document.createElement('div');
-      row.className = 'cutlab-cuts-made__row';
-      const trigger = createCardOpenButton(cut.cardName, 'cutlab-card-link');
-      trigger.dataset.cutlabCardViewOnly = 'true';
-      row.appendChild(trigger);
-      row.appendChild(createTextElement('span', 'prompt-size-note', `cut in ${cut.roundLabel}`));
       const swap = createTextElement('button', 'cutlab-swap-btn', 'What if I swap this?') as HTMLButtonElement;
       swap.type = 'button';
       swap.dataset.cutLabSwapCard = cut.cardName;
-      row.appendChild(swap);
-      row.appendChild(createRestoreForm(cut, serializedState, antiForgeryToken));
+      const restore = createRestoreForm(cut, serializedState, antiForgeryToken);
+      const row = createCutsMadeRow(cut.cardName, `cut in ${cut.roundLabel}`, swap, restore);
       details.appendChild(row);
     });
   };
 
+  const softKeepSections = {
+    kept: { title: 'Kept', undoAction: 'keep', neighborId: 'cut-lab-section-deferred', insertBeforeNeighbor: true },
+    deferred: { title: 'Deferred', undoAction: 'defer', neighborId: 'cut-lab-section-kept', insertBeforeNeighbor: false },
+  } as const;
+
   const renderSoftKeepSection = (
-    kind: 'kept' | 'deferred',
+    kind: keyof typeof softKeepSections,
     rows: CutLabDecisionCutRecord[],
     serializedState: string,
     antiForgeryToken: string,
   ): void => {
+    const { title, undoAction, neighborId, insertBeforeNeighbor } = softKeepSections[kind];
     const id = `cut-lab-section-${kind}`;
     const existing = document.getElementById(id);
     if (rows.length === 0) {
@@ -3345,15 +3361,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       details.id = id;
       details.className = 'cutlab-collapsible';
       details.setAttribute('data-cutlab-mobile-collapse', '');
-      const title = kind === 'kept' ? 'Kept' : 'Deferred';
       details.appendChild(createTextElement('summary', 'cutlab-collapsible__summary', title));
       const section = document.createElement('section');
       section.className = 'result-panel';
       section.appendChild(details);
 
-      const neighborId = kind === 'kept' ? 'cut-lab-section-deferred' : 'cut-lab-section-kept';
       const neighbor = document.getElementById(neighborId)?.closest('section.result-panel');
-      if (kind === 'kept' && neighbor) {
+      if (insertBeforeNeighbor && neighbor) {
         neighbor.before(section);
       } else {
         const anchor = neighbor ?? getCutsMadeSection() ?? getCutRoundsSection();
@@ -3362,18 +3376,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     details.querySelectorAll('.cutlab-cuts-made__row, [data-cut-lab-row-lock-error]').forEach(row => row.remove());
-    const undoAction = kind === 'kept' ? 'keep' : 'defer';
     rows.forEach(card => {
-      const row = document.createElement('div');
-      row.className = 'cutlab-cuts-made__row';
-      const trigger = createCardOpenButton(card.cardName, 'cutlab-card-link');
-      trigger.dataset.cutlabCardViewOnly = 'true';
       const undo = createDecisionForm('undo', 'Undo', 'cutlab-decision-btn--undo', card.cardName, card.roundKey,
         serializedState, antiForgeryToken, `Undo ${undoAction} for ${card.cardName}`);
-      const lock = createTextElement('button', 'cutlab-decision-btn', 'Lock') as HTMLButtonElement;
-      lock.type = 'button';
+      const lock = createLockButton();
       lock.dataset.cutLabRowLock = card.cardName;
-      row.append(trigger, createTextElement('span', 'prompt-size-note', `${kind} in ${card.roundLabel}`), undo, lock);
+      const row = createCutsMadeRow(card.cardName, `${kind} in ${card.roundLabel}`, undo, lock);
       details.appendChild(row);
     });
   };
@@ -3624,8 +3632,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     decisionStrip.appendChild(createDecisionForm('reject', 'Reject cut', 'cutlab-decision-btn--reject', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
     actions.appendChild(decisionStrip);
     actions.appendChild(createDecisionForm('defer', 'Defer decision', 'cutlab-decision-btn--defer', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
-    const lock = createTextElement('button', 'cutlab-decision-btn', 'Lock') as HTMLButtonElement;
-    lock.type = 'button';
+    const lock = createLockButton();
     lock.dataset.cutLabProposalLock = '';
     actions.appendChild(lock);
     pinnedHeader.appendChild(actions);
@@ -4399,7 +4406,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return null;
     }
 
-    if (decision !== 'accept' && decision !== 'reject' && decision !== 'defer' && decision !== 'restore' && decision !== 'undo') {
+    if (!isCutLabDecisionAction(decision)) {
       return null;
     }
 
@@ -5369,6 +5376,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const restoreButtons = disableUntilRestored(Array.from(
       proposal.querySelectorAll<HTMLButtonElement>('form[data-cut-lab-decide-form] button[type="submit"]'),
     ));
+    // Keep this message in sync with CutLabDecisionApplier.GetLockedDecisionMessage.
     renderDecisionError(decisionForm, `${cardName} is locked. Unlock it before deciding.`);
     const error = proposal.querySelector('[data-cut-lab-decision-error]');
     restoreLockedProposal = () => {

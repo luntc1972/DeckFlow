@@ -367,8 +367,10 @@ public sealed record CutLabViewModel
         IReadOnlyDictionary<string, CutLabComboBadgeView> comboBadgeByCardName = result.ComboBadgeByCardName;
         IReadOnlyDictionary<CutLabFindingKind, string> findingHeadingsByKind = BuildFindingHeadingsByKind(result.Findings.Findings);
         IReadOnlyList<CutLabCutMadeRowView> cutsMade = BuildCutsMade(result.State?.Decisions, result.RoundPlan?.CheckedCommanderThemesAvailable ?? false);
-        IReadOnlyList<CutLabCutMadeRowView> kept = BuildDecisionRows(result.State?.Decisions, pool, CutLabDecisionKind.Rejected, result.RoundPlan?.CheckedCommanderThemesAvailable ?? false);
-        IReadOnlyList<CutLabCutMadeRowView> deferred = BuildDecisionRows(result.State?.Decisions, pool, CutLabDecisionKind.Deferred, result.RoundPlan?.CheckedCommanderThemesAvailable ?? false);
+        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(result.State?.Decisions, pool);
+        bool checkedCommanderThemesAvailable = result.RoundPlan?.CheckedCommanderThemesAvailable ?? false;
+        IReadOnlyList<CutLabCutMadeRowView> kept = ProjectDecisionRows(keptDecisions, checkedCommanderThemesAvailable);
+        IReadOnlyList<CutLabCutMadeRowView> deferred = ProjectDecisionRows(deferredDecisions, checkedCommanderThemesAvailable);
         int baselineCount = pool.Sum(card => card.Quantity);
         int currentCount = derivedWorkingList.Sum(card => card.Quantity);
         int lockedCount = pool.Where(card => card.IsLocked).Sum(card => card.Quantity);
@@ -1005,17 +1007,8 @@ public sealed record CutLabViewModel
 
     }
 
-    private static IReadOnlyList<CutLabCutMadeRowView> BuildDecisionRows(IReadOnlyList<CutLabDecision>? decisions, IReadOnlyList<CutLabPoolCard> pool, CutLabDecisionKind kind, bool checkedCommanderThemesAvailable)
-    {
-        if (decisions is null)
-        {
-            return [];
-        }
-
-        HashSet<string> lockedCards = pool.Where(card => card.IsLocked).Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return CutLabWorkingList.LatestDecisionsByCard(decisions).Values
-            .Where(decision => decision.Kind == kind && !lockedCards.Contains(decision.CardName))
-            .OrderByDescending(decision => decision.Ordinal)
+    private static IReadOnlyList<CutLabCutMadeRowView> ProjectDecisionRows(IReadOnlyList<CutLabDecision> decisions, bool checkedCommanderThemesAvailable)
+        => decisions
             .Select(decision => new CutLabCutMadeRowView
             {
                 CardName = decision.CardName,
@@ -1023,7 +1016,6 @@ public sealed record CutLabViewModel
                 RoundLabel = CutLabCutRoundEngine.LabelFor(decision, checkedCommanderThemesAvailable),
             })
             .ToArray();
-    }
 
     private static CutLabLockedOvershootAdvisoryView? BuildLockedOvershootAdvisory(CutLabLockedOvershootAdvisory? advisory)
     {

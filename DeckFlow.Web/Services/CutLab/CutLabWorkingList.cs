@@ -100,6 +100,44 @@ public static class CutLabWorkingList
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Groups unlocked latest decisions into kept and deferred lists in descending ordinal order.</summary>
+    /// <param name="decisions">Persisted decision log, if a session exists.</param>
+    /// <param name="pool">Current pool used to identify locked cards.</param>
+    /// <returns>The kept and deferred decisions for display.</returns>
+    public static (IReadOnlyList<CutLabDecision> Kept, IReadOnlyList<CutLabDecision> Deferred) GroupUnlockedLatestDecisions(
+        IReadOnlyList<CutLabDecision>? decisions,
+        IReadOnlyList<CutLabPoolCard> pool)
+    {
+        if (decisions is null || decisions.Count == 0)
+        {
+            return ([], []);
+        }
+
+        HashSet<string> lockedCards = pool.Where(card => card.IsLocked).Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<CutLabDecision> kept = [];
+        List<CutLabDecision> deferred = [];
+
+        foreach (CutLabDecision decision in LatestDecisionsByCard(decisions).Values.OrderByDescending(decision => decision.Ordinal))
+        {
+            if (lockedCards.Contains(decision.CardName))
+            {
+                continue;
+            }
+
+            switch (decision.Kind)
+            {
+                case CutLabDecisionKind.Rejected:
+                    kept.Add(decision);
+                    break;
+                case CutLabDecisionKind.Deferred:
+                    deferred.Add(decision);
+                    break;
+            }
+        }
+
+        return (kept, deferred);
+    }
+
     /// <summary>Returns the latest decision for each card name keyed by highest ordinal.</summary>
     /// <param name="decisions">Persisted decision log.</param>
     /// <returns>The latest-decision fold keyed by card name.</returns>

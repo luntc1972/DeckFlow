@@ -274,6 +274,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             proposalDeltas = BuildProposalDeltas(deltas);
         }
 
+        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(state.Decisions, state.Pool);
+
         return new CutLabUiPatchDto
         {
             CutLabStateJson = CutLabStateSerializer.Serialize(state),
@@ -291,8 +293,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
                 CutLabResolvedFloorDto.CountLockedRoles(state.Pool, context.RolesByCardName)),
             FloorWarnings = floorWarnings ?? BuildFloorWarningsForNextProposal(workingList, context, floorByRole, roundPlan),
             CutsMade = BuildCutsMade(state.Decisions, roundPlan.CheckedCommanderThemesAvailable),
-            Kept = BuildDecisionRows(state.Decisions, state.Pool, CutLabDecisionKind.Rejected, roundPlan.CheckedCommanderThemesAvailable),
-            Deferred = BuildDecisionRows(state.Decisions, state.Pool, CutLabDecisionKind.Deferred, roundPlan.CheckedCommanderThemesAvailable),
+            Kept = ProjectDecisionRows(keptDecisions, roundPlan.CheckedCommanderThemesAvailable),
+            Deferred = ProjectDecisionRows(deferredDecisions, roundPlan.CheckedCommanderThemesAvailable),
             StructuralFindings = BuildStructuralFindings(findings),
             LockedOvershootAdvisory = BuildLockedOvershootAdvisory(roundPlan.LockedOvershootAdvisory),
             ComboBadgeByCardName = BuildComboBadgeByCardName(state.Pool, context.Classification.CardComboMembership),
@@ -334,6 +336,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         }
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName = BuildAdjustRoleAssignments(projection.WorkingList, state.RoleOverrides);
 
+        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(state.Decisions, state.Pool);
+
         return new CutLabUiPatchDto
         {
             CutLabStateJson = CutLabStateSerializer.Serialize(state),
@@ -352,8 +356,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             ProposalDeltas = null,
             FloorWarnings = [],
             CutsMade = BuildCutsMade(state.Decisions, false),
-            Kept = BuildDecisionRows(state.Decisions, state.Pool, CutLabDecisionKind.Rejected, false),
-            Deferred = BuildDecisionRows(state.Decisions, state.Pool, CutLabDecisionKind.Deferred, false),
+            Kept = ProjectDecisionRows(keptDecisions, false),
+            Deferred = ProjectDecisionRows(deferredDecisions, false),
             StructuralFindings = [],
             LockedOvershootAdvisory = null,
             ComboBadgeByCardName = new Dictionary<string, CutLabDecideComboBadgeDto>(StringComparer.Ordinal),
@@ -474,12 +478,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             })
             .ToArray();
 
-    private static IReadOnlyList<CutLabDecideCutRecordDto> BuildDecisionRows(IReadOnlyList<CutLabDecision> decisions, IReadOnlyList<CutLabPoolCard> pool, CutLabDecisionKind kind, bool checkedCommanderThemesAvailable)
-    {
-        HashSet<string> lockedCards = pool.Where(card => card.IsLocked).Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return CutLabWorkingList.LatestDecisionsByCard(decisions).Values
-            .Where(decision => decision.Kind == kind && !lockedCards.Contains(decision.CardName))
-            .OrderByDescending(decision => decision.Ordinal)
+    private static IReadOnlyList<CutLabDecideCutRecordDto> ProjectDecisionRows(IReadOnlyList<CutLabDecision> decisions, bool checkedCommanderThemesAvailable)
+        => decisions
             .Select(decision => new CutLabDecideCutRecordDto
             {
                 CardName = decision.CardName,
@@ -488,7 +488,6 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
                 Ordinal = decision.Ordinal,
             })
             .ToArray();
-    }
 
     private static IReadOnlyList<CutLabDecideFindingGroupDto> BuildStructuralFindings(CutLabStructuralFindingsResult findings)
         => CutLabFindingPresenter.BuildFindingGroups(CutLabFindingPresenter.BuildFindings(findings.Findings))

@@ -17,7 +17,7 @@ public static class CutLabDecisionApplier
         ArgumentException.ThrowIfNullOrWhiteSpace(cardName);
 
         // Why: restore and undo must remain available even when a card is later locked.
-        return action is not CutLabDecideAction.Restore and not CutLabDecideAction.Undo
+        return !action.OperatesOnExistingDecision()
             && state.Pool.Any(card => card.IsLocked && string.Equals(card.Name, cardName, StringComparison.OrdinalIgnoreCase));
     }
 

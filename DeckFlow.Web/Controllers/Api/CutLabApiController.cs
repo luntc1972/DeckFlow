@@ -152,7 +152,7 @@ public sealed class CutLabApiController : ControllerBase
                 afterPreResolvedCards,
                 afterPoolKey,
                 floorWarnings,
-                request.Decision is CutLabDecideAction.Restore or CutLabDecideAction.Undo ? null : planAffinityResult.Affinities,
+                request.Decision.OperatesOnExistingDecision() ? null : planAffinityResult.Affinities,
                 planAffinityResult.CheckedCommanderThemesAvailable,
                 cancellationToken).ConfigureAwait(false);
             return Ok(BuildDecideApiResponse(patch));
@@ -330,18 +330,9 @@ public sealed class CutLabApiController : ControllerBase
                 return error!;
             }
 
-            IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
-            bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
             state = CutLabDecisionApplier.RestartRounds(state);
 
-            CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
-                state,
-                state.Intent.PlayExperience,
-                commanderNames,
-                twinsEnabled,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            return Ok(BuildDecideApiResponse(patch));
+            return await BuildPatchResponseAsync(state, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
@@ -381,16 +372,7 @@ public sealed class CutLabApiController : ControllerBase
                 return error!;
             }
 
-            IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
-            bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
-            CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
-                state,
-                state.Intent.PlayExperience,
-                commanderNames,
-                twinsEnabled,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            return Ok(BuildDecideApiResponse(patch));
+            return await BuildPatchResponseAsync(state, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
@@ -646,6 +628,20 @@ public sealed class CutLabApiController : ControllerBase
         return CutLabAnalysisContextBuilder.BuildPartialResolvedSubset(afterWorkingList, fullPoolCards ?? beforeResolvedCards);
     }
 
+    private async Task<ActionResult<CutLabDecideApiResponse>> BuildPatchResponseAsync(CutLabState state, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
+        bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
+        CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
+            state,
+            state.Intent.PlayExperience,
+            commanderNames,
+            twinsEnabled,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return Ok(BuildDecideApiResponse(patch));
+    }
+
     private static CutLabDecideApiResponse BuildDecideApiResponse(CutLabUiPatchDto patch)
     {
         return new()
@@ -697,7 +693,7 @@ public sealed class CutLabApiController : ControllerBase
 
     private static string DetermineRoundKey(CutLabState state, CutLabDecideApiRequest request, CutLabRoundPlan roundPlan)
     {
-        if (request.Decision is CutLabDecideAction.Restore or CutLabDecideAction.Undo)
+        if (request.Decision.OperatesOnExistingDecision())
         {
             return CutLabDecisionApplier.LatestRoundForCard(state, request.CardName);
         }

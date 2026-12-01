@@ -1216,34 +1216,21 @@
                 </details>
             </section>
         }
-        @if (Model.Kept.Count > 0)
+        @foreach (var group in new[]
+        {
+            (Id: "cut-lab-section-kept", Title: "Kept", Rows: Model.Kept, Verb: "kept", UndoLabel: "Undo keep"),
+            (Id: "cut-lab-section-deferred", Title: "Deferred", Rows: Model.Deferred, Verb: "deferred", UndoLabel: "Undo defer"),
+        }.Where(group => group.Rows.Count > 0))
         {
             <section class="result-panel">
-                <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-kept">
-                    <summary class="cutlab-collapsible__summary">Kept</summary>
-                    @foreach (var row in Model.Kept)
+                <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="@group.Id">
+                    <summary class="cutlab-collapsible__summary">@group.Title</summary>
+                    @foreach (var row in group.Rows)
                     {
                         <div class="cutlab-cuts-made__row">
                             <button type="button" class="cutlab-card-link" data-cutlab-card-open="@row.CardName" data-cutlab-card-view-only="true">@(CutLabCardNames.ToDisplayName(row.CardName))</button>
-                            <span class="prompt-size-note">kept in @row.RoundLabel</span>
-                            @{ await RenderDecisionForm(row.CardName, row.RoundKey, "undo", "Undo", "undo", $"Undo keep for {row.CardName}"); }
-                            <button type="button" class="cutlab-decision-btn" data-cut-lab-row-lock="@row.CardName" hidden>Lock</button>
-                        </div>
-                    }
-                </details>
-            </section>
-        }
-        @if (Model.Deferred.Count > 0)
-        {
-            <section class="result-panel">
-                <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-deferred">
-                    <summary class="cutlab-collapsible__summary">Deferred</summary>
-                    @foreach (var row in Model.Deferred)
-                    {
-                        <div class="cutlab-cuts-made__row">
-                            <button type="button" class="cutlab-card-link" data-cutlab-card-open="@row.CardName" data-cutlab-card-view-only="true">@(CutLabCardNames.ToDisplayName(row.CardName))</button>
-                            <span class="prompt-size-note">deferred in @row.RoundLabel</span>
-                            @{ await RenderDecisionForm(row.CardName, row.RoundKey, "undo", "Undo", "undo", $"Undo defer for {row.CardName}"); }
+                            <span class="prompt-size-note">@group.Verb in @row.RoundLabel</span>
+                            @{ await RenderDecisionForm(row.CardName, row.RoundKey, "undo", "Undo", "undo", $"{group.UndoLabel} for {row.CardName}"); }
                             <button type="button" class="cutlab-decision-btn" data-cut-lab-row-lock="@row.CardName" hidden>Lock</button>
                         </div>
                     }

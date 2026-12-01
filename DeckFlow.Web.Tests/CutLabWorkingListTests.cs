@@ -364,6 +364,29 @@ public sealed class CutLabWorkingListTests
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    [Fact]
+    public void GroupUnlockedLatestDecisions_MixedHistory_ReturnsKeptAndDeferredInOrdinalOrder()
+    {
+        CutLabDecision[] decisions =
+        [
+            new() { CardName = "Later keep", Kind = CutLabDecisionKind.Rejected, Round = "round-1", Ordinal = 8 },
+            new() { CardName = "Moved", Kind = CutLabDecisionKind.Rejected, Round = "round-1", Ordinal = 2 },
+            new() { CardName = "Other deferred", Kind = CutLabDecisionKind.Deferred, Round = "round-1", Ordinal = 6 },
+            new() { CardName = "Locked", Kind = CutLabDecisionKind.Deferred, Round = "round-1", Ordinal = 4 },
+            new() { CardName = "Accepted", Kind = CutLabDecisionKind.Rejected, Round = "round-1", Ordinal = 1 },
+            new() { CardName = "Accepted", Kind = CutLabDecisionKind.Accepted, Round = "round-1", Ordinal = 7 },
+            new() { CardName = "Earlier keep", Kind = CutLabDecisionKind.Rejected, Round = "round-1", Ordinal = 3 },
+            new() { CardName = "MOVED", Kind = CutLabDecisionKind.Deferred, Round = "round-1", Ordinal = 2 },
+            new() { CardName = "Tied keep", Kind = CutLabDecisionKind.Rejected, Round = "round-1", Ordinal = 8 },
+        ];
+        CutLabPoolCard[] pool = [new() { Name = "locked", IsLocked = true }];
+
+        var (kept, deferred) = CutLabWorkingList.GroupUnlockedLatestDecisions(decisions, pool);
+
+        Assert.Equal(new[] { decisions[0], decisions[8], decisions[6] }, kept);
+        Assert.Equal(new[] { decisions[2], decisions[7] }, deferred);
+    }
+
     private static IReadOnlyList<CutLabPoolCard> CreatePool()
         =>
         [
