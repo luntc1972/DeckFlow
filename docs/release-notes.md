@@ -6,6 +6,10 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Harvest error handling (2026-12-01)
+
+- **Harvest errors:** When an Archidekt deck returns "not found" and DeckFlow hits an unexpected error while retiring it, the harvest now skips that deck as a fetch failure and tries it again on a later run. Before, it marked the deck as permanently not found.
+
 ### Unreleased — Recursion counts (2026-11-30)
 
 - **Recursion counts:** Cut Lab's Recursion role, deck stats and the interaction audit now count cards that choose graveyard cards first and return them later (Victimize, Meren of Clan Nel Toth, Colossal Grave-Reaver), and cards that return themselves together with another card (Slimefoot and Squee).
