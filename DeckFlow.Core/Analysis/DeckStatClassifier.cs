@@ -206,12 +206,17 @@ public static partial class DeckStatClassifier
                         bool isAnaphoricSubject = IsAnaphoricRecursionSubject(subject, needle);
                         bool isSelfReturn = subject.StartsWith(needle + "this ", StringComparison.OrdinalIgnoreCase)
                             && !HasOtherTargetCard(subject);
-                        if (!isSelfReturn && (ContainsAny(subject, RecursionSubjectMarkers) || isAnaphoricSubject))
+                        string antecedent = precedingSentences + "." + sentence[..action];
+                        bool isSelfReferencedAnaphor = isAnaphoricSubject
+                            && HasSelfReturnAntecedent(antecedent);
+                        if (!isSelfReturn && !isSelfReferencedAnaphor
+                            && (ContainsAny(subject, RecursionSubjectMarkers) || isAnaphoricSubject))
                         {
-                            bool hasSource = HasGraveyardSource(effect, source);
+                            bool hasSource = HasGraveyardSource(effect, source)
+                                || HasDestinationFirstGraveyardSource(effect);
                             bool hasDestination = ContainsAny(effect, RecursionDestinationNeedles);
                             if (hasDestination && (hasSource
-                                || (isAnaphoricSubject && HasGraveyardAntecedent(precedingSentences + "." + sentence[..action]))))
+                                || (isAnaphoricSubject && HasGraveyardAntecedent(antecedent))))
                             {
                                 return true;
                             }
@@ -261,8 +266,25 @@ public static partial class DeckStatClassifier
     {
         // Why: Victimize and Meren attach an anaphor to an earlier selection. Reject count
         // antecedents (G5), self antecedents (G3, G4), and a non-anaphoric graveyard exile (G2).
-        return HasGraveyardSelection(text) || HasNonSelfGraveyardTrigger(text);
+        return HasNonSelfGraveyardTrigger(text)
+            || (!HasLibraryReferenceAfterGraveyard(text) && HasGraveyardSelection(text));
     }
+
+    private static bool HasDestinationFirstGraveyardSource(string subject)
+        => ContainsAny(subject, RecursionSourceNeedles)
+            && subject.Contains("put there from", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasSelfReturnAntecedent(string text)
+        => text.Contains("this card specializes", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("cycle this card", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("this creature dies", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("this card dies", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("this card's", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("this creature card is put into", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasLibraryReferenceAfterGraveyard(string text)
+        => text.LastIndexOf("library", StringComparison.OrdinalIgnoreCase)
+            > text.LastIndexOf("graveyard", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasGraveyardSource(string effect, int source)
     {
