@@ -117,7 +117,7 @@ interface Window {
   };
 }
 
-type CutLabDecisionAction = 'accept' | 'reject' | 'defer' | 'restore';
+type CutLabDecisionAction = 'accept' | 'reject' | 'defer' | 'restore' | 'undo';
 type CutLabMetricDirection = 'Up' | 'Down' | 'None';
 type CutLabMetricUnit = 'Percent' | 'Cards';
 type CutLabMetricKind =
@@ -237,6 +237,8 @@ interface CutLabUiPatch {
   } | null;
   floorWarnings: CutLabDecisionFloorWarning[];
   cutsMade: CutLabDecisionCutRecord[];
+  kept?: CutLabDecisionCutRecord[];
+  deferred?: CutLabDecisionCutRecord[];
   structuralFindings: CutLabDecisionFindingGroup[];
   comboBadgeByCardName: Record<string, { badgeState: 'CompletePiece' | 'NeedsPartner'; context: string }>;
   comboDataAvailable: boolean;
@@ -1495,7 +1497,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     document.querySelector<HTMLDivElement>('[data-cut-lab-subtype-results]');
 
   const getCutRoundsSection = (): HTMLElement | null =>
-    Array.from(document.querySelectorAll<HTMLElement>('section.result-panel'))
+    document.getElementById('cut-lab-section-cut-rounds')
+    ?? Array.from(document.querySelectorAll<HTMLElement>('section.result-panel'))
       .find(section => section.querySelector('.cutlab-proposal, .cutlab-sticky-bar, .cutlab-round-banner') !== null)
       ?? null;
 
@@ -2273,7 +2276,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
   const isDecisionForm = (form: HTMLFormElement): boolean => {
     const decision = getDecisionInput(form)?.value.trim().toLowerCase();
-    return decision === 'accept' || decision === 'reject' || decision === 'defer' || decision === 'restore';
+    return decision === 'accept' || decision === 'reject' || decision === 'defer' || decision === 'restore' || decision === 'undo';
   };
 
   const isAdjustForm = (form: HTMLFormElement): boolean =>
@@ -3174,12 +3177,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     roundKey: string,
     serializedState: string,
     antiForgeryToken: string,
+    ariaLabel: string = `${buttonText} for ${cardName}`,
   ): HTMLFormElement => {
     const form = buildDecisionFormBase(cardName, roundKey, action, serializedState, antiForgeryToken);
     const button = document.createElement('button');
     button.type = 'submit';
     button.className = `cutlab-decision-btn ${buttonClassName}`;
-    button.setAttribute('aria-label', `${buttonText} for ${cardName}`);
+    button.setAttribute('aria-label', ariaLabel);
     button.dataset.cutLabDecision = action;
     button.dataset.cutLabCard = cardName;
     button.textContent = buttonText;
@@ -3319,6 +3323,57 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       swap.dataset.cutLabSwapCard = cut.cardName;
       row.appendChild(swap);
       row.appendChild(createRestoreForm(cut, serializedState, antiForgeryToken));
+      details.appendChild(row);
+    });
+  };
+
+  const renderSoftKeepSection = (
+    kind: 'kept' | 'deferred',
+    rows: CutLabDecisionCutRecord[],
+    serializedState: string,
+    antiForgeryToken: string,
+  ): void => {
+    const id = `cut-lab-section-${kind}`;
+    const existing = document.getElementById(id);
+    if (rows.length === 0) {
+      existing?.closest('section.result-panel')?.remove();
+      return;
+    }
+
+    const details = existing ?? document.createElement('details');
+    if (!existing) {
+      details.id = id;
+      details.className = 'cutlab-collapsible';
+      details.setAttribute('data-cutlab-mobile-collapse', '');
+      const title = kind === 'kept' ? 'Kept' : 'Deferred';
+      details.appendChild(createTextElement('summary', 'cutlab-collapsible__summary', title));
+      const section = document.createElement('section');
+      section.className = 'result-panel';
+      section.appendChild(details);
+
+      const neighborId = kind === 'kept' ? 'cut-lab-section-deferred' : 'cut-lab-section-kept';
+      const neighbor = document.getElementById(neighborId)?.closest('section.result-panel');
+      if (kind === 'kept' && neighbor) {
+        neighbor.before(section);
+      } else {
+        const anchor = neighbor ?? getCutsMadeSection() ?? getCutRoundsSection();
+        anchor?.after(section);
+      }
+    }
+
+    details.querySelectorAll('.cutlab-cuts-made__row, [data-cut-lab-row-lock-error]').forEach(row => row.remove());
+    const undoAction = kind === 'kept' ? 'keep' : 'defer';
+    rows.forEach(card => {
+      const row = document.createElement('div');
+      row.className = 'cutlab-cuts-made__row';
+      const trigger = createCardOpenButton(card.cardName, 'cutlab-card-link');
+      trigger.dataset.cutlabCardViewOnly = 'true';
+      const undo = createDecisionForm('undo', 'Undo', 'cutlab-decision-btn--undo', card.cardName, card.roundKey,
+        serializedState, antiForgeryToken, `Undo ${undoAction} for ${card.cardName}`);
+      const lock = createTextElement('button', 'cutlab-decision-btn', 'Lock') as HTMLButtonElement;
+      lock.type = 'button';
+      lock.dataset.cutLabRowLock = card.cardName;
+      row.append(trigger, createTextElement('span', 'prompt-size-note', `${kind} in ${card.roundLabel}`), undo, lock);
       details.appendChild(row);
     });
   };
@@ -3569,6 +3624,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     decisionStrip.appendChild(createDecisionForm('reject', 'Reject cut', 'cutlab-decision-btn--reject', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
     actions.appendChild(decisionStrip);
     actions.appendChild(createDecisionForm('defer', 'Defer decision', 'cutlab-decision-btn--defer', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
+    const lock = createTextElement('button', 'cutlab-decision-btn', 'Lock') as HTMLButtonElement;
+    lock.type = 'button';
+    lock.dataset.cutLabProposalLock = '';
+    actions.appendChild(lock);
     pinnedHeader.appendChild(actions);
     proposal.appendChild(pinnedHeader);
 
@@ -4194,6 +4253,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     if (!(options.preserveCutsSection && patch.cutsMade.length === 0)) {
       renderCutsMade(patch.cutsMade, patch.cutLabStateJson, antiForgeryToken, options.preserveCutsSection ?? false);
     }
+    renderSoftKeepSection('kept', patch.kept ?? [], patch.cutLabStateJson, antiForgeryToken);
+    renderSoftKeepSection('deferred', patch.deferred ?? [], patch.cutLabStateJson, antiForgeryToken);
     if (!options.preserveFindings) {
       renderStructuralFindings(patch);
     }
@@ -4338,7 +4399,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return null;
     }
 
-    if (decision !== 'accept' && decision !== 'reject' && decision !== 'defer' && decision !== 'restore') {
+    if (decision !== 'accept' && decision !== 'reject' && decision !== 'defer' && decision !== 'restore' && decision !== 'undo') {
       return null;
     }
 
@@ -4472,7 +4533,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     const confirmed = window.confirm(
-      "Re-run all rounds? Your accepted cuts are kept — only the rejected and deferred cards get re-scored against today's findings.",
+      'Re-run all rounds? Your accepted cuts are kept. Rejected and deferred cards from every round are re-scored, along with second-pass rejections. Second-pass deferrals are kept.',
     );
     if (!confirmed) {
       return;
