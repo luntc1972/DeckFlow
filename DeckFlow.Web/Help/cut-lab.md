@@ -87,9 +87,9 @@ For a deck with one commander, Cut Lab recognizes commander-specific staples fro
 
 The loop is straightforward once the pool is loaded:
 
-1. Lock the cards that must stay. Locking a card keeps it out of future cut proposals, and the commander is always locked automatically.
+1. Lock the cards that must stay. A locked card stays in the deck until you unlock it, and the commander is always locked automatically. Use **Lock** on the current proposal to protect that card and move on to the next proposal.
 2. Cut Lab chooses the proposed cut. You do not pick the next card yourself; the engine surfaces one candidate at a time based on the current locked pool, findings, floors, and goals.
-3. Work through the proposal queue with **Accept**, **Reject**, or **Defer**. Accept removes that card and moves to the next proposal, Reject keeps it, and Defer pushes it back to revisit later. Use **Re-run all rounds — your accepted cuts are kept** to reconsider rejected and deferred first-pass proposals and second-pass rejections without undoing accepted cuts.
+3. Work through the proposal queue with **Accept**, **Reject**, or **Defer**. Accept removes the card and moves to the next proposal. Reject keeps the card, and Cut Lab does not propose it again. Defer sets the card aside to revisit later. **Kept** lists rejected cards and **Deferred** lists deferred cards while they are unlocked. Use **Undo** on either list to remove that card's latest decision. Use **Re-run all rounds — your accepted cuts are kept** to reconsider rejected and deferred first-pass proposals and second-pass rejections without undoing accepted cuts.
 4. When you are close to 100, use the quantity tuner to adjust basics and other legal multiple-copy cards so the final list lands exactly where you want it.
 
 Structural findings also use two combo-related labels that mean different things. **Combo-protected** means all pieces for that combo line are present, so the workspace is warning you that the card is part of a currently live line. **Enabler-starved** means that specific line is missing a partner, but the card may still be fully live in another combo or still show up elsewhere as combo-protected. Near-combo suggestions omit known lines outside the commanders’ combined color identity.

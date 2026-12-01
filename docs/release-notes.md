@@ -45,6 +45,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 - **Recursion counts:** Cut Lab's Recursion role, deck stats and the interaction audit now count cards that choose graveyard cards first and return them later (Victimize, Meren of Clan Nel Toth, Colossal Grave-Reaver), and cards that return themselves together with another card (Slimefoot and Squee).
 - **Bounce spells:** A bounce spell that mentions your graveyard only in an "unless" condition or a "where X is" count no longer counts as recursion.
+- **Cut Lab decisions:** Locking the current proposal moves to the next eligible card without recording a decision. Reject keeps a card temporarily, and you can undo rejected or deferred decisions from the new Kept and Deferred lists.
 
 ### 2026.12.1 — DeckFlow Bridge 0.1.3 (2026-11-30)
 
