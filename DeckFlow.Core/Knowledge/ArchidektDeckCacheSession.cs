@@ -339,7 +339,7 @@ public sealed class ArchidektDeckCacheSession
             {
                 archived = await _repository.RetireNotFoundDeckAsync(deckId, cancellationToken);
             }
-            catch (Exception retireException) when (retireException is not OperationCanceledException and not System.Data.Common.DbException)
+            catch (InvalidOperationException retireException)
             {
                 tally.Skipped++;
                 _logger?.LogWarning(retireException, "Harvest.DeckNotFound deckId={DeckId} disposition={Disposition}", deckId, "marked_archive_failed");
@@ -347,6 +347,12 @@ public sealed class ArchidektDeckCacheSession
                 // Why: 07-24's explicit preservation flag bypasses retention preservation only for this terminal fallback.
                 await _repository.MarkDecksProcessedAsync([deckId], skip: true, skipReason: DeckSkipReasons.NotFound, preserveRetention: false, cancellationToken: cancellationToken);
                 progress?.Report(tally.Added + tally.Updated);
+                return;
+            }
+            // Why: Non-IOE retirement faults stay retryable as fetch_failure instead of becoming terminal not_found or aborting the run.
+            catch (Exception retireException) when (retireException is not OperationCanceledException and not System.Data.Common.DbException)
+            {
+                await HandleUnexpectedCacheFailureAsync(retireException, deckId, tally, progress, cancellationToken);
                 return;
             }
 
@@ -362,16 +368,21 @@ public sealed class ArchidektDeckCacheSession
         }
         catch (Exception exception) when (exception is not System.Data.Common.DbException)
         {
-            tally.ConsecutiveUnexpectedFailures++;
-            _logger?.LogWarning(exception, "Skipping deck {DeckId} after an unexpected cache failure.", deckId);
-            if (tally.ConsecutiveUnexpectedFailures >= 3)
-            {
-                throw;
-            }
-
-            tally.Skipped++;
-            await SkipDeckAsync(deckId, tally.Added, tally.Updated, progress, DeckSkipReasons.FetchFailure, cancellationToken);
+            await HandleUnexpectedCacheFailureAsync(exception, deckId, tally, progress, cancellationToken);
         }
+    }
+
+    private async Task HandleUnexpectedCacheFailureAsync(Exception exception, string deckId, DeckDrainTally tally, IProgress<int>? progress, CancellationToken cancellationToken)
+    {
+        tally.ConsecutiveUnexpectedFailures++;
+        _logger?.LogWarning(exception, "Skipping deck {DeckId} after an unexpected cache failure.", deckId);
+        if (tally.ConsecutiveUnexpectedFailures >= 3)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception).Throw();
+        }
+
+        tally.Skipped++;
+        await SkipDeckAsync(deckId, tally.Added, tally.Updated, progress, DeckSkipReasons.FetchFailure, cancellationToken);
     }
 
     private static List<string> TakeUnattemptedDeckIds(IReadOnlyList<string> deckIds, HashSet<string> attemptedDeckIds, int fetchBatchSize)

@@ -22,6 +22,7 @@ public sealed class RefetchConvergenceTests
     [Fact] public Task RetentionArchived_RequeuedThenFails_KeepsRetentionReason() => WithSqliteAsync("retention");
     [Fact] public Task NotFoundArchived_Reappears_UnarchivesOnReentry() => WithSqliteAsync("reappear");
     [Fact] public Task NotFound_RetireFails_MarksNotFoundAndContinues() => WithSqliteAsync("fallback");
+    [Fact] public Task NotFound_RetireThrowsNonInvalidOperationException_SkipsAsFetchFailure() => WithSqliteAsync("non-ioe-fallback");
     [Fact] public Task NotFound_RetainedDeckRetireFails_StaysNotFoundAndLeavesRefetch() => WithSqliteAsync("retained-fallback");
     [Fact] public Task RetainedDeck_OtherFailureSkip_KeepsRetentionReason() => WithSqliteAsync("retained-skip");
     [Fact] public Task NotFound_ProgressThrowsAfterRetirement_SkipsOnceWithoutFallback() => WithSqliteAsync("retired-progress-failure");
@@ -55,6 +56,11 @@ public sealed class RefetchConvergenceTests
         if (scenario == "fallback")
         {
             await VerifyFallbackAsync(connection, info, repository);
+            return;
+        }
+        if (scenario == "non-ioe-fallback")
+        {
+            await VerifyNonInvalidOperationFallbackAsync(connection, repository);
             return;
         }
         if (scenario == "retained-fallback")
@@ -260,6 +266,34 @@ public sealed class RefetchConvergenceTests
             () => Assert.Equal(1, result.DecksSkipped),
             () => Assert.Equal(1, progressCalls),
             () => Assert.Collection(logger.DeckNotFoundEntries(), entry => AssertDeckNotFoundLog(entry, deckId, "archived")));
+    }
+
+    private static async Task VerifyNonInvalidOperationFallbackAsync(DbConnection connection, CategoryKnowledgeRepository repository)
+    {
+        const string deckId = "non-ioe-fallback";
+        var entries = LegalCommanderDeck.Complete([new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard", Category = "Ramp" }]);
+        await repository.AddDeckIdsAsync([deckId]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:" + deckId, entries);
+        await repository.MarkDeckProcessedAsync(deckId, LegalCommanderDeck.CommanderName, skip: true, metadata: null, skipReason: DeckSkipReasons.FetchFailure);
+        await repository.RunStoredLiveRowsBackfillBatchAsync(100);
+        Assert.Equal(1, (await repository.RunRefetchMarkBatchAsync(100)).DecksMarked);
+
+        var cardRepository = (CardCategoryRepository)typeof(CategoryKnowledgeRepository).GetField("_cardCategory", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(repository)!;
+        cardRepository.FoldFault = (_, _) => throw new ArgumentException("Injected non-IOE fold fault");
+        var session = new ArchidektDeckCacheSession(repository, new StubDeckImporter(deckId, "not-found", entries), new EmptyRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(100));
+
+        var liveRowsBefore = await connection.QuerySingleAsync<long>("SELECT COUNT(1) FROM sources s JOIN card_deck_totals t ON t.source_id = s.id WHERE s.source = @source", new { source = "archidekt_live:" + deckId });
+        var result = await session.RunAsync(TimeSpan.FromSeconds(1));
+        var row = await connection.QuerySingleAsync<(string Reason, long Live)>("SELECT skip_reason AS Reason, has_stored_live_rows AS Live FROM deck_queue WHERE deck_id = @deckId", new { deckId });
+        var liveRowsAfter = await connection.QuerySingleAsync<long>("SELECT COUNT(1) FROM sources s JOIN card_deck_totals t ON t.source_id = s.id WHERE s.source = @source", new { source = "archidekt_live:" + deckId });
+        var remarkedForRefetch = (await repository.RunRefetchMarkBatchAsync(100)).DecksMarked;
+
+        Assert.Multiple(
+            () => Assert.Equal(1, result.DecksSkipped),
+            () => Assert.Equal(DeckSkipReasons.FetchFailure, row.Reason),
+            () => Assert.Equal(1L, row.Live),
+            () => Assert.Equal(liveRowsBefore, liveRowsAfter),
+            () => Assert.Equal(1, remarkedForRefetch));
     }
 
     private static async Task VerifyFallbackAsync(DbConnection connection, RelationalDatabaseConnection info, CategoryKnowledgeRepository repository)
