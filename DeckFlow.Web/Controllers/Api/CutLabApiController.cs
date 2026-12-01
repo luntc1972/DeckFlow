@@ -350,6 +350,55 @@ public sealed class CutLabApiController : ControllerBase
         }
     }
 
+    /// <summary>Rebuilds the Cut Lab proposal surface without changing decisions.</summary>
+    /// <param name="request">Refresh request payload.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The updated state plus the next proposal surface.</returns>
+    [HttpPost("refresh")]
+    [FeatureFlagGate("tool.cut-lab.enabled")]
+    [RequestSizeLimit(2 * 1024 * 1024)]
+    public async Task<ActionResult<CutLabDecideApiResponse>> PostRefreshAsync([FromBody] CutLabRefreshApiRequest request, CancellationToken cancellationToken)
+    {
+        if (!SameOriginRequestValidator.IsValid(Request))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { Message = SameOriginRequestValidator.GetForbiddenMessage() });
+        }
+
+        if (request is null)
+        {
+            return BadRequest(new { Message = "Request body is required." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.CutLabStateJson))
+        {
+            return BadRequest(new { Message = "Cut Lab state is required." });
+        }
+
+        try
+        {
+            if (!TryLoadState(request.CutLabStateJson, out CutLabState state, out ActionResult? error))
+            {
+                return error!;
+            }
+
+            IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
+            bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
+            CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
+                state,
+                state.Intent.PlayExperience,
+                commanderNames,
+                twinsEnabled,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            return Ok(BuildDecideApiResponse(patch));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        {
+            _logger.LogWarning(exception, "Cut Lab refresh API request failed.");
+            return BadRequest(new { Message = CutLabMessages.NoChangeMessage });
+        }
+    }
+
     /// <summary>Builds a non-mutating what-if swap preview and returns the metric deltas.</summary>
     /// <param name="request">What-if swap request payload.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
