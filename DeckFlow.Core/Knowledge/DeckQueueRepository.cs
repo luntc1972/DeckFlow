@@ -344,7 +344,7 @@ internal sealed class DeckQueueRepository
         foreach (var deckId in unique)
         {
             var rowsInserted = await connection.ExecuteAsync(new CommandDefinition(
-                $"""
+                """
                 INSERT INTO deck_queue (deck_id, inserted_utc, processed, skipped, last_checked_utc)
                 VALUES (@deckId, @insertedUtc, 0, 0, NULL)
                 ON CONFLICT(deck_id) DO NOTHING;
