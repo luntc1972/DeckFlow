@@ -286,7 +286,7 @@ public static partial class DeckStatClassifier
     {
         int graveyard = text.LastIndexOf("graveyard", StringComparison.OrdinalIgnoreCase);
         int library = text.LastIndexOf("library", StringComparison.OrdinalIgnoreCase);
-        if (library <= graveyard)
+        if (graveyard < 0 || library <= graveyard)
         {
             return false;
         }
