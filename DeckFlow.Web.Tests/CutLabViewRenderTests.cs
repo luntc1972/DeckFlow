@@ -978,6 +978,20 @@ public sealed class CutLabViewRenderTests
         Assert.Matches("data-cut-lab-constraints-package-count[^>]*>[^<]*</span>\\s*<span class=\"cutlab-constraints-summary__label\">packages locked</span>\\s*<a[^>]*data-cut-lab-tab-link(?=[\\s>])", html);
     }
 
+    [Fact]
+    public async Task RenderAsync_Proposal_RendersHiddenLockButtonWithoutRejectAndLock()
+    {
+        var model = BuildTwinBadgeModel() with
+        {
+            Proposal = new CutLabProposalView { HasProposal = true, CardName = "Pending Card", RoundKey = "test-round" },
+        };
+
+        string html = await RenderAsync(model);
+
+        Assert.Matches("<button[^>]*data-cut-lab-proposal-lock[^>]*hidden[^>]*>", html);
+        Assert.DoesNotContain("Reject &amp; lock", html, StringComparison.Ordinal);
+    }
+
     private static CutLabViewModel BuildTwinBadgeModel(IReadOnlyDictionary<string, CutLabCardTextView>? cardTextByCardName = null)
     {
         var twinFinding = new CutLabFindingView

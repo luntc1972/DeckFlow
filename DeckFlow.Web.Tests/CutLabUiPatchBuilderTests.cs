@@ -181,6 +181,9 @@ public sealed class CutLabUiPatchBuilderTests
                 Assert.Equal(CutLabCutRoundEngine.Round1FallbackLabel, cut.RoundLabel);
                 Assert.Equal(1, cut.Ordinal);
             });
+
+        Assert.Equal(typeof(IReadOnlyList<CutLabDecideCutRecordDto>), typeof(CutLabUiPatchDto).GetProperty("Kept")?.PropertyType);
+        Assert.Equal(typeof(IReadOnlyList<CutLabDecideCutRecordDto>), typeof(CutLabUiPatchDto).GetProperty("Deferred")?.PropertyType);
         Assert.Equal(["Arcane Signet"], patch.WhatifCardOutOptions);
         Assert.Equal(["Counterspell", "Cut Card"], patch.WhatifCardInOptions);
     }

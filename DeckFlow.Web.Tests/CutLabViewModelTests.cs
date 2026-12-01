@@ -239,6 +239,8 @@ public sealed class CutLabViewModelTests
         CutLabViewModel model = CutLabViewModel.From(new CutLabRequest(), result);
 
         Assert.Equal(CutLabCutRoundEngine.Round1Label, Assert.Single(model.CutsMade).RoundLabel);
+        Assert.Equal(typeof(IReadOnlyList<CutLabCutMadeRowView>), typeof(CutLabViewModel).GetProperty("Kept")?.PropertyType);
+        Assert.Equal(typeof(IReadOnlyList<CutLabCutMadeRowView>), typeof(CutLabViewModel).GetProperty("Deferred")?.PropertyType);
     }
 
     [Fact]
