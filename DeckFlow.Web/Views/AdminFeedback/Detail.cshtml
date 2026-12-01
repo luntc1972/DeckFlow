@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = $"Feedback #{Model.Id}";
     ViewData["Lede"] = "Read the full submission and triage it.";
-    var statusClass = Model.Status == DeckFlow.Web.Models.FeedbackStatus.New ? "admin-badge--info" : "admin-badge--neutral";
+    var statusClass = FeedbackStatusDisplay.GetBadgeClass(Model.Status);
 }
 
 <p><a class="admin-button admin-button--secondary" asp-action="Index">← Back to list</a></p>
