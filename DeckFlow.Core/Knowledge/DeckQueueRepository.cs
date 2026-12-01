@@ -678,7 +678,6 @@ internal sealed class DeckQueueRepository
     /// <param name="skip">Whether the deck should be marked as skipped after failure.</param>
     /// <param name="metadata">Captured Archidekt metadata, or null when no capture occurred.</param>
     /// <param name="skipReason">Reason recorded when the deck is skipped.</param>
-    /// <param name="preserveRetention">Whether retained decks preserve their retention skip reason for fetch-failure and not-found marks.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     internal async Task MarkDeckProcessedAsync(
         string deckId,
@@ -686,7 +685,6 @@ internal sealed class DeckQueueRepository
         bool skip = false,
         ArchidektDeckMetadata? metadata = null,
         string? skipReason = null,
-        bool preserveRetention = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(deckId);
@@ -710,7 +708,7 @@ internal sealed class DeckQueueRepository
         // harvest stats panel (top-10 commanders) can read deck_queue.commander_name without
         // a join into card_category_observations.
         var metadataParameters = metadata is null ? null : ArchidektDeckMetadataParameters.From(metadata);
-        var skipReasonSql = preserveRetention ? RetentionPreservingSkipReasonSql : "@skipReason";
+        var skipReasonSql = RetentionPreservingSkipReasonSql;
         var sql = metadataParameters is null
             ? $"""
             UPDATE deck_queue

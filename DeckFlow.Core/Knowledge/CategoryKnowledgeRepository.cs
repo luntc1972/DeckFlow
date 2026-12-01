@@ -411,7 +411,6 @@ public sealed class CategoryKnowledgeRepository
     /// <param name="skip">Whether the deck should be marked as skipped after failure.</param>
     /// <param name="metadata">Captured Archidekt metadata, or null when no capture occurred.</param>
     /// <param name="skipReason">Reason recorded when the deck is skipped.</param>
-    /// <param name="preserveRetention">Whether retained decks preserve their retention skip reason for fetch-failure and not-found marks.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     public Task MarkDeckProcessedAsync(
         string deckId,
@@ -419,7 +418,6 @@ public sealed class CategoryKnowledgeRepository
         bool skip = false,
         ArchidektDeckMetadata? metadata = null,
         string? skipReason = null,
-        bool preserveRetention = true,
         CancellationToken cancellationToken = default)
         => _deckQueue.MarkDeckProcessedAsync(
             deckId,
@@ -427,7 +425,6 @@ public sealed class CategoryKnowledgeRepository
             skip: skip,
             metadata: metadata,
             skipReason: skipReason,
-            preserveRetention: preserveRetention,
             cancellationToken: cancellationToken);
 
     /// <summary>
