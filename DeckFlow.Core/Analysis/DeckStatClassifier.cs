@@ -283,8 +283,16 @@ public static partial class DeckStatClassifier
             || text.Contains("this creature card is put into", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasLibraryReferenceAfterGraveyard(string text)
-        => text.LastIndexOf("library", StringComparison.OrdinalIgnoreCase)
-            > text.LastIndexOf("graveyard", StringComparison.OrdinalIgnoreCase);
+    {
+        int graveyard = text.LastIndexOf("graveyard", StringComparison.OrdinalIgnoreCase);
+        int library = text.LastIndexOf("library", StringComparison.OrdinalIgnoreCase);
+        if (library <= graveyard)
+        {
+            return false;
+        }
+
+        return text[graveyard..library].Contains("put there from", StringComparison.OrdinalIgnoreCase) is false;
+    }
 
     private static bool HasGraveyardSource(string effect, int source)
     {
