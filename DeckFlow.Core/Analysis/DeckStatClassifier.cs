@@ -189,11 +189,15 @@ public static partial class DeckStatClassifier
 
         foreach (string line in oracleText.Split('\n'))
         {
+            if (!line.Contains("graveyard", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             string[] sentences = line.Split(['.', ';']);
             for (int sentenceIndex = 0; sentenceIndex < sentences.Length; sentenceIndex++)
             {
                 string sentence = sentences[sentenceIndex];
-                string precedingSentences = string.Join('.', sentences[..sentenceIndex]);
 
                 foreach (string needle in RecursionActionNeedles)
                 {
@@ -206,9 +210,12 @@ public static partial class DeckStatClassifier
                         bool isAnaphoricSubject = IsAnaphoricRecursionSubject(subject, needle);
                         bool isSelfReturn = subject.StartsWith(needle + "this ", StringComparison.OrdinalIgnoreCase)
                             && !HasOtherTargetCard(subject);
-                        string antecedent = precedingSentences + "." + sentence[..action];
+                        string antecedent = isAnaphoricSubject
+                            ? string.Join('.', sentences, 0, sentenceIndex) + "." + sentence[..action]
+                            : string.Empty;
                         bool isSelfReferencedAnaphor = isAnaphoricSubject
                             && HasSelfReturnAntecedent(antecedent);
+                        // Why: recursion subject markers and anaphors identify the returned object.
                         if (!isSelfReturn && !isSelfReferencedAnaphor
                             && (ContainsAny(subject, RecursionSubjectMarkers) || isAnaphoricSubject))
                         {
@@ -265,22 +272,17 @@ public static partial class DeckStatClassifier
     private static bool HasGraveyardAntecedent(string text)
     {
         // Why: Victimize and Meren attach an anaphor to an earlier selection. Reject count
-        // antecedents (G5), self antecedents (G3, G4), and a non-anaphoric graveyard exile (G2).
+        // antecedents via "number of" and self antecedents.
         return HasNonSelfGraveyardTrigger(text)
             || (!HasLibraryReferenceAfterGraveyard(text) && HasGraveyardSelection(text));
     }
 
-    private static bool HasDestinationFirstGraveyardSource(string subject)
-        => ContainsAny(subject, RecursionSourceNeedles)
-            && subject.Contains("put there from", StringComparison.OrdinalIgnoreCase);
+    private static bool HasDestinationFirstGraveyardSource(string effect)
+        => ContainsAny(effect, RecursionSourceNeedles)
+            && effect.Contains("put there from", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasSelfReturnAntecedent(string text)
-        => text.Contains("this card specializes", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("cycle this card", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("this creature dies", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("this card dies", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("this card's", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("this creature card is put into", StringComparison.OrdinalIgnoreCase);
+        => ContainsAny(text, SelfReturnAntecedentNeedles);
 
     private static bool HasLibraryReferenceAfterGraveyard(string text)
     {
@@ -291,7 +293,7 @@ public static partial class DeckStatClassifier
             return false;
         }
 
-        return text[graveyard..library].Contains("put there from", StringComparison.OrdinalIgnoreCase) is false;
+        return !text[graveyard..library].Contains("put there from", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool HasGraveyardSource(string effect, int source)
@@ -356,16 +358,12 @@ public static partial class DeckStatClassifier
         }
 
         string triggerSubject = antecedent[..putInto];
-        if (triggerSubject.Contains("this card", StringComparison.OrdinalIgnoreCase)
-            || triggerSubject.Contains("this creature", StringComparison.OrdinalIgnoreCase)
-            || triggerSubject.Contains("this permanent", StringComparison.OrdinalIgnoreCase))
+        if (ContainsAny(triggerSubject, SelfTriggerSubjectNeedles))
         {
             return false;
         }
 
-        return antecedent.Contains("put into your graveyard", StringComparison.OrdinalIgnoreCase)
-            || antecedent.Contains("put into a graveyard", StringComparison.OrdinalIgnoreCase)
-            || antecedent.Contains("put into an opponent's graveyard", StringComparison.OrdinalIgnoreCase);
+        return ContainsAny(antecedent, NonSelfTriggerNeedles);
     }
 
     private static bool StartsWithWord(string text, string value)
@@ -436,12 +434,33 @@ public static partial class DeckStatClassifier
 
     private static readonly string[] SelectionGraveyardNeedles =
     [
-        "in your graveyard",
+        ..RecursionSourceNeedles,
         "in a graveyard",
         "in an opponent's graveyard",
-        "from your graveyard",
-        "from a graveyard",
-        "from an opponent's graveyard",
+    ];
+
+    private static readonly string[] SelfReturnAntecedentNeedles =
+    [
+        "this card specializes",
+        "cycle this card",
+        "this creature dies",
+        "this card dies",
+        "this card's",
+        "this creature card is put into",
+    ];
+
+    private static readonly string[] SelfTriggerSubjectNeedles =
+    [
+        "this card",
+        "this creature",
+        "this permanent",
+    ];
+
+    private static readonly string[] NonSelfTriggerNeedles =
+    [
+        "put into your graveyard",
+        "put into a graveyard",
+        "put into an opponent's graveyard",
     ];
 
     private static readonly string[] RecursionDestinationNeedles =
