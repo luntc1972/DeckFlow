@@ -6920,8 +6920,8 @@ html {
   .tool-nav {
     position: absolute;
     top: 0.25rem;
-    /* Why: 12rem clears the widest themed wordmark plus logo (~176px, boros/azorius) when anchor() is unsupported. */
-    left: 12rem;
+    /* Why: 13rem (195px at the 15px root) clears the widest themed wordmark plus logo (~176px, boros/azorius) when anchor() is unsupported. */
+    left: 13rem;
     z-index: 51;
     display: inline-flex;
     flex-wrap: nowrap;
