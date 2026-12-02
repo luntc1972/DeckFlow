@@ -47,6 +47,30 @@ public sealed class CutLabViewModelTests
     }
 
     [Theory]
+    [InlineData(99, 0)]
+    [InlineData(103, null)]
+    public void From_NoRemainingCuts_CompletesCut(int currentCount, int? remaining)
+    {
+        var state = new CutLabState
+        {
+            Pool = [new() { Name = "Island", Quantity = currentCount }],
+        };
+        var result = new CutLabProcessResult
+        {
+            State = state,
+            RoundPlan = remaining is int count
+                ? new CutLabRoundPlan { Queue = [], CardsRemainingToTarget = count }
+                : null,
+        };
+
+        var model = CutLabViewModel.From(new CutLabRequest(), result);
+
+        Assert.Equal(currentCount, model.CurrentCount);
+        Assert.Equal(0, model.StickyBar.CardsRemainingToCut);
+        Assert.True(model.IsStepComplete(CutLabSteps.Decide));
+    }
+
+    [Theory]
     [InlineData(CutLabSteps.Process, true, false)]
     [InlineData(CutLabSteps.Goals, true, false)]
     [InlineData(CutLabSteps.Export, false, false)]

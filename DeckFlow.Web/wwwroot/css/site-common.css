@@ -8400,6 +8400,11 @@ pre {
   font-weight: 500;
   white-space: nowrap;
 }
+@media (width > 640px) {
+  .cutlab-step-rail .prompt-step-tab__description {
+    margin-inline-start: 0.35em;
+  }
+}
 @media (min-width: 1024px) {
   .cutlab-workspace {
     margin: 2.5rem 0 4rem;

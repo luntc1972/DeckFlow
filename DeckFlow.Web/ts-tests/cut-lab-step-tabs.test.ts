@@ -14,7 +14,7 @@ const stubMatchMedia = (): void => {
   } satisfies MediaQueryList)));
 };
 
-// Decide is deliberately disabled in this fixture to exercise generic disabled-tab navigation.
+// Cut is deliberately disabled in this fixture to exercise generic disabled-tab navigation.
 const renderFixture = (selectedStep = 1): void => {
   document.body.innerHTML = `
     <div class="prompt-step-nav" role="tablist" aria-label="Cut Lab workflow steps">
@@ -24,10 +24,10 @@ const renderFixture = (selectedStep = 1): void => {
       <button type="button" role="tab" id="cut-lab-step-tab-4" data-cut-lab-step="4" aria-controls="cut-lab-step-panel-4" aria-selected="${selectedStep === 4}" tabindex="${selectedStep === 4 ? 0 : -1}">Check goals</button>
       <button type="submit" role="tab" id="cut-lab-step-tab-5" form="cut-lab-export-form" data-cut-lab-step="5" aria-controls="cut-lab-step-panel-5" aria-selected="${selectedStep === 5}" tabindex="${selectedStep === 5 ? 0 : -1}">Export</button>
     </div>
-    <section role="tabpanel" id="cut-lab-step-panel-1" aria-labelledby="cut-lab-step-tab-1">Process</section>
+    <section role="tabpanel" id="cut-lab-step-panel-1" aria-labelledby="cut-lab-step-tab-1">Review pool</section>
     <section role="tabpanel" id="cut-lab-step-panel-2" aria-labelledby="cut-lab-step-tab-2">Plan<details id="cut-lab-section-plan-panel" data-cutlab-mobile-collapse open></details><details id="cut-lab-section-lock-pool" data-cutlab-mobile-collapse></details></section>
-    <section role="tabpanel" id="cut-lab-step-panel-3" aria-labelledby="cut-lab-step-tab-3">Decide<details id="cut-lab-section-cut-rounds" data-cutlab-mobile-collapse open></details></section>
-    <section role="tabpanel" id="cut-lab-step-panel-4" aria-labelledby="cut-lab-step-tab-4">Goals<details id="cut-lab-section-goals" data-cutlab-mobile-collapse></details><details id="cut-lab-section-scenarios"></details></section>
+    <section role="tabpanel" id="cut-lab-step-panel-3" aria-labelledby="cut-lab-step-tab-3">Cut<details id="cut-lab-section-cut-rounds" data-cutlab-mobile-collapse open></details></section>
+    <section role="tabpanel" id="cut-lab-step-panel-4" aria-labelledby="cut-lab-step-tab-4">Check goals<details id="cut-lab-section-goals" data-cutlab-mobile-collapse></details><details id="cut-lab-section-scenarios"></details></section>
     <section role="tabpanel" id="cut-lab-step-panel-5" aria-labelledby="cut-lab-step-tab-5">Export<details id="cut-lab-section-export" data-cutlab-mobile-collapse></details></section>
     <form id="cut-lab-export-form"></form>
   `;
@@ -89,7 +89,7 @@ describe('cut-lab step tabs', () => {
     }
   });
 
-  it('keeps other steps open and out of saved closed state after activating Process', async () => {
+  it('keeps other steps open and out of saved closed state after activating Review pool', async () => {
     renderEnabledSteps();
     document.getElementById('cut-lab-section-lock-pool')!.setAttribute('open', '');
     initialize();
@@ -184,7 +184,7 @@ describe('cut-lab step tabs', () => {
     }
   });
 
-  it('requires selecting Plan before the Lock your pool panel is visible after a Process load', () => {
+  it('requires selecting Plan before the Lock your pool panel is visible after a Review pool load', () => {
     renderFixture(1);
     initialize();
     expect(document.getElementById('cut-lab-step-panel-2')?.hidden).toBe(true);
@@ -200,7 +200,7 @@ describe('cut-lab step tabs', () => {
     expect(window.localStorage.getItem('deckflow.cutlab.sections.v2')).toBeNull();
   });
 
-  it('opens the Process primary section and preserves open sections in other steps', () => {
+  it('opens the Review pool primary section and preserves open sections in other steps', () => {
     renderFixture(2);
     document.getElementById('cut-lab-step-panel-1')!.insertAdjacentHTML('beforeend', '<details id="cut-lab-section-competes" data-cutlab-mobile-collapse></details>');
     initialize();
@@ -369,7 +369,7 @@ describe('cut-lab step tabs', () => {
 
     const visiblePanelIdsBefore = Array.from(document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden])')).map(panel => panel.id);
     goals.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    expect(document.activeElement, 'arrowLeft: focus returns to Decide').toBe(decide);
+    expect(document.activeElement, 'arrowLeft: focus returns to Cut').toBe(decide);
     expect(decide.getAttribute('aria-selected'), 'arrowLeft: aria-selected stays false').toBe('false');
     expect(Array.from(document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden])')).map(panel => panel.id), 'arrowLeft: visible-panel set unchanged').toEqual(visiblePanelIdsBefore);
   });
