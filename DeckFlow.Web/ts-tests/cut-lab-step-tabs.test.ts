@@ -33,6 +33,23 @@ const renderFixture = (selectedStep = 1): void => {
   `;
 };
 
+const primarySectionIdsByStep = [
+  'cut-lab-section-competes',
+  'cut-lab-section-plan-panel',
+  'cut-lab-section-cut-rounds',
+  'cut-lab-section-goals',
+];
+
+const renderEnabledSteps = (selectedStep = 2): void => {
+  renderFixture(selectedStep);
+  document.getElementById('cut-lab-step-tab-3')!.removeAttribute('aria-disabled');
+  document.getElementById('cut-lab-step-panel-1')!.insertAdjacentHTML('beforeend',
+    '<details id="cut-lab-section-competes" data-cutlab-mobile-collapse></details>');
+  (document.getElementById('cut-lab-section-goals') as HTMLDetailsElement).open = true;
+};
+
+const settleToggles = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+
 const initialize = (): void => {
   stubMatchMedia();
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
@@ -50,7 +67,48 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+const selectStep = (step: number): void => {
+  document.getElementById(`cut-lab-step-tab-${step}`)!.click();
+};
+
+const getSection = (id: string): HTMLDetailsElement => document.getElementById(id) as HTMLDetailsElement;
+
 describe('cut-lab step tabs', () => {
+  it('reopens the primary section when entering each step with all sections saved closed', () => {
+    renderEnabledSteps(1);
+    document.getElementById('cut-lab-section-lock-pool')!.remove();
+    window.localStorage.setItem('deckflow.cutlab.sections.v2', JSON.stringify(primarySectionIdsByStep.slice(1)));
+    // Why: the pre-fix code reads only the legacy key, so seeding it too makes this test fail before the fix.
+    window.localStorage.setItem('deckflow.cutlab.sections', JSON.stringify(primarySectionIdsByStep.slice(1)));
+    initialize();
+
+    for (const [index, id] of primarySectionIdsByStep.slice(1).entries()) {
+      document.getElementById(`cut-lab-step-tab-${index + 2}`)!.click();
+      const section = document.getElementById(id)!;
+      expect.soft(section.closest('details:not([open])'), id).toBeNull();
+    }
+  });
+
+  it('keeps other steps open and out of saved closed state after activating Process', async () => {
+    renderEnabledSteps();
+    document.getElementById('cut-lab-section-lock-pool')!.setAttribute('open', '');
+    initialize();
+    await settleToggles();
+    const otherSectionIds = [...primarySectionIdsByStep.slice(1), 'cut-lab-section-lock-pool'];
+    expect(otherSectionIds.every(id => document.getElementById(id)?.hasAttribute('open'))).toBe(true);
+    window.localStorage.clear();
+    expect(window.localStorage.getItem('deckflow.cutlab.sections.v2')).toBeNull();
+
+    document.getElementById('cut-lab-step-tab-1')!.click();
+    await settleToggles();
+
+    const closedIds = JSON.parse(window.localStorage.getItem('deckflow.cutlab.sections.v2') ?? '[]') as string[];
+    for (const id of otherSectionIds) {
+      expect.soft(document.getElementById(id)?.hasAttribute('open'), id).toBe(true);
+      expect.soft(closedIds, id).not.toContain(id);
+    }
+  });
+
   // Killing mutation: M4 - skip the initialization hide
   it('preserves the server-selected tab on load and shows one panel on click', () => {
     renderFixture();
@@ -139,27 +197,100 @@ describe('cut-lab step tabs', () => {
     initialize();
     expect(document.getElementById('cut-lab-section-cut-rounds')?.hasAttribute('open')).toBe(true);
     expect(document.getElementById('cut-lab-section-lock-pool')?.hasAttribute('open')).toBe(false);
-    expect(window.localStorage.getItem('deckflow.cutlab.sections')).toBeNull();
+    expect(window.localStorage.getItem('deckflow.cutlab.sections.v2')).toBeNull();
   });
 
-  it('opens the Process primary section and collapses other sections when selected', () => {
+  it('opens the Process primary section and preserves open sections in other steps', () => {
     renderFixture(2);
     document.getElementById('cut-lab-step-panel-1')!.insertAdjacentHTML('beforeend', '<details id="cut-lab-section-competes" data-cutlab-mobile-collapse></details>');
     initialize();
     document.getElementById('cut-lab-step-tab-1')!.click();
     expect(document.getElementById('cut-lab-section-competes')!.hasAttribute('open')).toBe(true);
-    expect(document.getElementById('cut-lab-section-plan-panel')!.hasAttribute('open')).toBe(false);
-    expect(document.getElementById('cut-lab-section-cut-rounds')!.hasAttribute('open')).toBe(false);
+    expect(getSection('cut-lab-section-plan-panel').open).toBe(true);
+    expect(getSection('cut-lab-section-cut-rounds').open).toBe(true);
   });
 
-  // Killing mutation: M6 - delete the collapse default from activation too
-  it('still applies the default section collapse state when a tab is clicked', () => {
+  it('keeps a step as-is when it already shows an open section', () => {
     renderFixture();
+    getSection('cut-lab-section-plan-panel').open = false;
+    getSection('cut-lab-section-lock-pool').open = true;
     initialize();
-    (document.getElementById('cut-lab-step-tab-2') as HTMLButtonElement).click();
-    expect(document.getElementById('cut-lab-section-lock-pool')?.hasAttribute('open')).toBe(false);
-    expect(document.getElementById('cut-lab-section-cut-rounds')?.hasAttribute('open')).toBe(false);
-    expect(document.getElementById('cut-lab-section-plan-panel')?.hasAttribute('open')).toBe(true);
+
+    selectStep(2);
+
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(true);
+    expect(getSection('cut-lab-section-cut-rounds').open).toBe(true);
+    expect(getSection('cut-lab-section-plan-panel').open).toBe(false);
+  });
+
+  it('keeps a user-closed non-primary section closed across tab visits and reload', async () => {
+    renderEnabledSteps();
+    getSection('cut-lab-section-lock-pool').open = true;
+    initialize();
+    getSection('cut-lab-section-lock-pool').open = false;
+    await settleToggles();
+
+    selectStep(1);
+    selectStep(2);
+    expect(getSection('cut-lab-section-plan-panel').open).toBe(true);
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(false);
+
+    renderEnabledSteps();
+    getSection('cut-lab-section-lock-pool').open = true;
+    initialize();
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(false);
+  });
+
+  it('reopens Cut rounds on reentry and reload when open Tune quantities is hidden inside it', async () => {
+    const renderDecide = (): void => {
+      renderEnabledSteps(3);
+      document.getElementById('cut-lab-step-tab-3')!.setAttribute('aria-selected', 'true');
+      getSection('cut-lab-section-cut-rounds').innerHTML =
+        '<details id="cut-lab-section-tune" data-cutlab-mobile-collapse open></details>';
+      initialize();
+    };
+
+    renderDecide();
+    getSection('cut-lab-section-cut-rounds').open = false;
+    await settleToggles();
+    expect(getSection('cut-lab-section-tune').open).toBe(true);
+
+    selectStep(4);
+    selectStep(3);
+    expect(getSection('cut-lab-section-cut-rounds').open).toBe(true);
+    await settleToggles();
+    expect(JSON.parse(window.localStorage.getItem('deckflow.cutlab.sections.v2')!))
+      .toContain('cut-lab-section-cut-rounds');
+
+    renderDecide();
+    expect(getSection('cut-lab-section-cut-rounds').open).toBe(true);
+    expect(getSection('cut-lab-section-tune').closest('details:not([open])')).toBeNull();
+  });
+
+  it('ignores and removes the legacy saved closed IDs', () => {
+    renderEnabledSteps();
+    getSection('cut-lab-section-lock-pool').open = true;
+    window.localStorage.setItem('deckflow.cutlab.sections', JSON.stringify(['cut-lab-section-lock-pool']));
+    initialize();
+
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(true);
+    expect(window.localStorage.getItem('deckflow.cutlab.sections')).toBeNull();
+  });
+
+  it.each(['{not-json', '{}', 'unavailable'])('opens the selected primary with %s storage', state => {
+    renderEnabledSteps(1);
+    if (state === 'unavailable') {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('Storage unavailable');
+      });
+    } else {
+      window.localStorage.setItem('deckflow.cutlab.sections.v2', state);
+    }
+
+    initialize();
+
+    expect(getSection('cut-lab-section-competes').open).toBe(true);
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(false);
   });
 
   // Killing mutation: M18 - no-op activation on click

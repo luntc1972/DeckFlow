@@ -56,6 +56,32 @@ test('G-2 activates exactly one panel through native tab dispatch', async ({ pag
   }
 });
 
+test('shows an open section on the first and second visit to Process, Plan, Decide, and Goals', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter', landing: 'none' });
+
+  const openSectionSummary = 'details[data-cutlab-mobile-collapse][open]:not(details:not([open]) *) > summary:visible';
+  const initialPanel = page.locator('[role="tabpanel"]:visible');
+  await expect(initialPanel.locator(openSectionSummary).first()).toBeVisible();
+
+  for (const visit of [1, 2]) {
+    for (const step of [1, 2, 3, 4]) {
+      const tab = page.locator(`#cut-lab-step-tab-${step}`);
+      const panel = page.locator(`#cut-lab-step-panel-${step}`);
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expect(panel.locator(openSectionSummary).first(), `step ${step}, visit ${visit}`).toBeVisible();
+
+      if (visit === 1) {
+        await panel.locator('details[data-cutlab-mobile-collapse][open]').evaluateAll(sections => {
+          for (const section of sections as HTMLDetailsElement[]) {
+            section.open = false;
+          }
+        });
+      }
+    }
+  }
+});
+
 test('G-3 keeps Decide page bulk below the desktop and mobile headroom thresholds', async ({ page }) => {
   await importPoolToDecide(page);
 

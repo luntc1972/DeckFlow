@@ -356,7 +356,8 @@ const cutLabWhatifKeepErrorCopy = "Couldn't keep this swap — nothing changed. 
 const cutLabWhatifPreviewSummaryCopy = 'deck numbers moved.';
 const SCENARIO_INDEX_KEY = 'deckflow.cutlab.scenario-index';
 const SCENARIO_SLOT_PREFIX = 'deckflow.cutlab.scenario.';
-const CUT_LAB_SECTION_STORAGE_KEY = 'deckflow.cutlab.sections';
+const CUT_LAB_SECTION_STORAGE_KEY = 'deckflow.cutlab.sections.v2';
+const LEGACY_CUT_LAB_SECTION_STORAGE_KEY = 'deckflow.cutlab.sections';
 const MAX_SCENARIO_SLOTS = 20;
 
 const formatCountLabel = (count: number, singular: string, plural: string): string =>
@@ -447,127 +448,100 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return ordered;
   };
 
-  const getSectionCollapsibles = (): HTMLDetailsElement[] =>
-    Array.from(document.querySelectorAll<HTMLDetailsElement>('details[data-cutlab-mobile-collapse]'))
+  const getSectionCollapsibles = (root: ParentNode = document): HTMLDetailsElement[] =>
+    Array.from(root.querySelectorAll<HTMLDetailsElement>('details[data-cutlab-mobile-collapse]'))
       .filter(details => details.id.trim().length > 0);
 
-  const applyDefaultSectionCollapseState = (step: number): void => {
-    const primarySectionId = primarySectionIdsByStep.get(step);
-    if (primarySectionId) {
-      getSectionCollapsibles().forEach(details => {
-        details.toggleAttribute('open', details.id === primarySectionId);
-      });
-      return;
-    }
-
-    // Test-only partial documents from the pre-wizard suite have no tabs. Retain
-    // their prior mobile fallback while production pages use the map above.
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches) {
-      getSectionCollapsibles().forEach(details => {
-        if (legacyAuxiliarySectionIds.has(details.id)) {
-          details.removeAttribute('open');
-        }
-      });
-    }
-  };
-
-  type CollapsedSectionStorageRead =
-    | { kind: 'absent' }
-    | { kind: 'unreadable' }
-    | { kind: 'ids'; ids: string[] };
-
-  const readCollapsedSectionStorage = (): CollapsedSectionStorageRead => {
-    try {
-      const storage = getLocalStorage();
-      if (!storage) {
-        return { kind: 'unreadable' };
-      }
-
-      const raw = storage.getItem(CUT_LAB_SECTION_STORAGE_KEY);
-      if (raw === null) {
-        return { kind: 'absent' };
-      }
-
-      const parsedIds = parseJsonStringArray(raw);
-      if (parsedIds === null) {
-        return { kind: 'unreadable' };
-      }
-
-      return { kind: 'ids', ids: dedupeIds(parsedIds) };
-    } catch {
-      // Any storage/parse failure falls open to defaults.
-      return { kind: 'unreadable' };
-    }
-  };
-
   const readCollapsedSectionIds = (): string[] | null => {
-    const result = readCollapsedSectionStorage();
-    return result.kind === 'ids' ? result.ids : null;
-  };
-
-  const writeCollapsedSectionIds = (collapsedIds: string[]): void => {
     const storage = getLocalStorage();
-    if (!storage) {
-      return;
+    try {
+      storage?.removeItem(LEGACY_CUT_LAB_SECTION_STORAGE_KEY);
+    } catch {
+      // A failed legacy cleanup should not prevent reading the current key.
     }
 
     try {
-      storage.setItem(CUT_LAB_SECTION_STORAGE_KEY, JSON.stringify(dedupeIds(collapsedIds)));
+      const raw = storage?.getItem(CUT_LAB_SECTION_STORAGE_KEY);
+      return raw == null ? null : parseJsonStringArray(raw);
     } catch {
-      // localStorage unavailable/quota-exceeded — persistence is best-effort, non-fatal.
+      return null;
     }
   };
 
-  const restoreSectionCollapseState = (collapsedIds: string[]): void => {
-    const collapsedIdSet = new Set(collapsedIds);
-    getSectionCollapsibles().forEach(details => {
-      if (collapsedIdSet.has(details.id)) {
-        details.removeAttribute('open');
-        return;
-      }
-
-      details.setAttribute('open', 'open');
-    });
-  };
-
-  // Why: F-5-SIDE-EFFECT distinguishes genuine absence from malformed JSON and unavailable localStorage; only absence is a no-op.
-  const applyInitialSectionCollapseState = (): void => {
-    const storage = readCollapsedSectionStorage();
-    if (storage.kind === 'ids') {
-      restoreSectionCollapseState(storage.ids);
-      return;
-    }
-
-    const selectedStep = getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true');
-    if (selectedStep && storage.kind === 'absent') {
-      return;
-    }
-    applyDefaultSectionCollapseState(Number(selectedStep?.dataset.cutLabStep));
-  };
+  const collapsedSectionIds = new Set<string>();
+  const observedSectionState = new WeakMap<HTMLDetailsElement, boolean>();
 
   const persistSectionCollapseState = (): void => {
-    const collapsedIds = getSectionCollapsibles()
-      .filter(details => !details.open)
-      .map(details => details.id);
-    writeCollapsedSectionIds(collapsedIds);
+    try {
+      getLocalStorage()?.setItem(CUT_LAB_SECTION_STORAGE_KEY, JSON.stringify(dedupeIds([...collapsedSectionIds])));
+    } catch {
+      // Storage is best-effort and must not block navigation.
+    }
   };
 
-  const attachSectionCollapsePersistence = (): void => {
+  const rememberSectionState = (details: HTMLDetailsElement): void => {
+    if (observedSectionState.get(details) === details.open) {
+      return;
+    }
+    observedSectionState.set(details, details.open);
+    if (details.open) {
+      collapsedSectionIds.delete(details.id);
+    } else {
+      collapsedSectionIds.add(details.id);
+    }
+    persistSectionCollapseState();
+  };
+
+  const initializeSectionCollapseState = (): void => {
+    const savedIds = readCollapsedSectionIds();
+    const savedClosed = savedIds && new Set(dedupeIds(savedIds));
+    const useLegacyMobileDefaults = !savedClosed && getStepTabs().length === 0
+      && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
+
+    collapsedSectionIds.clear();
     getSectionCollapsibles().forEach(details => {
-      details.addEventListener('toggle', persistSectionCollapseState);
+      if (savedClosed) {
+        details.open = !savedClosed.has(details.id);
+      } else if (useLegacyMobileDefaults && legacyAuxiliarySectionIds.has(details.id)) {
+        details.open = false;
+      }
+
+      observedSectionState.set(details, details.open);
+      if (!details.open) {
+        collapsedSectionIds.add(details.id);
+      }
+      details.addEventListener('toggle', () => rememberSectionState(details));
     });
   };
 
-  const expandJumpTarget = (target: HTMLElement): void => {
+  const openDisclosurePath = (target: HTMLElement, remember: boolean): void => {
     for (let node: HTMLElement | null = target; node; node = node.parentElement) {
-      if (node instanceof HTMLDetailsElement) {
-        node.open = true;
+      if (!(node instanceof HTMLDetailsElement) || node.open) {
+        continue;
+      }
+      const isSection = observedSectionState.has(node);
+      if (isSection && !remember) {
+        // Capture a pending user close before opening the section for this visit.
+        rememberSectionState(node);
+        observedSectionState.set(node, true);
+      }
+      node.open = true;
+      if (isSection && remember) {
+        rememberSectionState(node);
       }
     }
-    // Persist explicitly: the details 'toggle' event is not reliably dispatched
-    // synchronously across environments, so do not rely on the toggle listener
-    // to capture a jump-driven expand.
-    persistSectionCollapseState();
+  };
+
+  const ensureStepHasOpenSection = (step: number, panel: HTMLElement): void => {
+    const sections = getSectionCollapsibles(panel);
+    if (sections.some(details => !details.closest('details:not([open])'))) {
+      return;
+    }
+
+    const primary = sections.find(details => details.id === primarySectionIdsByStep.get(step));
+    if (primary) {
+      openDisclosurePath(primary, false);
+    }
   };
 
   const focusJumpTarget = (target: HTMLElement): void => {
@@ -633,9 +607,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
     const targetPanel = document.getElementById(`cut-lab-step-panel-${step}`) as HTMLElement;
 
-    if (readCollapsedSectionIds() === null) {
-      applyDefaultSectionCollapseState(step);
-    }
+    ensureStepHasOpenSection(step, targetPanel);
 
     getStepTabs().forEach(tab => {
       const isActive = tab === button;
@@ -665,9 +637,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       tab.classList.toggle('is-active', tab === selectedTab);
     });
     const selectedStep = Number(selectedTab.dataset.cutLabStep);
-    if (Number.isInteger(selectedStep)) {
-      // Why: F-5 must not route initialization through activation, which applies collapse defaults on load.
-      setVisibleStepPanel(selectedStep);
+    if (Number.isInteger(selectedStep) && setVisibleStepPanel(selectedStep)) {
+      const selectedPanel = document.getElementById(`cut-lab-step-panel-${selectedStep}`) as HTMLElement;
+      ensureStepHasOpenSection(selectedStep, selectedPanel);
     }
     tablist.addEventListener('click', event => {
       const target = event.target;
@@ -841,7 +813,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       openReference(target, link);
       return;
     }
-    expandJumpTarget(target);
+    openDisclosurePath(target, true);
     scrollJumpTargetIntoView(target);
     focusJumpTarget(target);
     if (window.location.hash !== hash) {
@@ -859,8 +831,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     if (tab) {
       activateStepTab(tab, false);
     }
-    // Tab activation can reset collapse state, so expand the entire path afterwards.
-    expandJumpTarget(target);
+    openDisclosurePath(target, true);
     scrollJumpTargetIntoView(target);
     focusJumpTarget(target);
   };
@@ -5604,8 +5575,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const initializeCutLab = (): void => {
-    applyInitialSectionCollapseState();
-    attachSectionCollapsePersistence();
+    initializeSectionCollapseState();
     relocateScenarioSection();
     attachStepTabHandler();
     attachReferenceHandler();
