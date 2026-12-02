@@ -1,8 +1,9 @@
+import { type Page } from '@playwright/test';
 import { cutLabPool } from './fixtures/cut-lab-pool';
 import { expect, test } from './support/admin-fixtures';
 import { importPool } from './support/cut-lab-import';
 
-test.use({ enabledTools: ['Cut Lab'] });
+test.use({ enabledTools: ['Cut Lab'], reducedMotion: 'reduce' });
 
 test('shows the initialized section rail only at desktop widths', async ({ page }, testInfo) => {
   await importPool(page, cutLabPool, { commander: 'Zur the Enchanter' });
@@ -34,3 +35,70 @@ test('shows the initialized section rail only at desktop widths', async ({ page 
   await expect(page.locator('#' + tuneId + ' > summary')).toBeInViewport();
   await expect(page.locator('#cut-lab-reference')).toBeHidden();
 });
+
+const openPool = async (page: Page, width: number): Promise<void> => {
+  await page.setViewportSize({ width, height: 900 });
+  await importPool(page, cutLabPool, { landing: 'none' });
+};
+
+for (const width of [1440, 800, 390]) {
+  for (const { step, label, section } of [
+    { step: 'Cut', label: 'Tune quantities', section: 'tune' },
+    { step: 'Plan and lock', label: 'Lock your pool', section: 'lock-pool' },
+  ]) {
+    test(`reaches ${label} from Review pool in two actions at ${width}px`, async ({ page }) => {
+      await openPool(page, width);
+      await page.getByRole('tab', { name: 'Review pool' }).click();
+
+      if (width >= 1024) {
+        await page.getByRole('tab', { name: step, exact: true }).click();
+        await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: label, exact: true }).click();
+      } else {
+        const opener = page.getByRole('button', { name: 'Sections', exact: true });
+        await expect(opener).toBeInViewport({ ratio: 1 });
+        await opener.click();
+        const sheet = page.getByRole('dialog', { name: 'Sections' });
+        await sheet.getByRole('button', { name: label, exact: true }).click();
+        await expect(sheet).toBeHidden();
+      }
+
+      await expect(page.locator(`#cut-lab-section-${section} > summary`)).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(`#cut-lab-section-${section}`)).toBeFocused();
+    });
+  }
+}
+
+for (const width of [1440, 390]) {
+  test(`Lock your pool closes Plan profile from the Plan landing position at ${width}px`, async ({ page }) => {
+    await openPool(page, width);
+    await expect(page.getByRole('tab', { name: 'Plan and lock', exact: true })).toHaveAttribute('aria-selected', 'true');
+    const profile = page.locator('#cut-lab-section-plan-panel');
+    await expect(profile).toHaveJSProperty('open', true);
+
+    if (width >= 1024) {
+      await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Lock your pool' }).click();
+    } else {
+      const opener = page.getByRole('button', { name: 'Sections', exact: true });
+      await opener.focus();
+      await page.keyboard.press('Enter');
+      const sheet = page.getByRole('dialog', { name: 'Sections' });
+      const initialEntry = sheet.getByRole('button', { name: 'Plan profile' });
+      await expect(initialEntry).toBeFocused();
+      const disabledExport = sheet.getByRole('button', { name: 'Export', exact: true });
+      await expect(disabledExport).toBeDisabled();
+      await disabledExport.click({ force: true });
+      await expect(initialEntry).toBeFocused();
+      await expect(profile).toHaveJSProperty('open', true);
+      await page.keyboard.press('Escape');
+      await expect(opener).toBeFocused();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Tab');
+      await expect(sheet.getByRole('button', { name: 'Lock your pool' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(sheet).toBeHidden();
+    }
+
+    await expect(profile).toHaveJSProperty('open', false);
+    await expect(page.locator('#cut-lab-section-lock-pool > summary')).toBeInViewport({ ratio: 1 });
+  });
+}

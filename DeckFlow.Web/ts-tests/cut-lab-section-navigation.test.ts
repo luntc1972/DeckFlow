@@ -16,17 +16,18 @@ const entry = (label: string): HTMLButtonElement => {
 };
 const labels = (): string[] => entries().map(button => button.textContent!);
 
-const initialize = (activeStep: number): void => {
+const initialize = (activeStep: number, disabledStep?: number): void => {
   document.body.innerHTML = `
     <form data-cache-key="cut-lab">
       <div class="cutlab-step-rail">
         <div class="prompt-step-nav" role="tablist">
           ${[1, 2, 3, 4, 5].map(step => `
             <button type="button" role="tab" data-cut-lab-step="${step}"
-              aria-selected="${step === activeStep}" aria-controls="cut-lab-step-panel-${step}">Step ${step}</button>
+              aria-selected="${step === activeStep}" aria-disabled="${step === disabledStep}" aria-controls="cut-lab-step-panel-${step}">Step ${step}</button>
           `).join('')}
         </div>
         <nav class="cutlab-section-nav" aria-label="Sections"></nav>
+        <button type="button" data-cut-lab-sections-open aria-controls="cut-lab-sections">Sections</button>
       </div>
       <section class="result-panel">
         <details id="cut-lab-section-constraints" data-cutlab-mobile-collapse><summary>Constraints</summary></details>
@@ -51,8 +52,15 @@ const initialize = (activeStep: number): void => {
         <details id="cut-lab-section-scenarios" data-cutlab-mobile-collapse><summary>Scenarios</summary></details>
       </section>
       <section id="cut-lab-step-panel-5" role="tabpanel"></section>
+      <dialog id="cut-lab-sections" aria-label="Sections">
+        <button type="button" data-cut-lab-sections-close>Close</button>
+        <div data-cut-lab-sections-list></div>
+      </dialog>
       <dialog id="cut-lab-reference"><div data-cut-lab-reference-body></div></dialog>
     </form>`;
+  const sheet = document.querySelector<HTMLDialogElement>('#cut-lab-sections')!;
+  sheet.showModal = () => { sheet.open = true; };
+  sheet.close = () => { sheet.open = false; };
   document.dispatchEvent(new Event('DOMContentLoaded'));
 };
 
@@ -112,7 +120,7 @@ describe('Cut Lab section rail', () => {
     expect(section(target).open).toBe(true);
     expect(document.activeElement).toBe(section(target));
     expect(scrollIntoView.mock.contexts.at(-1)).toBe(section(target));
-    expect(document.querySelector('dialog')!.open).toBe(false);
+    expect(document.querySelector<HTMLDialogElement>('#cut-lab-reference')!.open).toBe(false);
     expect(submit).not.toHaveBeenCalled();
   });
 
@@ -126,7 +134,7 @@ describe('Cut Lab section rail', () => {
     expect(section(target).open).toBe(true);
     expect(document.activeElement).toBe(section(target));
     expect(scrollIntoView.mock.contexts.at(-1)).toBe(section(target));
-    expect(document.querySelector('dialog')!.open).toBe(false);
+    expect(document.querySelector<HTMLDialogElement>('#cut-lab-reference')!.open).toBe(false);
   });
 
   it('keeps the Plan accordion and section-on-entry behavior after a jump', () => {
@@ -147,21 +155,76 @@ describe('Cut Lab section rail', () => {
     expect(section('plan-panel').open).toBe(false);
   });
 
-  it('ignores an entry if its step has become disabled', () => {
-    initialize(3);
-    const destination = entry('Tune quantities');
-    tab(1).click();
-    tab(3).setAttribute('aria-disabled', 'true');
+  it('ignores rendered disabled entries in the rail and sheet', () => {
+    initialize(3, 3);
+    const railEntry = entry('Tune quantities');
+    const sheet = document.querySelector<HTMLDialogElement>('#cut-lab-sections')!;
+    document.querySelector<HTMLButtonElement>('[data-cut-lab-sections-open]')!.click();
+    const sheetEntry = sheet.querySelector<HTMLButtonElement>('[aria-controls="cut-lab-section-tune"]')!;
+    const focused = document.activeElement;
     section('cut-rounds').open = false;
     scrollIntoView.mockClear();
-    const focused = document.activeElement;
 
-    destination.click();
+    for (const destination of [railEntry, sheetEntry]) {
+      expect(destination.disabled).toBe(true);
+      const pointerDown = new Event('pointerdown', { bubbles: true, cancelable: true });
+      destination.dispatchEvent(pointerDown);
+      expect(pointerDown.defaultPrevented).toBe(true);
+      destination.click();
+      destination.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
 
-    expect(tab(1).getAttribute('aria-selected')).toBe('true');
+    expect(tab(3).getAttribute('aria-selected')).toBe('true');
     expect(section('cut-rounds').open).toBe(false);
     expect(section('tune').open).toBe(false);
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(focused);
+    expect(sheet.open).toBe(true);
+  });
+});
+
+describe('Cut Lab sections sheet', () => {
+  it('opens at the active step, contains keyboard focus, and returns focus on Escape or Close', () => {
+    initialize(2);
+    const opener = document.querySelector<HTMLButtonElement>('[data-cut-lab-sections-open]')!;
+    const sheet = document.querySelector<HTMLDialogElement>('#cut-lab-sections')!;
+    const close = sheet.querySelector<HTMLButtonElement>('[data-cut-lab-sections-close]')!;
+    const last = sheet.querySelector<HTMLButtonElement>('[aria-controls="cut-lab-section-constraints"]')!;
+    opener.click();
+    expect(sheet.open).toBe(true);
+    expect(document.activeElement?.textContent).toBe('Plan profile');
+
+    const tabAtBoundary = (button: HTMLButtonElement, shiftKey: boolean): void => {
+      button.focus();
+      const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true, shiftKey });
+      button.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    };
+    tabAtBoundary(close, true);
+    expect(document.activeElement).toBe(last);
+    tabAtBoundary(last, false);
+    expect(document.activeElement).toBe(close);
+
+    sheet.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(sheet.open).toBe(false);
+    expect(document.activeElement).toBe(opener);
+
+    opener.click();
+    close.click();
+    expect(sheet.open).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('closes on selection and lands focus on the chosen section', () => {
+    initialize(1);
+    const sheet = document.querySelector<HTMLDialogElement>('#cut-lab-sections')!;
+    document.querySelector<HTMLButtonElement>('[data-cut-lab-sections-open]')!.click();
+    sheet.querySelector<HTMLButtonElement>('[aria-controls="cut-lab-section-lock-pool"]')!.click();
+
+    expect(sheet.open).toBe(false);
+    expect(tab(2).getAttribute('aria-selected')).toBe('true');
+    expect(section('plan-panel').open).toBe(false);
+    expect(section('lock-pool').open).toBe(true);
+    expect(document.activeElement).toBe(section('lock-pool'));
   });
 });

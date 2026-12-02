@@ -8516,7 +8516,78 @@ dialog.cutlab-reference {
   background: var(--panel);
   color: var(--ink);
 }
-dialog.cutlab-reference::backdrop { background: rgba(0, 0, 0, 0.65); }
+dialog.cutlab-reference::backdrop,
+dialog.cutlab-sections::backdrop { background: rgba(0, 0, 0, 0.65); }
+
+dialog.cutlab-sections {
+  inset: auto 0 0;
+  width: min(100%, 36rem);
+  max-height: 85dvh;
+  margin: 0 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  border: 1px solid var(--line);
+  border-radius: 10px 10px 0 0;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.cutlab-sections-open:not([hidden]) {
+  display: block;
+  min-height: 44px;
+  margin: 0.25rem 0 0 auto;
+}
+
+.cutlab-section-nav ul,
+.cutlab-sections ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cutlab-section-nav p,
+.cutlab-sections p {
+  margin: 0.75rem 0 0.25rem;
+  font-weight: 600;
+}
+
+.cutlab-section-nav li button,
+.cutlab-sections li button {
+  width: 100%;
+  border: 0;
+  padding: 0.25rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cutlab-sections li button {
+  min-height: 44px;
+}
+
+.cutlab-section-nav li button:enabled:hover,
+.cutlab-sections li button:enabled:hover {
+  text-decoration: underline;
+}
+
+.cutlab-section-nav li button:disabled,
+.cutlab-sections li button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (640px < width < 1024px) {
+  .cutlab-workspace .cutlab-step-rail {
+    position: sticky;
+    top: 0;
+    z-index: 850;
+    padding-block: 0.25rem;
+    background: var(--panel);
+  }
+}
+
 @media (min-width: 1024px) {
   .cutlab-workspace .deck-history-results {
     display: grid;
@@ -8548,31 +8619,7 @@ dialog.cutlab-reference::backdrop { background: rgba(0, 0, 0, 0.65); }
     padding: 0.25rem;
   }
 
-  .cutlab-section-nav ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .cutlab-section-nav p {
-    margin: 0.75rem 0 0.25rem;
-    font-weight: 600;
-  }
-
-  .cutlab-section-nav button {
-    width: 100%;
-    border: 0;
-    padding: 0.25rem;
-    background: none;
-    color: var(--ink);
-    font: inherit;
-    text-align: start;
-    cursor: pointer;
-  }
-
-  .cutlab-section-nav button:hover {
-    text-decoration: underline;
-  }
+  .cutlab-sections-open:not([hidden]) { display: none; }
 }
 @media (max-width: 640px) {
   body:has(.cutlab-workspace .cutlab-step-rail) { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }

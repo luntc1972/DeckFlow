@@ -262,6 +262,8 @@
         <div class="cutlab-step-rail">
             @await Html.PartialAsync("_WorkflowStepTabs", exportTabs)
             <nav class="cutlab-section-nav" aria-label="Sections" hidden></nav>
+            <button type="button" class="clear-cache-button cutlab-sections-open" data-cut-lab-sections-open
+                    aria-haspopup="dialog" aria-controls="cut-lab-sections" hidden>Sections</button>
         </div>
         <div class="toolbar">
             <button type="button" class="run-button" data-cut-lab-session-download>Download session</button>
@@ -1548,6 +1550,11 @@
                 </form>
             </details>
         </section>
+
+        <dialog id="cut-lab-sections" class="cutlab-sections" aria-label="Sections">
+            <button type="button" class="clear-cache-button" data-cut-lab-sections-close>Close</button>
+            <div data-cut-lab-sections-list></div>
+        </dialog>
 
         <dialog id="cut-lab-reference" class="cutlab-reference" aria-label="Cut Lab reference">
             <button type="button" class="clear-cache-button" data-cut-lab-reference-close>Close</button>

@@ -207,7 +207,21 @@ const buildFixture = (options: { includePlainsRow?: boolean; addableBasics?: str
         <span data-cut-lab-sticky-remaining>1 to cut</span>
         <span data-cut-lab-sticky-accepted>0 cuts so far</span>
       </div>
-      <button type="button" id="cut-lab-step-tab-5" class="prompt-step-tab" aria-disabled="true">Export</button>
+      <div class="prompt-step-nav" role="tablist">
+        <button type="button" role="tab" data-cut-lab-step="3" aria-selected="true">Cut</button>
+        <button type="submit" form="cut-lab-export-form" role="tab" data-cut-lab-step="5" id="cut-lab-step-tab-5"
+          class="prompt-step-tab" aria-selected="false" aria-disabled="true">Export</button>
+      </div>
+      <nav class="cutlab-section-nav" aria-label="Sections"></nav>
+      <button type="button" data-cut-lab-sections-open>Sections</button>
+      <dialog id="cut-lab-sections" aria-label="Sections">
+        <button type="button" data-cut-lab-sections-close>Close</button>
+        <div data-cut-lab-sections-list></div>
+      </dialog>
+      <div id="cut-lab-step-panel-3" role="tabpanel"></div>
+      <div id="cut-lab-step-panel-5" role="tabpanel" hidden>
+        <details id="cut-lab-section-export" data-cutlab-mobile-collapse><summary>Export</summary></details>
+      </div>
     </section>
     <section class="result-panel">
       <div class="cutlab-round-banner">
@@ -360,6 +374,60 @@ describe('cut-lab adjust enhancement', () => {
     const rowButtons = document.querySelectorAll<HTMLButtonElement>('tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-adjust]');
     expect(rowButtons[0]?.disabled).toBe(false);
     expect(rowButtons[1]?.disabled).toBe(true);
+  });
+
+  it('updates rendered Export entries as the count enters and leaves the target', async () => {
+    buildFixture();
+    const sheet = document.querySelector<HTMLDialogElement>('#cut-lab-sections')!;
+    sheet.showModal = () => { sheet.open = true; };
+    sheet.close = () => { sheet.open = false; };
+    const opener = document.querySelector<HTMLButtonElement>('[data-cut-lab-sections-open]')!;
+    const entry = (container: ParentNode): HTMLButtonElement =>
+      container.querySelector<HTMLButtonElement>('[aria-controls="cut-lab-section-export"]')!;
+    const rail = document.querySelector('.cutlab-section-nav')!;
+    const destination = document.querySelector<HTMLDetailsElement>('#cut-lab-section-export')!;
+    const exportTab = document.querySelector<HTMLButtonElement>('#cut-lab-step-tab-5')!;
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector('#cut-lab-export-form')!.addEventListener('submit', submit);
+
+    const adjustCount = async (delta: number, currentCount: number): Promise<void> => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          patch: buildPatch(buildStateJson(98, currentCount - 99), {
+            currentCount,
+            canBuildExport: currentCount === 100,
+          }),
+        }),
+      });
+      const button = document.querySelector<HTMLButtonElement>(
+        `tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-delta="${delta}"]`,
+      )!;
+      button.closest('form')!.dispatchEvent(new SubmitEvent('submit', {
+        bubbles: true, cancelable: true, submitter: button,
+      }));
+      await flushAdjustSubmit();
+    };
+
+    opener.click();
+    expect(entry(sheet).disabled).toBe(true);
+    expect(rail.contains(entry(sheet))).toBe(false);
+    await adjustCount(1, 100);
+    expect(entry(sheet).disabled).toBe(false);
+
+    entry(sheet).click();
+    expect(sheet.open).toBe(false);
+    expect(destination.open).toBe(true);
+    expect(document.activeElement).toBe(destination);
+    expect(exportTab.getAttribute('aria-selected')).toBe('true');
+    expect(entry(rail).disabled).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+    exportTab.click();
+    expect(submit).toHaveBeenCalledTimes(1);
+
+    await adjustCount(-1, 99);
+    expect(entry(rail).disabled).toBe(true);
+    expect(entry(sheet).disabled).toBe(true);
   });
 
   it('preserves the existing proposal and findings panels when adjust returns a light patch', async () => {

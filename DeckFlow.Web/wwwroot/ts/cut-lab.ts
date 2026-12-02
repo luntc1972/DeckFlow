@@ -607,6 +607,15 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const prefersReduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rail = document.querySelector<HTMLElement>('.cutlab-workspace .cutlab-step-rail');
+    if (rail && window.getComputedStyle(rail).position === 'sticky'
+      && typeof window.matchMedia === 'function' && window.matchMedia('(640px < width < 1024px)').matches) {
+      // The tabs can wrap. Measure the rail so the section header clears it after the jump.
+      const gap = Number.parseFloat(window.getComputedStyle(target).scrollMarginTop) || 0;
+      const top = window.scrollY + target.getBoundingClientRect().top - rail.offsetHeight - gap;
+      window.scrollTo({ top, behavior: prefersReduced ? 'auto' : 'smooth' });
+      return;
+    }
     target.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
   };
 
@@ -650,44 +659,100 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     });
   };
 
-  const renderSectionNavigation = (tab: HTMLButtonElement): void => {
-    const navigation = document.querySelector<HTMLElement>('.cutlab-section-nav');
-    if (!navigation) {
-      return;
-    }
-
-    const step = Number(tab.dataset.cutLabStep);
-    const alwaysAvailable = 'Always available';
-    const groups = [
-      { step, label: tab.getAttribute('aria-label') ?? tab.textContent?.trim() ?? '' },
-      { step: null, label: alwaysAvailable },
-    ];
-    navigation.replaceChildren();
-    for (const group of groups) {
-      const sections = sectionIndex.get(group.step);
+  const renderSectionGroups = (
+    container: HTMLElement,
+    tabs: HTMLButtonElement[],
+    showStepHeadings: boolean,
+    beforeJump?: () => void,
+  ): void => {
+    container.replaceChildren();
+    for (const tab of [...tabs, null]) {
+      const step = tab ? Number(tab.dataset.cutLabStep) : null;
+      const sections = sectionIndex.get(step);
       if (!sections?.length) {
         continue;
       }
-      if (group.step === null) {
+
+      const label = tab ? tab.getAttribute('aria-label') ?? tab.textContent?.trim() ?? '' : 'Always available';
+      if (showStepHeadings || !tab) {
         const heading = document.createElement('p');
-        heading.textContent = alwaysAvailable;
-        navigation.append(heading);
+        heading.textContent = label;
+        container.append(heading);
       }
       const list = document.createElement('ul');
-      list.setAttribute('aria-label', group.label);
+      list.setAttribute('aria-label', label);
       for (const section of sections) {
         const item = document.createElement('li');
         const entry = document.createElement('button');
         entry.type = 'button';
         entry.textContent = section.querySelector(':scope > summary')?.textContent?.trim() ?? '';
         entry.setAttribute('aria-controls', section.id);
-        entry.addEventListener('click', () => switchTabAndOpen(section.id));
+        if (tab) {
+          entry.dataset.cutLabSectionStep = tab.dataset.cutLabStep;
+          entry.disabled = tab.getAttribute('aria-disabled') === 'true';
+        }
+        entry.addEventListener('pointerdown', event => {
+          // Native disabled buttons can still blur the focused element on pointer activation.
+          if (entry.disabled) {
+            event.preventDefault();
+          }
+        });
+        entry.addEventListener('click', () => switchTabAndOpen(section.id, beforeJump));
         item.append(entry);
         list.append(item);
       }
-      navigation.append(list);
+      container.append(list);
     }
-    navigation.hidden = navigation.childElementCount === 0;
+  };
+
+  const renderSectionNavigation = (tab: HTMLButtonElement): void => {
+    const navigation = document.querySelector<HTMLElement>('.cutlab-section-nav');
+    if (navigation) {
+      renderSectionGroups(navigation, [tab], false);
+      navigation.hidden = navigation.childElementCount === 0;
+    }
+  };
+
+  const attachSectionsSheet = (): void => {
+    const opener = document.querySelector<HTMLButtonElement>('[data-cut-lab-sections-open]');
+    const sheet = document.querySelector<HTMLDialogElement>('#cut-lab-sections');
+    const close = sheet?.querySelector<HTMLButtonElement>('[data-cut-lab-sections-close]');
+    const list = sheet?.querySelector<HTMLElement>('[data-cut-lab-sections-list]');
+    if (!opener || !sheet || !close || !list) {
+      return;
+    }
+
+    renderSectionGroups(list, getStepTabs(), true, () => sheet.close());
+    opener.hidden = false;
+    opener.addEventListener('click', () => {
+      const activeStep = getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.cutLabStep;
+      const firstEntry = list.querySelector<HTMLButtonElement>(
+        `[data-cut-lab-section-step="${activeStep}"]:enabled`
+      );
+      sheet.showModal();
+      (firstEntry ?? close).focus();
+    });
+
+    const dismiss = (): void => {
+      sheet.close();
+      opener.focus({ preventScroll: true });
+    };
+    close.addEventListener('click', dismiss);
+    sheet.addEventListener('cancel', event => {
+      event.preventDefault();
+      dismiss();
+    });
+    sheet.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') {
+        return;
+      }
+      const entries = list.querySelectorAll<HTMLButtonElement>('button:enabled');
+      const last = entries[entries.length - 1] ?? close;
+      if (event.shiftKey ? document.activeElement === close : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : close).focus();
+      }
+    });
   };
 
   // Why: This is the single writer of step-panel hidden state, without collapse, ARIA or focus behavior.
@@ -939,7 +1004,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
   };
 
-  const switchTabAndOpen = (targetId: string): void => {
+  const switchTabAndOpen = (targetId: string, beforeJump?: () => void): void => {
     const target = document.getElementById(targetId);
     if (!(target instanceof HTMLElement)) {
       return;
@@ -949,6 +1014,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     if (tab?.getAttribute('aria-disabled') === 'true') {
       return;
     }
+    beforeJump?.();
     if (tab && tab.getAttribute('aria-selected') !== 'true') {
       activateStepTab(tab, false);
     }
@@ -3627,6 +3693,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const exportTab = getExportStepTab();
     if (exportTab) {
       exportTab.setAttribute('aria-disabled', atTarget ? 'false' : 'true');
+      document.querySelectorAll<HTMLButtonElement>(
+        `[data-cut-lab-section-step="${exportTab.dataset.cutLabStep}"]`
+      ).forEach(entry => { entry.disabled = !atTarget; });
     }
 
     const buildExportSubmit = getBuildExportSubmit();
@@ -5713,6 +5782,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     relocateScenarioSection();
     indexSections();
     attachStepTabHandler();
+    attachSectionsSheet();
     attachReferenceHandler();
     attachAnchorNavHandler();
     updateStepOrientation();
