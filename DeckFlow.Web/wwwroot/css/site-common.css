@@ -6918,13 +6918,23 @@ html {
 
 @media (min-width: 901px) {
   .tool-nav {
-    position: absolute;
-    top: 0.25rem;
-    left: 9rem;
+    position: relative;
     z-index: 51;
     display: inline-flex;
     flex-wrap: nowrap;
     margin-bottom: 0;
+  }
+
+  @supports (left: anchor(--page-brand right)) {
+    .page-brand {
+      anchor-name: --page-brand;
+    }
+
+    .tool-nav {
+      position: absolute;
+      top: 0.25rem;
+      left: calc(anchor(--page-brand right) + 1rem);
+    }
   }
 
   .tool-nav .tool-nav__menu-toggle {
