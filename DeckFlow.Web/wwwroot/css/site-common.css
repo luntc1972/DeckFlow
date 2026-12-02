@@ -6928,11 +6928,11 @@ html {
     margin-bottom: 0;
   }
 
-  @supports (left: anchor(--page-brand right)) {
-    .page-brand {
-      anchor-name: --page-brand;
-    }
+  .page-brand {
+    anchor-name: --page-brand;
+  }
 
+  @supports (left: anchor(--page-brand right)) {
     .tool-nav {
       left: calc(anchor(--page-brand right) + 1rem);
     }
