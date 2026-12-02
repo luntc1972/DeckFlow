@@ -116,7 +116,7 @@ const driveOneJsDecide = async (page: Page): Promise<void> => {
     () => page.locator('.cutlab-proposal .cutlab-decision-btn--accept').click(),
     { message: 'Cut Lab decide request must succeed before review capture' },
   );
-  await page.getByRole('tab', { name: 'Process' }).click();
+  await page.getByRole('tab', { name: 'Review pool' }).click();
   await expect(page.locator('[data-cut-lab-structural-findings]')).toBeVisible();
   expect(
     await page.locator('.cutlab-proposal__evidence .kb-chip, [data-cut-lab-package-id] .kb-chip').count(),
@@ -128,11 +128,11 @@ const prepareReviewCapture = async (page: Page): Promise<void> => {
   await importPoolToLandsGroup(page, oversizedPool);
   await expandMobileCollapsibles(page);
   await createLockedFastManaPackage(page);
-  await page.getByRole('tab', { name: 'Decide' }).click();
+  await page.getByRole('tab', { name: 'Cut' }).click();
   await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
   await driveOneJsDecide(page);
 
-  await page.getByRole('tab', { name: 'Process' }).click();
+  await page.getByRole('tab', { name: 'Review pool' }).click();
   await expandCutLabSection(page, 'cut-lab-section-competes');
   const landsGroup = await openRoleGroup(page, 'Lands');
   await expect(landsGroup.locator('[data-cut-lab-lock-role="lands"]')).toBeVisible();
@@ -142,7 +142,7 @@ const prepareReviewCapture = async (page: Page): Promise<void> => {
   await expect(page.locator('#cut-lab-section-packages')).toHaveAttribute('open', '');
   await expect(page.locator('[data-cut-lab-package-id]').filter({ hasText: 'Fast mana' })).toBeVisible();
 
-  await page.getByRole('tab', { name: 'Decide' }).click();
+  await page.getByRole('tab', { name: 'Cut' }).click();
   await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
   await page.locator('#cut-lab-section-cut-rounds').scrollIntoViewIfNeeded();
   await expect(page.locator('.cutlab-sticky-bar[data-cut-lab-sticky-target]')).toBeVisible();
@@ -221,7 +221,7 @@ test('captures cross-theme mobile chrome and back-to-top tap-target coverage for
     const stickyBarBox = await getBoundingBox(stickyBar, 'Sticky bar');
     expect(Math.abs(stickyBarBox.y), `${theme.name}: stuck bar starts at viewport top`).toBeLessThanOrEqual(4);
 
-    await page.getByRole('tab', { name: 'Process' }).click();
+    await page.getByRole('tab', { name: 'Review pool' }).click();
     await expandCutLabSection(page, 'cut-lab-section-lock-pool');
     await expect(poolFilter).toBeVisible();
     await expect(page.locator('.cutlab-pool-search')).toBeVisible();

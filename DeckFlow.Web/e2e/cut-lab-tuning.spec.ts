@@ -112,7 +112,7 @@ const acceptUntilRemainingBySingleCopyCuts = async (page: Page, targetRemaining:
     expect(await getRowQuantity(page, cardName)).toBe(1);
 
     const heading = (await headingLocator.textContent())?.trim() ?? '';
-    await page.getByRole('tab', { name: 'Decide' }).click();
+    await page.getByRole('tab', { name: 'Cut' }).click();
     await page.locator('.cutlab-proposal .cutlab-decision-btn--accept').first().click();
     // The first decide pays cold JIT + cold sim-cache cost; allow headroom on slow CI.
     await expect(page.locator('[data-cut-lab-sticky-remaining]')).toHaveText(`${remaining - 1} to cut`, { timeout: 30_000 });

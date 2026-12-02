@@ -87,14 +87,14 @@ test('previews, discards, and keeps a what-if swap without mutating state until 
   await expandCutLabSection(page, 'cut-lab-section-lock-pool');
 
   await page.locator('tr[data-cut-lab-card="Plains"] input[data-cut-lab-lock-card]').check();
-  await page.getByRole('tab', { name: 'Decide' }).click();
+  await page.getByRole('tab', { name: 'Cut' }).click();
   const cutPileCard = await acceptCurrentProposal(page);
   await expect(page.locator('[data-cut-lab-sticky-accepted]')).toContainText('1 cut so far');
 
   // The what-if selects live in the Goals panel, not Decide -- switch before
   // any interaction with them (reads via evaluateAll don't need this, but
   // .selectOption()/.click() below do).
-  await page.getByRole('tab', { name: 'Goals' }).click();
+  await page.getByRole('tab', { name: 'Check goals' }).click();
 
   const cardOutSelect = 'select[data-cut-lab-whatif-card-out]';
   const cardInSelect = 'select[data-cut-lab-whatif-card-in]';
@@ -186,7 +186,7 @@ test('accepted-cut swap opens Goals, preselects its canonical card and focuses c
   expect(cardName).toBeTruthy();
   await expect(swap).toHaveText('What if I swap this?');
   await swap.click();
-  await expect(page.getByRole('tab', { name: 'Goals', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Check goals', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#cut-lab-section-whatif')).toHaveAttribute('open', '');
   await expect(page.locator('select[data-cut-lab-whatif-card-in]')).toHaveValue(cardName!);
   const cardOut = page.locator('select[data-cut-lab-whatif-card-out]');

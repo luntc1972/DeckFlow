@@ -2625,6 +2625,10 @@ table[data-prompt-cedh-reference-table] th[aria-sort="descending"] .cedh-sort-in
     display: none;
 }
 
+.prompt-step-tab__short-label {
+    display: none;
+}
+
 .prompt-step-tab[aria-disabled="true"] {
   color: var(--muted);
   cursor: not-allowed;

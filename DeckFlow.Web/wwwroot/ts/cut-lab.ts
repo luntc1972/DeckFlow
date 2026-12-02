@@ -394,6 +394,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     [4, 'cut-lab-section-goals'],
     [5, 'cut-lab-section-export'],
   ]);
+  // These values match the role override POST contract in CutLabSteps.FromOrigin.
+  const roleOriginByStep = new Map<number, string>([
+    [1, 'Process'],
+    [2, 'Plan'],
+    [3, 'Decide'],
+    [4, 'Goals'],
+    [5, 'Export'],
+  ]);
   const legacyAuxiliarySectionIds = new Set<string>([
     'cut-lab-section-packages',
     'cut-lab-section-scenarios',
@@ -2316,7 +2324,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const originInput = dialog.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]');
     if (originInput) {
-      originInput.value = document.querySelector<HTMLElement>('[data-cut-lab-step][aria-selected="true"]')?.getAttribute('aria-label') ?? 'Plan';
+      const selectedTab = getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true');
+      originInput.value = roleOriginByStep.get(Number(selectedTab?.dataset.cutLabStep)) ?? 'Plan';
     }
     const roleBlock = dialog.querySelector<HTMLElement>('[data-cut-lab-role-block]');
     roleSuggestionsExpanded = false;
@@ -5011,8 +5020,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const form = document.createElement('form'); form.method = 'post'; form.action = source.action;
     const token = main.querySelector<HTMLInputElement>(`input[name="${cutLabAntiForgeryFieldName}"]`);
     const fields: Record<string, string> = { CutLabStateJson: stateJson, CardName: edit.cardName, Operation: edit.operation };
-    const originStep = source.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]');
-    if (originStep) fields.originStep = originStep.value;
+    // Preserve the wire origin captured when the dialog opened.
+    const originStep = source.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]')?.value;
+    if (originStep !== undefined) fields.originStep = originStep;
     if (edit.role) fields.Role = edit.role;
     if (token) fields[token.name] = token.value;
     Object.entries(fields).forEach(([name, value]) => { const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; form.append(input); });

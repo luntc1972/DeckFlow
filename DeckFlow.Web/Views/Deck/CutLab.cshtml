@@ -16,15 +16,15 @@
         TabIdPrefix: "cut-lab-step-tab",
         PanelIdPrefix: "cut-lab-step-panel",
         DataShowStepAttribute: "cut-lab-step",
-        CurrentStepOverride: Model.CurrentStepOverride,
+        CurrentStepOverride: Model.CurrentStepOverride ?? CutLabSteps.Plan,
         UseMobileLabeledTabs: true,
         Steps:
         [
-            new WorkflowStepTab(CutLabSteps.Process, "Process", IsComplete: Model.HasResult),
-            new WorkflowStepTab(CutLabSteps.Plan, "Plan", IsComplete: false, IsEnabled: true),
-            new WorkflowStepTab(CutLabSteps.Decide, "Decide", IsComplete: cardsRemainingToTarget == 0),
-            new WorkflowStepTab(CutLabSteps.Goals, "Goals", IsComplete: true),
-            new WorkflowStepTab(CutLabSteps.Export, "Export", IsComplete: Model.Export.HasExport, IsEnabled: currentCount == 100, SubmitFormId: "cut-lab-export-form"),
+            new WorkflowStepTab(CutLabSteps.Process, "Review pool", IsComplete: Model.HasResult, ShortLabel: "Review"),
+            new WorkflowStepTab(CutLabSteps.Plan, "Plan and lock", IsComplete: false, IsEnabled: true, ShortLabel: "Plan"),
+            new WorkflowStepTab(CutLabSteps.Decide, "Cut", IsComplete: cardsRemainingToTarget == 0, ShortLabel: "Cut"),
+            new WorkflowStepTab(CutLabSteps.Goals, "Check goals", IsComplete: true, ShortLabel: "Goals"),
+            new WorkflowStepTab(CutLabSteps.Export, "Export", IsComplete: Model.Export.HasExport, IsEnabled: currentCount == 100, SubmitFormId: "cut-lab-export-form", ShortLabel: "Export"),
         ]);
     string DeltaValueClass(CutLabMetricDirection direction) => direction switch
     {
@@ -147,10 +147,11 @@
     <details class="cutlab-collapsible" open>
         <summary class="cutlab-collapsible__summary">How Cut Lab works</summary>
         <ol>
-            <li>Lock the cards that must survive — tick a card to lock it.</li>
-            <li>Cut Lab proposes cuts one at a time — you don't pick cards, it does.</li>
-            <li>Accept / Reject / Defer each proposal until you reach 100.</li>
-            <li>Tune land / multiple-copy counts, then Export.</li>
+            <li><strong>Review pool</strong> to see its structure and roles.</li>
+            <li><strong>Plan and lock</strong> to set the deck's direction and lock key cards.</li>
+            <li><strong>Cut</strong> by reviewing proposals and tuning quantities to reach 100.</li>
+            <li><strong>Check goals</strong> and see how swaps could affect them.</li>
+            <li><strong>Export</strong> the final list or a CUT/ADD patch.</li>
         </ol>
     </details>
 </section>

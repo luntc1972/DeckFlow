@@ -127,31 +127,29 @@ test.describe('Cut Lab responsive behavior', () => {
     const tabs = nav.locator('.prompt-step-tab');
     await expect(tabs).toHaveCount(5);
 
+    const fullNames = ['Review pool', 'Plan and lock', 'Cut', 'Check goals', 'Export'];
+    const shortNames = ['Review', 'Plan', 'Cut', 'Goals', 'Export'];
+    for (const [index, tab] of (await tabs.all()).entries()) {
+      await expect(tab).toHaveAccessibleName(fullNames[index]);
+      const label = tab.locator(isMobile ? '.prompt-step-tab__short-label' : '.prompt-step-tab__label');
+      await expect(label).toHaveText(isMobile ? shortNames[index] : fullNames[index]);
+      await expect(label).toBeVisible();
+    }
+
     if (!isMobile) {
       return;
     }
 
     await expect(nav).toHaveClass(/prompt-step-nav--labeled/);
-    await expect(tabs.locator('.prompt-step-tab__label')).toHaveText([
-      'Process',
-      'Plan',
-      'Decide',
-      'Goals',
-      'Export',
-    ]);
-
-    for (const label of await tabs.locator('.prompt-step-tab__label').all()) {
-      await expect(label).toBeVisible();
-    }
 
     const tabMetrics = await tabs.evaluateAll(elements => elements.map(element => {
       const rect = element.getBoundingClientRect();
-      return { text: element.textContent?.trim(), width: rect.width, height: rect.height };
+      return { text: (element as HTMLElement).innerText.replace(/\s+/g, ''), width: rect.width, height: rect.height };
     }));
     expect(tabMetrics).toEqual(expect.arrayContaining([
-      expect.objectContaining({ text: '1Process' }),
+      expect.objectContaining({ text: '1Review' }),
       expect.objectContaining({ text: '2Plan' }),
-      expect.objectContaining({ text: '3Decide' }),
+      expect.objectContaining({ text: '3Cut' }),
       expect.objectContaining({ text: '4Goals' }),
       expect.objectContaining({ text: '5Export' }),
     ]));

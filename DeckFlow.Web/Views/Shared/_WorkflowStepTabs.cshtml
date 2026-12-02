@@ -38,6 +38,6 @@
                 aria-disabled="@(!step.IsEnabled ? "true" : "false")"
                 aria-label="@step.Label"
                 form="@step.SubmitFormId"
-                data-@(Model.DataShowStepAttribute)="@step.Step"><span class="prompt-step-tab__num" aria-hidden="true">@step.Step</span><span class="prompt-step-tab__label">@step.Label</span></button>
+                data-@(Model.DataShowStepAttribute)="@step.Step"><span class="prompt-step-tab__num" aria-hidden="true">@step.Step</span><span class="prompt-step-tab__label">@step.Label</span>@if (step.ShortLabel is not null){<span class="prompt-step-tab__short-label">@step.ShortLabel</span>}</button>
     }
 </div>

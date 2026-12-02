@@ -57,7 +57,7 @@ public sealed class CutLabViewRenderTests
             ("Not yet protected:", "Not yet locked:"),
             ("Protect a role with its", "Lock every card in a role with Lock all"),
             ("then protect the cards that must survive", "then lock the cards that must survive"),
-            ("tick a card to protect it", "tick a card to lock it"),
+            ("tick a card to protect it", "set the deck's direction and lock key cards"),
             ("rebuilding your protected pool", "rebuilding your locked pool"),
         })
         {
@@ -74,7 +74,7 @@ public sealed class CutLabViewRenderTests
     public async Task ResultView_ReorderedWorkflow_KeepsPoolInsidePlanAndSelectsPlan()
     {
         string html = await RenderAsync(BuildTwinBadgeModel());
-        string[] names = ["Process", "Plan", "Decide", "Goals", "Export"];
+        string[] names = ["Review pool", "Plan and lock", "Cut", "Check goals", "Export"];
         for (int step = 1; step <= names.Length; step++)
         {
             string tab = Regex.Match(html, $"<button[^>]*id=\"cut-lab-step-tab-{step}\"[^>]*>").Value;
@@ -94,6 +94,19 @@ public sealed class CutLabViewRenderTests
         Assert.True(process < plan && plan < planSection && planSection < pool && pool < decide && decide < rounds && rounds < goals);
         Assert.Contains("id=\"cut-lab-section-competes\"", html[process..plan]);
         Assert.DoesNotContain("<form", html[pool..decide]);
+    }
+
+    [Fact]
+    public async Task ResultView_WithStepOverride_SelectsOverrideAndRendersFullLabels()
+    {
+        string html = await RenderAsync(BuildTwinBadgeModel() with { CurrentStepOverride = CutLabSteps.Goals });
+        string[] names = ["Review pool", "Plan and lock", "Cut", "Check goals", "Export"];
+        for (int step = 1; step <= names.Length; step++)
+        {
+            string tab = Regex.Match(html, $"<button[^>]*id=\"cut-lab-step-tab-{step}\"[^>]*>.*?</button>", RegexOptions.Singleline).Value;
+            Assert.Contains($"aria-selected=\"{(step == CutLabSteps.Goals ? "true" : "false")}\"", tab);
+            Assert.Contains($"class=\"prompt-step-tab__label\">{names[step - 1]}</span>", tab);
+        }
     }
 
     [Fact]
@@ -164,8 +177,8 @@ public sealed class CutLabViewRenderTests
         // a profile that is legitimately all-unchecked.
         string html = await RenderAsync(BuildTwinBadgeModel());
 
-        int planTabEnd = html.IndexOf("aria-label=\"Plan\"", StringComparison.Ordinal);
-        Assert.True(planTabEnd >= 0, "The Plan workflow tab should render.");
+        int planTabEnd = html.IndexOf("aria-label=\"Plan and lock\"", StringComparison.Ordinal);
+        Assert.True(planTabEnd >= 0, "The Plan and lock workflow tab should render.");
         string planTab = html.Substring(Math.Max(0, planTabEnd - 300), 300);
 
         Assert.Contains("aria-disabled=\"false\"", planTab, StringComparison.Ordinal);

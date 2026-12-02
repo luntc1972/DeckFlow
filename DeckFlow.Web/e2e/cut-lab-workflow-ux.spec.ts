@@ -13,7 +13,7 @@ const importPoolToDecide = async (page: Page): Promise<void> => {
   await expandCutLabSection(page, 'cut-lab-section-competes');
   await openRoleGroup(page, 'Lands');
   await expect(page.locator('[data-cut-lab-lock-role="lands"]')).toBeVisible();
-  const decideStep = page.locator('[role="tab"][aria-label="Decide"]');
+  const decideStep = page.locator('[role="tab"][aria-label="Cut"]');
   await decideStep.click();
   await expect(decideStep).toHaveAttribute('aria-selected', 'true');
 };
@@ -85,7 +85,7 @@ test('shows an open section on the first and second visit to Process, Plan, Deci
 test('G-3 keeps Decide page bulk below the desktop and mobile headroom thresholds', async ({ page }) => {
   await importPoolToDecide(page);
 
-  const decideTab = page.locator('[role="tab"][aria-label="Decide"]');
+  const decideTab = page.locator('[role="tab"][aria-label="Cut"]');
   await expect(decideTab).toBeVisible();
   await expect(decideTab).toHaveAttribute('aria-disabled', 'false');
   await decideTab.click();
@@ -120,7 +120,7 @@ test('G-4 collapses intake after import and exposes the commander summary', asyn
 test('G-5 keeps the complete Accept button visible and hit-testable while Decide evidence scrolls', async ({ page }) => {
   await importPoolToDecide(page);
 
-  const decideTab = page.locator('[role="tab"][aria-label="Decide"]');
+  const decideTab = page.locator('[role="tab"][aria-label="Cut"]');
   await decideTab.click();
   await expect(decideTab).toHaveAttribute('aria-selected', 'true');
   // The Decide step no longer guarantees cut rounds is expanded; expand it through the UI before controls enter the accessibility tree.
@@ -181,7 +181,7 @@ test('G-5 keeps the complete Accept button visible and hit-testable while Decide
 test('G-6 lets a workflow control beneath the pinned proposal receive a click', async ({ page }) => {
   await importPoolToDecide(page);
 
-  const decideTab = page.locator('[role="tab"][aria-label="Decide"]');
+  const decideTab = page.locator('[role="tab"][aria-label="Cut"]');
   await decideTab.click();
   await expect(decideTab).toHaveAttribute('aria-selected', 'true');
   // The Decide step no longer guarantees cut rounds is expanded; expand it through the UI before controls enter the accessibility tree.
@@ -274,7 +274,7 @@ test('Decide callout opens Plan and follows non-commander locks without reload',
   await expect(page.locator('tr[data-cut-lab-commander="false"] input[data-cut-lab-lock-card]:checked')).toHaveCount(0);
   await expect(callout).toBeVisible();
   await callout.getByRole('link', { name: 'Lock your pool', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Plan', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Plan and lock', exact: true })).toHaveAttribute('aria-selected', 'true');
   const lockPool = page.locator('#cut-lab-section-lock-pool');
   await expect(lockPool).toHaveAttribute('open', '');
   await expect(lockPool).toBeInViewport();
@@ -282,13 +282,13 @@ test('Decide callout opens Plan and follows non-commander locks without reload',
   const lock = lockPool.locator('tr[data-cut-lab-card="Plains"] input[data-cut-lab-lock-card]');
   await lock.check();
   await expect(callout).toHaveAttribute('hidden', '');
-  await page.getByRole('tab', { name: 'Decide', exact: true }).click();
+  await page.getByRole('tab', { name: 'Cut', exact: true }).click();
   await expect(callout).toBeHidden();
-  await page.getByRole('tab', { name: 'Plan', exact: true }).click();
+  await page.getByRole('tab', { name: 'Plan and lock', exact: true }).click();
   await expandCutLabSection(page, 'cut-lab-section-lock-pool');
   await lock.uncheck();
   await expect(callout).not.toHaveAttribute('hidden', '');
-  await page.getByRole('tab', { name: 'Decide', exact: true }).click();
+  await page.getByRole('tab', { name: 'Cut', exact: true }).click();
   await expect(callout).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-t2c-document', 'original');
 });
@@ -296,7 +296,7 @@ test('Decide callout opens Plan and follows non-commander locks without reload',
 test('Manage packages opens Plan with Lock your pool and Packages in viewport', async ({ page }) => {
   await importPoolToDecide(page);
   await page.getByRole('link', { name: 'Manage packages', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Plan', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Plan and lock', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#cut-lab-section-lock-pool')).toHaveAttribute('open', '');
   const packages = page.locator('#cut-lab-section-packages');
   await expect(packages).toHaveAttribute('open', '');

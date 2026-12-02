@@ -58,7 +58,7 @@ const importPoolToRoleFloors = async (page: Page, pool = oversizedPool, commande
 
 const waitForCutRounds = async (page: Page, enhancedTabs = true): Promise<void> => {
   if (enhancedTabs) {
-    await page.getByRole('tab', { name: 'Decide' }).click();
+    await page.getByRole('tab', { name: 'Cut' }).click();
   }
   await expandCutLabSection(page, 'cut-lab-section-cut-rounds', enhancedTabs);
   await expect(page.getByRole('heading', { name: 'Cut rounds' })).toBeVisible();
@@ -227,7 +227,7 @@ test('preserves the adjusted interaction-targeted floor and badge across Recalcu
   await interactionInput.blur();
   await page.locator('[data-cut-lab-recalculate]').click();
 
-  await page.getByRole('tab', { name: 'Process' }).click();
+  await page.getByRole('tab', { name: 'Review pool' }).click();
   await expandCutLabSection(page, 'cut-lab-section-role-floors');
   await expect(getRoleFloorRow(page, 'interaction-targeted').locator('input[data-cut-lab-floor="interaction-targeted"]')).toHaveValue(`${persistedValue}`);
   await expect(getRoleFloorRow(page, 'interaction-targeted').locator('[data-cut-lab-floor-adjusted-badge]')).toBeVisible();
@@ -303,7 +303,7 @@ test('accepts a proposal without a reload, keeps copy neutral, and shows a 7-row
     expect(deltaText).not.toMatch(/\b(?:worse|bad|better)\b/i);
   }
 
-  await page.getByRole('tab', { name: 'Goals' }).click();
+  await page.getByRole('tab', { name: 'Check goals' }).click();
   const compareDetails = page.locator('details.cutlab-compare');
   await ensureDetailsOpen(compareDetails);
   await expect(compareDetails.locator('table[data-prompt-cedh-reference-table]')).toBeVisible();
@@ -464,7 +464,7 @@ test('captures the structure screenshot matrix across themes and viewports', asy
       });
 
       const compareDetails = page.locator('details.cutlab-compare');
-      await page.getByRole('tab', { name: 'Goals' }).click();
+      await page.getByRole('tab', { name: 'Check goals' }).click();
       await ensureDetailsOpen(compareDetails);
       await compareDetails.scrollIntoViewIfNeeded();
       await compareDetails.screenshot({

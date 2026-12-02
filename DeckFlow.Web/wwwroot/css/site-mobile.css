@@ -470,6 +470,14 @@
     display: inline;
   }
 
+  .prompt-step-nav--labeled .prompt-step-tab:has(> .prompt-step-tab__short-label) > .prompt-step-tab__label {
+    display: none;
+  }
+
+  .prompt-step-nav--labeled .prompt-step-tab__short-label {
+    display: inline;
+  }
+
   .prompt-step-nav--labeled .prompt-step-tab__num {
     width: auto;
     height: auto;
