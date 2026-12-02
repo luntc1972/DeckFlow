@@ -10,6 +10,7 @@
     var isUrl = Model.Request.DeckInputSource == DeckInputSource.PublicUrl;
     var totalStructuralFindings = Model.Findings.Count;
     var cardsRemainingToTarget = Model.StickyBar.CardsRemainingToCut;
+    string cutCountDescription = cardsRemainingToTarget > 0 ? $"{cardsRemainingToTarget} left" : string.Empty;
     var currentCount = Model.CurrentCount;
     var exportTabs = new WorkflowStepTabsModel(
         AriaLabel: "Cut Lab workflow steps",
@@ -20,11 +21,11 @@
         UseMobileLabeledTabs: true,
         Steps:
         [
-            new WorkflowStepTab(CutLabSteps.Process, "Review pool", IsComplete: Model.HasResult, ShortLabel: "Review"),
-            new WorkflowStepTab(CutLabSteps.Plan, "Plan and lock", IsComplete: false, IsEnabled: true, ShortLabel: "Plan"),
-            new WorkflowStepTab(CutLabSteps.Decide, "Cut", IsComplete: cardsRemainingToTarget == 0, ShortLabel: "Cut"),
-            new WorkflowStepTab(CutLabSteps.Goals, "Check goals", IsComplete: true, ShortLabel: "Goals"),
-            new WorkflowStepTab(CutLabSteps.Export, "Export", IsComplete: Model.Export.HasExport, IsEnabled: currentCount == 100, SubmitFormId: "cut-lab-export-form", ShortLabel: "Export"),
+            new WorkflowStepTab(CutLabSteps.Process, "Review pool", IsComplete: Model.IsStepComplete(CutLabSteps.Process), ShortLabel: "Review"),
+            new WorkflowStepTab(CutLabSteps.Plan, "Plan and lock", IsComplete: Model.IsStepComplete(CutLabSteps.Plan), IsEnabled: true, ShortLabel: "Plan"),
+            new WorkflowStepTab(CutLabSteps.Decide, "Cut", IsComplete: Model.IsStepComplete(CutLabSteps.Decide), ShortLabel: "Cut", Description: cutCountDescription),
+            new WorkflowStepTab(CutLabSteps.Goals, "Check goals", IsComplete: Model.IsStepComplete(CutLabSteps.Goals), ShortLabel: "Goals"),
+            new WorkflowStepTab(CutLabSteps.Export, "Export", IsComplete: Model.IsStepComplete(CutLabSteps.Export), IsEnabled: currentCount == 100, SubmitFormId: "cut-lab-export-form", ShortLabel: "Export"),
         ]);
     string DeltaValueClass(CutLabMetricDirection direction) => direction switch
     {

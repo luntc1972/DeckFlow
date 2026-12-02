@@ -432,6 +432,37 @@ describe('cut-lab proposal enhancement', () => {
     ]);
   });
 
+  it.each([
+    ['accept', 0, true],
+    ['reject', 11, false],
+    ['restore', 12, false],
+  ] as const)('updates Cut progress after %s', async (decision, count, complete) => {
+    buildDecisionFixture();
+    document.body.insertAdjacentHTML('beforeend', `
+      <button data-cut-lab-step="3" class="${complete ? '' : 'is-complete'}">
+        Cut<span class="prompt-step-tab__description">1 left</span>
+      </button>`);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        patch: { ...buildPatch(), currentCount: 100 + count, cardsRemaining: count },
+      }),
+    });
+
+    const button = document.querySelector<HTMLButtonElement>(
+      decision === 'restore' ? '[data-cut-lab-restore]' : `[data-cut-lab-decision="${decision}"]`,
+    )!;
+    button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    await flushDecisionSubmit();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const tab = document.querySelector('[data-cut-lab-step="3"]')!;
+    expect(tab.classList.contains('is-complete')).toBe(complete);
+    const description = tab.querySelector<HTMLElement>('.prompt-step-tab__description')!;
+    expect(description.hidden).toBe(count === 0);
+    expect(description.textContent).toBe(count ? `${count} left` : '');
+  });
+
   it('patches the sticky bar, round banner, and proposal card in place after a successful decision', async () => {
     buildDecisionFixture();
     fetchMock.mockResolvedValue({

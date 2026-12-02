@@ -18,10 +18,10 @@ const stubMatchMedia = (): void => {
 const renderFixture = (selectedStep = 1): void => {
   document.body.innerHTML = `
     <div class="prompt-step-nav" role="tablist" aria-label="Cut Lab workflow steps">
-      <button type="button" role="tab" id="cut-lab-step-tab-1" data-cut-lab-step="1" aria-controls="cut-lab-step-panel-1" aria-selected="${selectedStep === 1}" tabindex="${selectedStep === 1 ? 0 : -1}">Process</button>
-      <button type="button" role="tab" id="cut-lab-step-tab-2" data-cut-lab-step="2" aria-controls="cut-lab-step-panel-2" aria-selected="${selectedStep === 2}" tabindex="${selectedStep === 2 ? 0 : -1}">Plan</button>
-      <button type="button" role="tab" id="cut-lab-step-tab-3" data-cut-lab-step="3" aria-controls="cut-lab-step-panel-3" aria-disabled="true" aria-selected="false" tabindex="-1">Decide</button>
-      <button type="button" role="tab" id="cut-lab-step-tab-4" data-cut-lab-step="4" aria-controls="cut-lab-step-panel-4" aria-selected="${selectedStep === 4}" tabindex="${selectedStep === 4 ? 0 : -1}">Goals</button>
+      <button type="button" role="tab" id="cut-lab-step-tab-1" data-cut-lab-step="1" aria-controls="cut-lab-step-panel-1" aria-selected="${selectedStep === 1}" tabindex="${selectedStep === 1 ? 0 : -1}">Review pool</button>
+      <button type="button" role="tab" id="cut-lab-step-tab-2" data-cut-lab-step="2" aria-controls="cut-lab-step-panel-2" aria-selected="${selectedStep === 2}" tabindex="${selectedStep === 2 ? 0 : -1}">Plan and lock</button>
+      <button type="button" role="tab" id="cut-lab-step-tab-3" data-cut-lab-step="3" aria-controls="cut-lab-step-panel-3" aria-disabled="true" aria-selected="false" tabindex="-1">Cut</button>
+      <button type="button" role="tab" id="cut-lab-step-tab-4" data-cut-lab-step="4" aria-controls="cut-lab-step-panel-4" aria-selected="${selectedStep === 4}" tabindex="${selectedStep === 4 ? 0 : -1}">Check goals</button>
       <button type="submit" role="tab" id="cut-lab-step-tab-5" form="cut-lab-export-form" data-cut-lab-step="5" aria-controls="cut-lab-step-panel-5" aria-selected="${selectedStep === 5}" tabindex="${selectedStep === 5 ? 0 : -1}">Export</button>
     </div>
     <section role="tabpanel" id="cut-lab-step-panel-1" aria-labelledby="cut-lab-step-tab-1">Process</section>

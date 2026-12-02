@@ -136,10 +136,19 @@ test.describe('Cut Lab responsive behavior', () => {
       await expect(label).toBeVisible();
     }
 
+    const cut = nav.getByRole('tab', { name: 'Cut', exact: true });
+    const count = cut.locator('.prompt-step-tab__description');
+    await expect(cut).toHaveAccessibleDescription(/^[1-9]\d* left$/);
+    await expect(count).toBeVisible();
+
     if (!isMobile) {
       return;
     }
 
+    const cutBounds = (await cut.boundingBox())!;
+    const countBounds = (await count.boundingBox())!;
+    expect(countBounds.x).toBeGreaterThanOrEqual(cutBounds.x);
+    expect(countBounds.x + countBounds.width).toBeLessThanOrEqual(cutBounds.x + cutBounds.width);
     await expect(nav).toHaveClass(/prompt-step-nav--labeled/);
 
     const tabMetrics = await tabs.evaluateAll(elements => elements.map(element => {
@@ -149,7 +158,7 @@ test.describe('Cut Lab responsive behavior', () => {
     expect(tabMetrics).toEqual(expect.arrayContaining([
       expect.objectContaining({ text: '1Review' }),
       expect.objectContaining({ text: '2Plan' }),
-      expect.objectContaining({ text: '3Cut' }),
+      expect.objectContaining({ text: expect.stringMatching(/^3Cut[1-9]\d*left$/) }),
       expect.objectContaining({ text: '4Goals' }),
       expect.objectContaining({ text: '5Export' }),
     ]));

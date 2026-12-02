@@ -1097,6 +1097,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const isAnyCutLabMutationInFlight = (): boolean => decisionSubmitInFlight || adjustSubmitInFlight || whatifSubmitInFlight || planApplySubmitInFlight || roleOverrideSubmitInFlight;
   let planApplyPendingChange = false;
   let hasPickedArchetype = false;
+  let appliedArchetype: string | null = null;
   let planApplyChainStart: {
     archetype: string | null;
     goals: NonNullable<CutLabPatchResponse['appliedGoals']>;
@@ -1491,6 +1492,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
       return checkbox?.checked ? total + index.entries.get(row)!.quantity : total;
     }, 0);
+    document.querySelector('[data-cut-lab-step="2"]')
+      ?.classList.toggle('is-complete', appliedArchetype !== null || hasNonCommanderLock);
     const lockCallout = document.querySelector<HTMLElement>('[data-cut-lab-lock-callout]');
     if (lockCallout) {
       lockCallout.hidden = hasNonCommanderLock;
@@ -3830,6 +3833,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     patchExportCountStatus(patch.currentCount);
     renderWhatifSelectOptions(patch.whatifCardOutOptions, patch.whatifCardInOptions);
     patchStickyBar(patch, options);
+    const cutTab = document.querySelector('[data-cut-lab-step="3"]');
+    cutTab?.classList.toggle('is-complete', patch.cardsRemaining === 0);
+    const cutDescription = cutTab?.querySelector<HTMLElement>('.prompt-step-tab__description');
+    if (cutDescription) {
+      cutDescription.hidden = patch.cardsRemaining <= 0;
+      cutDescription.textContent = patch.cardsRemaining > 0 ? `${patch.cardsRemaining} left` : '';
+    }
     renderLandDisclosure(patch);
     const nextProposal = patch.nextProposal;
     if (shouldRenderProposal && nextProposal !== null) {
@@ -4415,6 +4425,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         displayName: getArchetypeDisplayName(findArchetypeInput(data.appliedArchetype ?? null), 'this archetype'),
       };
       // Why: the patch's state JSON already carries the applied archetype (the server rebuilds the profile before serializing).
+      appliedArchetype = archetypeNotice.appliedArchetype;
       applyServerPatch(data.patch, antiForgeryToken);
       syncArchetypePanel(archetypeNotice, planApplyPendingChange);
       if (planApplyPendingChange) {
@@ -5605,6 +5616,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     hasPickedArchetype = false;
+    appliedArchetype = buildCheckedPlanProfileSnapshot().archetype ?? null;
     const planApplySubmitButton = getPlanApplySubmitButton();
     if (planApplySubmitButton) {
       planApplySubmitButton.hidden = true;

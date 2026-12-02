@@ -16,6 +16,7 @@
 <div class="@navClass" role="tablist" aria-label="@Model.AriaLabel">
     @foreach (var step in Model.Steps)
     {
+        var descriptionId = step.Description is null ? null : $"{Model.TabIdPrefix}-{step.Step}-description";
         var cls = step.IsComplete ? "prompt-step-tab is-complete" : "prompt-step-tab";
 
         @* Why no real `disabled` attribute: a disabled button is unfocusable, which dead-ends arrow
@@ -36,8 +37,8 @@
                 aria-selected="@(step.Step == currentStep ? "true" : "false")"
                 tabindex="@(step.Step == currentStep ? "0" : "-1")"
                 aria-disabled="@(!step.IsEnabled ? "true" : "false")"
-                aria-label="@step.Label"
+                aria-label="@step.Label" aria-describedby="@descriptionId"
                 form="@step.SubmitFormId"
-                data-@(Model.DataShowStepAttribute)="@step.Step"><span class="prompt-step-tab__num" aria-hidden="true">@step.Step</span><span class="prompt-step-tab__label">@step.Label</span>@if (step.ShortLabel is not null){<span class="prompt-step-tab__short-label">@step.ShortLabel</span>}</button>
+                data-@(Model.DataShowStepAttribute)="@step.Step"><span class="prompt-step-tab__num" aria-hidden="true">@step.Step</span><span class="prompt-step-tab__label">@step.Label</span>@if (step.ShortLabel is not null){<span class="prompt-step-tab__short-label">@step.ShortLabel</span>}@if (descriptionId is not null){<span id="@descriptionId" class="prompt-step-tab__description" hidden="@(step.Description?.Length == 0)">@step.Description</span>}</button>
     }
 </div>

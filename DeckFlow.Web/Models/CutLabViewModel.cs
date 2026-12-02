@@ -161,6 +161,19 @@ public sealed record CutLabViewModel
     /// <summary>The plan-panel checkbox view: generic strategies, commander themes, and their checked state.</summary>
     public CutLabPlanPanelView PlanPanel { get; init; } = new();
 
+    /// <summary>Whether an archetype is selected or the user has locked a non-commander card.</summary>
+    public bool IsPlanComplete => PlanPanel.ArchetypeRows.Any(row => row.IsChecked && row.Slug.Length > 0)
+        || Pool.Any(card => card.IsLocked && !card.IsCommander);
+
+    /// <summary>Whether the workflow step has recorded progress eligible for a checkmark.</summary>
+    public bool IsStepComplete(int step) => step switch
+    {
+        CutLabSteps.Plan => IsPlanComplete,
+        CutLabSteps.Decide => StickyBar.CardsRemainingToCut == 0,
+        CutLabSteps.Export => Export.HasExport,
+        _ => false,
+    };
+
     /// <summary>Aggregate floor feasibility advisory, or null when the resolved floor set fits a 100-card deck.</summary>
     public CutLabFloorFeasibilityResult? FloorFeasibility { get; init; }
 

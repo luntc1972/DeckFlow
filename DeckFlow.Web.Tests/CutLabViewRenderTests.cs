@@ -84,6 +84,7 @@ public sealed class CutLabViewRenderTests
                 Assert.Contains("aria-selected=\"true\"", tab);
             }
         }
+        Assert.Equal(5, Regex.Matches(html, "<span class=\"prompt-step-tab__short-label\">").Count);
         int process = html.IndexOf("id=\"cut-lab-step-panel-1\"", StringComparison.Ordinal);
         int plan = html.IndexOf("id=\"cut-lab-step-panel-2\"", StringComparison.Ordinal);
         int decide = html.IndexOf("id=\"cut-lab-step-panel-3\"", StringComparison.Ordinal);
@@ -94,6 +95,34 @@ public sealed class CutLabViewRenderTests
         Assert.True(process < plan && plan < planSection && planSection < pool && pool < decide && decide < rounds && rounds < goals);
         Assert.Contains("id=\"cut-lab-section-competes\"", html[process..plan]);
         Assert.DoesNotContain("<form", html[pool..decide]);
+    }
+
+    [Fact]
+    public async Task ResultView_FreshImport_HasNoCompletedSteps()
+    {
+        var model = BuildTwinBadgeModel() with
+        {
+            CurrentCount = 103,
+            StickyBar = new CutLabStickyBarView { CardsRemainingToCut = 3 },
+        };
+        string html = await RenderAsync(model);
+        MatchCollection tabs = Regex.Matches(html, "<button[^>]*id=\"cut-lab-step-tab-[1-5]\"[^>]*>");
+        Assert.Equal(5, tabs.Count);
+        Assert.All(tabs, tab => Assert.DoesNotContain("is-complete", tab.Value));
+    }
+
+    [Fact]
+    public async Task ResultView_AboveTarget_DescribesCutCountWithoutRenamingTab()
+    {
+        string html = await RenderAsync(BuildTwinBadgeModel() with
+        {
+            CurrentCount = 103,
+            StickyBar = new CutLabStickyBarView { CardsRemainingToCut = 3 },
+        });
+        string cut = Regex.Match(html, "<button[^>]*id=\"cut-lab-step-tab-3\"[^>]*>").Value;
+        Assert.Contains("aria-label=\"Cut\"", cut);
+        Assert.Contains("aria-describedby=\"cut-lab-step-tab-3-description\"", cut);
+        Assert.Matches("<span[^>]*id=\"cut-lab-step-tab-3-description\"[^>]*>3 left</span>", html);
     }
 
     [Fact]

@@ -5,8 +5,8 @@ const fixture = (): void => {
   document.body.innerHTML = `
     <form data-cache-key="cut-lab"><input name="CutLabStateJson" /></form>
     <div role="tablist">
-      <button role="tab" type="button" data-cut-lab-step="1" aria-selected="false" aria-controls="cut-lab-step-panel-1">Process</button>
-      <button role="tab" type="button" data-cut-lab-step="2" aria-selected="true" aria-controls="cut-lab-step-panel-2">Plan</button>
+      <button role="tab" type="button" data-cut-lab-step="1" aria-selected="false" aria-controls="cut-lab-step-panel-1">Review pool</button>
+      <button role="tab" type="button" data-cut-lab-step="2" aria-selected="true" aria-controls="cut-lab-step-panel-2">Plan and lock</button>
     </div>
     <section id="cut-lab-step-panel-1" role="tabpanel">
       <details id="cut-lab-section-role-floors"><summary>Role floors</summary><h2>Role floors</h2><a data-cut-lab-jump-link href="#cut-lab-section-structural">Findings</a>

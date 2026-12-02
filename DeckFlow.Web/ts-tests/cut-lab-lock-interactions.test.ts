@@ -201,6 +201,40 @@ describe('DeckFlowCutLab', () => {
     );
   });
 
+  it.each([
+    '[data-cut-lab-lock-card="Sol Ring"]',
+    '[data-cut-lab-lock-role="ramp"]',
+    '[data-cut-lab-package-toggle="pkg"]',
+  ])('sets and clears Plan progress through %s', selector => {
+    document.body.innerHTML = `
+      <button type="button" data-cut-lab-step="2">Plan and lock</button>
+      <form data-cache-key="cut-lab">
+        <input type="hidden" name="CutLabStateJson" />
+        <button type="button" data-cut-lab-lock-role="ramp">Lock ramp</button>
+        <div data-cut-lab-package-id="pkg">
+          <input type="checkbox" data-cut-lab-package-toggle="pkg" />
+        </div>
+        <table><tbody>
+          <tr data-cut-lab-card="Commander" data-cut-lab-commander="true">
+            <td><input type="checkbox" data-cut-lab-lock-card="Commander" checked disabled /></td>
+          </tr>
+          <tr data-cut-lab-card="Sol Ring" data-cut-lab-role="ramp">
+            <td><input type="checkbox" data-cut-lab-lock-card="Sol Ring" /></td>
+            <td><select data-cut-lab-package-card="Sol Ring"><option value="pkg">Ramp</option></select></td>
+          </tr>
+        </tbody></table>
+      </form>`;
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    const tab = document.querySelector('[data-cut-lab-step="2"]')!;
+    const control = document.querySelector<HTMLElement>(selector)!;
+
+    expect(tab.classList.contains('is-complete')).toBe(false);
+    control.click();
+    expect(tab.classList.contains('is-complete')).toBe(true);
+    control.click();
+    expect(tab.classList.contains('is-complete')).toBe(false);
+  });
+
   it('toggles matching role rows, syncs aria-pressed, and writes live role floors to CutLabStateJson', () => {
     const legacyStateJson = '{"commander":"Atraxa, Praetors\' Voice","pool":[{"name":"Atraxa, Praetors\' Voice","quantity":1,"typeLine":"Legendary Creature — Angel Horror","isCommander":true,"isLocked":true,"packageId":null},{"name":"Command Tower","quantity":1,"typeLine":"Land","isCommander":false,"isLocked":true,"packageId":"pkg-lands-1"}],"packages":[{"id":"pkg-lands-1","name":"Mana base","locked":true}],"decisions":[],"intent":{"primaryPlan":"Stick Atraxa and snowball card advantage.","secondaryPlan":"Protect the board with proliferate value.","bracket":4,"playExperience":"Focused","includeSideboard":false,"includeMaybeboard":false},"roleFloors":[{"role":"interaction","floor":15,"isUserSet":true}],"goals":{"commanderByTurn":3,"engineByTurn":2,"representativeLineByTurn":4}}';
 

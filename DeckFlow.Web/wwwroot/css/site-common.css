@@ -8395,6 +8395,11 @@ pre {
 /* end Phase 3: deck-modules analysis */
 
 /* Cut Lab desktop workspace: scoped so shared tool panels retain their existing treatment. */
+.cutlab-step-rail .prompt-step-tab__description {
+  font-size: 0.85em;
+  font-weight: 500;
+  white-space: nowrap;
+}
 @media (min-width: 1024px) {
   .cutlab-workspace {
     margin: 2.5rem 0 4rem;
