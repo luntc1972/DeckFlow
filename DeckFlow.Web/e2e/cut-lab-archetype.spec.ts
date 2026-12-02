@@ -1,5 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
-import { expandCutLabSection, expandMobileCollapsibles } from './support/cut-lab-mobile-collapse';
+import { expandCutLabSection } from './support/cut-lab-mobile-collapse';
 import { importPool } from './support/cut-lab-import';
 import { cutLabPool } from './fixtures/cut-lab-pool';
 
@@ -13,7 +13,7 @@ test.use({ enabledTools: ['Cut Lab'] });
 
 test('Archetype picker renders and applies Stax on desktop and mobile', async ({ page }) => {
   await importPool(page, cutLabPool, { landing: 'plan-panel' });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
 
   const archetypes = page.locator('[data-cut-lab-plan-archetypes] input[type="radio"]');
   await expect(archetypes).toHaveCount(8);

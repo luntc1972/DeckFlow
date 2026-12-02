@@ -91,10 +91,9 @@ describe('cut-lab step tabs', () => {
 
   it('keeps other steps open and out of saved closed state after activating Review pool', async () => {
     renderEnabledSteps();
-    document.getElementById('cut-lab-section-lock-pool')!.setAttribute('open', '');
     initialize();
     await settleToggles();
-    const otherSectionIds = [...primarySectionIdsByStep.slice(1), 'cut-lab-section-lock-pool'];
+    const otherSectionIds = primarySectionIdsByStep.slice(1);
     expect(otherSectionIds.every(id => document.getElementById(id)?.hasAttribute('open'))).toBe(true);
     window.localStorage.clear();
     expect(window.localStorage.getItem('deckflow.cutlab.sections.v2')).toBeNull();
@@ -225,6 +224,7 @@ describe('cut-lab step tabs', () => {
 
   it('keeps a user-closed non-primary section closed across tab visits and reload', async () => {
     renderEnabledSteps();
+    getSection('cut-lab-section-plan-panel').open = false;
     getSection('cut-lab-section-lock-pool').open = true;
     initialize();
     getSection('cut-lab-section-lock-pool').open = false;
@@ -269,6 +269,7 @@ describe('cut-lab step tabs', () => {
 
   it('ignores and removes the legacy saved closed IDs', () => {
     renderEnabledSteps();
+    getSection('cut-lab-section-plan-panel').open = false;
     getSection('cut-lab-section-lock-pool').open = true;
     window.localStorage.setItem('deckflow.cutlab.sections', JSON.stringify(['cut-lab-section-lock-pool']));
     initialize();
@@ -410,4 +411,128 @@ describe('cut-lab step tabs', () => {
   expect(document.activeElement?.id).toBe('cut-lab-step-tab-1');
   document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
   expect(document.activeElement?.id).toBe('cut-lab-step-tab-5');
+});
+
+describe('Cut Lab Plan accordion', () => {
+  const profileId = 'cut-lab-section-plan-panel';
+  const poolId = 'cut-lab-section-lock-pool';
+  const packagesId = 'cut-lab-section-packages';
+  const storageKey = 'deckflow.cutlab.sections.v2';
+
+  const renderPlan = (openId: string, selectedStep = 2): void => {
+    renderFixture(selectedStep);
+    getSection(profileId).innerHTML = '<summary>Plan profile</summary>';
+    getSection(poolId).innerHTML = `<summary>Lock your pool</summary>
+      <details id="${packagesId}" data-cutlab-mobile-collapse><summary>Packages</summary></details>`;
+    getSection(profileId).open = openId === profileId;
+    getSection(poolId).open = openId === poolId;
+  };
+
+  const expectOnlyOpen = (openId: string): void => {
+    expect(getSection(profileId).open).toBe(openId === profileId);
+    expect(getSection(poolId).open).toBe(openId === poolId);
+  };
+
+  it.each([profileId, poolId])('clicking %s closes and saves its accordion peer', async id => {
+    const peerId = id === profileId ? poolId : profileId;
+    renderPlan(peerId);
+    initialize();
+
+    getSection(id).querySelector('summary')!.click();
+    await settleToggles();
+
+    expectOnlyOpen(id);
+    const closed = JSON.parse(window.localStorage.getItem(storageKey) ?? '[]') as string[];
+    expect(closed).toContain(peerId);
+    expect(closed).not.toContain(id);
+  });
+
+  it.each([
+    ['jump-link', profileId],
+    ['jump-link', poolId],
+    ['jump-link', packagesId],
+    ['tab-link', profileId],
+    ['tab-link', poolId],
+    ['tab-link', packagesId],
+  ])('%s to %s opens only its accordion member', (linkType, targetId) => {
+    const openId = targetId === profileId ? profileId : poolId;
+    renderPlan(openId === profileId ? poolId : profileId, linkType === 'tab-link' ? 1 : 2);
+    const source = document.getElementById(`cut-lab-step-panel-${linkType === 'tab-link' ? 1 : 2}`)!;
+    source.insertAdjacentHTML('beforeend', `<a data-cut-lab-${linkType} href="#${targetId}">Go</a>`);
+    initialize();
+
+    source.querySelector('a')!.click();
+
+    expectOnlyOpen(openId);
+    expect(getSection(packagesId).open).toBe(targetId === packagesId);
+    expect(document.getElementById('cut-lab-step-panel-2')!.hidden).toBe(false);
+  });
+
+  it('a cross-step jump opens Lock your pool before showing Packages in the reference dialog', () => {
+    renderPlan(profileId, 1);
+    const reviewPanel = document.getElementById('cut-lab-step-panel-1')!;
+    reviewPanel.insertAdjacentHTML('beforeend', `<a data-cut-lab-jump-link href="#${packagesId}">Packages</a>`);
+    document.body.insertAdjacentHTML('beforeend',
+      '<dialog id="cut-lab-reference"><div data-cut-lab-reference-body></div></dialog>');
+    const dialog = document.querySelector<HTMLDialogElement>('#cut-lab-reference')!;
+    dialog.showModal = vi.fn();
+    initialize();
+
+    reviewPanel.querySelector('a')!.click();
+
+    expectOnlyOpen(poolId);
+    expect(dialog.querySelector(`#${packagesId}`)).toBe(getSection(packagesId));
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    expect(reviewPanel.hidden).toBe(false);
+  });
+
+  it.each([profileId, poolId])('a cross-step jump to %s closes its accordion peer before showing the reference dialog', targetId => {
+    renderPlan(targetId === profileId ? poolId : profileId, 1);
+    const reviewPanel = document.getElementById('cut-lab-step-panel-1')!;
+    reviewPanel.insertAdjacentHTML('beforeend', `<a data-cut-lab-jump-link href="#${targetId}">Go</a>`);
+    document.body.insertAdjacentHTML('beforeend',
+      '<dialog id="cut-lab-reference"><div data-cut-lab-reference-body></div></dialog>');
+    const dialog = document.querySelector<HTMLDialogElement>('#cut-lab-reference')!;
+    dialog.showModal = vi.fn();
+    initialize();
+
+    reviewPanel.querySelector('a')!.click();
+
+    expectOnlyOpen(targetId);
+    expect(dialog.querySelector(`#${targetId}`)).toBe(getSection(targetId));
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+  });
+
+  it('restores only Plan profile when both were saved open because it is the default Plan section', () => {
+    renderPlan(profileId);
+    window.localStorage.setItem(storageKey, JSON.stringify([packagesId]));
+    initialize();
+
+    expectOnlyOpen(profileId);
+    const closed = JSON.parse(window.localStorage.getItem(storageKey)!) as string[];
+    expect(closed).toContain(poolId);
+    expect(closed).not.toContain(profileId);
+  });
+
+  it('opening Packages directly opens Lock your pool and closes Plan profile', async () => {
+    renderPlan(profileId);
+    initialize();
+
+    getSection(packagesId).open = true;
+    await settleToggles();
+
+    expectOnlyOpen(poolId);
+    expect(getSection(packagesId).open).toBe(true);
+  });
+
+  it('opens Plan profile on entry even when open Packages is hidden in the closed Lock your pool', () => {
+    renderPlan('', 1);
+    getSection(packagesId).open = true;
+    initialize();
+
+    selectStep(2);
+
+    expectOnlyOpen(profileId);
+    expect(getSection(packagesId).open).toBe(true);
+  });
 });

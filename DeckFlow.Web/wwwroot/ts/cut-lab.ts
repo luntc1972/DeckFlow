@@ -387,9 +387,15 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     typeLine.split('//')[0]?.trim() ?? '';
 
   const getScenarioSlotKey = (id: string): string => `${SCENARIO_SLOT_PREFIX}${id}`;
+  const planProfileId = 'cut-lab-section-plan-panel';
+  const lockPoolId = 'cut-lab-section-lock-pool';
+  const planAccordionPeerIds = new Map([
+    [planProfileId, lockPoolId],
+    [lockPoolId, planProfileId],
+  ]);
   const primarySectionIdsByStep = new Map<number, string>([
     [1, 'cut-lab-section-competes'],
-    [2, 'cut-lab-section-plan-panel'],
+    [2, planProfileId],
     [3, 'cut-lab-section-cut-rounds'],
     [4, 'cut-lab-section-goals'],
     [5, 'cut-lab-section-export'],
@@ -500,6 +506,25 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     persistSectionCollapseState();
   };
 
+  const closePlanAccordionPeer = (details: HTMLDetailsElement): void => {
+    const peerId = planAccordionPeerIds.get(details.id);
+    const peer = peerId && document.getElementById(peerId);
+    if (peer instanceof HTMLDetailsElement && peer.open) {
+      peer.open = false;
+      rememberSectionState(peer);
+    }
+  };
+
+  const handleSectionToggle = (details: HTMLDetailsElement): void => {
+    if (details.open && !observedSectionState.get(details)) {
+      closePlanAccordionPeer(details);
+      if (details.id === 'cut-lab-section-packages' && details.closest(`#${lockPoolId}`)) {
+        openDisclosurePath(details, true);
+      }
+    }
+    rememberSectionState(details);
+  };
+
   const initializeSectionCollapseState = (): void => {
     const savedIds = readCollapsedSectionIds();
     const savedClosed = savedIds && new Set(dedupeIds(savedIds));
@@ -518,8 +543,25 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       if (!details.open) {
         collapsedSectionIds.add(details.id);
       }
-      details.addEventListener('toggle', () => rememberSectionState(details));
+      details.addEventListener('toggle', () => handleSectionToggle(details));
+      if (planAccordionPeerIds.has(details.id)) {
+        details.querySelector(':scope > summary')?.addEventListener('click', event => {
+          event.preventDefault();
+          if (details.open) {
+            details.open = false;
+            rememberSectionState(details);
+          } else {
+            openDisclosurePath(details, true);
+          }
+        });
+      }
     });
+
+    // Older saves could open both. Keep the primary Plan section and record the peer's close.
+    const profile = document.getElementById(planProfileId);
+    if (profile instanceof HTMLDetailsElement && profile.open) {
+      closePlanAccordionPeer(profile);
+    }
   };
 
   const openDisclosurePath = (target: HTMLElement, remember: boolean): void => {
@@ -533,6 +575,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         rememberSectionState(node);
         observedSectionState.set(node, true);
       }
+      closePlanAccordionPeer(node);
       node.open = true;
       if (isSection && remember) {
         rememberSectionState(node);
@@ -703,6 +746,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       // Why: Links inside a reference may open another section; keep the original visible opener.
       opener = activeReference.opener;
       returnReferenceSection();
+    }
+    // Apply the Plan accordion while the section can still reach its disclosure ancestors.
+    if (section.closest(`#${planProfileId}, #${lockPoolId}`)) {
+      openDisclosurePath(section, true);
     }
     const heading = section.querySelector<HTMLElement>('h2') ?? section.querySelector<HTMLElement>('summary');
     // Why: Keep the visible reference's footprint so browser scroll anchoring cannot move the page.
