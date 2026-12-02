@@ -340,17 +340,10 @@ summary:focus-visible,
 }
 
 .page-brand__logo {
+  color: var(--logo-tile, #1e4f82);
   width: 1.5em;
   height: 1.5em;
   flex: none;
-}
-
-.page-brand__logo-tile {
-  fill: var(--logo-tile, #1e4f82);
-}
-
-.page-brand__logo-outline {
-  stroke: var(--logo-tile, #1e4f82);
 }
 
 .page-brand__logo-water-back {
