@@ -261,6 +261,7 @@
         <script type="application/json" id="cutlab-card-text-data">@Html.Raw(JsonSerializer.Serialize(Model.BuildCardModalData()))</script>
         <div class="cutlab-step-rail">
             @await Html.PartialAsync("_WorkflowStepTabs", exportTabs)
+            <nav class="cutlab-section-nav" aria-label="Sections" hidden></nav>
         </div>
         <div class="toolbar">
             <button type="button" class="run-button" data-cut-lab-session-download>Download session</button>

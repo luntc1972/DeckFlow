@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import '../wwwroot/ts/cut-lab';
+
+const scrollIntoView = vi.fn();
+
+const section = (name: string): HTMLDetailsElement =>
+  document.querySelector<HTMLDetailsElement>('#cut-lab-section-' + name)!;
+const tab = (step: number): HTMLButtonElement =>
+  document.querySelector<HTMLButtonElement>('[data-cut-lab-step="' + step + '"]')!;
+const navigation = (): HTMLElement => document.querySelector('nav[aria-label="Sections"]')!;
+const entries = (): HTMLButtonElement[] => Array.from(navigation().querySelectorAll('button'));
+const entry = (label: string): HTMLButtonElement => {
+  const button = entries().find(button => button.textContent === label);
+  expect(button, label).toBeDefined();
+  return button!;
+};
+const labels = (): string[] => entries().map(button => button.textContent!);
+
+const initialize = (activeStep: number): void => {
+  document.body.innerHTML = `
+    <form data-cache-key="cut-lab">
+      <div class="cutlab-step-rail">
+        <div class="prompt-step-nav" role="tablist">
+          ${[1, 2, 3, 4, 5].map(step => `
+            <button type="button" role="tab" data-cut-lab-step="${step}"
+              aria-selected="${step === activeStep}" aria-controls="cut-lab-step-panel-${step}">Step ${step}</button>
+          `).join('')}
+        </div>
+        <nav class="cutlab-section-nav" aria-label="Sections"></nav>
+      </div>
+      <section class="result-panel">
+        <details id="cut-lab-section-constraints" data-cutlab-mobile-collapse><summary>Constraints</summary></details>
+      </section>
+      <section id="cut-lab-step-panel-1" role="tabpanel">
+        <details id="cut-lab-section-competes" data-cutlab-mobile-collapse><summary>How your pool competes</summary></details>
+      </section>
+      <section id="cut-lab-step-panel-2" role="tabpanel">
+        <details id="cut-lab-section-plan-panel" data-cutlab-mobile-collapse><summary>Plan profile</summary></details>
+        <details id="cut-lab-section-lock-pool" data-cutlab-mobile-collapse><summary>Lock your pool</summary>
+          <details id="cut-lab-section-packages" data-cutlab-mobile-collapse><summary>Packages</summary></details>
+        </details>
+      </section>
+      <section id="cut-lab-step-panel-3" role="tabpanel">
+        <details id="cut-lab-section-cut-rounds" data-cutlab-mobile-collapse><summary>Cut rounds</summary>
+          <details id="cut-lab-section-lands-now" data-cut-lab-lands-disclosure><summary>Lands right now</summary></details>
+          <details id="cut-lab-section-tune" data-cutlab-mobile-collapse><summary>Tune quantities</summary></details>
+        </details>
+      </section>
+      <section id="cut-lab-step-panel-4" role="tabpanel">
+        <details id="cut-lab-section-goals" data-cutlab-mobile-collapse><summary>Check goals</summary></details>
+        <details id="cut-lab-section-scenarios" data-cutlab-mobile-collapse><summary>Scenarios</summary></details>
+      </section>
+      <section id="cut-lab-step-panel-5" role="tabpanel"></section>
+      <dialog id="cut-lab-reference"><div data-cut-lab-reference-body></div></dialog>
+    </form>`;
+  document.dispatchEvent(new Event('DOMContentLoaded'));
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  scrollIntoView.mockClear();
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn() })));
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+});
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+});
+
+describe('Cut Lab section rail', () => {
+  it('indexes initialized sections once in step order and keeps Scenarios with Constraints', () => {
+    initialize(4);
+
+    expect(section('scenarios').closest('[role="tabpanel"]')).toBeNull();
+    expect(navigation().closest('[role="tablist"]')).toBeNull();
+    expect(navigation().querySelector('[aria-label="Always available"]')?.textContent ?? '').toContain('Scenarios');
+    expect(labels()).toEqual(['Check goals', 'Scenarios', 'Constraints']);
+    const indexed = new Set(entries().map(button => button.getAttribute('aria-controls')));
+    for (const [step, expected] of [
+      [1, ['How your pool competes']],
+      [2, ['Plan profile', 'Lock your pool', 'Packages']],
+      [3, ['Cut rounds', 'Lands right now', 'Tune quantities']],
+      [5, []],
+    ] as const) {
+      tab(step).click();
+      expect(labels()).toEqual([...expected, 'Scenarios', 'Constraints']);
+      entries().forEach(button => indexed.add(button.getAttribute('aria-controls')));
+    }
+    expect([...indexed].sort()).toEqual(Array.from(document.querySelectorAll(
+      'details[data-cutlab-mobile-collapse][id], details[data-cut-lab-lands-disclosure][id]',
+    ), details => details.id).sort());
+  });
+
+  it.each([
+    [3, 'Tune quantities', 'tune', 'cut-rounds'],
+    [3, 'Lands right now', 'lands-now', 'cut-rounds'],
+    [2, 'Packages', 'packages', 'lock-pool'],
+  ])('opens nested %s-step entry %s and restores its step if needed', (step, label, target, parent) => {
+    initialize(step);
+    const destination = entry(label);
+    tab(1).click();
+    section(parent).open = false;
+    const submit = vi.fn();
+    document.querySelector('form')!.addEventListener('submit', submit);
+    scrollIntoView.mockClear();
+
+    destination.click();
+
+    expect(tab(step).getAttribute('aria-selected')).toBe('true');
+    expect(section(parent).open).toBe(true);
+    expect(section(target).open).toBe(true);
+    expect(document.activeElement).toBe(section(target));
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(section(target));
+    expect(document.querySelector('dialog')!.open).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it.each([['Scenarios', 'scenarios'], ['Constraints', 'constraints']])('opens %s in place', (label, target) => {
+    initialize(2);
+    section(target).open = false;
+
+    entry(label).click();
+
+    expect(tab(2).getAttribute('aria-selected')).toBe('true');
+    expect(section(target).open).toBe(true);
+    expect(document.activeElement).toBe(section(target));
+    expect(scrollIntoView.mock.contexts.at(-1)).toBe(section(target));
+    expect(document.querySelector('dialog')!.open).toBe(false);
+  });
+
+  it('keeps the Plan accordion and section-on-entry behavior after a jump', () => {
+    initialize(1);
+    section('plan-panel').open = false;
+    section('lock-pool').open = false;
+    tab(2).click();
+    expect(section('plan-panel').open).toBe(true);
+
+    entry('Lock your pool').click();
+
+    expect(section('lock-pool').open).toBe(true);
+    expect(section('plan-panel').open).toBe(false);
+    expect(document.activeElement).toBe(section('lock-pool'));
+    tab(1).click();
+    tab(2).click();
+    expect(section('lock-pool').open).toBe(true);
+    expect(section('plan-panel').open).toBe(false);
+  });
+
+  it('ignores an entry if its step has become disabled', () => {
+    initialize(3);
+    const destination = entry('Tune quantities');
+    tab(1).click();
+    tab(3).setAttribute('aria-disabled', 'true');
+    section('cut-rounds').open = false;
+    scrollIntoView.mockClear();
+    const focused = document.activeElement;
+
+    destination.click();
+
+    expect(tab(1).getAttribute('aria-selected')).toBe('true');
+    expect(section('cut-rounds').open).toBe(false);
+    expect(section('tune').open).toBe(false);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(focused);
+  });
+});

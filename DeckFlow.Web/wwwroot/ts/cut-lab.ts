@@ -629,6 +629,67 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     insertionPoint?.parentElement?.insertBefore(scenarios, insertionPoint);
   };
 
+  const sectionIndex = new Map<number | null, HTMLDetailsElement[]>();
+  const alwaysAvailableSectionIds = new Set(['cut-lab-section-scenarios', 'cut-lab-section-constraints']);
+
+  const indexSections = (): void => {
+    sectionIndex.clear();
+    const sections = document.querySelectorAll<HTMLDetailsElement>(
+      'details[data-cutlab-mobile-collapse][id], details[data-cut-lab-lands-disclosure][id]'
+    );
+    sections.forEach(section => {
+      const panel = section.closest<HTMLElement>('[role="tabpanel"]');
+      const tab = getStepTabForPanel(panel);
+      if (!tab && !alwaysAvailableSectionIds.has(section.id)) {
+        return;
+      }
+      const step = tab ? Number(tab.dataset.cutLabStep) : null;
+      const group = sectionIndex.get(step) ?? [];
+      group.push(section);
+      sectionIndex.set(step, group);
+    });
+  };
+
+  const renderSectionNavigation = (tab: HTMLButtonElement): void => {
+    const navigation = document.querySelector<HTMLElement>('.cutlab-section-nav');
+    if (!navigation) {
+      return;
+    }
+
+    const step = Number(tab.dataset.cutLabStep);
+    const alwaysAvailable = 'Always available';
+    const groups = [
+      { step, label: tab.getAttribute('aria-label') ?? tab.textContent?.trim() ?? '' },
+      { step: null, label: alwaysAvailable },
+    ];
+    navigation.replaceChildren();
+    for (const group of groups) {
+      const sections = sectionIndex.get(group.step);
+      if (!sections?.length) {
+        continue;
+      }
+      if (group.step === null) {
+        const heading = document.createElement('p');
+        heading.textContent = alwaysAvailable;
+        navigation.append(heading);
+      }
+      const list = document.createElement('ul');
+      list.setAttribute('aria-label', group.label);
+      for (const section of sections) {
+        const item = document.createElement('li');
+        const entry = document.createElement('button');
+        entry.type = 'button';
+        entry.textContent = section.querySelector(':scope > summary')?.textContent?.trim() ?? '';
+        entry.setAttribute('aria-controls', section.id);
+        entry.addEventListener('click', () => switchTabAndOpen(section.id));
+        item.append(entry);
+        list.append(item);
+      }
+      navigation.append(list);
+    }
+    navigation.hidden = navigation.childElementCount === 0;
+  };
+
   // Why: This is the single writer of step-panel hidden state, without collapse, ARIA or focus behavior.
   const setVisibleStepPanel = (step: number): boolean => {
     const panels = Array.from(document.querySelectorAll<HTMLElement>('[role="tabpanel"]'));
@@ -666,6 +727,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       tab.setAttribute('tabindex', isActive ? '0' : '-1');
       tab.classList.toggle('is-active', isActive);
     });
+    renderSectionNavigation(button);
 
     if (focusPanel) {
       focusJumpTarget(targetPanel);
@@ -691,6 +753,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     if (Number.isInteger(selectedStep) && setVisibleStepPanel(selectedStep)) {
       const selectedPanel = document.getElementById(`cut-lab-step-panel-${selectedStep}`) as HTMLElement;
       ensureStepHasOpenSection(selectedStep, selectedPanel);
+      renderSectionNavigation(selectedTab);
     }
     tablist.addEventListener('click', event => {
       const target = event.target;
@@ -883,7 +946,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
     const panel = target.closest<HTMLElement>('[role="tabpanel"]');
     const tab = getStepTabForPanel(panel);
-    if (tab) {
+    if (tab?.getAttribute('aria-disabled') === 'true') {
+      return;
+    }
+    if (tab && tab.getAttribute('aria-selected') !== 'true') {
       activateStepTab(tab, false);
     }
     openDisclosurePath(target, true);
@@ -5645,6 +5711,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const initializeCutLab = (): void => {
     initializeSectionCollapseState();
     relocateScenarioSection();
+    indexSections();
     attachStepTabHandler();
     attachReferenceHandler();
     attachAnchorNavHandler();

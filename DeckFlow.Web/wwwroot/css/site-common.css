@@ -8505,6 +8505,7 @@ pre {
 
 /* Cut Lab keeps one workflow navigation across desktop, tablet, and phone. */
 .cutlab-step-rail { min-width: 0; }
+.cutlab-section-nav { display: none; }
 dialog.cutlab-reference {
   width: min(64rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
@@ -8533,9 +8534,45 @@ dialog.cutlab-reference::backdrop { background: rgba(0, 0, 0, 0.65); }
     grid-row: 1 / span 100;
     position: sticky;
     top: 1rem;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 2rem);
   }
-  .cutlab-step-rail .prompt-step-nav { display: flex; flex-direction: column; }
+  .cutlab-step-rail .prompt-step-nav { display: flex; flex: none; flex-direction: column; }
   .cutlab-step-rail .prompt-step-tab { width: 100%; }
+
+  .cutlab-section-nav:not([hidden]) {
+    display: block;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.25rem;
+  }
+
+  .cutlab-section-nav ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .cutlab-section-nav p {
+    margin: 0.75rem 0 0.25rem;
+    font-weight: 600;
+  }
+
+  .cutlab-section-nav button {
+    width: 100%;
+    border: 0;
+    padding: 0.25rem;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .cutlab-section-nav button:hover {
+    text-decoration: underline;
+  }
 }
 @media (max-width: 640px) {
   body:has(.cutlab-workspace .cutlab-step-rail) { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
