@@ -8,6 +8,7 @@
   --line: #6a5548;
   --accent: #8a4c35;          /* Jund red / volcanic bloodline */
   --accent-strong: #a6613f;
+  --logo-tile: var(--accent);
   --warning: #3f341f;
   --error: #b64b33;
   --info: #2a241e;

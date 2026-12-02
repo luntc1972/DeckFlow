@@ -7,6 +7,10 @@
   --line: #456660;
   --accent: #2f7c7c;          /* Sultai teal / necromantic tide */
   --accent-strong: #4f9b93;
+  --logo-tile: var(--accent);
+  --logo-water-back: var(--accent);
+  --logo-water-front: color-mix(in srgb, var(--accent) 65%, #fff);
+  --logo-water-deep: color-mix(in srgb, var(--accent) 85%, #000);
   --cut-lab-archetype-choice-color: var(--bg); /* 5.26:1 on --accent-strong */
   --warning: #3a3320;
   --error: #b44a57;

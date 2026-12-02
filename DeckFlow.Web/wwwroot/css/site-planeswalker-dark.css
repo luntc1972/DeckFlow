@@ -8,6 +8,10 @@
   --line: #485078;
   --accent: #4d8fcc;          /* mana blue */
   --accent-strong: #6aaae0;
+  --logo-tile: var(--accent);
+  --logo-water-back: var(--accent);
+  --logo-water-front: color-mix(in srgb, var(--accent) 65%, #fff);
+  --logo-water-deep: color-mix(in srgb, var(--accent) 85%, #000);
   --accent-contrast: #1a1e2e; /* white-on-accent measures 3.43:1, fails 4.5:1; own bg tone clears 4.82:1 */
   --cut-lab-archetype-choice-color: var(--accent-contrast); /* 6.65:1 on --accent-strong */
   --warning: #3d3520;

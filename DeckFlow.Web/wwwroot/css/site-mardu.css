@@ -7,6 +7,7 @@
   --line: #c0aea4;
   --accent: #b24633;          /* Mardu red / raid banner */
   --accent-strong: #8f3729;
+  --logo-tile: var(--accent-strong);
   --mardu-obsidian: #4e403f; /* Mardu black / soot-forged iron */
   --mardu-obsidian-soft: #736463;
   --mardu-obsidian-bg: #f1ecea;

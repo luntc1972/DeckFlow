@@ -7,6 +7,10 @@
   --line: #afc3b8;
   --accent: #2f6fa3;          /* Bant blue / skyward insight */
   --accent-strong: #23567d;
+  --logo-tile: var(--accent-strong);
+  --logo-water-back: var(--accent);
+  --logo-water-front: color-mix(in srgb, var(--accent) 65%, #fff);
+  --logo-water-deep: color-mix(in srgb, var(--accent) 85%, #000);
   --bant-green: #4f8b5b;      /* Bant green / canopy growth */
   --bant-green-soft: #74a27b;
   --bant-green-bg: #edf6ee;

@@ -7,6 +7,7 @@
   --line: #b0b8c8;
   --accent: #b83a2e;          /* Jeskai red — dragon fire */
   --accent-strong: #922b23;
+  --logo-tile: var(--accent-strong);
   --theme-secondary: #b83a2e;      /* Jeskai red — dragon fire */
   --theme-secondary-soft: #d4574a;
   --theme-secondary-bg: #fdf0ee;

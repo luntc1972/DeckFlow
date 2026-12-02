@@ -7,6 +7,7 @@
   --line: #c0b09c;
   --accent: #b85b38;          /* Naya red / sun-cliff banner */
   --accent-strong: #91482e;
+  --logo-tile: var(--accent-strong);
   --naya-green: #6d8c47;      /* Naya green / wildheart canopy */
   --naya-green-soft: #8cab63;
   --naya-green-bg: #eef4e6;

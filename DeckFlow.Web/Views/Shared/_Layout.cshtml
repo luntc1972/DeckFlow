@@ -93,6 +93,9 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <link rel="icon" href="~/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="~/img/deckflow-icon.svg">
+    <link rel="apple-touch-icon" href="~/apple-touch-icon.png">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     @* Active theme --bg for first paint / no-JS fallback. site.ts (attachThemePicker) still updates this to the live active theme --bg on load and on theme change. *@
@@ -121,7 +124,10 @@
     <div class="page-shell">
         <div class="page-frame">
             <header class="page-header">
-                <a class="page-brand" href="@Url.Content("~/")" aria-label="DeckFlow home">DeckFlow</a>
+                <a class="page-brand" href="@Url.Content("~/")" aria-label="DeckFlow home">
+                    <partial name="_BrandLogo" />
+                    DeckFlow
+                </a>
                 <div class="theme-picker">
                     <label class="theme-picker__label" for="theme-picker">Theme</label>
                     <select id="theme-picker" class="theme-picker__select" data-df-select>

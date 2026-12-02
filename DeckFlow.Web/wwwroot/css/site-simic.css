@@ -9,6 +9,10 @@
   --line: #98b8c4;
   --accent: #1f7891;
   --accent-strong: #15586b;
+  --logo-tile: var(--accent-strong);
+  --logo-water-back: var(--accent);
+  --logo-water-front: color-mix(in srgb, var(--accent) 65%, #fff);
+  --logo-water-deep: color-mix(in srgb, var(--accent) 85%, #000);
   --on-accent: #fff;
 
   --panel-soft-bg: #e1eff4;

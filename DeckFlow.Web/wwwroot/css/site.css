@@ -7,6 +7,7 @@
   --line: #b0b8c8;
   --accent: #2b6cb0;          /* Jeskai blue — monastery sky */
   --accent-strong: #1e4f82;
+  --logo-tile: var(--accent-strong);
   --theme-secondary: #b83a2e;      /* Jeskai red — dragon fire */
   --theme-secondary-soft: #d4574a;
   --theme-secondary-bg: #fdf0ee;
@@ -56,6 +57,13 @@
   --line-cool:       #8aaac8;
   --line-cool-soft:  #b0b8c8;
   --line-warm-soft:  #a8c8b8;
+}
+
+/* Themes that import site.css keep their own wave colors or use the SVG fallbacks. */
+:root:has(#theme-stylesheet[href$="/site.css"]) {
+  --logo-water-back: var(--accent);
+  --logo-water-front: color-mix(in srgb, var(--accent) 65%, #fff);
+  --logo-water-deep: color-mix(in srgb, var(--accent) 85%, #000);
 }
 
 body {

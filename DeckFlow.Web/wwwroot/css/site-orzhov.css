@@ -9,6 +9,7 @@
   --line: #a89c88;
   --accent: #2b2724;
   --accent-strong: #0f0d0c;
+  --logo-tile: var(--accent-strong);
   --on-accent: #fff;
 
   --panel-soft-bg: #f0ece4;
