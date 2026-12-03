@@ -469,7 +469,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const readCollapsedSectionIds = (): string[] | null => {
     const storage = getLocalStorage();
     try {
-      storage?.removeItem(LEGACY_CUT_LAB_SECTION_STORAGE_KEY);
+      if (storage && storage.getItem(LEGACY_CUT_LAB_SECTION_STORAGE_KEY) !== null) {
+        storage.removeItem(LEGACY_CUT_LAB_SECTION_STORAGE_KEY);
+      }
     } catch {
       // A failed legacy cleanup should not prevent reading the current key.
     }
@@ -628,6 +630,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     document.querySelectorAll<HTMLButtonElement>('[role="tab"][data-cut-lab-step]')
   );
 
+  const getSelectedStepTab = (): HTMLButtonElement | undefined =>
+    getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true');
+
+  const getStepTabById = (step: number): HTMLButtonElement | null =>
+    (document.getElementById(`cut-lab-step-tab-${step}`) as HTMLButtonElement | null)
+    ?? document.querySelector<HTMLButtonElement>(`[data-cut-lab-step="${step}"]`);
+
   const getStepTabForPanel = (panel: HTMLElement | null): HTMLButtonElement | undefined =>
     getStepTabs().find(button => `cut-lab-step-panel-${button.dataset.cutLabStep}` === panel?.id);
 
@@ -730,7 +739,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     renderSectionGroups(list, getStepTabs(), true, () => sheet.close());
     opener.hidden = false;
     opener.addEventListener('click', () => {
-      const activeStep = getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.cutLabStep;
+      const activeStep = getSelectedStepTab()?.dataset.cutLabStep;
       const firstEntry = list.querySelector<HTMLButtonElement>(
         `[data-cut-lab-section-step="${activeStep}"]:enabled`
       );
@@ -812,7 +821,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    const selectedTab = getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true');
+    const selectedTab = getSelectedStepTab();
     if (!selectedTab) {
       return;
     }
@@ -1388,7 +1397,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const getExportStepTab = (): HTMLButtonElement | null =>
-    document.getElementById('cut-lab-step-tab-5') as HTMLButtonElement | null;
+    getStepTabById(5);
 
   const getBuildExportSubmit = (): HTMLButtonElement | null =>
     document.querySelector<HTMLButtonElement>('#cut-lab-export-form button[type="submit"]');
@@ -1402,17 +1411,27 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const getProposalCard = (): HTMLDivElement | null =>
     document.querySelector<HTMLDivElement>('.cutlab-proposal');
 
+  let lastRailOffset: number | undefined;
+  let lastPinnedOffset: number | undefined;
+
   const updateStickyOffsets = (): void => {
     const rail = document.querySelector<HTMLElement>('.cutlab-workspace .cutlab-step-rail');
-    const railSticksAboveContent = typeof window.matchMedia === 'function'
-      && window.matchMedia('(640px < width < 1024px)').matches;
+    const railStyle = rail ? window.getComputedStyle(rail) : null;
+    // Why: The desktop rail is also sticky, but sits beside the content with a top inset.
+    const railSticksAboveContent = railStyle?.position === 'sticky' && railStyle.top === '0px';
     const railOffset = rail && railSticksAboveContent ? Math.ceil(rail.getBoundingClientRect().height) : 0;
     const root = document.documentElement;
     const cutBar = document.querySelector<HTMLElement>('.cutlab-sticky-bar[data-cut-lab-sticky-target]');
     const pinnedOffset = railOffset + Math.floor(getStickyBarHeight(cutBar));
 
-    root.style.setProperty('--cutlab-rail-offset', `${railOffset}px`);
-    root.style.setProperty('--cutlab-pinned-offset', `${pinnedOffset}px`);
+    if (railOffset !== lastRailOffset) {
+      root.style.setProperty('--cutlab-rail-offset', `${railOffset}px`);
+      lastRailOffset = railOffset;
+    }
+    if (pinnedOffset !== lastPinnedOffset) {
+      root.style.setProperty('--cutlab-pinned-offset', `${pinnedOffset}px`);
+      lastPinnedOffset = pinnedOffset;
+    }
   };
 
   const getLockedOvershootAdvisory = (): HTMLDivElement | null =>
@@ -1668,7 +1687,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
       return checkbox?.checked ? total + index.entries.get(row)!.quantity : total;
     }, 0);
-    document.querySelector('[data-cut-lab-step="2"]')
+    getStepTabById(2)
       ?.classList.toggle('is-complete', appliedArchetype !== null || hasNonCommanderLock);
     const lockCallout = document.querySelector<HTMLElement>('[data-cut-lab-lock-callout]');
     if (lockCallout) {
@@ -2503,7 +2522,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const originInput = dialog.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]');
     if (originInput) {
-      const selectedTab = getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true');
+      const selectedTab = getSelectedStepTab();
       originInput.value = roleOriginByStep.get(Number(selectedTab?.dataset.cutLabStep)) ?? 'Plan';
     }
     const roleBlock = dialog.querySelector<HTMLElement>('[data-cut-lab-role-block]');
@@ -4012,7 +4031,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     patchExportCountStatus(patch.currentCount);
     renderWhatifSelectOptions(patch.whatifCardOutOptions, patch.whatifCardInOptions);
     patchStickyBar(patch, options);
-    const cutTab = document.querySelector('[data-cut-lab-step="3"]');
+    const cutTab = getStepTabById(3);
     cutTab?.classList.toggle('is-complete', patch.cardsRemaining === 0);
     const cutDescription = cutTab?.querySelector<HTMLElement>('.prompt-step-tab__description');
     if (cutDescription) {
@@ -5791,7 +5810,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     if (typeof ResizeObserver !== 'undefined') {
       const stickyObserver = new ResizeObserver(updateStickyOffsets);
-      document.querySelectorAll('.cutlab-workspace .cutlab-step-rail, .cutlab-sticky-bar, .cutlab-proposal')
+      document.querySelectorAll('.cutlab-workspace .cutlab-step-rail, .cutlab-sticky-bar')
         .forEach(element => stickyObserver.observe(element, { box: 'border-box' }));
     }
     cardTextByCardNameCache = null;

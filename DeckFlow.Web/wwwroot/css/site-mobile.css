@@ -16,12 +16,17 @@
     min-height: 44px;
   }
 
+  :root {
+    --back-to-top-inset: 1.5rem;
+    --back-to-top-size: max(2rem, 44px);
+  }
+
   .back-to-top-button {
-    width: 2rem;
+    width: var(--back-to-top-size);
     height: 2rem;
     min-width: 44px;
     min-height: 44px;
-    right: 1.5rem;
+    right: var(--back-to-top-inset);
     bottom: 1.5rem;
   }
 
@@ -45,16 +50,20 @@
 }
 
 @media (max-width: 600px) {
+  :root {
+    --back-to-top-inset: max(1rem, env(safe-area-inset-right));
+    --back-to-top-size: max(2.75rem, 44px);
+  }
+
   /* Why: A smaller brand keeps the logo, Help and theme picker on one row at phone widths (390px). */
   .page-brand { font-size: var(--fs-lg); }
   .page-brand__logo { width: 1.3em; height: 1.3em; }
 
   .back-to-top-button {
-    width: 2.75rem;
     height: 2.75rem;
     min-width: 44px;
     min-height: 44px;
-    right: max(1rem, env(safe-area-inset-right));
+    right: var(--back-to-top-inset);
     bottom: max(1rem, env(safe-area-inset-bottom));
   }
 

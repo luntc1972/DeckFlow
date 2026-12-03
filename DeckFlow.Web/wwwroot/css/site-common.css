@@ -6080,12 +6080,6 @@ input[data-cut-lab-floor]:focus-visible,
   padding-top: 1rem;
 }
 
-@media (640px < width < 1024px) and (min-height: 600px) {
-  .cutlab-proposal__pinned-row .cutlab-proposal__heading {
-    pointer-events: auto;
-  }
-}
-
 .cutlab-proposal__evidence {
   margin-bottom: 1rem;
 }
@@ -8513,18 +8507,23 @@ pre {
 .cutlab-step-rail { min-width: 0; }
 
 .cutlab-workspace :is([id^="cut-lab-section-"], [id^="cut-lab-step-panel-"]) {
+  /* Why: Cut Lab panels override the 180px .prompt-step-panel margin and use the global 4rem base. */
   scroll-margin-top: calc(var(--cutlab-rail-offset, 0px) + max(4rem, var(--cutlab-jump-bar-height, 0px) + 0.5rem));
 }
 .cutlab-section-nav { display: none; }
-dialog.cutlab-reference {
-  width: min(64rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+dialog.cutlab-reference,
+dialog.cutlab-sections {
   overflow: auto;
   padding: 1rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
   background: var(--panel);
   color: var(--ink);
+}
+
+dialog.cutlab-reference {
+  width: min(64rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  border-radius: 10px;
 }
 dialog.cutlab-reference::backdrop,
 dialog.cutlab-sections::backdrop { background: rgba(0, 0, 0, 0.65); }
@@ -8534,13 +8533,9 @@ dialog.cutlab-sections {
   width: min(100%, 36rem);
   max-height: 85dvh;
   margin: 0 auto;
-  overflow: auto;
   overscroll-behavior: contain;
-  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
-  border: 1px solid var(--line);
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
   border-radius: 10px 10px 0 0;
-  background: var(--panel);
-  color: var(--ink);
 }
 
 .cutlab-sections-open:not([hidden]) {
@@ -8638,7 +8633,7 @@ dialog.cutlab-sections {
     bottom: 0;
     left: 0;
     /* Match the mobile back-to-top inset and width, with room between controls. */
-    right: calc(max(1rem, env(safe-area-inset-right)) + max(2.75rem, 44px) + 0.5rem);
+    right: calc(var(--back-to-top-inset) + var(--back-to-top-size) + 0.5rem);
     z-index: 850;
     padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);

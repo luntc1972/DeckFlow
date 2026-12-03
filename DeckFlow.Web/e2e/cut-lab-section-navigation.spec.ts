@@ -41,7 +41,7 @@ const openPool = async (page: Page, width: number): Promise<void> => {
   await importPool(page, cutLabPool, { landing: 'none' });
 };
 
-for (const [width, height] of [[640, 844], [600, 844], [480, 844], [390, 844], [360, 740], [320, 740]]) {
+for (const [width, height] of [[640, 844], [620, 844], [600, 844], [480, 844], [390, 844], [360, 740], [320, 740]]) {
   test(`keeps Sections clear of back-to-top at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await importPool(page, cutLabPool, { landing: 'none' });
@@ -57,6 +57,13 @@ for (const [width, height] of [[640, 844], [600, 844], [480, 844], [390, 844], [
 
     const sectionsBox = (await sections.boundingBox())!;
     const backToTopBox = (await backToTop.boundingBox())!;
+    if (width === 620 || width === 640) {
+      const rail = page.locator('.cutlab-workspace .cutlab-step-rail');
+      const railBox = (await rail.boundingBox())!;
+      const gap = backToTopBox.x - (railBox.x + railBox.width);
+      expect(gap, 'Gap between the fixed step rail and back-to-top').toBeGreaterThanOrEqual(4);
+    }
+
     const overlapWidth = Math.min(sectionsBox.x + sectionsBox.width, backToTopBox.x + backToTopBox.width)
       - Math.max(sectionsBox.x, backToTopBox.x);
     const overlapHeight = Math.min(sectionsBox.y + sectionsBox.height, backToTopBox.y + backToTopBox.height)
