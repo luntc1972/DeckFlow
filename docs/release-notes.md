@@ -6,6 +6,14 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Cut Lab import errors and DeckFlow Bridge 0.1.4 (2026-12-03)
+
+- **Unmarked commander:** A pool of up to 150 cards with no Commander section now goes to the commander picker instead of being rejected as over 150 cards.
+- **Oversized pools:** The rejection message suggests deselecting the sideboard or considering list only when doing so would bring the pool within 150 cards.
+- **Moxfield URL import errors:** Import failures now show inline under the URL field instead of in a browser alert.
+- **DeckFlow Bridge 0.1.4:** When a DeckFlow origin is not allowed, the error offers a button that opens the extension's Options page, plus toolbar steps for older extension versions. Reload the extension from your browser's extensions page after updating.
+- **CLI Moxfield export:** `export-moxfield` now writes the commander section so the file round-trips through Cut Lab's paste import.
+
 ### Unreleased — Harvest error handling (2026-12-01)
 
 - **Harvest errors:** When an Archidekt deck returns "not found" and DeckFlow hits an unexpected error while retiring it, the harvest now skips that deck as a fetch failure and tries it again on a later run. Before, it marked the deck as permanently not found.
