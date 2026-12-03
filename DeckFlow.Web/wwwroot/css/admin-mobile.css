@@ -202,12 +202,13 @@
 }
 
 @media (min-width: 769px) {
-  .admin-shell .admin-sidebar__disclosure .admin-sidebar__nav {
-    display: block !important;
+  .admin-shell .admin-sidebar__brand {
+    /* Match the nav link's left padding plus its border. */
+    padding-inline: calc(var(--space-md) + var(--admin-sidebar-link-border)) var(--space-md);
   }
 
-  .admin-shell .admin-sidebar__disclosure .admin-sidebar__brand {
-    display: inline-flex !important;
+  .admin-shell .admin-sidebar__disclosure .admin-sidebar__nav {
+    display: block !important;
   }
 
   /* The disclosure ships without the `open` attribute so mobile starts collapsed.

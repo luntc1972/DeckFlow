@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <!-- DeckFlow Admin: Amber lock. -->
+  <!-- Tile, cards, and water use the same shapes as deckflow-icon.svg. -->
   <defs><clipPath id="deckflow-admin-clip"><rect x="2" y="2" width="60" height="60" rx="14"/></clipPath></defs>
   <rect x="2" y="2" width="60" height="60" rx="14" fill="#97460d"/>
   <g clip-path="url(#deckflow-admin-clip)">
