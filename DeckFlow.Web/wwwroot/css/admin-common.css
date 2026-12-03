@@ -164,6 +164,14 @@ a:hover { text-decoration: underline; }
   text-transform: uppercase;
 }
 
+@media (min-width: 769px) {
+  .admin-shell .admin-sidebar__brand {
+    /* Match the nav link's left padding plus its 4px border. */
+    padding-inline: calc(var(--space-md) + 4px) var(--space-md);
+    white-space: nowrap;
+  }
+}
+
 .admin-shell .admin-sidebar__brand-icon {
   width: 1.6em;
   height: 1.6em;
