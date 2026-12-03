@@ -257,7 +257,7 @@
 @if (Model.HasResult)
 {
 
-    <section class="deck-history-results" data-scroll-on-load>
+    <section class="deck-history-results" data-scroll-on-load="@(!Model.Export.HasExport ? "true" : null)">
         <script type="application/json" id="cutlab-card-text-data">@Html.Raw(JsonSerializer.Serialize(Model.BuildCardModalData()))</script>
         <div class="cutlab-step-rail">
             @await Html.PartialAsync("_WorkflowStepTabs", exportTabs)
@@ -1424,7 +1424,7 @@
             </section>
         }
         </section>
-        <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-5" aria-labelledby="cut-lab-step-tab-5" data-scroll-on-load="@(Model.Export.HasExport ? "true" : null)">
+        <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-5" aria-labelledby="cut-lab-step-tab-5" tabindex="@(Model.Export.HasExport ? "-1" : null)" data-scroll-on-load="@(Model.Export.HasExport ? "true" : null)">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-export">
                 <summary class="cutlab-collapsible__summary">Export</summary>
                 <div class="panel-heading">

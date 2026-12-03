@@ -834,6 +834,17 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       const selectedPanel = document.getElementById(`cut-lab-step-panel-${selectedStep}`) as HTMLElement;
       ensureStepHasOpenSection(selectedStep, selectedPanel);
       renderSectionNavigation(selectedTab);
+      if (selectedPanel.hasAttribute('data-scroll-on-load')) {
+        // Wait for the selected panel to be laid out after the full-page POST.
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => {
+            if (getSelectedStepTab() === selectedTab) {
+              focusJumpTarget(selectedPanel);
+              selectedPanel.scrollIntoView({ behavior: 'instant', block: 'start' });
+            }
+          });
+        });
+      }
     }
     tablist.addEventListener('click', event => {
       const target = event.target;
