@@ -91,7 +91,7 @@ test('imports a pool, locks lands and a package, then preserves those edits acro
   await submitImportPool(page);
   await expandCutLabSection(page, 'cut-lab-section-lock-pool');
   await expect(page.getByRole('heading', { name: 'Lock your pool' })).toBeVisible({ timeout: 30_000 });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-packages');
 
   await expect(page.locator('[data-cut-lab-package-id]').filter({ hasText: 'Fast mana' })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-cut-lab-package-id]').filter({ hasText: 'Fast mana' }).locator('input[data-cut-lab-package-toggle]')).toBeChecked();
