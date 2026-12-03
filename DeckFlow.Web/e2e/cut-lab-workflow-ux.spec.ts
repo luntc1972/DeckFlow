@@ -367,6 +367,7 @@ test('Decide callout opens Plan and follows non-commander locks without reload',
   await expect(page.locator('tr[data-cut-lab-commander="true"] input[data-cut-lab-lock-card]')).toBeChecked();
   await expect(page.locator('tr[data-cut-lab-commander="false"] input[data-cut-lab-lock-card]:checked')).toHaveCount(0);
   await expect(callout).toBeVisible();
+  await expect(callout).toContainText('Only your commander is locked.');
   await callout.getByRole('link', { name: 'Lock your pool', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Plan and lock', exact: true })).toHaveAttribute('aria-selected', 'true');
   const lockPool = page.locator('#cut-lab-section-lock-pool');

@@ -946,7 +946,8 @@
 
         <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-3" aria-labelledby="cut-lab-step-tab-3">
             <p class="cutlab-lock-callout" data-cut-lab-lock-callout hidden="@(Model.Pool.Any(card => card.IsLocked && !card.IsCommander) ? "hidden" : null)">
-                No cards locked yet. Locking a card protects it from cuts.
+                @(Model.Pool.Any(card => card.IsCommander && card.IsLocked) ? "Only your commander is locked." : "No cards locked yet.")
+                Locking a card protects it from cuts.
                 <a href="#cut-lab-section-lock-pool" data-cut-lab-tab-link>Lock your pool</a>
             </p>
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse open id="cut-lab-section-cut-rounds">
