@@ -58,10 +58,11 @@ for (const [width, height] of [[640, 844], [620, 844], [600, 844], [480, 844], [
     const sectionsBox = (await sections.boundingBox())!;
     const backToTopBox = (await backToTop.boundingBox())!;
     if (width === 620 || width === 640) {
-      const rail = page.locator('.cutlab-workspace .cutlab-step-rail');
-      const railBox = (await rail.boundingBox())!;
-      const gap = backToTopBox.x - (railBox.x + railBox.width);
-      expect(gap, 'Gap between the fixed step rail and back-to-top').toBeGreaterThanOrEqual(4);
+      const tabs = page.locator('.cutlab-step-rail').getByRole('tab');
+      const tabEdges = await tabs.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().right));
+      const rightmostControl = Math.max(sectionsBox.x + sectionsBox.width, ...tabEdges);
+      const gap = backToTopBox.x - rightmostControl;
+      expect(gap, 'Gap between the fixed step controls and back-to-top').toBeGreaterThanOrEqual(4);
     }
 
     const overlapWidth = Math.min(sectionsBox.x + sectionsBox.width, backToTopBox.x + backToTopBox.width)
@@ -169,3 +170,12 @@ for (const width of [1440, 390]) {
     await expect(page.locator('#cut-lab-section-lock-pool > summary')).toBeInViewport({ ratio: 1 });
   });
 }
+
+test('paints the mobile workflow backdrop through the right edge', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importPool(page, cutLabPool, { landing: 'none' });
+  const rail = page.locator('.cutlab-step-rail');
+  await expect(rail).toBeVisible();
+  const edge = await rail.evaluate(element => element.getBoundingClientRect().right);
+  expect(edge).toBe(390);
+});

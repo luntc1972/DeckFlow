@@ -216,7 +216,11 @@ test('captures cross-theme mobile chrome and back-to-top tap-target coverage for
     const backToTopBox = await getBoundingBox(backToTopButton, 'Back-to-top button');
     expect(backToTopBox.width, `${theme.name}: back-to-top button should be at least 44px wide`).toBeGreaterThanOrEqual(44);
     expect(backToTopBox.height, `${theme.name}: back-to-top button should be at least 44px tall`).toBeGreaterThanOrEqual(44);
-    assertNoOverlap(bottomBar, backToTopBox, `${theme.name}: bottom bar should not overlap the back-to-top button`);
+    const railControls = rail.getByRole('tab').or(rail.getByRole('button', { name: 'Sections', exact: true }));
+    for (const control of await railControls.all()) {
+      const controlBox = await getBoundingBox(control, 'Bottom step control');
+      assertNoOverlap(controlBox, backToTopBox, `${theme.name}: step controls should clear the back-to-top button`);
+    }
 
     const stickyBarBox = await getBoundingBox(stickyBar, 'Sticky bar');
     expect(Math.abs(stickyBarBox.y), `${theme.name}: stuck bar starts at viewport top`).toBeLessThanOrEqual(4);

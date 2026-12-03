@@ -8638,10 +8638,11 @@ dialog.cutlab-sections {
     position: fixed;
     bottom: 0;
     left: 0;
-    /* Match the mobile back-to-top inset and width, with room between controls. */
-    right: calc(var(--back-to-top-inset) + var(--back-to-top-size) + 0.5rem);
+    right: 0;
     z-index: 850;
-    padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
+    /* Reserve space for Back to top inside the full-width backdrop. */
+    padding: 0.25rem calc(var(--back-to-top-inset) + var(--back-to-top-size) + 0.75rem)
+      calc(0.25rem + env(safe-area-inset-bottom)) 0.25rem;
     border-top: 1px solid var(--line);
     background: var(--panel);
   }
