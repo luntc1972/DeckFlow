@@ -5458,6 +5458,12 @@ button.cutlab-role-chip:focus-visible {
   border-color: var(--accent);
 }
 
+.cutlab-finding__item .cutlab-role-chip {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .cutlab-combo-badge {
   display: inline-flex;
   align-items: center;

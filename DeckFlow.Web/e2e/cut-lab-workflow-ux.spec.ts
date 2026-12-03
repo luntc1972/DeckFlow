@@ -434,6 +434,32 @@ test('lands on Review pool after importing and labels disclosures once', async (
   }
 });
 
+test('wraps long Structural findings combo badges on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/cut-lab');
+  await page.locator('.cutlab-workspace').evaluate(workspace => {
+    const finding = document.createElement('div');
+    finding.className = 'cutlab-finding__item';
+    finding.innerHTML = `<div class="kb-chip-area__chips">
+      <button class="kb-chip cutlab-role-chip" type="button">
+        <span>Underworld Breach</span>
+        <span class="cutlab-combo-badge cutlab-combo-badge--near">Needs Chandra, Hope's Beacon and The One Ring</span>
+      </button>
+    </div>`;
+    // Model the narrow content column inside the mobile Structural findings card.
+    finding.style.maxWidth = '14rem';
+    workspace.append(finding);
+  });
+  const badge = page.getByText("Needs Chandra, Hope's Beacon and The One Ring");
+  await expect(badge).toBeVisible();
+  expect(await badge.evaluate(element => {
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    return text.getClientRects().length;
+  })).toBeGreaterThan(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test('moves focus to Cut Lab heading after Back to top', async ({ page }) => {
   await page.goto('/cut-lab');
   await page.evaluate(() => {
