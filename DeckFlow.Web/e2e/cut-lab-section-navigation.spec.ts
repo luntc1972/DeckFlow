@@ -55,6 +55,14 @@ for (const [width, height] of [[640, 844], [620, 844], [600, 844], [480, 844], [
     await expect(sections).toBeInViewport({ ratio: 1 });
     await expect(backToTop).toBeInViewport({ ratio: 1 });
 
+    if (width === 390 || width === 640) {
+      await expect.poll(() => backToTop.evaluate(button => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return hit?.closest('.back-to-top-button') === button;
+      }), { message: 'Back to top receives a hit at its center' }).toBe(true);
+    }
+
     const sectionsBox = (await sections.boundingBox())!;
     const backToTopBox = (await backToTop.boundingBox())!;
     if (width === 620 || width === 640) {
