@@ -170,7 +170,7 @@ a:hover { text-decoration: underline; }
 }
 
 .admin-shell .admin-sidebar__brand-label {
-  line-height: 1.15;
+  line-height: var(--text-heading-leading);
 }
 
 .admin-shell .admin-sidebar__brand-label > span {

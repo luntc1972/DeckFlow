@@ -204,7 +204,8 @@
 @media (min-width: 769px) {
   .admin-shell .admin-sidebar__brand {
     /* Match the nav link's left padding plus its border. */
-    padding-inline: calc(var(--space-md) + var(--admin-sidebar-link-border)) var(--space-md);
+    border-left: var(--admin-sidebar-link-border) solid transparent;
+    padding-inline: var(--space-md);
   }
 
   .admin-shell .admin-sidebar__disclosure .admin-sidebar__nav {
