@@ -434,6 +434,25 @@ test('lands on Review pool after importing and labels disclosures once', async (
   }
 });
 
+test('returns to the goals table after recalculating', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter', landing: 'none' });
+  const goalsTab = page.getByRole('tab', { name: 'Check goals' });
+  await goalsTab.click();
+  const goals = page.locator('#cut-lab-section-goals');
+  if (await goals.getAttribute('open') === null) {
+    await goals.locator('summary').click();
+  }
+  const target = goals.getByRole('spinbutton').first();
+  const nextTurn = await target.inputValue() === '7' ? '8' : '7';
+  await target.fill(nextTurn);
+  await goals.getByRole('button', { name: 'Recalculate goals' }).click();
+  await expect.soft(page).toHaveURL(/\/cut-lab\/goals$/);
+  await expect.soft(target).toHaveValue(nextTurn);
+  await expect.soft(goalsTab).toHaveAttribute('aria-selected', 'true');
+  await expect.soft(goals.locator('summary')).toBeInViewport({ ratio: 1 });
+  await expect(goals).toBeFocused();
+});
+
 test('wraps long Structural findings combo badges on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/cut-lab');

@@ -257,7 +257,9 @@
 @if (Model.HasResult)
 {
 
-    <section class="deck-history-results" data-scroll-on-load="@(!Model.Export.HasExport ? "true" : null)">
+    var landedOnGoals = Model.CurrentStepOverride == CutLabSteps.Goals &&
+        ViewContext.RouteData.Values["action"] as string == nameof(DeckFlow.Web.Controllers.CutLabController.Goals);
+    <section class="deck-history-results" data-scroll-on-load="@(!Model.Export.HasExport && !landedOnGoals ? "true" : null)">
         <script type="application/json" id="cutlab-card-text-data">@Html.Raw(JsonSerializer.Serialize(Model.BuildCardModalData()))</script>
         <div class="cutlab-step-rail">
             @await Html.PartialAsync("_WorkflowStepTabs", exportTabs)
@@ -1212,7 +1214,9 @@
         </section>
 
         <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-4" aria-labelledby="cut-lab-step-tab-4">
-            <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-goals">
+            <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-goals"
+                     open="@(landedOnGoals ? "open" : null)" tabindex="@(landedOnGoals ? "-1" : null)"
+                     data-scroll-on-load="@(landedOnGoals ? "true" : null)">
                 <summary class="cutlab-collapsible__summary">Goals</summary>
                 <div class="panel-heading">
                     <div>

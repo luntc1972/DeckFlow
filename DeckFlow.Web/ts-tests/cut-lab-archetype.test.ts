@@ -21,7 +21,7 @@ const flush = async (): Promise<void> => { await Promise.resolve(); await Promis
 
 const buildFixture = (reasonHidden = false, startWithoutArchetype = false): HTMLInputElement => {
   const initialStateJson = startWithoutArchetype ? stateJson.replace('"archetype":"stax"', '"archetype":null') : stateJson;
-  document.body.innerHTML = `<form data-cache-key="cut-lab"><input name="CutLabStateJson" value='${initialStateJson}' /><input name="__RequestVerificationToken" value="token" /><button data-cut-lab-plan-apply-submit>Apply plan</button></form><div data-cut-lab-plan-panel><label><input type="radio" name="PlanArchetype" value="" ${startWithoutArchetype ? 'checked' : ''} data-cut-lab-plan-archetype data-cut-lab-archetype-presets="" /><span class="cut-lab-plan-panel__row-name">None</span><span class="hidden" data-cut-lab-archetype-badge="choice">Your choice</span></label><label><input type="radio" name="PlanArchetype" value="stax" ${startWithoutArchetype ? '' : 'checked'} data-cut-lab-plan-archetype data-cut-lab-archetype-presets="stax" /><span class="cut-lab-plan-panel__row-name">Stax</span><span class="hidden" data-cut-lab-archetype-badge="choice">Your choice</span></label><label><input type="radio" name="PlanArchetype" value="turbo-combo" data-cut-lab-plan-archetype data-cut-lab-archetype-presets="combo" /><span class="cut-lab-plan-panel__row-name">Turbo</span><span data-cut-lab-archetype-badge="suggested">Suggested</span><span class="hidden" data-cut-lab-archetype-badge="choice">Your choice</span><span${reasonHidden ? ' class="hidden"' : ''} data-cut-lab-archetype-reason>Why suggested: Fast mana.</span></label><label class="cut-lab-plan-panel__row"><input type="checkbox" name="PlanStrategies" value="stax" /><span class="cut-lab-plan-panel__row-name">Stax strategy</span></label><p data-cut-lab-plan-zero-notice></p><p class="hidden" data-cut-lab-archetype-notice></p></div><form data-cut-lab-goals-form><input data-cut-lab-goal="commander" value="4" /><input data-cut-lab-goal="engine" value="5" /><input data-cut-lab-goal="representative-line" value="6" /></form><div class="cutlab-proposal"></div>`;
+  document.body.innerHTML = `<form data-cache-key="cut-lab"><input name="CutLabStateJson" value='${initialStateJson}' /><input name="__RequestVerificationToken" value="token" /><button data-cut-lab-plan-apply-submit>Apply plan</button></form><div data-cut-lab-plan-panel><label><input type="radio" name="PlanArchetype" value="" ${startWithoutArchetype ? 'checked' : ''} data-cut-lab-plan-archetype data-cut-lab-archetype-presets="" /><span class="cut-lab-plan-panel__row-name">None</span><span class="hidden" data-cut-lab-archetype-badge="choice">Your choice</span></label><label><input type="radio" name="PlanArchetype" value="stax" ${startWithoutArchetype ? '' : 'checked'} data-cut-lab-plan-archetype data-cut-lab-archetype-presets="stax" /><span class="cut-lab-plan-panel__row-name">Stax</span><span class="hidden" data-cut-lab-archetype-badge="choice">Your choice</span></label><label><input type="radio" name="PlanArchetype" value="turbo-combo" data-cut-lab-plan-archetype data-cut-lab-archetype-presets="combo" /><span class="cut-lab-plan-panel__row-name">Turbo</span><span data-cut-lab-archetype-badge="suggested">Suggested</span><span class="hidden" data-cut-lab-archetype-badge="choice">Your choice</span><span${reasonHidden ? ' class="hidden"' : ''} data-cut-lab-archetype-reason>Why suggested: Fast mana.</span></label><label class="cut-lab-plan-panel__row"><input type="checkbox" name="PlanStrategies" value="stax" /><span class="cut-lab-plan-panel__row-name">Stax strategy</span></label><p data-cut-lab-plan-zero-notice></p><p class="hidden" data-cut-lab-archetype-notice></p></div><form data-cut-lab-goals-form><input type="hidden" name="CutLabStateJson" /><input data-cut-lab-goal="commander" value="4" /><input data-cut-lab-goal="engine" value="5" /><input data-cut-lab-goal="representative-line" value="6" /></form><div class="cutlab-proposal"></div>`;
   document.dispatchEvent(new Event('DOMContentLoaded'));
   return document.querySelector<HTMLInputElement>('input[value="turbo-combo"]')!;
 };
@@ -72,14 +72,14 @@ describe('cut-lab archetype picker', () => {
     document.querySelector<HTMLInputElement>('[data-cut-lab-goal="representative-line"]')!.value = String(turn);
     const goalsForm = document.querySelector<HTMLFormElement>('[data-cut-lab-goals-form]')!;
 
-    let postedState;
-    stateInput.form!.addEventListener('submit', event => {
-      event.preventDefault();
-      postedState = JSON.parse(stateInput.value);
-    });
-    goalsForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    const mainSubmit = vi.fn();
+    stateInput.form!.addEventListener('submit', mainSubmit);
+    const submitted = goalsForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
-    expect(postedState).toMatchObject({
+    expect(submitted).toBe(true);
+    expect(mainSubmit).not.toHaveBeenCalled();
+    const postedState = new FormData(goalsForm).get('CutLabStateJson') as string;
+    expect(JSON.parse(postedState)).toMatchObject({
       goals: { commanderByTurn: 2, engineByTurn: 3, representativeLineByTurn: turn },
       goalsCustomized: customized,
     });

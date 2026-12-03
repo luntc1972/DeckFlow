@@ -535,7 +535,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     collapsedSectionIds.clear();
     getSectionCollapsibles().forEach(details => {
-      if (savedClosed) {
+      if (details.hasAttribute('data-scroll-on-load')) {
+        details.open = true;
+      } else if (savedClosed) {
         details.open = !savedClosed.has(details.id);
       } else if (useLegacyMobileDefaults && legacyAuxiliarySectionIds.has(details.id)) {
         details.open = false;
@@ -861,13 +863,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       const selectedPanel = document.getElementById(`cut-lab-step-panel-${selectedStep}`) as HTMLElement;
       ensureStepHasOpenSection(selectedStep, selectedPanel);
       renderSectionNavigation(selectedTab);
-      if (selectedPanel.hasAttribute('data-scroll-on-load')) {
+      const landing = selectedPanel.hasAttribute('data-scroll-on-load')
+        ? selectedPanel
+        : selectedPanel.querySelector<HTMLElement>('[data-scroll-on-load]');
+      if (landing) {
         // Wait for the selected panel to be laid out after the full-page POST.
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
             if (getSelectedStepTab() === selectedTab) {
-              focusJumpTarget(selectedPanel);
-              selectedPanel.scrollIntoView({ behavior: 'instant', block: 'start' });
+              focusJumpTarget(landing);
+              landing.scrollIntoView({ behavior: 'instant', block: 'start' });
             }
           });
         });
@@ -3568,16 +3573,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const isWhatifForm = (form: HTMLFormElement): boolean =>
     form.hasAttribute('data-cut-lab-whatif-form');
 
-  const syncWhatifStateInputFromMainForm = (form: HTMLFormElement): string => {
+  const syncStateInputFromMainForm = (form: HTMLFormElement): string => {
     writeStateToHiddenInput();
 
     const mainForm = getForm();
     const mainStateInput = mainForm ? getStateInput(mainForm) : null;
     const serializedState = mainStateInput?.value ?? '';
-    const whatifStateInput = getStateInput(form);
-    if (whatifStateInput) {
-      whatifStateInput.value = serializedState;
-      return whatifStateInput.value;
+    const stateInput = getStateInput(form);
+    if (stateInput) {
+      stateInput.value = serializedState;
+      return stateInput.value;
     }
 
     return serializedState;
@@ -3586,7 +3591,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const extractWhatifPayload = (form: HTMLFormElement): { cutLabStateJson: string; cardOut: string; cardIn: string } | null => {
     const cardOut = getWhatifCardOutSelect()?.value.trim() ?? '';
     const cardIn = getWhatifCardInSelect()?.value.trim() ?? '';
-    const cutLabStateJson = syncWhatifStateInputFromMainForm(form);
+    const cutLabStateJson = syncStateInputFromMainForm(form);
     if (cutLabStateJson === '' || cardOut === '' || cardIn === '') {
       return null;
     }
@@ -5779,10 +5784,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         return;
       }
 
-      event.preventDefault();
-      writeStateToHiddenInput();
-      saveReferencePosition();
-      getForm()?.requestSubmit();
+      syncStateInputFromMainForm(target);
     });
   };
 
