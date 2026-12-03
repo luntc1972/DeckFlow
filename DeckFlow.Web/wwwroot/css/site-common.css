@@ -6080,6 +6080,12 @@ input[data-cut-lab-floor]:focus-visible,
   padding-top: 1rem;
 }
 
+@media (640px < width < 1024px) and (min-height: 600px) {
+  .cutlab-proposal__pinned-row .cutlab-proposal__heading {
+    pointer-events: auto;
+  }
+}
+
 .cutlab-proposal__evidence {
   margin-bottom: 1rem;
 }

@@ -212,9 +212,22 @@ for (const [width, height] of [[800, 900], [800, 700], [700, 700], [641, 600], [
     await scrollThroughProposalEvidence(page);
     await expectHeadingBelowStickyBars(page);
     const proposal = page.locator('.cutlab-proposal--pinned');
+    const heading = proposal.locator('.cutlab-proposal__heading');
+    const labelHit = await heading.evaluate((element) => {
+      const label = element.firstChild;
+      if (!(label instanceof Text) || !label.data.startsWith('Proposed cut:')) {
+        throw new Error('Expected the proposal heading to start with the Proposed cut: text node');
+      }
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const rect = range.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return { insideHeading: element.contains(hit), hitClass: hit?.className };
+    });
+    expect.soft(labelHit.insideHeading, `while pinned: Proposed cut: label (hit ${labelHit.hitClass})`).toBe(true);
     for (const target of [
-      proposal.locator('.cutlab-proposal__heading'),
-      proposal.locator('.cutlab-proposal__heading button'),
+      heading,
+      heading.locator('button'),
       proposal.getByRole('button', { name: 'Accept cut' }),
     ]) {
       const result = await target.evaluate((element) => {
