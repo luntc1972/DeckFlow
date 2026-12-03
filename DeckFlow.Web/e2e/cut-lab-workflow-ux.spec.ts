@@ -117,7 +117,7 @@ test('G-4 collapses intake after import and exposes the commander summary', asyn
   await expect(commanderSummary).toBeInViewport();
 });
 
-test('G-5 keeps the complete Accept button visible and hit-testable while Decide evidence scrolls', async ({ page }) => {
+const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
   await importPoolToDecide(page);
 
   const decideTab = page.locator('[role="tab"][aria-label="Cut"]');
@@ -174,8 +174,43 @@ test('G-5 keeps the complete Accept button visible and hit-testable while Decide
 
   expect(result.y, 'Accept button starts below the stacked sticky offset').toBeGreaterThanOrEqual(result.stickyOffset);
   expect(result.bottom, 'Accept button is fully inside the viewport').toBeLessThanOrEqual(result.innerHeight);
-  expect(result.isHit, 'Accept button centre is not covered by another sticky layer').toBe(true);
+  expect.soft(result.isHit, 'Accept button centre is not covered by another sticky layer').toBe(true);
+};
+
+test('G-5 keeps the complete Accept button visible and hit-testable while Decide evidence scrolls', async ({ page }) => {
+  await expectPinnedAcceptButton(page);
 });
+
+test('G-5 keeps Accept cut and the remaining-cuts bar hit-testable at 800px', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await expectPinnedAcceptButton(page);
+  await expectStickyBarBelowRail(page, '.cutlab-progress.cutlab-sticky-bar');
+});
+
+test('keeps the Review pool count bar hit-testable below the rail at 800px', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await importPoolToDecide(page);
+  await page.getByRole('tab', { name: 'Plan and lock' }).click();
+  await expandCutLabSection(page, 'cut-lab-section-lock-pool');
+  await page.locator('.cutlab-sticky-bar--pool').evaluate((bar) => {
+    window.scrollTo(0, bar.getBoundingClientRect().top + window.scrollY + 150);
+  });
+  await expectStickyBarBelowRail(page, '.cutlab-sticky-bar--pool');
+});
+
+const expectStickyBarBelowRail = async (page: Page, selector: string): Promise<void> => {
+  await expect.poll(() => page.locator(selector).evaluate((bar) => {
+    const rail = document.querySelector('.cutlab-step-rail')!;
+    const railRect = rail.getBoundingClientRect();
+    const rect = bar.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return { railIsStuck: railRect.top === 0, belowRail: rect.top >= railRect.bottom, hit: bar.contains(hit) };
+  }), 'count bar is below the stuck rail and receives pointer hits').toEqual({
+    railIsStuck: true,
+    belowRail: true,
+    hit: true,
+  });
+};
 
 // R2-2/F-1: guard production-rendered markup; overlap precondition prevents a vacuous hit test.
 test('G-6 lets a workflow control beneath the pinned proposal receive a click', async ({ page }) => {

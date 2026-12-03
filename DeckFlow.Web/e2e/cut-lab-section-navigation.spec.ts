@@ -62,7 +62,13 @@ for (const width of [1440, 800, 390]) {
         await expect(sheet).toBeHidden();
       }
 
-      await expect(page.locator(`#cut-lab-section-${section} > summary`)).toBeInViewport({ ratio: 1 });
+      const summary = page.locator(`#cut-lab-section-${section} > summary`);
+      await expect(summary).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => summary.evaluate((header) => {
+        const rect = header.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return header.contains(hit);
+      }), 'section summary centre receives pointer hits').toBe(true);
       await expect(page.locator(`#cut-lab-section-${section}`)).toBeFocused();
     });
   }

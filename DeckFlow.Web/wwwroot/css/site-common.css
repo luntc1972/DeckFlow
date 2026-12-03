@@ -5948,7 +5948,7 @@ input[data-cut-lab-floor]:focus-visible,
 
 .cutlab-sticky-bar {
   position: sticky;
-  top: 0;
+  top: var(--cutlab-rail-offset, 0px);
   z-index: 20;
   display: flex;
   align-items: center;
@@ -8505,6 +8505,10 @@ pre {
 
 /* Cut Lab keeps one workflow navigation across desktop, tablet, and phone. */
 .cutlab-step-rail { min-width: 0; }
+
+.cutlab-workspace :is([id^="cut-lab-section-"], [id^="cut-lab-step-panel-"]) {
+  scroll-margin-top: calc(var(--cutlab-rail-offset, 0px) + max(4rem, var(--cutlab-jump-bar-height, 0px) + 0.5rem));
+}
 .cutlab-section-nav { display: none; }
 dialog.cutlab-reference {
   width: min(64rem, calc(100vw - 2rem));

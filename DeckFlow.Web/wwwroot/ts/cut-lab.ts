@@ -600,6 +600,15 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     target.focus({ preventScroll: true });
   };
 
+  const getStickyBarHeight = (bar: HTMLElement | null): number => {
+    if (!bar) {
+      return 0;
+    }
+
+    const position = window.getComputedStyle(bar).position;
+    return position === 'sticky' || position === 'fixed' ? bar.getBoundingClientRect().height : 0;
+  };
+
   const scrollJumpTargetIntoView = (target: HTMLElement): void => {
     if (typeof target.scrollIntoView !== 'function') {
       return;
@@ -607,14 +616,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const prefersReduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const rail = document.querySelector<HTMLElement>('.cutlab-workspace .cutlab-step-rail');
-    if (rail && window.getComputedStyle(rail).position === 'sticky'
-      && typeof window.matchMedia === 'function' && window.matchMedia('(640px < width < 1024px)').matches) {
-      // The tabs can wrap. Measure the rail so the section header clears it after the jump.
-      const gap = Number.parseFloat(window.getComputedStyle(target).scrollMarginTop) || 0;
-      const top = window.scrollY + target.getBoundingClientRect().top - rail.offsetHeight - gap;
-      window.scrollTo({ top, behavior: prefersReduced ? 'auto' : 'smooth' });
-      return;
+    const panel = target.parentElement?.closest('[role="tabpanel"]');
+    if (panel) {
+      const barHeight = getStickyBarHeight(panel.querySelector<HTMLElement>('.cutlab-sticky-bar'));
+      target.style.setProperty('--cutlab-jump-bar-height', `${barHeight}px`);
     }
     target.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
   };
@@ -1396,26 +1401,17 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const getProposalCard = (): HTMLDivElement | null =>
     document.querySelector<HTMLDivElement>('.cutlab-proposal');
 
-  const updatePinnedProposalOffset = (): void => {
-    const pinnedProposal = document.querySelector<HTMLElement>('.cutlab-proposal[data-cut-lab-card] .cutlab-proposal--pinned');
-    if (!pinnedProposal) {
-      return;
-    }
+  const updateStickyOffsets = (): void => {
+    const rail = document.querySelector<HTMLElement>('.cutlab-workspace .cutlab-step-rail');
+    const railSticksAboveContent = typeof window.matchMedia === 'function'
+      && window.matchMedia('(640px < width < 1024px)').matches;
+    const railOffset = rail && railSticksAboveContent ? Math.ceil(rail.getBoundingClientRect().height) : 0;
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--cutlab-rail-offset', `${railOffset}px`);
 
-    const stickyCandidates = [
-      document.querySelector<HTMLElement>('.cutlab-sticky-bar[data-cut-lab-sticky-target]'),
-    ];
-    const offset = stickyCandidates.reduce((total, candidate) => {
-      if (!candidate) {
-        return total;
-      }
-
-      const position = window.getComputedStyle(candidate).position;
-      return position === 'sticky' || position === 'fixed'
-        ? total + candidate.getBoundingClientRect().height
-        : total;
-    }, 0);
-    document.documentElement.style.setProperty('--cutlab-pinned-offset', `${Math.floor(offset)}px`);
+    const cutBar = document.querySelector<HTMLElement>('.cutlab-sticky-bar[data-cut-lab-sticky-target]');
+    const pinnedOffset = railOffset + Math.floor(getStickyBarHeight(cutBar));
+    rootStyle.setProperty('--cutlab-pinned-offset', `${pinnedOffset}px`);
   };
 
   const getLockedOvershootAdvisory = (): HTMLDivElement | null =>
@@ -3450,7 +3446,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     renderFloorWarnings(body, patch.floorWarnings);
     proposal.appendChild(body);
-    updatePinnedProposalOffset();
+    updateStickyOffsets();
   };
 
   const renderLandDisclosure = (patch: CutLabUiPatch): void => {
@@ -5788,9 +5784,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     updateStepOrientation();
     window.addEventListener('resize', updateStepOrientation);
     restoreReferencePosition();
-    updatePinnedProposalOffset();
-    window.addEventListener('resize', updatePinnedProposalOffset);
-    window.addEventListener('orientationchange', updatePinnedProposalOffset);
+    updateStickyOffsets();
+    window.addEventListener('resize', updateStickyOffsets);
+    window.addEventListener('orientationchange', updateStickyOffsets);
+
+    const rail = document.querySelector<HTMLElement>('.cutlab-workspace .cutlab-step-rail');
+    if (rail && typeof ResizeObserver !== 'undefined') {
+      // The tabs can wrap when their labels change or web fonts load.
+      const railObserver = new ResizeObserver(updateStickyOffsets);
+      railObserver.observe(rail, { box: 'border-box' });
+    }
     cardTextByCardNameCache = null;
     activeModalCardName = null;
 
