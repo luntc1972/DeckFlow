@@ -1839,21 +1839,40 @@ public sealed class CutLabPageServiceTests
         Assert.Equal(commander, Assert.Single(resolved.State!.Pool, card => card.IsCommander).Name);
     }
 
-    [Fact]
-    public async Task ProcessAsync_OversizedPoolWithUnmarkedCommander_ExplainsMissingCommander()
+    [Theory]
+    [InlineData(false, false, "")]
+    [InlineData(true, false, " Deselect the sideboard to fit.")]
+    [InlineData(false, true, " Deselect the considering list to fit.")]
+    [InlineData(true, true, " Deselect the sideboard or considering list to fit.")]
+    public async Task ProcessAsync_OversizedPoolWithUnmarkedCommander_ExplainsMissingCommander(
+        bool includeSideboard,
+        bool includeMaybeboard,
+        string advice)
     {
-        var entries = BuildBasicMainboard(start: 1, count: 151);
+        var entries = BuildBasicMainboard(start: 1, count: includeSideboard || includeMaybeboard ? 150 : 151);
         entries.Add(Entry("Atraxa, Praetors' Voice", "mainboard"));
+        entries.Add(Entry("Sideboard Card", "sideboard"));
+        entries.Add(Entry("Maybe Card", "maybeboard"));
         var service = new CutLabPageService(
             new FakeLoader(entries),
             new FakeResolver(BuildResolvedCards(entries)),
             new FakeBanListService([]));
 
-        var result = await service.ProcessAsync(
-            new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+        var result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = includeSideboard,
+            IncludeMaybeboard = includeMaybeboard,
+        });
+
+        if (advice.Length > 0)
+        {
+            Assert.EndsWith(advice, result.ErrorMessage);
+        }
 
         Assert.Equal(
-            "No commander was identified. Add a Commander section or choose a commander. Cut Lab supports at most 150 non-commander cards.",
+            $"No commander was identified. Add a Commander section and retry. Cut Lab supports at most 150 non-commander cards.{advice}",
             result.ErrorMessage);
         Assert.False(result.HasResult);
     }
@@ -2819,7 +2838,7 @@ public sealed class CutLabPageServiceTests
             new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
 
         Assert.Equal(
-            "No commander was identified. Add a Commander section or choose a commander. Cut Lab supports at most 150 non-commander cards.",
+            "No commander was identified. Add a Commander section and retry. Cut Lab supports at most 150 non-commander cards.",
             result.ErrorMessage);
         Assert.False(result.HasResult);
     }

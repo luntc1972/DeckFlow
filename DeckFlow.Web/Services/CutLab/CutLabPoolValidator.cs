@@ -42,12 +42,6 @@ public static class CutLabPoolValidator
 
         if (validateMaximum && nonCommanderCardCount > MaxPoolCards)
         {
-            if (!commanderResolved)
-            {
-                throw new InvalidOperationException(
-                    $"No commander was identified. Add a Commander section or choose a commander. Cut Lab supports at most {MaxPoolCards} non-commander cards.");
-            }
-
             BoardCounts counts = boardCounts ?? new BoardCounts { MainboardCount = nonCommanderCardCount };
             string advice = (counts.SideboardCount > 0, counts.MaybeboardCount > 0) switch
             {
@@ -56,6 +50,13 @@ public static class CutLabPoolValidator
                 (false, true) => " Deselect the considering list to fit.",
                 _ => string.Empty,
             };
+
+            if (!commanderResolved)
+            {
+                throw new InvalidOperationException(
+                    $"No commander was identified. Add a Commander section and retry. Cut Lab supports at most {MaxPoolCards} non-commander cards.{advice}");
+            }
+
             throw new InvalidOperationException(
                 $"This pool has {nonCommanderCardCount} non-commander cards — over Cut Lab's {MaxPoolCards} max. {counts.ToBreakdown()}.{advice}");
         }
