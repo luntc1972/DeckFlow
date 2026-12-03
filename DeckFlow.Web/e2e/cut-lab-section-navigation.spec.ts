@@ -41,6 +41,34 @@ const openPool = async (page: Page, width: number): Promise<void> => {
   await importPool(page, cutLabPool, { landing: 'none' });
 };
 
+for (const height of [900, 700]) {
+  test(`leaves the Tune quantities heading uncovered after a Sections jump at 800×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width: 800, height });
+    await importPool(page, cutLabPool, { landing: 'none' });
+    await page.getByRole('tab', { name: 'Review pool' }).click();
+    await page.getByRole('button', { name: 'Sections', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Sections' });
+    await sheet.getByRole('button', { name: 'Tune quantities', exact: true }).click();
+    await expect(sheet).toBeHidden();
+
+    const heading = page.locator('#cut-lab-section-tune > summary');
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    for (const selector of ['.cutlab-proposal--pinned', '.cutlab-progress.cutlab-sticky-bar', '.cutlab-step-rail']) {
+      const overlay = page.locator(selector);
+      await expect(overlay).toBeVisible();
+      await expect.poll(async () => {
+        const [target, card] = await Promise.all([heading.boundingBox(), overlay.boundingBox()]);
+        if (!target || !card) {
+          throw new Error(`Expected bounding boxes for Tune quantities and ${selector}`);
+        }
+
+        return target.x < card.x + card.width && target.x + target.width > card.x
+          && target.y < card.y + card.height && target.y + target.height > card.y;
+      }, `Tune quantities heading does not intersect ${selector}`).toBe(false);
+    }
+  });
+}
+
 for (const width of [1440, 800, 390]) {
   for (const { step, label, section } of [
     { step: 'Cut', label: 'Tune quantities', section: 'tune' },

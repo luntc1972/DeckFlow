@@ -1411,14 +1411,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const cutBar = document.querySelector<HTMLElement>('.cutlab-sticky-bar[data-cut-lab-sticky-target]');
     const pinnedOffset = railOffset + Math.floor(getStickyBarHeight(cutBar));
 
-    if (railSticksAboveContent && window.innerHeight >= 600) {
-      const proposal = getProposalCard()?.getBoundingClientRect();
-      const trailingHeight = proposal?.height
-        ? Math.max(0, root.scrollHeight - Math.floor(proposal.bottom + window.scrollY))
-        : 0;
-      root.style.setProperty('--cutlab-proposal-trailing-height', `${trailingHeight}px`);
-    }
-
     root.style.setProperty('--cutlab-rail-offset', `${railOffset}px`);
     root.style.setProperty('--cutlab-pinned-offset', `${pinnedOffset}px`);
   };
@@ -5801,8 +5793,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       const stickyObserver = new ResizeObserver(updateStickyOffsets);
       document.querySelectorAll('.cutlab-workspace .cutlab-step-rail, .cutlab-sticky-bar, .cutlab-proposal')
         .forEach(element => stickyObserver.observe(element, { box: 'border-box' }));
-      // Sections after the proposal can change how far the page scrolls.
-      stickyObserver.observe(document.body, { box: 'border-box' });
     }
     cardTextByCardNameCache = null;
     activeModalCardName = null;

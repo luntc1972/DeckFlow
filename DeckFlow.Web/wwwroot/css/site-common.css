@@ -6081,15 +6081,6 @@ input[data-cut-lab-floor]:focus-visible,
 }
 
 @media (640px < width < 1024px) and (min-height: 600px) {
-  /* Extend the sticky range through the sections after the proposal without shifting the evidence. */
-  .cutlab-proposal--pinned {
-    margin-bottom: calc(-1 * var(--cutlab-proposal-trailing-height, 0px));
-  }
-
-  .cutlab-proposal__body {
-    margin-top: var(--cutlab-proposal-trailing-height, 0px);
-  }
-
   .cutlab-proposal__pinned-row .cutlab-proposal__heading {
     pointer-events: auto;
   }

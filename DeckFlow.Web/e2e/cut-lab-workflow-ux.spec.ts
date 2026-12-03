@@ -135,9 +135,31 @@ const openScrollableCutProposal = async (page: Page): Promise<void> => {
   });
 };
 
+const scrollThroughProposalEvidence = async (page: Page): Promise<void> => {
+  await page.locator('.cutlab-proposal--pinned').evaluate((proposal) => {
+    const start = window.scrollY + proposal.getBoundingClientRect().top;
+    window.scrollTo({ top: start + 500, behavior: 'instant' });
+  });
+};
+
+const expectHeadingBelowStickyBars = async (page: Page): Promise<void> => {
+  const heading = page.locator('.cutlab-proposal--pinned .cutlab-proposal__heading');
+  await expect.poll(() => heading.evaluate((element) => {
+    const headingRect = element.getBoundingClientRect();
+    const bars = document.querySelectorAll('.cutlab-step-rail, .cutlab-progress.cutlab-sticky-bar');
+    const bottoms = Array.from(bars)
+      .filter((bar) => getComputedStyle(bar).position === 'sticky')
+      .map((bar) => bar.getBoundingClientRect())
+      .filter((rect) => rect.height > 0 && rect.left < headingRect.right && rect.right > headingRect.left)
+      .map((rect) => rect.bottom);
+    return headingRect.top - Math.max(0, ...bottoms);
+  }), 'proposal heading starts below the stacked sticky bars').toBeGreaterThanOrEqual(0);
+};
+
 const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
   await openScrollableCutProposal(page);
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await scrollThroughProposalEvidence(page);
+  await expectHeadingBelowStickyBars(page);
 
   const acceptButton = page.getByRole('button', { name: 'Accept cut' });
   await expect(acceptButton).toBeVisible();
@@ -187,37 +209,27 @@ for (const [width, height] of [[800, 900], [800, 700], [700, 700], [641, 600], [
     await page.setViewportSize({ width, height });
     await openScrollableCutProposal(page);
 
+    await scrollThroughProposalEvidence(page);
+    await expectHeadingBelowStickyBars(page);
     const proposal = page.locator('.cutlab-proposal--pinned');
-    const positions = await proposal.evaluate((row) => {
-      const start = window.scrollY + row.getBoundingClientRect().top;
-      return {
-        'while pinned': start + 500,
-        'near page bottom': document.documentElement.scrollHeight - window.innerHeight - 50,
-        'at page bottom': document.documentElement.scrollHeight,
-      };
-    });
-
-    for (const [position, scrollY] of Object.entries(positions)) {
-      await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), scrollY);
-      for (const target of [
-        proposal.locator('.cutlab-proposal__heading'),
-        proposal.locator('.cutlab-proposal__heading button'),
-        proposal.getByRole('button', { name: 'Accept cut' }),
-      ]) {
-        const result = await target.evaluate((element) => {
-          const rect = element.getBoundingClientRect();
-          const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-          return {
-            visible: rect.top >= 0 && rect.bottom <= window.innerHeight,
-            hit: element.contains(hit),
-            target: element.textContent?.trim(),
-            hitClass: hit?.className,
-          };
-        });
-        expect.soft(result, `${position}: ${result.target} (hit ${result.hitClass})`).toMatchObject({ visible: true, hit: true });
-      }
-      await expectStickyBarBelowRail(page, '.cutlab-progress.cutlab-sticky-bar');
+    for (const target of [
+      proposal.locator('.cutlab-proposal__heading'),
+      proposal.locator('.cutlab-proposal__heading button'),
+      proposal.getByRole('button', { name: 'Accept cut' }),
+    ]) {
+      const result = await target.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return {
+          visible: rect.top >= 0 && rect.bottom <= window.innerHeight,
+          hit: element.contains(hit),
+          target: element.textContent?.trim(),
+          hitClass: hit?.className,
+        };
+      });
+      expect.soft(result, `while pinned: ${result.target} (hit ${result.hitClass})`).toMatchObject({ visible: true, hit: true });
     }
+    await expectStickyBarBelowRail(page, '.cutlab-progress.cutlab-sticky-bar');
   });
 }
 
