@@ -798,6 +798,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       tab.classList.toggle('is-active', isActive);
     });
     renderSectionNavigation(button);
+    updateStickyOffsets();
 
     if (focusPanel) {
       focusJumpTarget(targetPanel);
@@ -1406,12 +1407,20 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const railSticksAboveContent = typeof window.matchMedia === 'function'
       && window.matchMedia('(640px < width < 1024px)').matches;
     const railOffset = rail && railSticksAboveContent ? Math.ceil(rail.getBoundingClientRect().height) : 0;
-    const rootStyle = document.documentElement.style;
-    rootStyle.setProperty('--cutlab-rail-offset', `${railOffset}px`);
-
+    const root = document.documentElement;
     const cutBar = document.querySelector<HTMLElement>('.cutlab-sticky-bar[data-cut-lab-sticky-target]');
     const pinnedOffset = railOffset + Math.floor(getStickyBarHeight(cutBar));
-    rootStyle.setProperty('--cutlab-pinned-offset', `${pinnedOffset}px`);
+
+    if (railSticksAboveContent && window.innerHeight >= 600) {
+      const proposal = getProposalCard()?.getBoundingClientRect();
+      const trailingHeight = proposal?.height
+        ? Math.max(0, root.scrollHeight - Math.floor(proposal.bottom + window.scrollY))
+        : 0;
+      root.style.setProperty('--cutlab-proposal-trailing-height', `${trailingHeight}px`);
+    }
+
+    root.style.setProperty('--cutlab-rail-offset', `${railOffset}px`);
+    root.style.setProperty('--cutlab-pinned-offset', `${pinnedOffset}px`);
   };
 
   const getLockedOvershootAdvisory = (): HTMLDivElement | null =>
@@ -5788,11 +5797,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     window.addEventListener('resize', updateStickyOffsets);
     window.addEventListener('orientationchange', updateStickyOffsets);
 
-    const rail = document.querySelector<HTMLElement>('.cutlab-workspace .cutlab-step-rail');
-    if (rail && typeof ResizeObserver !== 'undefined') {
-      // The tabs can wrap when their labels change or web fonts load.
-      const railObserver = new ResizeObserver(updateStickyOffsets);
-      railObserver.observe(rail, { box: 'border-box' });
+    if (typeof ResizeObserver !== 'undefined') {
+      const stickyObserver = new ResizeObserver(updateStickyOffsets);
+      document.querySelectorAll('.cutlab-workspace .cutlab-step-rail, .cutlab-sticky-bar, .cutlab-proposal')
+        .forEach(element => stickyObserver.observe(element, { box: 'border-box' }));
+      // Sections after the proposal can change how far the page scrolls.
+      stickyObserver.observe(document.body, { box: 'border-box' });
     }
     cardTextByCardNameCache = null;
     activeModalCardName = null;

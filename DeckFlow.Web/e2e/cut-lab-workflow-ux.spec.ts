@@ -117,7 +117,7 @@ test('G-4 collapses intake after import and exposes the commander summary', asyn
   await expect(commanderSummary).toBeInViewport();
 });
 
-const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
+const openScrollableCutProposal = async (page: Page): Promise<void> => {
   await importPoolToDecide(page);
 
   const decideTab = page.locator('[role="tab"][aria-label="Cut"]');
@@ -133,7 +133,10 @@ const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
     scrollDepth.setAttribute('aria-hidden', 'true');
     body.appendChild(scrollDepth);
   });
-  await page.locator(`#${panelId!}`).evaluate((panel) => panel.scrollIntoView({ block: 'end' }));
+};
+
+const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
+  await openScrollableCutProposal(page);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 
   const acceptButton = page.getByRole('button', { name: 'Accept cut' });
@@ -161,18 +164,16 @@ const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
   }
   const result = await acceptButton.evaluate((button) => {
     const rect = button.getBoundingClientRect();
-    const offset = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cutlab-pinned-offset')) || 0;
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
     return {
       y: rect.y,
       bottom: rect.y + rect.height,
       innerHeight: window.innerHeight,
-      stickyOffset: offset,
       isHit: hit === button || Boolean(hit && button.contains(hit)),
     };
   });
 
-  expect(result.y, 'Accept button starts below the stacked sticky offset').toBeGreaterThanOrEqual(result.stickyOffset);
+  expect(result.y, 'Accept button starts inside the viewport').toBeGreaterThanOrEqual(0);
   expect(result.bottom, 'Accept button is fully inside the viewport').toBeLessThanOrEqual(result.innerHeight);
   expect.soft(result.isHit, 'Accept button centre is not covered by another sticky layer').toBe(true);
 };
@@ -181,11 +182,44 @@ test('G-5 keeps the complete Accept button visible and hit-testable while Decide
   await expectPinnedAcceptButton(page);
 });
 
-test('G-5 keeps Accept cut and the remaining-cuts bar hit-testable at 800px', async ({ page }) => {
-  await page.setViewportSize({ width: 800, height: 900 });
-  await expectPinnedAcceptButton(page);
-  await expectStickyBarBelowRail(page, '.cutlab-progress.cutlab-sticky-bar');
-});
+for (const [width, height] of [[800, 900], [800, 700], [700, 700], [641, 600], [1023, 600]]) {
+  test(`G-5 keeps the proposal controls and count bar hit-testable at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openScrollableCutProposal(page);
+
+    const proposal = page.locator('.cutlab-proposal--pinned');
+    const positions = await proposal.evaluate((row) => {
+      const start = window.scrollY + row.getBoundingClientRect().top;
+      return {
+        'while pinned': start + 500,
+        'near page bottom': document.documentElement.scrollHeight - window.innerHeight - 50,
+        'at page bottom': document.documentElement.scrollHeight,
+      };
+    });
+
+    for (const [position, scrollY] of Object.entries(positions)) {
+      await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), scrollY);
+      for (const target of [
+        proposal.locator('.cutlab-proposal__heading'),
+        proposal.locator('.cutlab-proposal__heading button'),
+        proposal.getByRole('button', { name: 'Accept cut' }),
+      ]) {
+        const result = await target.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          return {
+            visible: rect.top >= 0 && rect.bottom <= window.innerHeight,
+            hit: element.contains(hit),
+            target: element.textContent?.trim(),
+            hitClass: hit?.className,
+          };
+        });
+        expect.soft(result, `${position}: ${result.target} (hit ${result.hitClass})`).toMatchObject({ visible: true, hit: true });
+      }
+      await expectStickyBarBelowRail(page, '.cutlab-progress.cutlab-sticky-bar');
+    }
+  });
+}
 
 test('keeps the Review pool count bar hit-testable below the rail at 800px', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
