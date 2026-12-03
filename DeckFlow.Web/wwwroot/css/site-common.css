@@ -8522,6 +8522,9 @@ pre {
   /* Why: Cut Lab panels override the 180px .prompt-step-panel margin and use the global 4rem base. */
   scroll-margin-top: calc(var(--cutlab-rail-offset, 0px) + max(4rem, var(--cutlab-jump-bar-height, 0px) + 0.5rem));
 }
+.cutlab-workspace [id^="cut-lab-section-"] {
+  scroll-margin-top: calc(var(--cutlab-rail-offset, 0px) + var(--cutlab-jump-bar-height, 0px) + 1rem);
+}
 .cutlab-section-nav { display: none; }
 dialog.cutlab-reference,
 dialog.cutlab-sections {

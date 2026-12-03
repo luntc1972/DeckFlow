@@ -171,6 +171,43 @@ for (const width of [1440, 390]) {
   });
 }
 
+for (const [width, height] of [[1440, 900], [800, 900], [390, 844]]) {
+  test(`aligns the collapsed Plan profile heading at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await importPool(page, cutLabPool, { landing: 'none' });
+
+    const label = 'Plan profile';
+    const id = 'plan-panel';
+    const step = 2;
+    if (width >= 1024) {
+      await page.locator(`#cut-lab-step-tab-${step}`).click();
+    }
+    const target = page.locator(`#cut-lab-section-${id}`);
+    await target.evaluate((details: HTMLDetailsElement) => { details.open = false; });
+    const navigation = width >= 1024
+      ? page.getByRole('navigation', { name: 'Sections' })
+      : page.getByRole('dialog', { name: 'Sections' });
+    if (width < 1024) {
+      await page.getByRole('button', { name: 'Sections', exact: true }).click();
+    }
+    await navigation.getByRole('button', { name: label, exact: true }).click();
+    await expect.soft(target, label).toHaveAttribute('open', '');
+    await expect.configure({ soft: true }).poll(() => target.evaluate(details => {
+      const heading = details.querySelector('summary')!;
+      const rail = document.querySelector('.cutlab-step-rail')!;
+      const offset = getComputedStyle(rail).top === '0px' && getComputedStyle(rail).position === 'sticky'
+        ? rail.getBoundingClientRect().height
+        : 0;
+      const bar = details.closest('[role="tabpanel"]')?.querySelector('.cutlab-sticky-bar');
+      const barHeight = bar && getComputedStyle(bar).position === 'sticky'
+        ? bar.getBoundingClientRect().height
+        : 0;
+      const gap = heading.getBoundingClientRect().top - offset - barHeight;
+      return gap >= 0 && gap <= 48 ? 'aligned' : `gap: ${gap}px after sticky offset`;
+    }), { message: label, timeout: 2500 }).toBe('aligned');
+  });
+}
+
 test('paints the mobile workflow backdrop through the right edge', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await importPool(page, cutLabPool, { landing: 'none' });
