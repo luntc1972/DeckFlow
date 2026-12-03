@@ -12,7 +12,8 @@
     "https://api2.moxfield.com/*"
   ],
   "background": {
-    "service_worker": "background.js"
+    "service_worker": "background.js",
+    "scripts": ["moxfield-deck-parser.js", "background.js"]
   },
   "content_scripts": [
     {

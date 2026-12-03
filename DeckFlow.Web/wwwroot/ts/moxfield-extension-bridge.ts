@@ -50,7 +50,6 @@ type ExtensionBridgePingResponse = {
   type: 'deckflow-extension-ping-response';
   requestId: string;
   allowed?: boolean;
-  optionsUrl?: string;
 };
 
 type ExtensionBridgeResponse = ExtensionBridgeSuccessResponse | ExtensionBridgeErrorResponse | ExtensionBridgePingResponse;
@@ -108,7 +107,6 @@ const postExtensionBridgeRequest = async (type: 'deckflow-extension-ping' | 'dec
 type DeckFlowExtensionStatus = {
   installed: boolean;
   allowed: boolean;
-  optionsUrl?: string;
 };
 
 const getDeckFlowExtensionStatus = async (): Promise<DeckFlowExtensionStatus> => {
@@ -120,8 +118,7 @@ const getDeckFlowExtensionStatus = async (): Promise<DeckFlowExtensionStatus> =>
 
     return {
       installed: true,
-      allowed: response.allowed !== false,
-      optionsUrl: response.optionsUrl
+      allowed: response.allowed !== false
     };
   } catch {
     return { installed: false, allowed: false };
@@ -307,21 +304,20 @@ const bridgeErrorSelector = '[data-moxfield-bridge-error]';
 const showBridgeFailure = (
   tasks: readonly MoxfieldImportTask[],
   message: string,
-  link?: { url: string; label: string }
+  createControl?: () => HTMLElement
 ): void => {
   for (const { field } of tasks) {
     const error = document.createElement('div');
     error.className = 'error-banner';
     error.setAttribute('role', 'alert');
     error.setAttribute('data-moxfield-bridge-error', '');
-    error.textContent = message;
-    if (link) {
-      const anchor = document.createElement('a');
-      anchor.href = link.url;
-      anchor.textContent = link.label;
-      anchor.target = '_blank';
-      anchor.rel = 'noopener';
-      error.append(' ', anchor);
+    for (const text of message.split('\n\n')) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      error.append(paragraph);
+    }
+    if (createControl) {
+      error.append(createControl());
     }
 
     const previousError = field.nextElementSibling;
@@ -335,15 +331,21 @@ const showBridgeFailure = (
   window.abortBridgeBusy?.();
 };
 
-const showOriginFailure = (tasks: readonly MoxfieldImportTask[], optionsUrl?: string): void => {
-  const link = optionsUrl && /^(chrome|moz)-extension:\/\//i.test(optionsUrl)
-    ? { url: optionsUrl, label: 'Open extension Options' }
-    : undefined;
+const showOriginFailure = (tasks: readonly MoxfieldImportTask[]): void => {
   showBridgeFailure(
     tasks,
     `The DeckFlow Bridge extension is installed but ${window.location.origin} is not on its allow list. `
-    + 'Add this origin in extension Options, then retry.',
-    link
+    + 'Add this origin in extension Options, then retry.\n\n'
+    + 'In your browser toolbar, open the extension menu, select DeckFlow Bridge, then choose Options.',
+    () => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Open extension Options';
+      button.addEventListener('click', () => {
+        window.postMessage({ source: 'deckflow-web', type: 'deckflow-extension-open-options' }, window.location.origin);
+      });
+      return button;
+    }
   );
 };
 
@@ -387,13 +389,20 @@ const attachMoxfieldExtensionImport = (): void => {
         'Moxfield URLs require the DeckFlow Bridge extension. '
         + 'Come back and retry after installing. '
         + 'If you cannot install the extension, switch this field to Paste text and use Moxfield Bulk Edit instead.',
-        { url: getExtensionInstallUrl(), label: 'Open the install page' }
+        () => {
+          const anchor = document.createElement('a');
+          anchor.href = getExtensionInstallUrl();
+          anchor.textContent = 'Open the install page';
+          anchor.target = '_blank';
+          anchor.rel = 'noopener';
+          return anchor;
+        }
       );
       return;
     }
 
     if (!extensionStatus.allowed) {
-      showOriginFailure(tasks, extensionStatus.optionsUrl);
+      showOriginFailure(tasks);
       return;
     }
 
@@ -408,7 +417,7 @@ const attachMoxfieldExtensionImport = (): void => {
           : '';
 
         if (optionsUrl && /not allowed/i.test(message)) {
-          showOriginFailure([task], optionsUrl);
+          showOriginFailure([task]);
         } else {
           showBridgeFailure(
             [task],

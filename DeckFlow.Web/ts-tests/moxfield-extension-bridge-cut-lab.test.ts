@@ -56,9 +56,9 @@ afterEach(() => {
 describe('moxfield extension bridge inline failures', () => {
   it.each([
     ['not installed', 'Moxfield URLs require the DeckFlow Bridge extension.', '/deckflow-bridge'],
-    ['origin blocked', 'is not on its allow list.', 'chrome-extension://bridge/options.html'],
-    ['origin changed', 'is not on its allow list.', 'chrome-extension://bridge/options.html'],
-    ['import failed', 'Moxfield returned 403. Retry, or switch to Paste text and use Moxfield Bulk Edit.', null],
+    ['origin blocked', 'is not on its allow list.', null],
+    ['origin changed', 'is not on its allow list.', null],
+    ['import failed', 'Moxfield returned 403.', null],
   ])('reports %s beside the Cut Lab URL and clears busy', async (failure, guidance, link) => {
     const form = document.querySelector<HTMLFormElement>('form[data-cache-key="cut-lab"]')!;
     const urlInput = form.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!;
@@ -67,8 +67,8 @@ describe('moxfield extension bridge inline failures', () => {
     const abortBusy = vi.spyOn(window, 'abortBridgeBusy');
     const optionsUrl = 'chrome-extension://bridge/options.html';
 
-    vi.spyOn(window, 'postMessage').mockImplementation(message => {
-      if (failure === 'not installed') {
+    const postMessage = vi.spyOn(window, 'postMessage').mockImplementation(message => {
+      if (failure === 'not installed' || message.type === 'deckflow-extension-open-options') {
         return;
       }
 
@@ -97,6 +97,24 @@ describe('moxfield extension bridge inline failures', () => {
     expect(error).not.toBeNull();
     expect(urlInput.nextElementSibling).toBe(error);
     expect(error!.textContent?.replace(/\s+/g, ' ')).toContain(guidance);
+    if (failure === 'origin blocked' || failure === 'origin changed') {
+      expect.soft(error!.textContent).toContain('In your browser toolbar, open the extension menu, select DeckFlow Bridge, then choose Options.');
+      const button = error!.querySelector('button');
+      expect(button?.textContent).toBe('Open extension Options');
+      expect(button?.type).toBe('button');
+      button!.click();
+      expect(postMessage).toHaveBeenLastCalledWith(
+        { source: 'deckflow-web', type: 'deckflow-extension-open-options' },
+        window.location.origin,
+      );
+    }
+    if (failure === 'import failed') {
+      expect(Array.from(error!.querySelectorAll('p'), paragraph => paragraph.textContent)).toEqual([
+        'DeckFlow could not import this Moxfield URL through the browser extension:',
+        'Moxfield returned 403.',
+        'Retry, or switch to Paste text and use Moxfield Bulk Edit.',
+      ]);
+    }
     expect(error!.querySelector('a')?.getAttribute('href') ?? null).toBe(link);
     expect(alert).not.toHaveBeenCalled();
   });

@@ -20,6 +20,11 @@
       return;
     }
 
+    if (message.type === 'deckflow-extension-open-options') {
+      await chrome.runtime.sendMessage({ type: 'deckflow-extension-open-options' }).catch(() => {});
+      return;
+    }
+
     if (message.type === 'deckflow-extension-ping') {
       const access = await getOriginAccess();
       postBridgeMessage('deckflow-extension-ping-response', message.requestId, access);
