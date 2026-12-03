@@ -433,3 +433,14 @@ test('lands on Review pool after importing and labels disclosures once', async (
     await expect.soft(details.getByRole('heading', { name: title, exact: true, includeHidden: true })).toHaveCount(0);
   }
 });
+
+test('moves focus to Cut Lab heading after Back to top', async ({ page }) => {
+  await page.goto('/cut-lab');
+  await page.evaluate(() => {
+    document.body.style.minHeight = '200vh';
+    window.scrollTo(0, 500);
+  });
+  const backToTop = page.getByRole('button', { name: 'Back to top' });
+  await backToTop.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Cut Lab', exact: true })).toBeFocused();
+});

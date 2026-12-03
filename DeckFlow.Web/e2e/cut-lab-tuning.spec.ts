@@ -134,8 +134,10 @@ const clickStepper = async (page: Page, cardName: string, delta: -1 | 1, times: 
   for (let click = 0; click < times; click += 1) {
     const row = tunerRow(page, cardName);
     const quantityBefore = await tunerQuantity(page, cardName);
-    await row.locator(`[data-cut-lab-adjust][data-cut-lab-delta="${delta}"]`).click();
+    const stepper = row.locator(`[data-cut-lab-adjust][data-cut-lab-delta="${delta}"]`);
+    await stepper.press('Enter');
     await expect(row.locator('[data-cut-lab-quantity-value]')).toHaveText(`${quantityBefore + delta}`, { timeout: 15_000 });
+    await expect(stepper).toBeFocused();
   }
 };
 

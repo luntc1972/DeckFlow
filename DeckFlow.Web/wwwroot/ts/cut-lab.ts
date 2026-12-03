@@ -4700,6 +4700,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     clearDecisionError();
 
     const antiForgeryToken = getAntiForgeryToken(form);
+    const restoreFocus = submitter !== null && submitter === document.activeElement;
+    const tunerRow = submitter?.closest<HTMLElement>('[data-cut-lab-tuner-row]');
     const restoreBusyState = setAdjustBusyState(form, submitter);
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), cutLabDecisionTimeoutMs);
@@ -4743,6 +4745,25 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       window.clearTimeout(timeoutId);
       adjustSubmitInFlight = false;
       restoreBusyState();
+      if (restoreFocus && document.activeElement === document.body) {
+        if (submitter?.isConnected && !submitter.disabled && !submitter.closest('.hidden')) {
+          submitter.focus({ preventScroll: true });
+        } else {
+          const replacement = Array.from(getQuantityTunerBody()?.rows ?? []).find(
+            row => row.dataset.cutLabTunerRow === (tunerRow?.dataset.cutLabTunerRow ?? payload.cardName),
+          );
+          const controls = Array.from(replacement?.querySelectorAll<HTMLButtonElement>('[data-cut-lab-adjust]:enabled') ?? []);
+          const control = controls.find(button => button.dataset.cutLabDelta === submitter?.dataset.cutLabDelta) ?? controls[0];
+          if (control) {
+            control.focus({ preventScroll: true });
+          } else {
+            const section = getQuantityTunerSection();
+            if (section) {
+              focusJumpTarget(section);
+            }
+          }
+        }
+      }
     }
   };
 

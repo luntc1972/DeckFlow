@@ -349,6 +349,7 @@ describe('cut-lab adjust enhancement', () => {
     });
 
     const button = document.querySelector<HTMLButtonElement>('tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-delta="1"]');
+    button?.focus();
     const form = button?.closest('form');
     form?.dispatchEvent(new SubmitEvent('submit', {
       bubbles: true,
@@ -356,6 +357,10 @@ describe('cut-lab adjust enhancement', () => {
       submitter: button ?? undefined,
     }));
     await flushAdjustSubmit();
+
+    expect(document.activeElement).toBe(
+      document.querySelector('tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-delta="-1"]'),
+    );
 
     expect(document.querySelector('[data-cut-lab-floor-locked-label]')?.textContent).toBe('7 locked');
     expect(fetchMock).toHaveBeenCalledTimes(1);
