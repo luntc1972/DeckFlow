@@ -155,7 +155,7 @@ a:hover { text-decoration: underline; }
 .admin-shell .admin-sidebar__brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   padding: 0 var(--space-lg) var(--space-md);
   font-weight: 600;
   font-size: var(--text-body);
@@ -168,14 +168,23 @@ a:hover { text-decoration: underline; }
   .admin-shell .admin-sidebar__brand {
     /* Match the nav link's left padding plus its 4px border. */
     padding-inline: calc(var(--space-md) + 4px) var(--space-md);
-    white-space: nowrap;
   }
 }
 
 .admin-shell .admin-sidebar__brand-icon {
-  width: 1.6em;
-  height: 1.6em;
+  width: 40px;
+  height: 40px;
   flex: none;
+}
+
+.admin-shell .admin-sidebar__brand-label {
+  line-height: 1.15;
+  text-align: left;
+}
+
+.admin-shell .admin-sidebar__brand-label > span {
+  display: block;
+  white-space: nowrap;
 }
 
 .admin-shell .admin-sidebar__nav { display: flex; flex-direction: column; }
