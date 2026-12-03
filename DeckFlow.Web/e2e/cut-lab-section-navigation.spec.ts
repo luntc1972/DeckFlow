@@ -205,16 +205,21 @@ for (const [width, height] of [[1440, 900], [800, 900], [390, 844]]) {
       await navigation.getByRole('button', { name: label, exact: true }).click();
       await expect.soft(target, label).toHaveAttribute('open', '');
       await expect.configure({ soft: true }).poll(() => target.evaluate(details => {
-        const heading = details.querySelector('summary')!;
-        const rail = document.querySelector('.cutlab-step-rail')!;
-        const offset = getComputedStyle(rail).top === '0px' && getComputedStyle(rail).position === 'sticky'
-          ? rail.getBoundingClientRect().height
-          : 0;
-        const bar = details.closest('[role="tabpanel"]')?.querySelector('.cutlab-sticky-bar');
-        const barHeight = bar && getComputedStyle(bar).position === 'sticky'
-          ? bar.getBoundingClientRect().height
-          : 0;
-        const gap = heading.getBoundingClientRect().top - offset - barHeight;
+        const heading = details.querySelector('summary')!.getBoundingClientRect();
+        const bars = [
+          document.querySelector('.cutlab-step-rail'),
+          details.closest('[role="tabpanel"]')?.querySelector('.cutlab-sticky-bar'),
+        ];
+        const pinnedBottoms = bars.flatMap(bar => {
+          if (!bar) return [];
+          const style = getComputedStyle(bar);
+          const rect = bar.getBoundingClientRect();
+          const pinned = style.position === 'sticky' && Math.abs(rect.top - parseFloat(style.top)) <= 1;
+          return pinned && rect.height > 0 && rect.left < heading.right && rect.right > heading.left
+            ? [rect.bottom]
+            : [];
+        });
+        const gap = heading.top - Math.max(0, ...pinnedBottoms);
         return gap >= 0 && gap <= 48 ? 'aligned' : `gap: ${gap}px after sticky offset`;
       }), { message: label, timeout: 2500 }).toBe('aligned');
     }

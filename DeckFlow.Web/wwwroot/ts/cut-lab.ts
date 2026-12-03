@@ -613,26 +613,51 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return position === 'sticky' || position === 'fixed' ? bar.getBoundingClientRect().height : 0;
   };
 
+  const sectionJumpTop = (target: HTMLElement, results: HTMLElement | null, panel: Element | null): number => {
+    const heading = target.getBoundingClientRect();
+    const gap = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 0;
+    const candidates: { element: Element; inset: number }[] = [];
+    for (const element of [results?.querySelector('.cutlab-step-rail'), panel?.querySelector('.cutlab-sticky-bar')]) {
+      if (!element) continue;
+      const style = getComputedStyle(element);
+      const inset = Number.parseFloat(style.top);
+      if (style.position === 'sticky' && Number.isFinite(inset)) {
+        candidates.push({ element, inset });
+      }
+    }
+
+    // Measure normal-flow positions even if a bar is currently pinned at the old scroll position.
+    candidates.forEach(({ element }) => element.classList.add('cutlab-measure-sticky'));
+    let offset = gap;
+    for (const { element, inset } of candidates) {
+      const rect = element.getBoundingClientRect();
+      const parentBottom = element.parentElement?.getBoundingClientRect().bottom ?? 0;
+      const pinnedBottom = inset + rect.height;
+      const landing = heading.top - gap - pinnedBottom;
+      if (rect.height > 0 && rect.left < heading.right && rect.right > heading.left
+        && rect.top <= landing + inset && parentBottom >= landing + pinnedBottom) {
+        offset = Math.max(offset, gap + pinnedBottom);
+      }
+    }
+    candidates.forEach(({ element }) => element.classList.remove('cutlab-measure-sticky'));
+
+    return Math.max(0, window.scrollY + heading.top - offset);
+  };
+
   const scrollJumpTargetIntoView = (target: HTMLElement, alignSection = false): void => {
     if (typeof target.scrollIntoView !== 'function') {
       return;
     }
 
-    const panel = target.parentElement?.closest('[role="tabpanel"]');
-    if (panel) {
-      const barHeight = getStickyBarHeight(panel.querySelector<HTMLElement>('.cutlab-sticky-bar'));
-      target.style.setProperty('--cutlab-jump-bar-height', `${barHeight}px`);
-    }
-
+    const panel = target.parentElement?.closest('[role="tabpanel"]') ?? null;
     if (alignSection) {
       const results = target.closest<HTMLElement>('.deck-history-results');
       const scroller = document.scrollingElement;
       if (results && scroller) {
         // The last section may need more scroll range to reach the sticky controls.
         results.style.removeProperty('--cutlab-section-jump-space');
-        const offset = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-        const availableScroll = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
-        const missingSpace = Math.ceil(target.getBoundingClientRect().top - offset - availableScroll);
+        const top = sectionJumpTop(target, results, panel);
+        const missingSpace = Math.ceil(top - (scroller.scrollHeight - scroller.clientHeight));
         if (missingSpace > 0) {
           results.style.setProperty('--cutlab-section-jump-space', `${missingSpace}px`);
         }
@@ -641,12 +666,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       // Let the expanded section and any extra scroll range reach the browser's scroll layout.
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
-          const offset = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-          const top = window.scrollY + target.getBoundingClientRect().top - offset;
+          const top = sectionJumpTop(target, results, panel);
           window.scrollTo({ top, behavior: 'instant' });
         });
       });
       return;
+    }
+
+    if (panel) {
+      const barHeight = getStickyBarHeight(panel.querySelector<HTMLElement>('.cutlab-sticky-bar'));
+      target.style.setProperty('--cutlab-jump-bar-height', `${barHeight}px`);
     }
 
     const prefersReduced = typeof window.matchMedia === 'function'

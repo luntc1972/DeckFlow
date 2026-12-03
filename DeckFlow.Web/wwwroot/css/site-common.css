@@ -8536,6 +8536,9 @@ pre {
 .cutlab-workspace .deck-history-results {
   padding-bottom: var(--cutlab-section-jump-space, 0px);
 }
+.cutlab-workspace .deck-history-results :is(.cutlab-step-rail, .cutlab-sticky-bar).cutlab-measure-sticky {
+  position: static;
+}
 .cutlab-section-nav { display: none; }
 dialog.cutlab-reference,
 dialog.cutlab-sections {
