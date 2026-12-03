@@ -8637,7 +8637,8 @@ dialog.cutlab-sections {
     position: fixed;
     bottom: 0;
     left: 0;
-    right: 4rem;
+    /* Match the mobile back-to-top inset and width, with room between controls. */
+    right: calc(max(1rem, env(safe-area-inset-right)) + max(2.75rem, 44px) + 0.5rem);
     z-index: 850;
     padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);

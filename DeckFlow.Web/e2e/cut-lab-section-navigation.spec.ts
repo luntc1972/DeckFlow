@@ -41,6 +41,31 @@ const openPool = async (page: Page, width: number): Promise<void> => {
   await importPool(page, cutLabPool, { landing: 'none' });
 };
 
+for (const [width, height] of [[640, 844], [600, 844], [480, 844], [390, 844], [360, 740], [320, 740]]) {
+  test(`keeps Sections clear of back-to-top at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await importPool(page, cutLabPool, { landing: 'none' });
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+
+    const sections = page.getByRole('button', { name: 'Sections', exact: true });
+    const backToTop = page.locator('.back-to-top-button');
+    await expect(sections).toBeVisible();
+    await expect(backToTop).toBeVisible();
+    await expect(backToTop).toHaveClass(/is-visible/);
+    await expect(sections).toBeInViewport({ ratio: 1 });
+    await expect(backToTop).toBeInViewport({ ratio: 1 });
+
+    const sectionsBox = (await sections.boundingBox())!;
+    const backToTopBox = (await backToTop.boundingBox())!;
+    const overlapWidth = Math.min(sectionsBox.x + sectionsBox.width, backToTopBox.x + backToTopBox.width)
+      - Math.max(sectionsBox.x, backToTopBox.x);
+    const overlapHeight = Math.min(sectionsBox.y + sectionsBox.height, backToTopBox.y + backToTopBox.height)
+      - Math.max(sectionsBox.y, backToTopBox.y);
+    expect(overlapWidth <= 0 || overlapHeight <= 0,
+      `Sections ${JSON.stringify(sectionsBox)} intersects back-to-top ${JSON.stringify(backToTopBox)}`).toBe(true);
+  });
+}
+
 for (const height of [900, 700]) {
   test(`leaves the Tune quantities heading uncovered after a Sections jump at 800×${height}`, async ({ page }) => {
     await page.setViewportSize({ width: 800, height });
