@@ -2,6 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../wwwroot/ts/cut-lab';
 
 const scrollIntoView = vi.fn();
+const scrollTo = vi.fn();
+const frames: FrameRequestCallback[] = [];
+
+const expectDeferredScrollTo = (target: HTMLElement): void => {
+  vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 375, 0, 0));
+  expect(scrollTo).not.toHaveBeenCalled();
+  frames.shift()!(0);
+  expect(scrollTo).not.toHaveBeenCalled();
+  frames.shift()!(16);
+  expect(scrollTo).toHaveBeenCalledWith({ top: 375, behavior: 'instant' });
+};
 
 const section = (name: string): HTMLDetailsElement =>
   document.querySelector<HTMLDetailsElement>('#cut-lab-section-' + name)!;
@@ -68,6 +79,10 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   scrollIntoView.mockClear();
+  scrollTo.mockClear();
+  frames.length = 0;
+  vi.stubGlobal('scrollTo', scrollTo);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn() })));
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
 });
@@ -119,7 +134,7 @@ describe('Cut Lab section rail', () => {
     expect(section(parent).open).toBe(true);
     expect(section(target).open).toBe(true);
     expect(document.activeElement).toBe(section(target));
-    expect(scrollIntoView.mock.contexts.at(-1)).toBe(section(target));
+    expectDeferredScrollTo(section(target));
     expect(document.querySelector<HTMLDialogElement>('#cut-lab-reference')!.open).toBe(false);
     expect(submit).not.toHaveBeenCalled();
   });
@@ -133,7 +148,7 @@ describe('Cut Lab section rail', () => {
     expect(tab(2).getAttribute('aria-selected')).toBe('true');
     expect(section(target).open).toBe(true);
     expect(document.activeElement).toBe(section(target));
-    expect(scrollIntoView.mock.contexts.at(-1)).toBe(section(target));
+    expectDeferredScrollTo(section(target));
     expect(document.querySelector<HTMLDialogElement>('#cut-lab-reference')!.open).toBe(false);
   });
 

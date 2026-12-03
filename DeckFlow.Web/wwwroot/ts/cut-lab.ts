@@ -611,18 +611,44 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return position === 'sticky' || position === 'fixed' ? bar.getBoundingClientRect().height : 0;
   };
 
-  const scrollJumpTargetIntoView = (target: HTMLElement): void => {
+  const scrollJumpTargetIntoView = (target: HTMLElement, alignSection = false): void => {
     if (typeof target.scrollIntoView !== 'function') {
       return;
     }
 
-    const prefersReduced = typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const panel = target.parentElement?.closest('[role="tabpanel"]');
     if (panel) {
       const barHeight = getStickyBarHeight(panel.querySelector<HTMLElement>('.cutlab-sticky-bar'));
       target.style.setProperty('--cutlab-jump-bar-height', `${barHeight}px`);
     }
+
+    if (alignSection) {
+      const results = target.closest<HTMLElement>('.deck-history-results');
+      const scroller = document.scrollingElement;
+      if (results && scroller) {
+        // The last section may need more scroll range to reach the sticky controls.
+        results.style.removeProperty('--cutlab-section-jump-space');
+        const offset = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+        const availableScroll = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+        const missingSpace = Math.ceil(target.getBoundingClientRect().top - offset - availableScroll);
+        if (missingSpace > 0) {
+          results.style.setProperty('--cutlab-section-jump-space', `${missingSpace}px`);
+        }
+      }
+
+      // Let the expanded section and any extra scroll range reach the browser's scroll layout.
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const offset = Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+          const top = window.scrollY + target.getBoundingClientRect().top - offset;
+          window.scrollTo({ top, behavior: 'instant' });
+        });
+      });
+      return;
+    }
+
+    const prefersReduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     target.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
   };
 
@@ -810,6 +836,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     updateStickyOffsets();
 
     if (focusPanel) {
+      targetPanel.closest<HTMLElement>('.deck-history-results')?.style.removeProperty('--cutlab-section-jump-space');
       focusJumpTarget(targetPanel);
       scrollJumpTargetIntoView(targetPanel);
     }
@@ -1045,8 +1072,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       activateStepTab(tab, false);
     }
     openDisclosurePath(target, true);
-    scrollJumpTargetIntoView(target);
+    updateStickyOffsets();
     focusJumpTarget(target);
+    scrollJumpTargetIntoView(target, true);
   };
 
   const attachAnchorNavHandler = (): void => {

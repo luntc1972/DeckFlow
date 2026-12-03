@@ -8525,6 +8525,9 @@ pre {
 .cutlab-workspace [id^="cut-lab-section-"] {
   scroll-margin-top: calc(var(--cutlab-rail-offset, 0px) + var(--cutlab-jump-bar-height, 0px) + 1rem);
 }
+.cutlab-workspace .deck-history-results {
+  padding-bottom: var(--cutlab-section-jump-space, 0px);
+}
 .cutlab-section-nav { display: none; }
 dialog.cutlab-reference,
 dialog.cutlab-sections {
