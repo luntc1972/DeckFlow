@@ -137,6 +137,7 @@ for (const width of [1440, 800, 390]) {
 for (const width of [1440, 390]) {
   test(`Lock your pool closes Plan profile from the Plan landing position at ${width}px`, async ({ page }) => {
     await openPool(page, width);
+    await page.getByRole('tab', { name: 'Plan and lock', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Plan and lock', exact: true })).toHaveAttribute('aria-selected', 'true');
     const profile = page.locator('#cut-lab-section-plan-panel');
     await expect(profile).toHaveJSProperty('open', true);

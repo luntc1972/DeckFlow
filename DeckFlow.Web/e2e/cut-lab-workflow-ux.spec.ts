@@ -422,3 +422,14 @@ test('restart rounds wraps inside its Decide card at 390px', async ({ page }) =>
   expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.clientWidth);
   expect(bounds.whiteSpace).not.toBe('nowrap');
 });
+
+test('lands on Review pool after importing and labels disclosures once', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter', landing: 'none' });
+
+  await expect.soft(page.getByRole('tab', { name: 'Review pool' })).toHaveAttribute('aria-selected', 'true');
+  for (const [id, title] of [['constraints', 'Constraints'], ['plan-panel', 'Plan profile']]) {
+    const details = page.locator(`#cut-lab-section-${id}`);
+    await expect.soft(details.locator('summary')).toHaveText(title);
+    await expect.soft(details.getByRole('heading', { name: title, exact: true, includeHidden: true })).toHaveCount(0);
+  }
+});

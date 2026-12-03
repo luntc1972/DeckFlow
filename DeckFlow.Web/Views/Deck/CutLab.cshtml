@@ -17,7 +17,7 @@
         TabIdPrefix: "cut-lab-step-tab",
         PanelIdPrefix: "cut-lab-step-panel",
         DataShowStepAttribute: "cut-lab-step",
-        CurrentStepOverride: Model.CurrentStepOverride ?? CutLabSteps.Plan,
+        CurrentStepOverride: Model.CurrentStepOverride ?? CutLabSteps.Process,
         UseMobileLabeledTabs: true,
         Steps:
         [
@@ -287,7 +287,6 @@
                 <summary class="cutlab-collapsible__summary">Constraints</summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>Constraints</h2>
                         <p class="prompt-size-note">What's locked while you cut — updates live as you lock cards, packages, and roles below.</p>
                     </div>
                 </div>
@@ -650,8 +649,6 @@
                     <input type="hidden" name="CutLabStateJson" value="@Model.CutLabStateJson" />
                 <div class="panel-heading">
                     <div>
-                        @* Why: this duplication recurs across the file; a coordinated fix for all sections is separate, out-of-scope work. *@
-                        <h2 aria-hidden="true">Plan profile</h2>
                         <p>Check what this deck actually does. Every box changes how Cut Lab protects, reorders, and flags cards in your working list — nothing here is cosmetic.</p>
                     </div>
                 </div>
