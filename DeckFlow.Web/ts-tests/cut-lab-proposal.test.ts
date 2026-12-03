@@ -262,7 +262,7 @@ const buildDecisionFixture = (): void => {
     </section>
     <section class="result-panel">
       <details class="cutlab-cuts-made" open>
-        <summary>Cuts made · 1 cards</summary>
+        <summary>1 cards</summary>
         <div class="cutlab-cuts-made__row">
           <span>Mana Crypt</span>
           <span class="prompt-size-note">cut in Round 1 · Obvious cuts</span>
@@ -488,7 +488,7 @@ describe('cut-lab proposal enhancement', () => {
     expect(document.querySelector<HTMLElement>('.cutlab-proposal__evidence p')?.textContent).toBe('Flagged by 1 findings:');
     expect(document.querySelectorAll('.cutlab-delta__line')).toHaveLength(3);
     expect(document.querySelector<HTMLElement>('.cutlab-proposal__floor-warning .cutlab-finding__lead')?.textContent).toBe('Cutting Arcane Signet drops ramp to 9, below your floor of 10.');
-    expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('Cuts made · 1 card');
+    expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('1 card');
   });
 
   it('renders the locked overshoot advisory alongside a non-terminal proposal', async () => {
@@ -862,7 +862,7 @@ describe('cut-lab proposal enhancement', () => {
     await flushDecisionSubmit();
 
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-accepted]')?.textContent).toBe('2 cuts so far');
-    expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('Cuts made · 2 cards');
+    expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('2 cards');
   });
 
   it('rebuilds cuts-made rows as popup triggers and omits the lock button for cut cards', async () => {

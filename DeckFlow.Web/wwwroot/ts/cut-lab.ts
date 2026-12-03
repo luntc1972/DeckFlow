@@ -3187,7 +3187,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     details.open = cutsMade.length <= 5;
 
     const summary = details.querySelector('summary') ?? document.createElement('summary');
-    summary.textContent = `Cuts made · ${formatCutsMadeCount(cutsMade.length)}`;
+    summary.textContent = formatCutsMadeCount(cutsMade.length);
     if (!summary.parentElement) {
       details.appendChild(summary);
     }
@@ -3245,7 +3245,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const summary = details.querySelector('summary');
     if (summary) {
-      summary.textContent = `Cuts made · ${formatCutsMadeCount(remainingCount)}`;
+      summary.textContent = formatCutsMadeCount(remainingCount);
     }
   };
 

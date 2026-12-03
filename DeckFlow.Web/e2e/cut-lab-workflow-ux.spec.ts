@@ -427,10 +427,27 @@ test('lands on Review pool after importing and labels disclosures once', async (
   await importPool(page, oversizedPool, { commander: 'Zur the Enchanter', landing: 'none' });
 
   await expect.soft(page.getByRole('tab', { name: 'Review pool' })).toHaveAttribute('aria-selected', 'true');
-  for (const [id, title] of [['constraints', 'Constraints'], ['plan-panel', 'Plan profile']]) {
+  const titles = [
+    ['constraints', 'Constraints'],
+    ['competes', 'How your pool competes'],
+    ['by-type', 'By type'],
+    ['by-subtype', 'By subtype'],
+    ['structural', 'Structural findings'],
+    ['role-floors', 'Role floors'],
+    ['plan-panel', 'Plan profile'],
+    ['lock-pool', 'Lock your pool'],
+    ['packages', 'Packages'],
+    ['cut-rounds', 'Cut rounds'],
+    ['tune', 'Tune quantities'],
+    ['goals', 'Goals'],
+    ['export', 'Export'],
+  ];
+  for (const [id, title] of titles) {
     const details = page.locator(`#cut-lab-section-${id}`);
-    await expect.soft(details.locator('summary')).toHaveText(title);
-    await expect.soft(details.getByRole('heading', { name: title, exact: true, includeHidden: true })).toHaveCount(0);
+    const summary = details.locator(':scope > summary');
+    await expect.soft(summary).toHaveText(title);
+    await expect.soft(summary.getByRole('heading', { name: title, exact: true, includeHidden: true })).toHaveCount(1, { timeout: 700 });
+    await expect.soft(details.getByRole('heading', { name: title, exact: true, includeHidden: true })).toHaveCount(1, { timeout: 700 });
   }
 });
 
