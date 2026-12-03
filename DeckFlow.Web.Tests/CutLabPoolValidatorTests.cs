@@ -41,7 +41,7 @@ public sealed class CutLabPoolValidatorTests
             }));
 
         Assert.Equal(
-            $"This pool has {nonCommanderCardCount} non-commander cards — over Cut Lab's 150 max. Main {nonCommanderCardCount} · Sideboard 0 · Considering/Maybe 0. Deselect the sideboard or considering list to fit.",
+            $"This pool has {nonCommanderCardCount} non-commander cards — over Cut Lab's 150 max. Main {nonCommanderCardCount} · Sideboard 0 · Considering/Maybe 0.",
             exception.Message);
     }
 

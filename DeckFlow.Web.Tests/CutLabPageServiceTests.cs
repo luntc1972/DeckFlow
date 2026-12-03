@@ -1769,7 +1769,7 @@ public sealed class CutLabPageServiceTests
 
     [Theory]
     [InlineData(100, "This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.")]
-    [InlineData(151, "This pool has 151 non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard 0 · Considering/Maybe 0. Deselect the sideboard or considering list to fit.")]
+    [InlineData(151, "This pool has 151 non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard 0 · Considering/Maybe 0.")]
     public async Task ProcessAsync_InvalidPoolCount_ReturnsValidatorMessage(int nonCommanderCount, string expectedMessage)
     {
         var entries = BuildPoolEntries(nonCommanderCount, "Atraxa, Praetors' Voice");
@@ -1806,6 +1806,92 @@ public sealed class CutLabPageServiceTests
         var result = await service.ProcessAsync(request);
 
         Assert.Equal("Bad deck input.", result.ErrorMessage);
+        Assert.False(result.HasResult);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MaxSizePoolWithUnmarkedCommander_RequiresSelectionThenImports()
+    {
+        const string commander = "Atraxa, Praetors' Voice";
+        var entries = BuildBasicMainboard(start: 1, count: 150);
+        entries.Add(Entry(commander, "mainboard"));
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries)),
+            new FakeBanListService([]));
+        var request = new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" };
+
+        var unresolved = await service.ProcessAsync(request);
+
+        Assert.Null(unresolved.ErrorMessage);
+        Assert.True(unresolved.HasResult);
+        Assert.True(unresolved.CommanderSelectionRequired);
+        Assert.Contains(commander, unresolved.CommanderChoices);
+        Assert.DoesNotContain(unresolved.State!.Pool, card => card.IsCommander);
+
+        request.SelectedCommander = commander;
+        var resolved = await service.ProcessAsync(request);
+
+        Assert.Null(resolved.ErrorMessage);
+        Assert.True(resolved.HasResult);
+        Assert.False(resolved.CommanderSelectionRequired);
+        Assert.Equal(150, resolved.CardCount);
+        Assert.Equal(commander, Assert.Single(resolved.State!.Pool, card => card.IsCommander).Name);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_OversizedPoolWithUnmarkedCommander_ExplainsMissingCommander()
+    {
+        var entries = BuildBasicMainboard(start: 1, count: 151);
+        entries.Add(Entry("Atraxa, Praetors' Voice", "mainboard"));
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries)),
+            new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(
+            new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.Equal(
+            "No commander was identified. Add a Commander section or choose a commander. Cut Lab supports at most 150 non-commander cards.",
+            result.ErrorMessage);
+        Assert.False(result.HasResult);
+    }
+
+    [Theory]
+    [InlineData(false, false, 151, 0, 0, "")]
+    [InlineData(true, false, 152, 1, 0, " Deselect the sideboard to fit.")]
+    [InlineData(false, true, 152, 0, 1, " Deselect the considering list to fit.")]
+    public async Task ProcessAsync_OversizedPoolWithSelectedCommander_ReportsOnlyCountedCardsAndBoards(
+        bool includeSideboard,
+        bool includeMaybeboard,
+        int total,
+        int sideboard,
+        int maybeboard,
+        string advice)
+    {
+        const string commander = "Atraxa, Praetors' Voice";
+        var entries = BuildBasicMainboard(start: 1, count: 151);
+        entries.Add(Entry(commander, "mainboard"));
+        entries.Add(Entry("Sideboard Card", "sideboard"));
+        entries.Add(Entry("Maybe Card", "maybeboard"));
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries)),
+            new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            SelectedCommander = commander,
+            IncludeSideboard = includeSideboard,
+            IncludeMaybeboard = includeMaybeboard,
+        });
+
+        Assert.Equal(
+            $"This pool has {total} non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard {sideboard} · Considering/Maybe {maybeboard}.{advice}",
+            result.ErrorMessage);
         Assert.False(result.HasResult);
     }
 
@@ -2715,7 +2801,7 @@ public sealed class CutLabPageServiceTests
             new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
 
         Assert.Equal(
-            "This pool has 151 non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard 0 · Considering/Maybe 0. Deselect the sideboard or considering list to fit.",
+            "This pool has 151 non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard 0 · Considering/Maybe 0.",
             result.ErrorMessage);
         Assert.False(result.HasResult);
     }
@@ -2733,7 +2819,7 @@ public sealed class CutLabPageServiceTests
             new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
 
         Assert.Equal(
-            "This pool has 152 non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard 0 · Considering/Maybe 0. Deselect the sideboard or considering list to fit.",
+            "No commander was identified. Add a Commander section or choose a commander. Cut Lab supports at most 150 non-commander cards.",
             result.ErrorMessage);
         Assert.False(result.HasResult);
     }
