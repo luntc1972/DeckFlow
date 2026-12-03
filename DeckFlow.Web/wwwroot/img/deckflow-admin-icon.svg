@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- DeckFlow Admin: Amber lock. -->
+  <defs><clipPath id="deckflow-admin-clip"><rect x="2" y="2" width="60" height="60" rx="14"/></clipPath></defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#97460d"/>
+  <g clip-path="url(#deckflow-admin-clip)">
+    <g stroke="#97460d" stroke-width="2.5">
+      <rect x="10" y="8" width="22" height="30" rx="3" fill="#a9c9eb"/>
+      <rect x="21" y="13" width="22" height="30" rx="3" fill="#cfdef0"/>
+      <rect x="32" y="18" width="22" height="30" rx="3" fill="#f7fbff"/>
+    </g>
+    <path d="M-2 44 C8 36 18 36 26 42 S42 50 50 40 S60 32 66 36 L66 66 L-2 66 Z" fill="#2b8fd6"/>
+    <path d="M-2 52 C8 45 20 45 30 51 S50 58 66 46 L66 66 L-2 66 Z" fill="#38bdf8"/>
+    <path d="M4 50 C12 46 20 46 28 51" fill="none" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <path d="M40.5 45 V40 A6 6 0 0 1 52.5 40 V45" fill="none" stroke="#102c2a" stroke-width="9" stroke-linecap="round"/>
+  <path d="M40.5 45 V40 A6 6 0 0 1 52.5 40 V45" fill="none" stroke="#ccfbf1" stroke-width="4.5" stroke-linecap="round"/>
+  <rect x="35.5" y="44" width="22" height="14.5" rx="3.5" fill="#ccfbf1" stroke="#102c2a" stroke-width="3.2" paint-order="stroke"/>
+  <circle cx="46.5" cy="51.3" r="2.4" fill="#102c2a"/>
+</svg>

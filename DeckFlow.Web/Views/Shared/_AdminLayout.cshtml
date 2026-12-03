@@ -21,7 +21,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <partial name="_FaviconLinks" />
+    <partial name="_AdminFaviconLinks" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     @* theme-color must be a literal; mirror --bg (#0f172a) so mobile browser chrome matches the dark admin shell. *@
@@ -39,7 +39,10 @@
                     <span class="sr-only">Navigation menu — current section: @CurrentSectionLabel()</span>
                     <span aria-hidden="true">&#9776; @CurrentSectionLabel()</span>
                 </summary>
-                <a class="admin-sidebar__brand" href="@Url.Content("~/Admin")">DeckFlow Admin</a>
+                <a class="admin-sidebar__brand" href="@Url.Content("~/Admin")">
+                    <img src="~/img/deckflow-admin-icon.svg" asp-append-version="true" alt="" class="admin-sidebar__brand-icon" width="24" height="24">
+                    DeckFlow Admin
+                </a>
                 <nav class="admin-sidebar__nav">
                     <a class="admin-sidebar__link" aria-current="@ActiveAria("AdminLanding")" href="@Url.Content("~/Admin")">Dashboard</a>
                     <div class="admin-sidebar__group" role="group" aria-labelledby="admin-nav-group-data">

@@ -202,9 +202,12 @@
 }
 
 @media (min-width: 769px) {
-  .admin-shell .admin-sidebar__disclosure .admin-sidebar__nav,
-  .admin-shell .admin-sidebar__disclosure .admin-sidebar__brand {
+  .admin-shell .admin-sidebar__disclosure .admin-sidebar__nav {
     display: block !important;
+  }
+
+  .admin-shell .admin-sidebar__disclosure .admin-sidebar__brand {
+    display: inline-flex !important;
   }
 
   /* The disclosure ships without the `open` attribute so mobile starts collapsed.

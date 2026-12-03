@@ -153,12 +153,21 @@ a:hover { text-decoration: underline; }
 }
 
 .admin-shell .admin-sidebar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
   padding: 0 var(--space-lg) var(--space-md);
   font-weight: 600;
   font-size: var(--text-body);
   color: var(--text);
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+.admin-shell .admin-sidebar__brand-icon {
+  width: 1.6em;
+  height: 1.6em;
+  flex: none;
 }
 
 .admin-shell .admin-sidebar__nav { display: flex; flex-direction: column; }
