@@ -43,11 +43,14 @@ public static class CutLabPoolValidator
         if (validateMaximum && nonCommanderCardCount > MaxPoolCards)
         {
             BoardCounts counts = boardCounts ?? new BoardCounts { MainboardCount = nonCommanderCardCount };
-            string advice = (counts.SideboardCount > 0, counts.MaybeboardCount > 0) switch
+            int excessCards = nonCommanderCardCount - MaxPoolCards;
+            string advice = (counts.SideboardCount >= excessCards, counts.MaybeboardCount >= excessCards) switch
             {
                 (true, true) => " Deselect the sideboard or considering list to fit.",
                 (true, false) => " Deselect the sideboard to fit.",
                 (false, true) => " Deselect the considering list to fit.",
+                _ when counts.SideboardCount + counts.MaybeboardCount >= excessCards
+                    => " Deselect both the sideboard and considering list to fit.",
                 _ => string.Empty,
             };
 

@@ -1843,16 +1843,16 @@ public sealed class CutLabPageServiceTests
     [InlineData(false, false, "")]
     [InlineData(true, false, " Deselect the sideboard to fit.")]
     [InlineData(false, true, " Deselect the considering list to fit.")]
-    [InlineData(true, true, " Deselect the sideboard or considering list to fit.")]
+    [InlineData(true, true, " Deselect both the sideboard and considering list to fit.")]
     public async Task ProcessAsync_OversizedPoolWithUnmarkedCommander_ExplainsMissingCommander(
         bool includeSideboard,
         bool includeMaybeboard,
         string advice)
     {
-        var entries = BuildBasicMainboard(start: 1, count: includeSideboard || includeMaybeboard ? 150 : 151);
+        var entries = BuildBasicMainboard(start: 1, count: includeSideboard || includeMaybeboard ? 149 : 151);
         entries.Add(Entry("Atraxa, Praetors' Voice", "mainboard"));
-        entries.Add(Entry("Sideboard Card", "sideboard"));
-        entries.Add(Entry("Maybe Card", "maybeboard"));
+        entries.Add(Entry("Sideboard Card", "sideboard") with { Quantity = 2 });
+        entries.Add(Entry("Maybe Card", "maybeboard") with { Quantity = 2 });
         var service = new CutLabPageService(
             new FakeLoader(entries),
             new FakeResolver(BuildResolvedCards(entries)),
@@ -1878,16 +1878,15 @@ public sealed class CutLabPageServiceTests
     }
 
     [Theory]
-    [InlineData(false, false, 151, 0, 0, "")]
-    [InlineData(true, false, 152, 1, 0, " Deselect the sideboard to fit.")]
-    [InlineData(false, true, 152, 0, 1, " Deselect the considering list to fit.")]
+    [InlineData(false, false, 151, 0, 0)]
+    [InlineData(true, false, 152, 1, 0)]
+    [InlineData(false, true, 152, 0, 1)]
     public async Task ProcessAsync_OversizedPoolWithSelectedCommander_ReportsOnlyCountedCardsAndBoards(
         bool includeSideboard,
         bool includeMaybeboard,
         int total,
         int sideboard,
-        int maybeboard,
-        string advice)
+        int maybeboard)
     {
         const string commander = "Atraxa, Praetors' Voice";
         var entries = BuildBasicMainboard(start: 1, count: 151);
@@ -1909,7 +1908,7 @@ public sealed class CutLabPageServiceTests
         });
 
         Assert.Equal(
-            $"This pool has {total} non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard {sideboard} · Considering/Maybe {maybeboard}.{advice}",
+            $"This pool has {total} non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard {sideboard} · Considering/Maybe {maybeboard}.",
             result.ErrorMessage);
         Assert.False(result.HasResult);
     }

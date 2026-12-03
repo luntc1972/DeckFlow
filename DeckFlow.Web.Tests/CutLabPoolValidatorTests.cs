@@ -76,6 +76,42 @@ public sealed class CutLabPoolValidatorTests
         Assert.Contains("Considering/Maybe 12", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true, 160, 1, 0, "")]
+    [InlineData(false, 160, 1, 0, "")]
+    [InlineData(true, 150, 2, 3, "Deselect both the sideboard and considering list to fit.")]
+    [InlineData(false, 150, 2, 3, "Deselect both the sideboard and considering list to fit.")]
+    [InlineData(true, 149, 2, 1, "Deselect the sideboard to fit.")]
+    [InlineData(false, 149, 2, 1, "Deselect the sideboard to fit.")]
+    [InlineData(true, 149, 1, 2, "Deselect the considering list to fit.")]
+    [InlineData(false, 149, 1, 2, "Deselect the considering list to fit.")]
+    [InlineData(true, 149, 1, 1, "Deselect the sideboard or considering list to fit.")]
+    [InlineData(false, 149, 1, 1, "Deselect the sideboard or considering list to fit.")]
+    public void ValidateCardCount_OverMaximum_OnlySuggestsRemovalsThatFit(
+        bool commanderResolved,
+        int mainboardCount,
+        int sideboardCount,
+        int consideringCount,
+        string expectedAdvice)
+    {
+        var boardCounts = new BoardCounts
+        {
+            MainboardCount = mainboardCount,
+            SideboardCount = sideboardCount,
+            MaybeboardCount = consideringCount,
+        };
+        var exception = Assert.Throws<InvalidOperationException>(() => CutLabPoolValidator.ValidateCardCount(
+            mainboardCount + sideboardCount + consideringCount,
+            boardCounts,
+            commanderResolved: commanderResolved));
+
+        const string AdvicePrefix = "Deselect ";
+        int adviceStart = exception.Message.IndexOf(AdvicePrefix, StringComparison.Ordinal);
+        string advice = adviceStart < 0 ? string.Empty : exception.Message[adviceStart..];
+
+        Assert.Equal(expectedAdvice, advice);
+    }
+
     [Fact]
     public void ValidateSourceLength_LengthAboveMaximum_ThrowsOversizedInputMessage()
     {
