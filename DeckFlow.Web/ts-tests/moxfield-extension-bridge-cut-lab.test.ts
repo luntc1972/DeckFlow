@@ -53,6 +53,55 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('moxfield extension bridge inline failures', () => {
+  it.each([
+    ['not installed', 'Moxfield URLs require the DeckFlow Bridge extension.', '/deckflow-bridge'],
+    ['origin blocked', 'is not on its allow list.', 'chrome-extension://bridge/options.html'],
+    ['origin changed', 'is not on its allow list.', 'chrome-extension://bridge/options.html'],
+    ['import failed', 'Moxfield returned 403. Retry, or switch to Paste text and use Moxfield Bulk Edit.', null],
+  ])('reports %s beside the Cut Lab URL and clears busy', async (failure, guidance, link) => {
+    const form = document.querySelector<HTMLFormElement>('form[data-cache-key="cut-lab"]')!;
+    const urlInput = form.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!;
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const abortBusy = vi.spyOn(window, 'abortBridgeBusy');
+    const optionsUrl = 'chrome-extension://bridge/options.html';
+
+    vi.spyOn(window, 'postMessage').mockImplementation(message => {
+      if (failure === 'not installed') {
+        return;
+      }
+
+      const isPing = message.type === 'deckflow-extension-ping';
+      window.dispatchEvent(new MessageEvent('message', {
+        source: window,
+        data: {
+          source: 'deckflow-extension',
+          requestId: message.requestId,
+          ...(isPing
+            ? { type: 'deckflow-extension-ping-response', allowed: failure !== 'origin blocked', optionsUrl }
+            : {
+                type: 'deckflow-moxfield-import-response',
+                ok: false,
+                error: failure === 'origin changed' ? 'This origin is not allowed.' : 'Moxfield returned 403.',
+                optionsUrl: failure === 'origin changed' ? optionsUrl : undefined,
+              }),
+        },
+      }));
+    });
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    await vi.waitFor(() => expect(abortBusy).toHaveBeenCalledTimes(1), { timeout: 1800 });
+    const error = form.querySelector('[role="alert"]');
+    expect(error).not.toBeNull();
+    expect(urlInput.nextElementSibling).toBe(error);
+    expect(error!.textContent?.replace(/\s+/g, ' ')).toContain(guidance);
+    expect(error!.querySelector('a')?.getAttribute('href') ?? null).toBe(link);
+    expect(alert).not.toHaveBeenCalled();
+  });
+});
+
 describe('moxfield extension bridge cut-lab submit flow', () => {
   it('imports via the extension submit path, switches to paste mode, and enables sideboard', async () => {
     const form = document.querySelector<HTMLFormElement>('form[data-cache-key="cut-lab"]')!;

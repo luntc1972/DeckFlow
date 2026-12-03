@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe('moxfield extension bridge — mobile browser guard', () => {
-  it('alerts and hides the busy overlay instead of attempting the extension handshake on a mobile browser', () => {
+  it('renders guidance beside the URL and hides the busy overlay instead of attempting the extension handshake on a mobile browser', () => {
     vi.useFakeTimers();
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     Object.defineProperty(window.navigator, 'userAgentData', {
@@ -48,12 +48,38 @@ describe('moxfield extension bridge — mobile browser guard', () => {
     const form = document.querySelector('form[data-cache-key="deck-convert"]') as HTMLFormElement;
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
-    expect(alertSpy).toHaveBeenCalledTimes(1);
-    expect(alertSpy.mock.calls[0][0]).toContain('desktop DeckFlow Bridge extension');
+    const error = form.querySelector('[role="alert"]');
+    expect(error).not.toBeNull();
+    expect(form.querySelector('input[name="DeckUrl"]')!.nextElementSibling).toBe(error);
+    expect(error!.textContent).toContain('desktop DeckFlow Bridge extension');
+    expect(error!.textContent).toContain('tap Bulk Edit');
+    expect(alertSpy).not.toHaveBeenCalled();
 
     // abortBridgeBusy() defers the hide to a macrotask (setTimeout 0) so it runs after the
     // bubble-phase showBusyIndicator() listener — see busy-indicator.ts's "Why" comment.
     vi.runOnlyPendingTimers();
     expect(overlay.classList.contains('hidden')).toBe(true);
+  });
+
+  it('clears previous guidance on each attempt and leaves one error after a repeat failure', () => {
+    Object.defineProperty(window.navigator, 'userAgentData', {
+      configurable: true,
+      value: { mobile: true },
+    });
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const form = document.querySelector<HTMLFormElement>('form[data-cache-key="deck-convert"]')!;
+    const source = form.querySelector<HTMLSelectElement>('select[name="InputSource"]')!;
+    const submit = () => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    submit();
+    const firstError = form.querySelector('[role="alert"]');
+    expect(firstError).not.toBeNull();
+    submit();
+    expect(firstError!.isConnected).toBe(false);
+    expect(form.querySelectorAll('[role="alert"]')).toHaveLength(1);
+
+    source.value = 'PasteText';
+    submit();
+    expect(form.querySelector('[role="alert"]')).toBeNull();
   });
 });
