@@ -8,22 +8,21 @@ namespace DeckFlow.Web.Tests;
 public sealed class CutLabPoolValidatorTests
 {
     [Theory]
-    [InlineData(98)] // 99 total with commander -> reject
+    [InlineData(100)] // 101 total with commander -> reject
     [InlineData(50)]
-    public void ValidateCardCount_CountBelowMinimumDeckSize_ThrowsFewerThan100Message(int nonCommanderCardCount)
+    public void ValidateCardCount_CountAtOrBelowMaximumDeckSize_ThrowsAlreadyAtOrBelow100Message(int nonCommanderCardCount)
     {
         var exception = Assert.Throws<InvalidOperationException>(() => CutLabPoolValidator.ValidateCardCount(nonCommanderCardCount));
 
         Assert.Equal(
-            "This pool has fewer than 100 cards — Cut Lab needs at least 100 cards including your commander. Try Deck Sync or Deck Analysis instead.",
+            "This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.",
             exception.Message);
     }
 
     [Theory]
-    [InlineData(99)] // 100 total with commander -> valid lower bound
-    [InlineData(100)]
+    [InlineData(101)] // 102 total with commander -> valid lower bound
     [InlineData(150)] // 151 total = 150 pool + commander -> VALID
-    public void ValidateCardCount_CountWithinSupportedRange_DoesNotThrow(int nonCommanderCardCount)
+    public void ValidateCardCount_CountWithin101To150Inclusive_DoesNotThrow(int nonCommanderCardCount)
     {
         var exception = Record.Exception(() => CutLabPoolValidator.ValidateCardCount(nonCommanderCardCount));
 
@@ -49,7 +48,7 @@ public sealed class CutLabPoolValidatorTests
     [Fact]
     public void ValidateCardCount_OutOfRangeBranches_UseDistinctMessages()
     {
-        var tooSmall = Assert.Throws<InvalidOperationException>(() => CutLabPoolValidator.ValidateCardCount(98));
+        var tooSmall = Assert.Throws<InvalidOperationException>(() => CutLabPoolValidator.ValidateCardCount(100));
         var tooLarge = Assert.Throws<InvalidOperationException>(
             () => CutLabPoolValidator.ValidateCardCount(151, new BoardCounts
             {

@@ -2258,7 +2258,7 @@ public sealed class CutLabPageServiceTests
     }
 
     [Theory]
-    [InlineData(99)]
+    [InlineData(102)]
     [InlineData(101)]
     public async Task ProcessAsync_ChangedGoalWithoutDecisions_RecalculatesCurrentProbability(int nonCommanderCount)
     {

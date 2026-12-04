@@ -34,7 +34,7 @@ public sealed record CutLabProcessResult
     /// <summary>The serialized hidden-field JSON for the working session.</summary>
     public string? SerializedStateJson { get; init; }
 
-    /// <summary>Non-commander pool count used by the pool validation gate.</summary>
+    /// <summary>Non-commander pool count used by the 101-150 validation gate.</summary>
     public int CardCount { get; init; }
 
     /// <summary>Per-board counts used for shared breakdown rendering and validation.</summary>
@@ -318,8 +318,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             CutLabPoolValidator.ValidateCardCount(
                 nonCommanderCardCount,
                 boardCounts,
-                validateMaximum: !upperBoundValidationDeferred,
-                commanderCount: commanderResolution.CommanderNames.Count);
+                validateMaximum: !upperBoundValidationDeferred);
         }
         catch (InvalidOperationException exception)
         {
@@ -366,8 +365,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             {
                 CutLabPoolValidator.ValidateCardCount(
                     nonCommanderCardCount,
-                    boardCounts,
-                    commanderCount: commanderResolution.CommanderNames.Count);
+                    boardCounts);
             }
             catch (InvalidOperationException exception)
             {

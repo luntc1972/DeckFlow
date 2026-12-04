@@ -9,7 +9,7 @@ public static class CutLabPoolValidator
     public const int MaxDeckSourceChars = 100_000;
 
     /// <summary>Minimum valid non-commander pool size accepted by Cut Lab.</summary>
-    public const int MinTotalCards = 100;
+    public const int MinPoolCards = 101;
 
     /// <summary>Maximum valid non-commander pool size accepted by Cut Lab.</summary>
     public const int MaxPoolCards = 150;
@@ -24,20 +24,18 @@ public static class CutLabPoolValidator
         }
     }
 
-    /// <summary>Requires at least 100 total cards and at most 150 non-commander cards.</summary>
+    /// <summary>Rejects non-commander pool sizes outside Cut Lab's supported 101-150 inclusive range.</summary>
     /// <param name="nonCommanderCardCount">Loaded non-commander pool card count, excluding the commander — the commander is the plus one.</param>
     /// <param name="boardCounts">Loaded per-board counts used for the breakdown display.</param>
     /// <param name="validateMaximum">Whether to reject counts above the maximum before resolution is final.</param>
-    /// <param name="commanderCount">Number of commanders excluded from the pool count.</param>
     public static void ValidateCardCount(
         int nonCommanderCardCount,
         BoardCounts? boardCounts = null,
-        bool validateMaximum = true,
-        int commanderCount = 1)
+        bool validateMaximum = true)
     {
-        if (nonCommanderCardCount + commanderCount < MinTotalCards)
+        if (nonCommanderCardCount < MinPoolCards)
         {
-            throw new InvalidOperationException("This pool has fewer than 100 cards — Cut Lab needs at least 100 cards including your commander. Try Deck Sync or Deck Analysis instead.");
+            throw new InvalidOperationException("This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.");
         }
 
         if (validateMaximum && nonCommanderCardCount > MaxPoolCards)
