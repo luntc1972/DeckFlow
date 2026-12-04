@@ -42,16 +42,18 @@ public sealed record CutLabRoundQueueItem(
     bool CheckedCommanderThemesAvailable = false,
     bool PlanSignalAvailable = true)
 {
+    /// <summary>Card-specific reason it was classified in the infrastructure round, if available.</summary>
+    public string? InfrastructureReason { get; init; }
+
     /// <summary>Server-authored evidence sentence for this proposal.</summary>
-    public string FindingSummary => FindingCount > 0
-        ? $"Flagged by {FindingCount} finding kind(s):"
-        : RoundKey switch
-        {
-            CutLabCutRoundEngine.Round2Key when !CheckedCommanderThemesAvailable && PlanSignalAvailable =>
-                "No structural finding flags this card, but it is off your plan.",
-            CutLabCutRoundEngine.InfrastructureKey => "Consider mana base and staples after other cut candidates.",
-            _ => "No structural finding flags this card — it's a preference call.",
-        };
+    public string FindingSummary => RoundKey switch
+    {
+        CutLabCutRoundEngine.InfrastructureKey => InfrastructureReason ?? "Consider mana base and staples after other cut candidates.",
+        _ when FindingCount > 0 => $"Flagged by {FindingCount} finding kind(s):",
+        CutLabCutRoundEngine.Round2Key when !CheckedCommanderThemesAvailable && PlanSignalAvailable =>
+            "No structural finding flags this card, but it is off your plan.",
+        _ => "No structural finding flags this card — it's a preference call.",
+    };
 }
 
 /// <summary>Deterministic ordered plan for the current cut rounds.</summary>
@@ -340,7 +342,7 @@ public static class CutLabCutRoundEngine
             .ToArray();
 
         bool planSignalAvailable = planAffinities is not null
-            && workingList.Any(card => !IsInfrastructure(card, stapleCardNames)
+            && workingList.Any(card => InfrastructureReasonFor(card, stapleCardNames) is null
                 && CutLabPlanAffinityResolver.For(planAffinities, card.Name).IsOnPlan);
 
         IReadOnlyList<FirstPassCard> classifiedCards = firstPassCards
@@ -592,7 +594,8 @@ public static class CutLabCutRoundEngine
         IReadOnlyDictionary<string, int>? floorByRole,
         IReadOnlyDictionary<string, int>? roleCounts)
     {
-        bool isInfrastructure = IsInfrastructure(card, stapleCardNames);
+        string? infrastructureReason = InfrastructureReasonFor(card, stapleCardNames);
+        bool isInfrastructure = infrastructureReason is not null;
         CutLabPlanAffinity? affinity = isInfrastructure || planAffinities is null
             ? null
             : CutLabPlanAffinityResolver.For(planAffinities, card.Name);
@@ -613,7 +616,7 @@ public static class CutLabCutRoundEngine
                     (false, false) => Round3Key,
                     _ => Round2Key,
                 };
-        return new FirstPassCard(card, tally, roundKey, planRank);
+        return new FirstPassCard(card, tally, roundKey, planRank, infrastructureReason);
     }
 
     private static IReadOnlyList<CutLabRoundQueueItem> OrderQueue(
@@ -639,12 +642,21 @@ public static class CutLabCutRoundEngine
             .ThenBy(entry => isRound3 ? Round3DeltaMagnitudeFor(round3DeltaMagnitudes, entry.Card.Name) : 0)
             .ThenBy(entry => entry.Card.ManaValue, manaValueComparer)
             .ThenBy(entry => entry.Card.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(entry => ToQueueItem(entry.Card.Name, roundKey, entry.Tally, checkedCommanderThemesAvailable, planSignalAvailable))
+            .Select(entry => ToQueueItem(entry.Card.Name, roundKey, entry.Tally, checkedCommanderThemesAvailable, planSignalAvailable, entry.InfrastructureReason))
             .ToArray();
     }
 
-    private static CutLabRoundQueueItem ToQueueItem(string cardName, string roundKey, CardFindingTally tally, bool checkedCommanderThemesAvailable, bool planSignalAvailable)
-        => new(cardName, roundKey, LabelFor(roundKey, checkedCommanderThemesAvailable), tally.Count, tally.Kinds, checkedCommanderThemesAvailable, planSignalAvailable);
+    private static CutLabRoundQueueItem ToQueueItem(
+        string cardName,
+        string roundKey,
+        CardFindingTally tally,
+        bool checkedCommanderThemesAvailable,
+        bool planSignalAvailable,
+        string? infrastructureReason = null)
+        => new(cardName, roundKey, LabelFor(roundKey, checkedCommanderThemesAvailable), tally.Count, tally.Kinds, checkedCommanderThemesAvailable, planSignalAvailable)
+        {
+            InfrastructureReason = infrastructureReason,
+        };
 
     private static CardFindingTally TallyFor(IReadOnlyDictionary<string, CardFindingTally> tallies, string cardName)
         => tallies.GetValueOrDefault(cardName, CardFindingTally.Empty);
@@ -654,11 +666,17 @@ public static class CutLabCutRoundEngine
     private static int ComboProtectionRank(IReadOnlySet<string> comboProtectedCardNames, string cardName)
         => comboProtectedCardNames.Contains(CutLabCardNames.Normalize(cardName)) ? 1 : 0;
 
-    private static bool IsInfrastructure(CutLabRoundInputCard card, IReadOnlySet<string>? stapleCardNames)
-        => card.IsLand
-            || card.TypeLine.Contains("Land", StringComparison.OrdinalIgnoreCase)
-            || card.Roles.Contains("ramp", StringComparer.OrdinalIgnoreCase)
-            || stapleCardNames?.Contains(CutLabCardNames.Normalize(card.Name)) == true;
+    private static string? InfrastructureReasonFor(CutLabRoundInputCard card, IReadOnlySet<string>? stapleCardNames)
+        => card switch
+        {
+            _ when card.IsLand || card.TypeLine.Contains("Land", StringComparison.OrdinalIgnoreCase) =>
+                "This land is part of the mana base, so it is proposed after other cut candidates.",
+            _ when card.Roles.Contains("ramp", StringComparer.OrdinalIgnoreCase) =>
+                "This card provides mana ramp, so it is proposed after other cut candidates.",
+            _ when stapleCardNames?.Contains(CutLabCardNames.Normalize(card.Name)) == true =>
+                "This card is a staple, so it is proposed after other cut candidates.",
+            _ => null,
+        };
 
     private static bool IsSecondPassRound(string roundKey)
         => roundKey is SecondPassDeferredKey or SecondPassRejectedKey;
@@ -777,7 +795,7 @@ public static class CutLabCutRoundEngine
             : CutLabRoleAssigner.TypeGroupOrder.Length;
 
     /// <summary>Pairs a cut candidate with its finding tally and plan rank for first-pass round selection.</summary>
-    private sealed record FirstPassCard(CutLabRoundInputCard Card, CardFindingTally Tally, string RoundKey, int PlanRank);
+    private sealed record FirstPassCard(CutLabRoundInputCard Card, CardFindingTally Tally, string RoundKey, int PlanRank, string? InfrastructureReason);
 
     /// <summary>Summarizes structural finding counts and kinds used to prioritize Cut Lab candidates.</summary>
     private sealed record CardFindingTally(IReadOnlyList<CutLabFindingKind> Kinds)

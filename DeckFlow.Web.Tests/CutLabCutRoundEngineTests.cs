@@ -654,6 +654,34 @@ public sealed class CutLabCutRoundEngineTests
         Assert.Null(plan.LockedOvershootAdvisory);
     }
 
+    [Fact]
+    public void BuildQueue_InfrastructureCards_ExplainTheirSpecificRoundPlacement()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Land", 0, isLand: true), Card("Ramp Rock", 2, roles: ["ramp"]), Card("Staple", 3)],
+            Findings(Finding(CutLabFindingKind.StrandedSubtheme, "Ramp Rock")),
+            [],
+            cardsToCutTarget: 3,
+            stapleCardNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Staple" });
+
+        Assert.All(plan.Queue, item => Assert.Equal(CutLabCutRoundEngine.InfrastructureKey, item.RoundKey));
+        Assert.Equal("This land is part of the mana base, so it is proposed after other cut candidates.",
+            Assert.Single(plan.Queue, item => item.CardName == "Land").FindingSummary);
+        Assert.Equal("This card provides mana ramp, so it is proposed after other cut candidates.",
+            Assert.Single(plan.Queue, item => item.CardName == "Ramp Rock").FindingSummary);
+        Assert.Equal("This card is a staple, so it is proposed after other cut candidates.",
+            Assert.Single(plan.Queue, item => item.CardName == "Staple").FindingSummary);
+    }
+
+    [Fact]
+    public void FindingSummary_InfrastructureWithoutCardSignal_UsesGenericReason()
+    {
+        CutLabRoundQueueItem item = new("Unknown", CutLabCutRoundEngine.InfrastructureKey,
+            CutLabCutRoundEngine.InfrastructureLabel, 0, []);
+
+        Assert.Equal("Consider mana base and staples after other cut candidates.", item.FindingSummary);
+    }
+
     [Theory]
     [InlineData(CutLabCutRoundEngine.Round1Key, CutLabCutRoundEngine.Round1FallbackLabel, "Cards in a stranded subtheme that are also off your plan.")]
     [InlineData(CutLabCutRoundEngine.Round2Key, CutLabCutRoundEngine.Round2Label, "Cards with one reason to cut: a stranded subtheme, or off your plan.")]
@@ -927,7 +955,7 @@ public sealed class CutLabCutRoundEngineTests
 
         CutLabRoundQueueItem staple = Assert.Single(plan.Queue, item => item.CardName == "Esper Sentinel");
         Assert.Equal(CutLabCutRoundEngine.InfrastructureKey, staple.RoundKey);
-        Assert.Equal("Consider mana base and staples after other cut candidates.", staple.FindingSummary);
+        Assert.Equal("This card is a staple, so it is proposed after other cut candidates.", staple.FindingSummary);
     }
 
     [Fact]
