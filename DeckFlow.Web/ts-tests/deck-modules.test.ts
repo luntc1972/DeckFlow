@@ -608,7 +608,7 @@ describe('DeckFlowDeckModules', () => {
         }
     });
 
-    it('import_DirtyDraftViaBridge_ConfirmAsksOnceAcrossBypassResubmit', async () => {
+    it('import_Reinitialized_RegistersOnlyOneCaptureListener', async () => {
         const { confirm, fetch } = await prepareConfirmation(true);
         addConfirmationAlternative();
         // Reinitializing must remove the previous window capture listener.
@@ -620,10 +620,54 @@ describe('DeckFlowDeckModules', () => {
             submitImport();
             await vi.waitFor(() => expect(alternativeButtons()).toHaveLength(0));
 
-            expect(confirm, 'RED import_DirtyDraftViaBridge_ConfirmAsksOnceAcrossBypassResubmit').toHaveBeenCalledExactlyOnceWith(replaceOne);
+            expect(confirm, 'RED import_Reinitialized_RegistersOnlyOneCaptureListener').toHaveBeenCalledExactlyOnceWith(replaceOne);
             expect(bridge.calls).toHaveBeenCalledTimes(1);
             expect(fetch).toHaveBeenCalledTimes(1);
             expect(importForm().dataset.extensionBridgeBypass).toBeUndefined();
+        } finally {
+            bridge.remove();
+        }
+    });
+
+    it('import_DirtyDraftViaBridge_ConfirmAsksOnceAcrossBypassResubmit', async () => {
+        const { confirm, fetch } = await prepareConfirmation(true);
+        importForm().querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://moxfield.com/decks/example';
+        const bridge = bridgeStandIn(true);
+        try {
+            addConfirmationAlternative();
+            submitImport();
+            await vi.waitFor(() => expect(alternativeButtons()).toHaveLength(0));
+
+            expect(confirm).toHaveBeenCalledExactlyOnceWith(replaceOne);
+            expect(bridge.calls).toHaveBeenCalledTimes(1);
+            expect(fetch).toHaveBeenCalledTimes(2);
+        } finally {
+            bridge.remove();
+        }
+    });
+
+    it('import_CanceledBridgeBypass_ConsumesItsSubmitRecord', async () => {
+        const { confirm, fetch } = await prepareConfirmation(true);
+        addConfirmationAlternative();
+        const form = importForm();
+        form.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://moxfield.com/decks/example';
+        const bridge = bridgeStandIn(true, false);
+        try {
+            submitImport();
+            // Cancel after window capture so the page handler cannot consume the bypass record.
+            form.addEventListener('submit', event => event.preventDefault(), { once: true });
+            bridge.releases[0]();
+            expect(fetch).toHaveBeenCalledTimes(1);
+
+            assignForConfirmation('Arcane Signet', 'core');
+            confirm.mockClear();
+            submitImport();
+            bridge.releases[1]();
+            await vi.waitFor(() => expect(alternativeButtons()).toHaveLength(0));
+
+            expect(confirm).toHaveBeenCalledExactlyOnceWith(
+                'Replace this draft with the new import? 1 alternative and 1 assigned card will be discarded. This cannot be undone.');
+            expect(fetch).toHaveBeenCalledTimes(2);
         } finally {
             bridge.remove();
         }
