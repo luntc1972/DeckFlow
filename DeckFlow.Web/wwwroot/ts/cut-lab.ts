@@ -221,6 +221,7 @@ interface CutLabUiPatch {
   cutLabStateJson: string;
   currentCount: number;
   cardsRemaining: number;
+  currentLandSlots?: number;
   actualLands?: number;
   targetLands?: number;
   resolvedFloors?: CutLabFloorRow[];
@@ -3592,7 +3593,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const renderLandDisclosure = (patch: CutLabUiPatch): void => {
     const disclosure = getLandDisclosure();
     const text = getLandDisclosureText();
-    if (!disclosure || !text || typeof patch.actualLands !== 'number' || typeof patch.targetLands !== 'number') {
+    if (!disclosure || !text) {
+      return;
+    }
+    if (typeof patch.actualLands !== 'number' || typeof patch.targetLands !== 'number') {
+      if (typeof patch.currentLandSlots === 'number') {
+        text.textContent = `Land slots: ${patch.currentLandSlots} in your current ${patch.currentCount}-card pool.`;
+      }
       return;
     }
 

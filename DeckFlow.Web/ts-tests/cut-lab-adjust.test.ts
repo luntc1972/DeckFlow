@@ -7,6 +7,7 @@ let fetchMock: any;
 interface CutLabUiPatch {
   cutLabStateJson: string;
   currentCount: number;
+  currentLandSlots?: number;
   cardsRemaining: number;
   canBuildExport: boolean;
   nextProposal: {
@@ -224,6 +225,10 @@ const buildFixture = (options: { includePlainsRow?: boolean; addableBasics?: str
       </div>
     </section>
     <section class="result-panel">
+      <details data-cut-lab-lands-disclosure>
+        <summary>Lands right now</summary>
+        <p data-cut-lab-lands-text>Lands: 98/38 (258%) as your pool stands now (99 cards).</p>
+      </details>
       <div class="cutlab-round-banner">
         <p>Keep tuning basics.</p>
       </div>
@@ -401,6 +406,7 @@ describe('cut-lab adjust enhancement', () => {
         json: async () => ({
           patch: buildPatch(buildStateJson(98, currentCount - 99), {
             currentCount,
+            currentLandSlots: currentCount - 1,
             canBuildExport: currentCount === 100,
           }),
         }),
@@ -418,6 +424,7 @@ describe('cut-lab adjust enhancement', () => {
     expect(entry(sheet).disabled).toBe(true);
     expect(rail.contains(entry(sheet))).toBe(false);
     await adjustCount(1, 100);
+    expect(document.querySelector('[data-cut-lab-lands-text]')?.textContent).toBe('Land slots: 99 in your current 100-card pool.');
     expect(entry(sheet).disabled).toBe(false);
 
     entry(sheet).click();

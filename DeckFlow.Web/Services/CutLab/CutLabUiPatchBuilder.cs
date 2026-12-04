@@ -320,6 +320,9 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CurrentCount = projection.CurrentCount,
             CardsRemaining = projection.CardsRemaining,
             CanBuildExport = projection.CanBuildExport,
+            CurrentLandSlots = projection.WorkingList
+                .Where(card => CutLabLockRules.IsLand(card.TypeLine))
+                .Sum(card => card.Quantity),
             CardTextByCardName = BuildPopupCardTextPatch(state.Pool),
             NextProposal = AddProposalGlance(projection.CanBuildExport
                 ? new CutLabDecideNextProposalDto

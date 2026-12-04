@@ -760,6 +760,7 @@ public sealed class CutLabUiPatchBuilderTests
 
         Assert.Equal(CutLabStateSerializer.Serialize(state), patch.CutLabStateJson);
         Assert.Equal(102, patch.CurrentCount);
+        Assert.Equal(1, patch.CurrentLandSlots);
         Assert.Equal(2, patch.CardsRemaining);
         Assert.False(patch.CanBuildExport);
         Assert.Null(patch.NextProposal);
