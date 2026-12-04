@@ -1640,6 +1640,19 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const getGoalInput = (goalKey: string): HTMLInputElement | null =>
     document.querySelector<HTMLInputElement>(`input[data-cut-lab-goal="${cssEscape(goalKey)}"]`);
 
+  const syncGoalRow = (input: HTMLInputElement): void => {
+    const row = input.closest('.cutlab-goal-row');
+    const label = row?.querySelector<HTMLElement>('[data-cut-lab-goal-turn]');
+    if (!row || !label) return;
+
+    const turn = input.value;
+    label.textContent = label.textContent?.replace(/\S+$/u, turn || '—') ?? '';
+    const turnChanged = label.dataset.cutLabGoalTurn !== turn;
+    row.querySelectorAll<HTMLElement>('[data-cut-lab-goal-metric]').forEach(metric => {
+      metric.hidden = turnChanged;
+    });
+  };
+
   const getScenarioNameInput = (): HTMLInputElement | null =>
     document.querySelector<HTMLInputElement>('input[data-cut-lab-scenario-name]');
 
@@ -4587,16 +4600,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         const input = getGoalInput(goal);
         if (!input) continue;
         input.value = String(turn ?? '');
-
-        const row = input.closest('.cutlab-goal-row');
-        const label = row?.querySelector<HTMLElement>('[data-cut-lab-goal-turn]');
-        if (!row || !label || turn === undefined) continue;
-
-        label.textContent = label.textContent?.replace(/\d+$/u, String(turn)) ?? '';
-        const turnChanged = label.dataset.cutLabGoalTurn !== String(turn);
-        row.querySelectorAll<HTMLElement>('[data-cut-lab-goal-metric]').forEach(metric => {
-          metric.hidden = turnChanged;
-        });
+        syncGoalRow(input);
       }
     }
     if (suppressNotice) return;
@@ -5874,7 +5878,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     visibleControl?.focus();
   });
 
-  const attachGoalSubmitHandler = (): void => {
+  const attachGoalHandlers = (): void => {
+    document.addEventListener('input', event => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.hasAttribute('data-cut-lab-goal')) {
+        syncGoalRow(target);
+      }
+    });
+
     document.addEventListener('submit', event => {
       const target = event.target;
       if (!(target instanceof HTMLFormElement) || !target.hasAttribute('data-cut-lab-goals-form')) {
@@ -5995,7 +6006,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     attachDecisionSubmitHandler();
     attachAdjustSubmitHandler();
     attachRestartRoundsSubmitHandler();
-    attachGoalSubmitHandler();
+    attachGoalHandlers();
     attachScenarioHandlers();
     attachWhatifSubmitHandler();
     attachPlanPanelChangeHandler();
