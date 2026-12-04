@@ -2907,6 +2907,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
+    const slug = snapshot.pool
+      .filter(card => card.isCommander)
+      .map(card => card.name)
+      .join(' ')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
     const stateJson = api.buildCutLabStateJson(snapshot);
     const stamp = new Date();
     const timestamp = [
@@ -2924,7 +2931,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = objectUrl;
-    anchor.download = `cutlab-session-${timestamp}.json`;
+    anchor.download = `cutlab-session-${slug ? slug + '-' : ''}${timestamp}.json`;
     anchor.style.display = 'none';
     document.body.appendChild(anchor);
     anchor.click();
