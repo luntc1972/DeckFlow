@@ -8034,6 +8034,7 @@ pre {
     min-block-size: 2.75rem;
     border-color: var(--line);
     background: var(--panel);
+    color: var(--ink);
   }
 
   .deck-modules__assignment > button[data-deck-modules-move]:nth-last-child(1) {
