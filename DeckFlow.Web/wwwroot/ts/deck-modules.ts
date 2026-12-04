@@ -1,7 +1,7 @@
 (() => {
     const storageKey = 'deckflow.deck-modules.v1';
     const version = 1;
-    type Entry = { name: string; quantity: number };
+    type Entry = { name: string; quantity: number; board?: string };
     type Alternative = { id: string; name: string; profile: string; playPlan: string; mainboardEntries: Entry[]; manaSupportName: string; manaSupportEntries: Entry[] };
     // WR-16: mirrors the full ConfigurationAnalysisResult JSON contract (server-side in
     // ConfigurationAnalysisResult.cs). `analysisKey?: never` did not express "this member must not
@@ -68,6 +68,13 @@
     const comparisonText = (value: unknown) => value === null || value === undefined ? 'Not analysed' : String(value);
     const comparisonDelta = (value: unknown) => value === 0 ? 'No change' : comparisonText(value);
 
+    const originLabel = (entry: Entry) => {
+        switch (entry.board?.toLowerCase()) {
+            case 'sideboard': return 'Sideboard';
+            case 'maybeboard': return 'Maybeboard';
+            default: return '';
+        }
+    };
     const renderRows = (panel: Panel) => {
         const body = query<HTMLTableSectionElement>(`[data-deck-modules-entries="${panel}"]`);
         if (!body) return;
@@ -80,7 +87,11 @@
             const row = document.createElement('tr'); if (filter && !entry.name.toLocaleLowerCase().includes(filter)) row.setAttribute('hidden', 'hidden');
             const select = document.createElement('input'); select.type = 'checkbox'; select.setAttribute('data-deck-modules-select', `${panel}:${index}`); select.setAttribute('aria-label', `Select ${entry.name}`); select.checked = selected.has(`${entry.name}:${occurrence}`);
             const selectCell = document.createElement('td'); selectCell.append(select); row.append(selectCell);
-            addText(row, 'td', entry.quantity.toString()); addText(row, 'td', entry.name); body.append(row);
+            addText(row, 'td', entry.quantity.toString());
+            const cardCell = addText(row, 'td', entry.name);
+            const origin = originLabel(entry);
+            if (origin) addText(cardCell, 'span', origin).className = 'deck-modules__origin';
+            body.append(row);
         });
     };
     const renderPanels = () => {
@@ -172,7 +183,19 @@
     const renderList = (selector: string, entries: unknown) => { const list = query<HTMLElement>(selector); if (!list) return; list.replaceChildren(); (Array.isArray(entries) ? entries : []).forEach(entry => { const item = entry as Entry; addText(list, 'li', `${item.quantity} ${item.name}`); }); };
     const renderDiagnostic = (item: unknown) => { if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item); const diagnostic = item as { rule: string; affectedIdentifiers?: unknown }; const identifiers = Array.isArray(diagnostic.affectedIdentifiers) && diagnostic.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? diagnostic.affectedIdentifiers as string[] : []; const list = identifiers.join('; '); switch (diagnostic.rule) { case 'MissingSelection': return 'Select a strategy before compiling.'; case 'UnknownStrategy': return `Unknown strategy module: ${list}.`; case 'InvalidQuantity': return `Quantity must be greater than zero: ${list}.`; case 'EmptyCommandZone': return 'The imported command zone is empty.'; case 'MissingLinkedManaSupport': return `Missing linked mana-support module: ${list}.`; case 'StrategyCount': return `A project needs between two and four strategy modules; found ${identifiers.length}: ${list}.`; case 'UnequalStrategySize': return `Strategy modules hold unequal card counts: ${list}.`; case 'Overlap': return `Card assigned to more than one source: ${list}.`; case 'CommandZoneMutation': return `Configurable entries cannot occupy the command zone: ${list}.`; case 'TotalCardCount': return `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.`; case 'BannedCard': return `Banned in Commander: ${list}.`; case 'Singleton': return `More than one copy of a non-exempt card: ${list}.`; case 'ColorIdentity': return `Outside the command zone color identity: ${list}.`; case 'UnverifiableCardFacts': return `Legality could not be verified for: ${list}.`; default: return `${diagnostic.rule}: ${list}.`; } };
     const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]'); if (diagnostics) { diagnostics.replaceChildren(); (Array.isArray(report.diagnostics) ? report.diagnostics : []).forEach(item => addText(diagnostics, 'li', renderDiagnostic(item))); } const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); };
-    const importDeck = async () => { const form = query<HTMLFormElement>('[data-deck-modules-import-form]'); const selectedSource = form?.querySelector<HTMLSelectElement>('select[name="DeckInputSource"]')?.value; const url = form?.querySelector<HTMLInputElement>('input[name="DeckUrl"]')?.value.trim() ?? ''; const pasteText = form?.querySelector<HTMLTextAreaElement>('textarea[name="DeckText"]')?.value.trim() ?? ''; const activeSource = selectedSource === 'PasteText' ? (pasteText ? 'PasteText' : url ? 'PublicUrl' : null) : (url ? 'PublicUrl' : pasteText ? 'PasteText' : null); if (!activeSource) { error('Enter a deck URL or paste a decklist.'); return; } try { const response = await request('/deck-modules/import', activeSource === 'PublicUrl' ? { activeSource, url } : { activeSource, pasteText }); const imported = await response.json() as Omit<Draft, 'version' | 'unassignedEntries' | 'coreEntries' | 'alternatives' | 'selectedAlternativeId'> & { importNotice?: string }; compilation = null; editingAlternative = false; draft = { ...imported, version, unassignedEntries: [...imported.baselineMainboardEntries], coreEntries: [], alternatives: [], selectedAlternativeId: '' }; const notice = query<HTMLElement>('[data-deck-modules-notice]'); if (notice) notice.textContent = imported.importNotice ?? ''; render(); announce('Baseline imported. Add two alternatives to begin assignment.'); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck import failed.'); } };
+    const seedDraft = (baseline: Pick<Draft, 'baselineToken' | 'commandZone' | 'baselineMainboardEntries'>, swapPoolEntries: Entry[] = []): Draft => ({
+        ...baseline,
+        version,
+        unassignedEntries: [...baseline.baselineMainboardEntries, ...swapPoolEntries],
+        coreEntries: [],
+        alternatives: [],
+        selectedAlternativeId: '',
+    });
+    const importDeck = async () => { const form = query<HTMLFormElement>('[data-deck-modules-import-form]'); const selectedSource = form?.querySelector<HTMLSelectElement>('select[name="DeckInputSource"]')?.value; const url = form?.querySelector<HTMLInputElement>('input[name="DeckUrl"]')?.value.trim() ?? ''; const pasteText = form?.querySelector<HTMLTextAreaElement>('textarea[name="DeckText"]')?.value.trim() ?? ''; const activeSource = selectedSource === 'PasteText' ? (pasteText ? 'PasteText' : url ? 'PublicUrl' : null) : (url ? 'PublicUrl' : pasteText ? 'PasteText' : null); if (!activeSource) { error('Enter a deck URL or paste a decklist.'); return; } try { const response = await request('/deck-modules/import', activeSource === 'PublicUrl' ? { activeSource, url } : { activeSource, pasteText }); const imported = await response.json() as Omit<Draft, 'version' | 'unassignedEntries' | 'coreEntries' | 'alternatives' | 'selectedAlternativeId'> & { importNotice?: string; swapPoolEntries?: Entry[] };
+        const { swapPoolEntries, ...baseline } = imported;
+        compilation = null; editingAlternative = false;
+        draft = seedDraft(baseline, swapPoolEntries);
+        const notice = query<HTMLElement>('[data-deck-modules-notice]'); if (notice) notice.textContent = imported.importNotice ?? ''; render(); announce('Baseline imported. Add two alternatives to begin assignment.'); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck import failed.'); } };
     const addAlternative = () => { if (!draft || draft.alternatives.length >= 4) return; const name = query<HTMLInputElement>('[data-deck-modules-name]')?.value.trim() ?? ''; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]')?.value ?? ''; const playPlan = query<HTMLTextAreaElement>('[data-deck-modules-plan]')?.value.trim() ?? ''; if (!name || !profile || !playPlan) { error('Enter a baseline strategy name, profile, and one-sentence play plan before assigning cards.'); return; } compilation = null; invalidateAnalyses(); const alternative = { id: crypto.randomUUID?.() ?? `${Date.now()}-${draft.alternatives.length}`, name, profile, playPlan, mainboardEntries: [], manaSupportName: `${name} Mana Support`, manaSupportEntries: [] }; draft.alternatives.push(alternative); draft.selectedAlternativeId = alternative.id; editingAlternative = false; render(); const nameInput = query<HTMLInputElement>('[data-deck-modules-name]'); if (nameInput) { nameInput.value = ''; nameInput.focus(); } const profileInput = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profileInput) profileInput.value = ''; const planInput = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (planInput) planInput.value = ''; };
     const normalizeLine = (value: unknown) => String(value ?? '').replace(/\r|\n/g, ' ').trim();
     const buildExportText = (report: unknown) => { const compilationReport = report as { commandZoneEntries?: Entry[]; mainboardEntries?: Entry[]; swapPlan?: { toAdd?: Entry[]; toRemove?: Entry[]; toReset?: Entry[] } }; let text = ''; const appendEntries = (heading: string, entries: Entry[] | undefined) => { text += `== ${heading} ==\n`; (entries ?? []).forEach(entry => { text += `${entry.quantity} ${normalizeLine(entry.name)}\n`; }); text += '\n'; }; const appendSwapEntries = (prefix: string, sign: string, entries: Entry[] | undefined) => { (entries ?? []).forEach(entry => { text += `${prefix} - ${sign}${entry.quantity} ${normalizeLine(entry.name)}\n`; }); }; appendEntries('Command Zone', compilationReport.commandZoneEntries); appendEntries('Mainboard', compilationReport.mainboardEntries); appendSwapEntries('IN', '+', compilationReport.swapPlan?.toAdd); appendSwapEntries('OUT', '-', compilationReport.swapPlan?.toRemove); appendSwapEntries('RESET', '-', compilationReport.swapPlan?.toReset); return text; };

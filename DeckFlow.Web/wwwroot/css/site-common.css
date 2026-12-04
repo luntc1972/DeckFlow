@@ -7712,6 +7712,19 @@ pre {
   vertical-align: middle;
 }
 
+.deck-modules__origin {
+  display: inline-block;
+  margin-inline-start: 0.35rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: var(--fs-xs, 0.85rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
 .deck-modules > form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

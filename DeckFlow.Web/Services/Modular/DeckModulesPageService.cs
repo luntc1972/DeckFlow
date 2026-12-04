@@ -91,12 +91,16 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
 
         var commandZone = loadResult.Entries.Where(entry => IsBoard(entry, "commander")).ToArray();
         var baselineMainboard = loadResult.Entries.Where(entry => IsBoard(entry, "mainboard")).ToArray();
+        var swapPoolEntries = loadResult.Entries
+            .Where(entry => IsBoard(entry, "sideboard") || IsBoard(entry, "maybeboard"))
+            .ToArray();
 
         var viewModel = new DeckModulesViewModel
         {
             BaselineToken = CreateBaselineToken(commandZone, baselineMainboard),
             CommandZone = Array.AsReadOnly(commandZone),
             BaselineMainboardEntries = Array.AsReadOnly(baselineMainboard),
+            SwapPoolEntries = Array.AsReadOnly(swapPoolEntries),
             ImportNotice = loadResult.FallbackNotice,
         };
 
