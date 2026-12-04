@@ -1,0 +1,133 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/admin-fixtures';
+
+const deck = [
+  'Commander',
+  '1 Winota, Joiner of Forces',
+  '',
+  'Deck',
+  '1 Sol Ring',
+  '1 Arcane Signet',
+  '1 Command Tower',
+  '1 Mountain',
+  '1 Plains',
+  '1 Swords to Plowshares',
+].join('\n');
+const limitMessage = 'You already have 4 strategy alternatives, the maximum. Remove one to add another.';
+
+test.use({ enabledTools: ['Deck Modules'] });
+
+async function importDeck(page: Page) {
+  await page.locator('#deck-modules-input-source').selectOption('PasteText');
+  await page.locator('#deck-modules-deck-text').fill(deck);
+  const imported = page.waitForResponse('/deck-modules/import');
+  await page.getByRole('button', { name: 'Import deck' }).click();
+  expect((await imported).status()).toBe(200);
+  await expect(page.locator('[data-deck-modules-command-zone]')).toContainText('Winota, Joiner of Forces');
+}
+
+function alternativeForm(page: Page) {
+  return {
+    name: page.locator('[data-deck-modules-name]'),
+    profile: page.locator('[data-deck-modules-profile]'),
+    plan: page.locator('[data-deck-modules-plan]'),
+    add: page.locator('[data-deck-modules-add-alternative]'),
+    chips: page.locator('[data-deck-modules-alternative]'),
+    error: page.locator('[data-deck-modules-feedback="configuration"] [data-deck-modules-error]'),
+  };
+}
+
+async function addAlternative(form: ReturnType<typeof alternativeForm>, name: string) {
+  await form.name.fill(name);
+  await form.profile.selectOption('Cedh');
+  await form.plan.fill('Trigger Winota early and pressure every combat.');
+  await form.add.click();
+}
+
+test('profile control shows Choose a profile after Add', async ({ page }) => {
+  await page.goto('/deck-modules');
+  await importDeck(page);
+  const form = alternativeForm(page);
+  const tools = page.locator('[data-deck-modules-selected-tools]');
+  await expect(tools).toBeHidden();
+
+  await addAlternative(form, 'Plan A');
+  await expect(tools).toBeVisible();
+  await expect(form.profile).toHaveValue('');
+  await expect(page.locator('.deck-modules__configuration .df-select__trigger')).toHaveText('Choose a profile');
+
+  await form.name.fill('Plan B');
+  await form.plan.fill('Build a board of cheap attackers.');
+  await form.add.click();
+  await expect(form.error).toHaveText('Enter a declared profile before adding the alternative.');
+});
+
+test('chip selects; Edit details and Done editing edit explicitly', async ({ page }) => {
+  await page.goto('/deck-modules');
+  await importDeck(page);
+  const form = alternativeForm(page);
+  await addAlternative(form, 'Plan A');
+  await addAlternative(form, 'Plan B');
+
+  const draftPlan = 'Hold back attackers until the board is clear.';
+  await form.name.fill('Plan Z');
+  await form.profile.selectOption('Casual');
+  await form.plan.fill(draftPlan);
+
+  const planA = form.chips.filter({ hasText: 'Plan A' });
+  const planB = form.chips.filter({ hasText: 'Plan B' });
+  for (const chip of [planB, planA]) {
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(form.name).toHaveValue('Plan Z');
+    await expect(form.profile).toHaveValue('Casual');
+    await expect(form.plan).toHaveValue(draftPlan);
+  }
+
+  await page.locator('[data-deck-modules-edit]').click();
+  await expect(page.getByRole('heading', { name: 'Editing: Plan A', exact: true })).toBeVisible();
+  await expect(form.add).toBeHidden();
+  await form.name.fill('Plan A2');
+  const done = page.getByRole('button', { name: 'Done editing', exact: true });
+  await done.click();
+  await expect(form.chips.and(page.locator('[aria-pressed="true"]'))).toContainText('Plan A2');
+  await expect(done).toBeHidden();
+  await expect(form.add).toBeVisible();
+});
+
+test('rejects a duplicate and explains the four-alternative limit', async ({ page }) => {
+  await page.goto('/deck-modules');
+  await importDeck(page);
+  const form = alternativeForm(page);
+  await addAlternative(form, 'Plan A');
+  await addAlternative(form, 'Plan A');
+  await expect(form.error).toHaveText('An alternative named "Plan A" already exists. Choose a different name.');
+  await expect(form.chips).toHaveCount(1);
+
+  for (const name of ['Plan B', 'Plan C', 'Plan D']) {
+    await addAlternative(form, name);
+  }
+  await expect(form.add).toHaveAttribute('aria-disabled', 'true');
+  const hint = page.locator('[data-deck-modules-limit-hint]');
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveText(limitMessage);
+  await expect(form.error).not.toContainText(limitMessage);
+
+  await form.add.focus();
+  await expect(form.add).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(form.error).toHaveText(limitMessage);
+  await expect(form.chips).toHaveCount(4);
+
+  await page.reload();
+  await expect(form.chips).toHaveCount(4);
+  await expect(form.error).toBeEmpty();
+  await form.add.scrollIntoViewIfNeeded();
+  const box = await form.add.boundingBox();
+  if (!box) {
+    throw new Error('Add strategy alternative has no visible bounding box after draft restoration.');
+  }
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(form.error).toHaveText(limitMessage);
+  await expect(form.chips).toHaveCount(4);
+});
