@@ -55,6 +55,7 @@ export async function importPool(page: Page, pool: string, options: ImportPoolOp
   await expect(page.locator('h1')).toHaveText('Cut Lab');
   await fillImportPool(page, pool, options);
   await submitImportPool(page);
+  await page.waitForLoadState('load');
 
   if (landing === 'lock-pool') {
     await expandCutLabSection(page, 'cut-lab-section-lock-pool', !scriptsDisabled);
