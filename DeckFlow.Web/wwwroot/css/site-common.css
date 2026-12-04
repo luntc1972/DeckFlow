@@ -6449,6 +6449,10 @@ tr[data-cut-lab-tuner-row]:has(.cutlab-tuner-badge--added) {
     width: 100%;
   }
 
+  .cutlab-proposal--pinned {
+    position: static;
+  }
+
   .cutlab-proposal__pinned-actions {
     justify-content: flex-start;
   }

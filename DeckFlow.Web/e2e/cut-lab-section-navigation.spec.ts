@@ -275,6 +275,22 @@ for (const [width, height] of [[1440, 900], [800, 900], [390, 844]]) {
   });
 }
 
+for (const [width, height, position] of [[390, 844, 'static'], [1440, 900, 'sticky']] as const) {
+  test(`positions the proposal at ${width}px while reading its metric breakdown`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await importPool(page, cutLabPool, { landing: 'none' });
+    await page.getByRole('tab', { name: /^Cut\b/ }).click();
+
+    const proposal = page.locator('.cutlab-proposal--pinned');
+    await expect(proposal.getByRole('button', { name: /^Accept cut/ })).toBeVisible();
+    const metrics = page.locator('[data-cut-lab-delta-expander]');
+    await metrics.locator('summary').click();
+    await expect(metrics).toHaveAttribute('open', '');
+
+    await expect(proposal).toHaveCSS('position', position);
+  });
+}
+
 test('paints the mobile workflow backdrop through the right edge', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await importPool(page, cutLabPool, { landing: 'none' });
