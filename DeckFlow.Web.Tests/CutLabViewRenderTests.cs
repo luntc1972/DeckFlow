@@ -766,6 +766,34 @@ public sealed class CutLabViewRenderTests
     }
 
     [Fact]
+    public async Task RenderAsync_WithFiftyRestores_SharesRestoreStateWithinPayloadBudget()
+    {
+        const string stateMarker = "CutLabPayloadSizeFixture";
+        string stateJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            fixture = stateMarker,
+            cards = Enumerable.Range(1, 100).Select(index => new { name = $"Card {index}", text = new string('x', 512) }),
+        });
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            CutsMade = Enumerable.Range(1, 50)
+                .Select(index => new CutLabCutMadeRowView { CardName = $"Cut {index}", RoundKey = "test-round" })
+                .ToArray(),
+        };
+
+        string baseline = await RenderAsync(model);
+        string html = await RenderAsync(model with { CutLabStateJson = stateJson });
+
+        Assert.Equal(50, Regex.Matches(html, "form=\"cut-lab-restore-form\" name=\"CardName\"").Count);
+        string restoreForm = Regex.Match(html, "<form[^>]*id=\"cut-lab-restore-form\"[\\s\\S]*?</form>").Value;
+        Assert.Contains(stateMarker, restoreForm, StringComparison.Ordinal);
+        Assert.Contains("name=\"Decision\" value=\"restore\"", restoreForm, StringComparison.Ordinal);
+        int stateBytes = System.Text.Encoding.UTF8.GetByteCount(html)
+            - System.Text.Encoding.UTF8.GetByteCount(baseline);
+        Assert.InRange(stateBytes, stateJson.Length, 640_000);
+    }
+
+    [Fact]
     public async Task RenderAsync_MdfcProposalCutsMadeAndWhatif_RendersSlashTextAndCanonicalValues()
     {
         const string name = "Witch Enchanter // Witch-Blessed Meadow";

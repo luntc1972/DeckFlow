@@ -4302,13 +4302,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
   };
 
-  const extractDecisionPayload = (form: HTMLFormElement): { cutLabStateJson: string; cardName: string; decision: CutLabDecisionAction } | null => {
+  const extractDecisionPayload = (form: HTMLFormElement, submitter: HTMLButtonElement | null): { cutLabStateJson: string; cardName: string; decision: CutLabDecisionAction } | null => {
     const stateInput = getStateInput(form);
-    const cardNameInput = getCardNameInput(form);
+    const cardName = submitter?.name === 'CardName' ? submitter.value : getCardNameInput(form)?.value;
     const decisionInput = getDecisionInput(form);
     const decision = decisionInput?.value.trim().toLowerCase();
 
-    if (!stateInput || !cardNameInput || !decisionInput) {
+    if (!stateInput || !cardName || !decisionInput) {
       return null;
     }
 
@@ -4318,7 +4318,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     return {
       cutLabStateJson: stateInput.value,
-      cardName: cardNameInput.value,
+      cardName,
       decision,
     };
   };
@@ -4349,7 +4349,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       .forEach(candidate => {
         candidate.dataset.cutLabDecideForm = 'true';
       });
-    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('form[data-cut-lab-decide-form] button[type="submit"]'));
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('form[data-cut-lab-decide-form] button[type="submit"], button[form="cut-lab-restore-form"]'));
     const restoreControls = disableUntilRestored(buttons);
 
     if (proposal) {
@@ -4379,7 +4379,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    const payload = extractDecisionPayload(form);
+    const payload = extractDecisionPayload(form, submitter);
     if (!payload) {
       return;
     }

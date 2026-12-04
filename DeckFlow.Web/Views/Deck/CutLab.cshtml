@@ -81,22 +81,11 @@
             <input type="hidden" name="RoundKey" value="@roundKey" />
             <input type="hidden" name="checkedCommanderThemesAvailable" value="@(Model.CheckedCommanderThemesAvailable is bool available ? available.ToString().ToLowerInvariant() : string.Empty)" />
             <input type="hidden" name="Decision" value="@decisionValue" />
-            @if (decisionValue == "restore")
-            {
-                <button type="submit"
-                        class="cutlab-restore-btn"
-                        aria-label="@ariaLabel"
-                        data-cut-lab-restore
-                        data-cut-lab-card="@cardName">@buttonText</button>
-            }
-            else
-            {
-                <button type="submit"
-                        class="cutlab-decision-btn cutlab-decision-btn--@classSuffix"
-                        aria-label="@ariaLabel"
-                        data-cut-lab-decision="@decisionValue"
-                        data-cut-lab-card="@cardName">@buttonText</button>
-            }
+            <button type="submit"
+                    class="cutlab-decision-btn cutlab-decision-btn--@classSuffix"
+                    aria-label="@ariaLabel"
+                    data-cut-lab-decision="@decisionValue"
+                    data-cut-lab-card="@cardName">@buttonText</button>
         </form>
     }
     async Task RenderAdjustForm(string cardName, int delta, bool isAddedBasic, string buttonText, string className, string ariaLabel, bool isDisabled, string? title = null)
@@ -256,7 +245,6 @@
 
 @if (Model.HasResult)
 {
-
     var landedOnGoals = Model.CurrentStepOverride == CutLabSteps.Goals &&
         ViewContext.RouteData.Values["action"] as string == nameof(DeckFlow.Web.Controllers.CutLabController.Goals);
     <section class="deck-history-results" data-scroll-on-load="@(!Model.Export.HasExport && !landedOnGoals ? "true" : null)">
@@ -1187,13 +1175,21 @@
                     </div>
                     <details class="cutlab-cuts-made" open="@(Model.CutsMade.Count <= 5 ? "open" : null)">
                         <summary>@CutLabViewModel.FormatCutsMadeCount(Model.CutsMade.Count)</summary>
+                        <form method="post" action="@Url.Content("~/cut-lab/decide")" id="cut-lab-restore-form" data-cut-lab-decide-form>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="CutLabStateJson" value="@Model.CutLabStateJson" />
+                            <input type="hidden" name="Decision" value="restore" />
+                            <input type="hidden" name="checkedCommanderThemesAvailable" value="@(Model.CheckedCommanderThemesAvailable is bool available ? available.ToString().ToLowerInvariant() : string.Empty)" />
+                        </form>
                         @foreach (var row in Model.CutsMade)
                         {
                             <div class="cutlab-cuts-made__row">
                                 <button type="button" class="cutlab-card-link" data-cutlab-card-open="@row.CardName" data-cutlab-card-view-only="true">@(CutLabCardNames.ToDisplayName(row.CardName))</button>
                                 <span class="prompt-size-note">cut in @row.RoundLabel</span>
                                 <button type="button" class="cutlab-swap-btn" data-cut-lab-swap-card="@row.CardName">What if I swap this?</button>
-                                @{ await RenderDecisionForm(row.CardName, row.RoundKey, "restore", "Restore", string.Empty, $"Restore {row.CardName}"); }
+                                <button type="submit" form="cut-lab-restore-form" name="CardName" value="@row.CardName"
+                                        class="cutlab-restore-btn" aria-label="Restore @row.CardName"
+                                        data-cut-lab-restore data-cut-lab-card="@row.CardName">Restore</button>
                             </div>
                         }
                     </details>

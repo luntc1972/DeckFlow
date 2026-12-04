@@ -3,7 +3,8 @@ import { expect, test } from './support/admin-fixtures';
 import { setToolEnabled } from './support/admin-tools';
 import { expandCutLabSection, expandMobileCollapsibles } from './support/cut-lab-mobile-collapse';
 import { openIntake } from './support/cut-lab-details';
-import { importPoolToLandsGroup, submitImportPool } from './support/cut-lab-import';
+import { waitForDecide } from './support/cut-lab-decide';
+import { importPool, importPoolToLandsGroup, submitImportPool } from './support/cut-lab-import';
 import { uiDesignDir } from './support/ui-design-dir';
 
 import { resolveE2EPort } from './support/e2e-port';
@@ -102,6 +103,39 @@ test('imports a pool, locks lands and a package, then preserves those edits acro
   await expect(page.locator('tr[data-cut-lab-card="Zur the Enchanter"] input[data-cut-lab-lock-card]')).toBeDisabled();
   await expect(page.locator('[data-cut-lab-lock-count]')).toHaveText(/^\d+ cards in pool · \d+ locked$/);
   await expect(page.getByText('No banned cards found')).toBeVisible();
+});
+
+test('restores a cut through the shared form with JavaScript disabled', async ({ browser }) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    httpCredentials: {
+      username: process.env.FEEDBACK_ADMIN_USER ?? 'admin',
+      password: process.env.FEEDBACK_ADMIN_PASSWORD ?? 'changeme-local',
+      send: 'always',
+    },
+  });
+
+  try {
+    const page = await context.newPage();
+    await importPool(page, oversizedPool, { scriptsDisabled: true, landing: 'none' });
+    await expandCutLabSection(page, 'cut-lab-section-cut-rounds', false);
+    await waitForDecide(page, () => page.getByRole('button', { name: /^Accept cut/ }).click(), { navigation: true });
+    await expandCutLabSection(page, 'cut-lab-section-cuts-made', false);
+
+    const restore = page.locator('button[form="cut-lab-restore-form"]');
+    await expect(restore).toBeVisible();
+    const cardName = await restore.getAttribute('value');
+    expect(cardName).toBeTruthy();
+
+    const response = await waitForDecide(page, () => restore.click(), { navigation: true });
+    const posted = new URLSearchParams(response.request().postData() ?? '');
+    expect(posted.get('CardName')).toBe(cardName);
+    expect(posted.get('Decision')).toBe('restore');
+    expect(posted.get('CutLabStateJson')).toBeTruthy();
+    await expect(page.locator('.cutlab-cuts-made__row')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });
 
 test('captures imported Cut Lab screenshots across themes and viewports', async ({ page }) => {
