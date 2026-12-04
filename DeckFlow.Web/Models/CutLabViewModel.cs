@@ -1093,7 +1093,7 @@ public sealed record CutLabViewModel
     {
         currentByKind.TryGetValue(kind, out CutLabMetricValue? currentMetric);
         baselineByKind.TryGetValue(kind, out CutLabMetricValue? baselineMetric);
-        string label = BuildGoalLabel(kind, turnValue);
+        string label = CutLabGoalRules.FormatGoalLabel(kind, turnValue);
         if (currentMetric?.Label != label)
         {
             currentMetric = null;
@@ -1154,15 +1154,6 @@ public sealed record CutLabViewModel
 
     private static string DisplayLabelFor(string roleKey)
         => CutLabRoleAssigner.DisplayLabelFor(roleKey);
-
-    private static string BuildGoalLabel(CutLabMetricKind kind, int turnValue)
-        => kind switch
-        {
-            CutLabMetricKind.CommanderByTurn => $"Commander by turn {turnValue}",
-            CutLabMetricKind.EngineByTurn => $"Engine by turn {turnValue}",
-            CutLabMetricKind.RepresentativeLineByTurn => $"Representative line by turn {turnValue}",
-            _ => kind.ToString(),
-        };
 
     private static string FormatMetricValue(double value, CutLabMetricUnit unit)
         => unit == CutLabMetricUnit.Cards

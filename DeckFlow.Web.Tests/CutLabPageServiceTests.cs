@@ -534,7 +534,7 @@ public sealed class CutLabPageServiceTests
     /// <summary>
     /// SC-3, W-1 (round-1 review): a per-card fallback 429 during pool resolution must never reach
     /// <see cref="CutLabProcessResult.ErrorMessage"/> -- the fixture is 101 non-commander cards
-    /// (inside <see cref="CutLabPoolValidator"/>'s 101-150 window) so validation cannot manufacture
+    /// (inside <see cref="CutLabPoolValidator"/>'s supported range) so validation cannot manufacture
     /// a false failure (round-1 review B-2). Also locks W-1: the degraded import still surfaces a
     /// user-visible warning naming the affected cards.
     /// </summary>
@@ -1768,7 +1768,7 @@ public sealed class CutLabPageServiceTests
     }
 
     [Theory]
-    [InlineData(100, "This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.")]
+    [InlineData(98, "This pool has fewer than 100 cards — Cut Lab needs at least 100 cards including your commander. Try Deck Sync or Deck Analysis instead.")]
     [InlineData(151, "This pool has 151 non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard 0 · Considering/Maybe 0. Deselect the sideboard or considering list to fit.")]
     public async Task ProcessAsync_InvalidPoolCount_ReturnsValidatorMessage(int nonCommanderCount, string expectedMessage)
     {
@@ -2255,6 +2255,51 @@ public sealed class CutLabPageServiceTests
         Assert.Same(result.State.BaselineSnapshot, result.CurrentSnapshot);
         Assert.Equal(expectedActualLands, result.CurrentActualLands);
         Assert.Equal(expectedTargetLands, result.CurrentTargetLands);
+    }
+
+    [Theory]
+    [InlineData(99)]
+    [InlineData(101)]
+    public async Task ProcessAsync_ChangedGoalWithoutDecisions_RecalculatesCurrentProbability(int nonCommanderCount)
+    {
+        var entries = BuildPoolEntries(nonCommanderCount, "Atraxa, Praetors' Voice");
+        var simulationService = new FakeSimulationService
+        {
+            SnapshotFactory = (_, _, _, goals) => new CutLabMetricSnapshot
+            {
+                Metrics =
+                [
+                    Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, goals!.CommanderByTurn * 10)
+                        with { Label = $"Commander by turn {goals.CommanderByTurn}" },
+                ],
+            },
+        };
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries)),
+            new FakeBanListService([]),
+            analysisContextBuilder: new FakeAnalysisContextBuilder((pool, _, commanders) => BuildAnalysisContext(pool, commanders)),
+            simulationService: simulationService);
+        var request = new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" };
+        var initial = await service.ProcessAsync(request);
+        Assert.True(initial.HasResult, initial.ErrorMessage);
+        Assert.Equal(nonCommanderCount + 1, initial.State!.Pool.Sum(card => card.Quantity));
+        var updated = initial.State with
+        {
+            Goals = initial.State!.Goals with { CommanderByTurn = 6 },
+            GoalsCustomized = true,
+        };
+        request.CutLabStateJson = CutLabStateSerializer.Serialize(updated);
+
+        var result = await service.ProcessAsync(request);
+        var row = Assert.Single(CutLabViewModel.From(request, result).GoalRows, row => row.Kind == CutLabMetricKind.CommanderByTurn);
+
+        Assert.Empty(result.State!.Decisions);
+        Assert.Equal("Commander by turn 6", row.Label);
+        Assert.Equal("60.0%", row.CurrentProbability);
+        Assert.Empty(row.BaselineProbability);
+        Assert.Empty(row.DeltaValueToken);
+        Assert.Equal(initial.State.BaselineSnapshot!.Metrics, result.State.BaselineSnapshot!.Metrics);
     }
 
     [Fact]
@@ -3640,7 +3685,8 @@ public sealed class CutLabPageServiceTests
                 Metric(CutLabMetricKind.ManaColorReliability, CutLabMetricFamily.ManaColorReliability, seed + 3),
                 Metric(CutLabMetricKind.EarlyInteraction, CutLabMetricFamily.EarlyInteraction, seed + 4),
                 Metric(CutLabMetricKind.PlanPresence, CutLabMetricFamily.PlanPresence, seed + 5),
-                Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, seed + 6),
+                Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, seed + 6)
+                    with { Label = $"Commander by turn {CutLabGoalDefaults.CommanderByTurn}" },
                 Metric(CutLabMetricKind.Flood, CutLabMetricFamily.FloodScrewCurveRisk, seed + 7, CutLabMetricUnit.Cards),
             ],
         };

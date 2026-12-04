@@ -34,7 +34,7 @@ public sealed record CutLabProcessResult
     /// <summary>The serialized hidden-field JSON for the working session.</summary>
     public string? SerializedStateJson { get; init; }
 
-    /// <summary>Non-commander pool count used by the 101-150 validation gate.</summary>
+    /// <summary>Non-commander pool count used by the pool validation gate.</summary>
     public int CardCount { get; init; }
 
     /// <summary>Per-board counts used for shared breakdown rendering and validation.</summary>
@@ -318,7 +318,8 @@ internal sealed class CutLabPageService : ICutLabPageService
             CutLabPoolValidator.ValidateCardCount(
                 nonCommanderCardCount,
                 boardCounts,
-                validateMaximum: !upperBoundValidationDeferred);
+                validateMaximum: !upperBoundValidationDeferred,
+                commanderCount: commanderResolution.CommanderNames.Count);
         }
         catch (InvalidOperationException exception)
         {
@@ -365,7 +366,8 @@ internal sealed class CutLabPageService : ICutLabPageService
             {
                 CutLabPoolValidator.ValidateCardCount(
                     nonCommanderCardCount,
-                    boardCounts);
+                    boardCounts,
+                    commanderCount: commanderResolution.CommanderNames.Count);
             }
             catch (InvalidOperationException exception)
             {
@@ -485,9 +487,12 @@ internal sealed class CutLabPageService : ICutLabPageService
         CutLabMetricSnapshot? currentSnapshot = null;
         int? currentActualLands = null;
         double? currentTargetLands = null;
-        if (state.Decisions.Count == 0 && state.BaselineSnapshot is not null)
+        if (state.Decisions.Count == 0
+            && state.QuantityAdjustments.Count == 0
+            && state.BaselineSnapshot is { } baseline
+            && baseline.Metrics.All(metric => CutLabGoalRules.MatchesGoalTurn(metric, state.Goals)))
         {
-            currentSnapshot = state.BaselineSnapshot;
+            currentSnapshot = baseline;
             currentActualLands = state.BaselineActualLands;
             currentTargetLands = state.BaselineTargetLands;
         }

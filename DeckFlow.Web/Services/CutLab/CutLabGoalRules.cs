@@ -2,9 +2,27 @@ using DeckFlow.Web.Models.CutLab;
 
 namespace DeckFlow.Web.Services.CutLab;
 
-/// <summary>Pure goal-clamping rules for persisted Cut Lab turn targets.</summary>
+/// <summary>Pure goal rules for persisted Cut Lab turn targets.</summary>
 public static class CutLabGoalRules
 {
+    internal static bool MatchesGoalTurn(CutLabMetricValue metric, CutLabGoalSettings goals)
+        => metric.Kind switch
+        {
+            CutLabMetricKind.CommanderByTurn => metric.Label == FormatGoalLabel(metric.Kind, goals.CommanderByTurn),
+            CutLabMetricKind.EngineByTurn => metric.Label == FormatGoalLabel(metric.Kind, goals.EngineByTurn),
+            CutLabMetricKind.RepresentativeLineByTurn => metric.Label == FormatGoalLabel(metric.Kind, goals.RepresentativeLineByTurn),
+            _ => true,
+        };
+
+    internal static string FormatGoalLabel(CutLabMetricKind kind, int turnValue)
+        => kind switch
+        {
+            CutLabMetricKind.CommanderByTurn => $"Commander by turn {turnValue}",
+            CutLabMetricKind.EngineByTurn => $"Engine by turn {turnValue}",
+            CutLabMetricKind.RepresentativeLineByTurn => $"Representative line by turn {turnValue}",
+            _ => kind.ToString(),
+        };
+
     /// <summary>Clamps untrusted persisted goal turns to the supported inclusive range.</summary>
     /// <param name="state">Current Cut Lab working-session state.</param>
     /// <returns>The original state when already valid; otherwise a copy with corrected goal turns.</returns>
