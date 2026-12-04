@@ -6,6 +6,18 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Deck Modules fixes (2026-12-03)
+
+- **Swap pool:** Imports keep sideboard and maybeboard cards in Unassigned. Origin badges show which board each card came from.
+- **Import summary and chip totals:** The import summary shows card counts and setup guidance. Each alternative chip shows its total out of 100 and how far under or over it is.
+- **Move label contrast:** Desktop Move and Return labels use the theme’s high-contrast text color.
+- **Feedback placement:** Messages appear beside the controls that triggered them. The Moxfield fallback notice stays visible in the import area.
+- **Guards and confirmations:** Moves into an alternative require an active alternative. Restart and re-import ask for confirmation before discarding a draft with changes.
+- **Missing commander warning:** Imports without a commander show a warning so you can correct the deck list and import again.
+- **Alternatives:** The profile control refreshes after Add. Chips select alternatives, and dedicated controls let you edit details or remove an alternative. The controls also report duplicate alternatives and when you reach the limit.
+- **Phone Move bar and select-all:** Each panel has a select-all checkbox for the filtered cards. Move bars stay pinned on phones so bulk moves remain within reach.
+- **Compile report note:** The compile report uses one fixed sentence for the unverified card-facts note in place of the card list.
+
 ### Unreleased — Harvest error handling (2026-12-01)
 
 - **Harvest errors:** When an Archidekt deck returns "not found" and DeckFlow hits an unexpected error while retiring it, the harvest now skips that deck as a fetch failure and tries it again on a later run. Before, it marked the deck as permanently not found.
