@@ -332,6 +332,29 @@ describe('cut-lab archetype picker', () => {
     }
   });
 
+  it('updates the goal label and hides stale probabilities while the turn is edited', () => {
+    buildFixture();
+    const input = document.querySelector<HTMLInputElement>('[data-cut-lab-goal="commander"]')!;
+    const table = document.body.appendChild(document.createElement('table'));
+    const row = table.insertRow();
+    row.className = 'cutlab-goal-row';
+    row.insertCell().innerHTML = '<strong data-cut-lab-goal-turn="3">Commander by turn 3</strong>';
+    row.insertCell().append(input);
+    row.insertCell().innerHTML = '<span data-cut-lab-goal-metric>7.0%</span>';
+    row.insertCell().innerHTML = '<span data-cut-lab-goal-metric>vs 7.0% baseline</span>';
+    const metrics = Array.from(row.querySelectorAll<HTMLElement>('[data-cut-lab-goal-metric]'));
+
+    input.value = '5';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(row.querySelector('strong')?.textContent).toBe('Commander by turn 5');
+    expect(metrics.map(metric => metric.hidden)).toEqual([true, true]);
+
+    input.value = '3';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(row.querySelector('strong')?.textContent).toBe('Commander by turn 3');
+    expect(metrics.map(metric => metric.hidden)).toEqual([false, false]);
+  });
+
   it('keeps custom goals and shows archetype defaults in the kept notice', async () => {
     const radio = buildFixture(); fetchMock.mockResolvedValueOnce(response('turbo-combo', 'Kept', { commanderByTurn: 9, engineByTurn: 9, representativeLineByTurn: 9 }, { commanderByTurn: 2, engineByTurn: 3, representativeLineByTurn: 6 }));
     radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); await flush();
