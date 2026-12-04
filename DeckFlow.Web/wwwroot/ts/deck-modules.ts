@@ -94,13 +94,23 @@
             body.append(row);
         });
     };
+    const swapOriginQuantity = (draft: Draft) => {
+        const swapTotal = (entries: Entry[]) => total(entries.filter(entry => {
+            const board = entry.board?.toLowerCase();
+            return board === 'sideboard' || board === 'maybeboard';
+        }));
+        return draft.alternatives.reduce(
+            (sum, alternative) => sum + swapTotal(alternative.mainboardEntries) + swapTotal(alternative.manaSupportEntries),
+            swapTotal(draft.unassignedEntries) + swapTotal(draft.coreEntries),
+        );
+    };
     const renderPanels = () => {
         const activeName = query<HTMLElement>('[data-deck-modules-active-name]'); if (activeName) activeName.textContent = active()?.name ?? '';
         (['unassigned', 'core', 'strategy', 'mana'] as Panel[]).forEach(panel => {
             const count = query<HTMLElement>(`[data-deck-modules-count="${panel}"]`); if (count) count.textContent = total(panelEntries(panel)).toString(); renderRows(panel);
         });
         const reconciliation = query<HTMLElement>('[data-deck-modules-reconciliation]');
-        if (reconciliation && draft) reconciliation.textContent = `${total(draft.unassignedEntries) + total(draft.coreEntries) + total(panelEntries('strategy')) + total(panelEntries('mana'))} of ${total(draft.baselineMainboardEntries)} baseline cards assigned or unassigned.`;
+        if (reconciliation && draft) reconciliation.textContent = `${total(draft.unassignedEntries) + total(draft.coreEntries) + total(panelEntries('strategy')) + total(panelEntries('mana'))} of ${total(draft.baselineMainboardEntries) + swapOriginQuantity(draft)} baseline cards assigned or unassigned.`;
     };
     const renderAlternatives = () => {
         const holder = query<HTMLElement>('[data-deck-modules-alternatives]'); if (!holder || !draft) return; holder.replaceChildren(); const selected = active();
@@ -112,11 +122,15 @@
         if (!draft) return 'Start by importing a baseline deck below.';
         if (draft.alternatives.length === 0) return 'Baseline imported. Name your first strategy alternative — you need 2 to 4.';
         if (draft.alternatives.length === 1) return '1 of 2 alternatives. Add one more before you can compile.';
-        const unassigned = total(draft.unassignedEntries);
-        if (unassigned > 0) return `${unassigned} ${unassigned === 1 ? 'card' : 'cards'} still unassigned. Move each to Core, Strategy or Mana Support.`;
         const current = active(); const different = draft.alternatives.find(item => total(item.mainboardEntries) !== total(current?.mainboardEntries ?? []));
         if (current && different) return `${different.name} has ${total(different.mainboardEntries)} strategy cards; ${current.name} has ${total(current.mainboardEntries)}. Match them to enable Compile.`;
-        if (!compilation) return 'Ready. Compile modules for the 100-card list and the IN/OUT/RESET checklist.';
+        if (!compilation) {
+            const unassigned = total(draft.unassignedEntries);
+            const leftover = unassigned > 0
+                ? `${unassigned} ${unassigned === 1 ? 'card' : 'cards'} left in Unassigned will be left out of every configuration. `
+                : '';
+            return `Ready. ${leftover}Compile modules for the 100-card list and the IN/OUT/RESET checklist.`;
+        }
         return 'Compiled. Optional: Analyze mana base, or compare two configurations.';
     };
     const blockedReason = (action: 'compile' | 'analyze' | 'export' | 'copy', okay: boolean, balanceMessage: string) => {
@@ -191,11 +205,29 @@
         alternatives: [],
         selectedAlternativeId: '',
     });
+    const importSummary = (baselineMainboardEntries: Entry[], swapPoolEntries?: Entry[]) => {
+        const next = 'Add two alternatives to begin assignment.';
+        const original = `Baseline imported. ${next}`;
+        if (!Array.isArray(swapPoolEntries)) return original;
+
+        const boardCounts = [
+            ['mainboard', total(baselineMainboardEntries)],
+            ['maybeboard', total(swapPoolEntries.filter(entry => entry.board?.toLowerCase() === 'maybeboard'))],
+            ['sideboard', total(swapPoolEntries.filter(entry => entry.board?.toLowerCase() === 'sideboard'))],
+        ] as const;
+        const nonzero = boardCounts.filter(([, count]) => count !== 0);
+        if (nonzero.length === 0) return original;
+
+        const counts = nonzero.map(([board, count]) => `${count} ${board}`);
+        const summary = [counts.slice(0, -1).join(', '), counts[counts.length - 1]].filter(Boolean).join(' and ');
+        const noun = nonzero.length === 1 && nonzero[0][1] === 1 ? 'card' : 'cards';
+        return `Baseline imported: ${summary} ${noun}. ${next}`;
+    };
     const importDeck = async () => { const form = query<HTMLFormElement>('[data-deck-modules-import-form]'); const selectedSource = form?.querySelector<HTMLSelectElement>('select[name="DeckInputSource"]')?.value; const url = form?.querySelector<HTMLInputElement>('input[name="DeckUrl"]')?.value.trim() ?? ''; const pasteText = form?.querySelector<HTMLTextAreaElement>('textarea[name="DeckText"]')?.value.trim() ?? ''; const activeSource = selectedSource === 'PasteText' ? (pasteText ? 'PasteText' : url ? 'PublicUrl' : null) : (url ? 'PublicUrl' : pasteText ? 'PasteText' : null); if (!activeSource) { error('Enter a deck URL or paste a decklist.'); return; } try { const response = await request('/deck-modules/import', activeSource === 'PublicUrl' ? { activeSource, url } : { activeSource, pasteText }); const imported = await response.json() as Omit<Draft, 'version' | 'unassignedEntries' | 'coreEntries' | 'alternatives' | 'selectedAlternativeId'> & { importNotice?: string; swapPoolEntries?: Entry[] };
         const { swapPoolEntries, ...baseline } = imported;
         compilation = null; editingAlternative = false;
         draft = seedDraft(baseline, swapPoolEntries);
-        const notice = query<HTMLElement>('[data-deck-modules-notice]'); if (notice) notice.textContent = imported.importNotice ?? ''; render(); announce('Baseline imported. Add two alternatives to begin assignment.'); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck import failed.'); } };
+        const notice = query<HTMLElement>('[data-deck-modules-notice]'); if (notice) notice.textContent = imported.importNotice ?? ''; render(); announce(importSummary(baseline.baselineMainboardEntries, swapPoolEntries)); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck import failed.'); } };
     const addAlternative = () => { if (!draft || draft.alternatives.length >= 4) return; const name = query<HTMLInputElement>('[data-deck-modules-name]')?.value.trim() ?? ''; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]')?.value ?? ''; const playPlan = query<HTMLTextAreaElement>('[data-deck-modules-plan]')?.value.trim() ?? ''; if (!name || !profile || !playPlan) { error('Enter a baseline strategy name, profile, and one-sentence play plan before assigning cards.'); return; } compilation = null; invalidateAnalyses(); const alternative = { id: crypto.randomUUID?.() ?? `${Date.now()}-${draft.alternatives.length}`, name, profile, playPlan, mainboardEntries: [], manaSupportName: `${name} Mana Support`, manaSupportEntries: [] }; draft.alternatives.push(alternative); draft.selectedAlternativeId = alternative.id; editingAlternative = false; render(); const nameInput = query<HTMLInputElement>('[data-deck-modules-name]'); if (nameInput) { nameInput.value = ''; nameInput.focus(); } const profileInput = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profileInput) profileInput.value = ''; const planInput = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (planInput) planInput.value = ''; };
     const normalizeLine = (value: unknown) => String(value ?? '').replace(/\r|\n/g, ' ').trim();
     const buildExportText = (report: unknown) => { const compilationReport = report as { commandZoneEntries?: Entry[]; mainboardEntries?: Entry[]; swapPlan?: { toAdd?: Entry[]; toRemove?: Entry[]; toReset?: Entry[] } }; let text = ''; const appendEntries = (heading: string, entries: Entry[] | undefined) => { text += `== ${heading} ==\n`; (entries ?? []).forEach(entry => { text += `${entry.quantity} ${normalizeLine(entry.name)}\n`; }); text += '\n'; }; const appendSwapEntries = (prefix: string, sign: string, entries: Entry[] | undefined) => { (entries ?? []).forEach(entry => { text += `${prefix} - ${sign}${entry.quantity} ${normalizeLine(entry.name)}\n`; }); }; appendEntries('Command Zone', compilationReport.commandZoneEntries); appendEntries('Mainboard', compilationReport.mainboardEntries); appendSwapEntries('IN', '+', compilationReport.swapPlan?.toAdd); appendSwapEntries('OUT', '-', compilationReport.swapPlan?.toRemove); appendSwapEntries('RESET', '-', compilationReport.swapPlan?.toReset); return text; };

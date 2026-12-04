@@ -276,7 +276,90 @@ describe('DeckFlowDeckModules', () => {
         document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe('1'));
         addTwoAlternatives();
-        expect(document.querySelector('[data-deck-modules-next]')!.textContent).toContain('1 card still unassigned.');
+        expect(document.querySelector('[data-deck-modules-next]')!.textContent).toBe('Ready. 1 card left in Unassigned will be left out of every configuration. Compile modules for the 100-card list and the IN/OUT/RESET checklist.');
+    });
+
+    it('render_NoUnassignedCards_KeepsOriginalReadyLine', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        addTwoAlternatives();
+        document.querySelectorAll<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')
+            .forEach(input => { input.checked = true; });
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+
+        expect(document.querySelector('[data-deck-modules-next]')!.textContent)
+            .toBe('Ready. Compile modules for the 100-card list and the IN/OUT/RESET checklist.');
+    });
+
+    it('render_UnbalancedWithUnassigned_ShowsBalanceLineFirst', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        addTwoAlternatives();
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:strategy"]')!.click();
+
+        expect(document.querySelector('[data-deck-modules-next]')!.textContent)
+            .toContain('Match them to enable Compile.');
+    });
+
+    const importWithSwapPool = {
+        ...imported,
+        swapPoolEntries: [
+            { name: 'Side Card', quantity: 1, board: 'sideboard' },
+            { name: 'Maybe Card', quantity: 2, board: 'maybeboard' },
+        ],
+    };
+
+    it('importDeck_WithSwapPool_AnnouncesPerBoardCounts', async () => {
+        await importPoolDraft(importWithSwapPool, '6');
+
+        expect(document.querySelector('[data-deck-modules-live]')!.textContent)
+            .toBe('Baseline imported: 3 mainboard, 2 maybeboard and 1 sideboard cards. Add two alternatives to begin assignment.');
+    });
+
+    it('importDeck_WithEmptySwapPool_AnnouncesMainboardOnly', async () => {
+        const response = { ...imported, swapPoolEntries: [] };
+        await importPoolDraft(response, '3');
+
+        expect(document.querySelector('[data-deck-modules-live]')!.textContent)
+            .toBe('Baseline imported: 3 mainboard cards. Add two alternatives to begin assignment.');
+    });
+
+    it('importDeck_OneMainboardCard_UsesSingularNoun', async () => {
+        const response = { ...imported, baselineMainboardEntries: imported.baselineMainboardEntries.slice(0, 1), swapPoolEntries: [] };
+        await importPoolDraft(response, '1');
+
+        expect(document.querySelector('[data-deck-modules-live]')!.textContent)
+            .toBe('Baseline imported: 1 mainboard card. Add two alternatives to begin assignment.');
+    });
+
+    it('importDeck_WithoutSwapPoolField_AnnouncesOriginalSentence', async () => {
+        await importPoolDraft(imported, '3');
+
+        expect(document.querySelector('[data-deck-modules-live]')!.textContent)
+            .toBe('Baseline imported. Add two alternatives to begin assignment.');
+    });
+
+    it('renderPanels_SwapCardsCountInReconciliationDenominator', async () => {
+        await importPoolDraft(importWithSwapPool, '6');
+        const reconciliation = document.querySelector('[data-deck-modules-reconciliation]')!;
+        expect(reconciliation.textContent).toBe('6 of 6 baseline cards assigned or unassigned.');
+
+        addTwoAlternatives();
+        const selectAlternative = (index: number) =>
+            document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[index].click();
+        selectAlternative(0);
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input[aria-label="Select Side Card"]')!.checked = true;
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:strategy"]')!.click();
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input[aria-label="Select Maybe Card"]')!.checked = true;
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:mana"]')!.click();
+        expect(reconciliation.textContent).toBe('6 of 6 baseline cards assigned or unassigned.');
+
+        selectAlternative(1);
+        expect(reconciliation.textContent).toBe('3 of 6 baseline cards assigned or unassigned.');
+
+        selectAlternative(0);
+        expect(reconciliation.textContent).toBe('6 of 6 baseline cards assigned or unassigned.');
     });
 
     it('importDeck_EmptyInputs_ShowsErrorWithoutPosting', async () => {
