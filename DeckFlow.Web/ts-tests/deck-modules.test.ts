@@ -415,6 +415,26 @@ describe('DeckFlowDeckModules', () => {
         expect(report.hidden).toBe(true);
     });
 
+    it('renderDiagnostic_UnverifiableCardFacts_ShowsOneFixedSentence', async () => {
+        const cardNames = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
+        const compilation = { diagnostics: [{ rule: 'UnverifiableCardFacts', affectedIdentifiers: cardNames }] };
+        vi.stubGlobal('fetch', vi.fn()
+            .mockResolvedValueOnce({ ok: true, json: async () => imported })
+            .mockResolvedValueOnce({ ok: true, json: async () => compilation }));
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        addTwoAlternatives();
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
+        const diagnostics = await vi.waitFor(() => {
+            const items = document.querySelectorAll('[data-deck-modules-diagnostics] li');
+            expect(items).toHaveLength(1);
+            return items[0].textContent;
+        });
+        expect(diagnostics, 'RED renderDiagnostic_UnverifiableCardFacts_ShowsOneFixedSentence')
+            .toBe('Legality was not checked for this configuration; this is not a finding about your deck.');
+        expect(cardNames.filter(name => diagnostics?.includes(name))).toEqual([]);
+    });
+
     it('initialize_ReportIsRevealedAfterCompilation', async () => {
         const compilation = { totalCardCount: 3, diagnostics: [{ rule: 'TotalCardCount', affectedIdentifiers: ['3'] }, { rule: 'BannedCard', affectedIdentifiers: ['Black Lotus', 'Winota, Joiner of Forces'] }, { rule: 'FutureRule', affectedIdentifiers: ['Card X'] }] };
         const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => imported }).mockResolvedValueOnce({ ok: true, json: async () => compilation }); vi.stubGlobal('fetch', fetchMock);
@@ -478,7 +498,92 @@ describe('DeckFlowDeckModules', () => {
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.';
         document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win another way.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[1].click();
-        expect(document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[1].textContent).toContain('Plan B —');
+        const chip = document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[1];
+        expect(chip.querySelector('.deck-modules__chip-name')?.textContent, 'RED initialize_SelectAlternative_SwitchesStrategyAndManaPanels')
+            .toBe('Plan B');
+        expect(chip.querySelector('.deck-modules__chip-meta')?.textContent)
+            .toBe('Strategy 0 · Total 1 of 100 — 99 short');
+    });
+
+    it('renderAlternatives_TotalCountsCommandZoneCoreStrategyAndMana', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        addTwoAlternatives();
+        document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[1].click();
+        for (const destination of ['core', 'strategy', 'mana']) {
+            document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
+            document.querySelector<HTMLButtonElement>(`[data-deck-modules-move="unassigned:${destination}"]`)!.click();
+        }
+
+        const chips = document.querySelectorAll('[data-deck-modules-alternative]');
+        expect(chips[1].getAttribute('aria-pressed')).toBe('true');
+        expect(chips[1].querySelector('.deck-modules__chip-meta')?.textContent, 'RED renderAlternatives_TotalCountsCommandZoneCoreStrategyAndMana')
+            .toBe('Strategy 1 · Total 4 of 100 — 96 short');
+        expect(chips[0].querySelector('.deck-modules__chip-meta')?.textContent)
+            .toBe('Strategy 0 · Total 2 of 100 — 98 short');
+    });
+
+    const restoreChipTotalDraft = (
+        coreQuantity: number,
+        unassignedEntries: { name: string; quantity: number; board: string }[] = [],
+    ) => {
+        const coreEntries = [{ name: 'Shared Core', quantity: coreQuantity }];
+        const mainboardEntries = [{ name: 'Strategy Card', quantity: 5 }];
+        const manaSupportEntries = [{ name: 'Mana Card', quantity: 4 }];
+        window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify({
+            version: 1,
+            baselineToken: imported.baselineToken,
+            commandZone: imported.commandZone,
+            baselineMainboardEntries: [
+                ...coreEntries, ...mainboardEntries, ...manaSupportEntries,
+                ...unassignedEntries.filter(entry => entry.board === 'mainboard'),
+            ],
+            unassignedEntries,
+            coreEntries,
+            alternatives: [{
+                id: 'plan-a',
+                name: 'Plan A',
+                profile: 'Cedh',
+                playPlan: 'A.',
+                mainboardEntries,
+                manaSupportName: 'Plan A mana support',
+                manaSupportEntries,
+            }],
+            selectedAlternativeId: 'plan-a',
+        }));
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+    };
+
+    it('renderAlternatives_TotalExactly100_HasNoShortOrOver', () => {
+        restoreChipTotalDraft(90);
+
+        const meta = document.querySelector('[aria-pressed="true"] .deck-modules__chip-meta');
+        expect(meta?.textContent, 'RED renderAlternatives_TotalExactly100_HasNoShortOrOver')
+            .toBe('Strategy 5 · Total 100 of 100');
+        expect(meta!.classList.contains('deck-modules__chip-meta--off')).toBe(false);
+    });
+
+    it('renderAlternatives_O6DuplicatePlacedTwice_ShowsOneOver', () => {
+        restoreChipTotalDraft(89, [
+            { name: 'Core Card 01', quantity: 1, board: 'mainboard' },
+            { name: 'Core Card 01', quantity: 1, board: 'sideboard' },
+        ]);
+        const checkboxes = document.querySelectorAll<HTMLInputElement>(
+            '[data-deck-modules-entries="unassigned"] input[aria-label="Select Core Card 01"]',
+        );
+        expect(checkboxes).toHaveLength(2);
+        checkboxes.forEach(checkbox => { checkbox.checked = true; });
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+
+        const duplicates = Array.from(document.querySelectorAll<HTMLTableRowElement>('[data-deck-modules-entries="core"] tr'))
+            .filter(row => row.cells[2].textContent?.includes('Core Card 01'));
+        expect(duplicates).toHaveLength(2);
+        expect(duplicates.flatMap(row => Array.from(row.querySelectorAll('.deck-modules__origin'), badge => badge.textContent)))
+            .toEqual(['Sideboard']);
+        const meta = document.querySelector('[aria-pressed="true"] .deck-modules__chip-meta');
+        expect(meta?.textContent, 'RED renderAlternatives_O6DuplicatePlacedTwice_ShowsOneOver')
+            .toBe('Strategy 5 · Total 101 of 100 — 1 over');
+        expect(meta!.classList.contains('deck-modules__chip-meta--off')).toBe(true);
     });
 
     it('initialize_UnbalancedAlternatives_DisablesCompileAndExport', async () => {

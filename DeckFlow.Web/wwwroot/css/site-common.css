@@ -7971,6 +7971,26 @@ pre {
   box-shadow: inset 0 0 0 1px var(--accent, var(--ink));
 }
 
+.deck-modules__chip-name,
+.deck-modules__chip-meta {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.deck-modules__chip-meta {
+  font-size: var(--fs-sm, 0.85rem);
+  font-weight: 400;
+}
+
+.deck-modules__chip-meta--off {
+  font-weight: 700;
+}
+
+.deck-modules__hint--ink {
+  color: var(--ink);
+}
+
 @media (min-width: 1024px) {
   .deck-modules__configuration {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) auto;

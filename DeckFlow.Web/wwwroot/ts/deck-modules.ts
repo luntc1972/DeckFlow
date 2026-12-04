@@ -112,9 +112,38 @@
         const reconciliation = query<HTMLElement>('[data-deck-modules-reconciliation]');
         if (reconciliation && draft) reconciliation.textContent = `${total(draft.unassignedEntries) + total(draft.coreEntries) + total(panelEntries('strategy')) + total(panelEntries('mana'))} of ${total(draft.baselineMainboardEntries) + swapOriginQuantity(draft)} baseline cards assigned or unassigned.`;
     };
+    const chipMetaText = (strategy: number, configurationTotal: number) => {
+        const label = `Strategy ${strategy} · Total ${configurationTotal} of 100`;
+        if (configurationTotal < 100) return `${label} — ${100 - configurationTotal} short`;
+        if (configurationTotal > 100) return `${label} — ${configurationTotal - 100} over`;
+        return label;
+    };
     const renderAlternatives = () => {
-        const holder = query<HTMLElement>('[data-deck-modules-alternatives]'); if (!holder || !draft) return; holder.replaceChildren(); const selected = active();
-        draft.alternatives.forEach(alternative => { const button = document.createElement('button'); button.type = 'button'; button.setAttribute('data-deck-modules-alternative', alternative.id); button.textContent = `${alternative.name} — ${total(alternative.mainboardEntries)} cards`; button.setAttribute('aria-pressed', String(alternative.id === selected?.id)); holder.append(button); });
+        const holder = query<HTMLElement>('[data-deck-modules-alternatives]');
+        if (!holder || !draft) return;
+        holder.replaceChildren();
+        const selected = active();
+        const sharedTotal = total(draft.commandZone) + total(draft.coreEntries);
+        draft.alternatives.forEach(alternative => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.setAttribute('data-deck-modules-alternative', alternative.id);
+            button.setAttribute('aria-pressed', String(alternative.id === selected?.id));
+
+            const name = document.createElement('span');
+            name.className = 'deck-modules__chip-name';
+            name.textContent = alternative.name;
+
+            const strategy = total(alternative.mainboardEntries);
+            const configurationTotal = sharedTotal + strategy + total(alternative.manaSupportEntries);
+            const meta = document.createElement('span');
+            meta.className = 'deck-modules__chip-meta';
+            meta.classList.toggle('deck-modules__chip-meta--off', configurationTotal !== 100);
+            meta.textContent = chipMetaText(strategy, configurationTotal);
+
+            button.append(name, meta);
+            holder.append(button);
+        });
     };
     const balanced = () => { const alternative = active(); return !!draft && !!alternative && draft.alternatives.length >= 2 && draft.alternatives.every(item => total(item.mainboardEntries) === total(alternative.mainboardEntries)); };
     const setTextIfChanged = (selector: string, value: string) => { const element = query<HTMLElement>(selector); if (element && element.textContent !== value) element.textContent = value; };
@@ -195,7 +224,7 @@
     const request = async (url: string, body: unknown) => { const response = await postJson(url, body); if (!response.ok) { const detail = await response.json().catch(() => ({})) as { message?: string }; throw new Error(detail.message ?? 'Deck Modules request failed.'); } return response; };
     const compile = async () => { if (!draft || !balanced() || compiling) return; compiling = true; compilation = null; renderBalance(); try { const response = await request('/deck-modules/compile', { baselineToken: draft.baselineToken, commandZone: draft.commandZone, baselineMainboardEntries: draft.baselineMainboardEntries, coreEntries: draft.coreEntries, alternatives: draft.alternatives, selectedAlternativeId: draft.selectedAlternativeId }); compilation = await response.json() as Record<string, unknown>; renderReport(compilation); announce('Deck Modules compilation complete.'); } catch (exception) { const message = exception instanceof Error ? exception.message : 'Deck Modules compilation failed.'; error(message.includes('expired') ? `${message} Import again to continue.` : message); } finally { compiling = false; renderBalance(); } };
     const renderList = (selector: string, entries: unknown) => { const list = query<HTMLElement>(selector); if (!list) return; list.replaceChildren(); (Array.isArray(entries) ? entries : []).forEach(entry => { const item = entry as Entry; addText(list, 'li', `${item.quantity} ${item.name}`); }); };
-    const renderDiagnostic = (item: unknown) => { if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item); const diagnostic = item as { rule: string; affectedIdentifiers?: unknown }; const identifiers = Array.isArray(diagnostic.affectedIdentifiers) && diagnostic.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? diagnostic.affectedIdentifiers as string[] : []; const list = identifiers.join('; '); switch (diagnostic.rule) { case 'MissingSelection': return 'Select a strategy before compiling.'; case 'UnknownStrategy': return `Unknown strategy module: ${list}.`; case 'InvalidQuantity': return `Quantity must be greater than zero: ${list}.`; case 'EmptyCommandZone': return 'The imported command zone is empty.'; case 'MissingLinkedManaSupport': return `Missing linked mana-support module: ${list}.`; case 'StrategyCount': return `A project needs between two and four strategy modules; found ${identifiers.length}: ${list}.`; case 'UnequalStrategySize': return `Strategy modules hold unequal card counts: ${list}.`; case 'Overlap': return `Card assigned to more than one source: ${list}.`; case 'CommandZoneMutation': return `Configurable entries cannot occupy the command zone: ${list}.`; case 'TotalCardCount': return `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.`; case 'BannedCard': return `Banned in Commander: ${list}.`; case 'Singleton': return `More than one copy of a non-exempt card: ${list}.`; case 'ColorIdentity': return `Outside the command zone color identity: ${list}.`; case 'UnverifiableCardFacts': return `Legality could not be verified for: ${list}.`; default: return `${diagnostic.rule}: ${list}.`; } };
+    const renderDiagnostic = (item: unknown) => { if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item); const diagnostic = item as { rule: string; affectedIdentifiers?: unknown }; const identifiers = Array.isArray(diagnostic.affectedIdentifiers) && diagnostic.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? diagnostic.affectedIdentifiers as string[] : []; const list = identifiers.join('; '); switch (diagnostic.rule) { case 'MissingSelection': return 'Select a strategy before compiling.'; case 'UnknownStrategy': return `Unknown strategy module: ${list}.`; case 'InvalidQuantity': return `Quantity must be greater than zero: ${list}.`; case 'EmptyCommandZone': return 'The imported command zone is empty.'; case 'MissingLinkedManaSupport': return `Missing linked mana-support module: ${list}.`; case 'StrategyCount': return `A project needs between two and four strategy modules; found ${identifiers.length}: ${list}.`; case 'UnequalStrategySize': return `Strategy modules hold unequal card counts: ${list}.`; case 'Overlap': return `Card assigned to more than one source: ${list}.`; case 'CommandZoneMutation': return `Configurable entries cannot occupy the command zone: ${list}.`; case 'TotalCardCount': return `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.`; case 'BannedCard': return `Banned in Commander: ${list}.`; case 'Singleton': return `More than one copy of a non-exempt card: ${list}.`; case 'ColorIdentity': return `Outside the command zone color identity: ${list}.`; case 'UnverifiableCardFacts': return 'Legality was not checked for this configuration; this is not a finding about your deck.'; default: return `${diagnostic.rule}: ${list}.`; } };
     const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]'); if (diagnostics) { diagnostics.replaceChildren(); (Array.isArray(report.diagnostics) ? report.diagnostics : []).forEach(item => addText(diagnostics, 'li', renderDiagnostic(item))); } const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); };
     const seedDraft = (baseline: Pick<Draft, 'baselineToken' | 'commandZone' | 'baselineMainboardEntries'>, swapPoolEntries: Entry[] = []): Draft => ({
         ...baseline,
