@@ -365,12 +365,12 @@ test('restarts rounds 1 and 2 without undoing accepted cuts or touching later-ro
   }, { round1RejectedCard, acceptedCard, round2DeferredCard, infrastructureDeferredCard });
 
   page.once('dialog', async dialog => {
-    expect(dialog.message()).toContain('Re-run rounds 1 & 2');
+    expect(dialog.message()).toContain('Re-run all rounds');
     await dialog.accept();
   });
   const restartResponse = page.waitForResponse(response =>
     response.url().includes('/api/cut-lab/restart-rounds') && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Re-run rounds 1 & 2 — your accepted cuts are kept' }).click();
+  await page.getByRole('button', { name: 'Re-run all rounds — your accepted cuts are kept' }).click();
   expect((await restartResponse).ok()).toBeTruthy();
   await expect(page.locator('[data-cut-lab-sticky-current]')).toContainText('105/100 cards');
 

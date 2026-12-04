@@ -782,7 +782,7 @@ public sealed class CutLabControllerTests
     }
 
     [Fact]
-    public async Task RestartRounds_RemovesOnlyRound1AndRound2RejectedOrDeferredDecisionsBeforeReRender()
+    public async Task RestartRounds_RemovesRejectedOrDeferredDecisionsFromAllFourRoundsBeforeReRender()
     {
         var service = new StateAwareCutLabPageService();
         var controller = CreateController(service);
@@ -819,6 +819,13 @@ public sealed class CutLabControllerTests
                 },
                 new CutLabDecision
                 {
+                    CardName = "Round 4 Rejected",
+                    Kind = CutLabDecisionKind.Rejected,
+                    Round = CutLabCutRoundEngine.InfrastructureKey,
+                    Ordinal = 9,
+                },
+                new CutLabDecision
+                {
                     CardName = "Second Pass Deferred",
                     Kind = CutLabDecisionKind.Deferred,
                     Round = CutLabCutRoundEngine.SecondPassDeferredKey,
@@ -848,7 +855,8 @@ public sealed class CutLabControllerTests
         Assert.DoesNotContain(updatedState.Decisions, decision => decision.CardName == "Round 1 Rejected");
         Assert.DoesNotContain(updatedState.Decisions, decision => decision.CardName == "Round 2 Deferred");
         Assert.Contains(updatedState.Decisions, decision => decision.CardName == "Round 1 Accepted" && decision.Kind == CutLabDecisionKind.Accepted);
-        Assert.Contains(updatedState.Decisions, decision => decision.CardName == "Round 3 Rejected" && decision.Round == CutLabCutRoundEngine.Round3Key);
+        Assert.DoesNotContain(updatedState.Decisions, decision => decision.CardName == "Round 3 Rejected");
+        Assert.DoesNotContain(updatedState.Decisions, decision => decision.CardName == "Round 4 Rejected");
         Assert.Contains(updatedState.Decisions, decision => decision.CardName == "Second Pass Deferred" && decision.Round == CutLabCutRoundEngine.SecondPassDeferredKey);
         Assert.Contains(updatedState.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
         Assert.Contains(updatedState.Decisions, decision => decision.CardName == "Whatif Deferred" && decision.Round == CutLabCutRoundEngine.WhatifSwapKey);

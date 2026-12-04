@@ -167,7 +167,7 @@ const buildDecisionFixture = (): void => {
         <form method="post" action="/cut-lab/restart-rounds" data-cut-lab-restart-rounds-form>
           <input type="hidden" name="__RequestVerificationToken" value="token-123" />
           <input type="hidden" name="CutLabStateJson" value="{&quot;version&quot;:1}" />
-          <button type="submit" data-cut-lab-restart-rounds data-cut-lab-restart-rounds-api="/api/cut-lab/restart-rounds">Re-run rounds 1 &amp; 2 — your accepted cuts are kept</button>
+          <button type="submit" data-cut-lab-restart-rounds data-cut-lab-restart-rounds-api="/api/cut-lab/restart-rounds">Re-run all rounds — your accepted cuts are kept</button>
         </form>
       </div>
       <div class="cutlab-sticky-bar">
@@ -1305,6 +1305,7 @@ describe('cut-lab proposal enhancement', () => {
     await flushDecisionSubmit();
 
     expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(confirmMock).toHaveBeenCalledWith(expect.stringContaining("Re-run all rounds?"));
     expect(fetchMock).toHaveBeenCalledWith('/api/cut-lab/restart-rounds', expect.objectContaining({
       method: 'POST',
       headers: expect.objectContaining({

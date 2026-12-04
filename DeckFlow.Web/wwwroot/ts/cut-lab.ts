@@ -4454,7 +4454,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     const confirmed = window.confirm(
-      "Re-run rounds 1 & 2? Your accepted cuts are kept — only the rejected and deferred cards get re-scored against today's findings.",
+      "Re-run all rounds? Your accepted cuts are kept — only the rejected and deferred cards get re-scored against today's findings.",
     );
     if (!confirmed) {
       return;

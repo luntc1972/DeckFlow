@@ -332,7 +332,7 @@ public sealed class CutLabApiController : ControllerBase
 
             IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
             bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
-            state = CutLabDecisionApplier.RestartRounds(state, [CutLabCutRoundEngine.Round1Key, CutLabCutRoundEngine.Round2Key]);
+            state = CutLabDecisionApplier.RestartRounds(state);
 
             CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
                 state,
