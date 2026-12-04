@@ -159,6 +159,14 @@ test('phone 390: Unassigned Move bar stays in the viewport mid-list', async ({ p
   const bounds = await scrollRowToViewportCentre(page, 'unassigned', 74);
   await assertBarReachable(page, 'unassigned', bounds, 44);
   await assertAccessibleNames(page, 'unassigned');
+
+  const firstMoveButton = moveButtons(page, 'unassigned').first();
+  // Isolate the Move bar minimum from the page-wide and generic mobile button rules.
+  await firstMoveButton.evaluate(button => {
+    button.closest('.deck-modules')?.classList.remove('deck-modules');
+    button.classList.remove('run-button');
+  });
+  await expect(firstMoveButton).toHaveCSS('min-block-size', '44px');
 });
 
 test('phone 390: Strategy Move bar stays in the viewport mid-list', async ({ page }, testInfo) => {
