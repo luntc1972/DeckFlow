@@ -8077,6 +8077,19 @@ pre {
   }
 }
 
+.deck-modules__select-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  color: var(--ink);
+}
+
+.deck-modules__selected-count {
+  color: var(--ink);
+  font-size: var(--fs-sm, 0.85rem);
+}
+
 .deck-modules__move-lead {
   display: none;
 }
@@ -8152,9 +8165,13 @@ pre {
     background: var(--panel);
   }
 
+  .deck-modules__selected-count {
+    grid-column: 1;
+  }
+
   .deck-modules__move-lead {
     display: block;
-    grid-column: 1 / -1;
+    grid-column: 2 / -1;
     color: var(--ink);
   }
 

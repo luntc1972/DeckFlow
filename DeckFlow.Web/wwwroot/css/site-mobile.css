@@ -825,7 +825,8 @@
     min-height: 44px;
   }
 
-  .deck-modules .deck-modules__assignment input[type=checkbox][data-deck-modules-select] {
+  .deck-modules .deck-modules__assignment input[type=checkbox][data-deck-modules-select],
+  .deck-modules .deck-modules__assignment input[type=checkbox][data-deck-modules-select-all] {
     min-width: 44px;
     min-height: 44px;
   }

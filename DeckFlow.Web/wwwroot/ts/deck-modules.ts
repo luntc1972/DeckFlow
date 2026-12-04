@@ -103,6 +103,32 @@ interface Window {
             default: return '';
         }
     };
+    const panelRowCheckboxes = (panel: Panel) =>
+        Array.from(root()?.querySelectorAll<HTMLInputElement>(`[data-deck-modules-select^="${panel}:"]`) ?? []);
+    const isShown = (input: HTMLInputElement) => input.closest('tr[hidden]') === null;
+    const syncPanelSelection = (panel: Panel) => {
+        const inputs = panelRowCheckboxes(panel);
+        const shown = inputs.filter(isShown);
+        const shownChecked = shown.filter(input => input.checked).length;
+        const header = query<HTMLInputElement>(`[data-deck-modules-select-all="${panel}"]`);
+        if (header) {
+            header.checked = shown.length > 0 && shownChecked === shown.length;
+            header.indeterminate = shownChecked > 0 && shownChecked < shown.length;
+        }
+        const count = query<HTMLElement>(`[data-deck-modules-selected-count="${panel}"]`);
+        if (count) count.textContent = `${inputs.filter(input => input.checked).length} selected`;
+    };
+    const handlePanelSelectionChange = (target: HTMLInputElement) => {
+        const headerPanel = target.dataset.deckModulesSelectAll as Panel | undefined;
+        if (headerPanel) {
+            panelRowCheckboxes(headerPanel).filter(isShown).forEach(input => { input.checked = target.checked; });
+            syncPanelSelection(headerPanel);
+            return;
+        }
+
+        const rowPanel = target.dataset.deckModulesSelect?.split(':')[0] as Panel | undefined;
+        if (rowPanel) syncPanelSelection(rowPanel);
+    };
     const renderRows = (panel: Panel) => {
         const body = query<HTMLTableSectionElement>(`[data-deck-modules-entries="${panel}"]`);
         if (!body) return;
@@ -121,6 +147,7 @@ interface Window {
             if (origin) addText(cardCell, 'span', origin).className = 'deck-modules__origin';
             body.append(row);
         });
+        syncPanelSelection(panel);
     };
     const swapOriginQuantity = (draft: Draft) => {
         const swapTotal = (entries: Entry[]) => total(entries.filter(entry => {
@@ -336,6 +363,8 @@ interface Window {
         if (!draft || from === to) return; compilation = null; invalidateAnalyses(); const source = panelEntries(from); const destination = panelEntries(to); const picks = selected(from); if (!picks.length) { announce(`Select cards in ${panelTitle(from)} first.`, from); return; }
         const previousCount = destination.length;
         picks.forEach(index => { const [entry] = source.splice(index, 1); if (entry) destination.push(entry); });
+        // A remaining row with the same card name must not inherit a moved row's check.
+        panelRowCheckboxes(from).forEach(input => { input.checked = false; });
         if (destination.length > previousCount) markDraftChanged();
         render(); query<HTMLInputElement>(`[data-deck-modules-filter="${to}"]`)?.focus(); announce(`Moved ${picks.length} card entries from ${panelTitle(from)} to ${panelTitle(to)}.`, from);
     };
@@ -739,7 +768,11 @@ interface Window {
             }
             markDraftChanged();
             compilation = null; invalidateAnalyses(); render(); }, { signal });
-        page.addEventListener('change', event => { if ((event.target as Element).matches('[data-deck-modules-compare-reference], [data-deck-modules-compare-other]')) validateComparisonSelection(); }, { signal });
+        page.addEventListener('change', event => {
+            const target = event.target as Element;
+            if (target instanceof HTMLInputElement) handlePanelSelectionChange(target);
+            if (target.matches('[data-deck-modules-compare-reference], [data-deck-modules-compare-other]')) validateComparisonSelection();
+        }, { signal });
         const activate = (target: HTMLElement) => {
             if (target.hasAttribute('data-deck-modules-add-alternative')) {
                 addAlternative();

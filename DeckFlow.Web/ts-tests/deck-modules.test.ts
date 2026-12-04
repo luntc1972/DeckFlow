@@ -27,7 +27,7 @@ const markup = () => `
     ${feedbackMarkup('alternatives')}
     <span data-deck-modules-summary-profile></span><span data-deck-modules-summary-plan></span></section>
   <section data-deck-modules-command-zone></section><p data-deck-modules-reconciliation></p>
-  ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><tbody data-deck-modules-entries="${panel}"></tbody></table>${panel === 'unassigned' || panel === 'core' ? `<p id="deck-modules-${panel}-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>${noAlternativeMessage}</p>` : ''}<button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
+  ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-selected-count="${panel}"></span><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><thead><tr><th><input type="checkbox" data-deck-modules-select-all="${panel}"></th></tr></thead><tbody data-deck-modules-entries="${panel}"></tbody></table>${panel === 'unassigned' || panel === 'core' ? `<p id="deck-modules-${panel}-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>${noAlternativeMessage}</p>` : ''}<button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
   <p data-deck-modules-balance></p><p data-deck-modules-blocked-summary></p>${feedbackMarkup('actions')}<p id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p><p id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p><p id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p><p id="deck-modules-copy-blocked" data-deck-modules-blocked="copy">Import a deck before copying compiled text.</p><section data-deck-modules-empty></section><button data-deck-modules-compile aria-describedby="deck-modules-compile-blocked">Compile</button><button data-deck-modules-analyze aria-describedby="deck-modules-analyze-blocked">Analyze mana base</button><button data-deck-modules-export aria-describedby="deck-modules-export-blocked">Export</button><button data-deck-modules-copy aria-describedby="deck-modules-copy-blocked">Copy</button><button data-deck-modules-download>Download</button><button data-deck-modules-restart>Restart</button>
   <section class="deck-modules__report" data-deck-modules-report><span data-deck-modules-report-total></span><span data-deck-modules-report-strategy></span><span data-deck-modules-report-mana></span><ul data-deck-modules-diagnostics></ul><ul data-deck-modules-compiled></ul><ul data-deck-modules-swap="add"></ul><ul data-deck-modules-swap="remove"></ul><ul data-deck-modules-swap="reset"></ul></section>
   <section data-deck-modules-analysis hidden><p data-deck-modules-analysis-stale hidden>Cards changed since this analysis.</p><p data-deck-modules-core-only hidden></p><a data-deck-modules-manabase-handoff hidden></a><p data-deck-modules-handoff-note></p><span data-deck-modules-analysis-health></span><span data-deck-modules-analysis-lands></span><span data-deck-modules-analysis-target></span><span data-deck-modules-analysis-land-delta></span><span data-deck-modules-analysis-ramp></span><span data-deck-modules-analysis-hardtocast></span><table><tbody data-deck-modules-analysis-colors></tbody></table><div data-deck-modules-signals hidden><span data-deck-modules-bracket></span><ul data-deck-modules-gamechangers></ul><p data-deck-modules-combo-availability></p><table data-deck-modules-interactions-table><tbody data-deck-modules-interactions></tbody></table><p data-deck-modules-interactions-unavailable hidden></p></div><div data-deck-modules-disclosure hidden><span data-deck-modules-declared-profile></span><p data-deck-modules-declared-plan></p><p data-deck-modules-profile-note hidden></p></div></section>
@@ -73,6 +73,119 @@ const comparisonDelta = (reference: Record<string, unknown> = {}, other: Record<
 
 describe('DeckFlowDeckModules', () => {
     beforeEach(() => { document.body.innerHTML = markup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); });
+
+    describe('panel selection', () => {
+        const rows = (panel = 'unassigned') =>
+            Array.from(document.querySelectorAll<HTMLTableRowElement>(`[data-deck-modules-entries="${panel}"] tr`));
+        const rowCheckboxes = () => rows().map(row => row.querySelector<HTMLInputElement>('input')!);
+        const header = (panel = 'unassigned') =>
+            document.querySelector<HTMLInputElement>(`[data-deck-modules-select-all="${panel}"]`)!;
+        const selectedCount = (panel = 'unassigned') =>
+            document.querySelector(`[data-deck-modules-selected-count="${panel}"]`)!.textContent;
+        const filter = (value: string) => {
+            const input = document.querySelector<HTMLInputElement>('[data-deck-modules-filter="unassigned"]')!;
+            input.value = value;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        const moveToCore = () =>
+            document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+
+        beforeEach(async () => {
+            (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+            await importDraft();
+        });
+
+        it('selectAll_ChecksEveryShownRowOnly', () => {
+            filter('s');
+            expect(rows().map(row => row.hidden)).toEqual([false, false, true]);
+            header().click();
+
+            expect(rowCheckboxes().map(input => input.checked),
+                'RED selectAll_ChecksEveryShownRowOnly').toEqual([true, true, false]);
+            expect(selectedCount()).toBe('2 selected');
+        });
+
+        it('selectAll_UncheckClearsShownRowsOnly', () => {
+            rowCheckboxes()[2].click();
+            filter('s');
+            header().click();
+            header().click();
+
+            expect(rowCheckboxes().map(input => input.checked)).toEqual([false, false, true]);
+            expect(selectedCount(), 'RED selectAll_UncheckClearsShownRowsOnly').toBe('1 selected');
+        });
+
+        it('selectAll_ShowsMixedStateForPartialSelection', () => {
+            rowCheckboxes()[0].click();
+
+            expect(header().indeterminate, 'RED selectAll_ShowsMixedStateForPartialSelection').toBe(true);
+            expect(header().checked).toBe(false);
+            rowCheckboxes()[1].click();
+            rowCheckboxes()[2].click();
+            expect(header().checked).toBe(true);
+            expect(header().indeterminate).toBe(false);
+        });
+
+        it('selectAll_NoShownRows_StaysClear', () => {
+            expect(rows('core')).toHaveLength(0);
+            expect(header('core').checked).toBe(false);
+            expect(header('core').indeterminate).toBe(false);
+
+            filter('no matching card');
+            expect(rows().every(row => row.hidden)).toBe(true);
+            expect(header().checked).toBe(false);
+            expect(header().indeterminate).toBe(false);
+            expect(selectedCount(), 'RED selectAll_NoShownRows_StaysClear').toBe('0 selected');
+            expect(selectedCount('core')).toBe('0 selected');
+
+            header().click();
+            expect(header().checked).toBe(false);
+            expect(header().indeterminate).toBe(false);
+            filter('');
+            expect(rowCheckboxes().every(input => !input.checked)).toBe(true);
+
+            header().click();
+            filter('no matching card');
+            expect(header().checked).toBe(false);
+            expect(header().indeterminate).toBe(false);
+            expect(selectedCount()).toBe('3 selected');
+        });
+
+        it('selectedCount_IncludesHiddenRowsAndMoveUsesThem', () => {
+            rowCheckboxes()[2].click();
+            filter('s');
+            expect(rows()[2].hidden).toBe(true);
+
+            expect(selectedCount(), 'RED selectedCount_IncludesHiddenRowsAndMoveUsesThem').toBe('1 selected');
+            moveToCore();
+            expect(rows('core')).toHaveLength(1);
+            expect(rows('core')[0].cells[2].textContent).toContain('Lightning Bolt');
+        });
+
+        it('selectedCount_ResetsAfterMove', () => {
+            header().click();
+            moveToCore();
+
+            expect(selectedCount(), 'RED selectedCount_ResetsAfterMove').toBe('0 selected');
+            expect(header().checked).toBe(false);
+            expect(header().indeterminate).toBe(false);
+            expect(rows('core')).toHaveLength(3);
+        });
+
+        it('selectAll_FilterChange_RecomputesHeaderState', () => {
+            rowCheckboxes()[0].click();
+            rowCheckboxes()[1].click();
+            const wasMixed = header().indeterminate;
+            filter('s');
+
+            expect(header().checked, 'RED selectAll_FilterChange_RecomputesHeaderState').toBe(true);
+            expect(header().indeterminate).toBe(false);
+            expect(wasMixed).toBe(true);
+            filter('');
+            expect(header().checked).toBe(false);
+            expect(header().indeterminate).toBe(true);
+        });
+    });
 
     it('move_GuardWithoutAlternative_KeepsTheCard', async () => {
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
