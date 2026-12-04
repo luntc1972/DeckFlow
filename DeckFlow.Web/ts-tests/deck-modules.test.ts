@@ -420,10 +420,10 @@ describe('DeckFlowDeckModules', () => {
     });
 
     const nextImport = { ...imported, baselineMainboardEntries: [{ name: 'Sol Ring', quantity: 1 }] };
-    const startPendingImport = (fetch: ReturnType<typeof vi.fn>) => {
+    const startPendingImport = (fetch: ReturnType<typeof vi.fn>, submit = submitImport) => {
         let resolve!: (response: { ok: boolean; json: () => Promise<unknown> }) => void;
         fetch.mockReturnValueOnce(new Promise(resolveResponse => { resolve = resolveResponse; }));
-        submitImport();
+        submit();
         expect(fetch).toHaveBeenCalledTimes(2);
         return async (ok = true) => {
             resolve({ ok, json: async () => ok ? nextImport : { message: 'Import failed.' } });
@@ -538,6 +538,73 @@ describe('DeckFlowDeckModules', () => {
 
             expectNextImport();
             expect(confirm).not.toHaveBeenCalled();
+        } finally {
+            bridge.remove();
+        }
+    });
+
+    it('import_DraftChangedDuringBridgeFetch_AsksBeforeRequest', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        const bridge = bridgeStandIn(true, false);
+        try {
+            submitImport();
+            expect(fetch).toHaveBeenCalledTimes(1);
+            addConfirmationAlternative();
+            const stored = storedDraft();
+            bridge.releases[0]();
+
+            expect(confirm.mock.calls.length, 'RED import_DraftChangedDuringBridgeFetch_AsksBeforeRequest').toBe(1);
+            expect(confirm).toHaveBeenCalledExactlyOnceWith(replaceOne);
+            expect(fetch).toHaveBeenCalledTimes(1);
+            expect(alternativeButtons()).toHaveLength(1);
+            expect(storedDraft()).toBe(stored);
+        } finally {
+            bridge.remove();
+        }
+    });
+
+    it('import_RestartDuringOneBridgeFetch_DropsLateResubmit', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        const bridge = bridgeStandIn(true, false);
+        try {
+            submitImport();
+            expect(fetch).toHaveBeenCalledTimes(1);
+            restartButton().click();
+            bridge.releases[0]();
+
+            expect(fetch.mock.calls.length, 'RED import_RestartDuringOneBridgeFetch_DropsLateResubmit').toBe(1);
+            expect(document.querySelector('[data-deck-modules]')!.getAttribute('data-deck-modules-stage')).toBe('empty');
+            expect(unassignedRows()).toHaveLength(0);
+            expect(storedDraft()).toBeNull();
+            expect(feedback('import', 'error').textContent).toBe('');
+            expect(confirm).not.toHaveBeenCalled();
+        } finally {
+            bridge.remove();
+        }
+    });
+
+    it('import_StaggeredBridgeCompletions_AsksAfterEdit', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        const bridge = bridgeStandIn(true, false);
+        try {
+            submitImport();
+            submitImport();
+            expect(bridge.calls).toHaveBeenCalledTimes(2);
+            expect(fetch).toHaveBeenCalledTimes(1);
+            const resolveFirstRequest = startPendingImport(fetch, bridge.releases[0]);
+            expect(confirm).not.toHaveBeenCalled();
+            await resolveFirstRequest();
+            expectNextImport();
+
+            assignForConfirmation('Sol Ring', 'core');
+            const stored = storedDraft();
+            bridge.releases[1]();
+
+            expect(fetch.mock.calls.length, 'RED import_StaggeredBridgeCompletions_AsksAfterEdit').toBe(2);
+            expect(confirm).toHaveBeenCalledExactlyOnceWith(
+                'Replace this draft with the new import? 0 alternatives and 1 assigned card will be discarded. This cannot be undone.');
+            expect(document.querySelector('[data-deck-modules-entries="core"] input[aria-label="Select Sol Ring"]')).not.toBeNull();
+            expect(storedDraft()).toBe(stored);
         } finally {
             bridge.remove();
         }

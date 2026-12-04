@@ -18,6 +18,9 @@
     let draftRevision = 0;
     let restartRevision = 0;
     let importing = false;
+    type ImportSubmitRecord = { revision: number };
+    const pendingImportSubmits: ImportSubmitRecord[] = [];
+    const importSubmitRecords = new WeakMap<Event, ImportSubmitRecord>();
     const markDraftChanged = (): void => { draftRevision++; };
     let importNotice: string | undefined;
     let compilation: Record<string, unknown> | null = null;
@@ -341,21 +344,33 @@
     const confirmReimport = () => window.confirm(`Replace this draft with the new import? ${discardWarning()}`);
     const guardImportSubmit = (event: Event) => {
         const form = event.target;
-        if (!(form instanceof HTMLFormElement) || !form.matches(importFormSelector) ||
-            form.dataset.extensionBridgeBypass === 'true') return;
+        if (!(form instanceof HTMLFormElement) || !form.matches(importFormSelector)) return;
+
+        if (form.dataset.extensionBridgeBypass === 'true') {
+            const record = pendingImportSubmits.shift();
+            if (record) importSubmitRecords.set(event, record);
+            return;
+        }
 
         if (importing || (isDirty() && readImportInput(form) && !confirmReimport())) {
             event.preventDefault();
             event.stopPropagation();
+            return;
         }
+
+        const record = { revision: draftRevision };
+        pendingImportSubmits.push(record);
+        importSubmitRecords.set(event, record);
     };
-    const importDeck = async (form: HTMLFormElement) => {
+    const importDeck = async (form: HTMLFormElement, record?: ImportSubmitRecord) => {
         const input = readImportInput(form);
         if (!input) {
             if (!importing) error('Enter a deck URL or paste a decklist.', 'import');
             return;
         }
         if (importing) return;
+        if (record && record.revision < restartRevision) return;
+        if (record?.revision !== draftRevision && isDirty() && !confirmReimport()) return;
 
         importing = true;
         const startRevision = draftRevision;
@@ -495,6 +510,9 @@
         const page = root(); if (!page) return;
         listenerController?.abort(); listenerController = new AbortController(); const { signal } = listenerController;
         markDraftChanged();
+        pendingImportSubmits.length = 0;
+        restartRevision = 0;
+        importing = false;
         draft = null; importNotice = undefined; compilation = null; editingAlternative = false; restore(); render();
         // Window capture runs before the extension bridge's document capture listener.
         window.addEventListener('submit', guardImportSubmit, { capture: true, signal });
@@ -502,7 +520,13 @@
             const form = event.target;
             if (event.defaultPrevented || !(form instanceof HTMLFormElement) || !form.matches(importFormSelector)) return;
             event.preventDefault();
-            void importDeck(form);
+            const record = importSubmitRecords.get(event);
+            // An unintercepted submit consumes its own record, leaving pending bridge submits in order.
+            if (record) {
+                const index = pendingImportSubmits.indexOf(record);
+                if (index !== -1) pendingImportSubmits.splice(index, 1);
+            }
+            void importDeck(form, record);
         }, { signal });
         page.addEventListener('input', event => { const target = event.target as HTMLElement; const panel = target.getAttribute('data-deck-modules-filter') as Panel | null; if (panel) { renderRows(panel); return; } if (!editingAlternative || !active() || !target.matches('[data-deck-modules-name], [data-deck-modules-profile], [data-deck-modules-plan]')) return; const alternative = active()!;
             const value = (target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
