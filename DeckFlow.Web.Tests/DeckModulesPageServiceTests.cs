@@ -92,7 +92,7 @@ public sealed class DeckModulesPageServiceTests
     }
 
     [Fact]
-    public async Task ImportAsync_PreservesCommandZoneVerbatimAndExcludesMaybeboardFromBaseline()
+    public async Task ImportAsync_PreservesCommandZoneAndReturnsMaybeboardOnlyInSwapPool()
     {
         var service = CreateService(CreateLoader());
 
@@ -113,8 +113,197 @@ public sealed class DeckModulesPageServiceTests
         Assert.Contains(viewModel.BaselineMainboardEntries, entry => entry.Name == "Sol Ring" && entry.Quantity == 1);
         Assert.Contains(viewModel.BaselineMainboardEntries, entry => entry.Name == "Forest" && entry.Quantity == 2);
         Assert.DoesNotContain(viewModel.BaselineMainboardEntries, entry => entry.Name == "Extra Card");
+        var poolEntry = Assert.Single(viewModel.SwapPoolEntries);
+        Assert.Equal(("Extra Card", 1, "maybeboard"), (poolEntry.Name, poolEntry.Quantity, poolEntry.Board));
         Assert.False(string.IsNullOrWhiteSpace(viewModel.BaselineToken));
         Assert.Null(viewModel.ImportNotice);
+    }
+
+    [Fact]
+    public async Task ImportAsync_PasteWithSideboardAndMaybeboard_ReturnsBothInSwapPool()
+    {
+        var service = CreateService(CreateLoader());
+        var result = await service.ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PasteText,
+            PasteText = "Commander\n1 Command Card\n\nDeck\n1 Sol Ring\n2 Forest\n\n"
+                + "Sideboard\n1 Zeta Side\n1 Able Side\n1 Mid Side\n\nMaybeboard\n2 Yak Maybe\n1 Bee Maybe\n",
+        });
+
+        Assert.True(result.Succeeded);
+        var import = result.Value!;
+        Assert.Equal(new[]
+        {
+            ("Zeta Side", 1, "sideboard"),
+            ("Able Side", 1, "sideboard"),
+            ("Mid Side", 1, "sideboard"),
+            ("Yak Maybe", 2, "maybeboard"),
+            ("Bee Maybe", 1, "maybeboard"),
+        }, import.SwapPoolEntries.Select(entry => (entry.Name, entry.Quantity, entry.Board)));
+        Assert.Equal(2, import.BaselineMainboardEntries.Count);
+        Assert.Contains(import.BaselineMainboardEntries, entry => (entry.Name, entry.Quantity, entry.Board) == ("Sol Ring", 1, "mainboard"));
+        Assert.Contains(import.BaselineMainboardEntries, entry => (entry.Name, entry.Quantity, entry.Board) == ("Forest", 2, "mainboard"));
+
+        var protector = DataProtectionProvider.CreateProtector("DeckFlow.DeckModules.Baseline.v1").ToTimeLimitedDataProtector();
+        var payload = protector.Unprotect(import.BaselineToken);
+        using var document = JsonDocument.Parse(payload);
+        Assert.Equal(new[] { "BaselineMainboardEntries", "CommandZone" },
+            document.RootElement.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.All(import.SwapPoolEntries, entry => Assert.DoesNotContain(entry.Name, payload, StringComparison.Ordinal));
+
+        var request = BuildMinimalTwoAlternativeRequest() with
+        {
+            BaselineToken = import.BaselineToken,
+            CommandZone = import.CommandZone,
+            BaselineMainboardEntries = import.BaselineMainboardEntries,
+            CoreEntries = import.BaselineMainboardEntries,
+        };
+        var compiled = service.Compile(request);
+
+        Assert.True(compiled.Succeeded);
+        Assert.Equal(import.CommandZone.Select(entry => (entry.Name, entry.Quantity, entry.Board)),
+            compiled.Value!.CommandZoneEntries.Select(entry => (entry.Name, entry.Quantity, entry.Board)));
+        Assert.All(import.BaselineMainboardEntries, baseline => Assert.Contains(compiled.Value.MainboardEntries,
+            entry => (entry.Name, entry.Quantity, entry.Board) == (baseline.Name, baseline.Quantity, baseline.Board)));
+    }
+
+    [Fact]
+    public async Task ImportAsync_MoxfieldUrl_ReturnsSideboardAndMaybeboardInSwapPool()
+    {
+        var loader = new DeckEntryLoader(
+            new FakeMoxfieldDeckImporter(BuildUrlSwapPoolEntries()),
+            new FakeArchidektDeckImporter(new List<DeckEntry>()),
+            new MoxfieldParser(),
+            new ArchidektParser());
+
+        await AssertUrlSwapPoolAsync(loader, "https://moxfield.com/decks/test");
+    }
+
+    [Fact]
+    public async Task ImportAsync_ArchidektUrl_ReturnsSideboardAndMaybeboardInSwapPool()
+    {
+        var loader = new DeckEntryLoader(
+            new FakeMoxfieldDeckImporter(new List<DeckEntry>()),
+            new FakeArchidektDeckImporter(BuildUrlSwapPoolEntries()),
+            new MoxfieldParser(),
+            new ArchidektParser());
+
+        await AssertUrlSwapPoolAsync(loader, "https://archidekt.com/decks/123/test");
+    }
+
+    [Fact]
+    public async Task ImportAsync_FallbackNotice_IsForwardedWithEmptySwapPool()
+    {
+        const string notice = "The source could not include sideboard and maybeboard entries.";
+        var loader = new FakeDeckEntryLoader(_ => Task.FromResult(new DeckSourceLoadResult(
+            new List<DeckEntry> { Entry("Command Card", 1, "commander"), Entry("Sol Ring", 1) },
+            notice,
+            IncludedBoardsUnavailable: true)));
+
+        var result = await CreateService(loader).ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PublicUrl,
+            Url = "https://moxfield.com/decks/test",
+        });
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(notice, result.Value!.ImportNotice);
+        Assert.Empty(result.Value.SwapPoolEntries);
+    }
+
+    [Fact]
+    public async Task ImportAsync_OtherBoards_AreInNeitherBaselineNorSwapPool()
+    {
+        var loader = new FakeDeckEntryLoader(_ => Task.FromResult(new DeckSourceLoadResult(
+            new List<DeckEntry>
+            {
+                Entry("Command Card", 1, "commander"),
+                Entry("Sol Ring", 1),
+                Entry("Treasure", 1, "tokens"),
+            },
+            null)));
+
+        var result = await CreateService(loader).ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PublicUrl,
+            Url = "https://moxfield.com/decks/test",
+        });
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("Sol Ring", Assert.Single(result.Value!.BaselineMainboardEntries).Name);
+        Assert.Empty(result.Value.SwapPoolEntries);
+    }
+
+    [Fact]
+    public async Task Compile_PoolLargerThan100_CompilesEachAlternativeToExactly100()
+    {
+        var service = CreateService(CreateLoader());
+        var import = await ImportPoolFixtureAsync(service);
+        Assert.Single(import.CommandZone);
+        Assert.Equal(99, import.BaselineMainboardEntries.Count);
+        Assert.Equal(19, import.SwapPoolEntries.Count);
+        var request = BuildPoolRequest(import);
+
+        var alternativeA = service.Compile(request);
+        var alternativeB = service.Compile(request with { SelectedAlternativeId = "alt-b" });
+
+        foreach (var result in new[] { alternativeA, alternativeB })
+        {
+            Assert.True(result.Succeeded);
+            var compiled = result.Value!;
+            Assert.Equal(100, compiled.TotalCardCount);
+            Assert.True(compiled.IsStructurallyValid);
+            Assert.DoesNotContain(compiled.Diagnostics, diagnostic => diagnostic.Rule is
+                ModularDeckDiagnosticRule.TotalCardCount or ModularDeckDiagnosticRule.Overlap or ModularDeckDiagnosticRule.UnequalStrategySize);
+        }
+
+        Assert.Empty(alternativeA.Value!.SwapPlan.ToAdd);
+        Assert.Empty(alternativeA.Value.SwapPlan.ToRemove);
+        Assert.Equal(import.SwapPoolEntries.Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal),
+            alternativeB.Value!.SwapPlan.ToAdd.Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Equal(import.BaselineMainboardEntries.Where(entry => entry.Name.StartsWith("Alpha ", StringComparison.Ordinal))
+                .Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal),
+            alternativeB.Value.SwapPlan.ToRemove.Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Compile_SwapCardPlacedTwice_ReportsTotal101AndIsNotStructurallyValid()
+    {
+        var service = CreateService(CreateLoader());
+        var import = await ImportPoolFixtureAsync(service, includeO6Duplicate: true);
+        var request = BuildPoolRequest(import);
+        var duplicate = Assert.Single(import.SwapPoolEntries, entry => entry.Name == "Core Card 01");
+        Assert.Equal("sideboard", duplicate.Board);
+
+        var result = service.Compile(request with { CoreEntries = request.CoreEntries.Append(duplicate).ToArray() });
+
+        Assert.True(result.Succeeded);
+        var compiled = result.Value!;
+        Assert.Equal(101, compiled.TotalCardCount);
+        Assert.Contains(compiled.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.TotalCardCount);
+        Assert.False(compiled.IsStructurallyValid);
+        Assert.Contains(compiled.SwapPlan.ToAdd, entry => entry.Name == "Core Card 01" && entry.Quantity == 1);
+    }
+
+    [Fact]
+    public void ImportViewModel_SerializesSwapPoolEntriesAsCamelCaseWithBoard()
+    {
+        var import = new DeckModulesViewModel
+        {
+            BaselineToken = "baseline-token",
+            CommandZone = new[] { Entry("Command Card", 1, "commander") },
+            BaselineMainboardEntries = new[] { Entry("Sol Ring", 1) },
+            SwapPoolEntries = new[] { Entry("Zeta Side", 1, "sideboard") },
+        };
+
+        var json = JsonSerializer.Serialize(import, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var poolEntry = Assert.Single(root.GetProperty("swapPoolEntries").EnumerateArray());
+        Assert.Equal("sideboard", poolEntry.GetProperty("board").GetString());
+        var baselineEntry = Assert.Single(root.GetProperty("baselineMainboardEntries").EnumerateArray());
+        Assert.Equal("mainboard", baselineEntry.GetProperty("board").GetString());
     }
 
     [Fact]
@@ -573,6 +762,90 @@ public sealed class DeckModulesPageServiceTests
             SelectedAlternativeId = "alt-a",
         };
     }
+
+    private static List<DeckEntry> BuildUrlSwapPoolEntries() => new()
+    {
+        Entry("Command Card", 1, "commander"),
+        Entry("Sol Ring", 1),
+        Entry("Zeta Side", 1, "sideboard"),
+        Entry("Able Side", 1, "sideboard"),
+        Entry("Yak Maybe", 2, "maybeboard"),
+    };
+
+    private static async Task AssertUrlSwapPoolAsync(DeckEntryLoader loader, string url)
+    {
+        var result = await CreateService(loader).ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PublicUrl,
+            Url = url,
+        });
+
+        Assert.True(result.Succeeded);
+        var import = result.Value!;
+        Assert.Equal("Command Card", Assert.Single(import.CommandZone).Name);
+        var baseline = Assert.Single(import.BaselineMainboardEntries);
+        Assert.Equal(("Sol Ring", 1, "mainboard"), (baseline.Name, baseline.Quantity, baseline.Board));
+        Assert.Equal(new[] { ("Zeta Side", 1, "sideboard"), ("Able Side", 1, "sideboard"), ("Yak Maybe", 2, "maybeboard") },
+            import.SwapPoolEntries.Select(entry => (entry.Name, entry.Quantity, entry.Board)));
+    }
+
+    private static string BuildPoolFixtureText(bool includeO6Duplicate = false)
+    {
+        var mainboard = CardLines("Core Card", 80).Concat(CardLines("Alpha Card", 9)).Concat(CardLines("Alpha Land", 10));
+        var sideboard = CardLines("Beta Card", 9).Concat(CardLines("Beta Land", 10));
+        if (includeO6Duplicate)
+        {
+            sideboard = sideboard.Append("1 Core Card 01");
+        }
+
+        return $"Commander\n1 Pool Commander\n\nDeck\n{string.Join("\n", mainboard)}\n\nSideboard\n{string.Join("\n", sideboard)}\n";
+
+        static IEnumerable<string> CardLines(string name, int count) => Enumerable.Range(1, count).Select(number => $"1 {name} {number:00}");
+    }
+
+    private static async Task<DeckModulesViewModel> ImportPoolFixtureAsync(DeckModulesPageService service, bool includeO6Duplicate = false)
+    {
+        var result = await service.ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PasteText,
+            PasteText = BuildPoolFixtureText(includeO6Duplicate),
+        });
+
+        Assert.True(result.Succeeded);
+        return result.Value!;
+    }
+
+    private static DeckModulesCompilationRequest BuildPoolRequest(DeckModulesViewModel import) => new()
+    {
+        BaselineToken = import.BaselineToken,
+        CommandZone = import.CommandZone,
+        BaselineMainboardEntries = import.BaselineMainboardEntries,
+        CoreEntries = import.BaselineMainboardEntries.Where(entry => entry.Name.StartsWith("Core Card ", StringComparison.Ordinal)).ToArray(),
+        Alternatives = new[]
+        {
+            BuildPoolAlternative("Alternative A", "alt-a",
+                import.BaselineMainboardEntries.Where(entry => entry.Name.StartsWith("Alpha Card ", StringComparison.Ordinal)).ToArray(),
+                import.BaselineMainboardEntries.Where(entry => entry.Name.StartsWith("Alpha Land ", StringComparison.Ordinal)).ToArray()),
+            BuildPoolAlternative("Alternative B", "alt-b",
+                import.SwapPoolEntries.Where(entry => entry.Name.StartsWith("Beta Card ", StringComparison.Ordinal)).ToArray(),
+                import.SwapPoolEntries.Where(entry => entry.Name.StartsWith("Beta Land ", StringComparison.Ordinal)).ToArray()),
+        },
+        SelectedAlternativeId = "alt-a",
+    };
+
+    private static DeckModulesAlternativeInput BuildPoolAlternative(
+        string name,
+        string id,
+        IReadOnlyList<DeckEntry> strategyEntries,
+        IReadOnlyList<DeckEntry> manaEntries) => new()
+        {
+            Id = id,
+            Name = name,
+            Profile = DeckModulesProfile.Casual,
+            PlayPlan = "Build up mana and play the strategy cards.",
+            MainboardEntries = strategyEntries,
+            ManaSupportEntries = manaEntries,
+        };
 
     private static DeckModulesAlternativeInput MinimalAlternative(string id, string name) => new()
     {
