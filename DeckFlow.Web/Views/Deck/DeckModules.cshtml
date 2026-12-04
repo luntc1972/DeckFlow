@@ -11,8 +11,6 @@
     <h1>Deck Modules</h1>
     <p>Import a baseline, then assign its cards (mainboard, maybeboard and sideboard) to Core, an active Strategy, or its linked Mana Support. Cards you leave in Unassigned are left out of every configuration.</p>
     <p class="deck-modules__next" id="deck-modules-next" role="status" aria-atomic="true" data-deck-modules-next>Start by importing a baseline deck below.</p>
-    <p data-deck-modules-live aria-live="polite" role="status"></p>
-    <p data-deck-modules-error role="alert"></p>
 
     <details class="deck-modules__howto">
         <summary>How Deck Modules works &mdash; the whole flow in 7 steps</summary>
@@ -37,7 +35,11 @@
         <p class="deck-modules__hint deck-modules__hint--ink">When pasting: put the commander under a "Commander" line, followed by a blank line. "Maybeboard" and "Sideboard" sections are imported too.</p>
         <button type="submit" class="run-button">Import deck</button>
     </form>
-    <p data-deck-modules-notice role="status"></p>
+    <div class="deck-modules__feedback" data-deck-modules-feedback="import">
+        <p role="status" data-deck-modules-live></p>
+        <p role="alert" data-deck-modules-error></p>
+    </div>
+    <div class="deck-modules__banners" data-deck-modules-banners></div>
 
     <section class="deck-modules__empty" data-deck-modules-empty aria-labelledby="deck-modules-empty-heading">
         <h2 id="deck-modules-empty-heading">What you are building</h2>
@@ -84,6 +86,10 @@
             <textarea id="deck-modules-plan" data-deck-modules-plan rows="2" required></textarea>
         </div>
         <button type="button" class="run-button" data-deck-modules-add-alternative>Add strategy alternative</button>
+        <div class="deck-modules__feedback" data-deck-modules-feedback="configuration">
+            <p role="status" data-deck-modules-live></p>
+            <p role="alert" data-deck-modules-error></p>
+        </div>
         @* Why: this hint sits outside the Declared profile field so it can span the whole
            configuration row; inside the field it pushed only that column's select down. *@
         <p class="deck-modules__hint" id="deck-modules-profile-hint">Also sets the mana-base mode used by <code>Analyze mana base</code> &mdash; cEDH and Bracket 4 High Power use tighter land targets than Casual.</p>
@@ -104,6 +110,10 @@
                 <tbody data-deck-modules-entries="unassigned"></tbody>
             </table>
             <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Unassigned">
+                <div class="deck-modules__feedback" data-deck-modules-feedback="unassigned">
+                    <p role="status" data-deck-modules-live></p>
+                    <p role="alert" data-deck-modules-error></p>
+                </div>
                 <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
                 <button type="button" class="run-button" data-deck-modules-move="unassigned:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
                 <button type="button" class="run-button" data-deck-modules-move="unassigned:strategy"><span class="deck-modules__move-prefix">Move selected to </span>Strategy</button>
@@ -124,6 +134,10 @@
             <tbody data-deck-modules-entries="core"></tbody>
         </table>
         <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Core">
+            <div class="deck-modules__feedback" data-deck-modules-feedback="core">
+                <p role="status" data-deck-modules-live></p>
+                <p role="alert" data-deck-modules-error></p>
+            </div>
             <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
             <button type="button" class="run-button" data-deck-modules-move="core:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
             <button type="button" class="run-button" data-deck-modules-move="core:strategy"><span class="deck-modules__move-prefix">Move selected to </span>Strategy</button>
@@ -147,6 +161,10 @@
                     <tbody data-deck-modules-entries="strategy"></tbody>
                 </table>
                 <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Strategy">
+                    <div class="deck-modules__feedback" data-deck-modules-feedback="strategy">
+                        <p role="status" data-deck-modules-live></p>
+                        <p role="alert" data-deck-modules-error></p>
+                    </div>
                     <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
                     <button type="button" class="run-button" data-deck-modules-move="strategy:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
                     <button type="button" class="run-button" data-deck-modules-move="strategy:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
@@ -165,6 +183,10 @@
                     <tbody data-deck-modules-entries="mana"></tbody>
                 </table>
                 <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Mana Support">
+                    <div class="deck-modules__feedback" data-deck-modules-feedback="mana">
+                        <p role="status" data-deck-modules-live></p>
+                        <p role="alert" data-deck-modules-error></p>
+                    </div>
                     <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
                     <button type="button" class="run-button" data-deck-modules-move="mana:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
                     <button type="button" class="run-button" data-deck-modules-move="mana:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
@@ -176,6 +198,10 @@
 
     <div class="deck-modules__actions">
         <p class="deck-modules__blocked" id="deck-modules-blocked" role="status" aria-atomic="true" data-deck-modules-blocked-summary></p>
+        <div class="deck-modules__feedback" data-deck-modules-feedback="actions">
+            <p role="status" data-deck-modules-live></p>
+            <p role="alert" data-deck-modules-error></p>
+        </div>
         <p class="sr-only" id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p>
         <p class="sr-only" id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p>
         <p class="sr-only" id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p>

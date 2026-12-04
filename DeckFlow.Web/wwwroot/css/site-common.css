@@ -7626,9 +7626,10 @@ pre {
   margin-block-end: 0.75rem;
 }
 
-.deck-modules > [data-deck-modules-live]:empty,
-.deck-modules > [data-deck-modules-error]:empty,
-.deck-modules > [data-deck-modules-notice]:empty,
+.deck-modules > .deck-modules__feedback {
+  margin-block-end: 0;
+}
+
 .deck-modules > [data-deck-modules-reconciliation]:empty {
   min-block-size: 0;
   margin: 0;
@@ -7639,9 +7640,8 @@ pre {
 .deck-modules > p,
 .deck-modules > form,
 .deck-modules > .prompt-instructions,
-.deck-modules > [data-deck-modules-live],
-.deck-modules > [data-deck-modules-error],
-.deck-modules > [data-deck-modules-notice],
+.deck-modules > .deck-modules__feedback,
+.deck-modules > [data-deck-modules-banners],
 .deck-modules__commander,
 .deck-modules__overview,
 .deck-modules__howto,
@@ -7930,6 +7930,39 @@ pre {
   white-space: nowrap;
 }
 
+.deck-modules__feedback > :empty {
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.deck-modules__feedback > :not(:empty) {
+  margin-block: 0.35rem;
+}
+
+.deck-modules__configuration > .deck-modules__feedback,
+.deck-modules__move-bar > .deck-modules__feedback {
+  grid-column: 1 / -1;
+}
+
+.deck-modules__actions > .deck-modules__feedback {
+  flex-basis: 100%;
+}
+
+.deck-modules__feedback:not(:has(> :not(:empty))) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.deck-modules__feedback > [data-deck-modules-live]:not(:empty),
 .deck-modules [data-deck-modules-error]:not(:empty),
 .deck-modules [data-deck-modules-balance]:not(:empty),
 .deck-modules [data-deck-modules-reconciliation]:not(:empty) {
