@@ -74,7 +74,14 @@ async function assertBarReachable(page: Page, panel: Panel, bounds: Bounds, minH
         [left + 3, bottom - 3],
         [right - 3, bottom - 3],
       ];
-      return points.every(([x, y]) => element.contains(document.elementFromPoint(x, y)));
+      const previousPointerEvents = element.style.pointerEvents;
+      // Why: aria-disabled .run-button styles set pointer-events: none, so elementFromPoint skips disabled buttons.
+      element.style.pointerEvents = 'auto';
+      try {
+        return points.every(([x, y]) => element.contains(document.elementFromPoint(x, y)));
+      } finally {
+        element.style.pointerEvents = previousPointerEvents;
+      }
     }, box);
     expect(uncovered, `${panel} ${label} not covered`).toBe(true);
 
