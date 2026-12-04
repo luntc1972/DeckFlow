@@ -299,6 +299,39 @@ describe('cut-lab archetype picker', () => {
     expect(document.querySelector('[data-cut-lab-archetype-notice]')!.textContent).toBe('Goals set to Turbo defaults: commander by T2, engine by T3, line by T6. Change them in Step 4.');
   });
 
+  it('updates all goal row labels and hides probabilities for changed turns when archetype defaults apply', async () => {
+    const radio = buildFixture();
+    const table = document.createElement('table');
+    document.body.append(table);
+    const body = table.createTBody();
+    const goals = [
+      ['commander', 'Commander', 3, 3],
+      ['engine', 'Engine', 2, 3],
+      ['representative-line', 'Representative line', 4, 5],
+    ] as const;
+    for (const [key, name, priorTurn] of goals) {
+      const row = body.insertRow();
+      row.className = 'cutlab-goal-row';
+      row.insertCell().innerHTML = `<strong data-cut-lab-goal-turn="${priorTurn}">${name} by turn ${priorTurn}</strong>`;
+      row.insertCell().append(document.querySelector(`[data-cut-lab-goal="${key}"]`)!);
+      row.insertCell().innerHTML = '<span data-cut-lab-goal-metric>2.0%</span>';
+      row.insertCell().innerHTML = '<span data-cut-lab-goal-metric>vs 2.0% baseline</span>';
+    }
+    fetchMock.mockResolvedValueOnce(response('turbo-combo', 'Replaced', { commanderByTurn: 3, engineByTurn: 3, representativeLineByTurn: 5 }));
+
+    radio.checked = true;
+    radio.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+
+    for (const [index, [, name, priorTurn, nextTurn]] of goals.entries()) {
+      const row = body.rows[index];
+      expect(row.querySelector('strong')?.textContent).toBe(`${name} by turn ${nextTurn}`);
+      for (const metric of row.querySelectorAll<HTMLElement>('[data-cut-lab-goal-metric]')) {
+        expect(metric.hidden).toBe(priorTurn !== nextTurn);
+      }
+    }
+  });
+
   it('keeps custom goals and shows archetype defaults in the kept notice', async () => {
     const radio = buildFixture(); fetchMock.mockResolvedValueOnce(response('turbo-combo', 'Kept', { commanderByTurn: 9, engineByTurn: 9, representativeLineByTurn: 9 }, { commanderByTurn: 2, engineByTurn: 3, representativeLineByTurn: 6 }));
     radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); await flush();

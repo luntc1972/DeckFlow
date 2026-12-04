@@ -4578,12 +4578,26 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   ): void => {
     const notice = document.querySelector<HTMLElement>('[data-cut-lab-archetype-notice]');
     if (shouldSyncGoals && appliedGoals) {
-      const commanderInput = getGoalInput('commander');
-      const engineInput = getGoalInput('engine');
-      const representativeLineInput = getGoalInput('representative-line');
-      if (commanderInput) commanderInput.value = String(appliedGoals.commanderByTurn ?? '');
-      if (engineInput) engineInput.value = String(appliedGoals.engineByTurn ?? '');
-      if (representativeLineInput) representativeLineInput.value = String(appliedGoals.representativeLineByTurn ?? '');
+      const turnsByGoal = {
+        commander: appliedGoals.commanderByTurn,
+        engine: appliedGoals.engineByTurn,
+        'representative-line': appliedGoals.representativeLineByTurn,
+      };
+      for (const [goal, turn] of Object.entries(turnsByGoal)) {
+        const input = getGoalInput(goal);
+        if (!input) continue;
+        input.value = String(turn ?? '');
+
+        const row = input.closest('.cutlab-goal-row');
+        const label = row?.querySelector<HTMLElement>('[data-cut-lab-goal-turn]');
+        if (!row || !label || turn === undefined) continue;
+
+        label.textContent = label.textContent?.replace(/\d+$/u, String(turn)) ?? '';
+        const turnChanged = label.dataset.cutLabGoalTurn !== String(turn);
+        row.querySelectorAll<HTMLElement>('[data-cut-lab-goal-metric]').forEach(metric => {
+          metric.hidden = turnChanged;
+        });
+      }
     }
     if (suppressNotice) return;
     if (!notice) return;

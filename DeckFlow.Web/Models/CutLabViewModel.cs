@@ -1093,6 +1093,17 @@ public sealed record CutLabViewModel
     {
         currentByKind.TryGetValue(kind, out CutLabMetricValue? currentMetric);
         baselineByKind.TryGetValue(kind, out CutLabMetricValue? baselineMetric);
+        string label = BuildGoalLabel(kind, turnValue);
+        if (currentMetric?.Label != label)
+        {
+            currentMetric = null;
+        }
+
+        if (baselineMetric?.Label != label)
+        {
+            baselineMetric = null;
+        }
+
         CutLabMetricDelta? delta = currentMetric is not null && baselineMetric is not null
             ? CutLabMetricDelta.Between(baselineMetric, currentMetric)
             : null;
@@ -1102,7 +1113,7 @@ public sealed record CutLabViewModel
             Kind = kind,
             GoalKey = goalKey,
             FieldName = fieldName,
-            Label = BuildGoalLabel(kind, turnValue),
+            Label = label,
             TurnValue = turnValue,
             CurrentProbability = currentMetric is null ? string.Empty : FormatMetricValue(currentMetric.Value, currentMetric.Unit),
             BaselineProbability = baselineMetric is null ? string.Empty : FormatMetricValue(baselineMetric.Value, baselineMetric.Unit),

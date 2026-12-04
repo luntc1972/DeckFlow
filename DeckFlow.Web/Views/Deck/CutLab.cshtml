@@ -1232,10 +1232,10 @@
                                 {
                                     <tr class="cutlab-goal-row">
                                         <td data-label="Goal">
-                                            <strong>@row.Label</strong>
+                                            <strong data-cut-lab-goal-turn="@row.TurnValue">@row.Label</strong>
                                             @if (row.IsUncappedInCasual)
                                             {
-                                                <div class="cutlab-floor-source-default">Casual games are uncapped — this goal is informational only.</div>
+                                                <div class="cutlab-floor-source-default">This goal is informational in this play mode.</div>
                                             }
                                         </td>
                                         <td data-label="Turn target">
@@ -1248,11 +1248,20 @@
                                                    value="@row.TurnValue" />
                                         </td>
                                         <td data-label="Current">
-                                            <span class="tabular">@row.CurrentProbability</span>
+                                            <span class="tabular" data-cut-lab-goal-metric>@row.CurrentProbability</span>
                                         </td>
                                         <td data-label="Baseline trend" class="cutlab-goal-row__trend">
-                                            <span class="prompt-size-note">vs @row.BaselineProbability baseline</span>
-                                            @{ await RenderDeltaValue(row.Direction, row.DeltaValueToken); }
+                                            <span data-cut-lab-goal-metric>
+                                                @if (row.BaselineProbability.Length > 0)
+                                                {
+                                                    <span class="prompt-size-note">vs @row.BaselineProbability baseline</span>
+                                                    await RenderDeltaValue(row.Direction, row.DeltaValueToken);
+                                                }
+                                                else
+                                                {
+                                                    <span class="prompt-size-note">No comparable baseline</span>
+                                                }
+                                            </span>
                                         </td>
                                     </tr>
                                 }
