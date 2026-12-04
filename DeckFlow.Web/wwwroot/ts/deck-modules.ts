@@ -459,6 +459,7 @@ interface Window {
         return `${alternativeCount} ${alternativeLabel} and ${assignedCards} assigned ${cardLabel} will be discarded. This cannot be undone.`;
     };
     const confirmReimport = () => window.confirm(`Replace this draft with the new import? ${discardWarning()}`);
+    const announceImportInProgress = () => announce('An import is already running.', 'import');
     const guardImportSubmit = (event: Event) => {
         const form = event.target;
         if (!(form instanceof HTMLFormElement) || !form.matches(importFormSelector)) return;
@@ -472,6 +473,7 @@ interface Window {
         if (importing || (isDirty() && readImportInput(form) && !confirmReimport())) {
             event.preventDefault();
             event.stopPropagation();
+            if (importing) announceImportInProgress();
             return;
         }
 
@@ -480,16 +482,20 @@ interface Window {
         importSubmitRecords.set(event, record);
     };
     const importDeck = async (form: HTMLFormElement, record?: ImportSubmitRecord) => {
-        const input = readImportInput(form);
-        if (!input) {
-            if (!importing) error('Enter a deck URL or paste a decklist.', 'import');
+        if (importing) {
+            announceImportInProgress();
             return;
         }
-        if (importing) return;
+        const input = readImportInput(form);
+        if (!input) {
+            error('Enter a deck URL or paste a decklist.', 'import');
+            return;
+        }
         if (record && record.revision < restartRevision) return;
         if (record?.revision !== draftRevision && isDirty() && !confirmReimport()) return;
 
         importing = true;
+        form.setAttribute('aria-busy', 'true');
         const startRevision = draftRevision;
         clearZone('import');
         try {
@@ -511,6 +517,7 @@ interface Window {
             }
         } finally {
             importing = false;
+            form.removeAttribute('aria-busy');
         }
     };
     const focusImportField = () => {

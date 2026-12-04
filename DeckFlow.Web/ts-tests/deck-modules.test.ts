@@ -696,6 +696,54 @@ describe('DeckFlowDeckModules', () => {
         expect(unassignedRows()[0].getAttribute('aria-label')).toBe('Select Sol Ring');
     };
 
+    it.each([true, false])('import_PendingRequest_SetsAndClearsFormBusy (success: %s)', async ok => {
+        const { fetch } = await prepareConfirmation(true);
+        const form = importForm();
+        const release = startPendingImport(fetch);
+
+        try {
+            expect(form.getAttribute('aria-busy')).toBe('true');
+        } finally {
+            await release(ok);
+        }
+        expect(form.hasAttribute('aria-busy')).toBe(false);
+    });
+
+    it('import_PendingRequest_BlockedSubmitAnnouncesStatusWithoutError', async () => {
+        const { confirm, fetch } = await prepareConfirmation(true);
+        const release = startPendingImport(fetch);
+
+        try {
+            expect(submitImport()).toBe(false);
+            expect(feedback('import', 'live').textContent).toBe('An import is already running.');
+            expect(feedback('import', 'error').textContent).toBe('');
+            expect(confirm).not.toHaveBeenCalled();
+            expect(fetch).toHaveBeenCalledTimes(2);
+        } finally {
+            await release();
+        }
+    });
+
+    it('import_PendingRequest_BlockedBridgeBypassAnnouncesStatusWithoutError', async () => {
+        const { fetch } = await prepareConfirmation(true);
+        const bridge = bridgeStandIn(true, false);
+        try {
+            submitImport();
+            bridge.disarm();
+            const release = startPendingImport(fetch);
+            try {
+                bridge.releases[0]();
+                expect(feedback('import', 'live').textContent).toBe('An import is already running.');
+                expect(feedback('import', 'error').textContent).toBe('');
+                expect(fetch).toHaveBeenCalledTimes(2);
+            } finally {
+                await release();
+            }
+        } finally {
+            bridge.remove();
+        }
+    });
+
     it('import_DraftChangedWhileRequestPending_CancelKeepsNewerDraft', async () => {
         const { confirm, fetch } = await prepareConfirmation(false);
         const release = startPendingImport(fetch);
