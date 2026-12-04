@@ -106,6 +106,7 @@ test('never loses a card moved toward a missing alternative', async ({ page }, t
 
   const move = page.locator('[data-deck-modules-move="unassigned:strategy"]');
   const hint = page.locator('#deck-modules-unassigned-no-alternative-hint');
+  const sourceError = page.locator('[data-deck-modules-feedback="unassigned"] [data-deck-modules-error]');
   await expect(move).toHaveAttribute('aria-disabled', 'true');
   await expect(hint).toBeVisible();
   await expect(hint).toHaveText(guardMessage);
@@ -116,6 +117,7 @@ test('never loses a card moved toward a missing alternative', async ({ page }, t
   await expect(move).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator(unassignedCount)).toHaveText('3');
+  await expect(sourceError).toBeEmpty();
 
   if (testInfo.project.name === 'chromium-desktop') {
     await expectDisabledColor(move, 'var(--muted)');
@@ -126,6 +128,12 @@ test('never loses a card moved toward a missing alternative', async ({ page }, t
       await page.emulateMedia({ forcedColors: 'none' });
     }
   }
+
+  // Bypass the UI gate to exercise the move refusal independently.
+  await move.evaluate(button => button.removeAttribute('aria-disabled'));
+  await move.press('Enter');
+  await expect(sourceError).toHaveText(guardMessage);
+  await expect(page.locator(unassignedCount)).toHaveText('3');
 });
 
 test('does not ask on a fresh import', async ({ page }) => {
