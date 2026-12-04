@@ -222,7 +222,8 @@ public static class CutLabCutRoundEngine
                     : "Cards in a stranded subtheme.",
             Round3Key => "Everything else, ordered by smallest measurable tradeoff first.",
             InfrastructureKey => "Mana base & staples — proposed only after everything else.",
-            SecondPassDeferredKey or SecondPassRejectedKey => "Still over 100 cards. These were deferred or kept earlier; take another look.",
+            SecondPassDeferredKey => "Still over 100 cards. These were deferred earlier; take another look.",
+            SecondPassRejectedKey => "Still over 100 cards. These were deferred or kept earlier; take another look.",
             WhatifSwapKey => "A hypothetical swap you kept.",
             _ => string.Empty,
         };
@@ -292,7 +293,7 @@ public static class CutLabCutRoundEngine
         // non-combo cards in that same round. In second-pass rounds, combo demotion is a
         // FIRST-APPEARANCE-ONLY rule: cards that have not yet been revisited sort before cards
         // re-decided in that pass, while revisited cards rotate purely by ordinal. This prevents
-        // starvation where a re-deferred or re-rejected ordinary card permanently outranks an
+        // starvation where a re-deferred ordinary card permanently outranks an
         // older combo piece.
         // Why: only CompletePiece evidence counts toward demotion. A NeedsPartner combo piece is
         // missing its partner and is already a cut candidate (the same card EnablerStarved flags);
@@ -317,6 +318,7 @@ public static class CutLabCutRoundEngine
                 !card.IsLocked
                 && !card.IsCommander
                 && !acceptedCardNames.Contains(card.Name)
+                && (!latestDecisions.TryGetValue(card.Name, out CutLabDecision? decision) || decision.Kind != CutLabDecisionKind.Rejected)
                 // Why: the current decision model cuts whole working-list entries, never partial quantities.
                 && card.Quantity <= cardsRemainingToTarget)
             .ToArray();
@@ -357,11 +359,9 @@ public static class CutLabCutRoundEngine
                 .ToArray();
 
         IReadOnlyList<CutLabRoundQueueItem> deferredPass = SecondPass(CutLabDecisionKind.Deferred, SecondPassDeferredKey);
-        IReadOnlyList<CutLabRoundQueueItem> rejectedPass = SecondPass(CutLabDecisionKind.Rejected, SecondPassRejectedKey);
 
         IReadOnlyList<CutLabRoundQueueItem> queue = firstPass
             .Concat(deferredPass)
-            .Concat(rejectedPass)
             .ToArray();
         CutLabLockedOvershootAdvisory? lockedOvershootAdvisory = BuildLockedOvershootAdvisory(workingList, floorByRole, roleCounts);
 
