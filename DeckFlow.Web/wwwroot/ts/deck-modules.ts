@@ -96,8 +96,13 @@ interface Window {
     const comparisonText = (value: unknown) => value === null || value === undefined ? 'Not analysed' : String(value);
     const comparisonDelta = (value: unknown) => value === 0 ? 'No change' : comparisonText(value);
 
+    const swapBoardOf = (entry: Entry) => {
+        const board = entry.board?.toLowerCase();
+        return board === 'sideboard' || board === 'maybeboard' ? board : undefined;
+    };
+    const isSwapOrigin = (entry: Entry) => swapBoardOf(entry) !== undefined;
     const originLabel = (entry: Entry) => {
-        switch (entry.board?.toLowerCase()) {
+        switch (swapBoardOf(entry)) {
             case 'sideboard': return 'Sideboard';
             case 'maybeboard': return 'Maybeboard';
             default: return '';
@@ -106,17 +111,20 @@ interface Window {
     const panelRowCheckboxes = (panel: Panel) =>
         Array.from(root()?.querySelectorAll<HTMLInputElement>(`[data-deck-modules-select^="${panel}:"]`) ?? []);
     const isShown = (input: HTMLInputElement) => input.closest('tr[hidden]') === null;
+    const renderPanelSelection = (panel: Panel, shown: number, shownChecked: number, checked: number) => {
+        const header = query<HTMLInputElement>(`[data-deck-modules-select-all="${panel}"]`);
+        if (header) {
+            header.checked = shown > 0 && shownChecked === shown;
+            header.indeterminate = shownChecked > 0 && shownChecked < shown;
+        }
+        const count = query<HTMLElement>(`[data-deck-modules-selected-count="${panel}"]`);
+        if (count) count.textContent = `${checked} selected`;
+    };
     const syncPanelSelection = (panel: Panel) => {
         const inputs = panelRowCheckboxes(panel);
         const shown = inputs.filter(isShown);
-        const shownChecked = shown.filter(input => input.checked).length;
-        const header = query<HTMLInputElement>(`[data-deck-modules-select-all="${panel}"]`);
-        if (header) {
-            header.checked = shown.length > 0 && shownChecked === shown.length;
-            header.indeterminate = shownChecked > 0 && shownChecked < shown.length;
-        }
-        const count = query<HTMLElement>(`[data-deck-modules-selected-count="${panel}"]`);
-        if (count) count.textContent = `${inputs.filter(input => input.checked).length} selected`;
+        renderPanelSelection(panel, shown.length, shown.filter(input => input.checked).length,
+            inputs.filter(input => input.checked).length);
     };
     const handlePanelSelectionChange = (target: HTMLInputElement) => {
         const headerPanel = target.dataset.deckModulesSelectAll as Panel | undefined;
@@ -132,10 +140,20 @@ interface Window {
     const renderRows = (panel: Panel) => {
         const body = query<HTMLTableSectionElement>(`[data-deck-modules-entries="${panel}"]`);
         if (!body) return;
-        const selected = new Set<string>(); const oldInputs = Array.from(body.querySelectorAll<HTMLInputElement>('[data-deck-modules-select]'));
-        oldInputs.filter(input => input.checked).forEach(input => { const name = input.getAttribute('aria-label')?.slice(7) ?? ''; const occurrence = oldInputs.slice(0, oldInputs.indexOf(input)).filter(item => item.getAttribute('aria-label')?.slice(7) === name).length; selected.add(`${name}:${occurrence}`); });
-        body.replaceChildren(); const filter = query<HTMLInputElement>(`[data-deck-modules-filter="${panel}"]`)?.value.toLocaleLowerCase() ?? ''; const occurrences = new Map<string, number>();
+        const selected = new Set<string>();
+        const occurrences = new Map<string, number>();
+        body.querySelectorAll<HTMLInputElement>('[data-deck-modules-select]').forEach(input => {
+            const name = input.getAttribute('aria-label')?.slice(7);
+            const occurrence = occurrences.get(name ?? '') ?? 0;
+            if (input.checked) selected.add(`${name ?? ''}:${occurrence}`);
+            if (name !== undefined) occurrences.set(name, occurrence + 1);
+        });
+        body.replaceChildren();
+        const filter = query<HTMLInputElement>(`[data-deck-modules-filter="${panel}"]`)?.value.toLocaleLowerCase() ?? '';
         occurrences.clear();
+        let shown = 0;
+        let shownChecked = 0;
+        let checked = 0;
         panelEntries(panel).forEach((entry, index) => {
             const occurrence = occurrences.get(entry.name) ?? 0; occurrences.set(entry.name, occurrence + 1);
             const row = document.createElement('tr'); if (filter && !entry.name.toLocaleLowerCase().includes(filter)) row.setAttribute('hidden', 'hidden');
@@ -146,19 +164,24 @@ interface Window {
             const origin = originLabel(entry);
             if (origin) addText(cardCell, 'span', origin).className = 'deck-modules__origin';
             body.append(row);
+            if (select.checked) checked++;
+            if (isShown(select)) {
+                shown++;
+                if (select.checked) shownChecked++;
+            }
         });
-        syncPanelSelection(panel);
+        renderPanelSelection(panel, shown, shownChecked, checked);
     };
-    const swapOriginQuantity = (draft: Draft) => {
-        const swapTotal = (entries: Entry[]) => total(entries.filter(entry => {
-            const board = entry.board?.toLowerCase();
-            return board === 'sideboard' || board === 'maybeboard';
-        }));
-        return draft.alternatives.reduce(
-            (sum, alternative) => sum + swapTotal(alternative.mainboardEntries) + swapTotal(alternative.manaSupportEntries),
-            swapTotal(draft.unassignedEntries) + swapTotal(draft.coreEntries),
-        );
+    const assignedEntries = (draft: Draft): Entry[][] => {
+        const groups = [draft.coreEntries];
+        for (const alternative of draft.alternatives) {
+            groups.push(alternative.mainboardEntries, alternative.manaSupportEntries);
+        }
+        return groups;
     };
+    const swapOriginQuantity = (draft: Draft) =>
+        assignedEntries(draft).reduce((sum, entries) => sum + total(entries.filter(isSwapOrigin)),
+            total(draft.unassignedEntries.filter(isSwapOrigin)));
     const renderPanels = () => {
         const activeName = query<HTMLElement>('[data-deck-modules-active-name]'); if (activeName) activeName.textContent = active()?.name ?? '';
         (['unassigned', 'core', 'strategy', 'mana'] as Panel[]).forEach(panel => {
@@ -229,17 +252,18 @@ interface Window {
         return compilation ? '' : 'Compile first — there is nothing to download yet.';
     };
     const noAlternativeMessage = 'Add a strategy alternative before moving cards to Strategy or Mana Support.';
+    const setAriaDisabled = (button: HTMLButtonElement, disabled: boolean, reasonId?: string | null) => {
+        button.setAttribute('aria-disabled', String(disabled));
+        if (!disabled || reasonId === null) button.removeAttribute('aria-describedby');
+        else if (reasonId !== undefined) button.setAttribute('aria-describedby', reasonId);
+    };
     const renderAlternativeMoves = () => {
         const unavailable = Boolean(draft && !active());
         root()?.querySelectorAll<HTMLElement>('[data-deck-modules-no-alternative-hint]').forEach(hint => {
             hint.hidden = !unavailable;
             hint.parentElement?.querySelectorAll<HTMLButtonElement>(
                 '[data-deck-modules-move$=":strategy"], [data-deck-modules-move$=":mana"]',
-            ).forEach(button => {
-                button.setAttribute('aria-disabled', String(unavailable));
-                if (unavailable) button.setAttribute('aria-describedby', hint.id);
-                else button.removeAttribute('aria-describedby');
-            });
+            ).forEach(button => setAriaDisabled(button, unavailable, hint.id));
         });
     };
     const renderBalance = () => {
@@ -257,7 +281,7 @@ interface Window {
         actions.forEach(({ action, disabled }) => {
             const button = query<HTMLButtonElement>(`[data-deck-modules-${action}]`); const reason = blockedReason(action, okay, balanceMessage); const description = query<HTMLElement>(`[data-deck-modules-blocked="${action}"]`);
             if (!summaryReason && disabled && reason) summaryReason = reason;
-            if (button) { button.setAttribute('aria-disabled', String(disabled)); if (disabled && reason && description) button.setAttribute('aria-describedby', description.id); else button.removeAttribute('aria-describedby'); }
+            if (button) setAriaDisabled(button, disabled, reason && description ? description.id : null);
             if (description) description.textContent = disabled ? reason : '';
         });
         setTextIfChanged('[data-deck-modules-blocked-summary]', summaryReason);
@@ -268,7 +292,7 @@ interface Window {
         if (!holder) return;
         holder.replaceChildren();
         if (hasEmptyCommandZone()) {
-            addText(holder, 'p', 'No commander detected.').style.color = 'var(--ink)';
+            addText(holder, 'p', 'No commander detected.');
         }
         draft?.commandZone.forEach(entry => addText(holder, 'p', `${entry.quantity} ${entry.name}`));
     };
@@ -288,7 +312,6 @@ interface Window {
         const banner = document.createElement('div');
         banner.className = 'warning-banner';
         banner.setAttribute('role', role);
-        banner.style.color = 'var(--ink)';
         banner.textContent = message;
         if (role === 'status') container.prepend(banner);
         else container.append(banner);
@@ -303,7 +326,7 @@ interface Window {
     };
 
     const alternativeLimit = 4;
-    const alternativeLimitMessage = 'You already have 4 strategy alternatives, the maximum. Remove one to add another.';
+    const alternativeLimitMessage = `You already have ${alternativeLimit} strategy alternatives, the maximum. Remove one to add another.`;
 
     const renderAlternativeControls = (alternative: Alternative | null) => {
         const tools = query<HTMLElement>('[data-deck-modules-selected-tools]');
@@ -321,12 +344,7 @@ interface Window {
         if (hint) hint.hidden = !atLimit;
         if (add) {
             add.hidden = editing;
-            add.setAttribute('aria-disabled', String(atLimit));
-            if (atLimit) {
-                if (hint?.id) add.setAttribute('aria-describedby', hint.id);
-            } else {
-                add.removeAttribute('aria-describedby');
-            }
+            setAriaDisabled(add, atLimit, hint?.id || undefined);
         }
     };
 
@@ -379,29 +397,31 @@ interface Window {
     // so the header/body construction cannot drift between the two call sites.
     const postJson = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const request = async (url: string, body: unknown) => { const response = await postJson(url, body); if (!response.ok) { const detail = await response.json().catch(() => ({})) as { message?: string }; throw new Error(detail.message ?? 'Deck Modules request failed.'); } return response; };
+    const configurationPayload = (draft: Draft) => ({
+        baselineToken: draft.baselineToken,
+        commandZone: draft.commandZone,
+        baselineMainboardEntries: draft.baselineMainboardEntries,
+        coreEntries: draft.coreEntries,
+        alternatives: draft.alternatives,
+        selectedAlternativeId: draft.selectedAlternativeId,
+    });
     const compile = async () => {
         clearZone('actions');
         if (!draft || !balanced() || compiling) return;
         const startRevision = draftRevision;
+        const isCurrent = () => startRevision === draftRevision;
         compiling = true;
         compilation = null;
         renderBalance();
         try {
-            const response = await request('/deck-modules/compile', {
-                baselineToken: draft.baselineToken,
-                commandZone: draft.commandZone,
-                baselineMainboardEntries: draft.baselineMainboardEntries,
-                coreEntries: draft.coreEntries,
-                alternatives: draft.alternatives,
-                selectedAlternativeId: draft.selectedAlternativeId,
-            });
+            const response = await request('/deck-modules/compile', configurationPayload(draft));
             const report = await response.json() as Record<string, unknown>;
-            if (startRevision !== draftRevision) return;
+            if (!isCurrent()) return;
             compilation = report;
             renderReport(report);
             announce('Deck Modules compilation complete.', 'actions');
         } catch (exception) {
-            if (startRevision !== draftRevision) return;
+            if (!isCurrent()) return;
             const message = exception instanceof Error ? exception.message : 'Deck Modules compilation failed.';
             error(message.includes('expired') ? `${message} Import again to continue.` : message, 'actions');
         } finally {
@@ -427,8 +447,8 @@ interface Window {
 
         const boardCounts = [
             ['mainboard', total(baselineMainboardEntries)],
-            ['maybeboard', total(swapPoolEntries.filter(entry => entry.board?.toLowerCase() === 'maybeboard'))],
-            ['sideboard', total(swapPoolEntries.filter(entry => entry.board?.toLowerCase() === 'sideboard'))],
+            ['maybeboard', total(swapPoolEntries.filter(entry => swapBoardOf(entry) === 'maybeboard'))],
+            ['sideboard', total(swapPoolEntries.filter(entry => swapBoardOf(entry) === 'sideboard'))],
         ] as const;
         const nonzero = boardCounts.filter(([, count]) => count !== 0);
         if (nonzero.length === 0) return original;
@@ -449,10 +469,7 @@ interface Window {
     const isDirty = () => Boolean(draft && (draft.alternatives.length || draft.coreEntries.length));
     const discardWarning = () => {
         const alternatives = draft?.alternatives ?? [];
-        const assignedCards = alternatives.reduce(
-            (sum, alternative) => sum + total(alternative.mainboardEntries) + total(alternative.manaSupportEntries),
-            total(draft?.coreEntries ?? []),
-        );
+        const assignedCards = draft ? assignedEntries(draft).reduce((sum, entries) => sum + total(entries), 0) : 0;
         const alternativeCount = alternatives.length;
         const alternativeLabel = alternativeCount === 1 ? 'alternative' : 'alternatives';
         const cardLabel = assignedCards === 1 ? 'card' : 'cards';
@@ -643,22 +660,16 @@ interface Window {
         clearZone('actions');
         if (!draft || !balanced() || analyzing) return;
         const startRevision = draftRevision;
+        const isCurrent = () => startRevision === draftRevision;
         analyzing = true;
         renderBalance();
         try {
             const response = await request('/deck-modules/analyze', {
-                configuration: {
-                    baselineToken: draft.baselineToken,
-                    commandZone: draft.commandZone,
-                    baselineMainboardEntries: draft.baselineMainboardEntries,
-                    coreEntries: draft.coreEntries,
-                    alternatives: draft.alternatives,
-                    selectedAlternativeId: draft.selectedAlternativeId,
-                },
+                configuration: configurationPayload(draft),
                 mode: manabaseModeForProfile(active()?.profile),
             });
             const payload = await response.json() as { analysisKey: string; analysis: ConfigurationAnalysisSnapshot };
-            if (startRevision !== draftRevision) return;
+            if (!isCurrent()) return;
             draft.analysis = payload.analysis;
             draft.analysisKey = payload.analysisKey;
             draft.analysisStale = false;
@@ -667,7 +678,7 @@ interface Window {
             save();
             renderAnalysis();
         } catch (exception) {
-            if (startRevision !== draftRevision) return;
+            if (!isCurrent()) return;
             error(exception instanceof Error ? exception.message : 'Deck Modules analysis failed.', 'actions');
         } finally {
             analyzing = false;
@@ -676,7 +687,7 @@ interface Window {
     };
     const download = async () => {
         clearZone('actions');
-        if (!draft || !compilation) return; try { const response = await request('/deck-modules/export', { baselineToken: draft.baselineToken, commandZone: draft.commandZone, baselineMainboardEntries: draft.baselineMainboardEntries, coreEntries: draft.coreEntries, alternatives: draft.alternatives, selectedAlternativeId: draft.selectedAlternativeId }); const blob = await response.blob(); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'deck-modules.txt'; link.click(); URL.revokeObjectURL(link.href); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck Modules export failed.', 'actions'); } };
+        if (!draft || !compilation) return; try { const response = await request('/deck-modules/export', configurationPayload(draft)); const blob = await response.blob(); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'deck-modules.txt'; link.click(); URL.revokeObjectURL(link.href); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck Modules export failed.', 'actions'); } };
     const validateComparisonSelection = () => {
         const { reference, other, button, message } = comparisonElements();
         if (!reference || !other) return;
@@ -735,6 +746,7 @@ interface Window {
         if (!draft || !reference || !other || !message || !head || !body || comparing) return;
         if (reference.value === other.value) { message.textContent = 'Choose two different alternatives.'; return; }
         const startRevision = draftRevision;
+        const isCurrent = () => startRevision === draftRevision;
         // Why (WR-08): disable only the trigger here -- calling the full validateComparisonSelection()
         // (which also clears the message element) in the finally below would stomp whatever
         // message the request just set (e.g. "Analyse Plan B first.").
@@ -749,22 +761,22 @@ interface Window {
         });
         const post = (sides: ComparisonSide[]) => postJson('/deck-modules/compare', { sides, referenceConfigurationId: reference.value });
         let response = await post(build(false));
-        if (startRevision !== draftRevision) return;
+        if (!isCurrent()) return;
         if (!response.ok) {
             const failure = await response.json().catch(() => ({})) as { message?: string; missingConfigurationIds?: string[] };
-            if (startRevision !== draftRevision) return;
+            if (!isCurrent()) return;
             if (response.status !== 409 || !failure.missingConfigurationIds) { message.textContent = failure.message ?? 'Configuration comparison failed.'; return; }
             const missing = failure.missingConfigurationIds.find(id => !draft?.comparisonAnalyses?.[id]);
             if (missing) { message.textContent = `Analyse ${draft.alternatives.find(item => item.id === missing)?.name ?? 'that alternative'} first.`; return; }
             response = await post(build(true));
-            if (startRevision !== draftRevision) return;
+            if (!isCurrent()) return;
             if (!response.ok) { message.textContent = 'Configuration comparison failed.'; return; }
         }
         const delta = await response.json() as Record<string, any>;
-        if (startRevision !== draftRevision) return;
+        if (!isCurrent()) return;
         renderComparisonDelta(head, body, delta); message.textContent = '';
         } catch {
-            if (startRevision !== draftRevision) return;
+            if (!isCurrent()) return;
             // WR-09: a network fault rejects postJson()'s fetch promise; without this catch the
             // rejection propagated out of `void compare()` as an unhandled promise rejection and
             // the panel silently did nothing.

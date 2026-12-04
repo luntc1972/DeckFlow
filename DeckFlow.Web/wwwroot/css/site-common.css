@@ -7750,6 +7750,11 @@ pre {
   background: var(--panel-soft-bg, var(--panel));
 }
 
+.deck-modules__banners > .warning-banner,
+.deck-modules__command-zone p {
+  color: var(--ink);
+}
+
 .deck-modules__command-zone {
   display: flex;
   align-items: baseline;
@@ -8027,14 +8032,16 @@ pre {
   box-shadow: inset 0 0 0 1px var(--accent, var(--ink));
 }
 
-.deck-modules__chip-name,
-.deck-modules__chip-meta {
+.deck-modules__chip-name {
   display: block;
   overflow-wrap: anywhere;
   color: var(--ink);
 }
 
 .deck-modules__chip-meta {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--ink);
   font-size: var(--fs-sm, 0.85rem);
   font-weight: 400;
 }
