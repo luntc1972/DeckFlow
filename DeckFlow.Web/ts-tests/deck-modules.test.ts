@@ -2011,6 +2011,60 @@ describe('DeckFlowDeckModules', () => {
         expect(storedAnalysis().analysisKey).toBe('current-key');
     });
 
+    const startComparisonAndMoveCard = async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => imported }));
+        const { ids, stored } = await prepareComparison();
+        const sides = [
+            { configurationId: ids[0], analysisKey: 'analysis-1' },
+            { configurationId: ids[1], analysisKey: 'analysis-2' },
+        ];
+        stored.comparisonAnalyses = Object.fromEntries(sides.map(({ configurationId, analysisKey }) =>
+            [configurationId, { analysisKey, analysis }]));
+        window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify(stored));
+        document.body.innerHTML = markup();
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+
+        const response = holdResponse();
+        const compareMock = vi.fn().mockReturnValue(response.pending);
+        vi.stubGlobal('fetch', compareMock);
+        const button = document.querySelector<HTMLButtonElement>('[data-deck-modules-compare]')!;
+        const body = document.querySelector<HTMLTableSectionElement>('[data-deck-modules-comparison-body]')!;
+        const message = document.querySelector<HTMLElement>('[data-deck-modules-comparison-message]')!;
+        button.click();
+        expect(button.disabled).toBe(true);
+        expect(compareMock).toHaveBeenCalledTimes(1);
+        expect(compareMock.mock.calls[0][0]).toBe('/deck-modules/compare');
+        expect(JSON.parse(compareMock.mock.calls[0][1].body).sides).toEqual(sides);
+
+        const countBeforeMove = Number(unassignedCount());
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+        expect(unassignedCount()).toBe(String(countBeforeMove - 1));
+        expect(button.disabled).toBe(true);
+        return { response, button, body, message };
+    };
+
+    it('compare_ResponseAfterDraftChange_IsNotApplied', async () => {
+        const { response, button, body, message } = await startComparisonAndMoveCard();
+        expect(body.rows).toHaveLength(0);
+        const currentMessage = 'Current draft message.';
+        message.textContent = currentMessage;
+
+        response.resolveResponse({ ok: true, json: async () => comparisonDelta() });
+        await vi.waitFor(() => expect(button.disabled).toBe(false));
+        expect.soft(body.rows, 'RED compare_ResponseAfterDraftChange_IsNotApplied: stale delta rendered').toHaveLength(0);
+        expect(message.textContent, 'RED compare_ResponseAfterDraftChange_IsNotApplied: current message overwritten').toBe(currentMessage);
+    });
+
+    it('compare_FailureAfterDraftChange_WritesNoMessage', async () => {
+        const { response, button, message } = await startComparisonAndMoveCard();
+        expect(message.textContent).toBe('');
+
+        response.resolveResponse({ ok: false, json: async () => ({ message: 'Stale comparison failure.' }) });
+        await vi.waitFor(() => expect(button.disabled).toBe(false));
+        expect(message.textContent, 'RED compare_FailureAfterDraftChange_WritesNoMessage: stale failure message written').toBe('');
+    });
+
     it('compile_ResponseAfterDraftChange_DoesNotRestoreReport', async () => {
         await prepareAlternativeForm();
         addTwoAlternatives();

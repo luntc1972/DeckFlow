@@ -708,6 +708,7 @@ interface Window {
         const { reference, other, button, message, head, body } = comparisonElements();
         if (!draft || !reference || !other || !message || !head || !body || comparing) return;
         if (reference.value === other.value) { message.textContent = 'Choose two different alternatives.'; return; }
+        const startRevision = draftRevision;
         // Why (WR-08): disable only the trigger here -- calling the full validateComparisonSelection()
         // (which also clears the message element) in the finally below would stomp whatever
         // message the request just set (e.g. "Analyse Plan B first.").
@@ -722,16 +723,22 @@ interface Window {
         });
         const post = (sides: ComparisonSide[]) => postJson('/deck-modules/compare', { sides, referenceConfigurationId: reference.value });
         let response = await post(build(false));
+        if (startRevision !== draftRevision) return;
         if (!response.ok) {
             const failure = await response.json().catch(() => ({})) as { message?: string; missingConfigurationIds?: string[] };
+            if (startRevision !== draftRevision) return;
             if (response.status !== 409 || !failure.missingConfigurationIds) { message.textContent = failure.message ?? 'Configuration comparison failed.'; return; }
             const missing = failure.missingConfigurationIds.find(id => !draft?.comparisonAnalyses?.[id]);
             if (missing) { message.textContent = `Analyse ${draft.alternatives.find(item => item.id === missing)?.name ?? 'that alternative'} first.`; return; }
             response = await post(build(true));
+            if (startRevision !== draftRevision) return;
             if (!response.ok) { message.textContent = 'Configuration comparison failed.'; return; }
         }
-        renderComparisonDelta(head, body, await response.json() as Record<string, any>); message.textContent = '';
+        const delta = await response.json() as Record<string, any>;
+        if (startRevision !== draftRevision) return;
+        renderComparisonDelta(head, body, delta); message.textContent = '';
         } catch {
+            if (startRevision !== draftRevision) return;
             // WR-09: a network fault rejects postJson()'s fetch promise; without this catch the
             // rejection propagated out of `void compare()` as an unhandled promise rejection and
             // the panel silently did nothing.
