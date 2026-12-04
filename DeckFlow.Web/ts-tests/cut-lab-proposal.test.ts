@@ -1027,6 +1027,38 @@ describe('cut-lab proposal enhancement', () => {
     )).every(button => !button.disabled)).toBe(true);
   });
 
+  it('renders Nothing to cut guidance when the proposal queue is exhausted', async () => {
+    buildDecisionFixture();
+    const basePatch = buildPatch();
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ patch: buildPatch({
+        nextProposal: {
+          ...basePatch.nextProposal,
+          isTerminal: true,
+          isAtTarget: false,
+          isNothingToCut: true,
+        },
+        proposalDeltas: null,
+      }) }),
+    });
+
+    const form = document.querySelector<HTMLFormElement>('form[action="/cut-lab/decide"]');
+    const button = form?.querySelector<HTMLButtonElement>('[data-cut-lab-decision="accept"]');
+    form?.dispatchEvent(new SubmitEvent('submit', {
+      bubbles: true,
+      cancelable: true,
+      submitter: button ?? undefined,
+    }));
+    await flushDecisionSubmit();
+
+    const heading = document.querySelector('.cutlab-proposal__heading');
+    expect(heading?.textContent).toBe('Nothing to cut');
+    expect(heading?.nextElementSibling?.textContent).toBe(
+      'No more cards are queued. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.',
+    );
+  });
+
   it('keeps sticky locked and current counts visible when a terminal response arrives', async () => {
     buildDecisionFixture();
     fetchMock.mockResolvedValue({

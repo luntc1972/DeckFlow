@@ -137,6 +137,34 @@ public sealed class CutLabViewRenderTests
     }
 
     [Fact]
+    public async Task ResultView_ExhaustedProposals_RendersNothingToCutGuidance()
+    {
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            CurrentCount = 102,
+            Proposal = new CutLabProposalView { IsNothingToCut = true },
+        };
+
+        string html = await RenderAsync(model);
+
+        Assert.Contains(">Nothing to cut</p>", html);
+        Assert.Contains("No more cards are queued. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.", html);
+    }
+
+    [Fact]
+    public async Task ResultView_InformationalGoal_RendersModeNeutralNote()
+    {
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            GoalRows = [new CutLabGoalRowView { IsUncappedInCasual = true }],
+        };
+
+        string html = await RenderAsync(model);
+
+        Assert.Contains(">This goal is informational in this play mode.</div>", html);
+    }
+
+    [Fact]
     public async Task EmptyState_RendersExpandedIntakeWithoutSummary()
     {
         string html = await RenderAsync(new CutLabViewModel());
