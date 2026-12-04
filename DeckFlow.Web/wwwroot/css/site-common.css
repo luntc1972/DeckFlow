@@ -7812,9 +7812,32 @@ pre {
   font-size: var(--fs-sm, 0.85rem);
 }
 
-.deck-modules__configuration > [data-deck-modules-add-alternative] {
+.deck-modules [data-deck-modules-selected-tools]:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+}
+
+.deck-modules [data-deck-modules-selected-tools] .run-button,
+.deck-modules [data-deck-modules-finish-edit],
+.deck-modules [data-deck-modules-selected-tools] .run-button:is(:hover, :focus-visible),
+.deck-modules [data-deck-modules-finish-edit]:is(:hover, :focus-visible) {
+  min-block-size: 2.75rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.deck-modules__configuration > [data-deck-modules-add-alternative],
+.deck-modules__configuration > [data-deck-modules-finish-edit] {
   align-self: start;
   margin-block-start: 1.4rem;
+}
+
+.deck-modules [data-deck-modules-add-alternative][aria-disabled="true"] {
+  pointer-events: auto;
 }
 
 .deck-modules .deck-modules__configuration .deck-modules__field > textarea {

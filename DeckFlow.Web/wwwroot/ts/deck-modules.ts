@@ -275,6 +275,35 @@ interface Window {
         renderBanner(container, 'alert', hasEmptyCommandZone() ? emptyCommanderWarning : '');
     };
 
+    const alternativeLimit = 4;
+    const alternativeLimitMessage = 'You already have 4 strategy alternatives, the maximum. Remove one to add another.';
+
+    const renderAlternativeControls = (alternative: Alternative | null) => {
+        const tools = query<HTMLElement>('[data-deck-modules-selected-tools]');
+        const add = query<HTMLButtonElement>('[data-deck-modules-add-alternative]');
+        const done = query<HTMLButtonElement>('[data-deck-modules-finish-edit]');
+        const hint = query<HTMLElement>('[data-deck-modules-limit-hint]');
+        const editing = editingAlternative && alternative !== null;
+        const atLimit = (draft?.alternatives.length ?? 0) >= alternativeLimit;
+
+        if (tools) tools.hidden = !alternative;
+        setTextIfChanged('[data-deck-modules-selected-name]', alternative?.name ?? '');
+        setTextIfChanged('[data-deck-modules-configuration-heading]',
+            editing ? `Editing: ${alternative.name}` : 'Baseline strategy configuration');
+        if (done) done.hidden = !editing;
+        if (hint) hint.hidden = !atLimit;
+        if (add) {
+            add.hidden = editing;
+            if (atLimit) {
+                add.setAttribute('aria-disabled', 'true');
+                if (hint?.id) add.setAttribute('aria-describedby', hint.id);
+            } else {
+                add.removeAttribute('aria-disabled');
+                add.removeAttribute('aria-describedby');
+            }
+        }
+    };
+
     const render = () => { renderBanners(); const page = root(); if (page) { if (!draft) page.setAttribute('data-deck-modules-stage', 'empty'); else page.removeAttribute('data-deck-modules-stage'); } setTextIfChanged('[data-deck-modules-next]', nextStep()); const alternative = active(); const summaryProfile = query<HTMLElement>('[data-deck-modules-summary-profile]'); if (summaryProfile) {
         // Why (WR-13): alternative.profile round-trips through sessionStorage and is restored
         // without validation. Building a dynamic attribute selector from it (`option[value="${...}"]`)
@@ -287,7 +316,7 @@ interface Window {
     } const summaryPlan = query<HTMLElement>('[data-deck-modules-summary-plan]'); if (summaryPlan) summaryPlan.textContent = alternative?.playPlan ?? 'Not entered'; if (editingAlternative && alternative) { const name = query<HTMLInputElement>('[data-deck-modules-name]'); if (name) name.value = alternative.name; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profile && profile.value !== alternative.profile) {
         profile.value = alternative.profile;
         window.DeckFlow?.refreshDfSelect?.(profile);
-    } const plan = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (plan) plan.value = alternative.playPlan; } renderCommandZone(); renderAlternatives(); renderPanels(); renderAlternativeMoves(); renderBalance(); renderAnalysis(); renderComparisonPicker(); save(); };
+    } const plan = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (plan) plan.value = alternative.playPlan; } renderCommandZone(); renderAlternatives(); renderAlternativeControls(alternative); renderPanels(); renderAlternativeMoves(); renderBalance(); renderAnalysis(); renderComparisonPicker(); save(); };
     const selected = (panel: Panel) => Array.from(root()?.querySelectorAll<HTMLInputElement>(`[data-deck-modules-select^="${panel}:"]:checked`) ?? []).map(input => Number(input.dataset.deckModulesSelect?.split(':')[1])).sort((a, b) => b - a);
     // Why (CR-05): a comparison snapshot recorded by analyze() describes the alternative as it
     // stood at that moment. Any draft mutation that can change an alternative's numbers --
@@ -438,10 +467,32 @@ interface Window {
         const lastField = fields.pop();
         return fields.length ? `${fields.join(', ')} and ${lastField}` : lastField;
     };
+    const resetAlternativeEditor = () => {
+        editingAlternative = false;
+        const name = query<HTMLInputElement>('[data-deck-modules-name]');
+        const profile = query<HTMLSelectElement>('[data-deck-modules-profile]');
+        const plan = query<HTMLTextAreaElement>('[data-deck-modules-plan]');
+        if (name) name.value = '';
+        if (profile) {
+            profile.value = '';
+            window.DeckFlow?.refreshDfSelect?.(profile);
+        }
+        if (plan) plan.value = '';
+    };
+
+    const finishAlternativeEdit = () => {
+        resetAlternativeEditor();
+        render();
+        query<HTMLButtonElement>('[data-deck-modules-alternative][aria-pressed="true"]')?.focus();
+    };
+
     const addAlternative = () => {
         clearZone('configuration');
-        const limit = 4;
-        if (!draft || draft.alternatives.length >= limit) return;
+        if (!draft || editingAlternative) return;
+        if (draft.alternatives.length >= alternativeLimit) {
+            error(alternativeLimitMessage, 'configuration');
+            return;
+        }
         const nameInput = query<HTMLInputElement>('[data-deck-modules-name]');
         const profileInput = query<HTMLSelectElement>('[data-deck-modules-profile]');
         const planInput = query<HTMLTextAreaElement>('[data-deck-modules-plan]');
@@ -453,24 +504,20 @@ interface Window {
             error(`Enter ${missingFields} before adding the alternative.`, 'configuration');
             return;
         }
+        if (draft.alternatives.some(alternative => alternative.name.trim().toLowerCase() === name.toLowerCase())) {
+            error(`An alternative named "${name}" already exists. Choose a different name.`, 'configuration');
+            return;
+        }
         compilation = null;
         invalidateAnalyses();
         const alternative = { id: crypto.randomUUID?.() ?? `${Date.now()}-${draft.alternatives.length}`, name, profile, playPlan, mainboardEntries: [], manaSupportName: `${name} Mana Support`, manaSupportEntries: [] };
         draft.alternatives.push(alternative);
         draft.selectedAlternativeId = alternative.id;
         markDraftChanged();
-        editingAlternative = false;
+        resetAlternativeEditor();
         render();
-        if (nameInput) {
-            nameInput.value = '';
-            nameInput.focus();
-        }
-        if (profileInput) {
-            profileInput.value = '';
-            window.DeckFlow?.refreshDfSelect?.(profileInput);
-        }
-        if (planInput) planInput.value = '';
-        announce(`Added "${name}". You now have ${draft.alternatives.length} of ${limit} alternatives.`, 'configuration');
+        nameInput?.focus();
+        announce(`Added "${name}". You now have ${draft.alternatives.length} of ${alternativeLimit} alternatives.`, 'configuration');
     };
     const normalizeLine = (value: unknown) => String(value ?? '').replace(/\r|\n/g, ' ').trim();
     const buildExportText = (report: unknown) => { const compilationReport = report as { commandZoneEntries?: Entry[]; mainboardEntries?: Entry[]; swapPlan?: { toAdd?: Entry[]; toRemove?: Entry[]; toReset?: Entry[] } }; let text = ''; const appendEntries = (heading: string, entries: Entry[] | undefined) => { text += `== ${heading} ==\n`; (entries ?? []).forEach(entry => { text += `${entry.quantity} ${normalizeLine(entry.name)}\n`; }); text += '\n'; }; const appendSwapEntries = (prefix: string, sign: string, entries: Entry[] | undefined) => { (entries ?? []).forEach(entry => { text += `${prefix} - ${sign}${entry.quantity} ${normalizeLine(entry.name)}\n`; }); }; appendEntries('Command Zone', compilationReport.commandZoneEntries); appendEntries('Mainboard', compilationReport.mainboardEntries); appendSwapEntries('IN', '+', compilationReport.swapPlan?.toAdd); appendSwapEntries('OUT', '-', compilationReport.swapPlan?.toRemove); appendSwapEntries('RESET', '-', compilationReport.swapPlan?.toReset); return text; };
@@ -609,9 +656,39 @@ interface Window {
             markDraftChanged();
             compilation = null; invalidateAnalyses(); render(); }, { signal });
         page.addEventListener('change', event => { if ((event.target as Element).matches('[data-deck-modules-compare-reference], [data-deck-modules-compare-other]')) validateComparisonSelection(); }, { signal });
-        const activate = (target: HTMLElement) => { if (target.getAttribute('aria-disabled') === 'true') return; const moveSpec = target.dataset.deckModulesMove; if (moveSpec) { const [from, to] = moveSpec.split(':') as [Panel, Panel]; move(from, to); } else if (target.hasAttribute('data-deck-modules-add-alternative')) addAlternative(); else if (target.dataset.deckModulesAlternative && draft) {
-            if (draft.selectedAlternativeId !== target.dataset.deckModulesAlternative) markDraftChanged();
-            draft.selectedAlternativeId = target.dataset.deckModulesAlternative; compilation = null; if (draft?.analysis) draft.analysisStale = true; editingAlternative = true; render(); } else if (target.hasAttribute('data-deck-modules-compile')) void compile(); else if (target.hasAttribute('data-deck-modules-export')) void download(); else if (target.hasAttribute('data-deck-modules-copy')) void copy(); else if (target.hasAttribute('data-deck-modules-analyze')) void analyze(); else if (target.hasAttribute('data-deck-modules-compare')) void compare(); else if (target.hasAttribute('data-deck-modules-restart')) {
+        const activate = (target: HTMLElement) => {
+            if (target.hasAttribute('data-deck-modules-add-alternative')) {
+                addAlternative();
+                return;
+            }
+            if (target.hasAttribute('data-deck-modules-edit') && active()) {
+                editingAlternative = true;
+                render();
+                query<HTMLInputElement>('[data-deck-modules-name]')?.focus();
+                return;
+            }
+            if (target.hasAttribute('data-deck-modules-finish-edit') && editingAlternative) {
+                finishAlternativeEdit();
+                return;
+            }
+            if (target.getAttribute('aria-disabled') === 'true') return;
+            const moveSpec = target.dataset.deckModulesMove;
+            if (moveSpec) {
+                const [from, to] = moveSpec.split(':') as [Panel, Panel];
+                move(from, to);
+                return;
+            }
+            const alternativeId = target.dataset.deckModulesAlternative;
+            if (alternativeId && draft) {
+                if (draft.selectedAlternativeId !== alternativeId) markDraftChanged();
+                draft.selectedAlternativeId = alternativeId;
+                compilation = null;
+                if (draft.analysis) draft.analysisStale = true;
+                if (editingAlternative) finishAlternativeEdit();
+                else render();
+                return;
+            }
+            if (target.hasAttribute('data-deck-modules-compile')) void compile(); else if (target.hasAttribute('data-deck-modules-export')) void download(); else if (target.hasAttribute('data-deck-modules-copy')) void copy(); else if (target.hasAttribute('data-deck-modules-analyze')) void analyze(); else if (target.hasAttribute('data-deck-modules-compare')) void compare(); else if (target.hasAttribute('data-deck-modules-restart')) {
             if (isDirty() && !window.confirm(`Restart this draft? ${discardWarning()}`)) return;
             markDraftChanged();
             restartRevision = draftRevision;
@@ -625,7 +702,7 @@ interface Window {
             if (importing) clearZone('import');
             else announce('Draft cleared.', 'import');
         } };
-        page.addEventListener('click', event => { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move], [data-deck-modules-add-alternative], [data-deck-modules-alternative], [data-deck-modules-compile], [data-deck-modules-export], [data-deck-modules-copy], [data-deck-modules-analyze], [data-deck-modules-compare], [data-deck-modules-restart]'); if (target) activate(target); }, { signal });
+        page.addEventListener('click', event => { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move], [data-deck-modules-add-alternative], [data-deck-modules-alternative], [data-deck-modules-edit], [data-deck-modules-finish-edit], [data-deck-modules-compile], [data-deck-modules-export], [data-deck-modules-copy], [data-deck-modules-analyze], [data-deck-modules-compare], [data-deck-modules-restart]'); if (target) activate(target); }, { signal });
         page.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move]'); if (target) { event.preventDefault(); activate(target); } } }, { signal });
     };
     (globalThis as unknown as { DeckFlowDeckModules: { initialize: () => void; buildExportText: (report: unknown) => string } }).DeckFlowDeckModules = { initialize, buildExportText };

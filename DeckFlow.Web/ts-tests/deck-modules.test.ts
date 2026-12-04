@@ -18,7 +18,13 @@ const markup = () => `
   <form data-deck-modules-import-form><select name="DeckInputSource"><option value="PublicUrl">Use public deck URL</option><option value="PasteText">Paste text</option></select><div data-sync-panel="deck-modules-deck-url"><input name="DeckUrl"></div><div data-sync-panel="deck-modules-deck-text"><textarea name="DeckText"></textarea></div><button>Import</button></form>
   ${feedbackMarkup('import')}
   <div data-deck-modules-banners></div>
-  <section data-deck-modules-configuration><input data-deck-modules-name><select data-deck-modules-profile><option value="">Choose a profile</option><option value="Casual">Casual</option><option value="Bracket4HighPower">Bracket 4 High Power</option><option value="Cedh">cEDH</option></select><textarea data-deck-modules-plan></textarea><button data-deck-modules-add-alternative>Add</button>${feedbackMarkup('configuration')}<div data-deck-modules-alternatives></div><span data-deck-modules-summary-profile></span><span data-deck-modules-summary-plan></span></section>
+  <section data-deck-modules-configuration><h2 data-deck-modules-configuration-heading>Baseline strategy configuration</h2><input data-deck-modules-name><select data-deck-modules-profile><option value="">Choose a profile</option><option value="Casual">Casual</option><option value="Bracket4HighPower">Bracket 4 High Power</option><option value="Cedh">cEDH</option></select><textarea data-deck-modules-plan></textarea><button data-deck-modules-add-alternative>Add</button>
+    <button data-deck-modules-finish-edit hidden>Done editing</button>
+    ${feedbackMarkup('configuration')}
+    <p id="deck-modules-limit-hint" data-deck-modules-limit-hint hidden>You already have 4 strategy alternatives, the maximum. Remove one to add another.</p>
+    <div data-deck-modules-alternatives></div>
+    <div data-deck-modules-selected-tools hidden><span data-deck-modules-selected-name></span><button data-deck-modules-edit>Edit details</button></div>
+    <span data-deck-modules-summary-profile></span><span data-deck-modules-summary-plan></span></section>
   <section data-deck-modules-command-zone></section><p data-deck-modules-reconciliation></p>
   ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><tbody data-deck-modules-entries="${panel}"></tbody></table>${panel === 'unassigned' || panel === 'core' ? `<p id="deck-modules-${panel}-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>${noAlternativeMessage}</p>` : ''}<button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
   <p data-deck-modules-balance></p><p data-deck-modules-blocked-summary></p>${feedbackMarkup('actions')}<p id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p><p id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p><p id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p><p id="deck-modules-copy-blocked" data-deck-modules-blocked="copy">Import a deck before copying compiled text.</p><section data-deck-modules-empty></section><button data-deck-modules-compile aria-describedby="deck-modules-compile-blocked">Compile</button><button data-deck-modules-analyze aria-describedby="deck-modules-analyze-blocked">Analyze mana base</button><button data-deck-modules-export aria-describedby="deck-modules-export-blocked">Export</button><button data-deck-modules-copy aria-describedby="deck-modules-copy-blocked">Copy</button><button data-deck-modules-download>Download</button><button data-deck-modules-restart>Restart</button>
@@ -1450,6 +1456,146 @@ describe('DeckFlowDeckModules', () => {
         await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2)); expect(JSON.parse(fetchMock.mock.calls[1][1].body).baselineToken).toBe('token with exact bytes ==');
     });
 
+    const alternativeForm = () => ({
+        name: document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!,
+        profile: document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!,
+        plan: document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!,
+        heading: document.querySelector<HTMLElement>('[data-deck-modules-configuration-heading]')!,
+        add: document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!,
+        edit: document.querySelector<HTMLButtonElement>('[data-deck-modules-edit]')!,
+        done: document.querySelector<HTMLButtonElement>('[data-deck-modules-finish-edit]')!,
+    });
+    const alternativeChips = () => [...document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')];
+
+    const prepareAlternativeForm = async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        return alternativeForm();
+    };
+
+    const typeAlternative = (name: string) => {
+        const fields = alternativeForm();
+        fields.name.value = name;
+        fields.name.dispatchEvent(new Event('input', { bubbles: true }));
+        fields.profile.value = 'Casual';
+        fields.profile.dispatchEvent(new Event('change', { bubbles: true }));
+        fields.plan.value = 'Win with cards.';
+        fields.plan.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    it('chipClick_SelectsWithoutEnteringEditMode', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+        typeAlternative('Plan C');
+
+        alternativeChips()[0].click();
+
+        expect(form.name.value, 'RED chipClick_SelectsWithoutEnteringEditMode').toBe('Plan C');
+        expect(form.profile.value).toBe('Casual');
+        expect(form.plan.value).toBe('Win with cards.');
+        expect(form.heading.textContent).toBe('Baseline strategy configuration');
+        expect(form.add.hidden).toBe(false);
+        expect(alternativeChips()[0].getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('chipClick_ThenAdd_CreatesANewAlternative', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+
+        alternativeChips()[0].click();
+        typeAlternative('Plan C');
+        form.add.click();
+
+        const names = alternativeChips().map(chip => chip.querySelector('.deck-modules__chip-name')!.textContent);
+        expect(names, 'RED chipClick_ThenAdd_CreatesANewAlternative').toEqual(['Plan A', 'Plan B', 'Plan C']);
+    });
+
+    it('editDetails_EntersEditModeAndDoneEditingExits', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+
+        form.edit.click();
+
+        expect(form.heading.textContent, 'RED editDetails_EntersEditModeAndDoneEditingExits').toBe('Editing: Plan B');
+        expect(form.name.value).toBe('Plan B');
+        expect(form.add.hidden).toBe(true);
+        expect(form.done.hidden).toBe(false);
+        expect(document.activeElement).toBe(form.name);
+        form.name.value = 'Plan B2';
+        form.name.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(alternativeChips()[1].querySelector('.deck-modules__chip-name')!.textContent).toBe('Plan B2');
+        expect(form.heading.textContent).toBe('Editing: Plan B2');
+
+        form.done.click();
+
+        expect([form.name.value, form.profile.value, form.plan.value]).toEqual(['', '', '']);
+        expect(form.heading.textContent).toBe('Baseline strategy configuration');
+        expect(form.add.hidden).toBe(false);
+        expect(form.done.hidden).toBe(true);
+        expect(document.activeElement).toBe(alternativeChips()[1]);
+    });
+
+    it('editDetails_LoadsProfileAndRefreshesWidget', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+        const refresh = vi.fn();
+        vi.stubGlobal('DeckFlow', { ...window.DeckFlow, refreshDfSelect: refresh });
+
+        form.edit.click();
+
+        expect(form.profile.value, 'RED editDetails_LoadsProfileAndRefreshesWidget').toBe('Cedh');
+        expect(refresh).toHaveBeenCalledWith(form.profile);
+    });
+
+    it('chipClick_WhileEditing_EndsEditMode', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+        form.edit.click();
+
+        alternativeChips()[0].click();
+
+        expect(form.heading.textContent).toBe('Baseline strategy configuration');
+        expect([form.name.value, form.profile.value, form.plan.value], 'RED chipClick_WhileEditing_EndsEditMode')
+            .toEqual(['', '', '']);
+        expect(document.activeElement).toBe(alternativeChips()[0]);
+    });
+
+    it('addAlternative_DuplicateName_IsRejected', async () => {
+        const form = await prepareAlternativeForm();
+        typeAlternative('Plan A');
+        form.add.click();
+
+        typeAlternative(' plan a ');
+        form.add.click();
+
+        expect(feedback('configuration', 'error').textContent, 'RED addAlternative_DuplicateName_IsRejected')
+            .toBe('An alternative named "plan a" already exists. Choose a different name.');
+        expect(alternativeChips()).toHaveLength(1);
+    });
+
+    it('addAlternative_AtLimit_DisablesAddAndExplains', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+        for (const name of ['Plan C', 'Plan D']) {
+            typeAlternative(name);
+            form.add.click();
+        }
+        const hint = document.querySelector<HTMLElement>('[data-deck-modules-limit-hint]')!;
+        const error = feedback('configuration', 'error');
+        const limit = 'You already have 4 strategy alternatives, the maximum. Remove one to add another.';
+
+        expect(form.add.getAttribute('aria-disabled'), 'RED addAlternative_AtLimit_DisablesAddAndExplains').toBe('true');
+        expect(form.add.getAttribute('aria-describedby')).toBe(hint.id);
+        expect(hint.hidden).toBe(false);
+        expect(hint.textContent).toBe(limit);
+        expect(error.textContent).not.toContain(limit);
+
+        form.add.click();
+
+        expect(error.textContent).toBe(limit);
+        expect(alternativeChips()).toHaveLength(4);
+    });
+
     it('initialize_AddAlternative_DisplaysProfileLabelAndPreservesValue', async () => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock);
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
@@ -1470,7 +1616,7 @@ describe('DeckFlowDeckModules', () => {
         document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
         await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
         expect(JSON.parse(fetchMock.mock.calls[1][1].body).alternatives.find((alternative: { profile: string }) => alternative.profile === 'Cedh')).toBeTruthy();
-        document.querySelector<HTMLButtonElement>('[data-deck-modules-alternative]')!.click();
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-edit]')!.click();
         expect(document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value).toBe('Cedh');
     });
 
@@ -1600,15 +1746,15 @@ describe('DeckFlowDeckModules', () => {
         // otherwise the panel keeps showing the previous alternative's numbers as current.
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported })));
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives();
-        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan C'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         await analyzeDeck();
-        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan D'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis-stale]')!.hidden).toBe(false);
     });
 
     it('initialize_AnalysisThenAlternativeEdit_ShowsStaleMarker', async () => {
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); document.querySelector<HTMLButtonElement>('[data-deck-modules-alternative]')!.click(); await analyzeDeck();
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); document.querySelector<HTMLButtonElement>('[data-deck-modules-edit]')!.click(); await analyzeDeck();
         const name = document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!; name.value = 'Edited'; name.dispatchEvent(new Event('input', { bubbles: true }));
         expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis-stale]')!.hidden).toBe(false);
     });

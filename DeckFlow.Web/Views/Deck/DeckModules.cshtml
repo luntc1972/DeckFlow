@@ -63,11 +63,15 @@
 
     <div class="deck-modules__overview">
         <div data-deck-modules-alternatives aria-label="Strategy alternatives"></div>
+        <div class="deck-modules__selected-tools" role="group" aria-label="Selected alternative" data-deck-modules-selected-tools hidden>
+            <span data-deck-modules-selected-name></span>
+            <button type="button" class="run-button" data-deck-modules-edit>Edit details</button>
+        </div>
         <p id="deck-modules-balance" data-deck-modules-balance></p>
     </div>
 
     <section class="deck-modules__panel deck-modules__configuration" aria-labelledby="deck-modules-configuration-heading" aria-describedby="deck-modules-profile-hint">
-        <h2 id="deck-modules-configuration-heading">Baseline strategy configuration</h2>
+        <h2 id="deck-modules-configuration-heading" data-deck-modules-configuration-heading>Baseline strategy configuration</h2>
         <div class="deck-modules__field">
             <label for="deck-modules-name">Strategy name</label>
             <input id="deck-modules-name" data-deck-modules-name required />
@@ -86,10 +90,12 @@
             <textarea id="deck-modules-plan" data-deck-modules-plan rows="2" required></textarea>
         </div>
         <button type="button" class="run-button" data-deck-modules-add-alternative>Add strategy alternative</button>
+        <button type="button" class="run-button" data-deck-modules-finish-edit hidden>Done editing</button>
         <div class="deck-modules__feedback" data-deck-modules-feedback="configuration">
             <p role="status" data-deck-modules-live></p>
             <p role="alert" data-deck-modules-error></p>
         </div>
+        <p class="deck-modules__hint deck-modules__hint--ink" id="deck-modules-limit-hint" data-deck-modules-limit-hint hidden>You already have 4 strategy alternatives, the maximum. Remove one to add another.</p>
         @* Why: this hint sits outside the Declared profile field so it can span the whole
            configuration row; inside the field it pushed only that column's select down. *@
         <p class="deck-modules__hint" id="deck-modules-profile-hint">Also sets the mana-base mode used by <code>Analyze mana base</code> &mdash; cEDH and Bracket 4 High Power use tighter land targets than Casual.</p>
