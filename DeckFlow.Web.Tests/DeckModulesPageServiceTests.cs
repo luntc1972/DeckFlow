@@ -15,6 +15,7 @@ using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
+using RestSharp;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -213,11 +214,33 @@ public sealed class DeckModulesPageServiceTests
     [Fact]
     public async Task ImportAsync_FallbackNotice_IsForwardedWithEmptySwapPool()
     {
-        const string notice = "The source could not include sideboard and maybeboard entries.";
-        var loader = new FakeDeckEntryLoader(_ => Task.FromResult(new DeckSourceLoadResult(
-            new List<DeckEntry> { Entry("Command Card", 1, "commander"), Entry("Sol Ring", 1) },
-            notice,
-            IncludedBoardsUnavailable: true)));
+        const string spellbookResponse = """
+            {
+                "commanders": [{ "card": "Command Card", "quantity": 1 }],
+                "main": [{ "card": "Sol Ring", "quantity": 1 }],
+                "sideboard": [{ "card": "Arcane Signet", "quantity": 1 }],
+                "maybeboard": [{ "card": "Lightning Bolt", "quantity": 1 }]
+            }
+            """;
+        var importer = new MoxfieldApiDeckImporter(executeAsync: (request, _) =>
+            Task.FromResult(request.Resource.StartsWith("https://backend.commanderspellbook.com/", StringComparison.Ordinal)
+                ? new RestResponse
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    ResponseStatus = ResponseStatus.Completed,
+                    IsSuccessStatusCode = true,
+                    Content = spellbookResponse,
+                }
+                : new RestResponse
+                {
+                    StatusCode = HttpStatusCode.Forbidden,
+                    ResponseStatus = ResponseStatus.Completed,
+                }));
+        var loader = new DeckEntryLoader(
+            importer,
+            new FakeArchidektDeckImporter(new List<DeckEntry>()),
+            new MoxfieldParser(),
+            new ArchidektParser());
 
         var result = await CreateService(loader).ImportAsync(new DeckModulesImportRequest
         {
@@ -226,7 +249,9 @@ public sealed class DeckModulesPageServiceTests
         });
 
         Assert.True(result.Succeeded);
-        Assert.Equal(notice, result.Value!.ImportNotice);
+        Assert.Contains("Commander Spellbook fallback", result.Value!.ImportNotice);
+        Assert.Equal("Command Card", Assert.Single(result.Value.CommandZone).Name);
+        Assert.Equal("Sol Ring", Assert.Single(result.Value.BaselineMainboardEntries).Name);
         Assert.Empty(result.Value.SwapPoolEntries);
     }
 
