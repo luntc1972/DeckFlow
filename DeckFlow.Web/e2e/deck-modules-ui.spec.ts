@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { assignWithKeyboard } from './support/deck-modules-assign';
 
 const winotaDeck = readFileSync(join(__dirname, 'fixtures', 'winota-cedh.txt'), 'utf8').trim();
+const missingCommanderWarning = 'No commander was found in this import. When pasting, put your commander under a "Commander" line followed by a blank line; for a URL, set the commander on the deck at its source. Then import again.';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
@@ -94,6 +95,39 @@ test('stacks workspace without horizontal overflow on mobile', async ({ page }, 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
+test('warns about a missing commander and clears after a Commander re-import', async ({ page }) => {
+  const dialogs: string[] = [];
+  page.on('dialog', async dialog => {
+    dialogs.push(dialog.message());
+    await dialog.dismiss();
+  });
+
+  await page.goto('/deck-modules');
+  const banner = page.locator('[data-deck-modules-banners]').getByRole('alert');
+  const source = page.locator('#deck-modules-input-source');
+  const deckText = page.locator('#deck-modules-deck-text');
+  const importButton = page.getByRole('button', { name: 'Import deck' });
+
+  await source.selectOption('PasteText');
+  await deckText.fill(winotaDeck);
+  const initialImport = page.waitForResponse('/deck-modules/import');
+  await importButton.click();
+  expect((await initialImport).status()).toBe(200);
+  await expect(banner).toHaveText(missingCommanderWarning);
+
+  await page.reload();
+  await expect(banner).toHaveText(missingCommanderWarning);
+
+  await source.selectOption('PasteText');
+  await deckText.fill('Commander\n1 Winota, Joiner of Forces\n\n1 Sol Ring');
+  const reimport = page.waitForResponse('/deck-modules/import');
+  await importButton.click();
+  expect((await reimport).status()).toBe(200);
+  await expect(banner).toHaveCount(0);
+  await expect(page.locator('[data-deck-modules-command-zone]')).toContainText('Winota, Joiner of Forces');
+  expect(dialogs).toEqual([]);
+});
+
 test('imports, assigns, compiles, and remains usable at the current viewport', async ({ page }, testInfo) => {
   const response = await page.goto('/deck-modules');
   expect(response?.ok(), '/deck-modules should return 200 with flag ON').toBeTruthy();
@@ -111,6 +145,8 @@ test('imports, assigns, compiles, and remains usable at the current viewport', a
   await page.getByRole('button', { name: 'Import deck' }).click();
   const imported = await importResponse;
   expect(imported.status()).toBe(200);
+  await expect(page.locator('[data-deck-modules-banners]').getByRole('alert')).toHaveText(missingCommanderWarning);
+  await expect(page.locator('[data-deck-modules-command-zone]')).toContainText('No commander detected.');
   await expect(page.locator('[data-deck-modules-entries="unassigned"] [data-deck-modules-select]')).not.toHaveCount(0);
 
   await page.locator('[data-deck-modules-name]').fill('Winota Combat');
