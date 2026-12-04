@@ -499,6 +499,39 @@ describe('cut-lab adjust enhancement', () => {
     expect(document.querySelector('[data-cut-lab-sticky-current]')?.textContent).toBe('99/100 cards');
   });
 
+  it('updates the visible remaining count on a light adjust after the queue ends', async () => {
+    buildFixture();
+    const stickyRound = document.querySelector<HTMLElement>('[data-cut-lab-sticky-round]')!;
+    const stickyRemaining = document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]')!;
+    stickyRound.hidden = true;
+    stickyRound.textContent = '';
+
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        patch: buildPatch(buildStateJson(100, 1), {
+          currentCount: 100,
+          cardsRemaining: 0,
+          nextProposal: null,
+        }),
+      }),
+    });
+
+    const button = document.querySelector<HTMLButtonElement>('tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-delta="1"]')!;
+    button.form!.dispatchEvent(new SubmitEvent('submit', {
+      bubbles: true,
+      cancelable: true,
+      submitter: button,
+    }));
+    await flushAdjustSubmit();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(stickyRemaining.textContent).toBe('0 to cut');
+    expect(stickyRemaining.hidden).toBe(false);
+    expect(stickyRound.textContent).toBe('');
+    expect(stickyRound.hidden).toBe(true);
+  });
+
   it.each([
     { currentCount: 100, cardsRemaining: 0, heading: "You're at 100 cards" },
     { currentCount: 106, cardsRemaining: 6, heading: 'Nothing to cut' },
@@ -553,7 +586,10 @@ describe('cut-lab adjust enhancement', () => {
 
     expect(document.querySelector('.cutlab-proposal__heading')?.textContent).toBe(heading);
     expect(document.querySelector('.cutlab-round-banner')).toBeNull();
-    for (const field of ['round', 'remaining', 'accepted']) {
+    const stickyRemaining = document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]');
+    expect(stickyRemaining?.textContent).toBe(`${cardsRemaining} to cut`);
+    expect(stickyRemaining?.hidden).toBe(false);
+    for (const field of ['round', 'accepted']) {
       const stickyField = document.querySelector<HTMLElement>(`[data-cut-lab-sticky-${field}]`);
       expect(stickyField?.hidden).toBe(true);
       expect(stickyField?.textContent).toBe('');

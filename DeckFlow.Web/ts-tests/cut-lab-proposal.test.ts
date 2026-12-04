@@ -1054,7 +1054,10 @@ describe('cut-lab proposal enhancement', () => {
 
     const heading = document.querySelector('.cutlab-proposal__heading');
     expect(heading?.textContent).toBe('Nothing to cut');
-    for (const field of ['round', 'remaining', 'accepted']) {
+    const stickyRemaining = document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]');
+    expect(stickyRemaining?.textContent).toBe(`${basePatch.cardsRemaining} to cut`);
+    expect(stickyRemaining?.hidden).toBe(false);
+    for (const field of ['round', 'accepted']) {
       const stickyField = document.querySelector<HTMLElement>(`[data-cut-lab-sticky-${field}]`);
       expect(stickyField?.hidden).toBe(true);
       expect(stickyField?.textContent).toBe('');
@@ -1064,7 +1067,7 @@ describe('cut-lab proposal enhancement', () => {
     );
   });
 
-  it('keeps sticky locked and current counts visible when a terminal response arrives', async () => {
+  it('keeps sticky locked, current, and remaining counts visible when a terminal response arrives', async () => {
     buildDecisionFixture();
     fetchMock.mockResolvedValue({
       ok: true,
@@ -1101,7 +1104,9 @@ describe('cut-lab proposal enhancement', () => {
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-locked]')?.textContent).toBe('1 locked');
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-current]')?.textContent).toBe('100/100 cards');
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-round]')?.hidden).toBe(true);
-    expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]')?.hidden).toBe(true);
+    const stickyRemaining = document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]');
+    expect(stickyRemaining?.textContent).toBe('0 to cut');
+    expect(stickyRemaining?.hidden).toBe(false);
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-accepted]')?.hidden).toBe(true);
   });
 

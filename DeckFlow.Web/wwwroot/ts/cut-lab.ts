@@ -4125,9 +4125,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       updateProgressFill(patch.currentCount, stickyTargetDeckSize);
     }
 
+    // Why: The remaining count tracks deck size, so it stays visible when the round label and accepted-cut summary are hidden.
+    setStickyField(stickyRemaining, `${patch.cardsRemaining} to cut`);
+
     if (shouldHideRoundFields) {
       setStickyField(stickyRound, null);
-      setStickyField(stickyRemaining, null);
       setStickyField(stickyAccepted, null);
       return;
     }
@@ -4136,7 +4138,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       setStickyField(stickyRound, proposal.roundLabel);
     }
 
-    setStickyField(stickyRemaining, `${patch.cardsRemaining} to cut`);
     setStickyField(stickyAccepted, formatCutsAcceptedSoFar(patch.cutsMade.length));
   };
 
