@@ -186,6 +186,20 @@
         if (action === 'analyze') return analyzing ? 'Analysis is running.' : '';
         return compilation ? '' : 'Compile first — there is nothing to download yet.';
     };
+    const noAlternativeMessage = 'Add a strategy alternative before moving cards to Strategy or Mana Support.';
+    const renderAlternativeMoves = () => {
+        const unavailable = Boolean(draft && !active());
+        root()?.querySelectorAll<HTMLElement>('[data-deck-modules-no-alternative-hint]').forEach(hint => {
+            hint.hidden = !unavailable;
+            hint.parentElement?.querySelectorAll<HTMLButtonElement>(
+                '[data-deck-modules-move$=":strategy"], [data-deck-modules-move$=":mana"]',
+            ).forEach(button => {
+                button.setAttribute('aria-disabled', String(unavailable));
+                if (unavailable) button.setAttribute('aria-describedby', hint.id);
+                else button.removeAttribute('aria-describedby');
+            });
+        });
+    };
     const renderBalance = () => {
         const status = query<HTMLElement>('[data-deck-modules-balance]'); const okay = balanced(); const current = active();
         const report = query<HTMLElement>('.deck-modules__report, [data-deck-modules-report]'); if (report) report.hidden = compilation === null;
@@ -239,7 +253,7 @@
         const profile = query<HTMLSelectElement>('[data-deck-modules-profile]');
         const option = [...(profile?.options ?? [])].find(item => item.value === alternative?.profile);
         summaryProfile.textContent = alternative ? option?.textContent ?? alternative.profile : 'Not selected';
-    } const summaryPlan = query<HTMLElement>('[data-deck-modules-summary-plan]'); if (summaryPlan) summaryPlan.textContent = alternative?.playPlan ?? 'Not entered'; if (editingAlternative && alternative) { const name = query<HTMLInputElement>('[data-deck-modules-name]'); if (name) name.value = alternative.name; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profile) profile.value = alternative.profile; const plan = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (plan) plan.value = alternative.playPlan; } renderCommandZone(); renderAlternatives(); renderPanels(); renderBalance(); renderAnalysis(); renderComparisonPicker(); save(); };
+    } const summaryPlan = query<HTMLElement>('[data-deck-modules-summary-plan]'); if (summaryPlan) summaryPlan.textContent = alternative?.playPlan ?? 'Not entered'; if (editingAlternative && alternative) { const name = query<HTMLInputElement>('[data-deck-modules-name]'); if (name) name.value = alternative.name; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profile) profile.value = alternative.profile; const plan = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (plan) plan.value = alternative.playPlan; } renderCommandZone(); renderAlternatives(); renderPanels(); renderAlternativeMoves(); renderBalance(); renderAnalysis(); renderComparisonPicker(); save(); };
     const selected = (panel: Panel) => Array.from(root()?.querySelectorAll<HTMLInputElement>(`[data-deck-modules-select^="${panel}:"]:checked`) ?? []).map(input => Number(input.dataset.deckModulesSelect?.split(':')[1])).sort((a, b) => b - a);
     // Why (CR-05): a comparison snapshot recorded by analyze() describes the alternative as it
     // stood at that moment. Any draft mutation that can change an alternative's numbers --
@@ -252,6 +266,10 @@
         draft.comparisonAnalyses = {};
     };
     const move = (from: Panel, to: Panel) => {
+        if ((to === 'strategy' || to === 'mana') && !active()) {
+            error(noAlternativeMessage, from);
+            return;
+        }
         clearZone(from);
         if (!draft || from === to) return; compilation = null; invalidateAnalyses(); const source = panelEntries(from); const destination = panelEntries(to); const picks = selected(from); if (!picks.length) { announce(`Select cards in ${panelTitle(from)} first.`, from); return; }
         picks.forEach(index => { const [entry] = source.splice(index, 1); if (entry) destination.push(entry); }); render(); query<HTMLInputElement>(`[data-deck-modules-filter="${to}"]`)?.focus(); announce(`Moved ${picks.length} card entries from ${panelTitle(from)} to ${panelTitle(to)}.`, from);

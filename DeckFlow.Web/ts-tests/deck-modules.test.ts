@@ -10,6 +10,8 @@ const feedbackMarkup = (zone: string) =>
 const feedback = (zone: string, line: 'live' | 'error') =>
     document.querySelector(`[data-deck-modules-feedback="${zone}"] [data-deck-modules-${line}]`)!;
 
+const noAlternativeMessage = 'Add a strategy alternative before moving cards to Strategy or Mana Support.';
+
 const markup = () => `
 <main data-deck-modules data-deck-modules-stage="empty">
   <p data-deck-modules-next></p>
@@ -18,7 +20,7 @@ const markup = () => `
   <div data-deck-modules-banners></div>
   <section data-deck-modules-configuration><input data-deck-modules-name><select data-deck-modules-profile><option value="">Choose a profile</option><option value="Casual">Casual</option><option value="Bracket4HighPower">Bracket 4 High Power</option><option value="Cedh">cEDH</option></select><textarea data-deck-modules-plan></textarea><button data-deck-modules-add-alternative>Add</button>${feedbackMarkup('configuration')}<div data-deck-modules-alternatives></div><span data-deck-modules-summary-profile></span><span data-deck-modules-summary-plan></span></section>
   <section data-deck-modules-command-zone></section><p data-deck-modules-reconciliation></p>
-  ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><tbody data-deck-modules-entries="${panel}"></tbody></table><button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
+  ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><tbody data-deck-modules-entries="${panel}"></tbody></table>${panel === 'unassigned' || panel === 'core' ? `<p id="deck-modules-${panel}-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>${noAlternativeMessage}</p>` : ''}<button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
   <p data-deck-modules-balance></p><p data-deck-modules-blocked-summary></p>${feedbackMarkup('actions')}<p id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p><p id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p><p id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p><p id="deck-modules-copy-blocked" data-deck-modules-blocked="copy">Import a deck before copying compiled text.</p><section data-deck-modules-empty></section><button data-deck-modules-compile aria-describedby="deck-modules-compile-blocked">Compile</button><button data-deck-modules-analyze aria-describedby="deck-modules-analyze-blocked">Analyze mana base</button><button data-deck-modules-export aria-describedby="deck-modules-export-blocked">Export</button><button data-deck-modules-copy aria-describedby="deck-modules-copy-blocked">Copy</button><button data-deck-modules-download>Download</button><button data-deck-modules-restart>Restart</button>
   <section data-deck-modules-report><span data-deck-modules-report-total></span><span data-deck-modules-report-strategy></span><span data-deck-modules-report-mana></span><ul data-deck-modules-diagnostics></ul><ul data-deck-modules-compiled></ul><ul data-deck-modules-swap="add"></ul><ul data-deck-modules-swap="remove"></ul><ul data-deck-modules-swap="reset"></ul></section>
   <section data-deck-modules-analysis hidden><p data-deck-modules-analysis-stale hidden>Cards changed since this analysis.</p><p data-deck-modules-core-only hidden></p><a data-deck-modules-manabase-handoff hidden></a><p data-deck-modules-handoff-note></p><span data-deck-modules-analysis-health></span><span data-deck-modules-analysis-lands></span><span data-deck-modules-analysis-target></span><span data-deck-modules-analysis-land-delta></span><span data-deck-modules-analysis-ramp></span><span data-deck-modules-analysis-hardtocast></span><table><tbody data-deck-modules-analysis-colors></tbody></table><div data-deck-modules-signals hidden><span data-deck-modules-bracket></span><ul data-deck-modules-gamechangers></ul><p data-deck-modules-combo-availability></p><table data-deck-modules-interactions-table><tbody data-deck-modules-interactions></tbody></table><p data-deck-modules-interactions-unavailable hidden></p></div><div data-deck-modules-disclosure hidden><span data-deck-modules-declared-profile></span><p data-deck-modules-declared-plan></p><p data-deck-modules-profile-note hidden></p></div></section>
@@ -64,6 +66,84 @@ const comparisonDelta = (reference: Record<string, unknown> = {}, other: Record<
 
 describe('DeckFlowDeckModules', () => {
     beforeEach(() => { document.body.innerHTML = markup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); });
+
+    it('move_GuardWithoutAlternative_KeepsTheCard', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+
+        const storedDraft = () => JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!);
+        const selectFirst = (panel: string) => {
+            document.querySelector<HTMLInputElement>(`[data-deck-modules-entries="${panel}"] input`)!.checked = true;
+        };
+        const move = (spec: string) => document.querySelector<HTMLButtonElement>(`[data-deck-modules-move="${spec}"]`)!;
+
+        move('unassigned:strategy').removeAttribute('aria-disabled');
+        selectFirst('unassigned');
+        move('unassigned:strategy').click();
+
+        expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent,
+            'RED move_GuardWithoutAlternative_KeepsTheCard').toBe('3');
+        expect(storedDraft().unassignedEntries).toEqual(imported.baselineMainboardEntries);
+        expect(feedback('unassigned', 'error').textContent).toBe(noAlternativeMessage);
+
+        selectFirst('unassigned');
+        move('unassigned:core').click();
+        move('core:mana').removeAttribute('aria-disabled');
+        selectFirst('core');
+        move('core:mana').click();
+
+        expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe('2');
+        expect(document.querySelector('[data-deck-modules-count="core"]')!.textContent).toBe('1');
+        expect(storedDraft().coreEntries).toHaveLength(1);
+        expect(feedback('core', 'error').textContent).toBe(noAlternativeMessage);
+    });
+
+    it('render_NoAlternative_DisablesStrategyAndManaMovesWithHint', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+
+        const panels = ['unassigned', 'core'].map(panel => ({
+            hint: document.querySelector<HTMLElement>(`#deck-modules-${panel}-no-alternative-hint`)!,
+            buttons: ['strategy', 'mana'].map(target =>
+                document.querySelector<HTMLButtonElement>(`[data-deck-modules-move="${panel}:${target}"]`)!),
+        }));
+        for (const { hint, buttons } of panels) {
+            for (const button of buttons) {
+                expect(button.getAttribute('aria-disabled'),
+                    'RED render_NoAlternative_DisablesStrategyAndManaMovesWithHint').toBe('true');
+                expect(button.getAttribute('aria-describedby')).toBe(hint.id);
+                expect(button.disabled).toBe(false);
+            }
+            expect(hint.hidden).toBe(false);
+            expect(hint.textContent).toBe(noAlternativeMessage);
+        }
+
+        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
+        document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
+        document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Plan A.';
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+
+        for (const { hint, buttons } of panels) {
+            for (const button of buttons) {
+                expect(button.getAttribute('aria-disabled')).toBe('false');
+                expect(button.hasAttribute('aria-describedby')).toBe(false);
+            }
+            expect(hint.hidden).toBe(true);
+        }
+    });
+
+    it('move_KeyboardOnDisabledStrategyButton_DoesNothing', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
+        const button = document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:strategy"]')!;
+        button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+        expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent,
+            'RED move_KeyboardOnDisabledStrategyButton_DoesNothing').toBe('3');
+        expect(document.querySelector('[data-deck-modules-count="strategy"]')!.textContent).toBe('0');
+    });
 
     const importBanners = () => document.querySelectorAll('[data-deck-modules-banners] .warning-banner[role="status"]');
 

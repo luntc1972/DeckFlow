@@ -8081,6 +8081,16 @@ pre {
     background: var(--panel);
     color: var(--ink);
   }
+
+  .deck-modules__move-bar > button[data-deck-modules-move][aria-disabled="true"] {
+    color: var(--muted);
+  }
+}
+
+@media (forced-colors: active) {
+  .deck-modules__move-bar > button[data-deck-modules-move][aria-disabled="true"] {
+    color: GrayText;
+  }
 }
 
 .deck-modules > button {
