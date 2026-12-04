@@ -9,6 +9,16 @@ namespace DeckFlow.Web.Tests;
 public sealed class CutLabViewModelTests
 {
     [Theory]
+    [InlineData(0, 0, 0, "Lands: 0/0 (0%) as your pool stands now (0 cards).")]
+    [InlineData(1, 8, 1, "Lands: 1/8 (13%) as your pool stands now (1 cards).")]
+    [InlineData(19, 32.5, 86, "Lands: 19/32 (58%) as your pool stands now (86 cards).")]
+    public void FormatLandsSummary_VaryingLandCounts_FormatsCountTargetPercentageAndPoolSize(
+        int actualLands, double targetLands, int currentCount, string expected)
+    {
+        Assert.Equal(expected, CutLabViewModel.FormatLandsSummary(actualLands, targetLands, currentCount));
+    }
+
+    [Theory]
     [InlineData("", false, false)]
     [InlineData("", true, true)]
     [InlineData("stax", false, true)]

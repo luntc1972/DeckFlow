@@ -805,7 +805,8 @@ public sealed class CutLabApiControllerTests
                 Card("Arcane Signet", quantity: 1),
                 Card("Counterspell", quantity: 96, isLocked: true),
             ]);
-        CutLabApiController controller = CreateController(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)), new FakeSimulationService());
+        var simulation = new FakeSimulationService { LandCounts = (2, 36) };
+        CutLabApiController controller = CreateController(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)), simulation);
 
         ActionResult<CutLabAdjustApiResponse> response = await controller.PostAdjustAsync(
             new CutLabAdjustApiRequest
@@ -828,6 +829,7 @@ public sealed class CutLabApiControllerTests
         Assert.Equal(0, payload.CardsRemaining);
         Assert.Equal(payload.Patch.CardsRemaining, payload.CardsRemaining);
         Assert.Equal(100, payload.Patch.CurrentCount);
+        Assert.Equal("Lands: 2/36 (6%) as your pool stands now (100 cards).", payload.Patch.LandsSummary);
         Assert.True(payload.Patch.CanBuildExport);
         CutLabQuantityTunerRowDto islandRow = Assert.Single(payload.Patch.QuantityTuners, row => row.CardName == "Island");
         Assert.Equal(2, islandRow.CurrentQuantity);
@@ -2141,6 +2143,8 @@ public sealed class CutLabApiControllerTests
 
         public bool ThrowOnBaseline { get; init; }
 
+        public (int Actual, double Target) LandCounts { get; init; }
+
         public int DeltaCalls { get; private set; }
 
         public Task<CutLabSimulationResult> BuildSnapshotResult(
@@ -2159,7 +2163,11 @@ public sealed class CutLabApiControllerTests
                 throw new InvalidOperationException("Baseline rebuild failed.");
             }
 
-            return Task.FromResult(new CutLabSimulationResult());
+            return Task.FromResult(new CutLabSimulationResult
+            {
+                ActualLands = LandCounts.Actual,
+                TargetLands = LandCounts.Target,
+            });
         }
 
         public Task<CutLabMetricSnapshot> BuildSnapshot(
