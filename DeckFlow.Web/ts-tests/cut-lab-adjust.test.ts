@@ -499,19 +499,23 @@ describe('cut-lab adjust enhancement', () => {
     expect(document.querySelector('[data-cut-lab-sticky-current]')?.textContent).toBe('99/100 cards');
   });
 
-  it('renders the terminal at-target proposal when adjust preserves proposals', async () => {
+  it.each([
+    { currentCount: 100, cardsRemaining: 0, heading: "You're at 100 cards" },
+    { currentCount: 106, cardsRemaining: 6, heading: 'Nothing to cut' },
+  ])('clears sticky round fields for a terminal adjust at $currentCount cards', async ({ currentCount, cardsRemaining, heading }) => {
     buildFixture();
-    const nextStateJson = buildStateJson(99, 1);
+    const nextStateJson = buildStateJson(currentCount - 1, 1);
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
         patch: buildPatch(nextStateJson, {
-          currentCount: 100,
-          canBuildExport: true,
+          currentCount,
+          cardsRemaining,
+          canBuildExport: currentCount === 100,
           nextProposal: {
             isTerminal: true,
-            isAtTarget: true,
-            isNothingToCut: false,
+            isAtTarget: currentCount === 100,
+            isNothingToCut: currentCount > 100,
             cardName: '',
             roundKey: '',
             roundLabel: '',
@@ -547,10 +551,13 @@ describe('cut-lab adjust enhancement', () => {
     }));
     await flushAdjustSubmit();
 
-    expect(document.querySelector('.cutlab-proposal__heading')?.textContent).toBe("You're at 100 cards");
+    expect(document.querySelector('.cutlab-proposal__heading')?.textContent).toBe(heading);
     expect(document.querySelector('.cutlab-round-banner')).toBeNull();
-    expect(document.querySelector('[data-cut-lab-sticky-remaining]')?.textContent).toBe('0 to cut');
-    expect(document.querySelector('[data-cut-lab-sticky-round]')?.textContent).toBe('Round 1');
+    for (const field of ['round', 'remaining', 'accepted']) {
+      const stickyField = document.querySelector<HTMLElement>(`[data-cut-lab-sticky-${field}]`);
+      expect(stickyField?.hidden).toBe(true);
+      expect(stickyField?.textContent).toBe('');
+    }
   });
 
   it('preserves the existing proposal panel when adjust returns a non-terminal proposal', async () => {

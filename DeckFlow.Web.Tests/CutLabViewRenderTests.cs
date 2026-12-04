@@ -141,13 +141,24 @@ public sealed class CutLabViewRenderTests
     {
         CutLabViewModel model = BuildTwinBadgeModel() with
         {
-            CurrentCount = 102,
+            CurrentCount = 106,
             Proposal = new CutLabProposalView { IsNothingToCut = true },
+            StickyBar = new CutLabStickyBarView
+            {
+                HasStickyBar = true,
+                CurrentCount = 106,
+                RoundLabel = CutLabCutRoundEngine.SecondPassDeferredLabel,
+                CardsRemainingToCut = 6,
+            },
         };
 
         string html = await RenderAsync(model);
 
         Assert.Contains(">Nothing to cut</p>", html);
+        Assert.Matches("""<span[^>]*data-cut-lab-sticky-round[^>]*hidden[^>]*></span>""", html);
+        Assert.Matches("""<span[^>]*data-cut-lab-sticky-remaining[^>]*hidden[^>]*></span>""", html);
+        Assert.Matches("""<span[^>]*data-cut-lab-sticky-accepted[^>]*hidden[^>]*></span>""", html);
+        Assert.Contains(">106/100 cards</span>", html);
         Assert.Contains("No more cards are queued. Use Re-run all rounds to reconsider rejected cards. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.", html);
     }
 

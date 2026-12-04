@@ -1054,6 +1054,11 @@ describe('cut-lab proposal enhancement', () => {
 
     const heading = document.querySelector('.cutlab-proposal__heading');
     expect(heading?.textContent).toBe('Nothing to cut');
+    for (const field of ['round', 'remaining', 'accepted']) {
+      const stickyField = document.querySelector<HTMLElement>(`[data-cut-lab-sticky-${field}]`);
+      expect(stickyField?.hidden).toBe(true);
+      expect(stickyField?.textContent).toBe('');
+    }
     expect(heading?.nextElementSibling?.textContent).toBe(
       'No more cards are queued. Use Re-run all rounds to reconsider rejected cards. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.',
     );

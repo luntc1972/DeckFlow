@@ -4099,22 +4099,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     fallbackNote?.classList.add('hidden');
   };
 
-  const patchStickyBar = (
-    patch: CutLabUiPatch,
-    options: { preserveProposal?: boolean; preserveCutsSection?: boolean } = {},
-  ): void => {
+  const patchStickyBar = (patch: CutLabUiPatch, proposal: CutLabDecisionNextProposal | null): void => {
     const setStickyField = (element: HTMLElement | null, text: string | null): void => {
       if (!element) {
         return;
       }
 
-      if (text === null) {
-        element.setAttribute('hidden', '');
-        return;
-      }
-
-      element.textContent = text;
-      element.removeAttribute('hidden');
+      element.textContent = text ?? '';
+      element.hidden = text === null;
     };
 
     setExportEnabled(patch.canBuildExport);
@@ -4124,9 +4116,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const stickyAccepted = getStickyAccepted();
     const stickyCurrent = getStickyCurrent();
     const stickyTargetDeckSize = getStickyTargetDeckSize();
-    const shouldHideRoundFields = !options.preserveProposal
-      && patch.nextProposal !== null
-      && (patch.nextProposal.isTerminal || patch.nextProposal.roundLabel.trim() === '');
+    const shouldHideRoundFields = proposal
+      ? proposal.isTerminal || proposal.roundLabel.trim() === ''
+      : stickyRound?.hidden === true;
 
     if (stickyCurrent) {
       stickyCurrent.textContent = `${patch.currentCount}/${stickyTargetDeckSize} cards`;
@@ -4140,8 +4132,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    if (!options.preserveProposal && patch.nextProposal) {
-      setStickyField(stickyRound, patch.nextProposal.roundLabel);
+    if (proposal) {
+      setStickyField(stickyRound, proposal.roundLabel);
     }
 
     setStickyField(stickyRemaining, `${patch.cardsRemaining} to cut`);
@@ -4158,7 +4150,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     setExportEnabled(patch.canBuildExport);
     patchExportCountStatus(patch.currentCount);
     renderWhatifSelectOptions(patch.whatifCardOutOptions, patch.whatifCardInOptions);
-    patchStickyBar(patch, options);
+    patchStickyBar(patch, shouldRenderProposal ? patch.nextProposal : null);
     const cutTab = getStepTabById(3);
     cutTab?.classList.toggle('is-complete', patch.cardsRemaining === 0);
     const cutDescription = cutTab?.querySelector<HTMLElement>('.prompt-step-tab__description');
