@@ -20,10 +20,14 @@ nothing is written server-side.
 
 ## Import
 
-Start from a public Archidekt/Moxfield URL or a pasted decklist. Deck Modules reads the same
-commander-eligible card resolution as Mana Base: if the import already carries a clear command
-zone, that becomes the fixed baseline. Maybeboard and sideboard entries are excluded from the
-baseline — only commander-board and mainboard cards are pulled in.
+Start from a public Archidekt/Moxfield URL or a pasted decklist. Deck Modules reads the command
+zone only from a commander section in the import (when pasting, a `Commander` header);
+it does not guess the commander from the card list, so a paste without one shows a warning and an
+empty command zone. Mainboard, maybeboard and sideboard cards are all imported into Unassigned, so
+the cards you would swap in are available to assign; a card you leave in Unassigned is left out of
+every configuration. If Moxfield blocks the request, the import falls back to Commander Spellbook,
+which cannot supply the maybeboard or sideboard: paste the Moxfield export text instead to include
+them.
 
 ## Guided first-run setup
 

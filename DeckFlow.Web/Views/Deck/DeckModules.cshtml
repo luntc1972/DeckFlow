@@ -9,7 +9,7 @@
 
 <section class="result-panel deck-modules" data-deck-modules data-deck-modules-stage="empty">
     <h1>Deck Modules</h1>
-    <p>Import a baseline, then assign every mainboard card to Core, an active Strategy, or its linked Mana Support.</p>
+    <p>Import a baseline, then assign its cards (mainboard, maybeboard and sideboard) to Core, an active Strategy, or its linked Mana Support. Cards you leave in Unassigned are left out of every configuration.</p>
     <p class="deck-modules__next" id="deck-modules-next" role="status" aria-atomic="true" data-deck-modules-next>Start by importing a baseline deck below.</p>
     <p data-deck-modules-live aria-live="polite" role="status"></p>
     <p data-deck-modules-error role="alert"></p>
@@ -17,10 +17,10 @@
     <details class="deck-modules__howto">
         <summary>How Deck Modules works &mdash; the whole flow in 7 steps</summary>
         <ol class="deck-modules__howto-steps">
-            <li>Import the baseline deck &mdash; paste a decklist or a public Moxfield/Archidekt URL, then <code>Import deck</code>. The command zone is fixed from that import and cannot be edited here.</li>
+            <li>Import the baseline deck &mdash; paste a decklist or a public Moxfield/Archidekt URL, then <code>Import deck</code>. Maybeboard and sideboard cards are imported too and start in Unassigned. The command zone is read from the import (when pasting, put the commander under a <code>Commander</code> line) and cannot be edited here.</li>
             <li>Name your first strategy, write the one-sentence play plan, then <code>Add strategy alternative</code>. Repeat until you have 2&ndash;4 alternatives.</li>
-            <li>Assign every Unassigned card to <strong>Core</strong> (shared by every alternative), the active alternative&rsquo;s <strong>Strategy</strong>, or its linked <strong>Mana Support</strong>.</li>
-            <li>Balance the alternatives: each needs the same Strategy card count. The balance line names any alternative that is off and by how much.</li>
+            <li>Assign the Unassigned cards you want to <strong>Core</strong> (shared by every alternative), the active alternative&rsquo;s <strong>Strategy</strong>, or its linked <strong>Mana Support</strong>. A card left in Unassigned is left out of every configuration.</li>
+            <li>Balance the alternatives: each needs the same Strategy card count (Mana Support is not counted). Each alternative's chip also shows its Total (command zone, Core, Strategy and Mana Support together), which must reach 100 for a full deck. The balance line names any alternative that is off and by how much.</li>
             <li><code>Compile modules</code> for one 100-card configuration, its legality diagnostics, and the IN/OUT/RESET swap checklist.</li>
             <li>Optional: <code>Analyze mana base</code> for mana and interaction deltas, or compare two compiled configurations side by side.</li>
             <li>Copy or download the compiled text, then paste it into your AI.</li>
@@ -34,6 +34,7 @@
             IdPrefix: "deck-modules",
             PanelKeyPrefix: "deck-modules",
             TextLabel: "Paste a decklist (one card per line)"))
+        <p class="deck-modules__hint deck-modules__hint--ink">When pasting: put the commander under a "Commander" line, followed by a blank line. "Maybeboard" and "Sideboard" sections are imported too.</p>
         <button type="submit" class="run-button">Import deck</button>
     </form>
     <p data-deck-modules-notice role="status"></p>
