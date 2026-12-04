@@ -340,15 +340,16 @@ test('restores an accepted cut and reverts the working list counts', async ({ pa
   await expect(page.locator('.cutlab-cuts-made__row')).toHaveCount(0);
 });
 
-test('restarts rounds 1 and 2 without undoing accepted cuts or touching later-round decisions', async ({ page }) => {
+test('restarts all rounds without undoing accepted cuts', async ({ page }) => {
   await importPoolToRoleFloors(page);
   await waitForCutRounds(page);
 
   const round1RejectedCard = 'Counterspell';
   const acceptedCard = 'Exotic Orchard';
   const round2DeferredCard = 'Demonic Tutor';
+  const round3RejectedCard = 'Enlightened Tutor';
   const infrastructureDeferredCard = 'Fellwar Stone';
-  await page.evaluate(({ round1RejectedCard, acceptedCard, round2DeferredCard, infrastructureDeferredCard }) => {
+  await page.evaluate(({ round1RejectedCard, acceptedCard, round2DeferredCard, round3RejectedCard, infrastructureDeferredCard }) => {
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="CutLabStateJson"]'));
     for (const input of inputs) {
       const state = JSON.parse(input.value) as {
@@ -358,11 +359,12 @@ test('restarts rounds 1 and 2 without undoing accepted cuts or touching later-ro
         { cardName: round1RejectedCard, kind: 1, round: 'round-1', ordinal: 1 },
         { cardName: round2DeferredCard, kind: 2, round: 'round-2', ordinal: 2 },
         { cardName: acceptedCard, kind: 0, round: 'round-3', ordinal: 3 },
-        { cardName: infrastructureDeferredCard, kind: 2, round: 'infrastructure', ordinal: 4 },
+        { cardName: round3RejectedCard, kind: 1, round: 'round-3', ordinal: 4 },
+        { cardName: infrastructureDeferredCard, kind: 2, round: 'infrastructure', ordinal: 5 },
       ];
       input.value = JSON.stringify(state);
     }
-  }, { round1RejectedCard, acceptedCard, round2DeferredCard, infrastructureDeferredCard });
+  }, { round1RejectedCard, acceptedCard, round2DeferredCard, round3RejectedCard, infrastructureDeferredCard });
 
   page.once('dialog', async dialog => {
     expect(dialog.message()).toContain('Re-run all rounds');
@@ -380,15 +382,17 @@ test('restarts rounds 1 and 2 without undoing accepted cuts or touching later-ro
   expect(state.decisions.some(decision => decision.cardName === acceptedCard && decision.kind === 0)).toBe(true);
   expect(state.decisions.some(decision => decision.cardName === round1RejectedCard)).toBe(false);
   expect(state.decisions.some(decision => decision.cardName === round2DeferredCard)).toBe(false);
-  expect(state.decisions.some(decision => decision.cardName === infrastructureDeferredCard)).toBe(true);
+  expect(state.decisions.some(decision => decision.cardName === round3RejectedCard)).toBe(false);
+  expect(state.decisions.some(decision => decision.cardName === infrastructureDeferredCard)).toBe(false);
   await expect(page.locator('[data-cut-lab-sticky-accepted]')).toContainText('1 cut so far');
 
+  const clearedCards = [round1RejectedCard, round2DeferredCard, round3RejectedCard, infrastructureDeferredCard];
   const resurfaced = new Set<string>();
   for (let guard = 0; guard < 12; guard += 1) {
     const proposalHeading = await page.locator('.cutlab-proposal__heading').textContent();
     const cardName = proposalHeading?.replace(/^Proposed cut:\s*/, '').trim() ?? '';
     expect(cardName).not.toBe(acceptedCard);
-    if (cardName === round1RejectedCard || cardName === round2DeferredCard) {
+    if (clearedCards.includes(cardName)) {
       resurfaced.add(cardName);
     }
 
