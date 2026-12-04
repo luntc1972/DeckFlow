@@ -258,7 +258,11 @@ describe('DeckFlowDeckModules', () => {
 
         document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
         const button = document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:strategy"]')!;
-        button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        button.dispatchEvent(enter);
+
+        expect(enter.defaultPrevented).toBe(true);
+        expect(feedback('unassigned', 'error').textContent).toBe('');
 
         expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent,
             'RED move_KeyboardOnDisabledStrategyButton_DoesNothing').toBe('3');
