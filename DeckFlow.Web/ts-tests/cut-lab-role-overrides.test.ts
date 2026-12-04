@@ -249,7 +249,7 @@ const buildFixture = (options: { includePlainsRow?: boolean; addableBasics?: str
     </section>
     <section class="result-panel" data-cut-lab-cuts-made-section="true">
       <details class="cutlab-cuts-made" open>
-        <summary>Cuts made · 1 card</summary>
+        <summary>1 card</summary>
         <div class="cutlab-cuts-made__row">
           <span>Old Cut</span>
           <span class="prompt-size-note">cut in Round 1</span>
