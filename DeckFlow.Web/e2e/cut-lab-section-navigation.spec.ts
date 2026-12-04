@@ -238,7 +238,7 @@ for (const [width, height] of [[1440, 900], [800, 900], [390, 844]]) {
       ['Packages', 'packages', 2],
       ['Tune quantities', 'tune', 3],
       ['Goals', 'goals', 4],
-    ]) {
+    ] as const) {
       if (width >= 1024) {
         await page.locator(`#cut-lab-step-tab-${step}`).click();
       }
