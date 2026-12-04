@@ -179,7 +179,7 @@ describe('DeckFlowDeckModules', () => {
         expect(expectCommanderAlert()).toBe(banner);
 
         document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
-        expect(feedback('configuration', 'error').textContent).toContain('Enter a baseline strategy name');
+        expect(feedback('configuration', 'error').textContent).toContain('Enter a strategy name');
         expect(expectCommanderAlert()).toBe(banner);
     });
 
@@ -1088,7 +1088,7 @@ describe('DeckFlowDeckModules', () => {
         document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
 
         const configurationError = feedback('configuration', 'error');
-        expect(configurationError.textContent, 'RED actionStart_ClearsItsZoneFirst').toContain('Enter a baseline strategy name');
+        expect(configurationError.textContent, 'RED actionStart_ClearsItsZoneFirst').toContain('Enter a strategy name');
         addTwoAlternatives();
         expect(configurationError.textContent).toBe('');
         expect(feedback('import', 'live').textContent).toBe(importSummary);
@@ -1250,7 +1250,61 @@ describe('DeckFlowDeckModules', () => {
 
     it('initialize_AddAlternativeWithoutName_ReportsValidationError', async () => {
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
-        expect(feedback('configuration', 'error').textContent).toContain('Enter a baseline strategy name');
+        expect(feedback('configuration', 'error').textContent, 'RED initialize_AddAlternativeWithoutName_ReportsValidationError')
+            .toBe('Enter a strategy name and a declared profile before adding the alternative.');
+    });
+
+    it('addAlternative_MissingFields_ListsExactlyTheMissingFields', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        const add = document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!;
+        const error = feedback('configuration', 'error');
+
+        add.click();
+        expect(error.textContent, 'RED addAlternative_MissingFields_ListsExactlyTheMissingFields')
+            .toBe('Enter a strategy name, a declared profile and a one-sentence play plan before adding the alternative.');
+
+        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
+        document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win quickly.';
+        add.click();
+        expect(error.textContent).toBe('Enter a declared profile before adding the alternative.');
+    });
+
+    it('addAlternative_Success_ClearsFormAndRefreshesProfileWidget', async () => {
+        const refresh = vi.fn();
+        vi.stubGlobal('DeckFlow', { ...window.DeckFlow, refreshDfSelect: refresh });
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        const name = document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!;
+        const profile = document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!;
+        const plan = document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!;
+        name.value = 'Plan A';
+        profile.value = 'Cedh';
+        plan.value = 'Win quickly.';
+        refresh.mockClear();
+
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+        expect(name.value).toBe('');
+        expect(profile.value).toBe('');
+        expect(plan.value).toBe('');
+        expect(refresh, 'RED addAlternative_Success_ClearsFormAndRefreshesProfileWidget')
+            .toHaveBeenLastCalledWith(profile);
+        expect(feedback('configuration', 'live').textContent)
+            .toBe('Added "Plan A". You now have 1 of 4 alternatives.');
+    });
+
+    it('addAlternative_WithoutDeckFlowNamespace_StillAdds', async () => {
+        vi.stubGlobal('DeckFlow', undefined);
+        delete window.DeckFlow;
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
+        document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
+        document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win quickly.';
+
+        expect(() => document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click())
+            .not.toThrow();
+        expect(document.querySelector('[data-deck-modules-alternatives]')!.textContent).toContain('Plan A');
     });
 
     it('initialize_CompiledDraftThenMove_DisablesCopyAndExport', async () => {

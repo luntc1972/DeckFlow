@@ -1,3 +1,10 @@
+interface Window {
+  DeckFlow?: {
+    attachDfSelect?: () => void;
+    refreshDfSelect?: (select: HTMLSelectElement) => void;
+  };
+}
+
 (() => {
     const storageKey = 'deckflow.deck-modules.v1';
     const version = 1;
@@ -277,7 +284,10 @@
         const profile = query<HTMLSelectElement>('[data-deck-modules-profile]');
         const option = [...(profile?.options ?? [])].find(item => item.value === alternative?.profile);
         summaryProfile.textContent = alternative ? option?.textContent ?? alternative.profile : 'Not selected';
-    } const summaryPlan = query<HTMLElement>('[data-deck-modules-summary-plan]'); if (summaryPlan) summaryPlan.textContent = alternative?.playPlan ?? 'Not entered'; if (editingAlternative && alternative) { const name = query<HTMLInputElement>('[data-deck-modules-name]'); if (name) name.value = alternative.name; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profile) profile.value = alternative.profile; const plan = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (plan) plan.value = alternative.playPlan; } renderCommandZone(); renderAlternatives(); renderPanels(); renderAlternativeMoves(); renderBalance(); renderAnalysis(); renderComparisonPicker(); save(); };
+    } const summaryPlan = query<HTMLElement>('[data-deck-modules-summary-plan]'); if (summaryPlan) summaryPlan.textContent = alternative?.playPlan ?? 'Not entered'; if (editingAlternative && alternative) { const name = query<HTMLInputElement>('[data-deck-modules-name]'); if (name) name.value = alternative.name; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profile && profile.value !== alternative.profile) {
+        profile.value = alternative.profile;
+        window.DeckFlow?.refreshDfSelect?.(profile);
+    } const plan = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (plan) plan.value = alternative.playPlan; } renderCommandZone(); renderAlternatives(); renderPanels(); renderAlternativeMoves(); renderBalance(); renderAnalysis(); renderComparisonPicker(); save(); };
     const selected = (panel: Panel) => Array.from(root()?.querySelectorAll<HTMLInputElement>(`[data-deck-modules-select^="${panel}:"]:checked`) ?? []).map(input => Number(input.dataset.deckModulesSelect?.split(':')[1])).sort((a, b) => b - a);
     // Why (CR-05): a comparison snapshot recorded by analyze() describes the alternative as it
     // stood at that moment. Any draft mutation that can change an alternative's numbers --
@@ -420,9 +430,48 @@
         });
         visible?.focus();
     };
+    const listMissingAlternativeFields = (name: string, profile: string, playPlan: string) => {
+        const fields: string[] = [];
+        if (!name) fields.push('a strategy name');
+        if (!profile) fields.push('a declared profile');
+        if (!playPlan) fields.push('a one-sentence play plan');
+        const lastField = fields.pop();
+        return fields.length ? `${fields.join(', ')} and ${lastField}` : lastField;
+    };
     const addAlternative = () => {
         clearZone('configuration');
-        if (!draft || draft.alternatives.length >= 4) return; const name = query<HTMLInputElement>('[data-deck-modules-name]')?.value.trim() ?? ''; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]')?.value ?? ''; const playPlan = query<HTMLTextAreaElement>('[data-deck-modules-plan]')?.value.trim() ?? ''; if (!name || !profile || !playPlan) { error('Enter a baseline strategy name, profile, and one-sentence play plan before assigning cards.', 'configuration'); return; } compilation = null; invalidateAnalyses(); const alternative = { id: crypto.randomUUID?.() ?? `${Date.now()}-${draft.alternatives.length}`, name, profile, playPlan, mainboardEntries: [], manaSupportName: `${name} Mana Support`, manaSupportEntries: [] }; draft.alternatives.push(alternative); draft.selectedAlternativeId = alternative.id; markDraftChanged(); editingAlternative = false; render(); const nameInput = query<HTMLInputElement>('[data-deck-modules-name]'); if (nameInput) { nameInput.value = ''; nameInput.focus(); } const profileInput = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profileInput) profileInput.value = ''; const planInput = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (planInput) planInput.value = ''; };
+        const limit = 4;
+        if (!draft || draft.alternatives.length >= limit) return;
+        const nameInput = query<HTMLInputElement>('[data-deck-modules-name]');
+        const profileInput = query<HTMLSelectElement>('[data-deck-modules-profile]');
+        const planInput = query<HTMLTextAreaElement>('[data-deck-modules-plan]');
+        const name = nameInput?.value.trim() ?? '';
+        const profile = profileInput?.value ?? '';
+        const playPlan = planInput?.value.trim() ?? '';
+        const missingFields = listMissingAlternativeFields(name, profile, playPlan);
+        if (missingFields) {
+            error(`Enter ${missingFields} before adding the alternative.`, 'configuration');
+            return;
+        }
+        compilation = null;
+        invalidateAnalyses();
+        const alternative = { id: crypto.randomUUID?.() ?? `${Date.now()}-${draft.alternatives.length}`, name, profile, playPlan, mainboardEntries: [], manaSupportName: `${name} Mana Support`, manaSupportEntries: [] };
+        draft.alternatives.push(alternative);
+        draft.selectedAlternativeId = alternative.id;
+        markDraftChanged();
+        editingAlternative = false;
+        render();
+        if (nameInput) {
+            nameInput.value = '';
+            nameInput.focus();
+        }
+        if (profileInput) {
+            profileInput.value = '';
+            window.DeckFlow?.refreshDfSelect?.(profileInput);
+        }
+        if (planInput) planInput.value = '';
+        announce(`Added "${name}". You now have ${draft.alternatives.length} of ${limit} alternatives.`, 'configuration');
+    };
     const normalizeLine = (value: unknown) => String(value ?? '').replace(/\r|\n/g, ' ').trim();
     const buildExportText = (report: unknown) => { const compilationReport = report as { commandZoneEntries?: Entry[]; mainboardEntries?: Entry[]; swapPlan?: { toAdd?: Entry[]; toRemove?: Entry[]; toReset?: Entry[] } }; let text = ''; const appendEntries = (heading: string, entries: Entry[] | undefined) => { text += `== ${heading} ==\n`; (entries ?? []).forEach(entry => { text += `${entry.quantity} ${normalizeLine(entry.name)}\n`; }); text += '\n'; }; const appendSwapEntries = (prefix: string, sign: string, entries: Entry[] | undefined) => { (entries ?? []).forEach(entry => { text += `${prefix} - ${sign}${entry.quantity} ${normalizeLine(entry.name)}\n`; }); }; appendEntries('Command Zone', compilationReport.commandZoneEntries); appendEntries('Mainboard', compilationReport.mainboardEntries); appendSwapEntries('IN', '+', compilationReport.swapPlan?.toAdd); appendSwapEntries('OUT', '-', compilationReport.swapPlan?.toRemove); appendSwapEntries('RESET', '-', compilationReport.swapPlan?.toReset); return text; };
     const copy = async () => {
