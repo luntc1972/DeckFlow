@@ -49,6 +49,124 @@ const comparisonDelta = (reference: Record<string, unknown> = {}, other: Record<
 describe('DeckFlowDeckModules', () => {
     beforeEach(() => { document.body.innerHTML = markup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); });
 
+    const importPoolDraft = async (response: typeof imported, count: string) => {
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => response });
+        vi.stubGlobal('fetch', fetchMock);
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        document.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://example.test/deck';
+        document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!
+            .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe(count));
+        return fetchMock;
+    };
+
+    const unassignedCardCells = () => Array.from(
+        document.querySelectorAll<HTMLTableRowElement>('[data-deck-modules-entries="unassigned"] tr'),
+        row => row.cells[2],
+    );
+
+    const moveSideCardToCore = () => {
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input[aria-label="Select Side Card"]')!.checked = true;
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+    };
+
+    it('importDeck_SwapPoolEntries_SeedUnassignedAfterBaseline', async () => {
+        const response = { ...imported, swapPoolEntries: [
+            { name: 'Side Card', quantity: 1, board: 'sideboard' },
+            { name: 'Maybe Card', quantity: 2, board: 'Maybeboard' },
+            { name: 'Able Side', quantity: 1, board: 'sideboard' },
+        ] };
+
+        await importPoolDraft(response, '7');
+
+        expect(unassignedCardCells().map(cell => cell.firstChild?.textContent)).toEqual([
+            ...imported.baselineMainboardEntries.map(entry => entry.name), 'Side Card', 'Maybe Card', 'Able Side',
+        ]);
+    });
+
+    it('renderRows_SwapBoardEntry_ShowsOriginBadgeOnly', async () => {
+        const response = { ...imported, swapPoolEntries: [
+            { name: 'Side Card', quantity: 1, board: 'sideboard' },
+            { name: 'Maybe Card', quantity: 2, board: 'Maybeboard' },
+            { name: '<b>Markup Side</b>', quantity: 1, board: 'sideboard' },
+        ], baselineMainboardEntries: [
+            { ...imported.baselineMainboardEntries[0], board: 'mainboard' },
+            ...imported.baselineMainboardEntries.slice(1),
+        ] };
+
+        await importPoolDraft(response, '7');
+
+        const [firstBaseline, secondBaseline, thirdBaseline, side, maybe, literal] = unassignedCardCells();
+        for (const cell of [firstBaseline, secondBaseline, thirdBaseline]) {
+            expect(cell.closest('tr')!.querySelector('.deck-modules__origin')).toBeNull();
+        }
+        expect(Array.from(side.closest('tr')!.querySelectorAll('.deck-modules__origin'), badge => badge.textContent)).toEqual(['Sideboard']);
+        expect(Array.from(maybe.closest('tr')!.querySelectorAll('.deck-modules__origin'), badge => badge.textContent)).toEqual(['Maybeboard']);
+        expect(side.closest('tr')!.querySelector('input[type="checkbox"]')!.getAttribute('aria-label')).toBe('Select Side Card');
+        expect(literal.textContent?.startsWith('<b>Markup Side</b>')).toBe(true);
+        expect(literal.querySelector('b')).toBeNull();
+        expect(literal.children).toHaveLength(1);
+        expect(literal.firstElementChild?.matches('.deck-modules__origin')).toBe(true);
+    });
+
+    it('move_SwapBoardEntry_KeepsBadgeInDestination', async () => {
+        const response = { ...imported, swapPoolEntries: [{ name: 'Side Card', quantity: 1, board: 'sideboard' }] };
+        await importPoolDraft(response, '4');
+
+        moveSideCardToCore();
+
+        const coreRow = document.querySelector('[data-deck-modules-entries="core"] tr')!;
+        expect(coreRow.textContent).toContain('Side Card');
+        expect(coreRow.querySelector('.deck-modules__origin')?.textContent).toBe('Sideboard');
+    });
+
+    it('importDeck_SwapPoolEntries_NotStoredAndBaselineNotWidened', async () => {
+        const response = { ...imported, swapPoolEntries: [{ name: 'Side Card', quantity: 1, board: 'sideboard' }] };
+        await importPoolDraft(response, '4');
+
+        const stored = JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!);
+        expect(stored).not.toHaveProperty('swapPoolEntries');
+        expect(stored.baselineMainboardEntries).toHaveLength(3);
+        expect(stored.version).toBe(1);
+    });
+
+    it('restore_CurrentBuildDraft_RendersWithoutBadgesOrMessage', () => {
+        const entries = [
+            { name: 'Stored Mainboard Card', quantity: 1, board: 'mainboard' },
+            { name: 'Stored Card Without Board', quantity: 1 },
+        ];
+        window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify({
+            version: 1,
+            baselineToken: imported.baselineToken,
+            commandZone: imported.commandZone,
+            baselineMainboardEntries: entries,
+            unassignedEntries: entries,
+            coreEntries: [],
+            alternatives: [],
+            selectedAlternativeId: '',
+        }));
+
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+
+        expect(unassignedCardCells().map(cell => cell.textContent)).toEqual(entries.map(entry => entry.name));
+        expect(document.querySelector('.deck-modules__origin')).toBeNull();
+        expect(document.querySelector('[data-deck-modules-error]')!.textContent).toBe('');
+    });
+
+    it('compile_SwapCardInCore_PostsOriginalBoardAndUnwidenedBaseline', async () => {
+        const response = { ...imported, swapPoolEntries: [{ name: 'Side Card', quantity: 1, board: 'sideboard' }] };
+        const fetchMock = await importPoolDraft(response, '4');
+        moveSideCardToCore();
+        addTwoAlternatives();
+
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
+
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+        const request = JSON.parse(fetchMock.mock.calls[1][1].body);
+        expect(request.coreEntries[0]).toMatchObject({ name: 'Side Card', board: 'sideboard' });
+        expect(request.baselineMainboardEntries).toEqual(imported.baselineMainboardEntries);
+    });
+
     it('initialize_PreventedBridgeSubmit_DoesNotImportUntilBypassResubmit', async () => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported });
         vi.stubGlobal('fetch', fetchMock);
