@@ -103,9 +103,12 @@
                 <thead><tr><th scope="col">Select</th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
                 <tbody data-deck-modules-entries="unassigned"></tbody>
             </table>
-            <button type="button" class="run-button" data-deck-modules-move="unassigned:core">Move selected to Core</button>
-            <button type="button" class="run-button" data-deck-modules-move="unassigned:strategy">Move selected to Strategy</button>
-            <button type="button" class="run-button" data-deck-modules-move="unassigned:mana">Move selected to Mana Support</button>
+            <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Unassigned">
+                <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
+                <button type="button" class="run-button" data-deck-modules-move="unassigned:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
+                <button type="button" class="run-button" data-deck-modules-move="unassigned:strategy"><span class="deck-modules__move-prefix">Move selected to </span>Strategy</button>
+                <button type="button" class="run-button" data-deck-modules-move="unassigned:mana"><span class="deck-modules__move-prefix">Move selected to </span>Mana Support</button>
+            </div>
         </section>
     </details>
 
@@ -120,9 +123,12 @@
             <thead><tr><th scope="col">Select</th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
             <tbody data-deck-modules-entries="core"></tbody>
         </table>
-        <button type="button" class="run-button" data-deck-modules-move="core:unassigned">Return selected to Unassigned</button>
-        <button type="button" class="run-button" data-deck-modules-move="core:strategy">Move selected to Strategy</button>
-        <button type="button" class="run-button" data-deck-modules-move="core:mana">Move selected to Mana Support</button>
+        <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Core">
+            <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
+            <button type="button" class="run-button" data-deck-modules-move="core:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
+            <button type="button" class="run-button" data-deck-modules-move="core:strategy"><span class="deck-modules__move-prefix">Move selected to </span>Strategy</button>
+            <button type="button" class="run-button" data-deck-modules-move="core:mana"><span class="deck-modules__move-prefix">Move selected to </span>Mana Support</button>
+        </div>
     </section>
 
         <div class="deck-modules__path">
@@ -140,9 +146,12 @@
                     <thead><tr><th scope="col">Select</th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
                     <tbody data-deck-modules-entries="strategy"></tbody>
                 </table>
-                <button type="button" class="run-button" data-deck-modules-move="strategy:unassigned">Return selected to Unassigned</button>
-                <button type="button" class="run-button" data-deck-modules-move="strategy:core">Move selected to Core</button>
-                <button type="button" class="run-button" data-deck-modules-move="strategy:mana">Move selected to Mana Support</button>
+                <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Strategy">
+                    <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
+                    <button type="button" class="run-button" data-deck-modules-move="strategy:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
+                    <button type="button" class="run-button" data-deck-modules-move="strategy:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
+                    <button type="button" class="run-button" data-deck-modules-move="strategy:mana"><span class="deck-modules__move-prefix">Move selected to </span>Mana Support</button>
+                </div>
             </section>
 
             <section class="deck-modules__panel deck-modules__assignment" aria-labelledby="deck-modules-mana-heading" aria-describedby="deck-modules-mana-hint">
@@ -155,9 +164,12 @@
                     <thead><tr><th scope="col">Select</th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
                     <tbody data-deck-modules-entries="mana"></tbody>
                 </table>
-                <button type="button" class="run-button" data-deck-modules-move="mana:unassigned">Return selected to Unassigned</button>
-                <button type="button" class="run-button" data-deck-modules-move="mana:core">Move selected to Core</button>
-                <button type="button" class="run-button" data-deck-modules-move="mana:strategy">Move selected to Strategy</button>
+                <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Mana Support">
+                    <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
+                    <button type="button" class="run-button" data-deck-modules-move="mana:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
+                    <button type="button" class="run-button" data-deck-modules-move="mana:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
+                    <button type="button" class="run-button" data-deck-modules-move="mana:strategy"><span class="deck-modules__move-prefix">Move selected to </span>Strategy</button>
+                </div>
             </section>
         </div>
     </div>

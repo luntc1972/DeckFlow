@@ -8021,6 +8021,10 @@ pre {
   }
 }
 
+.deck-modules__move-lead {
+  display: none;
+}
+
 @media (min-width: 761px) {
   .deck-modules__assignment {
     max-block-size: 36rem;
@@ -8028,25 +8032,21 @@ pre {
     scrollbar-gutter: stable;
   }
 
-  .deck-modules__assignment > button[data-deck-modules-move] {
+  .deck-modules__move-bar {
     position: sticky;
+    inset-block-end: 0;
     z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    background: var(--panel);
+  }
+
+  .deck-modules__move-bar > button[data-deck-modules-move] {
     min-block-size: 2.75rem;
     border-color: var(--line);
     background: var(--panel);
     color: var(--ink);
-  }
-
-  .deck-modules__assignment > button[data-deck-modules-move]:nth-last-child(1) {
-    inset-block-end: 0;
-  }
-
-  .deck-modules__assignment > button[data-deck-modules-move]:nth-last-child(2) {
-    inset-block-end: 2.75rem;
-  }
-
-  .deck-modules__assignment > button[data-deck-modules-move]:nth-last-child(3) {
-    inset-block-end: 5.5rem;
   }
 }
 
@@ -8067,6 +8067,46 @@ pre {
   .deck-modules__command-zone,
   .deck-modules__report {
     grid-column: 1;
+  }
+
+  .deck-modules__path {
+    overflow: clip;
+  }
+
+  .deck-modules__move-bar {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+    padding-inline-end: 4rem;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  .deck-modules__move-lead {
+    display: block;
+    grid-column: 1 / -1;
+    color: var(--ink);
+  }
+
+  .deck-modules__move-prefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .deck-modules__move-bar > button[data-deck-modules-move] {
+    min-block-size: 44px;
+    white-space: normal;
   }
 
   .deck-modules > form,
