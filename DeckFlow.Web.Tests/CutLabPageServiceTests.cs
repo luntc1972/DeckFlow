@@ -960,6 +960,68 @@ public sealed class CutLabPageServiceTests
     }
 
     [Fact]
+    public async Task ProcessAsync_SideboardDuplicatesRejectPoolOfOneHundred()
+    {
+        const string commander = "Atraxa, Praetors' Voice";
+        var entries = BuildPoolEntries(nonCommanderCount: 99, commanderName: commander);
+        foreach (DeckEntry entry in entries.Where(entry => entry.Board == "mainboard").Take(2).ToArray())
+        {
+            entries.Add(entry with { Board = "sideboard" });
+        }
+
+        entries.Add(Entry("Sideboard Card", "sideboard"));
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries.DistinctBy(entry => entry.Name))),
+            new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = true,
+        });
+
+        Assert.Contains("100 cards or fewer", result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_IncludedBoardsDeduplicateNamesAndKeepPreferredQuantities()
+    {
+        const string commander = "Atraxa, Praetors' Voice";
+        var entries = BuildPoolEntries(nonCommanderCount: 101, commanderName: commander);
+        entries.InsertRange(0,
+        [
+            Entry(commander, "sideboard"),
+            Entry("Island", "sideboard") with { Quantity = 8 },
+            Entry("island", "mainboard") with { Quantity = 3 },
+            Entry("Shared Extra", "maybeboard") with { Quantity = 4 },
+            Entry("Shared Extra", "sideboard"),
+            Entry("Maybe Extra", "maybeboard"),
+        ]);
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries.DistinctBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase))),
+            new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = true,
+            IncludeMaybeboard = true,
+        });
+
+        Assert.True(result.HasResult, result.ErrorMessage);
+        Assert.Equal(106, result.CardCount);
+        Assert.Equal(104, result.BoardCounts.MainboardCount);
+        Assert.Equal(1, result.BoardCounts.SideboardCount);
+        Assert.Equal(1, result.BoardCounts.MaybeboardCount);
+        Assert.Equal(3, Assert.Single(result.State!.Pool, card => card.Name.Equals("Island", StringComparison.OrdinalIgnoreCase)).Quantity);
+        Assert.Equal(1, Assert.Single(result.State.Pool, card => card.Name == "Shared Extra").Quantity);
+    }
+
+    [Fact]
     public async Task ProcessAsync_IncludeSideboardOnly_IncludesSideboardExcludesMaybeboardAndPersistsIntent()
     {
         var entries = BuildPoolEntries(nonCommanderCount: 101, commanderName: "Atraxa, Praetors' Voice");

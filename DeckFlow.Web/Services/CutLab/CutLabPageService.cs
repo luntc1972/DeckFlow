@@ -866,10 +866,37 @@ internal sealed class CutLabPageService : ICutLabPageService
         int maybeboardCount = 0;
         var analyzedEntries = new List<DeckEntry>(entries.Count);
 
+        var preferredBoards = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (analyzedBoards.Count > AnalyzedBoards.Count)
+        {
+            // Keep quantities and printings from the highest-priority included board.
+            foreach (string board in new[] { "commander", "mainboard", "sideboard", "maybeboard" })
+            {
+                if (!analyzedBoards.Contains(board))
+                {
+                    continue;
+                }
+
+                foreach (DeckEntry entry in entries)
+                {
+                    if (string.Equals(entry.Board, board, StringComparison.OrdinalIgnoreCase))
+                    {
+                        preferredBoards.TryAdd(entry.Name, board);
+                    }
+                }
+            }
+        }
+
         foreach (DeckEntry entry in entries)
         {
             if (analyzedBoards.Contains(entry.Board))
             {
+                if (preferredBoards.TryGetValue(entry.Name, out string? preferredBoard)
+                    && !string.Equals(entry.Board, preferredBoard, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 analyzedEntries.Add(entry);
             }
 
