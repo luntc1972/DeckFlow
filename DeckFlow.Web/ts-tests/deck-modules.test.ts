@@ -23,7 +23,8 @@ const markup = () => `
     ${feedbackMarkup('configuration')}
     <p id="deck-modules-limit-hint" data-deck-modules-limit-hint hidden>You already have 4 strategy alternatives, the maximum. Remove one to add another.</p>
     <div data-deck-modules-alternatives></div>
-    <div data-deck-modules-selected-tools hidden><span data-deck-modules-selected-name></span><button data-deck-modules-edit>Edit details</button></div>
+    <div data-deck-modules-selected-tools hidden><span data-deck-modules-selected-name></span><button data-deck-modules-edit>Edit details</button><button type="button" data-deck-modules-remove>Remove alternative</button></div>
+    ${feedbackMarkup('alternatives')}
     <span data-deck-modules-summary-profile></span><span data-deck-modules-summary-plan></span></section>
   <section data-deck-modules-command-zone></section><p data-deck-modules-reconciliation></p>
   ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><tbody data-deck-modules-entries="${panel}"></tbody></table>${panel === 'unassigned' || panel === 'core' ? `<p id="deck-modules-${panel}-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>${noAlternativeMessage}</p>` : ''}<button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
@@ -1482,6 +1483,141 @@ describe('DeckFlowDeckModules', () => {
         fields.plan.value = 'Win with cards.';
         fields.plan.dispatchEvent(new Event('input', { bubbles: true }));
     };
+
+    const removeSelectedAlternative = () =>
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-remove]')!.click();
+    const unassignedCount = () => document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent;
+    const savedRemovalDraft = () => JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!);
+    const removalPrompt = 'Remove "Plan B"? Its 3 assigned cards return to Unassigned. This cannot be undone.';
+
+    const prepareRemovalWithCards = async () => {
+        const twin = { name: 'Twin Card', quantity: 2, board: 'mainboard' };
+        const side = { name: 'Side Card', quantity: 1, board: 'sideboard' };
+        const response = {
+            ...imported,
+            baselineMainboardEntries: [...imported.baselineMainboardEntries, twin],
+            swapPoolEntries: [side],
+        };
+        await importPoolDraft(response, '6');
+        const importedCount = unassignedCount();
+        addTwoAlternatives();
+        const moveCard = (name: string, panel: 'strategy' | 'mana') => {
+            document.querySelector<HTMLInputElement>(
+                `[data-deck-modules-entries="unassigned"] input[aria-label="Select ${name}"]`,
+            )!.checked = true;
+            document.querySelector<HTMLButtonElement>(`[data-deck-modules-move="unassigned:${panel}"]`)!.click();
+        };
+        moveCard(twin.name, 'strategy');
+        moveCard(side.name, 'mana');
+
+        const draft = savedRemovalDraft();
+        const selected = draft.alternatives[1];
+        expect(selected.name).toBe('Plan B');
+        expect(draft.selectedAlternativeId).toBe(selected.id);
+        expect(selected.mainboardEntries).toEqual([expect.objectContaining(twin)]);
+        expect(selected.manaSupportEntries).toEqual([expect.objectContaining(side)]);
+        return { twin, side, importedCount };
+    };
+
+    it('removeAlternative_WithCards_ConfirmsAndReturnsCards', async () => {
+        const { twin, side, importedCount } = await prepareRemovalWithCards();
+        const confirm = vi.fn(() => true);
+        vi.stubGlobal('confirm', confirm);
+
+        removeSelectedAlternative();
+
+        expect(confirm, 'RED removeAlternative_WithCards_ConfirmsAndReturnsCards').toHaveBeenCalledExactlyOnceWith(removalPrompt);
+        const chips = alternativeChips();
+        expect(chips).toHaveLength(1);
+        const [chip] = chips;
+        expect(chip.querySelector('.deck-modules__chip-name')!.textContent).toBe('Plan A');
+        expect(chip.getAttribute('aria-pressed')).toBe('true');
+        expect(unassignedCount()).toBe(importedCount);
+        expect(feedback('alternatives', 'live').textContent).toBe('Removed "Plan B". 3 cards returned to Unassigned.');
+        expect(document.activeElement).toBe(chip);
+
+        const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('[data-deck-modules-entries="unassigned"] tr'));
+        const rowFor = (name: string) => rows.find(row => row.cells[2].firstChild?.textContent === name)!;
+        expect(rowFor(twin.name).cells[1].textContent).toBe('2');
+        expect(rowFor(twin.name).querySelector('.deck-modules__origin')).toBeNull();
+        expect(rowFor(side.name).cells[1].textContent).toBe('1');
+        expect(rowFor(side.name).querySelector('.deck-modules__origin')?.textContent).toBe('Sideboard');
+        const draft = savedRemovalDraft();
+        expect(draft.unassignedEntries).toEqual(expect.arrayContaining([expect.objectContaining(twin), expect.objectContaining(side)]));
+        expect(draft.alternatives).toHaveLength(1);
+        expect(draft.selectedAlternativeId).toBe(draft.alternatives[0].id);
+    });
+
+    it('removeAlternative_Cancel_ChangesNothing', async () => {
+        await prepareRemovalWithCards();
+        const confirm = vi.fn(() => false);
+        vi.stubGlobal('confirm', confirm);
+        const counts = () => Array.from(document.querySelectorAll('[data-deck-modules-count]'), count => count.textContent);
+        const beforeCounts = counts();
+        const beforeDraft = savedRemovalDraft();
+
+        removeSelectedAlternative();
+
+        expect(confirm, 'RED removeAlternative_Cancel_ChangesNothing').toHaveBeenCalledExactlyOnceWith(removalPrompt);
+        expect(alternativeChips()).toHaveLength(2);
+        expect(counts()).toEqual(beforeCounts);
+        expect(savedRemovalDraft()).toEqual(beforeDraft);
+        expect(feedback('alternatives', 'live').textContent).toBe('');
+        expect(feedback('alternatives', 'error').textContent).toBe('');
+    });
+
+    it('removeAlternative_LastEmpty_NoConfirmAndFocusesName', async () => {
+        const form = await prepareAlternativeForm();
+        typeAlternative('Plan A');
+        form.add.click();
+        const confirm = vi.fn();
+        vi.stubGlobal('confirm', confirm);
+
+        removeSelectedAlternative();
+
+        expect(feedback('alternatives', 'live').textContent, 'RED removeAlternative_LastEmpty_NoConfirmAndFocusesName')
+            .toBe('Removed "Plan A".');
+        expect(confirm).not.toHaveBeenCalled();
+        expect(alternativeChips()).toHaveLength(0);
+        expect(document.querySelector<HTMLElement>('[data-deck-modules-selected-tools]')!.hidden).toBe(true);
+        expect(document.activeElement).toBe(form.name);
+    });
+
+    it('removeAlternative_WhileEditing_ExitsEditMode', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+        form.edit.click();
+        expect(form.heading.textContent).toBe('Editing: Plan B');
+
+        removeSelectedAlternative();
+
+        expect(form.heading.textContent, 'RED removeAlternative_WhileEditing_ExitsEditMode').toBe('Baseline strategy configuration');
+        expect(form.name.value).toBe('');
+        expect(form.profile.value).toBe('');
+        expect(form.plan.value).toBe('');
+        expect(form.done.hidden).toBe(true);
+    });
+
+    it('removeAlternative_BelowLimit_ReenablesAdd', async () => {
+        const form = await prepareAlternativeForm();
+        const hint = document.querySelector<HTMLElement>('[data-deck-modules-limit-hint]')!;
+        for (const name of ['Plan A', 'Plan B', 'Plan C', 'Plan D']) {
+            typeAlternative(name);
+            form.add.click();
+        }
+        expect(alternativeChips()).toHaveLength(4);
+        expect(form.add.getAttribute('aria-disabled')).toBe('true');
+        const confirm = vi.fn();
+        vi.stubGlobal('confirm', confirm);
+
+        removeSelectedAlternative();
+
+        expect(form.add.getAttribute('aria-disabled'), 'RED removeAlternative_BelowLimit_ReenablesAdd').toBe('false');
+        expect(form.add.hasAttribute('aria-describedby')).toBe(false);
+        expect(hint.hidden).toBe(true);
+        expect(alternativeChips()).toHaveLength(3);
+        expect(confirm).not.toHaveBeenCalled();
+    });
 
     it('chipClick_SelectsWithoutEnteringEditMode', async () => {
         const form = await prepareAlternativeForm();

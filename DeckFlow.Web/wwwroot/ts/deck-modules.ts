@@ -20,7 +20,7 @@ interface Window {
     type Draft = { version: number; baselineToken: string; commandZone: Entry[]; baselineMainboardEntries: Entry[]; unassignedEntries: Entry[]; coreEntries: Entry[]; alternatives: Alternative[]; selectedAlternativeId: string; analysis?: ConfigurationAnalysisSnapshot; analysisKey?: string; analysisStale?: boolean; comparisonAnalyses?: Record<string, { analysis: ConfigurationAnalysisSnapshot; analysisKey: string }> };
     type ComparisonSide = { configurationId: string; analysisKey: string; analysis?: ConfigurationAnalysisSnapshot };
     type Panel = 'unassigned' | 'core' | 'strategy' | 'mana';
-    type FeedbackZone = 'import' | 'configuration' | Panel | 'actions';
+    type FeedbackZone = 'import' | 'configuration' | 'alternatives' | Panel | 'actions';
     let draft: Draft | null = null;
     let draftRevision = 0;
     let restartRevision = 0;
@@ -294,11 +294,10 @@ interface Window {
         if (hint) hint.hidden = !atLimit;
         if (add) {
             add.hidden = editing;
+            add.setAttribute('aria-disabled', String(atLimit));
             if (atLimit) {
-                add.setAttribute('aria-disabled', 'true');
                 if (hint?.id) add.setAttribute('aria-describedby', hint.id);
             } else {
-                add.removeAttribute('aria-disabled');
                 add.removeAttribute('aria-describedby');
             }
         }
@@ -486,6 +485,32 @@ interface Window {
         query<HTMLButtonElement>('[data-deck-modules-alternative][aria-pressed="true"]')?.focus();
     };
 
+    const removeAlternative = () => {
+        const alternative = active();
+        if (!draft || !alternative) return;
+
+        const returned = total(alternative.mainboardEntries) + total(alternative.manaSupportEntries);
+        const cardLabel = returned === 1 ? 'card' : 'cards';
+        const name = alternative.name;
+        if (returned > 0 &&
+            !window.confirm(`Remove "${name}"? Its ${returned} assigned ${cardLabel} return to Unassigned. This cannot be undone.`)) return;
+
+        draft.unassignedEntries.push(...alternative.mainboardEntries, ...alternative.manaSupportEntries);
+        draft.alternatives = draft.alternatives.filter(item => item.id !== alternative.id);
+        draft.selectedAlternativeId = draft.alternatives[0]?.id ?? '';
+        compilation = null;
+        invalidateAnalyses();
+        markDraftChanged();
+        if (editingAlternative) resetAlternativeEditor();
+        render();
+
+        const returnedMessage = returned > 0 ? ` ${returned} ${cardLabel} returned to Unassigned.` : '';
+        announce(`Removed "${name}".${returnedMessage}`, 'alternatives');
+        const focusTarget = query<HTMLElement>('[data-deck-modules-alternative][aria-pressed="true"]')
+            ?? query<HTMLInputElement>('[data-deck-modules-name]');
+        focusTarget?.focus();
+    };
+
     const addAlternative = () => {
         clearZone('configuration');
         if (!draft || editingAlternative) return;
@@ -667,6 +692,10 @@ interface Window {
                 query<HTMLInputElement>('[data-deck-modules-name]')?.focus();
                 return;
             }
+            if (target.hasAttribute('data-deck-modules-remove')) {
+                removeAlternative();
+                return;
+            }
             if (target.hasAttribute('data-deck-modules-finish-edit') && editingAlternative) {
                 finishAlternativeEdit();
                 return;
@@ -702,7 +731,7 @@ interface Window {
             if (importing) clearZone('import');
             else announce('Draft cleared.', 'import');
         } };
-        page.addEventListener('click', event => { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move], [data-deck-modules-add-alternative], [data-deck-modules-alternative], [data-deck-modules-edit], [data-deck-modules-finish-edit], [data-deck-modules-compile], [data-deck-modules-export], [data-deck-modules-copy], [data-deck-modules-analyze], [data-deck-modules-compare], [data-deck-modules-restart]'); if (target) activate(target); }, { signal });
+        page.addEventListener('click', event => { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move], [data-deck-modules-add-alternative], [data-deck-modules-alternative], [data-deck-modules-edit], [data-deck-modules-remove], [data-deck-modules-finish-edit], [data-deck-modules-compile], [data-deck-modules-export], [data-deck-modules-copy], [data-deck-modules-analyze], [data-deck-modules-compare], [data-deck-modules-restart]'); if (target) activate(target); }, { signal });
         page.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move]'); if (target) { event.preventDefault(); activate(target); } } }, { signal });
     };
     (globalThis as unknown as { DeckFlowDeckModules: { initialize: () => void; buildExportText: (report: unknown) => string } }).DeckFlowDeckModules = { initialize, buildExportText };
