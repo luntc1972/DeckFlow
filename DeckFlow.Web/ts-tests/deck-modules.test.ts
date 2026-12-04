@@ -15,6 +15,7 @@ const markup = () => `
   <p data-deck-modules-next></p>
   <form data-deck-modules-import-form><select name="DeckInputSource"><option value="PublicUrl">Use public deck URL</option><option value="PasteText">Paste text</option></select><div data-sync-panel="deck-modules-deck-url"><input name="DeckUrl"></div><div data-sync-panel="deck-modules-deck-text"><textarea name="DeckText"></textarea></div><button>Import</button></form>
   ${feedbackMarkup('import')}
+  <div data-deck-modules-banners></div>
   <section data-deck-modules-configuration><input data-deck-modules-name><select data-deck-modules-profile><option value="">Choose a profile</option><option value="Casual">Casual</option><option value="Bracket4HighPower">Bracket 4 High Power</option><option value="Cedh">cEDH</option></select><textarea data-deck-modules-plan></textarea><button data-deck-modules-add-alternative>Add</button>${feedbackMarkup('configuration')}<div data-deck-modules-alternatives></div><span data-deck-modules-summary-profile></span><span data-deck-modules-summary-plan></span></section>
   <section data-deck-modules-command-zone></section><p data-deck-modules-reconciliation></p>
   ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><tbody data-deck-modules-entries="${panel}"></tbody></table><button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
@@ -63,6 +64,68 @@ const comparisonDelta = (reference: Record<string, unknown> = {}, other: Record<
 
 describe('DeckFlowDeckModules', () => {
     beforeEach(() => { document.body.innerHTML = markup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); });
+
+    const importBanners = () => document.querySelectorAll('[data-deck-modules-banners] .warning-banner[role="status"]');
+
+    it('importNotice_ShowsPersistentBannerUntilRestartOrNextImport', async () => {
+        const notice = '<i>Imported.</i>';
+        const { importNotice: _, ...withoutNotice } = imported;
+        const withNotice = { ...withoutNotice, importNotice: notice };
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => withNotice });
+        vi.stubGlobal('fetch', fetchMock);
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+
+        await importDraft();
+        const banners = importBanners();
+        expect(banners.length, 'RED importNotice_ShowsPersistentBannerUntilRestartOrNextImport').toBe(1);
+        const banner = banners[0];
+        expect(banner.textContent).toBe(notice);
+        expect(banner.children.length).toBe(0);
+
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input[aria-label="Select Arcane Signet"]')!.checked = true;
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+        expect(document.querySelector('[data-deck-modules-count="core"]')!.textContent).toBe('1');
+        expect(importBanners().length).toBe(1);
+        expect(importBanners()[0]).toBe(banner);
+
+        submitEmptyImport();
+        expect(feedback('import', 'error').textContent).toBe('Enter a deck URL or paste a decklist.');
+        expect(importBanners().length).toBe(1);
+        expect(importBanners()[0]).toBe(banner);
+
+        fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ message: 'Import failed.' }) });
+        const form = document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!;
+        document.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://example.test/deck';
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await vi.waitFor(() => expect(feedback('import', 'error').textContent).toBe('Import failed.'));
+        expect(importBanners().length).toBe(1);
+        expect(importBanners()[0]).toBe(banner);
+
+        fetchMock.mockResolvedValueOnce({ ok: true, json: async () => withoutNotice });
+        await importDraft();
+        expect(importBanners().length).toBe(0);
+
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await vi.waitFor(() => expect(importBanners().length).toBe(1));
+        expect(importBanners()[0].textContent).toBe(notice);
+
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-restart]')!.click();
+        expect(importBanners().length).toBe(0);
+    });
+
+    it('importNotice_NotShownAfterReload', async () => {
+        const api = globalThis.DeckFlowDeckModules as DeckModulesApi;
+        api.initialize();
+        await importDraft();
+        expect(importBanners().length, 'RED importNotice_NotShownAfterReload').toBe(1);
+        const stored = window.sessionStorage.getItem('deckflow.deck-modules.v1');
+        expect(stored).not.toBeNull();
+        expect(JSON.parse(stored!)).not.toHaveProperty('importNotice');
+
+        api.initialize();
+        expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe('3');
+        expect(importBanners().length).toBe(0);
+    });
 
     const importPoolDraft = async (response: typeof imported, count: string) => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => response });

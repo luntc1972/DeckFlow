@@ -15,6 +15,7 @@
     type Panel = 'unassigned' | 'core' | 'strategy' | 'mana';
     type FeedbackZone = 'import' | 'configuration' | Panel | 'actions';
     let draft: Draft | null = null;
+    let importNotice: string | undefined;
     let compilation: Record<string, unknown> | null = null;
     let editingAlternative = false;
     // Why (WR-08): analyze() is the expensive path -- the full manabase pipeline with
@@ -206,7 +207,30 @@
         setTextIfChanged('[data-deck-modules-blocked-summary]', summaryReason);
     };
     const renderCommandZone = () => { const holder = query<HTMLElement>('[data-deck-modules-command-zone]'); if (!holder) return; holder.replaceChildren(); (draft?.commandZone ?? []).forEach(entry => addText(holder, 'p', `${entry.quantity} ${entry.name}`)); };
-    const render = () => { const page = root(); if (page) { if (!draft) page.setAttribute('data-deck-modules-stage', 'empty'); else page.removeAttribute('data-deck-modules-stage'); } setTextIfChanged('[data-deck-modules-next]', nextStep()); const alternative = active(); const summaryProfile = query<HTMLElement>('[data-deck-modules-summary-profile]'); if (summaryProfile) {
+    const renderBanners = () => {
+        const container = query<HTMLElement>('[data-deck-modules-banners]');
+        if (!container) return;
+
+        const existing = container.querySelector<HTMLDivElement>('div.warning-banner[role="status"]');
+        if (!importNotice) {
+            existing?.remove();
+            return;
+        }
+
+        if (existing) {
+            if (existing.textContent !== importNotice) existing.textContent = importNotice;
+            return;
+        }
+
+        const banner = document.createElement('div');
+        banner.className = 'warning-banner';
+        banner.setAttribute('role', 'status');
+        banner.style.color = 'var(--ink)';
+        banner.textContent = importNotice;
+        container.append(banner);
+    };
+
+    const render = () => { renderBanners(); const page = root(); if (page) { if (!draft) page.setAttribute('data-deck-modules-stage', 'empty'); else page.removeAttribute('data-deck-modules-stage'); } setTextIfChanged('[data-deck-modules-next]', nextStep()); const alternative = active(); const summaryProfile = query<HTMLElement>('[data-deck-modules-summary-profile]'); if (summaryProfile) {
         // Why (WR-13): alternative.profile round-trips through sessionStorage and is restored
         // without validation. Building a dynamic attribute selector from it (`option[value="${...}"]`)
         // let a value containing `"` or `]` throw a querySelector SyntaxError, aborting the rest of
@@ -271,10 +295,11 @@
     const importDeck = async () => {
         clearZone('import');
         const form = query<HTMLFormElement>('[data-deck-modules-import-form]'); const selectedSource = form?.querySelector<HTMLSelectElement>('select[name="DeckInputSource"]')?.value; const url = form?.querySelector<HTMLInputElement>('input[name="DeckUrl"]')?.value.trim() ?? ''; const pasteText = form?.querySelector<HTMLTextAreaElement>('textarea[name="DeckText"]')?.value.trim() ?? ''; const activeSource = selectedSource === 'PasteText' ? (pasteText ? 'PasteText' : url ? 'PublicUrl' : null) : (url ? 'PublicUrl' : pasteText ? 'PasteText' : null); if (!activeSource) { error('Enter a deck URL or paste a decklist.', 'import'); return; } try { const response = await request('/deck-modules/import', activeSource === 'PublicUrl' ? { activeSource, url } : { activeSource, pasteText }); const imported = await response.json() as Omit<Draft, 'version' | 'unassignedEntries' | 'coreEntries' | 'alternatives' | 'selectedAlternativeId'> & { importNotice?: string; swapPoolEntries?: Entry[] };
-        const { swapPoolEntries, ...baseline } = imported;
+        const { importNotice: notice, swapPoolEntries, ...baseline } = imported;
         compilation = null; editingAlternative = false;
         draft = seedDraft(baseline, swapPoolEntries);
-        const notice = query<HTMLElement>('[data-deck-modules-notice]'); if (notice) notice.textContent = imported.importNotice ?? ''; render(); announce(importSummary(baseline.baselineMainboardEntries, swapPoolEntries), 'import'); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck import failed.', 'import'); } };
+        importNotice = notice;
+        render(); announce(importSummary(baseline.baselineMainboardEntries, swapPoolEntries), 'import'); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck import failed.', 'import'); } };
     const addAlternative = () => {
         clearZone('configuration');
         if (!draft || draft.alternatives.length >= 4) return; const name = query<HTMLInputElement>('[data-deck-modules-name]')?.value.trim() ?? ''; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]')?.value ?? ''; const playPlan = query<HTMLTextAreaElement>('[data-deck-modules-plan]')?.value.trim() ?? ''; if (!name || !profile || !playPlan) { error('Enter a baseline strategy name, profile, and one-sentence play plan before assigning cards.', 'configuration'); return; } compilation = null; invalidateAnalyses(); const alternative = { id: crypto.randomUUID?.() ?? `${Date.now()}-${draft.alternatives.length}`, name, profile, playPlan, mainboardEntries: [], manaSupportName: `${name} Mana Support`, manaSupportEntries: [] }; draft.alternatives.push(alternative); draft.selectedAlternativeId = alternative.id; editingAlternative = false; render(); const nameInput = query<HTMLInputElement>('[data-deck-modules-name]'); if (nameInput) { nameInput.value = ''; nameInput.focus(); } const profileInput = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profileInput) profileInput.value = ''; const planInput = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (planInput) planInput.value = ''; };
@@ -380,11 +405,11 @@
     const initialize = () => {
         const page = root(); if (!page) return;
         listenerController?.abort(); listenerController = new AbortController(); const { signal } = listenerController;
-        draft = null; compilation = null; editingAlternative = false; restore(); render();
+        draft = null; importNotice = undefined; compilation = null; editingAlternative = false; restore(); render();
         page.addEventListener('submit', event => { if (event.defaultPrevented) return; if ((event.target as Element).matches('[data-deck-modules-import-form]')) { event.preventDefault(); void importDeck(); } }, { signal });
         page.addEventListener('input', event => { const target = event.target as HTMLElement; const panel = target.getAttribute('data-deck-modules-filter') as Panel | null; if (panel) { renderRows(panel); return; } if (!editingAlternative || !active() || !target.matches('[data-deck-modules-name], [data-deck-modules-profile], [data-deck-modules-plan]')) return; const alternative = active()!; if (target.hasAttribute('data-deck-modules-name')) { alternative.name = (target as HTMLInputElement).value; alternative.manaSupportName = `${alternative.name} Mana Support`; } else if (target.hasAttribute('data-deck-modules-profile')) alternative.profile = (target as HTMLSelectElement).value; else alternative.playPlan = (target as HTMLTextAreaElement).value; compilation = null; invalidateAnalyses(); render(); }, { signal });
         page.addEventListener('change', event => { if ((event.target as Element).matches('[data-deck-modules-compare-reference], [data-deck-modules-compare-other]')) validateComparisonSelection(); }, { signal });
-        const activate = (target: HTMLElement) => { if (target.getAttribute('aria-disabled') === 'true') return; const moveSpec = target.dataset.deckModulesMove; if (moveSpec) { const [from, to] = moveSpec.split(':') as [Panel, Panel]; move(from, to); } else if (target.hasAttribute('data-deck-modules-add-alternative')) addAlternative(); else if (target.dataset.deckModulesAlternative && draft) { draft.selectedAlternativeId = target.dataset.deckModulesAlternative; compilation = null; if (draft?.analysis) draft.analysisStale = true; editingAlternative = true; render(); } else if (target.hasAttribute('data-deck-modules-compile')) void compile(); else if (target.hasAttribute('data-deck-modules-export')) void download(); else if (target.hasAttribute('data-deck-modules-copy')) void copy(); else if (target.hasAttribute('data-deck-modules-analyze')) void analyze(); else if (target.hasAttribute('data-deck-modules-compare')) void compare(); else if (target.hasAttribute('data-deck-modules-restart')) { draft = null; compilation = null; editingAlternative = false; clear(); render(); announce('Draft cleared.', 'import'); } };
+        const activate = (target: HTMLElement) => { if (target.getAttribute('aria-disabled') === 'true') return; const moveSpec = target.dataset.deckModulesMove; if (moveSpec) { const [from, to] = moveSpec.split(':') as [Panel, Panel]; move(from, to); } else if (target.hasAttribute('data-deck-modules-add-alternative')) addAlternative(); else if (target.dataset.deckModulesAlternative && draft) { draft.selectedAlternativeId = target.dataset.deckModulesAlternative; compilation = null; if (draft?.analysis) draft.analysisStale = true; editingAlternative = true; render(); } else if (target.hasAttribute('data-deck-modules-compile')) void compile(); else if (target.hasAttribute('data-deck-modules-export')) void download(); else if (target.hasAttribute('data-deck-modules-copy')) void copy(); else if (target.hasAttribute('data-deck-modules-analyze')) void analyze(); else if (target.hasAttribute('data-deck-modules-compare')) void compare(); else if (target.hasAttribute('data-deck-modules-restart')) { draft = null; importNotice = undefined; compilation = null; editingAlternative = false; clear(); render(); announce('Draft cleared.', 'import'); } };
         page.addEventListener('click', event => { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move], [data-deck-modules-add-alternative], [data-deck-modules-alternative], [data-deck-modules-compile], [data-deck-modules-export], [data-deck-modules-copy], [data-deck-modules-analyze], [data-deck-modules-compare], [data-deck-modules-restart]'); if (target) activate(target); }, { signal });
         page.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move]'); if (target) { event.preventDefault(); activate(target); } } }, { signal });
     };
