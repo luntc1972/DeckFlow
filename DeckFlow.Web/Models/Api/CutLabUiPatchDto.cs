@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using DeckFlow.Core.Research;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.CutLab;
@@ -30,6 +31,7 @@ public sealed record CutLabUiPatchDto
     public double? TargetLands { get; init; }
 
     /// <summary>Formatted land count and target for the current pool.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LandsSummary { get; init; }
 
     /// <summary>Resolved role-floor rows for synchronizing the floor table, or null when not computed on this code path.</summary>

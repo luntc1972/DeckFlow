@@ -837,6 +837,42 @@ public sealed class CutLabApiControllerTests
         Assert.True(islandRow.IsAddedBasic);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PostAdjustAsync_CardResolutionFails_AppliesAdjustmentWithoutLandsSummary(bool throws)
+    {
+        CutLabState state = CreateState(pool: [Card("Commander", quantity: 1, isCommander: true, isLocked: true)]);
+        var resolver = new CutLabSimulationServiceTests.FakeResolver([])
+        {
+            LookupFailure = throws ? new HttpRequestException("Scryfall unavailable") : null,
+        };
+        var simulation = new CutLabSimulationService(
+            new CutLabResolvedCardCache(),
+            new CutLabDeltaCache(),
+            resolver,
+            NullLogger<CutLabSimulationService>.Instance);
+        var builder = new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList));
+        CutLabApiController controller = CreateController(builder, simulation);
+
+        ActionResult<CutLabAdjustApiResponse> response = await controller.PostAdjustAsync(
+            new CutLabAdjustApiRequest
+            {
+                CutLabStateJson = CutLabStateSerializer.Serialize(state),
+                CardName = "Island",
+                Delta = 1,
+                IsAddedBasic = true,
+            },
+            CancellationToken.None);
+
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(response.Result);
+        CutLabAdjustApiResponse payload = Assert.IsType<CutLabAdjustApiResponse>(ok.Value);
+        CutLabState updated = CutLabStateSerializer.Deserialize(payload.CutLabStateJson);
+        Assert.Equal(1, Assert.Single(updated.QuantityAdjustments).Delta);
+        Assert.Null(payload.Patch.LandsSummary);
+        Assert.True(resolver.CollectionCalls + resolver.ResolveSingleCalls > 0);
+    }
+
     [Fact]
     public async Task PostAdjustAsync_SingletonIncrease_ReturnsBadRequest()
     {
@@ -1840,7 +1876,7 @@ public sealed class CutLabApiControllerTests
 
     private static CutLabApiController CreateController(
         FakeAnalysisContextBuilder builder,
-        FakeSimulationService simulation,
+        ICutLabSimulationService simulation,
         ICutLabUiPatchBuilder? patchBuilder = null,
         bool sameOrigin = true,
         ICutLabWhatifService? whatifService = null,

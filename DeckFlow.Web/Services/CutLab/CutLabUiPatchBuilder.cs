@@ -317,8 +317,18 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         ArgumentNullException.ThrowIfNull(commanderNames);
 
         WorkingListProjection projection = BuildWorkingListProjection(state);
-        (int actualLands, double targetLands) = await _simulationService.GetLandCountsAsync(
-            projection.WorkingList, state.Intent.PlayExperience, cancellationToken).ConfigureAwait(false);
+        string? landsSummary = null;
+        try
+        {
+            (int actualLands, double targetLands) = await _simulationService.GetLandCountsAsync(
+                projection.WorkingList, state.Intent.PlayExperience, cancellationToken).ConfigureAwait(false);
+            landsSummary = CutLabViewModel.FormatLandsSummary(actualLands, targetLands, projection.CurrentCount);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or Polly.Timeout.TimeoutRejectedException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The adjustment is valid even when the optional estimate cannot be refreshed.
+        }
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName = BuildAdjustRoleAssignments(projection.WorkingList, state.RoleOverrides);
 
         return new CutLabUiPatchDto
@@ -327,7 +337,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CurrentCount = projection.CurrentCount,
             CardsRemaining = projection.CardsRemaining,
             CanBuildExport = projection.CanBuildExport,
-            LandsSummary = CutLabViewModel.FormatLandsSummary(actualLands, targetLands, projection.CurrentCount),
+            LandsSummary = landsSummary,
             CurrentLandSlots = projection.WorkingList
                 .Where(card => CutLabLockRules.IsLand(card.TypeLine))
                 .Sum(card => card.Quantity),

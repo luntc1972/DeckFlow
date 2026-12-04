@@ -172,6 +172,36 @@ public sealed class CutLabSimulationServiceTests
     }
 
     [Fact]
+    public async Task GetLandCountsAsync_TwoQuantityChanges_ReusesResolvedCards()
+    {
+        TestPool pool = BuildCedhPool();
+        var resolver = new FakeResolver(pool.Cards);
+        var flags = new FakeFeatureFlagCache(
+            new Dictionary<string, bool> { ["service.scryfall-collection-cache.enabled"] = false });
+        var service = new CutLabSimulationService(
+            new CutLabResolvedCardCache(),
+            new CutLabDeltaCache(),
+            resolver,
+            NullLogger<CutLabSimulationService>.Instance,
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache(flags)));
+        CutLabSimulationResult original = await service.BuildSnapshotResult(pool.WorkingList, "cEDH", trialsOverride: 32);
+        int collectionCalls = resolver.CollectionCalls;
+        int singleCalls = resolver.ResolveSingleCalls;
+
+        foreach (int delta in new[] { 1, 2 })
+        {
+            CutLabPoolCard[] adjusted = pool.WorkingList
+                .Select(card => card.Name == "Island" ? card with { Quantity = card.Quantity + delta } : card)
+                .ToArray();
+            (int actual, _) = await service.GetLandCountsAsync(adjusted, "cEDH");
+            Assert.Equal(original.ActualLands + delta, actual);
+        }
+
+        Assert.Equal(collectionCalls, resolver.CollectionCalls);
+        Assert.Equal(singleCalls, resolver.ResolveSingleCalls);
+    }
+
+    [Fact]
     public async Task BuildSnapshot_ProjectsKeepableHandFromUnderlyingReport()
     {
         TestPool pool = BuildCedhPool();
@@ -981,10 +1011,11 @@ public sealed class CutLabSimulationServiceTests
 
     private sealed record TestPool(IReadOnlyList<CutLabPoolCard> WorkingList, IReadOnlyList<ScryfallCard> Cards);
 
-    private sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
+    internal sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
         public int ResolveSingleCalls { get; private set; }
         public int CollectionCalls { get; private set; }
+        public HttpRequestException? LookupFailure { get; init; }
         public HttpStatusCode CollectionStatusCode { get; init; } = HttpStatusCode.OK;
         public List<string> ResolveSingleNames { get; } = [];
 
@@ -994,6 +1025,11 @@ public sealed class CutLabSimulationServiceTests
         private Task<RestResponse<ScryfallCollectionResponse>> CountCollection(RestRequest request)
         {
             CollectionCalls++;
+            if (LookupFailure is not null)
+            {
+                throw LookupFailure;
+            }
+
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = CollectionStatusCode,
@@ -1010,6 +1046,11 @@ public sealed class CutLabSimulationServiceTests
         public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
         {
             ResolveSingleCalls++;
+            if (LookupFailure is not null)
+            {
+                throw LookupFailure;
+            }
+
             ResolveSingleNames.Add(cardName);
             return Task.FromResult(cards.FirstOrDefault(card => string.Equals(card.Name, cardName, StringComparison.OrdinalIgnoreCase)));
         }
