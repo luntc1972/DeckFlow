@@ -1768,7 +1768,7 @@ public sealed class CutLabPageServiceTests
     }
 
     [Theory]
-    [InlineData(98, "This pool has fewer than 100 cards — Cut Lab needs at least 100 cards including your commander. Try Deck Sync or Deck Analysis instead.")]
+    [InlineData(100, "This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.")]
     [InlineData(151, "This pool has 151 non-commander cards — over Cut Lab's 150 max. Main 151 · Sideboard 0 · Considering/Maybe 0. Deselect the sideboard or considering list to fit.")]
     public async Task ProcessAsync_InvalidPoolCount_ReturnsValidatorMessage(int nonCommanderCount, string expectedMessage)
     {
