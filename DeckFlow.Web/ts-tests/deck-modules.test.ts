@@ -4,14 +4,21 @@ import '../wwwroot/ts/deck-modules';
 
 interface DeckModulesApi { initialize(): void; buildExportText(report: unknown): string; }
 
+const feedbackMarkup = (zone: string) =>
+    `<div data-deck-modules-feedback="${zone}"><p data-deck-modules-live></p><p data-deck-modules-error></p></div>`;
+
+const feedback = (zone: string, line: 'live' | 'error') =>
+    document.querySelector(`[data-deck-modules-feedback="${zone}"] [data-deck-modules-${line}]`)!;
+
 const markup = () => `
 <main data-deck-modules data-deck-modules-stage="empty">
-  <p data-deck-modules-live aria-live="polite"></p><p data-deck-modules-next></p><p data-deck-modules-notice></p><p data-deck-modules-error></p>
+  <p data-deck-modules-next></p>
   <form data-deck-modules-import-form><select name="DeckInputSource"><option value="PublicUrl">Use public deck URL</option><option value="PasteText">Paste text</option></select><div data-sync-panel="deck-modules-deck-url"><input name="DeckUrl"></div><div data-sync-panel="deck-modules-deck-text"><textarea name="DeckText"></textarea></div><button>Import</button></form>
-  <section data-deck-modules-configuration><input data-deck-modules-name><select data-deck-modules-profile><option value="">Choose a profile</option><option value="Casual">Casual</option><option value="Bracket4HighPower">Bracket 4 High Power</option><option value="Cedh">cEDH</option></select><textarea data-deck-modules-plan></textarea><button data-deck-modules-add-alternative>Add</button><div data-deck-modules-alternatives></div><span data-deck-modules-summary-profile></span><span data-deck-modules-summary-plan></span></section>
+  ${feedbackMarkup('import')}
+  <section data-deck-modules-configuration><input data-deck-modules-name><select data-deck-modules-profile><option value="">Choose a profile</option><option value="Casual">Casual</option><option value="Bracket4HighPower">Bracket 4 High Power</option><option value="Cedh">cEDH</option></select><textarea data-deck-modules-plan></textarea><button data-deck-modules-add-alternative>Add</button>${feedbackMarkup('configuration')}<div data-deck-modules-alternatives></div><span data-deck-modules-summary-profile></span><span data-deck-modules-summary-plan></span></section>
   <section data-deck-modules-command-zone></section><p data-deck-modules-reconciliation></p>
-  ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><tbody data-deck-modules-entries="${panel}"></tbody></table><button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button></section>`).join('')}
-  <p data-deck-modules-balance></p><p data-deck-modules-blocked-summary></p><p id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p><p id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p><p id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p><p id="deck-modules-copy-blocked" data-deck-modules-blocked="copy">Import a deck before copying compiled text.</p><section data-deck-modules-empty></section><button data-deck-modules-compile aria-describedby="deck-modules-compile-blocked">Compile</button><button data-deck-modules-analyze aria-describedby="deck-modules-analyze-blocked">Analyze mana base</button><button data-deck-modules-export aria-describedby="deck-modules-export-blocked">Export</button><button data-deck-modules-copy aria-describedby="deck-modules-copy-blocked">Copy</button><button data-deck-modules-download>Download</button><button data-deck-modules-restart>Restart</button>
+  ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><tbody data-deck-modules-entries="${panel}"></tbody></table><button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
+  <p data-deck-modules-balance></p><p data-deck-modules-blocked-summary></p>${feedbackMarkup('actions')}<p id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p><p id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p><p id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p><p id="deck-modules-copy-blocked" data-deck-modules-blocked="copy">Import a deck before copying compiled text.</p><section data-deck-modules-empty></section><button data-deck-modules-compile aria-describedby="deck-modules-compile-blocked">Compile</button><button data-deck-modules-analyze aria-describedby="deck-modules-analyze-blocked">Analyze mana base</button><button data-deck-modules-export aria-describedby="deck-modules-export-blocked">Export</button><button data-deck-modules-copy aria-describedby="deck-modules-copy-blocked">Copy</button><button data-deck-modules-download>Download</button><button data-deck-modules-restart>Restart</button>
   <section data-deck-modules-report><span data-deck-modules-report-total></span><span data-deck-modules-report-strategy></span><span data-deck-modules-report-mana></span><ul data-deck-modules-diagnostics></ul><ul data-deck-modules-compiled></ul><ul data-deck-modules-swap="add"></ul><ul data-deck-modules-swap="remove"></ul><ul data-deck-modules-swap="reset"></ul></section>
   <section data-deck-modules-analysis hidden><p data-deck-modules-analysis-stale hidden>Cards changed since this analysis.</p><p data-deck-modules-core-only hidden></p><a data-deck-modules-manabase-handoff hidden></a><p data-deck-modules-handoff-note></p><span data-deck-modules-analysis-health></span><span data-deck-modules-analysis-lands></span><span data-deck-modules-analysis-target></span><span data-deck-modules-analysis-land-delta></span><span data-deck-modules-analysis-ramp></span><span data-deck-modules-analysis-hardtocast></span><table><tbody data-deck-modules-analysis-colors></tbody></table><div data-deck-modules-signals hidden><span data-deck-modules-bracket></span><ul data-deck-modules-gamechangers></ul><p data-deck-modules-combo-availability></p><table data-deck-modules-interactions-table><tbody data-deck-modules-interactions></tbody></table><p data-deck-modules-interactions-unavailable hidden></p></div><div data-deck-modules-disclosure hidden><span data-deck-modules-declared-profile></span><p data-deck-modules-declared-plan></p><p data-deck-modules-profile-note hidden></p></div></section>
   <section data-deck-modules-comparison hidden><select data-deck-modules-compare-reference></select><select data-deck-modules-compare-other></select><button data-deck-modules-compare disabled>Compare</button><p data-deck-modules-comparison-message></p><table data-deck-modules-comparison-table><thead data-deck-modules-comparison-head></thead><tbody data-deck-modules-comparison-body></tbody></table></section>
@@ -24,6 +31,14 @@ const importDraft = async () => {
     document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe('3'));
 };
+
+const submitEmptyImport = () => {
+    document.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = '';
+    document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+};
+
+const compileResponse = () => ({ ok: true, json: async () => ({}) });
+const compileFailure = () => ({ ok: false, json: async () => ({ message: '<b>Boom</b>' }) });
 
 const analysis = { landCount: 29, targetLandCount: 31, landDelta: -2, health: 'Needs attention', rampSourceCount: 8, hardToCastCount: 2, isCoreOnly: false, attributedFindings: [{ displayColor: 'Blue', actualSources: 18, requiredSources: 20, deficit: -2, drivingSpell: 'Counterspell', strength: 'NamedCard', attributedCard: 'Ancient Tomb', swapDirection: 'added' }], analysisNotice: null };
 const analyzeDeck = async () => {
@@ -150,7 +165,7 @@ describe('DeckFlowDeckModules', () => {
 
         expect(unassignedCardCells().map(cell => cell.textContent)).toEqual(entries.map(entry => entry.name));
         expect(document.querySelector('.deck-modules__origin')).toBeNull();
-        expect(document.querySelector('[data-deck-modules-error]')!.textContent).toBe('');
+        document.querySelectorAll('[data-deck-modules-error]').forEach(line => expect(line.textContent).toBe(''));
     });
 
     it('compile_SwapCardInCore_PostsOriginalBoardAndUnwidenedBaseline', async () => {
@@ -313,7 +328,7 @@ describe('DeckFlowDeckModules', () => {
     it('importDeck_WithSwapPool_AnnouncesPerBoardCounts', async () => {
         await importPoolDraft(importWithSwapPool, '6');
 
-        expect(document.querySelector('[data-deck-modules-live]')!.textContent)
+        expect(feedback('import', 'live').textContent)
             .toBe('Baseline imported: 3 mainboard, 2 maybeboard and 1 sideboard cards. Add two alternatives to begin assignment.');
     });
 
@@ -321,7 +336,7 @@ describe('DeckFlowDeckModules', () => {
         const response = { ...imported, swapPoolEntries: [] };
         await importPoolDraft(response, '3');
 
-        expect(document.querySelector('[data-deck-modules-live]')!.textContent)
+        expect(feedback('import', 'live').textContent)
             .toBe('Baseline imported: 3 mainboard cards. Add two alternatives to begin assignment.');
     });
 
@@ -329,15 +344,131 @@ describe('DeckFlowDeckModules', () => {
         const response = { ...imported, baselineMainboardEntries: imported.baselineMainboardEntries.slice(0, 1), swapPoolEntries: [] };
         await importPoolDraft(response, '1');
 
-        expect(document.querySelector('[data-deck-modules-live]')!.textContent)
+        expect(feedback('import', 'live').textContent)
             .toBe('Baseline imported: 1 mainboard card. Add two alternatives to begin assignment.');
     });
 
     it('importDeck_WithoutSwapPoolField_AnnouncesOriginalSentence', async () => {
         await importPoolDraft(imported, '3');
 
-        expect(document.querySelector('[data-deck-modules-live]')!.textContent)
+        expect(feedback('import', 'live').textContent)
             .toBe('Baseline imported. Add two alternatives to begin assignment.');
+    });
+
+    it('move_WithoutSelection_WritesOnlyToSourcePanelZone', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        // Start with empty feedback so any message outside Core comes from the Move.
+        feedback('import', 'live').textContent = '';
+
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="core:unassigned"]')!.click();
+
+        expect(feedback('core', 'live').textContent, 'RED move_WithoutSelection_WritesOnlyToSourcePanelZone')
+            .toBe('Select cards in Core first.');
+        expect(feedback('core', 'error').textContent).toBe('');
+        for (const zone of ['import', 'configuration', 'unassigned', 'strategy', 'mana', 'actions']) {
+            expect(feedback(zone, 'live').textContent).toBe('');
+            expect(feedback(zone, 'error').textContent).toBe('');
+        }
+    });
+
+    it('move_Success_WritesToSourcePanelZone', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input[aria-label="Select Arcane Signet"]')!.checked = true;
+
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+
+        expect(feedback('unassigned', 'live').textContent, 'RED move_Success_WritesToSourcePanelZone')
+            .toBe('Moved 1 card entries from Unassigned to Core.');
+    });
+
+    it('compile_SuccessAndFailure_WriteToActionsZone', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        addTwoAlternatives();
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(compileResponse()).mockResolvedValueOnce(compileFailure()));
+        const compile = document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!;
+
+        compile.click();
+
+        await vi.waitFor(() => expect(feedback('actions', 'live').textContent, 'RED compile_SuccessAndFailure_WriteToActionsZone')
+            .toBe('Deck Modules compilation complete.'));
+
+        compile.click();
+
+        const error = feedback('actions', 'error');
+        await vi.waitFor(() => expect(error.textContent).toBe('<b>Boom</b>'));
+        expect(error.childElementCount).toBe(0);
+        expect(feedback('actions', 'live').textContent).toBe('');
+    });
+
+    it('restart_WritesDraftClearedToImportZone', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        submitEmptyImport();
+        expect(feedback('import', 'error').textContent).toBe('Enter a deck URL or paste a decklist.');
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-restart]')!.click();
+
+        expect(feedback('import', 'live').textContent).toBe('Draft cleared.');
+        expect(feedback('import', 'error').textContent, 'RED restart_WritesDraftClearedToImportZone').toBe('');
+    });
+
+    it('importZone_StatusAndErrorClearEachOther', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        submitEmptyImport();
+        expect(feedback('import', 'error').textContent).toBe('Enter a deck URL or paste a decklist.');
+        await importDraft();
+
+        expect(feedback('import', 'live').textContent).toBe('Baseline imported. Add two alternatives to begin assignment.');
+        expect(feedback('import', 'error').textContent, 'RED importZone_StatusAndErrorClearEachOther').toBe('');
+
+        submitEmptyImport();
+
+        expect(feedback('import', 'error').textContent).toBe('Enter a deck URL or paste a decklist.');
+        expect(feedback('import', 'live').textContent).toBe('');
+    });
+
+    it('actionStart_ClearsItsZoneFirst', async () => {
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        const importSummary = 'Baseline imported. Add two alternatives to begin assignment.';
+        expect(feedback('import', 'live').textContent).toBe(importSummary);
+
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+
+        const configurationError = feedback('configuration', 'error');
+        expect(configurationError.textContent, 'RED actionStart_ClearsItsZoneFirst').toContain('Enter a baseline strategy name');
+        addTwoAlternatives();
+        expect(configurationError.textContent).toBe('');
+        expect(feedback('import', 'live').textContent).toBe(importSummary);
+
+        const compile = document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!;
+        const actionsError = feedback('actions', 'error');
+        const actionsLive = feedback('actions', 'live');
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(compileFailure()));
+        compile.click();
+        await vi.waitFor(() => expect(actionsError.textContent).toBe('<b>Boom</b>'));
+
+        let resolveCompile!: (response: ReturnType<typeof compileResponse>) => void;
+        const pendingCompile = new Promise<ReturnType<typeof compileResponse>>(resolve => { resolveCompile = resolve; });
+        const fetchMock = vi.fn().mockReturnValueOnce(pendingCompile);
+        vi.stubGlobal('fetch', fetchMock);
+        const configurationLive = feedback('configuration', 'live');
+        const previousConfigurationLive = configurationLive.textContent;
+        compile.click();
+
+        try {
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(actionsError.textContent).toBe('');
+            expect(actionsLive.textContent).toBe('');
+            expect(feedback('import', 'live').textContent).toBe(importSummary);
+            expect(configurationError.textContent).toBe('');
+            expect(configurationLive.textContent).toBe(previousConfigurationLive);
+        } finally {
+            resolveCompile(compileResponse());
+            await vi.waitFor(() => expect(compile.getAttribute('aria-disabled')).toBe('false'));
+        }
     });
 
     it('renderPanels_SwapCardsCountInReconciliationDenominator', async () => {
@@ -367,7 +498,7 @@ describe('DeckFlowDeckModules', () => {
         vi.stubGlobal('fetch', fetchMock);
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
         document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-        await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-error]')!.textContent).toBe('Enter a deck URL or paste a decklist.'));
+        await vi.waitFor(() => expect(feedback('import', 'error').textContent).toBe('Enter a deck URL or paste a decklist.'));
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -469,7 +600,7 @@ describe('DeckFlowDeckModules', () => {
 
     it('initialize_AddAlternativeWithoutName_ReportsValidationError', async () => {
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
-        expect(document.querySelector('[data-deck-modules-error]')!.textContent).toContain('Enter a baseline strategy name');
+        expect(feedback('configuration', 'error').textContent).toContain('Enter a baseline strategy name');
     });
 
     it('initialize_CompiledDraftThenMove_DisablesCopyAndExport', async () => {
@@ -607,7 +738,7 @@ describe('DeckFlowDeckModules', () => {
     it('initialize_ClipboardRejects_AnnouncesFallback', async () => {
         document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock); vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } }); (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win another way.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click(); await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('false')); document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.click();
-        await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-live]')!.textContent).toContain('Copy failed'));
+        await vi.waitFor(() => expect(feedback('actions', 'live').textContent).toContain('Copy failed'));
     });
 
     it('initialize_Compile_EchoesBaselineTokenByteForByte', async () => {
