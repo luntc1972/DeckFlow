@@ -92,6 +92,25 @@ public sealed class DeckModulesPageServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_PasteWithoutCommanderHeader_ReturnsEmptyCommandZone()
+    {
+        var service = CreateService(CreateLoader());
+
+        var result = await service.ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PasteText,
+            PasteText = "1 Sol Ring\n1 Arcane Signet",
+        });
+
+        Assert.True(result.Succeeded);
+        var viewModel = result.Value!;
+        Assert.Empty(viewModel.CommandZone);
+        Assert.Equal(2, viewModel.BaselineMainboardEntries.Count);
+        Assert.Contains(viewModel.BaselineMainboardEntries, entry => entry.Name == "Sol Ring" && entry.Quantity == 1);
+        Assert.Contains(viewModel.BaselineMainboardEntries, entry => entry.Name == "Arcane Signet" && entry.Quantity == 1);
+    }
+
+    [Fact]
     public async Task ImportAsync_PreservesCommandZoneAndReturnsMaybeboardOnlyInSwapPool()
     {
         var service = CreateService(CreateLoader());

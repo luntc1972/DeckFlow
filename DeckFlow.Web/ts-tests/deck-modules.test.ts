@@ -147,6 +147,96 @@ describe('DeckFlowDeckModules', () => {
 
     const importBanners = () => document.querySelectorAll('[data-deck-modules-banners] .warning-banner[role="status"]');
 
+    const emptyCommanderWarning = 'No commander was found in this import. When pasting, put your commander under a "Commander" line followed by a blank line; for a URL, set the commander on the deck at its source. Then import again.';
+    const emptyCommanderImport = { ...imported, commandZone: [], importNotice: 'Imported.' };
+    const commandZone = () => document.querySelector('[data-deck-modules-command-zone]')!;
+    const commanderAlerts = () => document.querySelectorAll('[data-deck-modules-banners] .warning-banner[role="alert"]');
+    const expectCommanderAlert = (message?: string) => {
+        const alerts = commanderAlerts();
+        expect(Array.from(alerts, banner => banner.textContent), message).toEqual([emptyCommanderWarning]);
+        return alerts[0];
+    };
+
+    it('render_EmptyCommandZone_ShowsBannerAndStripText', async () => {
+        await prepareConfirmation(false, emptyCommanderImport);
+
+        const banners = document.querySelectorAll('[data-deck-modules-banners] .warning-banner');
+        expect(banners.length, 'RED render_EmptyCommandZone_ShowsBannerAndStripText').toBe(2);
+        expect(banners[0].getAttribute('role')).toBe('status');
+        expect(banners[0].textContent).toBe('Imported.');
+        expect(banners[1].getAttribute('role')).toBe('alert');
+        expect(banners[1].textContent).toBe(emptyCommanderWarning);
+        expect(commandZone().textContent).toBe('No commander detected.');
+    });
+
+    it('render_EmptyCommandZone_BannerSurvivesMoveAndMessages', async () => {
+        await prepareConfirmation(false, emptyCommanderImport);
+        const banner = expectCommanderAlert('RED render_EmptyCommandZone_BannerSurvivesMoveAndMessages');
+
+        document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input[aria-label="Select Arcane Signet"]')!.checked = true;
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+        expect(document.querySelector('[data-deck-modules-count="core"]')!.textContent).toBe('1');
+        expect(expectCommanderAlert()).toBe(banner);
+
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+        expect(feedback('configuration', 'error').textContent).toContain('Enter a baseline strategy name');
+        expect(expectCommanderAlert()).toBe(banner);
+    });
+
+    it('render_EmptyCommandZone_BannerReturnsAfterReload', async () => {
+        await prepareConfirmation(false, emptyCommanderImport);
+        expectCommanderAlert('RED render_EmptyCommandZone_BannerReturnsAfterReload');
+        expect(storedDraft()).not.toBeNull();
+
+        document.body.innerHTML = markup();
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+
+        expectCommanderAlert();
+        expect(commandZone().textContent).toBe('No commander detected.');
+    });
+
+    it('render_EmptyCommandZone_FailedReimportKeepsBanner', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false, emptyCommanderImport);
+        const banner = expectCommanderAlert('RED render_EmptyCommandZone_FailedReimportKeepsBanner');
+
+        fetch.mockResolvedValueOnce({ ok: false, json: async () => ({ message: 'Import failed.' }) });
+        await importDraft();
+        await vi.waitFor(() => expect(feedback('import', 'error').textContent).toBe('Import failed.'));
+
+        expect(confirm).not.toHaveBeenCalled();
+        expect(expectCommanderAlert()).toBe(banner);
+    });
+
+    it('render_EmptyCommandZone_RemovedByImportWithCommander', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false, emptyCommanderImport);
+        expectCommanderAlert('RED render_EmptyCommandZone_RemovedByImportWithCommander');
+
+        fetch.mockResolvedValueOnce({ ok: true, json: async () => imported });
+        await importDraft();
+        await vi.waitFor(() => expect(commandZone().textContent).toBe('1 Commander'));
+
+        expect(confirm).not.toHaveBeenCalled();
+        expect(commanderAlerts().length).toBe(0);
+    });
+
+    it('render_EmptyCommandZone_RemovedByRestart', async () => {
+        await prepareConfirmation(false, emptyCommanderImport);
+        expectCommanderAlert('RED render_EmptyCommandZone_RemovedByRestart');
+
+        restartButton().click();
+
+        expect(storedDraft()).toBeNull();
+        expect(commanderAlerts().length).toBe(0);
+        expect(commandZone().textContent).toBe('');
+    });
+
+    it('render_CommandZonePresent_ShowsNoEmptyCommanderBanner', async () => {
+        await prepareConfirmation(false);
+
+        expect(commanderAlerts().length).toBe(0);
+        expect(commandZone().textContent).toBe('1 Commander');
+    });
+
     it('importNotice_ShowsPersistentBannerUntilRestartOrNextImport', async () => {
         vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
         const notice = '<i>Imported.</i>';

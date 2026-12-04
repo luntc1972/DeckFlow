@@ -228,28 +228,44 @@
         });
         setTextIfChanged('[data-deck-modules-blocked-summary]', summaryReason);
     };
-    const renderCommandZone = () => { const holder = query<HTMLElement>('[data-deck-modules-command-zone]'); if (!holder) return; holder.replaceChildren(); (draft?.commandZone ?? []).forEach(entry => addText(holder, 'p', `${entry.quantity} ${entry.name}`)); };
-    const renderBanners = () => {
-        const container = query<HTMLElement>('[data-deck-modules-banners]');
-        if (!container) return;
+    const hasEmptyCommandZone = () => draft?.commandZone.length === 0;
+    const renderCommandZone = () => {
+        const holder = query<HTMLElement>('[data-deck-modules-command-zone]');
+        if (!holder) return;
+        holder.replaceChildren();
+        if (hasEmptyCommandZone()) {
+            addText(holder, 'p', 'No commander detected.').style.color = 'var(--ink)';
+        }
+        draft?.commandZone.forEach(entry => addText(holder, 'p', `${entry.quantity} ${entry.name}`));
+    };
 
-        const existing = container.querySelector<HTMLDivElement>('div.warning-banner[role="status"]');
-        if (!importNotice) {
+    const renderBanner = (container: HTMLElement, role: 'status' | 'alert', message: string | undefined) => {
+        const existing = container.querySelector<HTMLDivElement>(`div.warning-banner[role="${role}"]`);
+        if (!message) {
             existing?.remove();
             return;
         }
 
         if (existing) {
-            if (existing.textContent !== importNotice) existing.textContent = importNotice;
+            if (existing.textContent !== message) existing.textContent = message;
             return;
         }
 
         const banner = document.createElement('div');
         banner.className = 'warning-banner';
-        banner.setAttribute('role', 'status');
+        banner.setAttribute('role', role);
         banner.style.color = 'var(--ink)';
-        banner.textContent = importNotice;
-        container.append(banner);
+        banner.textContent = message;
+        if (role === 'status') container.prepend(banner);
+        else container.append(banner);
+    };
+
+    const emptyCommanderWarning = 'No commander was found in this import. When pasting, put your commander under a "Commander" line followed by a blank line; for a URL, set the commander on the deck at its source. Then import again.';
+    const renderBanners = () => {
+        const container = query<HTMLElement>('[data-deck-modules-banners]');
+        if (!container) return;
+        renderBanner(container, 'status', importNotice);
+        renderBanner(container, 'alert', hasEmptyCommandZone() ? emptyCommanderWarning : '');
     };
 
     const render = () => { renderBanners(); const page = root(); if (page) { if (!draft) page.setAttribute('data-deck-modules-stage', 'empty'); else page.removeAttribute('data-deck-modules-stage'); } setTextIfChanged('[data-deck-modules-next]', nextStep()); const alternative = active(); const summaryProfile = query<HTMLElement>('[data-deck-modules-summary-profile]'); if (summaryProfile) {
