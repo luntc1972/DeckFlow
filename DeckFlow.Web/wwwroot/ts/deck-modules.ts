@@ -539,6 +539,7 @@ interface Window {
     };
     const alternativeValidationError = (
         name: string,
+        verb: 'adding' | 'saving',
         { profile, playPlan, currentId }: { profile?: string; playPlan?: string; currentId?: string },
     ) => {
         const fields: string[] = [];
@@ -548,7 +549,7 @@ interface Window {
         const lastField = fields.pop();
         if (lastField) {
             const missingFields = fields.length ? `${fields.join(', ')} and ${lastField}` : lastField;
-            return `Enter ${missingFields} before adding the alternative.`;
+            return `Enter ${missingFields} before ${verb} the alternative.`;
         }
         if (draft?.alternatives.some(alternative =>
             alternative.id !== currentId && alternative.name.trim().toLowerCase() === name.toLowerCase(),
@@ -616,7 +617,7 @@ interface Window {
         const name = nameInput?.value.trim() ?? '';
         const profile = profileInput?.value ?? '';
         const playPlan = planInput?.value.trim() ?? '';
-        const validationError = alternativeValidationError(name, { profile, playPlan });
+        const validationError = alternativeValidationError(name, 'adding', { profile, playPlan });
         if (validationError) {
             error(validationError, 'configuration');
             return;
@@ -796,7 +797,7 @@ interface Window {
             const value = (target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
             if (target.hasAttribute('data-deck-modules-name')) {
                 const name = value.trim();
-                const validationError = alternativeValidationError(name, { currentId: alternative.id });
+                const validationError = alternativeValidationError(name, 'saving', { currentId: alternative.id });
                 if (validationError) {
                     error(validationError, 'alternatives');
                     return;

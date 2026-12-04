@@ -1898,7 +1898,8 @@ describe('DeckFlowDeckModules', () => {
         inputAlternativeName(form.name, '   ');
 
         expect(savedRemovalDraft()).toEqual(previousDraft);
-        expect(feedback('alternatives', 'error').textContent).toBe(addError);
+        expect(feedback('alternatives', 'error').textContent)
+            .toBe('Enter a strategy name before saving the alternative.');
     });
 
     it('edit_RenameBackToValid_CommitsAndClearsError', async () => {
