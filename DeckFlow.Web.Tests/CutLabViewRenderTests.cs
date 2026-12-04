@@ -71,7 +71,7 @@ public sealed class CutLabViewRenderTests
     }
 
     [Fact]
-    public async Task ResultView_ReorderedWorkflow_KeepsPoolInsidePlanAndSelectsPlan()
+    public async Task ResultView_ReorderedWorkflow_KeepsPoolInsidePlanAndSelectsReviewPool()
     {
         string html = await RenderAsync(BuildTwinBadgeModel());
         string[] names = ["Review pool", "Plan and lock", "Cut", "Check goals", "Export"];
@@ -79,10 +79,8 @@ public sealed class CutLabViewRenderTests
         {
             string tab = Regex.Match(html, $"<button[^>]*id=\"cut-lab-step-tab-{step}\"[^>]*>").Value;
             Assert.Contains($"aria-label=\"{names[step - 1]}\"", tab);
-            if (step == CutLabSteps.Plan)
-            {
-                Assert.Contains("aria-selected=\"true\"", tab);
-            }
+            string selected = step == CutLabSteps.Process ? "true" : "false";
+            Assert.Contains($"aria-selected=\"{selected}\"", tab);
         }
         Assert.Equal(5, Regex.Matches(html, "<span class=\"prompt-step-tab__short-label\">").Count);
         int process = html.IndexOf("id=\"cut-lab-step-panel-1\"", StringComparison.Ordinal);
@@ -893,7 +891,7 @@ public sealed class CutLabViewRenderTests
         var callout = Regex.Match(html, "<p[^>]*data-cut-lab-lock-callout[^>]*>").Value;
         Assert.NotEmpty(callout);
         Assert.Equal(locked, callout.Contains("hidden", StringComparison.Ordinal));
-        Assert.Contains("No cards locked yet. Locking a card protects it from cuts.", html);
+        Assert.Contains("Only your commander is locked.", html);
     }
 
     [Fact]
