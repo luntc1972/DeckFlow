@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import type { Locator } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assignWithKeyboard } from './support/deck-modules-assign';
@@ -123,7 +124,7 @@ test('imports, assigns, compiles, and remains usable at the current viewport', a
   await assignWithKeyboard(page, 'unassigned', 'core');
   await assignWithKeyboard(page, 'unassigned', 'strategy');
   await assignWithKeyboard(page, 'unassigned', 'mana');
-  await expect(page.locator('[data-deck-modules-live]')).toContainText('Moved 1 card entries');
+  await expect(page.locator('[data-deck-modules-feedback="unassigned"] [data-deck-modules-live]')).toContainText('Moved 1 card entries');
 
   await page.locator('[data-deck-modules-name]').fill('Winota Stax');
   await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
@@ -165,4 +166,102 @@ test('imports, assigns, compiles, and remains usable at the current viewport', a
     await expect(page.locator('[data-deck-modules-active-name]')).toBeVisible();
     await expect(page.locator('[data-deck-modules-compile]')).toBeVisible();
   }
+});
+
+test('places feedback next to the control that caused it', async ({ page }) => {
+  const feedback = (zone: string) => page.locator(`[data-deck-modules-feedback="${zone}"]`);
+  const expectEmptyZone = async (zone: Locator) => {
+    await expect(zone).toHaveCSS('position', 'absolute');
+    const box = await zone.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeLessThanOrEqual(1);
+  };
+  const expectBelow = async (upper: Locator, lower: Locator) => {
+    const upperBox = await upper.boundingBox();
+    const lowerBox = await lower.boundingBox();
+    expect(upperBox).not.toBeNull();
+    expect(lowerBox).not.toBeNull();
+    const gap = lowerBox!.y - (upperBox!.y + upperBox!.height);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(160);
+  };
+  const expectPanelZone = async (panel: string) => {
+    await expect(feedback(panel).locator('xpath=..')).toHaveClass(/\bdeck-modules__move-bar\b/);
+    const panelSection = page.locator(`[data-deck-modules-entries="${panel}"]`).locator('xpath=ancestor::section[1]');
+    await expect(panelSection.locator(`[data-deck-modules-feedback="${panel}"]`)).toHaveCount(1);
+  };
+  const addAlternative = async (name: string, plan: string, count: number) => {
+    await page.locator('[data-deck-modules-name]').fill(name);
+    await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
+    await page.locator('[data-deck-modules-plan]').fill(plan);
+    await page.locator('[data-deck-modules-add-alternative]').click();
+    await expect(page.locator('[data-deck-modules-alternative]')).toHaveCount(count);
+  };
+
+  await page.goto('/deck-modules');
+  const importButton = page.getByRole('button', { name: 'Import deck' });
+  const importError = feedback('import').locator('[data-deck-modules-error]');
+  await expectEmptyZone(feedback('import'));
+  await importButton.click();
+  await expect(importError).toBeVisible();
+  await expectBelow(importButton, importError);
+
+  await page.locator('#deck-modules-input-source').selectOption('PasteText');
+  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
+  const importResponse = page.waitForResponse('/deck-modules/import');
+  await importButton.click();
+  expect((await importResponse).status()).toBe(200);
+
+  const addButton = page.locator('[data-deck-modules-add-alternative]');
+  const configurationError = feedback('configuration').locator('[data-deck-modules-error]');
+  await expectEmptyZone(feedback('configuration'));
+  await addButton.click();
+  await expect(configurationError).toBeVisible();
+  await expectBelow(addButton, configurationError);
+
+  const moveButton = page.locator('[data-deck-modules-move="unassigned:core"]');
+  const unassignedLive = feedback('unassigned').locator('[data-deck-modules-live]');
+  await expectEmptyZone(feedback('unassigned'));
+  // Start with room around the control so the preceding Add click does not set the scroll position for this check.
+  await moveButton.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await moveButton.click();
+  await expect(unassignedLive).toHaveText('Select cards in Unassigned first.');
+  const viewport = page.viewportSize()!;
+  for (const [label, element] of [['move feedback', unassignedLive], ['Move button', moveButton]] as const) {
+    const box = await element.boundingBox();
+    expect(box, `${label} has a bounding box`).not.toBeNull();
+    expect(box!.x, `${label} left edge`).toBeGreaterThanOrEqual(0);
+    expect(box!.y, `${label} top edge`).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width, `${label} right edge`).toBeLessThanOrEqual(viewport.width);
+    expect(box!.y + box!.height, `${label} bottom edge`).toBeLessThanOrEqual(viewport.height);
+  }
+
+  await expect(page.locator('.deck-modules > [data-deck-modules-live], .deck-modules > [data-deck-modules-error]')).toHaveCount(0);
+  await expect(page.locator('section.deck-modules > form + [data-deck-modules-feedback="import"]')).toHaveCount(1);
+  await expect(page.locator('.deck-modules__configuration > [data-deck-modules-feedback="configuration"]')).toHaveCount(1);
+  await expectPanelZone('unassigned');
+  await expectPanelZone('core');
+  await expect(page.locator('.deck-modules__actions > [data-deck-modules-blocked-summary] + [data-deck-modules-feedback="actions"]')).toHaveCount(1);
+  await expectEmptyZone(feedback('core'));
+  await expectEmptyZone(feedback('actions'));
+
+  await addAlternative('Winota Combat', 'Trigger Winota early and pressure every combat.', 1);
+  await expectPanelZone('strategy');
+  await expectPanelZone('mana');
+  await expectEmptyZone(feedback('strategy'));
+  await expectEmptyZone(feedback('mana'));
+  await assignWithKeyboard(page, 'unassigned', 'core');
+  await assignWithKeyboard(page, 'unassigned', 'strategy');
+  await assignWithKeyboard(page, 'unassigned', 'mana');
+
+  await addAlternative('Winota Stax', 'Lock opponents while Winota supplies pressure.', 2);
+  await assignWithKeyboard(page, 'unassigned', 'strategy');
+  await assignWithKeyboard(page, 'unassigned', 'mana');
+  await expect(page.locator('[data-deck-modules-balance]')).toHaveText('Alternatives are balanced.');
+
+  const compileButton = page.locator('[data-deck-modules-compile]');
+  await expect(compileButton).toBeEnabled();
+  await compileButton.click();
+  await expect(feedback('actions').locator('[data-deck-modules-live]')).toHaveText('Deck Modules compilation complete.');
+  await expectBelow(feedback('actions'), compileButton);
 });
