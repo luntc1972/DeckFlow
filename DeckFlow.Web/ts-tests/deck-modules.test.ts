@@ -244,9 +244,11 @@ describe('DeckFlowDeckModules', () => {
         return mocks;
     };
 
-    const bridgeStandIn = (resubmit: boolean) => {
+    const bridgeStandIn = (resubmit: boolean, autoRelease = true) => {
         const calls = vi.fn();
         const form = importForm();
+        let armed = true;
+        const releases: Array<() => void> = [];
         const intercept = (event: Event) => {
             if (event.target !== form) return;
             if (form.dataset.extensionBridgeBypass === 'true') {
@@ -254,18 +256,27 @@ describe('DeckFlowDeckModules', () => {
                 return;
             }
 
+            if (!armed) return;
+
             event.preventDefault();
             calls();
             if (resubmit) {
-                void Promise.resolve().then(() => {
+                const release = () => {
                     form.querySelector<HTMLTextAreaElement>('textarea[name="DeckText"]')!.value = 'Fetched Card';
                     form.dataset.extensionBridgeBypass = 'true';
                     submitImport();
-                });
+                };
+                releases.push(release);
+                if (autoRelease) void Promise.resolve().then(release);
             }
         };
         document.addEventListener('submit', intercept, { capture: true });
-        return { calls, remove: () => document.removeEventListener('submit', intercept, { capture: true }) };
+        return {
+            calls,
+            disarm: () => { armed = false; },
+            releases,
+            remove: () => document.removeEventListener('submit', intercept, { capture: true }),
+        };
     };
 
     const restartOne = 'Restart this draft? 1 alternative and 0 assigned cards will be discarded. This cannot be undone.';
@@ -403,6 +414,130 @@ describe('DeckFlowDeckModules', () => {
             expect(bridge.calls).toHaveBeenCalledTimes(1);
             expect(fetch).toHaveBeenCalledTimes(1);
             expect(importForm().dataset.extensionBridgeBypass).toBeUndefined();
+        } finally {
+            bridge.remove();
+        }
+    });
+
+    const nextImport = { ...imported, baselineMainboardEntries: [{ name: 'Sol Ring', quantity: 1 }] };
+    const startPendingImport = (fetch: ReturnType<typeof vi.fn>) => {
+        let resolve!: (response: { ok: boolean; json: () => Promise<unknown> }) => void;
+        fetch.mockReturnValueOnce(new Promise(resolveResponse => { resolve = resolveResponse; }));
+        submitImport();
+        expect(fetch).toHaveBeenCalledTimes(2);
+        return async (ok = true) => {
+            resolve({ ok, json: async () => ok ? nextImport : { message: 'Import failed.' } });
+            // Let the fetch and response-body continuations finish before inspecting the UI.
+            await new Promise<void>(done => setTimeout(done, 0));
+        };
+    };
+    const unassignedRows = () => document.querySelectorAll('[data-deck-modules-entries="unassigned"] input[aria-label^="Select "]');
+    const expectNextImport = () => {
+        expect(alternativeButtons()).toHaveLength(0);
+        expect(unassignedRows()).toHaveLength(1);
+        expect(unassignedRows()[0].getAttribute('aria-label')).toBe('Select Sol Ring');
+    };
+
+    it('import_DraftChangedWhileRequestPending_CancelKeepsNewerDraft', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        const release = startPendingImport(fetch);
+        expect(confirm).not.toHaveBeenCalled();
+        addConfirmationAlternative();
+        const stored = storedDraft();
+        const live = feedback('import', 'live').textContent;
+        const error = feedback('import', 'error').textContent;
+        await release();
+
+        expect(confirm, 'RED import_DraftChangedWhileRequestPending_CancelKeepsNewerDraft').toHaveBeenCalledExactlyOnceWith(replaceOne);
+        expect(alternativeButtons()).toHaveLength(1);
+        expect(storedDraft()).toBe(stored);
+        expect(feedback('import', 'live').textContent).toBe(live);
+        expect(feedback('import', 'error').textContent).toBe(error);
+    });
+
+    it('import_DraftChangedWhileRequestPending_ConfirmAppliesResponse', async () => {
+        const { confirm, fetch } = await prepareConfirmation(true);
+        const release = startPendingImport(fetch);
+        expect(confirm).not.toHaveBeenCalled();
+        addConfirmationAlternative();
+        await release();
+
+        expect(confirm, 'RED import_DraftChangedWhileRequestPending_ConfirmAppliesResponse').toHaveBeenCalledExactlyOnceWith(replaceOne);
+        expectNextImport();
+    });
+
+    it('import_UnchangedDraftWhilePending_AppliesWithoutConfirm', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        await startPendingImport(fetch)();
+
+        expect(confirm).not.toHaveBeenCalled();
+        expectNextImport();
+    });
+
+    it('import_RestartWhileRequestPending_DiscardsResponse', async () => {
+        const { confirm, fetch } = await prepareConfirmation(true);
+        addConfirmationAlternative();
+        const release = startPendingImport(fetch);
+        expect(confirm).toHaveBeenCalledExactlyOnceWith(replaceOne);
+        restartButton().click();
+        expect(confirm).toHaveBeenNthCalledWith(2, restartOne);
+        const stored = storedDraft();
+        await release();
+
+        expect(unassignedRows().length, 'RED import_RestartWhileRequestPending_DiscardsResponse').toBe(0);
+        expect(storedDraft()).toBe(stored);
+        expect(confirm).toHaveBeenCalledTimes(2);
+        expect(feedback('import', 'live').textContent).toBe('');
+        expect(feedback('import', 'error').textContent).toBe('');
+    });
+
+    it('import_FailedResponseAfterRestart_WritesNoError', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        const release = startPendingImport(fetch);
+        restartButton().click();
+        await release(false);
+
+        expect(feedback('import', 'error').textContent, 'RED import_FailedResponseAfterRestart_WritesNoError').toBe('');
+        expect(document.querySelector('[data-deck-modules-stage]')!.getAttribute('data-deck-modules-stage')).toBe('empty');
+        expect(storedDraft()).toBeNull();
+        expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it('import_SecondSubmitWhilePending_SendsNoSecondRequest', async () => {
+        const { confirm, fetch } = await prepareConfirmation(true);
+        const release = startPendingImport(fetch);
+        assignForConfirmation('Arcane Signet', 'core');
+        try {
+            submitImport();
+            expect(fetch.mock.calls.length, 'RED import_SecondSubmitWhilePending_SendsNoSecondRequest').toBe(2);
+            expect(confirm).not.toHaveBeenCalled();
+        } finally {
+            await release();
+        }
+
+        expect(confirm).toHaveBeenCalledExactlyOnceWith(
+            'Replace this draft with the new import? 0 alternatives and 1 assigned card will be discarded. This cannot be undone.');
+        expectNextImport();
+    });
+
+    it('import_BypassWhileImporting_SendsNoSecondRequest', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        const bridge = bridgeStandIn(true, false);
+        try {
+            submitImport();
+            expect(bridge.calls).toHaveBeenCalledTimes(1);
+            expect(fetch).toHaveBeenCalledTimes(1);
+            bridge.disarm();
+            const release = startPendingImport(fetch);
+            try {
+                bridge.releases[0]();
+                expect(fetch.mock.calls.length, 'RED import_BypassWhileImporting_SendsNoSecondRequest').toBe(2);
+            } finally {
+                await release();
+            }
+
+            expectNextImport();
+            expect(confirm).not.toHaveBeenCalled();
         } finally {
             bridge.remove();
         }

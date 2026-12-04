@@ -15,6 +15,10 @@
     type Panel = 'unassigned' | 'core' | 'strategy' | 'mana';
     type FeedbackZone = 'import' | 'configuration' | Panel | 'actions';
     let draft: Draft | null = null;
+    let draftRevision = 0;
+    let restartRevision = 0;
+    let importing = false;
+    const markDraftChanged = (): void => { draftRevision++; };
     let importNotice: string | undefined;
     let compilation: Record<string, unknown> | null = null;
     let editingAlternative = false;
@@ -273,7 +277,10 @@
         }
         clearZone(from);
         if (!draft || from === to) return; compilation = null; invalidateAnalyses(); const source = panelEntries(from); const destination = panelEntries(to); const picks = selected(from); if (!picks.length) { announce(`Select cards in ${panelTitle(from)} first.`, from); return; }
-        picks.forEach(index => { const [entry] = source.splice(index, 1); if (entry) destination.push(entry); }); render(); query<HTMLInputElement>(`[data-deck-modules-filter="${to}"]`)?.focus(); announce(`Moved ${picks.length} card entries from ${panelTitle(from)} to ${panelTitle(to)}.`, from);
+        const previousCount = destination.length;
+        picks.forEach(index => { const [entry] = source.splice(index, 1); if (entry) destination.push(entry); });
+        if (destination.length > previousCount) markDraftChanged();
+        render(); query<HTMLInputElement>(`[data-deck-modules-filter="${to}"]`)?.focus(); announce(`Moved ${picks.length} card entries from ${panelTitle(from)} to ${panelTitle(to)}.`, from);
     };
     // WR-09: the single fetch-options primitive shared by request() and compare()'s local post(),
     // so the header/body construction cannot drift between the two call sites.
@@ -335,32 +342,43 @@
     const guardImportSubmit = (event: Event) => {
         const form = event.target;
         if (!(form instanceof HTMLFormElement) || !form.matches(importFormSelector) ||
-            form.dataset.extensionBridgeBypass === 'true' || !isDirty() || !readImportInput(form)) return;
+            form.dataset.extensionBridgeBypass === 'true') return;
 
-        if (!confirmReimport()) {
+        if (importing || (isDirty() && readImportInput(form) && !confirmReimport())) {
             event.preventDefault();
             event.stopPropagation();
         }
     };
     const importDeck = async (form: HTMLFormElement) => {
-        clearZone('import');
         const input = readImportInput(form);
         if (!input) {
-            error('Enter a deck URL or paste a decklist.', 'import');
+            if (!importing) error('Enter a deck URL or paste a decklist.', 'import');
             return;
         }
+        if (importing) return;
 
+        importing = true;
+        const startRevision = draftRevision;
+        clearZone('import');
         try {
             const response = await request('/deck-modules/import', input);
             const imported = await response.json() as Omit<Draft, 'version' | 'unassignedEntries' | 'coreEntries' | 'alternatives' | 'selectedAlternativeId'> & { importNotice?: string; swapPoolEntries?: Entry[] };
+            if (startRevision < restartRevision) return;
+            if (startRevision !== draftRevision && isDirty() && !confirmReimport()) return;
+
             const { importNotice: notice, swapPoolEntries, ...baseline } = imported;
             compilation = null; editingAlternative = false;
             draft = seedDraft(baseline, swapPoolEntries);
+            markDraftChanged();
             importNotice = notice;
             render();
             announce(importSummary(baseline.baselineMainboardEntries, swapPoolEntries), 'import');
         } catch (exception) {
-            error(exception instanceof Error ? exception.message : 'Deck import failed.', 'import');
+            if (startRevision >= restartRevision) {
+                error(exception instanceof Error ? exception.message : 'Deck import failed.', 'import');
+            }
+        } finally {
+            importing = false;
         }
     };
     const focusImportField = () => {
@@ -373,7 +391,7 @@
     };
     const addAlternative = () => {
         clearZone('configuration');
-        if (!draft || draft.alternatives.length >= 4) return; const name = query<HTMLInputElement>('[data-deck-modules-name]')?.value.trim() ?? ''; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]')?.value ?? ''; const playPlan = query<HTMLTextAreaElement>('[data-deck-modules-plan]')?.value.trim() ?? ''; if (!name || !profile || !playPlan) { error('Enter a baseline strategy name, profile, and one-sentence play plan before assigning cards.', 'configuration'); return; } compilation = null; invalidateAnalyses(); const alternative = { id: crypto.randomUUID?.() ?? `${Date.now()}-${draft.alternatives.length}`, name, profile, playPlan, mainboardEntries: [], manaSupportName: `${name} Mana Support`, manaSupportEntries: [] }; draft.alternatives.push(alternative); draft.selectedAlternativeId = alternative.id; editingAlternative = false; render(); const nameInput = query<HTMLInputElement>('[data-deck-modules-name]'); if (nameInput) { nameInput.value = ''; nameInput.focus(); } const profileInput = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profileInput) profileInput.value = ''; const planInput = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (planInput) planInput.value = ''; };
+        if (!draft || draft.alternatives.length >= 4) return; const name = query<HTMLInputElement>('[data-deck-modules-name]')?.value.trim() ?? ''; const profile = query<HTMLSelectElement>('[data-deck-modules-profile]')?.value ?? ''; const playPlan = query<HTMLTextAreaElement>('[data-deck-modules-plan]')?.value.trim() ?? ''; if (!name || !profile || !playPlan) { error('Enter a baseline strategy name, profile, and one-sentence play plan before assigning cards.', 'configuration'); return; } compilation = null; invalidateAnalyses(); const alternative = { id: crypto.randomUUID?.() ?? `${Date.now()}-${draft.alternatives.length}`, name, profile, playPlan, mainboardEntries: [], manaSupportName: `${name} Mana Support`, manaSupportEntries: [] }; draft.alternatives.push(alternative); draft.selectedAlternativeId = alternative.id; markDraftChanged(); editingAlternative = false; render(); const nameInput = query<HTMLInputElement>('[data-deck-modules-name]'); if (nameInput) { nameInput.value = ''; nameInput.focus(); } const profileInput = query<HTMLSelectElement>('[data-deck-modules-profile]'); if (profileInput) profileInput.value = ''; const planInput = query<HTMLTextAreaElement>('[data-deck-modules-plan]'); if (planInput) planInput.value = ''; };
     const normalizeLine = (value: unknown) => String(value ?? '').replace(/\r|\n/g, ' ').trim();
     const buildExportText = (report: unknown) => { const compilationReport = report as { commandZoneEntries?: Entry[]; mainboardEntries?: Entry[]; swapPlan?: { toAdd?: Entry[]; toRemove?: Entry[]; toReset?: Entry[] } }; let text = ''; const appendEntries = (heading: string, entries: Entry[] | undefined) => { text += `== ${heading} ==\n`; (entries ?? []).forEach(entry => { text += `${entry.quantity} ${normalizeLine(entry.name)}\n`; }); text += '\n'; }; const appendSwapEntries = (prefix: string, sign: string, entries: Entry[] | undefined) => { (entries ?? []).forEach(entry => { text += `${prefix} - ${sign}${entry.quantity} ${normalizeLine(entry.name)}\n`; }); }; appendEntries('Command Zone', compilationReport.commandZoneEntries); appendEntries('Mainboard', compilationReport.mainboardEntries); appendSwapEntries('IN', '+', compilationReport.swapPlan?.toAdd); appendSwapEntries('OUT', '-', compilationReport.swapPlan?.toRemove); appendSwapEntries('RESET', '-', compilationReport.swapPlan?.toReset); return text; };
     const copy = async () => {
@@ -476,6 +494,7 @@
     const initialize = () => {
         const page = root(); if (!page) return;
         listenerController?.abort(); listenerController = new AbortController(); const { signal } = listenerController;
+        markDraftChanged();
         draft = null; importNotice = undefined; compilation = null; editingAlternative = false; restore(); render();
         // Window capture runs before the extension bridge's document capture listener.
         window.addEventListener('submit', guardImportSubmit, { capture: true, signal });
@@ -485,10 +504,28 @@
             event.preventDefault();
             void importDeck(form);
         }, { signal });
-        page.addEventListener('input', event => { const target = event.target as HTMLElement; const panel = target.getAttribute('data-deck-modules-filter') as Panel | null; if (panel) { renderRows(panel); return; } if (!editingAlternative || !active() || !target.matches('[data-deck-modules-name], [data-deck-modules-profile], [data-deck-modules-plan]')) return; const alternative = active()!; if (target.hasAttribute('data-deck-modules-name')) { alternative.name = (target as HTMLInputElement).value; alternative.manaSupportName = `${alternative.name} Mana Support`; } else if (target.hasAttribute('data-deck-modules-profile')) alternative.profile = (target as HTMLSelectElement).value; else alternative.playPlan = (target as HTMLTextAreaElement).value; compilation = null; invalidateAnalyses(); render(); }, { signal });
+        page.addEventListener('input', event => { const target = event.target as HTMLElement; const panel = target.getAttribute('data-deck-modules-filter') as Panel | null; if (panel) { renderRows(panel); return; } if (!editingAlternative || !active() || !target.matches('[data-deck-modules-name], [data-deck-modules-profile], [data-deck-modules-plan]')) return; const alternative = active()!;
+            const value = (target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
+            if (target.hasAttribute('data-deck-modules-name')) {
+                if (alternative.name === value) return;
+                alternative.name = value;
+                alternative.manaSupportName = `${value} Mana Support`;
+            } else if (target.hasAttribute('data-deck-modules-profile')) {
+                if (alternative.profile === value) return;
+                alternative.profile = value;
+            } else {
+                if (alternative.playPlan === value) return;
+                alternative.playPlan = value;
+            }
+            markDraftChanged();
+            compilation = null; invalidateAnalyses(); render(); }, { signal });
         page.addEventListener('change', event => { if ((event.target as Element).matches('[data-deck-modules-compare-reference], [data-deck-modules-compare-other]')) validateComparisonSelection(); }, { signal });
-        const activate = (target: HTMLElement) => { if (target.getAttribute('aria-disabled') === 'true') return; const moveSpec = target.dataset.deckModulesMove; if (moveSpec) { const [from, to] = moveSpec.split(':') as [Panel, Panel]; move(from, to); } else if (target.hasAttribute('data-deck-modules-add-alternative')) addAlternative(); else if (target.dataset.deckModulesAlternative && draft) { draft.selectedAlternativeId = target.dataset.deckModulesAlternative; compilation = null; if (draft?.analysis) draft.analysisStale = true; editingAlternative = true; render(); } else if (target.hasAttribute('data-deck-modules-compile')) void compile(); else if (target.hasAttribute('data-deck-modules-export')) void download(); else if (target.hasAttribute('data-deck-modules-copy')) void copy(); else if (target.hasAttribute('data-deck-modules-analyze')) void analyze(); else if (target.hasAttribute('data-deck-modules-compare')) void compare(); else if (target.hasAttribute('data-deck-modules-restart')) {
+        const activate = (target: HTMLElement) => { if (target.getAttribute('aria-disabled') === 'true') return; const moveSpec = target.dataset.deckModulesMove; if (moveSpec) { const [from, to] = moveSpec.split(':') as [Panel, Panel]; move(from, to); } else if (target.hasAttribute('data-deck-modules-add-alternative')) addAlternative(); else if (target.dataset.deckModulesAlternative && draft) {
+            if (draft.selectedAlternativeId !== target.dataset.deckModulesAlternative) markDraftChanged();
+            draft.selectedAlternativeId = target.dataset.deckModulesAlternative; compilation = null; if (draft?.analysis) draft.analysisStale = true; editingAlternative = true; render(); } else if (target.hasAttribute('data-deck-modules-compile')) void compile(); else if (target.hasAttribute('data-deck-modules-export')) void download(); else if (target.hasAttribute('data-deck-modules-copy')) void copy(); else if (target.hasAttribute('data-deck-modules-analyze')) void analyze(); else if (target.hasAttribute('data-deck-modules-compare')) void compare(); else if (target.hasAttribute('data-deck-modules-restart')) {
             if (isDirty() && !window.confirm(`Restart this draft? ${discardWarning()}`)) return;
+            markDraftChanged();
+            restartRevision = draftRevision;
             draft = null;
             importNotice = undefined;
             compilation = null;
@@ -496,7 +533,8 @@
             clear();
             render();
             focusImportField();
-            announce('Draft cleared.', 'import');
+            if (importing) clearZone('import');
+            else announce('Draft cleared.', 'import');
         } };
         page.addEventListener('click', event => { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move], [data-deck-modules-add-alternative], [data-deck-modules-alternative], [data-deck-modules-compile], [data-deck-modules-export], [data-deck-modules-copy], [data-deck-modules-analyze], [data-deck-modules-compare], [data-deck-modules-restart]'); if (target) activate(target); }, { signal });
         page.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move]'); if (target) { event.preventDefault(); activate(target); } } }, { signal });
