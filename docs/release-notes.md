@@ -9,6 +9,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 ### Unreleased — Deck Modules fixes (2026-12-03)
 
 - **Swap pool:** Imports keep sideboard and maybeboard cards in Unassigned. Origin badges show which board each card came from.
+- **Import progress:** The Import deck button is disabled while an import is in progress and is available again when the request ends.
 - **Import summary and chip totals:** The import summary shows card counts and setup guidance. Each alternative chip shows its total out of 100 and how far under or over it is.
 - **Move label contrast:** Desktop Move and Return labels use the theme’s high-contrast text color.
 - **Feedback placement:** Messages appear beside the controls that triggered them. The Moxfield fallback notice stays visible in the import area.

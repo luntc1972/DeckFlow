@@ -494,8 +494,11 @@ interface Window {
         if (record && record.revision < restartRevision) return;
         if (record?.revision !== draftRevision && isDirty() && !confirmReimport()) return;
 
+        const submitButton = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+        const restoreSubmitFocus = document.activeElement === submitButton;
         importing = true;
         form.setAttribute('aria-busy', 'true');
+        if (submitButton) submitButton.disabled = true;
         const startRevision = draftRevision;
         clearZone('import');
         try {
@@ -518,6 +521,12 @@ interface Window {
         } finally {
             importing = false;
             form.removeAttribute('aria-busy');
+            if (submitButton) {
+                submitButton.disabled = false;
+                if (restoreSubmitFocus && document.activeElement === document.body) {
+                    submitButton.focus({ preventScroll: true });
+                }
+            }
         }
     };
     const focusImportField = () => {

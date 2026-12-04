@@ -15,7 +15,7 @@ const noAlternativeMessage = 'Add a strategy alternative before moving cards to 
 const markup = () => `
 <main data-deck-modules data-deck-modules-stage="empty">
   <p data-deck-modules-next></p>
-  <form data-deck-modules-import-form><select name="DeckInputSource"><option value="PublicUrl">Use public deck URL</option><option value="PasteText">Paste text</option></select><div data-sync-panel="deck-modules-deck-url"><input name="DeckUrl"></div><div data-sync-panel="deck-modules-deck-text"><textarea name="DeckText"></textarea></div><button>Import</button></form>
+  <form data-deck-modules-import-form><select name="DeckInputSource"><option value="PublicUrl">Use public deck URL</option><option value="PasteText">Paste text</option></select><div data-sync-panel="deck-modules-deck-url"><input name="DeckUrl"></div><div data-sync-panel="deck-modules-deck-text"><textarea name="DeckText"></textarea></div><button type="submit">Import deck</button></form>
   ${feedbackMarkup('import')}
   <div data-deck-modules-banners></div>
   <section data-deck-modules-configuration><h2 data-deck-modules-configuration-heading>Baseline strategy configuration</h2><input data-deck-modules-name><select data-deck-modules-profile><option value="">Choose a profile</option><option value="Casual">Casual</option><option value="Bracket4HighPower">Bracket 4 High Power</option><option value="Cedh">cEDH</option></select><textarea data-deck-modules-plan></textarea><button data-deck-modules-add-alternative>Add</button>
@@ -696,17 +696,20 @@ describe('DeckFlowDeckModules', () => {
         expect(unassignedRows()[0].getAttribute('aria-label')).toBe('Select Sol Ring');
     };
 
-    it.each([true, false])('import_PendingRequest_SetsAndClearsFormBusy (success: %s)', async ok => {
+    it.each([true, false])('import_PendingRequest_SetsAndClearsFormAndButtonBusy (success: %s)', async ok => {
         const { fetch } = await prepareConfirmation(true);
         const form = importForm();
+        const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
         const release = startPendingImport(fetch);
 
         try {
             expect(form.getAttribute('aria-busy')).toBe('true');
+            expect(button.disabled).toBe(true);
         } finally {
             await release(ok);
         }
         expect(form.hasAttribute('aria-busy')).toBe(false);
+        expect(button.disabled).toBe(false);
     });
 
     it('import_PendingRequest_BlockedSubmitAnnouncesStatusWithoutError', async () => {
