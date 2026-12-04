@@ -537,15 +537,28 @@ interface Window {
         });
         visible?.focus();
     };
-    const listMissingAlternativeFields = (name: string, profile: string, playPlan: string) => {
+    const alternativeValidationError = (
+        name: string,
+        { profile, playPlan, currentId }: { profile?: string; playPlan?: string; currentId?: string },
+    ) => {
         const fields: string[] = [];
         if (!name) fields.push('a strategy name');
-        if (!profile) fields.push('a declared profile');
-        if (!playPlan) fields.push('a one-sentence play plan');
+        if (profile === '') fields.push('a declared profile');
+        if (playPlan === '') fields.push('a one-sentence play plan');
         const lastField = fields.pop();
-        return fields.length ? `${fields.join(', ')} and ${lastField}` : lastField;
+        if (lastField) {
+            const missingFields = fields.length ? `${fields.join(', ')} and ${lastField}` : lastField;
+            return `Enter ${missingFields} before adding the alternative.`;
+        }
+        if (draft?.alternatives.some(alternative =>
+            alternative.id !== currentId && alternative.name.trim().toLowerCase() === name.toLowerCase(),
+        )) {
+            return `An alternative named "${name}" already exists. Choose a different name.`;
+        }
+        return undefined;
     };
     const resetAlternativeEditor = () => {
+        if (editingAlternative) setTextIfChanged(feedbackLine('alternatives', 'error'), '');
         editingAlternative = false;
         const name = query<HTMLInputElement>('[data-deck-modules-name]');
         const profile = query<HTMLSelectElement>('[data-deck-modules-profile]');
@@ -603,13 +616,9 @@ interface Window {
         const name = nameInput?.value.trim() ?? '';
         const profile = profileInput?.value ?? '';
         const playPlan = planInput?.value.trim() ?? '';
-        const missingFields = listMissingAlternativeFields(name, profile, playPlan);
-        if (missingFields) {
-            error(`Enter ${missingFields} before adding the alternative.`, 'configuration');
-            return;
-        }
-        if (draft.alternatives.some(alternative => alternative.name.trim().toLowerCase() === name.toLowerCase())) {
-            error(`An alternative named "${name}" already exists. Choose a different name.`, 'configuration');
+        const validationError = alternativeValidationError(name, { profile, playPlan });
+        if (validationError) {
+            error(validationError, 'configuration');
             return;
         }
         compilation = null;
@@ -786,9 +795,16 @@ interface Window {
         page.addEventListener('input', event => { const target = event.target as HTMLElement; const panel = target.getAttribute('data-deck-modules-filter') as Panel | null; if (panel) { renderRows(panel); return; } if (!editingAlternative || !active() || !target.matches('[data-deck-modules-name], [data-deck-modules-profile], [data-deck-modules-plan]')) return; const alternative = active()!;
             const value = (target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
             if (target.hasAttribute('data-deck-modules-name')) {
-                if (alternative.name === value) return;
-                alternative.name = value;
-                alternative.manaSupportName = `${value} Mana Support`;
+                const name = value.trim();
+                const validationError = alternativeValidationError(name, { currentId: alternative.id });
+                if (validationError) {
+                    error(validationError, 'alternatives');
+                    return;
+                }
+                setTextIfChanged(feedbackLine('alternatives', 'error'), '');
+                if (alternative.name === name) return;
+                alternative.name = name;
+                alternative.manaSupportName = `${name} Mana Support`;
             } else if (target.hasAttribute('data-deck-modules-profile')) {
                 if (alternative.profile === value) return;
                 alternative.profile = value;

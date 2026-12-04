@@ -1864,6 +1864,66 @@ describe('DeckFlowDeckModules', () => {
         expect(confirm).not.toHaveBeenCalled();
     });
 
+    const inputAlternativeName = (nameInput: HTMLInputElement, name: string) => {
+        nameInput.value = name;
+        nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    it('edit_RenameToDuplicate_IsRejected', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+        typeAlternative('  pLaN A  ');
+        form.add.click();
+        const addError = feedback('configuration', 'error').textContent;
+        expect(addError).toBe('An alternative named "pLaN A" already exists. Choose a different name.');
+        form.edit.click();
+        const previousDraft = savedRemovalDraft();
+
+        inputAlternativeName(form.name, '  pLaN A  ');
+
+        expect(savedRemovalDraft()).toEqual(previousDraft);
+        expect(feedback('alternatives', 'error').textContent).toBe(addError);
+    });
+
+    it('edit_RenameToBlank_IsRejected', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+        typeAlternative('   ');
+        form.add.click();
+        const addError = feedback('configuration', 'error').textContent;
+        expect(addError).toBe('Enter a strategy name before adding the alternative.');
+        form.edit.click();
+        const previousDraft = savedRemovalDraft();
+
+        inputAlternativeName(form.name, '   ');
+
+        expect(savedRemovalDraft()).toEqual(previousDraft);
+        expect(feedback('alternatives', 'error').textContent).toBe(addError);
+    });
+
+    it('edit_RenameBackToValid_CommitsAndClearsError', async () => {
+        const form = await prepareAlternativeForm();
+        addTwoAlternatives();
+        form.edit.click();
+
+        inputAlternativeName(form.name, 'Plan A');
+        expect(feedback('alternatives', 'error').textContent).toContain('already exists');
+
+        inputAlternativeName(form.name, 'Plan B');
+        expect(feedback('alternatives', 'error').textContent).toBe('');
+        expect(savedRemovalDraft().alternatives[1].name).toBe('Plan B');
+
+        inputAlternativeName(form.name, '   ');
+        expect(feedback('alternatives', 'error').textContent).toContain('Enter a strategy name');
+
+        inputAlternativeName(form.name, '  Plan C  ');
+        expect(feedback('alternatives', 'error').textContent).toBe('');
+        expect(savedRemovalDraft().alternatives[1]).toMatchObject({
+            name: 'Plan C',
+            manaSupportName: 'Plan C Mana Support',
+        });
+    });
+
     it('chipClick_SelectsWithoutEnteringEditMode', async () => {
         const form = await prepareAlternativeForm();
         addTwoAlternatives();
