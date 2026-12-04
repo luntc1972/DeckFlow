@@ -644,30 +644,77 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return Math.max(0, window.scrollY + heading.top - offset);
   };
 
+  let sectionJumpVersion = 0;
+  let stopWatchingJumpSpace: (() => void) | undefined;
+  const jumpSpaceProperty = '--cutlab-section-jump-space';
+
+  const watchJumpSpace = (results: HTMLElement, scroller: Element, space: number): void => {
+    let timer = 0;
+    const releaseWhenInRange = (): void => {
+      window.clearTimeout(timer);
+      // Wait for the scroll to settle before testing the range, including during smooth jumps.
+      timer = window.setTimeout(() => {
+        const naturalMax = scroller.scrollHeight - scroller.clientHeight - space;
+        if (window.scrollY <= Math.max(0, naturalMax)) {
+          results.style.removeProperty(jumpSpaceProperty);
+          stopWatchingJumpSpace?.();
+        }
+      }, 150);
+    };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(releaseWhenInRange) : null;
+    observer?.observe(results);
+    window.addEventListener('scroll', releaseWhenInRange, { passive: true });
+    window.addEventListener('resize', releaseWhenInRange);
+    stopWatchingJumpSpace = () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+      window.removeEventListener('scroll', releaseWhenInRange);
+      window.removeEventListener('resize', releaseWhenInRange);
+      stopWatchingJumpSpace = undefined;
+    };
+    releaseWhenInRange();
+  };
+
   const scrollJumpTargetIntoView = (target: HTMLElement, alignSection = false): void => {
     if (typeof target.scrollIntoView !== 'function') {
       return;
     }
 
     const panel = target.parentElement?.closest('[role="tabpanel"]') ?? null;
+    const prefersReduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (alignSection) {
       const results = target.closest<HTMLElement>('.deck-history-results');
-      const scroller = document.scrollingElement;
-      if (results && scroller) {
-        // The last section may need more scroll range to reach the sticky controls.
-        results.style.removeProperty('--cutlab-section-jump-space');
-        const top = sectionJumpTop(target, results, panel);
-        const missingSpace = Math.ceil(top - (scroller.scrollHeight - scroller.clientHeight));
-        if (missingSpace > 0) {
-          results.style.setProperty('--cutlab-section-jump-space', `${missingSpace}px`);
-        }
-      }
+      const version = ++sectionJumpVersion;
+      stopWatchingJumpSpace?.();
 
-      // Let the expanded section and any extra scroll range reach the browser's scroll layout.
+      // Wait for the expanded section to reach layout before measuring the needed scroll range.
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
+          if (version !== sectionJumpVersion) return;
+
+          const scroller = document.scrollingElement;
+          const behavior = prefersReduced ? 'instant' : 'smooth';
           const top = sectionJumpTop(target, results, panel);
-          window.scrollTo({ top, behavior: 'instant' });
+          if (results && scroller) {
+            const previousSpace = Number.parseFloat(results.style.getPropertyValue(jumpSpaceProperty)) || 0;
+            const naturalMax = scroller.scrollHeight - scroller.clientHeight - previousSpace;
+            // A second jump may start while the viewport still depends on the previous jump's space.
+            const space = Math.ceil(Math.max(top, window.scrollY) - Math.max(0, naturalMax));
+            if (space > 0) {
+              results.style.setProperty(jumpSpaceProperty, `${space}px`);
+              // Padding can change which bars remain pinned at the landing position.
+              window.requestAnimationFrame(() => {
+                if (version !== sectionJumpVersion) return;
+
+                window.scrollTo({ top: sectionJumpTop(target, results, panel), behavior });
+                watchJumpSpace(results, scroller, space);
+              });
+              return;
+            }
+            results.style.removeProperty(jumpSpaceProperty);
+          }
+          window.scrollTo({ top, behavior });
         });
       });
       return;
@@ -678,8 +725,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       target.style.setProperty('--cutlab-jump-bar-height', `${barHeight}px`);
     }
 
-    const prefersReduced = typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     target.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
   };
 
@@ -867,7 +912,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     updateStickyOffsets();
 
     if (focusPanel) {
-      targetPanel.closest<HTMLElement>('.deck-history-results')?.style.removeProperty('--cutlab-section-jump-space');
+      sectionJumpVersion++;
+      stopWatchingJumpSpace?.();
+      targetPanel.closest<HTMLElement>('.deck-history-results')?.style.removeProperty(jumpSpaceProperty);
       focusJumpTarget(targetPanel);
       scrollJumpTargetIntoView(targetPanel);
     }

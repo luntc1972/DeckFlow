@@ -5,13 +5,13 @@ const scrollIntoView = vi.fn();
 const scrollTo = vi.fn();
 const frames: FrameRequestCallback[] = [];
 
-const expectDeferredScrollTo = (target: HTMLElement): void => {
+const expectDeferredScrollTo = (target: HTMLElement, behavior: ScrollBehavior = 'smooth'): void => {
   vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 375, 0, 0));
   expect(scrollTo).not.toHaveBeenCalled();
   frames.shift()!(0);
   expect(scrollTo).not.toHaveBeenCalled();
   frames.shift()!(16);
-  expect(scrollTo).toHaveBeenCalledWith({ top: 375, behavior: 'instant' });
+  expect(scrollTo).toHaveBeenCalledWith({ top: 375, behavior });
 };
 
 const section = (name: string): HTMLDetailsElement =>
@@ -92,6 +92,16 @@ afterEach(() => {
 });
 
 describe('Cut Lab section rail', () => {
+  it('jumps instantly when reduced motion is preferred', () => {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      addEventListener: vi.fn(),
+    })));
+    initialize(2);
+    entry('Plan profile').click();
+    expectDeferredScrollTo(section('plan-panel'), 'instant');
+  });
+
   it('indexes initialized sections once in step order and keeps Scenarios with Constraints', () => {
     initialize(4);
 

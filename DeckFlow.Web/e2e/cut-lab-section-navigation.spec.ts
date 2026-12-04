@@ -3,6 +3,23 @@ import { cutLabPool } from './fixtures/cut-lab-pool';
 import { expect, test } from './support/admin-fixtures';
 import { importPool } from './support/cut-lab-import';
 
+const waitForSectionScroll = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>(resolve => {
+  let lastY = window.scrollY;
+  let stableSince = performance.now();
+  const check = (now: number): void => {
+    if (window.scrollY !== lastY) {
+      lastY = window.scrollY;
+      stableSince = now;
+    }
+    if (now - stableSince >= 100) {
+      resolve();
+    } else {
+      requestAnimationFrame(check);
+    }
+  };
+  requestAnimationFrame(check);
+}));
+
 test.use({ enabledTools: ['Cut Lab'], reducedMotion: 'reduce' });
 
 test('shows the initialized section rail only at desktop widths', async ({ page }, testInfo) => {
@@ -91,6 +108,7 @@ for (const height of [900, 700]) {
     const sheet = page.getByRole('dialog', { name: 'Sections' });
     await sheet.getByRole('button', { name: 'Tune quantities', exact: true }).click();
     await expect(sheet).toBeHidden();
+    await waitForSectionScroll(page);
 
     const heading = page.locator('#cut-lab-section-tune > summary');
     await expect(heading).toBeInViewport({ ratio: 1 });
@@ -179,8 +197,38 @@ for (const width of [1440, 390]) {
   });
 }
 
+test('releases the section jump space once the natural scroll range can hold the viewport', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importPool(page, cutLabPool, { landing: 'none' });
+  // Keep the Goals landing near the document end regardless of the fixture's content.
+  await page.addStyleTag({ content: `
+    #cut-lab-step-panel-4 > :not(#cut-lab-section-goals),
+    #cut-lab-section-goals > :not(summary),
+    footer { display: none !important; }
+  ` });
+  const results = page.locator('.deck-history-results');
+  await page.getByRole('button', { name: 'Sections', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Sections' }).getByRole('button', { name: 'Goals', exact: true }).click();
+
+  const getSpace = () => results.evaluate(el => (el as HTMLElement).style.getPropertyValue('--cutlab-section-jump-space'));
+  await expect.poll(getSpace).not.toBe('');
+  await waitForSectionScroll(page);
+
+  const retreatTo = await results.evaluate(element => {
+    const spacer = Number.parseFloat((element as HTMLElement).style.getPropertyValue('--cutlab-section-jump-space'));
+    const scroller = document.scrollingElement!;
+    const top = Math.max(0, scroller.scrollHeight - scroller.clientHeight - spacer - 20);
+    window.scrollTo({ top, behavior: 'instant' });
+    return top;
+  });
+  await expect.poll(getSpace, { message: 'Temporary space is released after scrolling back into the natural range' }).toBe('');
+  expect(await page.evaluate(() => window.scrollY)).toBeCloseTo(retreatTo, 0);
+});
+
 for (const [width, height] of [[1440, 900], [800, 900], [390, 844]]) {
   test(`aligns collapsed Sections headings at ${width}x${height}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.setViewportSize({ width, height });
     await importPool(page, cutLabPool, { landing: 'none' });
 
@@ -204,6 +252,7 @@ for (const [width, height] of [[1440, 900], [800, 900], [390, 844]]) {
       }
       await navigation.getByRole('button', { name: label, exact: true }).click();
       await expect.soft(target, label).toHaveAttribute('open', '');
+      await waitForSectionScroll(page);
       await expect.configure({ soft: true }).poll(() => target.evaluate(details => {
         const heading = details.querySelector('summary')!.getBoundingClientRect();
         const bars = [
