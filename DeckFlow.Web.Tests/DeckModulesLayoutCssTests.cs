@@ -100,6 +100,44 @@ public sealed class DeckModulesLayoutCssTests
         Assert.Matches(new Regex(@"\.deck-modules__actions \[data-deck-modules-analyze\],\s*\.deck-modules__actions \[data-deck-modules-export\],\s*\.deck-modules__actions \[data-deck-modules-copy\]\s*\{[^}]*border:", RegexOptions.Singleline), content);
     }
 
+    [Fact]
+    public void DeckModulesMoveButtons_UseInkLabelOnDesktop()
+    {
+        var content = Regex.Replace(ReadSiteCommonCss(), @"/\*[\s\S]*?\*/", string.Empty);
+        var mediaRule = Assert.Single(Regex.Matches(content, @"@media\s*\(min-width:\s*761px\)\s*\{").Cast<Match>());
+        var body = ReadBlockBody(content, mediaRule.Index + mediaRule.Length - 1);
+        var moveRule = Assert.Single(Regex.Matches(body,
+                @"(?:\A|(?<=[{}]))\s*(?<selectors>[^{};@]+)\{(?<declarations>[^{}]*)\}", RegexOptions.Singleline)
+            .Cast<Match>(),
+            rule => rule.Groups["selectors"].Value.Split(',', StringSplitOptions.TrimEntries).Any(selector =>
+                selector is ".deck-modules__assignment > button[data-deck-modules-move]"
+                    or ".deck-modules__move-bar > button[data-deck-modules-move]"));
+
+        var declarations = moveRule.Groups["declarations"].Value;
+        Assert.True(Regex.IsMatch(declarations, @"(?:\A|;)\s*background:\s*var\(--panel\)\s*(?:;|\z)"),
+            "desktop Move rule lacks background: var(--panel)");
+        Assert.True(Regex.IsMatch(declarations, @"(?:\A|;)\s*color:\s*var\(--ink\)\s*(?:;|\z)"),
+            "desktop Move rule lacks color: var(--ink)");
+    }
+
+    private static string ReadBlockBody(string content, int openingBrace)
+    {
+        var depth = 1;
+        for (var index = openingBrace + 1; index < content.Length; index++)
+        {
+            if (content[index] == '{')
+            {
+                depth++;
+            }
+            else if (content[index] == '}' && --depth == 0)
+            {
+                return content[(openingBrace + 1)..index];
+            }
+        }
+
+        throw new InvalidOperationException("Missing closing brace for CSS block.");
+    }
+
     private static string ReadSiteCommonCss()
         => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "DeckFlow.Web", "wwwroot", "css", "site-common.css"));
 }
