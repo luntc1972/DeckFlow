@@ -148,6 +148,7 @@ describe('DeckFlowDeckModules', () => {
     const importBanners = () => document.querySelectorAll('[data-deck-modules-banners] .warning-banner[role="status"]');
 
     it('importNotice_ShowsPersistentBannerUntilRestartOrNextImport', async () => {
+        vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
         const notice = '<i>Imported.</i>';
         const { importNotice: _, ...withoutNotice } = imported;
         const withNotice = { ...withoutNotice, importNotice: notice };
@@ -178,6 +179,7 @@ describe('DeckFlowDeckModules', () => {
         document.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://example.test/deck';
         form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await vi.waitFor(() => expect(feedback('import', 'error').textContent).toBe('Import failed.'));
+        expect(fetchMock).toHaveBeenCalledTimes(2);
         expect(importBanners().length).toBe(1);
         expect(importBanners()[0]).toBe(banner);
 
@@ -191,6 +193,219 @@ describe('DeckFlowDeckModules', () => {
 
         document.querySelector<HTMLButtonElement>('[data-deck-modules-restart]')!.click();
         expect(importBanners().length).toBe(0);
+    });
+
+    const importForm = () => document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!;
+    const restartButton = () => document.querySelector<HTMLButtonElement>('[data-deck-modules-restart]')!;
+    const storedDraft = () => window.sessionStorage.getItem('deckflow.deck-modules.v1');
+    const alternativeButtons = () => document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]');
+    const submitImport = () => importForm().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    const prepareConfirmation = async (allowed: boolean, response = imported) => {
+        const confirm = vi.fn().mockReturnValue(allowed);
+        const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => response });
+        vi.stubGlobal('confirm', confirm);
+        vi.stubGlobal('fetch', fetch);
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        importForm().querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://example.test/deck';
+        submitImport();
+        const quantity = response.baselineMainboardEntries.reduce((sum, entry) => sum + entry.quantity, 0);
+        await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe(String(quantity)));
+        return { confirm, fetch };
+    };
+
+    const addConfirmationAlternative = () => {
+        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
+        document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
+        document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'A.';
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+    };
+
+    const assignForConfirmation = (name: string, panel: string) => {
+        document.querySelector<HTMLInputElement>(`[data-deck-modules-entries="unassigned"] input[aria-label="Select ${name}"]`)!.checked = true;
+        document.querySelector<HTMLButtonElement>(`[data-deck-modules-move="unassigned:${panel}"]`)!.click();
+    };
+
+    const prepareCountedDraft = async () => {
+        const baselineMainboardEntries = imported.baselineMainboardEntries.map((entry, index) =>
+            index === 0 ? { ...entry, quantity: 2 } : entry);
+        const mocks = await prepareConfirmation(true, { ...imported, baselineMainboardEntries });
+        addTwoAlternatives();
+        assignForConfirmation('Arcane Signet', 'core');
+        alternativeButtons()[0].click();
+        assignForConfirmation('Swords // Plowshares', 'strategy');
+        // Rendering a move replaces the alternative buttons.
+        alternativeButtons()[1].click();
+        assignForConfirmation('Lightning Bolt', 'mana');
+        const stored = JSON.parse(storedDraft()!);
+        expect(stored.coreEntries[0].quantity).toBe(2);
+        expect(stored.alternatives[0].mainboardEntries[0].quantity).toBe(1);
+        expect(stored.alternatives[1].manaSupportEntries[0].quantity).toBe(1);
+        return mocks;
+    };
+
+    const bridgeStandIn = (resubmit: boolean) => {
+        const calls = vi.fn();
+        const form = importForm();
+        const intercept = (event: Event) => {
+            if (event.target !== form) return;
+            if (form.dataset.extensionBridgeBypass === 'true') {
+                delete form.dataset.extensionBridgeBypass;
+                return;
+            }
+
+            event.preventDefault();
+            calls();
+            if (resubmit) {
+                void Promise.resolve().then(() => {
+                    form.querySelector<HTMLTextAreaElement>('textarea[name="DeckText"]')!.value = 'Fetched Card';
+                    form.dataset.extensionBridgeBypass = 'true';
+                    submitImport();
+                });
+            }
+        };
+        document.addEventListener('submit', intercept, { capture: true });
+        return { calls, remove: () => document.removeEventListener('submit', intercept, { capture: true }) };
+    };
+
+    const restartOne = 'Restart this draft? 1 alternative and 0 assigned cards will be discarded. This cannot be undone.';
+    const replaceOne = 'Replace this draft with the new import? 1 alternative and 0 assigned cards will be discarded. This cannot be undone.';
+
+    it('restart_FreshImport_DoesNotConfirm', async () => {
+        const { confirm } = await prepareConfirmation(false);
+        restartButton().click();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(document.querySelector('[data-deck-modules]')!.getAttribute('data-deck-modules-stage')).toBe('empty');
+    });
+
+    it('restart_DirtyDraft_CancelKeepsDraft', async () => {
+        const { confirm } = await prepareConfirmation(false);
+        addConfirmationAlternative();
+        const stored = storedDraft();
+        const restart = restartButton();
+        restart.focus();
+        restart.click();
+
+        expect(confirm, 'RED restart_DirtyDraft_CancelKeepsDraft').toHaveBeenCalledExactlyOnceWith(restartOne);
+        expect(alternativeButtons()).toHaveLength(1);
+        expect(storedDraft()).toBe(stored);
+        expect(document.activeElement).toBe(restart);
+    });
+
+    it('restart_DirtyDraft_ConfirmClearsAndFocusesImportField', async () => {
+        const { confirm } = await prepareConfirmation(true);
+        addConfirmationAlternative();
+        const form = importForm();
+        form.querySelector('input[name="DeckUrl"]')!.closest('[data-sync-panel]')!.classList.add('hidden');
+        const paste = form.querySelector('textarea[name="DeckText"]');
+        expect(importBanners()).toHaveLength(1);
+        restartButton().click();
+
+        expect(confirm, 'RED restart_DirtyDraft_ConfirmClearsAndFocusesImportField').toHaveBeenCalledExactlyOnceWith(restartOne);
+        expect(alternativeButtons()).toHaveLength(0);
+        expect(storedDraft()).toBeNull();
+        expect(feedback('import', 'live').textContent).toBe('Draft cleared.');
+        expect(importBanners()).toHaveLength(0);
+        expect(document.activeElement).toBe(paste);
+    });
+
+    it('restart_Copy_CountsAlternativesAndAssignedCards', async () => {
+        const { confirm } = await prepareCountedDraft();
+        restartButton().click();
+        expect(confirm, 'RED restart_Copy_CountsAlternativesAndAssignedCards').toHaveBeenCalledExactlyOnceWith(
+            'Restart this draft? 2 alternatives and 4 assigned cards will be discarded. This cannot be undone.');
+    });
+
+    it('restart_CoreCardOnly_IsDirty', async () => {
+        const { confirm } = await prepareConfirmation(false);
+        assignForConfirmation('Arcane Signet', 'core');
+        restartButton().click();
+        expect(confirm, 'RED restart_CoreCardOnly_IsDirty').toHaveBeenCalledExactlyOnceWith(
+            'Restart this draft? 0 alternatives and 1 assigned card will be discarded. This cannot be undone.');
+    });
+
+    it('import_DirtyDraft_CancelSendsNoRequest', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        addConfirmationAlternative();
+        const stored = storedDraft();
+        submitImport();
+
+        expect(confirm, 'RED import_DirtyDraft_CancelSendsNoRequest').toHaveBeenCalledExactlyOnceWith(replaceOne);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(alternativeButtons()).toHaveLength(1);
+        expect(storedDraft()).toBe(stored);
+    });
+
+    it('import_DirtyDraft_ConfirmReplacesDraft', async () => {
+        const { confirm, fetch } = await prepareCountedDraft();
+        submitImport();
+
+        expect(confirm, 'RED import_DirtyDraft_ConfirmReplacesDraft').toHaveBeenCalledExactlyOnceWith(
+            'Replace this draft with the new import? 2 alternatives and 4 assigned cards will be discarded. This cannot be undone.');
+        expect(fetch).toHaveBeenCalledTimes(2);
+        await vi.waitFor(() => expect(alternativeButtons()).toHaveLength(0));
+    });
+
+    it('import_FreshDraft_DoesNotConfirm', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        submitImport();
+
+        expect(confirm).not.toHaveBeenCalled();
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('import_DirtyDraftViaBridge_CancelSendsNothingAndLeavesFormUntouched', async () => {
+        const { confirm, fetch } = await prepareConfirmation(false);
+        addConfirmationAlternative();
+        const stored = storedDraft();
+        const form = importForm();
+        const url = form.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!;
+        const paste = form.querySelector<HTMLTextAreaElement>('textarea[name="DeckText"]')!;
+        const source = form.querySelector<HTMLSelectElement>('select[name="DeckInputSource"]')!;
+        url.value = 'https://moxfield.com/decks/example';
+        paste.value = 'Existing Card';
+        source.value = 'PublicUrl';
+        const message = feedback('import', 'live').textContent;
+        fetch.mockClear();
+        const bridge = bridgeStandIn(false);
+        try {
+            expect(submitImport()).toBe(false);
+
+            expect(confirm, 'RED import_DirtyDraftViaBridge_CancelSendsNothingAndLeavesFormUntouched').toHaveBeenCalledExactlyOnceWith(replaceOne);
+            expect(bridge.calls).not.toHaveBeenCalled();
+            expect(fetch).not.toHaveBeenCalled();
+            expect(url.value).toBe('https://moxfield.com/decks/example');
+            expect(paste.value).toBe('Existing Card');
+            expect(source.value).toBe('PublicUrl');
+            expect(form.dataset.extensionBridgeBypass).toBeUndefined();
+            expect(alternativeButtons()).toHaveLength(1);
+            expect(storedDraft()).toBe(stored);
+            expect(feedback('import', 'live').textContent).toBe(message);
+            expect(feedback('import', 'error').textContent).toBe('');
+        } finally {
+            bridge.remove();
+        }
+    });
+
+    it('import_DirtyDraftViaBridge_ConfirmAsksOnceAcrossBypassResubmit', async () => {
+        const { confirm, fetch } = await prepareConfirmation(true);
+        addConfirmationAlternative();
+        // Reinitializing must remove the previous window capture listener.
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        importForm().querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://moxfield.com/decks/example';
+        fetch.mockClear();
+        const bridge = bridgeStandIn(true);
+        try {
+            submitImport();
+            await vi.waitFor(() => expect(alternativeButtons()).toHaveLength(0));
+
+            expect(confirm, 'RED import_DirtyDraftViaBridge_ConfirmAsksOnceAcrossBypassResubmit').toHaveBeenCalledExactlyOnceWith(replaceOne);
+            expect(bridge.calls).toHaveBeenCalledTimes(1);
+            expect(fetch).toHaveBeenCalledTimes(1);
+            expect(importForm().dataset.extensionBridgeBypass).toBeUndefined();
+        } finally {
+            bridge.remove();
+        }
     });
 
     it('importNotice_NotShownAfterReload', async () => {
