@@ -95,6 +95,37 @@ test('chip selects; Edit details and Done editing edit explicitly', async ({ pag
   await expect(form.add).toBeVisible();
 });
 
+test('removes an alternative and returns its cards', async ({ page }) => {
+  await page.goto('/deck-modules');
+  await importDeck(page);
+  const form = alternativeForm(page);
+  await addAlternative(form, 'Plan A');
+  await addAlternative(form, 'Plan B');
+  const planB = form.chips.filter({ hasText: 'Plan B' });
+  await planB.click();
+  await expect(planB).toHaveAttribute('aria-pressed', 'true');
+
+  const unassigned = page.locator('[data-deck-modules-count="unassigned"]');
+  await expect(unassigned).toHaveText('6');
+  await page.getByRole('checkbox', { name: 'Select Sol Ring', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Select Arcane Signet', exact: true }).check();
+  await page.locator('[data-deck-modules-move="unassigned:strategy"]').click();
+  await expect(unassigned).toHaveText('4');
+
+  const pendingDialog = page.waitForEvent('dialog');
+  const removal = page.getByRole('button', { name: 'Remove alternative', exact: true }).click();
+  const dialog = await pendingDialog;
+  expect(dialog.message()).toBe('Remove "Plan B"? Its 2 assigned cards return to Unassigned. This cannot be undone.');
+  await dialog.accept();
+  await removal;
+
+  await expect(unassigned).toHaveText('6');
+  await expect(form.chips).toHaveCount(1);
+  await expect(form.chips).toContainText('Plan A');
+  await expect(page.locator('[data-deck-modules-feedback="alternatives"] [data-deck-modules-live]'))
+    .toHaveText('Removed "Plan B". 2 cards returned to Unassigned.');
+});
+
 test('rejects a duplicate and explains the four-alternative limit', async ({ page }) => {
   await page.goto('/deck-modules');
   await importDeck(page);

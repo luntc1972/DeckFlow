@@ -48,12 +48,18 @@ test('keeps Deck Modules Move and Return labels readable in every theme', async 
   await page.getByRole('button', { name: 'Import deck', exact: true }).click();
 
   const buttons = [
-    { label: 'Move', direction: 'unassigned:core', card: 'Tracer Main Two' },
-    { label: 'Return', direction: 'core:unassigned', card: 'Tracer Main One' },
-  ] as const;
+    { label: 'Move', selector: '[data-deck-modules-move="unassigned:core"]', card: 'Tracer Main Two' },
+    { label: 'Return', selector: '[data-deck-modules-move="core:unassigned"]', card: 'Tracer Main One' },
+    { label: 'Edit details', selector: '[data-deck-modules-edit]' },
+    { label: 'Remove alternative', selector: '[data-deck-modules-remove]' },
+  ];
   const move = page.locator('[data-deck-modules-move="unassigned:core"]');
   await page.getByRole('checkbox', { name: 'Select Tracer Main One', exact: true }).check();
   await move.click();
+  await page.locator('[data-deck-modules-name]').fill('Plan A');
+  await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
+  await page.locator('[data-deck-modules-plan]').fill('Test the selected alternative toolbar.');
+  await page.locator('[data-deck-modules-add-alternative]').click();
 
   const failures: string[] = [];
   const loadedThemes = new Set<string>();
@@ -69,9 +75,12 @@ test('keeps Deck Modules Move and Return labels readable in every theme', async 
     expect(stylesheetPath?.endsWith(`/css/${theme.cookie}`), `${theme.name} loaded stylesheet: ${stylesheetPath}`).toBe(true);
     loadedThemes.add(stylesheetPath!.split('/').pop()!);
 
-    for (const { label, direction, card } of buttons) {
-      const button = page.locator(`[data-deck-modules-move="${direction}"]`);
-      await page.getByRole('checkbox', { name: `Select ${card}`, exact: true }).check();
+    for (const { label, selector, card } of buttons) {
+      const button = page.locator(selector);
+      if (card) {
+        await page.getByRole('checkbox', { name: `Select ${card}`, exact: true }).check();
+      }
+      await expect(button).toBeVisible();
       await expect(button).toBeEnabled();
 
       for (const state of ['resting', 'hovered'] as const) {
@@ -85,12 +94,16 @@ test('keeps Deck Modules Move and Return labels readable in every theme', async 
         });
 
         const { foreground, background, ratio } = await resolveContrast(button);
-        const backgroundImage = await button.evaluate((element) => getComputedStyle(element).backgroundImage);
+        const { color, backgroundColor, backgroundImage } = await button.evaluate((element) => {
+          const style = getComputedStyle(element);
+          return { color: style.color, backgroundColor: style.backgroundColor, backgroundImage: style.backgroundImage };
+        });
         if (ratio < 4.5 || backgroundImage !== 'none') {
           failures.push(
             `${theme.name} (${theme.cookie}) ${label} ${state}: ratio ${ratio.toFixed(2)}, ` +
             `foreground rgb(${foreground.r}, ${foreground.g}, ${foreground.b}), ` +
-            `background rgb(${background.r}, ${background.g}, ${background.b}), background-image ${backgroundImage}`,
+            `background rgb(${background.r}, ${background.g}, ${background.b}), ` +
+            `color ${color}, background-color ${backgroundColor}, background-image ${backgroundImage}`,
           );
         }
       }
