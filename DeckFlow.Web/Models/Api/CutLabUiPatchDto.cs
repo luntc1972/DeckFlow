@@ -29,6 +29,9 @@ public sealed record CutLabUiPatchDto
     /// <summary>Target lands in the current working-pool simulation, when available.</summary>
     public double? TargetLands { get; init; }
 
+    /// <summary>Formatted land count and target for the current pool.</summary>
+    public string? LandsSummary { get; init; }
+
     /// <summary>Resolved role-floor rows for synchronizing the floor table, or null when not computed on this code path.</summary>
     public IReadOnlyList<CutLabResolvedFloorDto>? ResolvedFloors { get; init; }
 

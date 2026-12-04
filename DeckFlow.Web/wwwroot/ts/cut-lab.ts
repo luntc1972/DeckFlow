@@ -221,9 +221,7 @@ interface CutLabUiPatch {
   cutLabStateJson: string;
   currentCount: number;
   cardsRemaining: number;
-  currentLandSlots?: number;
-  actualLands?: number;
-  targetLands?: number;
+  landsSummary?: string;
   resolvedFloors?: CutLabFloorRow[];
   canBuildExport: boolean;
   cardTextByCardName?: Record<string, CutLabCardTextEntry>;
@@ -3606,19 +3604,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const renderLandDisclosure = (patch: CutLabUiPatch): void => {
     const disclosure = getLandDisclosure();
     const text = getLandDisclosureText();
-    if (!disclosure || !text) {
-      return;
+    if (disclosure && text && typeof patch.landsSummary === 'string') {
+      text.textContent = patch.landsSummary;
     }
-    if (typeof patch.actualLands !== 'number' || typeof patch.targetLands !== 'number') {
-      if (typeof patch.currentLandSlots === 'number') {
-        text.textContent = `Land slots: ${patch.currentLandSlots} in your current ${patch.currentCount}-card pool.`;
-      }
-      return;
-    }
-
-    const roundedTarget = Math.round(patch.targetLands);
-    const percent = patch.targetLands <= 0 ? 0 : Math.round((patch.actualLands / patch.targetLands) * 100);
-    text.textContent = `Lands: ${patch.actualLands}/${roundedTarget} (${percent}%) as your pool stands now (${patch.currentCount} cards).`;
   };
 
   const renderDecisionError = (form: HTMLFormElement, message: string): void => {

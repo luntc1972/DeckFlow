@@ -34,7 +34,7 @@ public interface ICutLabUiPatchBuilder
         CancellationToken cancellationToken = default);
 
     /// <summary>Projects a quantity adjustment into the live UI patch contract.</summary>
-    CutLabUiPatchDto BuildAdjustPatch(CutLabState state, IReadOnlyList<string> commanderNames);
+    Task<CutLabUiPatchDto> BuildAdjustPatchAsync(CutLabState state, IReadOnlyList<string> commanderNames, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Builds shared role warnings, labels, and EDHREC theme results for Cut Lab UI patches.</summary>
@@ -282,6 +282,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CardsRemaining = projection.CardsRemaining,
             ActualLands = snapshotResult.ActualLands,
             TargetLands = snapshotResult.TargetLands,
+            LandsSummary = CutLabViewModel.FormatLandsSummary(snapshotResult.ActualLands, snapshotResult.TargetLands, projection.CurrentCount),
             CanBuildExport = projection.CanBuildExport,
             CardTextByCardName = BuildPopupCardTextPatch(state.Pool),
             NextProposal = AddProposalGlance(BuildNextProposal(roundPlan, findings), proposalDeltas),
@@ -305,13 +306,19 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
     /// <summary>Builds a light UI patch for quantity nudges without re-running analysis or simulation.</summary>
     /// <param name="state">Current authoritative Cut Lab state.</param>
     /// <param name="commanderNames">Resolved commander names for the current state.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The server-authored live UI patch for the provided adjustment.</returns>
-    public CutLabUiPatchDto BuildAdjustPatch(CutLabState state, IReadOnlyList<string> commanderNames)
+    public async Task<CutLabUiPatchDto> BuildAdjustPatchAsync(
+        CutLabState state,
+        IReadOnlyList<string> commanderNames,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(commanderNames);
 
         WorkingListProjection projection = BuildWorkingListProjection(state);
+        (int actualLands, double targetLands) = await _simulationService.GetLandCountsAsync(
+            projection.WorkingList, state.Intent.PlayExperience, cancellationToken).ConfigureAwait(false);
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName = BuildAdjustRoleAssignments(projection.WorkingList, state.RoleOverrides);
 
         return new CutLabUiPatchDto
@@ -320,6 +327,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CurrentCount = projection.CurrentCount,
             CardsRemaining = projection.CardsRemaining,
             CanBuildExport = projection.CanBuildExport,
+            LandsSummary = CutLabViewModel.FormatLandsSummary(actualLands, targetLands, projection.CurrentCount),
             CurrentLandSlots = projection.WorkingList
                 .Where(card => CutLabLockRules.IsLand(card.TypeLine))
                 .Sum(card => card.Quantity),

@@ -447,6 +447,13 @@ public sealed record CutLabViewModel
     internal static string FormatCutsMadeCount(int count)
         => $"{count} {ManabaseWording.Pluralize("card", count)}";
 
+    internal static string FormatLandsSummary(int actualLands, double targetLands, int currentCount)
+    {
+        double roundedTarget = Math.Round(targetLands);
+        int percent = targetLands <= 0 ? 0 : (int)Math.Round((actualLands / targetLands) * 100, MidpointRounding.AwayFromZero);
+        return $"Lands: {actualLands}/{roundedTarget} ({percent}%) as your pool stands now ({currentCount} cards).";
+    }
+
     internal static string FormatCutsAcceptedSoFar(int count)
         => $"{count} {ManabaseWording.Pluralize("cut", count)} so far";
 

@@ -26,6 +26,17 @@ public interface ICutLabSimulationService
         IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Gets the current land count and target without computing goal probabilities.</summary>
+    async Task<(int Actual, double Target)> GetLandCountsAsync(
+        IReadOnlyList<CutLabPoolCard> workingList,
+        string? playExperience,
+        CancellationToken cancellationToken = default)
+    {
+        CutLabSimulationResult result = await BuildSnapshotResult(
+            workingList, playExperience, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return (result.ActualLands, result.TargetLands);
+    }
+
     /// <summary>Builds the metric snapshot for the current working list.</summary>
     /// <param name="workingList">Current working pool cards.</param>
     /// <param name="playExperience">Cut Lab play-experience label used to resolve the shared manabase mode.</param>
@@ -220,6 +231,39 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         return result;
     }
 
+    /// <inheritdoc />
+    public async Task<(int Actual, double Target)> GetLandCountsAsync(
+        IReadOnlyList<CutLabPoolCard> workingList,
+        string? playExperience,
+        CancellationToken cancellationToken = default)
+    {
+        string poolKey = CutLabResolvedCardCache.ComputePoolKey(workingList);
+        IReadOnlyList<DeckCardEntry> entries = await ResolveDeckEntries(workingList, poolKey, cancellationToken).ConfigureAwait(false);
+        ManabaseDeck deck = Classify(ScryfallCardFactMapper.ToCardFacts(entries));
+        int commanderCount = Math.Max(1, deck.CommanderCount);
+        ManabaseMode mode = CutLabRoleAssigner.ResolveMode(playExperience);
+        double target = mode == ManabaseMode.Cedh
+            ? KarstenManabase.CedhLandTarget(
+                deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana,
+                GetLandContext(mode), deck.OneShots.Count, ritualLandCredit: true)
+            : KarstenManabase.SingletonLandTarget(
+                deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana);
+        return (deck.Sources.Count(source => source.IsLand), target);
+    }
+
+    private static ManabaseDeck Classify(IReadOnlyList<CardFact> facts)
+        => ManabaseClassifier.Classify(
+            facts,
+            isSingleton: true,
+            rampCreditV2: true,
+            landRampSim: true,
+            payLifeUntapped: true,
+            checkLandUntapped: true,
+            restrictedLands: true);
+
+    private static CedhLandContext GetLandContext(ManabaseMode mode)
+        => mode == ManabaseMode.Cedh ? new CedhLandContext(null, 0, Enabled: true) : CedhLandContext.Disabled;
+
     private static CutLabSimulationResult BuildSnapshotResult(
         IReadOnlyList<DeckCardEntry> deckEntries,
         string? playExperience,
@@ -229,18 +273,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
     {
         ManabaseMode mode = CutLabRoleAssigner.ResolveMode(playExperience);
         IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(deckEntries);
-        ManabaseDeck deck = ManabaseClassifier.Classify(
-            facts,
-            isSingleton: true,
-            rampCreditV2: true,
-            landRampSim: true,
-            payLifeUntapped: true,
-            checkLandUntapped: true,
-            restrictedLands: true);
-        deck = TagPlanRoles(deck, facts, mode, roleOverrides);
-        CedhLandContext cedhContext = mode == ManabaseMode.Cedh
-            ? new CedhLandContext(null, 0, Enabled: true)
-            : CedhLandContext.Disabled;
+        ManabaseDeck deck = TagPlanRoles(Classify(facts), facts, mode, roleOverrides);
 
         // Why: 103-01 measured 5,164 ms at DefaultTrials on a 147-card pool. In-loop Cut Lab deltas
         // therefore default to 4,000 trials here, while callers can pass null for full-fidelity runs.
@@ -258,7 +291,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             interactionLens: mode == ManabaseMode.Cedh,
             useHealthBandCastability: true,
             useHealthBandHeadlineFloor: true,
-            cedhContext: cedhContext,
+            cedhContext: GetLandContext(mode),
             trialsOverride: trialsOverride);
 
         IReadOnlyList<CutLabMetricValue> metrics = BuildMetrics(report, deck, facts, goals);

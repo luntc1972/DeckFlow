@@ -174,47 +174,45 @@ public sealed class CutLabApiController : ControllerBase
     [ProducesResponseType(typeof(CutLabAdjustApiResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public Task<ActionResult<CutLabAdjustApiResponse>> PostAdjustAsync([FromBody] CutLabAdjustApiRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<CutLabAdjustApiResponse>> PostAdjustAsync([FromBody] CutLabAdjustApiRequest request, CancellationToken cancellationToken)
     {
-        _ = cancellationToken;
-
         if (!SameOriginRequestValidator.IsValid(Request))
         {
-            return Task.FromResult<ActionResult<CutLabAdjustApiResponse>>(StatusCode(StatusCodes.Status403Forbidden, new { Message = SameOriginRequestValidator.GetForbiddenMessage() }));
+            return StatusCode(StatusCodes.Status403Forbidden, new { Message = SameOriginRequestValidator.GetForbiddenMessage() });
         }
 
         if (request is null)
         {
-            return Task.FromResult<ActionResult<CutLabAdjustApiResponse>>(BadRequest(new { Message = "Request body is required." }));
+            return BadRequest(new { Message = "Request body is required." });
         }
 
         if (string.IsNullOrWhiteSpace(request.CutLabStateJson) || string.IsNullOrWhiteSpace(request.CardName))
         {
-            return Task.FromResult<ActionResult<CutLabAdjustApiResponse>>(BadRequest(new { Message = "Cut Lab state and card name are required." }));
+            return BadRequest(new { Message = "Cut Lab state and card name are required." });
         }
 
         try
         {
             if (!TryLoadState(request.CutLabStateJson, out CutLabState state, out ActionResult? error))
             {
-                return Task.FromResult<ActionResult<CutLabAdjustApiResponse>>(error!);
+                return error!;
             }
 
             IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
             state = CutLabAdjustmentApplier.Apply(state, request.CardName, request.Delta, request.IsAddedBasic);
-            CutLabUiPatchDto patch = _patchBuilder.BuildAdjustPatch(state, commanderNames);
+            CutLabUiPatchDto patch = await _patchBuilder.BuildAdjustPatchAsync(state, commanderNames, cancellationToken).ConfigureAwait(false);
 
-            return Task.FromResult<ActionResult<CutLabAdjustApiResponse>>(Ok(new CutLabAdjustApiResponse
+            return Ok(new CutLabAdjustApiResponse
             {
                 Patch = patch,
                 CutLabStateJson = patch.CutLabStateJson,
                 CardsRemaining = patch.CardsRemaining,
-            }));
+            });
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
             _logger.LogWarning(exception, "Cut Lab adjust API request failed.");
-            return Task.FromResult<ActionResult<CutLabAdjustApiResponse>>(BadRequest(new { Message = CutLabMessages.NoChangeMessage }));
+            return BadRequest(new { Message = CutLabMessages.NoChangeMessage });
         }
     }
 

@@ -8,6 +8,7 @@ interface CutLabUiPatch {
   cutLabStateJson: string;
   currentCount: number;
   currentLandSlots?: number;
+  landsSummary?: string;
   cardsRemaining: number;
   canBuildExport: boolean;
   nextProposal: {
@@ -407,6 +408,9 @@ describe('cut-lab adjust enhancement', () => {
           patch: buildPatch(buildStateJson(98, currentCount - 99), {
             currentCount,
             currentLandSlots: currentCount - 1,
+            landsSummary: currentCount === 100
+              ? "Lands: 99/36 (272%) as your pool stands now (100 cards)."
+              : "Lands: 98/36 (272%) as your pool stands now (99 cards).",
             canBuildExport: currentCount === 100,
           }),
         }),
@@ -424,7 +428,7 @@ describe('cut-lab adjust enhancement', () => {
     expect(entry(sheet).disabled).toBe(true);
     expect(rail.contains(entry(sheet))).toBe(false);
     await adjustCount(1, 100);
-    expect(document.querySelector('[data-cut-lab-lands-text]')?.textContent).toBe('Land slots: 99 in your current 100-card pool.');
+    expect(document.querySelector('[data-cut-lab-lands-text]')?.textContent).toBe('Lands: 99/36 (272%) as your pool stands now (100 cards).');
     expect(entry(sheet).disabled).toBe(false);
 
     entry(sheet).click();

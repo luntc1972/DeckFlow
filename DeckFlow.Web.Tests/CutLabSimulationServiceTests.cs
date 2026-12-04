@@ -152,6 +152,25 @@ public sealed class CutLabSimulationServiceTests
         Assert.Empty(snapshotLists);
     }
 
+    [Theory]
+    [InlineData("cEDH")]
+    [InlineData("Casual")]
+    public async Task GetLandCountsAsync_QuantityChanged_MatchesFullSnapshot(string playExperience)
+    {
+        TestPool pool = BuildCedhPool();
+        var workingList = pool.WorkingList
+            .Select(card => card.Name == "Island" ? card with { Quantity = card.Quantity + 1 } : card)
+            .ToArray();
+        Assert.NotEqual(pool.WorkingList.Sum(card => card.Quantity), workingList.Sum(card => card.Quantity));
+        var service = CreateService(new FakeResolver(pool.Cards));
+
+        (int actual, double target) = await service.GetLandCountsAsync(workingList, playExperience);
+        CutLabSimulationResult snapshot = await service.BuildSnapshotResult(workingList, playExperience, trialsOverride: 32);
+
+        Assert.Equal(snapshot.ActualLands, actual);
+        Assert.Equal(snapshot.TargetLands, target);
+    }
+
     [Fact]
     public async Task BuildSnapshot_ProjectsKeepableHandFromUnderlyingReport()
     {

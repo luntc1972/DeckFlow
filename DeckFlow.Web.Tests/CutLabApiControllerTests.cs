@@ -2207,10 +2207,10 @@ public sealed class CutLabApiControllerTests
 
     private sealed class TrackingPatchBuilder : ICutLabUiPatchBuilder
     {
-        public CutLabUiPatchDto BuildAdjustPatch(CutLabState state, IReadOnlyList<string> commanderNames)
+        public Task<CutLabUiPatchDto> BuildAdjustPatchAsync(CutLabState state, IReadOnlyList<string> commanderNames, CancellationToken cancellationToken = default)
         {
             LastState = state;
-            return CreatePatch(state);
+            return Task.FromResult(CreatePatch(state));
         }
 
         public CutLabState? LastState { get; private set; }
@@ -2259,7 +2259,7 @@ public sealed class CutLabApiControllerTests
 
     private sealed class ThrowingPatchBuilder : ICutLabUiPatchBuilder
     {
-        public CutLabUiPatchDto BuildAdjustPatch(CutLabState state, IReadOnlyList<string> commanderNames)
+        public Task<CutLabUiPatchDto> BuildAdjustPatchAsync(CutLabState state, IReadOnlyList<string> commanderNames, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("boom");
 
         public Task<CutLabUiPatchDto> BuildAsync(

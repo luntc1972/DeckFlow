@@ -38,8 +38,7 @@ interface CutLabUiPatch {
     cmc?: number;
     castPercent?: number;
   }>;
-  actualLands?: number;
-  targetLands?: number;
+  landsSummary?: string;
   nextProposal: {
     isTerminal: boolean;
     isAtTarget: boolean;
@@ -308,8 +307,7 @@ const buildDecisionFixture = (): void => {
 const buildPatch = (overrides: Partial<CutLabUiPatch> = {}): CutLabUiPatch => ({
   cutLabStateJson: '{"version":2}',
   currentCount: 111,
-  actualLands: 38,
-  targetLands: 40,
+  landsSummary: 'Lands: 38/40 (95%) as your pool stands now (108 cards).',
   canBuildExport: false,
   nextProposal: {
     isTerminal: false,
@@ -942,8 +940,7 @@ describe('cut-lab proposal enhancement', () => {
       ok: true,
       json: async () => ({ patch: buildPatch({
         currentCount: 108,
-        actualLands: 38,
-        targetLands: 40,
+        landsSummary: 'Lands: 38/40 (95%) as your pool stands now (108 cards).',
       }) }),
     });
 
