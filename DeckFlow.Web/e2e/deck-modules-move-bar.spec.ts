@@ -206,3 +206,103 @@ test('desktop 1280: Unassigned Move bar stays inside the panel scrollport', asyn
   await assertBarReachable(page, 'unassigned', bounds, 41);
   await assertAccessibleNames(page, 'unassigned');
 });
+
+function panelRows(page: Page, panel: Panel) {
+  return page.locator(`[data-deck-modules-entries="${panel}"] tr`);
+}
+
+async function readPanelRows(page: Page, panel: Panel) {
+  return panelRows(page, panel).evaluateAll(rows => rows.map(row => {
+    const table = row.closest('table') as HTMLTableElement;
+    const headings = Array.from(table.tHead!.rows[0].cells, cell => cell.textContent?.trim() ?? '');
+    const cells = (row as HTMLTableRowElement).cells;
+    const card = cells[headings.findIndex(heading => /^(card( name)?|name)$/i.test(heading))];
+    const quantity = cells[headings.findIndex(heading => /^(qty\.?|quantity|count|#)$/i.test(heading))];
+    const text = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    let name = '';
+    while (!name && text.nextNode()) {
+      name = text.currentNode.textContent?.trim() ?? '';
+    }
+    return { name, quantity: Number(quantity.textContent?.trim()), hidden: row.hasAttribute('hidden') };
+  }));
+}
+
+test('select-all moves every shown card through the bar', async ({ page }) => {
+  await importWinota(page);
+  await page.locator('[data-deck-modules-filter="unassigned"]').fill('Snow-Covered');
+  await expect(page.locator('[data-deck-modules-entries="unassigned"] tr:not([hidden])')).toHaveCount(2);
+
+  const unassignedBefore = await readPanelRows(page, 'unassigned');
+  const shown = unassignedBefore.filter(row => !row.hidden);
+  const hiddenNames = unassignedBefore.filter(row => row.hidden).map(row => row.name).sort();
+  const coreBefore = await readPanelRows(page, 'core');
+  const coreCount = page.locator('[data-deck-modules-count="core"]');
+  const coreQuantity = Number(await coreCount.textContent());
+  const movedQuantity = shown.reduce((total, row) => total + row.quantity, 0);
+  const selectedCount = page.locator('[data-deck-modules-selected-count="unassigned"]');
+
+  await page.locator('[data-deck-modules-select-all="unassigned"]').check();
+  await expect(selectedCount).toHaveText(`${shown.length} selected`);
+  await page.locator('[data-deck-modules-move="unassigned:core"]').click();
+
+  await expect(panelRows(page, 'core')).toHaveCount(coreBefore.length + shown.length);
+  expect((await readPanelRows(page, 'core')).map(row => row.name).sort())
+    .toEqual([...coreBefore, ...shown].map(row => row.name).sort());
+  await expect(coreCount).toHaveText(String(coreQuantity + movedQuantity));
+  expect((await readPanelRows(page, 'unassigned')).map(row => row.name).sort()).toEqual(hiddenNames);
+  await expect(selectedCount).toHaveText('0 selected');
+});
+
+test('header checkbox is a 44 px target on a phone', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-mobile', 'Mobile-only layout check.');
+  await importWinota(page);
+  const checkbox = page.locator('[data-deck-modules-select-all="unassigned"]');
+  await expect(checkbox).toBeVisible();
+  const box = (await checkbox.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+});
+
+test('a phone move keeps the bar and feedback in view', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-mobile', 'Mobile-only layout check.');
+  const checkboxes = await importWinota(page);
+  const move = page.locator('[data-deck-modules-move="unassigned:core"]');
+  const feedback = page.locator('[data-deck-modules-feedback="unassigned"] [data-deck-modules-live]');
+
+  await scrollRowToViewportCentre(page, 'unassigned', 39);
+  await checkboxes.nth(39).check();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  await move.click();
+  expect(Math.abs(await page.evaluate(() => window.scrollY) - scrollY)).toBeLessThanOrEqual(2);
+  await expect(page.locator('[data-deck-modules-filter="core"]')).toBeFocused();
+  await expect(feedback).toHaveText('Moved 1 card entries from Unassigned to Core.');
+  await expect(feedback).toBeInViewport({ ratio: 1 });
+
+  await expect(panelRows(page, 'core')).toHaveCount(1);
+  const remaining = await checkboxes.count();
+  expect(remaining).toBeGreaterThanOrEqual(100);
+  await checkboxes.last().scrollIntoViewIfNeeded();
+  await expect(checkboxes.last()).toBeInViewport();
+  await checkboxes.last().check();
+  await move.click();
+  await expect(panelRows(page, 'core')).toHaveCount(2);
+  await expect(feedback).toHaveText('Moved 1 card entries from Unassigned to Core.');
+  await expect(feedback).toBeInViewport({ ratio: 1 });
+});
+
+test('select-all header checkboxes have their full accessible names', async ({ page }) => {
+  await importWinota(page);
+  for (const name of ['Unassigned', 'Core']) {
+    await expect(page.getByRole('checkbox', { name: `Select all shown cards in ${name}`, exact: true }))
+      .toBeVisible();
+  }
+
+  await page.locator('#deck-modules-name').fill('Winota strategy');
+  await page.locator('#deck-modules-profile').selectOption('Casual');
+  await page.locator('#deck-modules-plan').fill('Develop a board of non-Human attackers for Winota.');
+  await page.locator('[data-deck-modules-add-alternative]').click();
+  for (const name of ['Strategy', 'Mana Support']) {
+    await expect(page.getByRole('checkbox', { name: `Select all shown cards in ${name}`, exact: true }))
+      .toBeVisible();
+  }
+});
