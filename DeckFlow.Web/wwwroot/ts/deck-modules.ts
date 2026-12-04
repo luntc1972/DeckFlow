@@ -345,7 +345,34 @@ interface Window {
     const request = async (url: string, body: unknown) => { const response = await postJson(url, body); if (!response.ok) { const detail = await response.json().catch(() => ({})) as { message?: string }; throw new Error(detail.message ?? 'Deck Modules request failed.'); } return response; };
     const compile = async () => {
         clearZone('actions');
-        if (!draft || !balanced() || compiling) return; compiling = true; compilation = null; renderBalance(); try { const response = await request('/deck-modules/compile', { baselineToken: draft.baselineToken, commandZone: draft.commandZone, baselineMainboardEntries: draft.baselineMainboardEntries, coreEntries: draft.coreEntries, alternatives: draft.alternatives, selectedAlternativeId: draft.selectedAlternativeId }); compilation = await response.json() as Record<string, unknown>; renderReport(compilation); announce('Deck Modules compilation complete.', 'actions'); } catch (exception) { const message = exception instanceof Error ? exception.message : 'Deck Modules compilation failed.'; error(message.includes('expired') ? `${message} Import again to continue.` : message, 'actions'); } finally { compiling = false; renderBalance(); } };
+        if (!draft || !balanced() || compiling) return;
+        const startRevision = draftRevision;
+        compiling = true;
+        compilation = null;
+        renderBalance();
+        try {
+            const response = await request('/deck-modules/compile', {
+                baselineToken: draft.baselineToken,
+                commandZone: draft.commandZone,
+                baselineMainboardEntries: draft.baselineMainboardEntries,
+                coreEntries: draft.coreEntries,
+                alternatives: draft.alternatives,
+                selectedAlternativeId: draft.selectedAlternativeId,
+            });
+            const report = await response.json() as Record<string, unknown>;
+            if (startRevision !== draftRevision) return;
+            compilation = report;
+            renderReport(report);
+            announce('Deck Modules compilation complete.', 'actions');
+        } catch (exception) {
+            if (startRevision !== draftRevision) return;
+            const message = exception instanceof Error ? exception.message : 'Deck Modules compilation failed.';
+            error(message.includes('expired') ? `${message} Import again to continue.` : message, 'actions');
+        } finally {
+            compiling = false;
+            renderBalance();
+        }
+    };
     const renderList = (selector: string, entries: unknown) => { const list = query<HTMLElement>(selector); if (!list) return; list.replaceChildren(); (Array.isArray(entries) ? entries : []).forEach(entry => { const item = entry as Entry; addText(list, 'li', `${item.quantity} ${item.name}`); }); };
     const renderDiagnostic = (item: unknown) => { if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item); const diagnostic = item as { rule: string; affectedIdentifiers?: unknown }; const identifiers = Array.isArray(diagnostic.affectedIdentifiers) && diagnostic.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? diagnostic.affectedIdentifiers as string[] : []; const list = identifiers.join('; '); switch (diagnostic.rule) { case 'MissingSelection': return 'Select a strategy before compiling.'; case 'UnknownStrategy': return `Unknown strategy module: ${list}.`; case 'InvalidQuantity': return `Quantity must be greater than zero: ${list}.`; case 'EmptyCommandZone': return 'The imported command zone is empty.'; case 'MissingLinkedManaSupport': return `Missing linked mana-support module: ${list}.`; case 'StrategyCount': return `A project needs between two and four strategy modules; found ${identifiers.length}: ${list}.`; case 'UnequalStrategySize': return `Strategy modules hold unequal card counts: ${list}.`; case 'Overlap': return `Card assigned to more than one source: ${list}.`; case 'CommandZoneMutation': return `Configurable entries cannot occupy the command zone: ${list}.`; case 'TotalCardCount': return `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.`; case 'BannedCard': return `Banned in Commander: ${list}.`; case 'Singleton': return `More than one copy of a non-exempt card: ${list}.`; case 'ColorIdentity': return `Outside the command zone color identity: ${list}.`; case 'UnverifiableCardFacts': return 'Legality was not checked for this configuration; this is not a finding about your deck.'; default: return `${diagnostic.rule}: ${list}.`; } };
     const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]'); if (diagnostics) { diagnostics.replaceChildren(); (Array.isArray(report.diagnostics) ? report.diagnostics : []).forEach(item => addText(diagnostics, 'li', renderDiagnostic(item))); } const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); };
@@ -552,7 +579,39 @@ interface Window {
     const renderAnalysis = () => { const analysis = draft?.analysis; const panel = query<HTMLElement>('[data-deck-modules-analysis]'); if (panel) panel.hidden = !analysis; renderHandoff(); if (!analysis) return; const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-analysis-health]', analysis.health); set('[data-deck-modules-analysis-lands]', analysis.landCount); set('[data-deck-modules-analysis-target]', analysis.targetLandCount); set('[data-deck-modules-analysis-land-delta]', analysis.landDelta); set('[data-deck-modules-analysis-ramp]', analysis.rampSourceCount); set('[data-deck-modules-analysis-hardtocast]', analysis.hardToCastCount); const coreOnly = query<HTMLElement>('[data-deck-modules-core-only]'); if (coreOnly) { coreOnly.textContent = String(analysis.analysisNotice ?? ''); coreOnly.hidden = !analysis.analysisNotice; } const colors = query<HTMLTableSectionElement>('[data-deck-modules-analysis-colors]'); if (colors) { colors.replaceChildren(); analysis.attributedFindings.forEach(row => { const entry = document.createElement('tr'); addText(entry, 'th', row.displayColor); addText(entry, 'td', `${row.actualSources} / ${row.requiredSources}`); addText(entry, 'td', String(row.deficit)); const spell = addText(entry, 'td', row.drivingSpell); if (row.strength === 'NamedCard' && row.attributedCard && row.swapDirection) { const cause = addText(spell, 'span', `${row.swapDirection} ${row.attributedCard}`); cause.className = 'deck-modules__cause--named'; cause.dataset.deckModulesCause = 'named'; } else if (row.strength === 'ModuleMembership' && row.attributedModule) { const cause = addText(spell, 'span', `likely from ${row.attributedModule}`); cause.className = 'deck-modules__cause--inferred'; cause.dataset.deckModulesCause = 'inferred'; } colors.append(entry); }); } const signals = query<HTMLElement>('[data-deck-modules-signals]'); if (signals) { signals.hidden = !analysis.signals; if (analysis.signals) { set('[data-deck-modules-bracket]', `Bracket ${analysis.signals.bracketNumber}`); const gameChangers = query<HTMLUListElement>('[data-deck-modules-gamechangers]'); if (gameChangers) { gameChangers.replaceChildren(); analysis.signals.gameChangers.forEach(card => addText(gameChangers, 'li', card)); } set('[data-deck-modules-combo-availability]', analysis.signals.comboDetectionAvailable ? 'Two-card combo detection ran for this configuration.' : 'Two-card combo detection did not run for this configuration.'); const interactions = query<HTMLTableSectionElement>('[data-deck-modules-interactions]'); const interactionTable = interactions?.closest('table'); const unavailable = query<HTMLElement>('[data-deck-modules-interactions-unavailable]'); const available = analysis.signals.interactionAttributionAvailable; if (interactions) { interactions.replaceChildren(); if (available) analysis.signals.interactionsByModule.forEach(row => { const entry = document.createElement('tr'); addText(entry, 'th', row.moduleName); addText(entry, 'td', String(row.interactionCount)); interactions.append(entry); }); } if (interactionTable) interactionTable.hidden = !available; if (unavailable) unavailable.hidden = available; } } const disclosure = query<HTMLElement>('[data-deck-modules-disclosure]'); const declared = analysis.signals?.declared; if (disclosure) { disclosure.hidden = !declared; if (declared) { set('[data-deck-modules-declared-profile]', declared.profile); set('[data-deck-modules-declared-plan]', declared.playPlan); const profileNote = query<HTMLElement>('[data-deck-modules-profile-note]'); if (profileNote) { profileNote.textContent = declared.profileDisagreementNote ?? ''; profileNote.hidden = !declared.profileDisagreementNote; } } } const stale = query<HTMLElement>('[data-deck-modules-analysis-stale]'); if (stale) stale.hidden = !draft?.analysisStale; };
     const analyze = async () => {
         clearZone('actions');
-        if (!draft || !balanced() || analyzing) return; analyzing = true; renderBalance(); try { const response = await request('/deck-modules/analyze', { configuration: { baselineToken: draft.baselineToken, commandZone: draft.commandZone, baselineMainboardEntries: draft.baselineMainboardEntries, coreEntries: draft.coreEntries, alternatives: draft.alternatives, selectedAlternativeId: draft.selectedAlternativeId }, mode: manabaseModeForProfile(active()?.profile) }); const payload = await response.json() as { analysisKey: string; analysis: ConfigurationAnalysisSnapshot }; draft.analysis = payload.analysis; draft.analysisKey = payload.analysisKey; draft.analysisStale = false; draft.comparisonAnalyses ??= {}; draft.comparisonAnalyses[draft.selectedAlternativeId] = { analysis: payload.analysis, analysisKey: payload.analysisKey }; save(); renderAnalysis(); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck Modules analysis failed.', 'actions'); } finally { analyzing = false; renderBalance(); } };
+        if (!draft || !balanced() || analyzing) return;
+        const startRevision = draftRevision;
+        analyzing = true;
+        renderBalance();
+        try {
+            const response = await request('/deck-modules/analyze', {
+                configuration: {
+                    baselineToken: draft.baselineToken,
+                    commandZone: draft.commandZone,
+                    baselineMainboardEntries: draft.baselineMainboardEntries,
+                    coreEntries: draft.coreEntries,
+                    alternatives: draft.alternatives,
+                    selectedAlternativeId: draft.selectedAlternativeId,
+                },
+                mode: manabaseModeForProfile(active()?.profile),
+            });
+            const payload = await response.json() as { analysisKey: string; analysis: ConfigurationAnalysisSnapshot };
+            if (startRevision !== draftRevision) return;
+            draft.analysis = payload.analysis;
+            draft.analysisKey = payload.analysisKey;
+            draft.analysisStale = false;
+            draft.comparisonAnalyses ??= {};
+            draft.comparisonAnalyses[draft.selectedAlternativeId] = { analysis: payload.analysis, analysisKey: payload.analysisKey };
+            save();
+            renderAnalysis();
+        } catch (exception) {
+            if (startRevision !== draftRevision) return;
+            error(exception instanceof Error ? exception.message : 'Deck Modules analysis failed.', 'actions');
+        } finally {
+            analyzing = false;
+            renderBalance();
+        }
+    };
     const download = async () => {
         clearZone('actions');
         if (!draft || !compilation) return; try { const response = await request('/deck-modules/export', { baselineToken: draft.baselineToken, commandZone: draft.commandZone, baselineMainboardEntries: draft.baselineMainboardEntries, coreEntries: draft.coreEntries, alternatives: draft.alternatives, selectedAlternativeId: draft.selectedAlternativeId }); const blob = await response.blob(); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'deck-modules.txt'; link.click(); URL.revokeObjectURL(link.href); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck Modules export failed.', 'actions'); } };
