@@ -1009,11 +1009,16 @@
                             <p class="cutlab-proposal__glance">@Model.Proposal.GlanceLine</p>
                         </div>
                         <div class="cutlab-proposal__pinned-actions">
-                            <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-role-floors">Role floors</button>
-                            <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-structural">Structural findings</button>
-                            <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-constraints">Constraints</button>
-                            @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "accept", "Accept cut", "accept", $"Accept cut for {Model.Proposal.CardName}"); }
-                            @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "reject", "Reject cut", "reject", $"Reject cut for {Model.Proposal.CardName}"); }
+                            <div class="cutlab-proposal__reference-actions">
+                                <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-role-floors">Role floors</button>
+                                <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-structural">Structural findings</button>
+                                <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-constraints">Constraints</button>
+                            </div>
+                            <div class="cutlab-proposal__decision-strip">
+                                <span class="cutlab-proposal__decision-card">@(CutLabCardNames.ToDisplayName(Model.Proposal.CardName))</span>
+                                @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "accept", "Accept cut", "accept", $"Accept cut for {Model.Proposal.CardName}"); }
+                                @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "reject", "Reject cut", "reject", $"Reject cut for {Model.Proposal.CardName}"); }
+                            </div>
                             @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "defer", "Defer decision", "defer", $"Defer cut for {Model.Proposal.CardName}"); }
                         </div>
                     </div>

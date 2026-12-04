@@ -6086,8 +6086,14 @@ input[data-cut-lab-floor]:focus-visible,
   margin-top: 0.5rem;
 }
 
-.cutlab-proposal__pinned-actions form {
+.cutlab-proposal__pinned-actions form,
+.cutlab-proposal__reference-actions,
+.cutlab-proposal__decision-strip {
   display: contents;
+}
+
+.cutlab-proposal__decision-card {
+  display: none;
 }
 
 .cutlab-proposal__body {
@@ -6412,6 +6418,30 @@ tr[data-cut-lab-tuner-row]:has(.cutlab-tuner-badge--added) {
     padding: 0.5rem 0.75rem;
   }
 
+  .cutlab-progress.cutlab-sticky-bar {
+    gap: 0.15rem 0.4rem;
+    padding: 0.25rem 0.5rem;
+    font-size: var(--fs-sm);
+    line-height: 1.15;
+  }
+
+  .cutlab-progress.cutlab-sticky-bar .cutlab-progress__headline {
+    font-size: inherit;
+  }
+
+  /* Give the round label the full row width available after the short counts. */
+  .cutlab-progress.cutlab-sticky-bar .cutlab-progress__round,
+  .cutlab-progress.cutlab-sticky-bar [data-cut-lab-sticky-accepted] {
+    order: 1;
+  }
+
+  .cutlab-progress.cutlab-sticky-bar .cutlab-progress__bar {
+    order: 2;
+    flex: 1 0 1.5rem;
+    min-width: 0;
+    height: 0.3rem;
+  }
+
   .cutlab-sticky-bar--pool {
     position: static;
     top: auto;
@@ -6449,16 +6479,60 @@ tr[data-cut-lab-tuner-row]:has(.cutlab-tuner-badge--added) {
     width: 100%;
   }
 
-  .cutlab-proposal--pinned {
-    position: static;
+  /* Let the strip stick within the full proposal, including its scrolling evidence. */
+  .cutlab-proposal--pinned,
+  .cutlab-proposal__pinned-actions {
+    display: contents;
   }
 
-  .cutlab-proposal__pinned-actions {
-    justify-content: flex-start;
+  .cutlab-proposal__reference-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+  }
+
+  .cutlab-proposal__decision-strip {
+    position: sticky;
+    top: var(--cutlab-pinned-offset, 4rem);
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+    padding: 0.25rem 0.4rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    pointer-events: none;
+  }
+
+  .cutlab-proposal__decision-card {
+    display: -webkit-box;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+  }
+
+  .cutlab-proposal__decision-strip .cutlab-decision-btn {
+    flex: none;
+    min-height: 44px;
+    padding-inline: 0.45rem;
+    white-space: nowrap;
   }
 
   .cutlab-proposal__pinned-actions .cutlab-decision-btn {
     width: auto;
+  }
+
+  .cutlab-proposal__pinned-actions > form {
+    display: block;
+    margin-top: 0.5rem;
   }
 
   .cutlab-restore-btn {

@@ -135,8 +135,8 @@ const openScrollableCutProposal = async (page: Page): Promise<void> => {
   });
 };
 
-const scrollThroughProposalEvidence = async (page: Page): Promise<void> => {
-  await page.locator('.cutlab-proposal--pinned').evaluate((proposal) => {
+const scrollThroughProposalEvidence = async (page: Page, selector = '.cutlab-proposal--pinned'): Promise<void> => {
+  await page.locator(selector).evaluate((proposal) => {
     const start = window.scrollY + proposal.getBoundingClientRect().top;
     window.scrollTo({ top: start + 500, behavior: 'instant' });
   });
@@ -163,27 +163,6 @@ const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
 
   const acceptButton = page.getByRole('button', { name: 'Accept cut' });
   await expect(acceptButton).toBeVisible();
-  if (page.viewportSize()?.width === 390) {
-    const headingLineCount = await page.locator('.cutlab-proposal__pinned-row .cutlab-proposal__heading').evaluate((heading) => {
-      const cardButton = heading.querySelector('button');
-      if (cardButton) cardButton.textContent = 'Sword of Feast and Famine';
-      const textLineTops = new Set<number>();
-      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
-      let textNode = walker.nextNode();
-      while (textNode) {
-        if (textNode.textContent?.trim()) {
-          const textRange = document.createRange();
-          textRange.selectNodeContents(textNode);
-          for (const rect of textRange.getClientRects()) {
-            textLineTops.add(Math.round(rect.top));
-          }
-        }
-        textNode = walker.nextNode();
-      }
-      return textLineTops.size;
-    });
-    expect(headingLineCount, 'long proposed card name wraps within two heading lines').toBeLessThanOrEqual(2);
-  }
   const result = await acceptButton.evaluate((button) => {
     const rect = button.getBoundingClientRect();
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
@@ -201,7 +180,56 @@ const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
 };
 
 test('G-5 keeps the complete Accept button visible and hit-testable while Decide evidence scrolls', async ({ page }) => {
-  await expectPinnedAcceptButton(page);
+  if ((page.viewportSize()?.width ?? 0) > 640) {
+    await expectPinnedAcceptButton(page);
+    return;
+  }
+
+  await openScrollableCutProposal(page);
+  const proposal = page.locator('.cutlab-proposal');
+  const heading = proposal.locator('.cutlab-proposal__heading');
+  const accept = proposal.getByRole('button', { name: /^Accept cut for / });
+  await expect(accept).toHaveCount(1);
+  const cardName = await heading.locator('.cutlab-card-link').innerText();
+  await scrollThroughProposalEvidence(page, '.cutlab-proposal');
+
+  const acceptBounds = await accept.evaluate(button => {
+    const rect = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      left: rect.left,
+      right: rect.right,
+      height: innerHeight,
+      width: innerWidth,
+      hit: button.contains(hit),
+    };
+  });
+  expect(acceptBounds.top, 'the full Accept button starts inside the viewport').toBeGreaterThanOrEqual(0);
+  expect(acceptBounds.bottom, 'the full Accept button ends inside the viewport').toBeLessThanOrEqual(acceptBounds.height);
+  expect(acceptBounds.left, 'the Accept button fits within the left viewport edge').toBeGreaterThanOrEqual(0);
+  expect(acceptBounds.right, 'the Accept button fits within the right viewport edge').toBeLessThanOrEqual(acceptBounds.width);
+  expect(acceptBounds.hit, 'the Accept button receives pointer input').toBe(true);
+
+  const strip = proposal.locator('.cutlab-proposal__decision-strip');
+  await expect(strip.locator('.cutlab-proposal__decision-card')).toHaveText(cardName);
+  const reject = strip.getByRole('button', { name: /^Reject cut for / });
+  await expect(reject).toHaveCount(1);
+  for (const button of [accept, reject]) {
+    await expect(button).toHaveAttribute('type', 'submit');
+    await button.click({ trial: true });
+  }
+
+  await expect.poll(() => strip.evaluate(element => {
+    const bars = document.querySelectorAll('.cutlab-step-rail, .cutlab-progress.cutlab-sticky-bar');
+    const bottom = Math.max(0, ...Array.from(bars)
+      .filter(bar => getComputedStyle(bar).position === 'sticky')
+      .map(bar => bar.getBoundingClientRect().bottom));
+    return Math.abs(element.getBoundingClientRect().top - bottom);
+  }), 'the decision strip sits directly below the stacked sticky bars').toBeLessThanOrEqual(4);
+  expect(await heading.evaluate(element => element.getBoundingClientRect().bottom),
+    'the full proposal heading scrolls away').toBeLessThanOrEqual(0);
 });
 
 for (const [width, height] of [[800, 900], [800, 700], [700, 700], [641, 600], [1023, 600]]) {
@@ -289,7 +317,10 @@ test('G-6 lets a workflow control beneath the pinned proposal receive a click', 
   const wasOpen = await details.evaluate((element) => (element as HTMLDetailsElement).open);
 
   const measure = () => page.evaluate(() => {
-    const pinned = document.querySelector<HTMLElement>('.cutlab-proposal--pinned');
+    const pinnedSelector = matchMedia('(max-width: 640px)').matches
+      ? '.cutlab-proposal__decision-strip'
+      : '.cutlab-proposal--pinned';
+    const pinned = document.querySelector<HTMLElement>(pinnedSelector);
     const summary = document.querySelector<HTMLElement>('details[data-cut-lab-delta-expander] > summary');
     if (!pinned || !summary) throw new Error('Pinned proposal or delta-expander summary was not rendered.');
 

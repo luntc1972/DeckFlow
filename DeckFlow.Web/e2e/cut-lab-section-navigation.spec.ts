@@ -275,7 +275,7 @@ for (const [width, height] of [[1440, 900], [800, 900], [390, 844]]) {
   });
 }
 
-for (const [width, height, position] of [[390, 844, 'static'], [1440, 900, 'sticky']] as const) {
+for (const [width, height, position] of [[1440, 900, 'sticky']] as const) {
   test(`positions the proposal at ${width}px while reading its metric breakdown`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await importPool(page, cutLabPool, { landing: 'none' });
@@ -290,6 +290,47 @@ for (const [width, height, position] of [[390, 844, 'static'], [1440, 900, 'stic
     await expect(proposal).toHaveCSS('position', position);
   });
 }
+
+test('F-18 limits pinned chrome to a quarter of the viewport while reading metrics on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await importPool(page, cutLabPool, { landing: 'none' });
+  await page.getByRole('tab', { name: /^Cut\b/ }).click();
+
+  const metrics = page.locator('[data-cut-lab-delta-expander]');
+  await metrics.locator('summary').click();
+  await expect(metrics).toHaveAttribute('open', '');
+  await metrics.evaluate(element => {
+    // Guarantee enough travel to pin the decision strip while the metrics scroll.
+    const spacer = document.createElement('div');
+    spacer.style.height = '100vh';
+    spacer.setAttribute('aria-hidden', 'true');
+    element.after(spacer);
+    const top = window.scrollY + element.getBoundingClientRect().top;
+    window.scrollTo({ top: top + 100, behavior: 'instant' });
+  });
+
+  const strip = page.locator('.cutlab-proposal__decision-strip');
+  await expect(strip).toHaveCSS('position', 'sticky');
+  const chrome = await strip.evaluate(element => {
+    const stripBounds = element.getBoundingClientRect();
+    const rail = document.querySelector('.cutlab-step-rail')!;
+    const countBar = document.querySelector('.cutlab-progress.cutlab-sticky-bar')!;
+    return {
+      height: stripBounds.bottom + rail.getBoundingClientRect().height,
+      stripTop: stripBounds.top,
+      countBottom: countBar.getBoundingClientRect().bottom,
+      countHeight: countBar.getBoundingClientRect().height,
+      stripHeight: stripBounds.height,
+      railHeight: rail.getBoundingClientRect().height,
+      viewportHeight: window.innerHeight,
+    };
+  });
+  expect(Math.abs(chrome.stripTop - chrome.countBottom), 'strip is pinned under the count bar').toBeLessThanOrEqual(4);
+  expect(chrome.height, `combined pinned height (count ${chrome.countHeight}, strip ${chrome.stripHeight}, rail ${chrome.railHeight})`)
+    .toBeLessThanOrEqual(chrome.viewportHeight * 0.25);
+  expect(await metrics.evaluate(element => element.getBoundingClientRect().top),
+    'metric breakdown scrolls with the evidence').toBeLessThan(0);
+});
 
 test('paints the mobile workflow backdrop through the right edge', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

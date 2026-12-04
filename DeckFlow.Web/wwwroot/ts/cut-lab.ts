@@ -3539,8 +3539,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const actions = document.createElement('div');
     actions.className = 'cutlab-proposal__pinned-actions';
-    actions.appendChild(createDecisionForm('accept', 'Accept cut', 'cutlab-decision-btn--accept', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
-    actions.appendChild(createDecisionForm('reject', 'Reject cut', 'cutlab-decision-btn--reject', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
+    const decisionStrip = document.createElement('div');
+    decisionStrip.className = 'cutlab-proposal__decision-strip';
+    decisionStrip.appendChild(createTextElement('span', 'cutlab-proposal__decision-card', toDisplayCardName(nextProposal.cardName)));
+    decisionStrip.appendChild(createDecisionForm('accept', 'Accept cut', 'cutlab-decision-btn--accept', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
+    decisionStrip.appendChild(createDecisionForm('reject', 'Reject cut', 'cutlab-decision-btn--reject', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
+    actions.appendChild(decisionStrip);
     actions.appendChild(createDecisionForm('defer', 'Defer decision', 'cutlab-decision-btn--defer', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
     pinnedHeader.appendChild(actions);
     proposal.appendChild(pinnedHeader);

@@ -758,6 +758,11 @@ describe('cut-lab proposal enhancement', () => {
     expect(proposal?.querySelector('.cutlab-proposal--pinned')).not.toBeNull();
     expect(proposal?.querySelector('.cutlab-proposal__pinned-row .cutlab-proposal__glance')?.textContent).toBe('2 of 7 deck numbers move · Keepable hand −2pt');
     expect(proposal?.querySelectorAll('.cutlab-proposal__pinned-actions form')).toHaveLength(3);
+    const strip = proposal?.querySelector('.cutlab-proposal__decision-strip');
+    expect(strip?.querySelector('.cutlab-proposal__decision-card')?.textContent)
+      .toBe(proposal?.querySelector('.cutlab-proposal__heading button')?.textContent);
+    expect(Array.from(strip?.querySelectorAll('button[type="submit"]') ?? [], button =>
+      button.getAttribute('data-cut-lab-decision'))).toEqual(['accept', 'reject']);
     expect(proposal?.querySelector('.cutlab-proposal__body .cutlab-proposal__evidence')).not.toBeNull();
   });
 
