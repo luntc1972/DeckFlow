@@ -366,7 +366,14 @@ interface Window {
         // A remaining row with the same card name must not inherit a moved row's check.
         panelRowCheckboxes(from).forEach(input => { input.checked = false; });
         if (destination.length > previousCount) markDraftChanged();
-        render(); query<HTMLInputElement>(`[data-deck-modules-filter="${to}"]`)?.focus(); announce(`Moved ${picks.length} card entries from ${panelTitle(from)} to ${panelTitle(to)}.`, from);
+        render();
+        const destinationFilter = query<HTMLInputElement>(`[data-deck-modules-filter="${to}"]`);
+        if (window.matchMedia?.('(max-width: 760px)')?.matches) {
+            destinationFilter?.focus({ preventScroll: true });
+        } else {
+            destinationFilter?.focus();
+        }
+        announce(`Moved ${picks.length} card entries from ${panelTitle(from)} to ${panelTitle(to)}.`, from);
     };
     // WR-09: the single fetch-options primitive shared by request() and compare()'s local post(),
     // so the header/body construction cannot drift between the two call sites.

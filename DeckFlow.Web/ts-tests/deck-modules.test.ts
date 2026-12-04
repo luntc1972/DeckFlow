@@ -1153,6 +1153,39 @@ describe('DeckFlowDeckModules', () => {
             .toBe('Moved 1 card entries from Unassigned to Core.');
     });
 
+    const expectMoveToFocusCore = async (phoneWidth: boolean | undefined, focusArgs: FocusOptions[], message?: string) => {
+        vi.stubGlobal('matchMedia', phoneWidth === undefined
+            ? undefined
+            : (query: string) => ({ matches: phoneWidth && query === '(max-width: 760px)' }));
+        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        await importDraft();
+        document.querySelector<HTMLInputElement>('[data-deck-modules-select^="unassigned:"]')!.checked = true;
+        const coreFilter = document.querySelector<HTMLInputElement>('[data-deck-modules-filter="core"]')!;
+        const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+
+        try {
+            document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+
+            expect(document.activeElement).toBe(coreFilter);
+            expect(focus.mock.contexts.at(-1)).toBe(coreFilter);
+            expect(focus.mock.lastCall, message).toEqual(focusArgs);
+        } finally {
+            focus.mockRestore();
+        }
+    };
+
+    it('move_AtPhoneWidth_FocusesDestinationWithoutScroll', async () => {
+        await expectMoveToFocusCore(true, [{ preventScroll: true }], 'RED move_AtPhoneWidth_FocusesDestinationWithoutScroll');
+    });
+
+    it('move_AboveSevenSixty_FocusesWithDefaultScroll', async () => {
+        await expectMoveToFocusCore(false, []);
+    });
+
+    it('move_WithoutMatchMedia_UsesDesktopFocus', async () => {
+        await expectMoveToFocusCore(undefined, []);
+    });
+
     it('compile_SuccessAndFailure_WriteToActionsZone', async () => {
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
         await importDraft();
