@@ -118,11 +118,27 @@ public sealed class DeckModulesMobileLayoutCssTests
                 "@media\\s*\\(max-width:\\s*900px\\)[^{]*\\{(?:(?!@media).)*\\.deck-modules\\s+\\.deck-modules__path,\\s+\\.deck-modules\\s+\\.deck-modules__path-header[^{}]*\\{[^}]*grid-template-columns:\\s*minmax\\(0,\\s*1fr\\)",
                 RegexOptions.Singleline),
             content);
+        Assert.False(
+            content.Contains("deck-modules__assignment > button[data-deck-modules-move]", StringComparison.Ordinal),
+            "removed selector still in site-mobile.css: deck-modules__assignment > button[data-deck-modules-move]");
+
+        string commonCss = ReadSiteCommonCss();
+        Match phoneMedia = Regex.Match(
+            commonCss,
+            @"@media\s*\(max-width:\s*760px\)\s*\{(?<body>(?:[^{}]+|(?<depth>\{)|(?<-depth>\}))*)(?(depth)(?!))\}");
+        Assert.True(phoneMedia.Success, "site-common.css must define a max-width: 760px media block");
+        string phoneCss = phoneMedia.Groups["body"].Value;
         Assert.Matches(
-            new Regex(
-                "@media\\s*\\(max-width:\\s*900px\\)[^{]*\\{(?:(?!@media).)*\\.deck-modules\\s+\\.deck-modules__assignment\\s*>\\s*button\\[data-deck-modules-move\\][^{}]*\\{[^}]*position:\\s*static[^}]*inline-size:\\s*100%",
-                RegexOptions.Singleline),
-            content);
+            @"\.deck-modules__move-bar\s*\{(?=\s*(?:[^}]*;\s*)?position:\s*sticky\s*(?:;|\}))(?=\s*(?:[^}]*;\s*)?inset-block-end:\s*0\s*(?:;|\}))[^}]*\}",
+            phoneCss);
+
+        foreach (Match pathRule in Regex.Matches(phoneCss, @"\.deck-modules__path\s*\{([^}]*)\}"))
+        {
+            foreach (Match overflow in Regex.Matches(pathRule.Groups[1].Value, @"(?:^|;)\s*overflow:\s*([^;}]+)"))
+            {
+                Assert.Contains(overflow.Groups[1].Value.Trim(), new[] { "clip", "visible" });
+            }
+        }
     }
 
     [Fact]
@@ -146,6 +162,9 @@ public sealed class DeckModulesMobileLayoutCssTests
         Assert.DoesNotContain("feedback-submit--busy", content, StringComparison.Ordinal);
         Assert.DoesNotContain("manabase-analysis-tabs--single", content, StringComparison.Ordinal);
         Assert.DoesNotContain("analysis-workbench-grid__output", content, StringComparison.Ordinal);
+        Assert.False(
+            content.Contains("button[data-deck-modules-move]:nth-last-child", StringComparison.Ordinal),
+            "removed selector still in site-common.css: button[data-deck-modules-move]:nth-last-child");
     }
 
     private static string ReadSiteMobileCss()
