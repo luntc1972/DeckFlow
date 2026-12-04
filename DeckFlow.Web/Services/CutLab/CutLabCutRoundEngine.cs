@@ -45,9 +45,13 @@ public sealed record CutLabRoundQueueItem(
     /// <summary>Server-authored evidence sentence for this proposal.</summary>
     public string FindingSummary => FindingCount > 0
         ? $"Flagged by {FindingCount} finding kind(s):"
-        : RoundKey == CutLabCutRoundEngine.Round2Key && !CheckedCommanderThemesAvailable && PlanSignalAvailable
-            ? "No structural finding flags this card, but it is off your plan."
-            : "No structural finding flags this card — it's a preference call.";
+        : RoundKey switch
+        {
+            CutLabCutRoundEngine.Round2Key when !CheckedCommanderThemesAvailable && PlanSignalAvailable =>
+                "No structural finding flags this card, but it is off your plan.",
+            CutLabCutRoundEngine.InfrastructureKey => "Consider mana base and staples after other cut candidates.",
+            _ => "No structural finding flags this card — it's a preference call.",
+        };
 }
 
 /// <summary>Deterministic ordered plan for the current cut rounds.</summary>
@@ -119,7 +123,7 @@ public static class CutLabCutRoundEngine
     public const string Round3Label = "Round 3 · Preference calls";
 
     /// <summary>Fixed UI banner copy for infrastructure proposals.</summary>
-    public const string InfrastructureLabel = "Mana base & staples";
+    public const string InfrastructureLabel = "Round 4 · Mana base & staples";
 
     /// <summary>Fixed UI banner copy for the deferred second pass.</summary>
     public const string SecondPassDeferredLabel = "Second pass · Revisiting deferred cards";

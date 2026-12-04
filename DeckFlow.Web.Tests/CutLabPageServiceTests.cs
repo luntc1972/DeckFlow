@@ -2776,7 +2776,7 @@ public sealed class CutLabPageServiceTests
     [InlineData("round-3", false, true, 0, "No structural finding flags this card — it's a preference call.")]
     [InlineData("round-2", false, false, 0, "No structural finding flags this card — it's a preference call.")]
     [InlineData("round-2", true, true, 0, "No structural finding flags this card — it's a preference call.")]
-    [InlineData("infrastructure", false, true, 0, "No structural finding flags this card — it's a preference call.")]
+    [InlineData("infrastructure", false, true, 0, "Consider mana base and staples after other cut candidates.")]
     [InlineData("second-pass-deferred", false, true, 0, "No structural finding flags this card — it's a preference call.")]
     [InlineData("second-pass-rejected", false, true, 0, "No structural finding flags this card — it's a preference call.")]
     [InlineData("round-2", false, true, 1, "Flagged by 1 finding kind(s):")]

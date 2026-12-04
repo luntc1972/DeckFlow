@@ -658,7 +658,7 @@ public sealed class CutLabCutRoundEngineTests
     [InlineData(CutLabCutRoundEngine.Round1Key, CutLabCutRoundEngine.Round1FallbackLabel, "Cards in a stranded subtheme that are also off your plan.")]
     [InlineData(CutLabCutRoundEngine.Round2Key, CutLabCutRoundEngine.Round2Label, "Cards with one reason to cut: a stranded subtheme, or off your plan.")]
     [InlineData(CutLabCutRoundEngine.Round3Key, CutLabCutRoundEngine.Round3Label, "Everything else, ordered by smallest measurable tradeoff first.")]
-    [InlineData(CutLabCutRoundEngine.InfrastructureKey, CutLabCutRoundEngine.InfrastructureLabel, "Mana base & staples — proposed only after everything else.")]
+    [InlineData(CutLabCutRoundEngine.InfrastructureKey, "Round 4 · Mana base & staples", "Mana base & staples — proposed only after everything else.")]
     [InlineData(CutLabCutRoundEngine.SecondPassDeferredKey, CutLabCutRoundEngine.SecondPassDeferredLabel, "Still over 100 cards. These were deferred earlier; take another look.")]
     [InlineData(CutLabCutRoundEngine.SecondPassRejectedKey, CutLabCutRoundEngine.SecondPassRejectedLabel, "Still over 100 cards. These were deferred or kept earlier; take another look.")]
     public void RoundHelpers_KnownRoundKeys_ReturnExpectedLabelAndBannerBody(string roundKey, string expectedLabel, string expectedBannerBody)
@@ -927,6 +927,7 @@ public sealed class CutLabCutRoundEngineTests
 
         CutLabRoundQueueItem staple = Assert.Single(plan.Queue, item => item.CardName == "Esper Sentinel");
         Assert.Equal(CutLabCutRoundEngine.InfrastructureKey, staple.RoundKey);
+        Assert.Equal("Consider mana base and staples after other cut candidates.", staple.FindingSummary);
     }
 
     [Fact]
