@@ -71,6 +71,12 @@ const prepareComparison = async () => {
 
 const comparisonDelta = (reference: Record<string, unknown> = {}, other: Record<string, unknown> = {}) => ({ reference: { configurationName: 'Plan A', isAnalyzed: true, landCount: 30, landTargetDelta: 0, rampSourceCount: 8, hardToCastCount: 1, health: 'Healthy', ...reference }, columns: [{ configurationName: 'Plan B', isAnalyzed: true, landCount: 31, landCountDelta: 1, landTargetDelta: 1, rampSourceCount: 9, rampSourceCountDelta: 1, hardToCastCount: 2, hardToCastCountDelta: 1, health: 'Needs attention', ...other }], colorRows: [], interactionRows: [] });
 
+const holdResponse = () => {
+    let resolveResponse!: (response: Pick<Response, 'ok' | 'json'>) => void;
+    const pending = new Promise<Pick<Response, 'ok' | 'json'>>(resolve => { resolveResponse = resolve; });
+    return { pending, resolveResponse };
+};
+
 describe('DeckFlowDeckModules', () => {
     beforeEach(() => { document.body.innerHTML = markup(); window.sessionStorage.clear(); vi.unstubAllGlobals(); });
 
@@ -679,12 +685,12 @@ describe('DeckFlowDeckModules', () => {
 
     const nextImport = { ...imported, baselineMainboardEntries: [{ name: 'Sol Ring', quantity: 1 }] };
     const startPendingImport = (fetch: ReturnType<typeof vi.fn>, submit = submitImport) => {
-        let resolve!: (response: { ok: boolean; json: () => Promise<unknown> }) => void;
-        fetch.mockReturnValueOnce(new Promise(resolveResponse => { resolve = resolveResponse; }));
+        const { pending, resolveResponse } = holdResponse();
+        fetch.mockReturnValueOnce(pending);
         submit();
         expect(fetch).toHaveBeenCalledTimes(2);
         return async (ok = true) => {
-            resolve({ ok, json: async () => ok ? nextImport : { message: 'Import failed.' } });
+            resolveResponse({ ok, json: async () => ok ? nextImport : { message: 'Import failed.' } });
             // Let the fetch and response-body continuations finish before inspecting the UI.
             await new Promise<void>(done => setTimeout(done, 0));
         };
@@ -1352,8 +1358,7 @@ describe('DeckFlowDeckModules', () => {
         compile.click();
         await vi.waitFor(() => expect(actionsError.textContent).toBe('<b>Boom</b>'));
 
-        let resolveCompile!: (response: ReturnType<typeof compileResponse>) => void;
-        const pendingCompile = new Promise<ReturnType<typeof compileResponse>>(resolve => { resolveCompile = resolve; });
+        const { pending: pendingCompile, resolveResponse: resolveCompile } = holdResponse();
         const fetchMock = vi.fn().mockReturnValueOnce(pendingCompile);
         vi.stubGlobal('fetch', fetchMock);
         const configurationLive = feedback('configuration', 'live');
@@ -2111,12 +2116,6 @@ describe('DeckFlowDeckModules', () => {
         const analyzeCall = fetchMock.mock.calls.find(call => call[0] === '/deck-modules/analyze')!;
         expect(JSON.parse(analyzeCall[1].body).mode).toBe('Focused');
     });
-
-    const holdResponse = () => {
-        let resolveResponse!: (response: Pick<Response, 'ok' | 'json'>) => void;
-        const pending = new Promise<Pick<Response, 'ok' | 'json'>>(resolve => { resolveResponse = resolve; });
-        return { pending, resolveResponse };
-    };
 
     it('analyze_ResponseAfterDraftChange_IsNotApplied', async () => {
         await prepareAlternativeForm();

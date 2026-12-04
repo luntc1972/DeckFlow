@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
+import { addAlternative, pasteImport } from './support/deck-modules-import';
 
 const deck = [
   'Commander',
@@ -18,11 +19,8 @@ const limitMessage = 'You already have 4 strategy alternatives, the maximum. Rem
 test.use({ enabledTools: ['Deck Modules'] });
 
 async function importDeck(page: Page) {
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(deck);
-  const imported = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck' }).click();
-  expect((await imported).status()).toBe(200);
+  const imported = await pasteImport(page, deck);
+  expect(imported.status()).toBe(200);
   await expect(page.locator('[data-deck-modules-command-zone]')).toContainText('Winota, Joiner of Forces');
 }
 
@@ -37,11 +35,8 @@ function alternativeForm(page: Page) {
   };
 }
 
-async function addAlternative(form: ReturnType<typeof alternativeForm>, name: string) {
-  await form.name.fill(name);
-  await form.profile.selectOption('Cedh');
-  await form.plan.fill('Trigger Winota early and pressure every combat.');
-  await form.add.click();
+async function addCombatAlternative(page: Page, name: string) {
+  await addAlternative(page, name, 'Cedh', 'Trigger Winota early and pressure every combat.');
 }
 
 test('profile control shows Choose a profile after Add', async ({ page }) => {
@@ -51,7 +46,7 @@ test('profile control shows Choose a profile after Add', async ({ page }) => {
   const tools = page.locator('[data-deck-modules-selected-tools]');
   await expect(tools).toBeHidden();
 
-  await addAlternative(form, 'Plan A');
+  await addCombatAlternative(page, 'Plan A');
   await expect(tools).toBeVisible();
   await expect(form.profile).toHaveValue('');
   await expect(page.locator('.deck-modules__configuration .df-select__trigger')).toHaveText('Choose a profile');
@@ -66,8 +61,8 @@ test('chip selects; Edit details and Done editing edit explicitly', async ({ pag
   await page.goto('/deck-modules');
   await importDeck(page);
   const form = alternativeForm(page);
-  await addAlternative(form, 'Plan A');
-  await addAlternative(form, 'Plan B');
+  await addCombatAlternative(page, 'Plan A');
+  await addCombatAlternative(page, 'Plan B');
 
   const draftPlan = 'Hold back attackers until the board is clear.';
   await form.name.fill('Plan Z');
@@ -99,8 +94,8 @@ test('removes an alternative and returns its cards', async ({ page }) => {
   await page.goto('/deck-modules');
   await importDeck(page);
   const form = alternativeForm(page);
-  await addAlternative(form, 'Plan A');
-  await addAlternative(form, 'Plan B');
+  await addCombatAlternative(page, 'Plan A');
+  await addCombatAlternative(page, 'Plan B');
   const planB = form.chips.filter({ hasText: 'Plan B' });
   await planB.click();
   await expect(planB).toHaveAttribute('aria-pressed', 'true');
@@ -130,13 +125,13 @@ test('rejects a duplicate and explains the four-alternative limit', async ({ pag
   await page.goto('/deck-modules');
   await importDeck(page);
   const form = alternativeForm(page);
-  await addAlternative(form, 'Plan A');
-  await addAlternative(form, 'Plan A');
+  await addCombatAlternative(page, 'Plan A');
+  await addCombatAlternative(page, 'Plan A');
   await expect(form.error).toHaveText('An alternative named "Plan A" already exists. Choose a different name.');
   await expect(form.chips).toHaveCount(1);
 
   for (const name of ['Plan B', 'Plan C', 'Plan D']) {
-    await addAlternative(form, name);
+    await addCombatAlternative(page, name);
   }
   await expect(form.add).toHaveAttribute('aria-disabled', 'true');
   const hint = page.locator('[data-deck-modules-limit-hint]');

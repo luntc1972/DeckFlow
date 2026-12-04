@@ -51,13 +51,10 @@ public sealed class DeckModulesSpacingCssTests
         Assert.DoesNotContain("margin-block-end", feedbackRule.Groups[1].Value);
         Assert.DoesNotMatch(@"(?:display:\s*none|visibility:\s*hidden)", feedbackRule.Groups[1].Value);
 
-        foreach (string slot in new[] { "reconciliation" })
-        {
-            Match rule = Regex.Match(content, @"\.deck-modules > \[data-deck-modules-" + slot + @"\]:empty[^{}]*\{([^}]*)\}");
-            Assert.True(rule.Success);
-            Assert.DoesNotContain("margin-block-end", rule.Groups[1].Value);
-            Assert.DoesNotMatch(@"(?:display:\s*none|visibility:\s*hidden)", rule.Groups[1].Value);
-        }
+        Match rule = Regex.Match(content, @"\.deck-modules > \[data-deck-modules-reconciliation\]:empty[^{}]*\{([^}]*)\}");
+        Assert.True(rule.Success);
+        Assert.DoesNotContain("margin-block-end", rule.Groups[1].Value);
+        Assert.DoesNotMatch(@"(?:display:\s*none|visibility:\s*hidden)", rule.Groups[1].Value);
 
         Assert.Matches(@"\.deck-modules\s*\{[^}]*row-gap:\s*0;[^}]*column-gap:\s*0\.75rem;", content);
         Assert.Matches(@"@media \(max-width: 760px\)\s*\{\s*\.deck-modules\s*\{[^}]*row-gap:\s*0;[^}]*column-gap:\s*0\.8rem;", content);

@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import { pasteImport } from './support/deck-modules-import';
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,11 +36,8 @@ test.use({ enabledTools: ['Deck Modules'] });
 
 async function importWinota(page: Page) {
   await page.goto('/deck-modules');
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck' }).click();
-  expect((await importResponse).status()).toBe(200);
+  const importResponse = await pasteImport(page, winotaDeck);
+  expect(importResponse.status()).toBe(200);
 
   const checkboxes = page.locator('[data-deck-modules-entries="unassigned"] input[type="checkbox"]');
   await expect(checkboxes.first()).toBeAttached();

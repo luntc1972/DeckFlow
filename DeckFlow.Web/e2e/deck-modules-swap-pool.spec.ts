@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import { addAlternative, pasteImport } from './support/deck-modules-import';
 
 test.setTimeout(120_000);
 test.use({ enabledTools: ['Deck Modules'] });
@@ -20,17 +21,13 @@ test('paste with Sideboard and Maybeboard fills Unassigned with badges and compi
   await expect(pasteHint).toHaveText('When pasting: put the commander under a "Commander" line, followed by a blank line. "Maybeboard" and "Sideboard" sections are imported too.');
   await expect(importForm.locator('.deck-modules__hint--ink + button[type="submit"]')).toHaveText('Import deck');
 
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill([
+  const importResponse = await pasteImport(page, [
     'Commander\n1 Tracer Commander',
     'Deck\n1 Tracer Main One\n1 Tracer Main Two',
     'Sideboard\n1 Tracer Side Card',
     'Maybeboard\n1 Tracer Maybe Card',
-  ].join('\n\n'));
-
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck', exact: true }).click();
-  expect((await importResponse).status()).toBe(200);
+  ].join('\n\n'), { exact: true });
+  expect(importResponse.status()).toBe(200);
   await expect(page.getByText('Baseline imported: 2 mainboard, 1 maybeboard and 1 sideboard cards. Add two alternatives to begin assignment.')).toBeVisible();
 
   const unassigned = page.locator('[data-deck-modules-entries="unassigned"]');
@@ -52,10 +49,7 @@ test('paste with Sideboard and Maybeboard fills Unassigned with badges and compi
   await assertUnassigned();
 
   for (const name of ['Tracer Alpha', 'Tracer Beta']) {
-    await page.locator('[data-deck-modules-name]').fill(name);
-    await page.locator('[data-deck-modules-profile]').selectOption('Casual');
-    await page.locator('[data-deck-modules-plan]').fill(name + ' game plan');
-    await page.locator('[data-deck-modules-add-alternative]').click();
+    await addAlternative(page, name, 'Casual', name + ' game plan');
   }
 
   const alphaMeta = page.locator('[data-deck-modules-alternative]')

@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import { addAlternative, pasteImport } from './support/deck-modules-import';
 import { resolveContrast } from './support/contrast';
 import { resolveE2EPort } from './support/e2e-port';
 
@@ -40,12 +41,10 @@ test('keeps Deck Modules Move and Return labels readable in every theme', async 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/deck-modules');
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill([
+  await pasteImport(page, [
     'Commander\n1 Tracer Commander',
     'Deck\n1 Tracer Main One\n1 Tracer Main Two\n1 Tracer Main Three',
-  ].join('\n\n'));
-  await page.getByRole('button', { name: 'Import deck', exact: true }).click();
+  ].join('\n\n'), { waitForResponse: false, exact: true });
 
   const buttons = [
     { label: 'Move', selector: '[data-deck-modules-move="unassigned:core"]', card: 'Tracer Main Two' },
@@ -56,10 +55,7 @@ test('keeps Deck Modules Move and Return labels readable in every theme', async 
   const move = page.locator('[data-deck-modules-move="unassigned:core"]');
   await page.getByRole('checkbox', { name: 'Select Tracer Main One', exact: true }).check();
   await move.click();
-  await page.locator('[data-deck-modules-name]').fill('Plan A');
-  await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
-  await page.locator('[data-deck-modules-plan]').fill('Test the selected alternative toolbar.');
-  await page.locator('[data-deck-modules-add-alternative]').click();
+  await addAlternative(page, 'Plan A', 'Cedh', 'Test the selected alternative toolbar.');
 
   const failures: string[] = [];
   const loadedThemes = new Set<string>();

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
+import { addAlternative, pasteImport } from './support/deck-modules-import';
 
 test.use({ enabledTools: ['Deck Modules'] });
 
@@ -18,19 +19,13 @@ function importButton(page: Page): Locator {
 }
 
 async function importDeck(page: Page): Promise<void> {
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(deckText);
-  const response = page.waitForResponse('/deck-modules/import');
-  await importButton(page).click();
-  expect((await response).status()).toBe(200);
+  const response = await pasteImport(page, deckText, { exact: true });
+  expect(response.status()).toBe(200);
   await expect(page.locator(unassignedCount)).toHaveText('3');
 }
 
-async function addAlternative(page: Page): Promise<void> {
-  await page.locator('[data-deck-modules-name]').fill('Tracer Strategy');
-  await page.locator('[data-deck-modules-profile]').selectOption('Casual');
-  await page.locator('[data-deck-modules-plan]').fill('Tracer game plan');
-  await page.locator('[data-deck-modules-add-alternative]').click();
+async function addTracerStrategy(page: Page): Promise<void> {
+  await addAlternative(page, 'Tracer Strategy', 'Casual', 'Tracer game plan');
   await expect(page.locator(alternativeChips)).toHaveCount(1);
 }
 
@@ -67,7 +62,7 @@ async function expectDisabledColor(button: Locator, referenceColor: string): Pro
 test('asks before restarting a dirty draft', async ({ page }) => {
   await page.goto('/deck-modules');
   await importDeck(page);
-  await addAlternative(page);
+  await addTracerStrategy(page);
 
   const restart = page.locator('[data-deck-modules-restart]');
   await handleConfirm(page, restart, restartMessage, 'dismiss');
@@ -87,7 +82,7 @@ test('asks before replacing a dirty draft by a second import', async ({ page }) 
     }
   });
   await importDeck(page);
-  await addAlternative(page);
+  await addTracerStrategy(page);
   await page.locator('#deck-modules-deck-text').fill(deckText);
 
   const button = importButton(page);

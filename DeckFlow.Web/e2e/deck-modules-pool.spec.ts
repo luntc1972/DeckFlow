@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
+import { addAlternative, pasteImport } from './support/deck-modules-import';
 import { buildPoolDeckText } from './support/deck-modules-pool';
 
 test.use({ enabledTools: ['Deck Modules'] });
@@ -15,9 +16,7 @@ function chip(page: Page, name: string) {
 
 async function importPool(page: Page, deck: string) {
   await page.goto('/deck-modules');
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(deck);
-  await page.getByRole('button', { name: 'Import deck' }).click();
+  await pasteImport(page, deck, { waitForResponse: false });
 }
 
 async function moveFiltered(page: Page, from: string, filterText: string, to: string) {
@@ -35,17 +34,14 @@ async function moveFiltered(page: Page, from: string, filterText: string, to: st
   await expect(rows(page, to)).toHaveCount(count);
 }
 
-async function addAlternative(page: Page, name: string) {
-  await page.locator('[data-deck-modules-name]').fill(name);
-  await page.locator('[data-deck-modules-profile]').selectOption('Casual');
-  await page.locator('[data-deck-modules-plan]').fill(`Build around ${name}.`);
-  await page.locator('[data-deck-modules-add-alternative]').click();
+async function addAndExpectSelected(page: Page, name: string) {
+  await addAlternative(page, name, 'Casual', `Build around ${name}.`);
   await expect(chip(page, name)).toHaveAttribute('aria-pressed', 'true');
 }
 
 async function assignAlternatives(page: Page) {
-  await addAlternative(page, 'Alpha Plan');
-  await addAlternative(page, 'Beta Plan');
+  await addAndExpectSelected(page, 'Alpha Plan');
+  await addAndExpectSelected(page, 'Beta Plan');
   await moveFiltered(page, 'unassigned', 'Beta Card', 'strategy');
   await moveFiltered(page, 'unassigned', 'Beta Land', 'mana');
   await chip(page, 'Alpha Plan').click();

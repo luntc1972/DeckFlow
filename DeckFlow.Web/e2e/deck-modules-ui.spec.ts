@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import { addAlternative, pasteImport } from './support/deck-modules-import';
 import type { Locator } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,11 +19,8 @@ test('shows blank-slate guidance before import and contextual guidance after imp
   await expect(page.locator('[data-deck-modules-compile]')).toHaveAttribute('aria-disabled', 'true');
   await expect(page.locator('.deck-modules__howto')).not.toHaveAttribute('open');
 
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck' }).click();
-  expect((await importResponse).status()).toBe(200);
+  const importResponse = await pasteImport(page, winotaDeck);
+  expect(importResponse.status()).toBe(200);
 
   await expect(page.locator('[data-deck-modules-empty]')).toBeHidden();
   await expect(page.locator('[data-deck-modules-next]')).toHaveText('Baseline imported. Name your first strategy alternative — you need 2 to 4.');
@@ -31,23 +29,17 @@ test('shows blank-slate guidance before import and contextual guidance after imp
 test('imports pasted decklist when hidden URL input contains a scheme-less URL', async ({ page }) => {
   await page.goto('/deck-modules');
   await page.locator('input[name="DeckUrl"]').fill('moxfield.com/decks/abc');
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck' }).click();
+  const importResponse = await pasteImport(page, winotaDeck);
 
-  expect((await importResponse).status()).toBe(200);
+  expect(importResponse.status()).toBe(200);
 });
 
 test('uses the desktop hybrid top layout after import', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium-desktop', 'Desktop-only layout check.');
 
   await page.goto('/deck-modules');
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck' }).click();
-  expect((await importResponse).status()).toBe(200);
+  const importResponse = await pasteImport(page, winotaDeck);
+  expect(importResponse.status()).toBe(200);
 
   await expect(page.locator('.deck-modules__commander [data-deck-modules-restart]')).toHaveCount(1);
   await expect(page.locator('.deck-modules__overview [data-deck-modules-alternatives]')).toHaveCount(1);
@@ -81,11 +73,8 @@ test('stacks workspace without horizontal overflow on mobile', async ({ page }, 
   test.skip(testInfo.project.name !== 'chromium-mobile', 'Mobile-only layout check.');
 
   await page.goto('/deck-modules');
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck' }).click();
-  expect((await importResponse).status()).toBe(200);
+  const importResponse = await pasteImport(page, winotaDeck);
+  expect(importResponse.status()).toBe(200);
 
   const coreBox = await page.locator('[data-deck-modules-entries="core"]').locator('xpath=ancestor::section[1]').boundingBox();
   const pathBox = await page.locator('.deck-modules__path').boundingBox();
@@ -104,25 +93,16 @@ test('warns about a missing commander and clears after a Commander re-import', a
 
   await page.goto('/deck-modules');
   const banner = page.locator('[data-deck-modules-banners]').getByRole('alert');
-  const source = page.locator('#deck-modules-input-source');
-  const deckText = page.locator('#deck-modules-deck-text');
-  const importButton = page.getByRole('button', { name: 'Import deck' });
 
-  await source.selectOption('PasteText');
-  await deckText.fill(winotaDeck);
-  const initialImport = page.waitForResponse('/deck-modules/import');
-  await importButton.click();
-  expect((await initialImport).status()).toBe(200);
+  const initialImport = await pasteImport(page, winotaDeck);
+  expect(initialImport.status()).toBe(200);
   await expect(banner).toHaveText(missingCommanderWarning);
 
   await page.reload();
   await expect(banner).toHaveText(missingCommanderWarning);
 
-  await source.selectOption('PasteText');
-  await deckText.fill('Commander\n1 Winota, Joiner of Forces\n\n1 Sol Ring');
-  const reimport = page.waitForResponse('/deck-modules/import');
-  await importButton.click();
-  expect((await reimport).status()).toBe(200);
+  const reimport = await pasteImport(page, 'Commander\n1 Winota, Joiner of Forces\n\n1 Sol Ring');
+  expect(reimport.status()).toBe(200);
   await expect(banner).toHaveCount(0);
   await expect(page.locator('[data-deck-modules-command-zone]')).toContainText('Winota, Joiner of Forces');
   expect(dialogs).toEqual([]);
@@ -139,20 +119,14 @@ test('imports, assigns, compiles, and remains usable at the current viewport', a
   await expect(page.locator('[data-deck-modules-export]')).toBeDisabled();
   await expect(page.locator('[data-deck-modules]').getByRole('button', { name: /share|save|project/i })).toHaveCount(0);
 
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck' }).click();
+  const importResponse = await pasteImport(page, winotaDeck);
   const imported = await importResponse;
   expect(imported.status()).toBe(200);
   await expect(page.locator('[data-deck-modules-banners]').getByRole('alert')).toHaveText(missingCommanderWarning);
   await expect(page.locator('[data-deck-modules-command-zone]')).toContainText('No commander detected.');
   await expect(page.locator('[data-deck-modules-entries="unassigned"] [data-deck-modules-select]')).not.toHaveCount(0);
 
-  await page.locator('[data-deck-modules-name]').fill('Winota Combat');
-  await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
-  await page.locator('[data-deck-modules-plan]').fill('Trigger Winota early and pressure every combat.');
-  await page.locator('[data-deck-modules-add-alternative]').click();
+  await addAlternative(page, 'Winota Combat', 'Cedh', 'Trigger Winota early and pressure every combat.');
   await expect(page.locator('[data-deck-modules-alternative]')).toHaveCount(1);
   await expect(page.locator('[data-deck-modules-summary-profile]')).toHaveText('cEDH');
   await expect(page.locator('[data-deck-modules-summary-plan]')).toContainText('Trigger Winota early');
@@ -162,10 +136,7 @@ test('imports, assigns, compiles, and remains usable at the current viewport', a
   await assignWithKeyboard(page, 'unassigned', 'mana');
   await expect(page.locator('[data-deck-modules-feedback="unassigned"] [data-deck-modules-live]')).toContainText('Moved 1 card entries');
 
-  await page.locator('[data-deck-modules-name]').fill('Winota Stax');
-  await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
-  await page.locator('[data-deck-modules-plan]').fill('Lock opponents while Winota supplies pressure.');
-  await page.locator('[data-deck-modules-add-alternative]').click();
+  await addAlternative(page, 'Winota Stax', 'Cedh', 'Lock opponents while Winota supplies pressure.');
   await expect(page.locator('[data-deck-modules-alternative]')).toHaveCount(2);
   await expect(page.locator('[data-deck-modules-active-name]')).toHaveText('Winota Stax');
 
@@ -226,11 +197,8 @@ test('places feedback next to the control that caused it', async ({ page }) => {
     const panelSection = page.locator(`[data-deck-modules-entries="${panel}"]`).locator('xpath=ancestor::section[1]');
     await expect(panelSection.locator(`[data-deck-modules-feedback="${panel}"]`)).toHaveCount(1);
   };
-  const addAlternative = async (name: string, plan: string, count: number) => {
-    await page.locator('[data-deck-modules-name]').fill(name);
-    await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
-    await page.locator('[data-deck-modules-plan]').fill(plan);
-    await page.locator('[data-deck-modules-add-alternative]').click();
+  const addAndExpectCount = async (name: string, plan: string, count: number) => {
+    await addAlternative(page, name, 'Cedh', plan);
     await expect(page.locator('[data-deck-modules-alternative]')).toHaveCount(count);
   };
 
@@ -242,11 +210,8 @@ test('places feedback next to the control that caused it', async ({ page }) => {
   await expect(importError).toBeVisible();
   await expectBelow(importButton, importError);
 
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await importButton.click();
-  expect((await importResponse).status()).toBe(200);
+  const importResponse = await pasteImport(page, winotaDeck);
+  expect(importResponse.status()).toBe(200);
 
   const addButton = page.locator('[data-deck-modules-add-alternative]');
   const configurationError = feedback('configuration').locator('[data-deck-modules-error]');
@@ -281,7 +246,7 @@ test('places feedback next to the control that caused it', async ({ page }) => {
   await expectEmptyZone(feedback('core'));
   await expectEmptyZone(feedback('actions'));
 
-  await addAlternative('Winota Combat', 'Trigger Winota early and pressure every combat.', 1);
+  await addAndExpectCount('Winota Combat', 'Trigger Winota early and pressure every combat.', 1);
   await expectPanelZone('strategy');
   await expectPanelZone('mana');
   await expectEmptyZone(feedback('strategy'));
@@ -290,7 +255,7 @@ test('places feedback next to the control that caused it', async ({ page }) => {
   await assignWithKeyboard(page, 'unassigned', 'strategy');
   await assignWithKeyboard(page, 'unassigned', 'mana');
 
-  await addAlternative('Winota Stax', 'Lock opponents while Winota supplies pressure.', 2);
+  await addAndExpectCount('Winota Stax', 'Lock opponents while Winota supplies pressure.', 2);
   await assignWithKeyboard(page, 'unassigned', 'strategy');
   await assignWithKeyboard(page, 'unassigned', 'mana');
   await expect(page.locator('[data-deck-modules-balance]')).toHaveText('Alternatives are balanced.');

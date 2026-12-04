@@ -190,11 +190,7 @@ public sealed class DeckModulesPageServiceTests
     [Fact]
     public async Task ImportAsync_MoxfieldUrl_ReturnsSideboardAndMaybeboardInSwapPool()
     {
-        var loader = new DeckEntryLoader(
-            new FakeMoxfieldDeckImporter(BuildUrlSwapPoolEntries()),
-            new FakeArchidektDeckImporter(new List<DeckEntry>()),
-            new MoxfieldParser(),
-            new ArchidektParser());
+        var loader = CreateLoader(moxfieldImporter: new FakeMoxfieldDeckImporter(BuildUrlSwapPoolEntries()));
 
         await AssertUrlSwapPoolAsync(loader, "https://moxfield.com/decks/test");
     }
@@ -202,11 +198,7 @@ public sealed class DeckModulesPageServiceTests
     [Fact]
     public async Task ImportAsync_ArchidektUrl_ReturnsSideboardAndMaybeboardInSwapPool()
     {
-        var loader = new DeckEntryLoader(
-            new FakeMoxfieldDeckImporter(new List<DeckEntry>()),
-            new FakeArchidektDeckImporter(BuildUrlSwapPoolEntries()),
-            new MoxfieldParser(),
-            new ArchidektParser());
+        var loader = CreateLoader(archidektImporter: new FakeArchidektDeckImporter(BuildUrlSwapPoolEntries()));
 
         await AssertUrlSwapPoolAsync(loader, "https://archidekt.com/decks/123/test");
     }
@@ -236,11 +228,7 @@ public sealed class DeckModulesPageServiceTests
                     StatusCode = HttpStatusCode.Forbidden,
                     ResponseStatus = ResponseStatus.Completed,
                 }));
-        var loader = new DeckEntryLoader(
-            importer,
-            new FakeArchidektDeckImporter(new List<DeckEntry>()),
-            new MoxfieldParser(),
-            new ArchidektParser());
+        var loader = CreateLoader(moxfieldImporter: importer);
 
         var result = await CreateService(loader).ImportAsync(new DeckModulesImportRequest
         {
@@ -915,11 +903,14 @@ public sealed class DeckModulesPageServiceTests
         IsSingletonExempt = isSingletonExempt,
     };
 
-    private static IDeckEntryLoader CreateLoader() => new DeckEntryLoader(
-        new FakeMoxfieldDeckImporter(new List<DeckEntry>()),
-        new FakeArchidektDeckImporter(new List<DeckEntry>()),
-        new MoxfieldParser(),
-        new ArchidektParser());
+    private static DeckEntryLoader CreateLoader(
+        IMoxfieldDeckImporter? moxfieldImporter = null,
+        IArchidektDeckImporter? archidektImporter = null)
+        => new DeckEntryLoader(
+            moxfieldImporter ?? new FakeMoxfieldDeckImporter(new List<DeckEntry>()),
+            archidektImporter ?? new FakeArchidektDeckImporter(new List<DeckEntry>()),
+            new MoxfieldParser(),
+            new ArchidektParser());
 
     private static DeckModulesPageService CreateService(
         IDeckEntryLoader loader,
