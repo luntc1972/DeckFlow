@@ -171,6 +171,34 @@ public sealed class CutLabSimulationServiceTests
         Assert.Equal(snapshot.TargetLands, target);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetLandCountsAsync_UnresolvableName_MatchesFullSnapshotAndAvoidsRepeatLookup(bool knownMissing)
+    {
+        TestPool pool = BuildCedhPool();
+        CutLabPoolCard[] workingList = [.. pool.WorkingList, new CutLabPoolCard { Name = "Absent", Quantity = 1 }];
+        var cache = new CutLabResolvedCardCache();
+        var resolver = new FakeResolver(pool.Cards);
+        cache.Set(CutLabResolvedCardCache.ComputePoolKey(workingList),
+            pool.Cards.Select(ScryfallCardDataMapper.ToCardData).ToArray(), knownMissing ? ["Absent"] : []);
+        var service = new CutLabSimulationService(cache, new CutLabDeltaCache(), resolver,
+            NullLogger<CutLabSimulationService>.Instance);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildSnapshotResult(workingList, "cEDH", trialsOverride: 32));
+        int initialCalls = resolver.CollectionCalls + resolver.ResolveSingleCalls;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetLandCountsAsync(workingList, "cEDH"));
+        int firstCalls = resolver.CollectionCalls + resolver.ResolveSingleCalls;
+        if (knownMissing)
+        {
+            Assert.Equal(initialCalls, firstCalls);
+        }
+
+        CutLabPoolCard[] adjusted = workingList.Select(card => card.Name == "Island" ? card with { Quantity = card.Quantity + 1 } : card).ToArray();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetLandCountsAsync(adjusted, "cEDH"));
+        Assert.Equal(firstCalls, resolver.CollectionCalls + resolver.ResolveSingleCalls);
+    }
+
     [Fact]
     public async Task GetLandCountsAsync_TwoQuantityChanges_ReusesResolvedCards()
     {

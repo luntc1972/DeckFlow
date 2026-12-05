@@ -246,6 +246,10 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             {
                 cardsByName.Add(name, card);
             }
+            else if (_resolvedCardCache.IsKnownMissing(name))
+            {
+                throw new InvalidOperationException($"Cut Lab simulation could not resolve '{name}'.");
+            }
             else
             {
                 missingNames.Add(name);
@@ -473,6 +477,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
     {
         if (card is null)
         {
+            _resolvedCardCache.RememberMissingCard(name);
             throw new InvalidOperationException($"Cut Lab simulation could not resolve '{name}'.");
         }
 

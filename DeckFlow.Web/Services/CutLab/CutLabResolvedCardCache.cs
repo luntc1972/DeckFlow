@@ -119,6 +119,7 @@ public sealed class CutLabResolvedCardCache
     internal void RememberCard(string name, ScryfallCardData card)
     {
         var identity = new CardIdentity(CutLabCardNames.Normalize(name));
+        _cache.Remove(new MissingCardIdentity(identity.Name));
         if (!_cache.TryGetValue(identity, out ScryfallCardData? existing) || !ReferenceEquals(existing, card))
         {
             _cache.Set(identity, card, new MemoryCacheEntryOptions
@@ -128,6 +129,25 @@ public sealed class CutLabResolvedCardCache
             });
         }
     }
+
+    internal bool IsKnownMissing(string name)
+        => _cache.TryGetValue(new MissingCardIdentity(CutLabCardNames.Normalize(name)), out _);
+
+    internal void RememberMissingCard(string name)
+    {
+        string normalizedName = CutLabCardNames.Normalize(name);
+        if (FindCard(normalizedName) is null)
+        {
+            // Why: quantity changes invalidate the pool hash but not a definitive name miss.
+            _cache.Set(new MissingCardIdentity(normalizedName), true, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = EntryTtl,
+                Size = 128 + (normalizedName.Length * sizeof(char)),
+            });
+        }
+    }
+
+    private sealed record MissingCardIdentity(string Name);
 
     private sealed record CardIdentity(string Name);
 
@@ -179,6 +199,11 @@ public sealed class CutLabResolvedCardCache
         foreach (ScryfallCardData card in cards)
         {
             RememberCard(card.Name, card);
+        }
+
+        foreach (string name in normalizedMissingCardNames)
+        {
+            RememberMissingCard(name);
         }
     }
 
