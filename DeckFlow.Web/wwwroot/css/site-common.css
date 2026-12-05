@@ -5985,6 +5985,13 @@ input[data-cut-lab-floor]:focus-visible,
   padding: 0.55rem 1rem;
 }
 
+@media (min-width: 641px) {
+  #cut-lab-section-lock-pool > .history-timeline__wrap {
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+}
+
 .cutlab-sticky-bar__count,
 .cutlab-sticky-bar__accepted {
   min-width: 0;

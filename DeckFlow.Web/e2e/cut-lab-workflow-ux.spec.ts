@@ -553,3 +553,27 @@ test('new package opens its editor and updates the row label', async ({ page }) 
   await expect(select.locator('option:checked')).toHaveText('Test package');
   await expect(select.locator('..').locator('.df-select__trigger')).toHaveText('Test package');
 });
+
+test('desktop pool scroll keeps the count and focused row unobscured', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop geometry only');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
+  await page.getByRole('tab', { name: 'Plan and lock' }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Lock your pool', exact: true }).click();
+  const section = page.locator('#cut-lab-section-lock-pool');
+  await expect(section.locator('summary').first()).toBeInViewport({ ratio: 1 });
+  const region = section.locator('.history-timeline__wrap');
+  const count = section.locator('.cutlab-sticky-bar--pool');
+  await expect.poll(() => region.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  const lock = region.locator('tbody input[type="checkbox"]:enabled').last();
+  await lock.focus();
+  await expect(lock).toBeFocused();
+  await expect.poll(async () => {
+    const bar = await count.boundingBox();
+    const row = await lock.locator('xpath=ancestor::tr').boundingBox();
+    const scroll = await region.boundingBox();
+    return !!bar && !!row && !!scroll && bar.y >= 0 && row.y >= bar.y + bar.height - 1
+      && row.y + row.height <= Math.min(900, scroll.y + scroll.height) + 1;
+  }).toBe(true);
+  await expect.poll(() => region.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+});
