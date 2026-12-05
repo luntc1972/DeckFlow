@@ -264,7 +264,7 @@ public sealed class CutLabDecisionApplierTests
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Round 1 Accepted" && decision.Kind == CutLabDecisionKind.Accepted);
         Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 3 Rejected");
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Second Pass Deferred" && decision.Round == CutLabCutRoundEngine.SecondPassDeferredKey);
-        Assert.Contains(updated.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
+        Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Whatif Deferred" && decision.Round == CutLabCutRoundEngine.WhatifSwapKey);
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Other Accepted" && decision.Kind == CutLabDecisionKind.Accepted);
     }

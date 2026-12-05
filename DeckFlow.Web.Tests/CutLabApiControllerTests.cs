@@ -722,8 +722,45 @@ public sealed class CutLabApiControllerTests
         Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 3 Rejected");
         Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 4 Rejected");
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Second Pass Deferred" && decision.Round == CutLabCutRoundEngine.SecondPassDeferredKey);
-        Assert.Contains(updated.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
+        Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Whatif Deferred" && decision.Round == CutLabCutRoundEngine.WhatifSwapKey);
+    }
+
+    [Theory]
+    [InlineData(CutLabCutRoundEngine.SecondPassDeferredKey)]
+    [InlineData(CutLabCutRoundEngine.SecondPassRejectedKey)]
+    public async Task PostRestartRoundsAsync_SecondPassRejectedCard_IsProposedAgain(string roundKey)
+    {
+        CutLabState state = CreateState(
+            pool:
+            [
+                Card("Commander", quantity: 1, isCommander: true, isLocked: true),
+                Card("Basic Filler", quantity: 99, isLocked: true),
+                Card("Rejected Card", quantity: 1),
+            ],
+            decisions:
+            [
+                new CutLabDecision
+                {
+                    CardName = "Rejected Card",
+                    Kind = CutLabDecisionKind.Rejected,
+                    Round = roundKey,
+                    Ordinal = 1,
+                },
+            ]);
+        FakeAnalysisContextBuilder builder = new(workingList => CreateAnalysisContext(workingList));
+        CutLabApiController controller = CreateController(builder, new FakeSimulationService());
+
+        ActionResult<CutLabDecideApiResponse> response = await controller.PostRestartRoundsAsync(
+            new CutLabRestartRoundsApiRequest
+            {
+                CutLabStateJson = CutLabStateSerializer.Serialize(state),
+            },
+            CancellationToken.None);
+
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(response.Result);
+        CutLabDecideApiResponse payload = Assert.IsType<CutLabDecideApiResponse>(ok.Value);
+        Assert.Equal("Rejected Card", payload.NextProposal.CardName);
     }
 
     [Fact]

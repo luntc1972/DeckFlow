@@ -99,7 +99,7 @@ public static class CutLabDecisionApplier
             : CutLabCutRoundEngine.Round1Key;
     }
 
-    /// <summary>Removes rejected or deferred decisions recorded in rounds 1 through 4 while keeping accepted cuts intact.</summary>
+    /// <summary>Removes rejected or deferred decisions in rounds 1 through 4 and second-pass rejections while keeping accepted cuts intact.</summary>
     /// <param name="state">Current working-session state.</param>
     /// <returns>A new state with only restartable non-cut decisions removed.</returns>
     public static CutLabState RestartRounds(CutLabState state)
@@ -115,8 +115,11 @@ public static class CutLabDecisionApplier
         ];
 
         IReadOnlyList<CutLabDecision> remainingDecisions = state.Decisions
-            .Where(decision => !restartableRounds.Contains(decision.Round, StringComparer.OrdinalIgnoreCase)
-                || (decision.Kind != CutLabDecisionKind.Rejected && decision.Kind != CutLabDecisionKind.Deferred))
+            .Where(decision => !(restartableRounds.Contains(decision.Round, StringComparer.OrdinalIgnoreCase)
+                && (decision.Kind == CutLabDecisionKind.Rejected || decision.Kind == CutLabDecisionKind.Deferred))
+                && !(decision.Kind == CutLabDecisionKind.Rejected
+                    && (string.Equals(decision.Round, CutLabCutRoundEngine.SecondPassDeferredKey, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(decision.Round, CutLabCutRoundEngine.SecondPassRejectedKey, StringComparison.OrdinalIgnoreCase))))
             .ToArray();
 
         return CutLabLockRules.EnforceCommanderLock(state with

@@ -858,7 +858,7 @@ public sealed class CutLabControllerTests
         Assert.DoesNotContain(updatedState.Decisions, decision => decision.CardName == "Round 3 Rejected");
         Assert.DoesNotContain(updatedState.Decisions, decision => decision.CardName == "Round 4 Rejected");
         Assert.Contains(updatedState.Decisions, decision => decision.CardName == "Second Pass Deferred" && decision.Round == CutLabCutRoundEngine.SecondPassDeferredKey);
-        Assert.Contains(updatedState.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
+        Assert.DoesNotContain(updatedState.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
         Assert.Contains(updatedState.Decisions, decision => decision.CardName == "Whatif Deferred" && decision.Round == CutLabCutRoundEngine.WhatifSwapKey);
     }
 
