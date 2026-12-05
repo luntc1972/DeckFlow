@@ -110,6 +110,9 @@ const readBlobAsText = async (blob: Blob): Promise<string> =>
 
 describe('cut-lab portable session controls', () => {
   it.each([
+    { commanders: ['Atraxa'], deckName: 'My Fancy Deck', slug: 'my-fancy-deck' },
+    { commanders: ['Atraxa'], deckName: '   ', slug: 'atraxa' },
+    { commanders: ['Atraxa'], deckName: ' / ? ', slug: 'atraxa' },
     { commanders: ["Atraxa, Praetors' Voice"], slug: 'atraxa-praetors-voice' },
     { commanders: ['A // B'], slug: 'a-b' },
     { commanders: ['Tymna the Weaver', "Kraum, Ludevic's Opus"], slug: 'tymna-the-weaver-kraum-ludevic-s-opus' },
@@ -117,8 +120,9 @@ describe('cut-lab portable session controls', () => {
     { commanders: ['a'.repeat(59), 'partner'], slug: 'a'.repeat(59) },
     { commanders: [' / ? '], slug: '' },
     { commanders: [], slug: '' },
-  ])('downloads the current session with filename slug "$slug"', async ({ commanders, slug }) => {
+  ])('downloads the current session with filename slug "$slug"', async ({ commanders, slug, deckName }) => {
     renderPortableSessionDom();
+    if (deckName !== undefined) document.querySelector<HTMLFormElement>('form')!.dataset.cutLabDeckName = deckName;
     const rows = [...document.querySelectorAll<HTMLElement>('[data-cut-lab-card]')];
     rows.forEach((row, index) => {
       const commander = commanders[index];

@@ -119,6 +119,9 @@ public sealed record CutLabViewModel
     /// <summary>True when a resolved state is available to render.</summary>
     public bool HasResult { get; init; }
 
+    /// <summary>Imported deck name, when available.</summary>
+    public string? DeckName { get; init; }
+
     /// <summary>Whether checked commander theme data is available for the current round plan.</summary>
     public bool? CheckedCommanderThemesAvailable { get; init; }
 
@@ -407,6 +410,7 @@ public sealed record CutLabViewModel
             CommanderChoices = result.CommanderChoices,
             Warnings = result.Warnings,
             HasResult = result.HasResult,
+            DeckName = result.DeckName,
             CurrentStepOverride = currentStepOverride,
             CutLabStateJson = result.SerializedStateJson ?? request.CutLabStateJson,
             Pool = pool,

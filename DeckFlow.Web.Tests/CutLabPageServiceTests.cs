@@ -47,6 +47,18 @@ public sealed class CutLabPageServiceTests
     }
 
     [Fact]
+    public async Task ProcessAsync_ImportedDeckName_ReachesViewModel()
+    {
+        var entries = new List<DeckEntry> { Entry("Atraxa, Praetors' Voice", "commander") };
+        entries.AddRange(BuildBasicMainboard(start: 1, count: 120));
+        var service = new CutLabPageService(new FakeLoader(entries, deckName: "My Deck"),
+            new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+        var request = new CutLabRequest { DeckInputSource = DeckInputSource.PublicUrl, DeckUrl = "https://archidekt.com/decks/123" };
+        var model = CutLabViewModel.From(request, await service.ProcessAsync(request));
+        Assert.Equal("My Deck", model.DeckName);
+    }
+
+    [Fact]
     public async Task ProcessAsync_RoleOverride_ForwardsToSimulation()
     {
         var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
@@ -3789,7 +3801,7 @@ public sealed class CutLabPageServiceTests
             ],
         };
 
-    private sealed class FakeLoader(List<DeckEntry> entries, bool includedBoardsUnavailable = false) : IDeckEntryLoader
+    private sealed class FakeLoader(List<DeckEntry> entries, bool includedBoardsUnavailable = false, string? deckName = null) : IDeckEntryLoader
     {
         public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
@@ -3798,7 +3810,9 @@ public sealed class CutLabPageServiceTests
             string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new DeckSourceLoadResult(entries, null, IncludedBoardsUnavailable: includedBoardsUnavailable));
+        {
+            return Task.FromResult(new DeckSourceLoadResult(entries, null, IncludedBoardsUnavailable: includedBoardsUnavailable) { DeckName = deckName });
+        }
 
         public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
             => throw new NotSupportedException();

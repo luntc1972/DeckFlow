@@ -107,6 +107,9 @@ public sealed record CutLabProcessResult
     /// <summary>True when a result state is available for rendering.</summary>
     public bool HasResult { get; init; }
 
+    /// <summary>Imported deck name, when available.</summary>
+    public string? DeckName { get; init; }
+
     /// <summary>
     /// All known EDHREC commander themes for the resolved commander, ordered by deck count
     /// descending, for the plan panel's full checkbox list (not just the checked subset carried in
@@ -593,6 +596,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             CurrentTargetLands = currentTargetLands,
             CommanderFloorsEnabled = commanderFloorsEnabled,
             HasResult = true,
+            DeckName = load.DeckName,
             AvailableCommanderThemes = planThemeResult.Themes,
             CommanderThemesUnavailable = planThemeResult.IsUnavailable,
             ArchetypeSuggestion = archetypeSuggestion,

@@ -97,7 +97,13 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
         AddBoardEntries(root, "sideboard", "sideboard", authorTags, entries);
 
         var detectedCompanionName = ReadFirstCompanionName(root);
-        return new MoxfieldImportResult(entries, MoxfieldImportSource.Direct, DetectedCompanionName: detectedCompanionName);
+        var deckName = root.TryGetProperty("name", out var nameElement) && nameElement.ValueKind == JsonValueKind.String
+            ? nameElement.GetString()
+            : null;
+        return new MoxfieldImportResult(entries, MoxfieldImportSource.Direct, DetectedCompanionName: detectedCompanionName)
+        {
+            DeckName = string.IsNullOrWhiteSpace(deckName) ? null : deckName,
+        };
     }
 
     private async Task<List<DeckEntry>> FetchViaCommanderSpellbookAsync(string originalUrl, string deckId, CancellationToken cancellationToken)

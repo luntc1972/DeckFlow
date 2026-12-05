@@ -2907,15 +2907,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    const slug = snapshot.pool
-      .filter(card => card.isCommander)
-      .map(card => card.name)
-      .join(' ')
+    const toSlug = (name: string): string => name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 60)
       .replace(/-+$/g, '');
+    const slug = toSlug(getForm()?.dataset.cutLabDeckName ?? '') || toSlug(snapshot.pool
+      .filter(card => card.isCommander)
+      .map(card => card.name)
+      .join(' '));
     const stateJson = api.buildCutLabStateJson(snapshot);
     const stamp = new Date();
     const timestamp = [

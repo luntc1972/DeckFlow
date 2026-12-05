@@ -16,6 +16,17 @@ public sealed class MoxfieldApiDeckImporterTests
     // Minimal Spellbook JSON body — commanders[] + main[] are the only boards the importer reads.
     private const string SpellbookOkBody = """{"commanders":[],"main":[]}""";
 
+    [Theory]
+    [InlineData("{\"name\":\"My Deck\"}", "My Deck")]
+    [InlineData("{\"name\":\"   \"}", null)]
+    [InlineData("{}", null)]
+    public async Task ImportWithSourceAsync_DeckName_ReturnsOptionalName(string json, string? expected)
+    {
+        var importer = CreateImporterReturning(json);
+        var result = await importer.ImportWithSourceAsync("https://www.moxfield.com/decks/test-deck-id");
+        Assert.Equal(expected, result.DeckName);
+    }
+
     [Fact]
     public async Task FetchViaCommanderSpellbookAsync_AlwaysForwardsCanonicalUrl_NeverSubmittedUrl()
     {

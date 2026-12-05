@@ -42,7 +42,11 @@ public interface IDeckEntryLoader
 /// <summary>
 /// Carries source-loaded deck entries alongside any optional import notice.
 /// </summary>
-public sealed record DeckSourceLoadResult(List<DeckEntry> Entries, string? FallbackNotice, string? DetectedCompanionName = null, bool IncludedBoardsUnavailable = false);
+public sealed record DeckSourceLoadResult(List<DeckEntry> Entries, string? FallbackNotice, string? DetectedCompanionName = null, bool IncludedBoardsUnavailable = false)
+{
+    /// <summary>Imported deck name, when available.</summary>
+    public string? DeckName { get; init; }
+}
 
 /// <summary>
 /// Controls how the loader surfaces unrecognized pasted deck text after trying both parsers.
@@ -121,13 +125,13 @@ public sealed class DeckEntryLoader : IDeckEntryLoader
             if (DeckSourceHost.IsMoxfield(uri))
             {
                 var result = await _moxfieldDeckImporter.ImportWithSourceAsync(deckSource, cancellationToken).ConfigureAwait(false);
-                return new DeckSourceLoadResult(result.Entries.ToList(), result.FallbackNotice, result.DetectedCompanionName, result.Source == MoxfieldImportSource.CommanderSpellbookFallback);
+                return new DeckSourceLoadResult(result.Entries.ToList(), result.FallbackNotice, result.DetectedCompanionName, result.Source == MoxfieldImportSource.CommanderSpellbookFallback) { DeckName = result.DeckName };
             }
 
             if (DeckSourceHost.IsArchidekt(uri))
             {
-                var entries = await _archidektDeckImporter.ImportAsync(deckSource, cancellationToken).ConfigureAwait(false);
-                return new DeckSourceLoadResult(entries, null);
+                var result = await _archidektDeckImporter.ImportWithNameAsync(deckSource, cancellationToken).ConfigureAwait(false);
+                return new DeckSourceLoadResult(result.Entries, null) { DeckName = result.DeckName };
             }
         }
 
