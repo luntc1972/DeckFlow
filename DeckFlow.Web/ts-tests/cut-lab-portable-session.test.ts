@@ -113,6 +113,8 @@ describe('cut-lab portable session controls', () => {
     { commanders: ["Atraxa, Praetors' Voice"], slug: 'atraxa-praetors-voice' },
     { commanders: ['A // B'], slug: 'a-b' },
     { commanders: ['Tymna the Weaver', "Kraum, Ludevic's Opus"], slug: 'tymna-the-weaver-kraum-ludevic-s-opus' },
+    { commanders: ['a'.repeat(65)], slug: 'a'.repeat(60) },
+    { commanders: ['a'.repeat(59), 'partner'], slug: 'a'.repeat(59) },
     { commanders: [' / ? '], slug: '' },
     { commanders: [], slug: '' },
   ])('downloads the current session with filename slug "$slug"', async ({ commanders, slug }) => {
@@ -148,7 +150,7 @@ describe('cut-lab portable session controls', () => {
     expect(exportedState.pool.map(card => card.name)).toEqual(rows.map(row => row.dataset.cutLabCard));
     expect(anchorClickSpy).toHaveBeenCalledOnce();
     const [anchor] = anchorClickSpy.mock.contexts;
-    const prefix = slug ? `cutlab-session-${slug}-` : 'cutlab-session-';
+    const prefix = slug ? `cutlab-${slug}-` : 'cutlab-session-';
     expect(anchor.download).toMatch(new RegExp(`^${prefix}\\d{8}-\\d{6}\\.json$`));
     expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:cutlab-session');
   });
