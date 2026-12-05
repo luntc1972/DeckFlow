@@ -537,3 +537,19 @@ test('moves focus to Cut Lab heading after Back to top', async ({ page }) => {
   await backToTop.press('Enter');
   await expect(page.getByRole('heading', { name: 'Cut Lab', exact: true })).toBeFocused();
 });
+
+test('new package opens its editor and updates the row label', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
+  await page.getByRole('tab', { name: 'Plan and lock' }).click();
+  await expandCutLabSection(page, 'cut-lab-section-lock-pool');
+  const select = page.locator('select[data-cut-lab-package-card]').first();
+  await select.selectOption('__new__');
+  const input = page.locator('[data-cut-lab-new-package-input]');
+  await expect(input).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport();
+  await input.fill('Test package');
+  await page.locator('[data-cut-lab-new-package-save]').click();
+  await expect(select.locator('option:checked')).toHaveText('Test package');
+  await expect(select.locator('..').locator('.df-select__trigger')).toHaveText('Test package');
+});

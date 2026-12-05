@@ -5060,7 +5060,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     row.classList.remove('hidden');
     input.value = '';
+    for (let ancestor = row.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+    }
     input.focus();
+    input.scrollIntoView?.({ block: 'center' });
   };
 
   const buildPackageId = (name: string): string => {
@@ -5135,6 +5139,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const packageId = buildPackageId(packageName);
     addPackageOptionToSelects(packageId, packageName);
     pendingNewPackageTarget.select.value = packageId;
+    window.DeckFlow?.refreshDfSelect?.(pendingNewPackageTarget.select);
     createPackageContainer(packageId, packageName);
     clearPendingNewPackageUi();
 
