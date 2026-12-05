@@ -3810,9 +3810,7 @@ public sealed class CutLabPageServiceTests
             string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
-        {
-            return Task.FromResult(new DeckSourceLoadResult(entries, null, IncludedBoardsUnavailable: includedBoardsUnavailable) { DeckName = deckName });
-        }
+            => Task.FromResult(new DeckSourceLoadResult(entries, null, IncludedBoardsUnavailable: includedBoardsUnavailable) { DeckName = deckName });
 
         public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
             => throw new NotSupportedException();

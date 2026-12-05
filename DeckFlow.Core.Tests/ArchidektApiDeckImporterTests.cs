@@ -22,6 +22,7 @@ public sealed class ArchidektApiDeckImporterTests : IDisposable
     {
         ArchidektThrottle.ResetForTests();
     }
+
     [Theory]
     [InlineData("{\"name\":\"My Deck\"}", "My Deck")]
     [InlineData("{\"name\":\"   \"}", null)]
