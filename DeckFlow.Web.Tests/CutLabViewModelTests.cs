@@ -10,7 +10,8 @@ public sealed class CutLabViewModelTests
 {
     [Theory]
     [InlineData(0, 0, 0, "Lands: 0/0 (0%) as your pool stands now (0 cards).")]
-    [InlineData(1, 8, 1, "Lands: 1/8 (13%) as your pool stands now (1 cards).")]
+    [InlineData(1, 8, 1, "Lands: 1/8 (13%) as your pool stands now (1 card).")]
+    [InlineData(0, 8, 1, "Lands: 0/8 (0%) as your pool stands now (1 card).")]
     [InlineData(19, 32.5, 86, "Lands: 19/32 (58%) as your pool stands now (86 cards).")]
     public void FormatLandsSummary_VaryingLandCounts_FormatsCountTargetPercentageAndPoolSize(
         int actualLands, double targetLands, int currentCount, string expected)

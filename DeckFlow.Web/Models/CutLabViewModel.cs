@@ -451,7 +451,7 @@ public sealed record CutLabViewModel
     {
         double roundedTarget = Math.Round(targetLands);
         int percent = targetLands <= 0 ? 0 : (int)Math.Round((actualLands / targetLands) * 100, MidpointRounding.AwayFromZero);
-        return $"Lands: {actualLands}/{roundedTarget} ({percent}%) as your pool stands now ({currentCount} cards).";
+        return $"Lands: {actualLands}/{roundedTarget} ({percent}%) as your pool stands now ({currentCount} {ManabaseWording.Pluralize("card", currentCount)}).";
     }
 
     internal static string FormatCutsAcceptedSoFar(int count)
