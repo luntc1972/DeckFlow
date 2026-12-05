@@ -879,7 +879,7 @@ public sealed class CutLabApiControllerTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task PostAdjustAsync_CardResolutionFails_AppliesAdjustmentWithoutLandsSummary(bool throws)
+    public async Task PostAdjustAsync_CardResolutionFails_AppliesAdjustmentWithUnavailableLandsSummary(bool throws)
     {
         CutLabState state = CreateState(pool: [Card("Commander", quantity: 1, isCommander: true, isLocked: true)]);
         var resolver = new CutLabSimulationServiceTests.FakeResolver([])
@@ -908,7 +908,7 @@ public sealed class CutLabApiControllerTests
         CutLabAdjustApiResponse payload = Assert.IsType<CutLabAdjustApiResponse>(ok.Value);
         CutLabState updated = CutLabStateSerializer.Deserialize(payload.CutLabStateJson);
         Assert.Equal(1, Assert.Single(updated.QuantityAdjustments).Delta);
-        Assert.Null(payload.Patch.LandsSummary);
+        Assert.Equal("Lands summary unavailable.", payload.Patch.LandsSummary);
         Assert.True(resolver.CollectionCalls + resolver.ResolveSingleCalls > 0);
     }
 

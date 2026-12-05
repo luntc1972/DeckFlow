@@ -317,7 +317,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         ArgumentNullException.ThrowIfNull(commanderNames);
 
         WorkingListProjection projection = BuildWorkingListProjection(state);
-        string? landsSummary = null;
+        string landsSummary;
         try
         {
             (int actualLands, double targetLands) = await _simulationService.GetLandCountsAsync(
@@ -328,6 +328,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             // The adjustment is valid even when the optional estimate cannot be refreshed.
+            landsSummary = "Lands summary unavailable.";
         }
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName = BuildAdjustRoleAssignments(projection.WorkingList, state.RoleOverrides);
 
