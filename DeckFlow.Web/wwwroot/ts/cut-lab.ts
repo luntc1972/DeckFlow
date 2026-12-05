@@ -3564,9 +3564,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     evidence.appendChild(createTextElement(
       'p',
       '',
-      nextProposal.findingCount > 0
-        ? `Flagged by ${nextProposal.findingCount} findings:`
-        : nextProposal.findingSummary,
+      nextProposal.findingSummary,
     ));
 
     if (nextProposal.findingChips.length > 0) {

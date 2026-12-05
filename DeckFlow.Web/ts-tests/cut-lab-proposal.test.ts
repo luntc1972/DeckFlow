@@ -317,7 +317,7 @@ const buildPatch = (overrides: Partial<CutLabUiPatch> = {}): CutLabUiPatch => ({
     roundKey: 'round-2',
     roundLabel: 'Round 2 · Structural choices',
     roundBannerBody: 'Cards with one reason to cut: a stranded subtheme, or off your plan.',
-    findingSummary: "No structural finding flags this card — it's a preference call.",
+    findingSummary: "Flagged by 1 finding kind(s):",
     findingCount: 1,
     findingChips: ['Redundant finishers'],
   },
@@ -373,12 +373,13 @@ const buildPatch = (overrides: Partial<CutLabUiPatch> = {}): CutLabUiPatch => ({
 describe('cut-lab proposal enhancement', () => {
   it.each([
     ['round-2', 'No structural finding flags this card, but it is off your plan.'],
+    ['infrastructure', 'This card provides mana ramp, so it is proposed after other cut candidates.', 1],
     ['round-3', "No structural finding flags this card — it's a preference call."],
     ['round-2', "No structural finding flags this card — it's a preference call."],
-  ])('renders server evidence after a decision in %s: %s', async (roundKey, findingSummary) => {
+  ])('renders server evidence after a decision in %s: %s', async (roundKey, findingSummary, findingCount = 0) => {
     buildDecisionFixture();
     const patch = buildPatch();
-    Object.assign(patch.nextProposal, { roundKey, findingCount: 0, findingSummary });
+    Object.assign(patch.nextProposal, { roundKey, findingCount, findingSummary });
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ patch }) });
     const form = document.querySelector<HTMLFormElement>('form[action="/cut-lab/decide"]');
     const button = form?.querySelector<HTMLButtonElement>('[data-cut-lab-decision="accept"]');
@@ -483,7 +484,7 @@ describe('cut-lab proposal enhancement', () => {
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-accepted]')?.textContent).toBe('1 cut so far');
     expect(document.querySelector<HTMLElement>('.cutlab-round-banner p:last-child')?.textContent).toBe('Cards with one reason to cut: a stranded subtheme, or off your plan.');
     expect(document.querySelector<HTMLElement>('.cutlab-proposal__heading')?.textContent).toBe('Proposed cut: Arcane Signet');
-    expect(document.querySelector<HTMLElement>('.cutlab-proposal__evidence p')?.textContent).toBe('Flagged by 1 findings:');
+    expect(document.querySelector<HTMLElement>('.cutlab-proposal__evidence p')?.textContent).toBe('Flagged by 1 finding kind(s):');
     expect(document.querySelectorAll('.cutlab-delta__line')).toHaveLength(3);
     expect(document.querySelector<HTMLElement>('.cutlab-proposal__floor-warning .cutlab-finding__lead')?.textContent).toBe('Cutting Arcane Signet drops ramp to 9, below your floor of 10.');
     expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('1 card');
