@@ -45,6 +45,10 @@
 }
 
 @media (max-width: 600px) {
+  /* Why: A smaller brand keeps the logo, Help and theme picker on one row at phone widths (390px). */
+  .page-brand { font-size: var(--fs-lg); }
+  .page-brand__logo { width: 1.3em; height: 1.3em; }
+
   .back-to-top-button {
     width: 2.75rem;
     height: 2.75rem;

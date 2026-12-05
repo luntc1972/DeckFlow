@@ -202,8 +202,13 @@
 }
 
 @media (min-width: 769px) {
-  .admin-shell .admin-sidebar__disclosure .admin-sidebar__nav,
-  .admin-shell .admin-sidebar__disclosure .admin-sidebar__brand {
+  .admin-shell .admin-sidebar__brand {
+    /* Match the nav link's left padding plus its border. */
+    border-left: var(--admin-sidebar-link-border) solid transparent;
+    padding-inline: var(--space-md);
+  }
+
+  .admin-shell .admin-sidebar__disclosure .admin-sidebar__nav {
     display: block !important;
   }
 
