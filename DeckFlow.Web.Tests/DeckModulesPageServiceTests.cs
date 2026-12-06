@@ -533,6 +533,180 @@ public sealed class DeckModulesPageServiceTests
     }
 
     [Fact]
+    public async Task CompileAsync_IllegalCards_NamesEachUnderItsOwnDiagnostic()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            AnswerEverything = true,
+            Overrides = new Dictionary<string, ScryfallCard>
+            {
+                ["Red Commander"] = FakeScryfallLegalityResolver.CreateCard("Red Commander", "Legendary Creature", "legal", colorIdentity: ["R"]),
+                ["Black Lotus"] = FakeScryfallLegalityResolver.CreateCard("Black Lotus", "Artifact", "banned"),
+                ["Counterspell"] = FakeScryfallLegalityResolver.CreateCard("Counterspell", "Instant", "legal", colorIdentity: ["U"]),
+                ["Lightning Bolt"] = FakeScryfallLegalityResolver.CreateCard("Lightning Bolt", "Instant", "legal", colorIdentity: ["R"]),
+                ["Mountain"] = FakeScryfallLegalityResolver.CreateCard("Mountain", "Basic Land — Mountain", "legal", colorIdentity: ["R"]),
+            },
+        };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var commandZone = new[] { Entry("Red Commander", 1, "commander") };
+        var coreEntries = new[] { Entry("Black Lotus", 1), Entry("Counterspell", 1), Entry("Lightning Bolt", 2), Entry("Mountain", 20) };
+        var request = new DeckModulesCompilationRequest
+        {
+            BaselineToken = CreateBaselineToken(commandZone, coreEntries),
+            CommandZone = commandZone,
+            BaselineMainboardEntries = coreEntries,
+            CoreEntries = coreEntries,
+            Alternatives = new[] { MinimalAlternative("alt-a", "Alt A"), MinimalAlternative("alt-b", "Alt B") },
+            SelectedAlternativeId = "alt-a",
+        };
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        var diagnostics = result.Value!.Diagnostics;
+        Assert.Equal(new[] { "Black Lotus" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.BannedCard).AffectedIdentifiers);
+        Assert.Equal(new[] { "Counterspell" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.ColorIdentity).AffectedIdentifiers);
+        Assert.Equal(new[] { "Lightning Bolt" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.Singleton).AffectedIdentifiers);
+        Assert.DoesNotContain(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+    }
+
+    [Fact]
+    public async Task CompileAsync_UpToNCardOverCap_NamesItUnderSingleton()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            AnswerEverything = true,
+            Overrides = new Dictionary<string, ScryfallCard>
+            {
+                ["Red Commander"] = FakeScryfallLegalityResolver.CreateCard("Red Commander", "Legendary Creature", "legal", colorIdentity: ["R"]),
+                ["Seven Dwarves"] = FakeScryfallLegalityResolver.CreateCard("Seven Dwarves", "Creature — Dwarf", "legal",
+                    "A deck can have up to seven cards named Seven Dwarves.", ["R"]),
+            },
+        };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var commandZone = new[] { Entry("Red Commander", 1, "commander") };
+        var coreEntries = new[] { Entry("Seven Dwarves", 8) };
+        var request = new DeckModulesCompilationRequest
+        {
+            BaselineToken = CreateBaselineToken(commandZone, coreEntries),
+            CommandZone = commandZone,
+            BaselineMainboardEntries = coreEntries,
+            CoreEntries = coreEntries,
+            Alternatives = new[] { MinimalAlternative("alt-a", "Alt A"), MinimalAlternative("alt-b", "Alt B") },
+            SelectedAlternativeId = "alt-a",
+        };
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(new[] { "Seven Dwarves" }, Assert.Single(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.Singleton).AffectedIdentifiers);
+    }
+
+    [Fact]
+    public async Task CompileAsync_UpToNCardAtCap_IsNotFlagged()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            AnswerEverything = true,
+            Overrides = new Dictionary<string, ScryfallCard>
+            {
+                ["Red Commander"] = FakeScryfallLegalityResolver.CreateCard("Red Commander", "Legendary Creature", "legal", colorIdentity: ["R"]),
+                ["Seven Dwarves"] = FakeScryfallLegalityResolver.CreateCard("Seven Dwarves", "Creature — Dwarf", "legal",
+                    "A deck can have up to seven cards named Seven Dwarves.", ["R"]),
+            },
+        };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var commandZone = new[] { Entry("Red Commander", 1, "commander") };
+        var coreEntries = new[] { Entry("Seven Dwarves", 7) };
+        var request = new DeckModulesCompilationRequest
+        {
+            BaselineToken = CreateBaselineToken(commandZone, coreEntries),
+            CommandZone = commandZone,
+            BaselineMainboardEntries = coreEntries,
+            CoreEntries = coreEntries,
+            Alternatives = new[] { MinimalAlternative("alt-a", "Alt A"), MinimalAlternative("alt-b", "Alt B") },
+            SelectedAlternativeId = "alt-a",
+        };
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        Assert.DoesNotContain(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.Singleton);
+    }
+
+    [Fact]
+    public async Task CompileAsync_LegalHundredCardConfigurationFromLargerPool_IsVerifiedLegal()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = true };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var import = await ImportPoolFixtureAsync(service);
+
+        var result = await service.CompileAsync(BuildPoolRequest(import));
+
+        Assert.True(result.Succeeded);
+        var compiled = result.Value!;
+        Assert.True(compiled.IsVerifiedLegal);
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Equal(100, compiled.TotalCardCount);
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Equal(75, upstream.Requests[0].Length);
+        Assert.Equal(25, upstream.Requests[1].Length);
+    }
+
+    [Fact]
+    public async Task CompileAsync_UnverifiableCommander_ReportsColorIdentityUnchecked()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            AnswerEverything = true,
+            NotFound = ["Red Commander"],
+            Overrides = new Dictionary<string, ScryfallCard>
+            {
+                ["Counterspell"] = FakeScryfallLegalityResolver.CreateCard("Counterspell", "Instant", "legal", colorIdentity: ["U"]),
+            },
+        };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var commandZone = new[] { Entry("Red Commander", 1, "commander") };
+        var coreEntries = new[] { Entry("Counterspell", 1) };
+        var request = new DeckModulesCompilationRequest
+        {
+            BaselineToken = CreateBaselineToken(commandZone, coreEntries),
+            CommandZone = commandZone,
+            BaselineMainboardEntries = coreEntries,
+            CoreEntries = coreEntries,
+            Alternatives = new[] { MinimalAlternative("alt-a", "Alt A"), MinimalAlternative("alt-b", "Alt B") },
+            SelectedAlternativeId = "alt-a",
+        };
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        var diagnostics = result.Value!.Diagnostics;
+        Assert.Equal(new[] { "Red Commander" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts).AffectedIdentifiers);
+        Assert.Equal(new[] { "Red Commander" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.ColorIdentityUnchecked).AffectedIdentifiers);
+        Assert.DoesNotContain(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.ColorIdentity);
+    }
+
+    [Fact]
+    public void Compile_Sync_NeverCallsTheResolver()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = true };
+        var resolver = new CountingModularCardLegalityResolver(new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance));
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+
+        var result = service.Compile(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, resolver.CallCount);
+        Assert.Empty(upstream.Requests);
+    }
+
+    [Fact]
     public async Task CompileAsync_BannedCardFromScryfall_NamesItUnderBannedCard()
     {
         var upstream = new FakeScryfallLegalityResolver();
@@ -1146,6 +1320,17 @@ public sealed class DeckModulesPageServiceTests
             => throw new InvalidOperationException("Legality resolution failed");
     }
 
+    private sealed class CountingModularCardLegalityResolver(IModularCardLegalityResolver inner) : IModularCardLegalityResolver
+    {
+        public int CallCount { get; private set; }
+
+        public Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return inner.ResolveAsync(cardNames, cancellationToken);
+        }
+    }
+
     private sealed class FakeScryfallLegalityResolver : IScryfallCardResolver
     {
         public List<string[]> Requests { get; } = new();
@@ -1153,6 +1338,12 @@ public sealed class DeckModulesPageServiceTests
         public Func<RestRequest, string[], int, RestResponse<ScryfallCollectionResponse>>? Respond { get; init; }
 
         public bool WaitForCancellation { get; init; }
+
+        public bool AnswerEverything { get; init; }
+
+        public IReadOnlyDictionary<string, ScryfallCard> Overrides { get; init; } = new Dictionary<string, ScryfallCard>(StringComparer.OrdinalIgnoreCase);
+
+        public IReadOnlyList<string> NotFound { get; init; } = [];
 
         public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
         {
@@ -1170,6 +1361,20 @@ public sealed class DeckModulesPageServiceTests
                 return Respond(request, Requests[^1], Requests.Count);
             }
 
+            if (AnswerEverything)
+            {
+                var names = Requests[^1];
+                return new RestResponse<ScryfallCollectionResponse>(request)
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    Data = new ScryfallCollectionResponse(
+                        names.Where(name => !NotFound.Contains(name, StringComparer.OrdinalIgnoreCase))
+                            .Select(name => Overrides.TryGetValue(name, out var card) ? card : CreateCard(name, "Artifact", "legal")).ToList(),
+                        names.Where(name => NotFound.Contains(name, StringComparer.OrdinalIgnoreCase))
+                            .Select(name => new ScryfallCollectionNameIdentifier(name)).ToList()),
+                };
+            }
+
             return new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,
@@ -1185,8 +1390,8 @@ public sealed class DeckModulesPageServiceTests
                 Data = new ScryfallCollectionResponse(names.Select(name => CreateCard(name, "Legendary Creature — Test", "legal")).ToList(), []),
             };
 
-        private static ScryfallCard CreateCard(string name, string typeLine, string status)
-            => new(name, null, typeLine, null, null, null, null, [], null, null, null,
+        public static ScryfallCard CreateCard(string name, string typeLine, string status, string? oracleText = null, IReadOnlyList<string>? colorIdentity = null)
+            => new(name, null, typeLine, oracleText, null, null, null, colorIdentity ?? [], null, null, null,
                 Legalities: new Dictionary<string, string> { ["commander"] = status });
 
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
