@@ -699,8 +699,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
             const previousSpace = Number.parseFloat(results.style.getPropertyValue(jumpSpaceProperty)) || 0;
             const naturalMax = scroller.scrollHeight - scroller.clientHeight - previousSpace;
             // A second jump may start while the viewport still depends on the previous jump's space.
-            const space = Math.ceil(Math.max(top, window.scrollY) - Math.max(0, naturalMax));
-            if (space > 0) {
+            const desiredTop = Math.max(top, window.scrollY);
+            if (desiredTop > Math.max(0, naturalMax)) {
+              // Overflow can extend the scroll range beyond the normal-flow body. Padding must
+              // reach past that overflow before it can extend the document's scroll range.
+              const naturalBodyBottom = document.body.getBoundingClientRect().bottom + window.scrollY - previousSpace;
+              const space = Math.ceil(desiredTop - Math.max(0, Math.min(naturalMax, naturalBodyBottom - scroller.clientHeight)));
               results.style.setProperty(jumpSpaceProperty, `${space}px`);
               // Padding can change which bars remain pinned at the landing position.
               window.requestAnimationFrame(() => {
