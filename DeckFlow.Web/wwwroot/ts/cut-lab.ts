@@ -4631,6 +4631,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const setPlanPanelBusyState = (root: HTMLElement, archetype: HTMLInputElement | null): (() => void) => {
     root.setAttribute('aria-busy', 'true');
     const checkboxes = [...getPlanPanelCheckboxes('PlanStrategies'), ...getPlanPanelCheckboxes('PlanThemes')];
+    const active = document.activeElement;
+    const focusedCheckbox = checkboxes.find(checkbox => checkbox === active);
     const restoreCheckboxes = disableUntilRestored(checkboxes);
     const restoreArchetype = disableUntilRestored(archetype ? [archetype] : []);
     const applying = archetype ? document.createElement('span') : null;
@@ -4647,6 +4649,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       root.removeAttribute('aria-busy');
       restoreCheckboxes();
       restoreArchetype();
+      // Disabling a focused checkbox can blur it; do not override a user's new focus target.
+      if (focusedCheckbox && (!document.activeElement || document.activeElement === document.body)) {
+        const target = focusedCheckbox.isConnected
+          ? focusedCheckbox
+          : getPlanPanelCheckboxes(focusedCheckbox.name as 'PlanStrategies' | 'PlanThemes')
+            .find(checkbox => checkbox.value === focusedCheckbox.value);
+        target?.focus();
+      }
       applying?.previousSibling?.remove();
       applying?.remove();
     };

@@ -58,6 +58,47 @@ const buildFixture = (): HTMLInputElement => {
 };
 
 describe('cut-lab plan panel', () => {
+  it.each(['success', 'error', 'replacement', 'moved focus'] as const)(
+    'restores focus after a collapsed extra theme is unchecked (%s)', async outcome => {
+      buildFixture();
+      const root = document.querySelector<HTMLElement>('[data-cut-lab-plan-panel]')!;
+      root.innerHTML = `<fieldset data-cut-lab-theme-fold>
+        <div id="theme-rows"><label data-cut-lab-theme-extra="true"><input type="checkbox" name="PlanThemes" value="t14" checked />Theme 14</label></div>
+        <button hidden type="button" data-cut-lab-theme-toggle aria-controls="theme-rows" aria-expanded="true">Show fewer themes</button>
+      </fieldset>`;
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      const selector = 'input[name="PlanThemes"][value="t14"]';
+      const checkbox = root.querySelector<HTMLInputElement>(selector)!;
+      const toggle = root.querySelector<HTMLButtonElement>('[data-cut-lab-theme-toggle]')!;
+      let settle!: (value: unknown) => void;
+      fetchMock.mockReturnValueOnce(new Promise(resolve => { settle = resolve; }));
+
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      checkbox.focus();
+      checkbox.click();
+      expect(checkbox.checked).toBe(false);
+      expect(checkbox.disabled).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][0]).toContain('/api/cut-lab/plan-apply');
+      // jsdom does not automatically blur disabled controls as Chromium does.
+      toggle.focus();
+      toggle.blur();
+      expect(document.activeElement).toBe(document.body);
+      if (outcome === 'replacement') {
+        const replacement = checkbox.cloneNode(true) as HTMLInputElement;
+        replacement.disabled = false;
+        checkbox.replaceWith(replacement);
+      }
+      if (outcome === 'moved focus') toggle.focus();
+      settle(outcome === 'error' ? { ok: false } : response([], []));
+      await flush();
+
+      const restored = root.querySelector<HTMLInputElement>(selector)!;
+      expect(restored.disabled).toBe(false);
+      expect(restored.closest<HTMLElement>('label')!.hidden).toBe(false);
+      expect(document.activeElement).toBe(outcome === 'moved focus' ? toggle : restored);
+    });
+
   it('folds lower-ranked themes but keeps checked themes visible when collapsed', () => {
     document.body.innerHTML = `<fieldset data-cut-lab-theme-fold>
       <div id="theme-rows">${Array.from({ length: 15 }, (_, i) => `<label ${i >= 12 ? 'data-cut-lab-theme-extra="true"' : ''}><input type="checkbox" ${i === 14 ? 'checked' : ''} />Theme ${i}</label>`).join('')}</div>
