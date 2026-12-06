@@ -90,7 +90,7 @@ internal static class CutLabSharedHelpers
 
         if (membership.NearCombos.Count > 0)
         {
-            return (ComboBadgeState.NeedsPartner, $"Needs {CutLabCardNames.JoinCardNames(membership.NearCombos.Select(combo => combo.MissingCard).DistinctAndOrderNames().ToArray())}");
+            return (ComboBadgeState.NeedsPartner, $"Combo option: add {CutLabCardNames.JoinCardNames(membership.NearCombos.Select(combo => combo.MissingCard).DistinctAndOrderNames().ToArray())}");
         }
 
         return null;

@@ -718,7 +718,7 @@ public static class CutLabStructuralFindings
             yield return new CutLabFinding(
                 CutLabFindingKind.ComboProtected,
                 "Combo-protected cards",
-                $"{CutLabCardNames.JoinCardNames(cardsInDeck)} are Needs {CutLabCardNames.JoinCardNames(missingCards)} combo cards for {CutLabCardNames.JoinCardNames(results)}.",
+                $"{CutLabCardNames.JoinCardNames(cardsInDeck)}: Combo option: add {CutLabCardNames.JoinCardNames(missingCards)} for {CutLabCardNames.JoinCardNames(results)}.",
                 cardsInDeck
                     .Select(cardName =>
                     {

@@ -193,18 +193,23 @@ public sealed class CutLabAnalysisContextBuilderTests
         ];
         List<ScryfallCard> cards =
         [
-            Spell("Focused Commander", "Legendary Creature — Human Wizard", manaCost: "{1}{G}{U}", cmc: 3),
+            Spell("Focused Commander", "Legendary Creature — Human Wizard", manaCost: "{1}{G}{U}", cmc: 3) with { ColorIdentity = ["G", "U"] },
             Spell("Near Piece", "Artifact", manaCost: "{2}", cmc: 2),
         ];
         SpellbookAlmostCombo nearCombo = new("Missing Piece", ["Near Piece"], ["Draw your deck"], "Add the missing piece.");
+        SpellbookAlmostCombo illegalCombo = new("Illegal Piece", ["Near Piece"], ["Win"], "Add it.");
+        SpellbookAlmostCombo legalCombo = new("Legal Piece", ["Near Piece"], ["Win"], "Add it.");
+        var cache = new ScryfallCollectionCardCache();
+        cache.SetNamePositive("Illegal Piece", Spell("Illegal Piece", "Creature") with { ColorIdentity = ["R"] });
+        cache.SetNamePositive("Legal Piece", Spell("Legal Piece", "Creature") with { ColorIdentity = ["U"] });
         var sharedCardResolver3 = new CountingResolver(cards);
         var builder = new CutLabAnalysisContextBuilder(
             sharedCardResolver3,
             new CutLabResolvedCardCache(),
-            new ScryfallReferenceResolver(sharedCardResolver3, new ScryfallCollectionCardCache()),
+            new ScryfallReferenceResolver(sharedCardResolver3, cache),
             new LocalSpellbookService
             {
-                Result = new CommanderSpellbookResult([], [nearCombo]),
+                Result = new CommanderSpellbookResult([], [nearCombo, illegalCombo, legalCombo]),
             });
 
         CutLabAnalysisContext context = await builder.BuildAsync(
@@ -217,8 +222,8 @@ public sealed class CutLabAnalysisContextBuilderTests
             out CutLabCardComboMembership? membership));
         Assert.NotNull(membership);
         Assert.Empty(membership!.CompleteCombos);
-        SpellbookAlmostCombo matchedCombo = Assert.Single(membership.NearCombos);
-        Assert.Equal("Missing Piece", matchedCombo.MissingCard);
+        Assert.Equal(["Missing Piece", "Legal Piece"], membership.NearCombos.Select(combo => combo.MissingCard));
+        Assert.Equal(["Missing Piece", "Legal Piece"], context.Classification.AlmostIncludedCombos.Select(combo => combo.MissingCard));
     }
 
     [Fact]

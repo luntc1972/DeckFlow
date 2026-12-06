@@ -622,7 +622,7 @@ public sealed class CutLabViewModelWordingTests
                     new(
                         CutLabFindingKind.ComboProtected,
                         "Combo-protected cards",
-                        "Card B is a Needs Missing Piece combo card for Infinite mana.",
+                        "Card B: Combo option: add Missing Piece for Infinite mana.",
                         [new CutLabFindingEvidence("Card B", 3, ComboBadgeState.NeedsPartner)]),
                     new(
                         CutLabFindingKind.WeakFloorCase,
@@ -660,7 +660,7 @@ public sealed class CutLabViewModelWordingTests
             ["Walking Ballista"] = new CutLabComboBadgeView
             {
                 BadgeState = ComboBadgeState.NeedsPartner,
-                Context = "Needs Heliod, Sun-Crowned",
+                Context = "Combo option: add Heliod, Sun-Crowned",
             },
         };
         var result = new CutLabProcessResult
@@ -674,7 +674,7 @@ public sealed class CutLabViewModelWordingTests
         Assert.Equal(ComboBadgeState.CompletePiece, model.ComboBadgeByCardName["Heliod, Sun-Crowned"].BadgeState);
         Assert.Equal("Infinite damage", model.ComboBadgeByCardName["Heliod, Sun-Crowned"].Context);
         Assert.Equal(ComboBadgeState.NeedsPartner, model.ComboBadgeByCardName["Walking Ballista"].BadgeState);
-        Assert.Equal("Needs Heliod, Sun-Crowned", model.ComboBadgeByCardName["Walking Ballista"].Context);
+        Assert.Equal("Combo option: add Heliod, Sun-Crowned", model.ComboBadgeByCardName["Walking Ballista"].Context);
     }
 
     private static CutLabMetricSnapshot BuildSnapshot(double commander, double engine, double representativeLine)

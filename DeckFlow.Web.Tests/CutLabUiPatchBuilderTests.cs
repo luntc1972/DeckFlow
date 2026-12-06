@@ -402,7 +402,7 @@ public sealed class CutLabUiPatchBuilderTests
             twinsEnabled: false);
 
         Assert.Equal(ComboBadgeState.NeedsPartner, patch.ComboBadgeByCardName["Demonic Consultation"].BadgeState);
-        Assert.Equal("Needs Thassa's Oracle", patch.ComboBadgeByCardName["Demonic Consultation"].Context);
+        Assert.Equal("Combo option: add Thassa's Oracle", patch.ComboBadgeByCardName["Demonic Consultation"].Context);
         Assert.Equal(ComboBadgeState.NeedsPartner, patch.ComboBadgeByCardName["Tainted Pact"].BadgeState);
     }
 

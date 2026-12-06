@@ -510,14 +510,14 @@ test('wraps long Structural findings combo badges on a phone', async ({ page }) 
     finding.innerHTML = `<div class="kb-chip-area__chips">
       <button class="kb-chip cutlab-role-chip" type="button">
         <span>Underworld Breach</span>
-        <span class="cutlab-combo-badge cutlab-combo-badge--near">Needs Chandra, Hope's Beacon and The One Ring</span>
+        <span class="cutlab-combo-badge cutlab-combo-badge--near">Combo option: add Chandra, Hope's Beacon and The One Ring</span>
       </button>
     </div>`;
     // Model the narrow content column inside the mobile Structural findings card.
     finding.style.maxWidth = '14rem';
     workspace.append(finding);
   });
-  const badge = page.getByText("Needs Chandra, Hope's Beacon and The One Ring");
+  const badge = page.getByText("Combo option: add Chandra, Hope's Beacon and The One Ring");
   await expect(badge).toBeVisible();
   expect(await badge.evaluate(element => {
     const text = document.createRange();
