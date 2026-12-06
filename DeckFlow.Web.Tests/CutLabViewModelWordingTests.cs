@@ -622,7 +622,7 @@ public sealed class CutLabViewModelWordingTests
                     new(
                         CutLabFindingKind.ComboProtected,
                         "Combo-protected cards",
-                        "Card B: Combo option: add Missing Piece for Infinite mana.",
+                        "Card B is a combo option: add Missing Piece for Infinite mana.",
                         [new CutLabFindingEvidence("Card B", 3, ComboBadgeState.NeedsPartner)]),
                     new(
                         CutLabFindingKind.WeakFloorCase,
