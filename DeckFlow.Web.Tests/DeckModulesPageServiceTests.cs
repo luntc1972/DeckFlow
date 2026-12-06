@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Integration;
@@ -579,6 +580,137 @@ public sealed class DeckModulesPageServiceTests
         Assert.Equal(new[] { "Alt A Card", "Command Card" }, diagnostic.AffectedIdentifiers.OrderBy(name => name, StringComparer.Ordinal));
     }
 
+    [Fact]
+    public async Task CompileAsync_ScryfallThrows_SucceedsAndNamesEveryCompiledCard()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (_, _, _) => throw new HttpRequestException("Scryfall unavailable"),
+        };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var request = BuildMinimalTwoAlternativeRequest();
+
+        var result = await service.CompileAsync(request);
+        var synchronous = service.Compile(request);
+
+        Assert.True(result.Succeeded);
+        Assert.True(synchronous.Succeeded);
+        Assert.Equal(synchronous.Value!.IsStructurallyValid, result.Value!.IsStructurallyValid);
+        AssertUnverifiableNames(result.Value, result.Value.Entries.Select(entry => entry.Name));
+        Assert.Single(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task CompileAsync_ScryfallReturns500_SucceedsAndNamesEveryCompiledCard()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (request, _, _) => new RestResponse<ScryfallCollectionResponse>(request)
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+            },
+        };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var request = BuildMinimalTwoAlternativeRequest();
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        AssertUnverifiableNames(result.Value!, result.Value!.Entries.Select(entry => entry.Name));
+        Assert.Single(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task CompileAsync_PartialChunkFailure_NamesExactlyTheUnresolvedCards()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (request, names, call) => call == 1
+                ? FakeScryfallLegalityResolver.LegalResponse(request, names)
+                : new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError },
+        };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var import = await ImportPoolFixtureAsync(service);
+
+        var result = await service.CompileAsync(BuildPoolRequest(import));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(100, result.Value!.TotalCardCount);
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Equal(75, upstream.Requests[0].Length);
+        Assert.Equal(25, upstream.Requests[1].Length);
+        var names = result.Value.Entries.Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        Assert.Equal(names.Take(75), upstream.Requests[0]);
+        Assert.Equal(names.Skip(75), upstream.Requests[1]);
+        AssertUnverifiableNames(result.Value, upstream.Requests[1]);
+    }
+
+    [Fact]
+    public async Task CompileAsync_BudgetExceeded_ReturnsWithinBudgetAndNamesUnresolved()
+    {
+        using var caller = new CancellationTokenSource();
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellation = true };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance,
+            timeProvider: TimeProvider.System, lookupBudget: TimeSpan.FromMilliseconds(100));
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var compile = service.CompileAsync(BuildMinimalTwoAlternativeRequest(), caller.Token);
+        try
+        {
+            Assert.Same(compile, await Task.WhenAny(compile, Task.Delay(TimeSpan.FromSeconds(2))));
+            var result = await compile;
+
+            Assert.True(result.Succeeded);
+            AssertUnverifiableNames(result.Value!, result.Value!.Entries.Select(entry => entry.Name));
+            Assert.Single(upstream.Requests);
+        }
+        finally
+        {
+            caller.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task CompileAsync_ResolverThrows_FallsBackToUnverifiable()
+    {
+        var service = CreateService(CreateLoader(), legalityResolver: new ThrowingModularCardLegalityResolver());
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        AssertUnverifiableNames(result.Value!, result.Value!.Entries.Select(entry => entry.Name));
+    }
+
+    [Fact]
+    public async Task CompileAsync_SecondCompileOfSameConfiguration_MakesNoFurtherUpstreamCall()
+    {
+        var upstream = new FakeScryfallLegalityResolver();
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var request = BuildMinimalTwoAlternativeRequest();
+
+        var first = await service.CompileAsync(request);
+        Assert.True(first.Succeeded);
+        Assert.Single(upstream.Requests);
+        var second = await service.CompileAsync(request);
+
+        Assert.True(second.Succeeded);
+        Assert.Single(upstream.Requests);
+        Assert.DoesNotContain(second.Value!.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        Assert.Equal(JsonSerializer.Serialize(first.Value), JsonSerializer.Serialize(second.Value));
+    }
+
+    private static void AssertUnverifiableNames(DeckModulesCompilationViewModel compiled, IEnumerable<string> names)
+    {
+        var expected = names.Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(name => name, StringComparer.Ordinal);
+        var diagnostic = Assert.Single(compiled.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        Assert.Equal(expected, diagnostic.AffectedIdentifiers);
+    }
+
     private static ServiceProvider BuildLegalityServiceProvider(FakeScryfallLegalityResolver upstream, bool lookupEnabled)
     {
         var services = new ServiceCollection();
@@ -1008,23 +1140,50 @@ public sealed class DeckModulesPageServiceTests
             .Protect(payload, expiresAt ?? TimeProvider.System.GetUtcNow().AddMinutes(30));
     }
 
+    private sealed class ThrowingModularCardLegalityResolver : IModularCardLegalityResolver
+    {
+        public Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Legality resolution failed");
+    }
+
     private sealed class FakeScryfallLegalityResolver : IScryfallCardResolver
     {
         public List<string[]> Requests { get; } = new();
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Func<RestRequest, string[], int, RestResponse<ScryfallCollectionResponse>>? Respond { get; init; }
+
+        public bool WaitForCancellation { get; init; }
+
+        public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
         {
             var body = request.Parameters.Single(parameter => parameter.Type == ParameterType.RequestBody);
             Requests.Add(JsonSerializer.SerializeToElement(body.Value).GetProperty("identifiers")
                 .EnumerateArray().Select(identifier => identifier.GetProperty("name").GetString()!).ToArray());
 
-            return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            if (WaitForCancellation)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            if (Respond is not null)
+            {
+                return Respond(request, Requests[^1], Requests.Count);
+            }
+
+            return new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,
                 Data = new ScryfallCollectionResponse(
                     [CreateCard("Alt A Card", "Creature — Test", "banned"), CreateCard("Command Card", "Legendary Creature — Test", "legal")], []),
-            });
+            };
         }
+
+        public static RestResponse<ScryfallCollectionResponse> LegalResponse(RestRequest request, string[] names)
+            => new(request)
+            {
+                StatusCode = HttpStatusCode.OK,
+                Data = new ScryfallCollectionResponse(names.Select(name => CreateCard(name, "Legendary Creature — Test", "legal")).ToList(), []),
+            };
 
         private static ScryfallCard CreateCard(string name, string typeLine, string status)
             => new(name, null, typeLine, null, null, null, null, [], null, null, null,
