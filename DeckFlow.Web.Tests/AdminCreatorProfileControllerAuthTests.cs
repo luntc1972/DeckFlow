@@ -138,6 +138,7 @@ public sealed class AdminCreatorProfileControllerAuthTests
     {
         using var _ = EnvScope.Set(EnvUser, "admin", EnvPass, "secret");
 
+        using var dataDirectory = new RealHostDataDirectory();
         var app = Program.BuildApp(new[] { "--urls", "http://127.0.0.1:0" });
         try
         {
@@ -164,6 +165,7 @@ public sealed class AdminCreatorProfileControllerAuthTests
         finally
         {
             await app.StopAsync();
+            await app.DisposeAsync();
         }
     }
 
@@ -177,6 +179,7 @@ public sealed class AdminCreatorProfileControllerAuthTests
     {
         using var _ = EnvScope.Set(EnvUser, "admin", EnvPass, "secret");
 
+        using var dataDirectory = new RealHostDataDirectory();
         var app = Program.BuildApp(new[] { "--urls", "http://127.0.0.1:0" });
         try
         {
@@ -199,6 +202,7 @@ public sealed class AdminCreatorProfileControllerAuthTests
         finally
         {
             await app.StopAsync();
+            await app.DisposeAsync();
         }
     }
 }
