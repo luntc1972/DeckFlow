@@ -115,12 +115,12 @@ public sealed class ModularDeckCompiler
         AddDiagnostic(
             diagnostics,
             ModularDeckDiagnosticRule.UnverifiableCardFacts,
-            entries.Where(entry => factsByName[entry.NormalizedName] is null).Select(entry => entry.Name));
+            entries.Where(entry => factsByName[entry.NormalizedName] is null).Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase));
 
         AddDiagnostic(
             diagnostics,
             ModularDeckDiagnosticRule.BannedCard,
-            entries.Where(entry => factsByName[entry.NormalizedName]?.IsBanned == true).Select(entry => entry.Name));
+            entries.Where(entry => factsByName[entry.NormalizedName]?.IsBanned == true).Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase));
 
         AddDiagnostic(
             diagnostics,
@@ -128,11 +128,17 @@ public sealed class ModularDeckCompiler
             entries
                 .Where(entry => !string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(entry => entry.NormalizedName, StringComparer.OrdinalIgnoreCase)
-                .Where(group => group.Sum(entry => entry.Quantity) > 1 && factsByName[group.Key]?.IsSingletonExempt == false)
+                .Where(group =>
+                    (factsByName[group.Key]?.IsSingletonExempt == false && group.Sum(entry => entry.Quantity) > 1) ||
+                    (factsByName[group.Key] is { IsSingletonExempt: true, MaxCopies: int maxCopies } && group.Sum(entry => entry.Quantity) > maxCopies))
                 .Select(group => group.First().Name));
 
         if (commandZone.Any(entry => factsByName[entry.NormalizedName] is null))
         {
+            AddDiagnostic(
+                diagnostics,
+                ModularDeckDiagnosticRule.ColorIdentityUnchecked,
+                commandZone.Where(entry => factsByName[entry.NormalizedName] is null).Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase));
             return;
         }
 
@@ -151,7 +157,7 @@ public sealed class ModularDeckCompiler
             entries
                 .Where(entry => factsByName[entry.NormalizedName] is not null)
                 .Where(entry => CommanderIdentityCheck.IsWithinCommanderIdentity(factsByName[entry.NormalizedName]!.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)
-                .Select(entry => entry.Name));
+                .Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase));
     }
 
     private static ModularDeckSwapPlan CreateSwapPlan(IReadOnlyList<DeckEntry> baseline, IReadOnlyList<DeckEntry> compiled)
