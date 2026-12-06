@@ -85,7 +85,6 @@ public sealed class SeoPathsTests
         }
     }
 
-
     [Theory]
     [InlineData("/Manabase", "/manabase")]
     [InlineData("/help/", "/help")]

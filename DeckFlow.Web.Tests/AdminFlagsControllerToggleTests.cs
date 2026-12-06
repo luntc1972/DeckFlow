@@ -58,7 +58,7 @@ public sealed class AdminFlagsControllerToggleTests
     public async Task RetiredFlagRows_AreHiddenAndNotToggleable()
     {
         var store = new FakeFeatureFlagStore();
-        var keys = new[] { "tool.knowledge-base.enabled", "sync.directpush-gitbody" };
+        var keys = new[] { "tool.knowledge-base.enabled", "sync.directpush-gitbody", "content.kb.enabled" };
         foreach (var key in keys)
         {
             await store.SetEnabledAsync(key, true);
@@ -77,7 +77,7 @@ public sealed class AdminFlagsControllerToggleTests
         {
             Assert.IsType<NotFoundResult>(await controller.Toggle(key, false, default));
         }
-        Assert.Equal(2, store.SetCallCount);
+        Assert.Equal(keys.Length, store.SetCallCount);
     }
 
     private static AdminFlagsController Build(FakeFeatureFlagStore store, bool crossOrigin)

@@ -19,7 +19,7 @@ public sealed class FeedbackSubmission
     [EmailAddress]
     public string? Email { get; set; }
 
-    /// <summary>Validated Content KB page source supplied by the feedback form.</summary>
+    /// <summary>Optional legacy feedback page URL supplied by the form.</summary>
     public string? SourcePageUrl { get; set; }
 
     // Honeypot field. Must remain empty. Never surface to users.

@@ -54,6 +54,7 @@ public sealed class FeedbackController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        // Why: historical creator-removal feedback remains readable but new submissions are disabled.
         if (submission.Type == FeedbackType.CreatorRemoval)
         {
             ModelState.AddModelError(nameof(submission.Type), "The selected feedback type is invalid.");

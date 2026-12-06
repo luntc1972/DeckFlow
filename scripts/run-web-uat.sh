@@ -8,8 +8,6 @@
 # local defaults any time by exporting FEEDBACK_ADMIN_USER / FEEDBACK_ADMIN_PASSWORD
 # before running.
 #
-# Note: tool.knowledge-base.enabled is a DB-backed feature flag, NOT an env var.
-# Toggle it via /Admin/Flags (or the Content KB admin panel) after login.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -31,7 +29,6 @@ if [[ "$DOTNET_RESOLVED" == *.exe || "$DOTNET_RESOLVED" == *"/mnt/c/"* ]]; then
 fi
 
 echo "Admin login: ${FEEDBACK_ADMIN_USER} / ${FEEDBACK_ADMIN_PASSWORD}"
-echo "After login, enable tool.knowledge-base.enabled via /Admin/Flags for UAT."
 
 # Free port 5173 before building/running so a stale server does not block the
 # bind. Best-effort: fuser (Linux) if available.

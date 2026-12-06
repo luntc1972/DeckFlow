@@ -1,4 +1,3 @@
-
 namespace DeckFlow.Web.Services.FeatureFlags;
 
 /// <summary>
@@ -14,6 +13,7 @@ public static class FeatureFlagCatalog
     /// <summary>Retired feature keys retained only to identify historical persisted rows.</summary>
     public static IReadOnlySet<string> RetiredKeys { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
+        "content.kb.enabled",
         "tool.knowledge-base.enabled",
         "sync.directpush-gitbody",
     };

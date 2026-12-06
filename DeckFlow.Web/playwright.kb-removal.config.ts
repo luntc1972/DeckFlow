@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -10,6 +11,15 @@ const port = 20517;
 const username = process.env.FEEDBACK_ADMIN_USER ?? 'admin';
 const password = process.env.FEEDBACK_ADMIN_PASSWORD ?? 'changeme-local';
 
+function resolveTemporaryDirectory(): string {
+  if (!existsSync(windowsDotnetPath)) return tmpdir();
+  const override = process.env.DECKFLOW_E2E_TEMP_DIR?.trim();
+  if (override) return override;
+  const windowsTemp = execFileSync('cmd.exe', ['/d', '/s', '/c', 'echo %TEMP%'], { encoding: 'utf8' }).trim();
+  if (!windowsTemp || windowsTemp.includes('%TEMP%')) throw new Error('Unable to resolve Windows TEMP');
+  return execFileSync('wslpath', ['-u', windowsTemp], { encoding: 'utf8' }).trim();
+}
+
 function seedFlagDatabase(): string {
   let DatabaseSync: typeof import('node:sqlite').DatabaseSync;
   try {
@@ -19,7 +29,7 @@ function seedFlagDatabase(): string {
     throw new Error('KB removal tests require node:sqlite DatabaseSync (Node >= 22.13).');
   }
 
-  const directory = mkdtempSync(join(existsSync(windowsDotnetPath) ? process.cwd() : tmpdir(), 'deckflow-kb-removal-'));
+  const directory = mkdtempSync(join(resolveTemporaryDirectory(), 'deckflow-kb-removal-'));
   process.on('exit', () => rmSync(directory, { recursive: true, force: true }));
   const database = new DatabaseSync(join(directory, 'feedback.db'));
   try {

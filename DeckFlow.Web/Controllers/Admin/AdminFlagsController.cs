@@ -92,14 +92,15 @@ public sealed class AdminFlagsController : Controller
             return BadRequest();
         }
 
-        // T-06-E2: only allow toggling keys the cache already knows about. Prevents an
-        // attacker (with valid creds + token, e.g. via leaked browser session) from
-        // creating arbitrary new flag rows that downstream code never expects to see.
+        // Why: retired flags must remain inaccessible even when persisted rows still exist.
         if (FeatureFlagCatalog.RetiredKeys.Contains(key))
         {
             return NotFound();
         }
 
+        // T-06-E2: only allow toggling keys the cache already knows about. Prevents an
+        // attacker (with valid creds + token, e.g. via leaked browser session) from
+        // creating arbitrary new flag rows that downstream code never expects to see.
         var snapshot = _cache.Snapshot();
         if (!snapshot.ContainsKey(key))
         {

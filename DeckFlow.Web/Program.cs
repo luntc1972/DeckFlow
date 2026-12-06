@@ -488,7 +488,6 @@ public partial class Program
         return snapshot.MaxRequestsPerMinute;
     }
 
-
     internal static async Task ValidateDatabaseConnectionsAsync(IWebHostEnvironment environment, Microsoft.Extensions.Logging.ILogger logger)
     {
         if (environment.IsDevelopment())

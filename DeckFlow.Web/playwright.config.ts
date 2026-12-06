@@ -6,7 +6,6 @@ const windowsDotnetPath = '/mnt/c/Program Files/dotnet/dotnet.exe';
 const dotnetCommand = existsSync(windowsDotnetPath) ? `"${windowsDotnetPath}"` : 'dotnet';
 const reuseExistingServer = !process.env.CI || Boolean(process.env.WSL_DISTRO_NAME);
 const e2ePort = resolveE2EPort();
-// Why: Playwright re-evaluates this config in every worker; reuse the main process's temp copy
 export default defineConfig({
   testDir: './e2e',
   testIgnore: /kb-removal\.spec\.ts/,

@@ -38,7 +38,6 @@ public enum DeckPageTab
     /// <summary>Judge-questions artifact generator page.</summary>
     JudgeQuestions = 11,
 
-
     /// <summary>Deck-primer artifact generator page.</summary>
     DeckPrimer = 13,
 
