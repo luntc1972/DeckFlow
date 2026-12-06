@@ -183,6 +183,55 @@ public sealed class CutLabAnalysisContextBuilderTests
         Assert.Empty(membership.NearCombos);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildAsync_SpellbookVariantIdentity_FiltersUsingCommanderUnion(bool unknownCommander)
+    {
+        IReadOnlyList<CutLabPoolCard> pool =
+        [
+            PoolCard("White Commander", "Legendary Creature", isCommander: true),
+            PoolCard("Black Commander", "Legendary Creature", isCommander: true),
+            PoolCard("Near Piece", "Artifact"),
+        ];
+        var resolver = new CountingResolver(
+        [
+            Spell("White Commander", "Legendary Creature") with { ColorIdentity = ["W"] },
+            Spell("Black Commander", "Legendary Creature") with { ColorIdentity = unknownCommander ? null : ["B"] },
+            Spell("Near Piece", "Artifact"),
+        ]);
+        var result = CommanderSpellbookService.ParseResponse(
+            """
+            {"results":{"almostIncluded":[
+              {"identity":"WB","uses":[{"card":{"name":"Near Piece"}},{"card":{"name":"Legal Piece"}}],
+               "produces":[{"feature":{"name":"Win"}}]},
+              {"identity":"G","uses":[{"card":{"name":"Near Piece"}},{"card":{"name":"Illegal Piece"}}],
+               "produces":[{"feature":{"name":"Win"}}]}
+            ]}}
+            """, ["Near Piece"]);
+        Assert.NotNull(result);
+        Assert.Equal(2, result.AlmostIncludedCombos.Count);
+        var logger = new CapturingLogger<CutLabAnalysisContextBuilder>();
+        var builder = new CutLabAnalysisContextBuilder(
+            resolver,
+            new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            new LocalSpellbookService { Result = result },
+            logger: logger);
+
+        CutLabAnalysisContext context = await builder.BuildAsync(pool, "Focused", ["White Commander", "Black Commander"]);
+
+        string[] expected = unknownCommander ? ["Legal Piece", "Illegal Piece"] : ["Legal Piece"];
+        Assert.Equal(expected, context.Classification.AlmostIncludedCombos.Select(combo => combo.MissingCard));
+        Assert.Equal(expected, context.Classification.CardComboMembership[CutLabCardNames.Normalize("Near Piece")]
+            .NearCombos.Select(combo => combo.MissingCard));
+        if (unknownCommander)
+        {
+            Assert.Single(logger.Entries, entry => entry.Any(value =>
+                value.Key == "UnknownCommanderCount" && Equals(value.Value, 1)));
+        }
+    }
+
     [Fact]
     public async Task BuildAsync_NearComboCard_ResolvesMembershipWithMissingCard()
     {

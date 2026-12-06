@@ -697,15 +697,18 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                 ?? _scryfallReferenceResolver.GetCachedColorIdentity(name);
 
         IReadOnlyList<string>?[] identities = names.Select(Identity).ToArray();
-        if (identities.Length == 0 || identities.Any(identity => identity is null))
+        int unknownCommanderCount = identities.Count(identity => identity is null);
+        if (identities.Length == 0 || unknownCommanderCount > 0)
         {
+            _logger.LogWarning("Cut Lab: skipping near-combo color filtering for {CommanderCount} commanders with {UnknownCommanderCount} unknown identities.",
+                identities.Length, unknownCommanderCount);
             return classification;
         }
 
         HashSet<string> colors = identities.SelectMany(identity => identity!).ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool IsLegal(SpellbookAlmostCombo combo)
         {
-            IReadOnlyList<string>? identity = Identity(combo.MissingCard) ?? combo.MissingCardColorIdentity;
+            IReadOnlyList<string>? identity = combo.VariantColorIdentity ?? Identity(combo.MissingCard) ?? combo.MissingCardColorIdentity;
             return identity is null || identity.All(colors.Contains);
         }
 

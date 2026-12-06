@@ -33,6 +33,9 @@ public sealed record SpellbookAlmostCombo(
 {
     /// <summary>Missing card color identity when supplied by the combo response.</summary>
     public IReadOnlyList<string>? MissingCardColorIdentity { get; init; }
+
+    /// <summary>Color identity of the entire variant when supplied by Spellbook.</summary>
+    public IReadOnlyList<string>? VariantColorIdentity { get; init; }
 }
 
 /// <summary>
@@ -328,18 +331,21 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 && card.TryGetProperty("identity", out var identity)
                 && identity.ValueKind == JsonValueKind.String)
             {
-                string? value = identity.GetString();
-                if (value == "C")
-                {
-                    return [];
-                }
-                if (!string.IsNullOrEmpty(value) && value.All(color => "WUBRG".Contains(color)))
-                {
-                    return value.Select(color => color.ToString()).ToArray();
-                }
+                return ParseColorIdentity(identity.GetString());
             }
         }
         return null;
+    }
+
+    private static IReadOnlyList<string>? ParseColorIdentity(string? value)
+    {
+        if (value == "C")
+        {
+            return [];
+        }
+        return !string.IsNullOrEmpty(value) && value.All(color => "WUBRG".Contains(color))
+            ? value.Select(color => color.ToString()).ToArray()
+            : null;
     }
 
     private static IEnumerable<SpellbookAlmostCombo> ParseAlmostVariants(JsonElement array, HashSet<string> deckCardNames)
@@ -377,6 +383,9 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             yield return new SpellbookAlmostCombo(missing[0], inDeck, results, instructions)
             {
                 MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
+                VariantColorIdentity = variant.TryGetProperty("identity", out var identity) && identity.ValueKind == JsonValueKind.String
+                    ? ParseColorIdentity(identity.GetString())
+                    : null,
             };
         }
     }

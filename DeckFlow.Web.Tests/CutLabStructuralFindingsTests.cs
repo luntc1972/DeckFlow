@@ -316,7 +316,7 @@ public sealed class CutLabStructuralFindingsTests
             [ComboBadgeState.NeedsPartner, ComboBadgeState.NeedsPartner],
             finding.Evidence.Select(evidence => evidence.BadgeState));
         Assert.Equal(["Demonic Consultation", "Tainted Pact"], finding.Evidence.Select(evidence => evidence.CardName));
-        Assert.Contains("Combo option: add Thassa's Oracle", finding.Lead, StringComparison.Ordinal);
+        Assert.Contains(" are combo options: add Thassa's Oracle", finding.Lead, StringComparison.Ordinal);
     }
 
     [Fact]
