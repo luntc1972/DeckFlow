@@ -59,9 +59,6 @@ public static class CreatorStyleServiceCollectionExtensions
         services.AddSingleton<ICreatorProfileSourceStore>(_ =>
             new CreatorProfileSourceStore(
                 DeckFlowDatabaseConnectionFactory.CreateCreatorDeckCacheConnection(environment)));
-        services.AddSingleton(_ =>
-            new CategoryKnowledgeRepository(
-                DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(environment)));
         services.AddSingleton<ICreatorStyleProfileStore>(provider =>
             // Why: creator-style profiles live in the local-only content-kb DB because production never crawls; it only reads git-shipped seeds.
             new CreatorStyleProfileStore(

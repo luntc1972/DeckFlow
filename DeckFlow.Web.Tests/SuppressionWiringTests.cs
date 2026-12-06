@@ -57,6 +57,7 @@ public sealed class SuppressionWiringTests
         Directory.CreateDirectory(contentBase);
         return new ServiceCollection()
             .AddDeckFlowContentKbStores(RelationalDatabaseConnection.FromSqlitePath(Path.GetTempFileName()))
+            .AddDeckFlowCategoryKnowledge(new TestEnvironment(contentBase))
             .AddDeckFlowCreatorStyle(new TestEnvironment(contentBase))
             .BuildServiceProvider();
     }

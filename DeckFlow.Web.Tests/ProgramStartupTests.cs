@@ -1,5 +1,6 @@
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -20,6 +21,27 @@ namespace DeckFlow.Web.Tests;
 [Collection("AdminEnvSerial")]
 public sealed class ProgramStartupTests
 {
+    [Fact]
+    public void CategoryKnowledgeRepository_ResolvesWithoutCreatorStyleRegistration()
+    {
+        var contentRoot = Path.Combine(Path.GetTempPath(), "program-startup-category-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(contentRoot);
+        try
+        {
+            using var providerScope = EnvScope.Clear("DECKFLOW_DATABASE_PROVIDER", "DECKFLOW_DATABASE_CONNECTION_STRING");
+            using var dataScope = EnvScope.Set("MTG_DATA_DIR", contentRoot);
+            using var provider = new ServiceCollection()
+                .AddDeckFlowCategoryKnowledge(new StubWebHostEnvironment(contentRoot))
+                .BuildServiceProvider();
+
+            Assert.NotNull(provider.GetRequiredService<CategoryKnowledgeRepository>());
+        }
+        finally
+        {
+            Directory.Delete(contentRoot, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ValidateDatabaseConnectionsAsync_InProduction_DoesNotCreateOrQueryDeckQueue()
     {

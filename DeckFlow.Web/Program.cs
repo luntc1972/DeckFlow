@@ -273,6 +273,7 @@ public partial class Program
         // AddDeckFlow* extension call in this method; the underlying registrations are lazy
         // factory delegates (no SQLite file is opened until something resolves a store), so the
         // 512MB Render-tier cost this gate used to guard against is unaffected.
+        builder.Services.AddDeckFlowCategoryKnowledge(builder.Environment);
         builder.Services.AddDeckFlowCreatorStyle(builder.Environment);
 
         builder.Services.AddSingleton<IHelpContentService, HelpContentService>();
@@ -381,7 +382,7 @@ public partial class Program
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
                 sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
                 sp.GetRequiredService<IDeckEntryLoader>()));
-        builder.Services.AddScoped<IDeckEntryLoader, DeckEntryLoader>();
+        builder.Services.AddDeckFlowDeckImporters();
         builder.Services.AddDeckFlowManabaseServices();
         builder.Services.AddScoped<IBracketClassificationService>(sp =>
             new BracketClassificationService(
@@ -390,8 +391,6 @@ public partial class Program
                 sp.GetRequiredService<IGameChangerCatalogService>(),
                 sp.GetRequiredService<BracketPromptVariantRegistry>(),
                 sp.GetService<ILogger<BracketClassificationService>>()));
-        builder.Services.AddSingleton<IMoxfieldDeckImporter, MoxfieldApiDeckImporter>();
-        builder.Services.AddSingleton<IArchidektDeckImporter, ArchidektApiDeckImporter>();
 
         var app = builder.Build();
 

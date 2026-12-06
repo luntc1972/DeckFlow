@@ -45,7 +45,6 @@ public sealed class CreatorStyleDiRegistrationTests
         typeof(ICardGroundingGuard),
         typeof(ICreatorDeckCacheStore),
         typeof(ICreatorProfileSourceStore),
-        typeof(CategoryKnowledgeRepository),
         typeof(ICreatorStyleProfileStore),
         typeof(CreatorWhitelistPoolBuilder),
         typeof(ICreatorStyleSeedLoader),
@@ -143,10 +142,12 @@ public sealed class CreatorStyleDiRegistrationTests
         var services = CreateCreatorStyleServiceCollection(testRoot.Environment);
         services.AddDeckFlowResiliencePipelines();
 
+        Assert.Single(services, descriptor => descriptor.ServiceType == typeof(CategoryKnowledgeRepository));
         var baselineCount = services.Count;
         services.AddDeckFlowCreatorStyle(testRoot.Environment);
         ServiceDescriptor[] addedDescriptors = [.. services.Skip(baselineCount)];
 
+        Assert.DoesNotContain(addedDescriptors, descriptor => descriptor.ServiceType == typeof(CategoryKnowledgeRepository));
         HashSet<Type> addedServiceTypes = [.. addedDescriptors.Select(descriptor => descriptor.ServiceType)];
         var missingFloor = CreatorStyleRegistrationFloor
             .Where(serviceType => !addedServiceTypes.Contains(serviceType))
@@ -162,6 +163,7 @@ public sealed class CreatorStyleDiRegistrationTests
             ValidateScopes = true,
         });
         using IServiceScope scope = provider.CreateScope();
+        Assert.NotNull(provider.GetRequiredService<CategoryKnowledgeRepository>());
 
         foreach (ServiceDescriptor descriptor in addedDescriptors)
         {
@@ -253,6 +255,7 @@ public sealed class CreatorStyleDiRegistrationTests
 
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddDeckFlowCategoryKnowledge(environment);
 
         return services;
     }

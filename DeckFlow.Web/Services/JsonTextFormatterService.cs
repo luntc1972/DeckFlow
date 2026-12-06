@@ -31,7 +31,7 @@ public static class JsonTextFormatterService
     /// that additionally collapses multi-line input via CollapseWhitespace —
     /// migrating those callsites is a v1.3 follow-up.
     /// </summary>
-    internal static string NormalizeSingleLine(string? value, string fallback)
+    public static string NormalizeSingleLine(string? value, string fallback)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
