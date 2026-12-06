@@ -14,7 +14,7 @@ test('paste with Sideboard and Maybeboard fills Unassigned with badges and compi
   await expect(howToSteps.nth(0)).toHaveText('Import the baseline deck — paste a decklist or a public Moxfield/Archidekt URL, then Import deck. Maybeboard and sideboard cards are imported too and start in Unassigned. The command zone is read from the import (when pasting, put the commander under a Commander line) and cannot be edited here.');
   await expect(howToSteps.nth(2)).toHaveText('Assign the Unassigned cards you want to Core (shared by every alternative), the active alternative’s Strategy, or its linked Mana Support. A card left in Unassigned is left out of every configuration.');
   await expect(howToSteps.nth(3)).toHaveText("Balance the alternatives: each needs the same Strategy card count (Mana Support is not counted). Each alternative's chip also shows its Total (command zone, Core, Strategy and Mana Support together), which must reach 100 for a full deck. The balance line names any alternative that is off and by how much.");
-  await expect(howToSteps.nth(4)).toContainText('its legality diagnostics');
+  await expect(howToSteps.nth(4)).toHaveText('Compile modules for one 100-card configuration, its Commander checks against Scryfall card data (banned or not legal cards, copy limits and command zone color identity), and the IN/OUT/RESET swap checklist.');
 
   const importForm = page.locator('[data-deck-modules-import-form]');
   const pasteHint = importForm.locator('.deck-modules__hint--ink');

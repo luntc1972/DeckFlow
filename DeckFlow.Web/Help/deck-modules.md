@@ -1,6 +1,6 @@
 ---
 title: Deck Modules
-summary: Compile one baseline Commander deck's fixed command zone against 2-4 named strategy alternatives with linked mana support, then compare each completed configuration's legality and mana-base impact.
+summary: Compile one baseline Commander deck's fixed command zone against 2-4 named strategy alternatives with linked mana support, then review each completed configuration's Commander checks against Scryfall card data and compare its mana-base impact.
 order: 102
 requires_flag: tool.deck-modules.enabled
 ---
@@ -9,10 +9,10 @@ requires_flag: tool.deck-modules.enabled
 
 The Deck Modules page (`/deck-modules`) is for a deck that already runs one strategy and is asking
 "what if I swapped the whole game plan?" rather than "what if I cut one card?" — that comparison is
-Cut Lab's job. Deck Modules keeps your commander's legal command zone fixed and lets you assign the
+Cut Lab's job. Deck Modules keeps your fixed command zone and lets you assign the
 rest of the pool to a shared Core plus one or more named strategy modules, each with its own linked
-mana support, then compiles exactly one 100-card configuration at a time so you can see whether it is
-legal, what it changes, and how it plays.
+mana support, then compiles exactly one 100-card configuration at a time so you can see what the Commander
+checks find, what it changes, and how it plays.
 
 Everything here is session-only: there is no saved project, no share link, and no collaboration
 surface. Import, assign, compile, and export happen inside one browser session over data you hold —
@@ -51,14 +51,29 @@ balance check counts each alternative's strategy cards only — linked mana supp
 ## Compile one configuration
 
 Pick exactly one alternative and Deck Modules compiles it immediately: Core plus that alternative's
-cards plus its linked mana support, laid over the immutable command zone from the import. The
-compiler runs entirely in-process against your held card data — no network call happens during
-compile — and reports:
+cards plus its linked mana support, laid over the immutable command zone from the import. Compile
+looks up each card in the selected configuration using Scryfall card data through DeckFlow's shared
+Scryfall rate limit. It remembers found cards for a day and names Scryfall reports as not found for
+an hour; other unresolved names are not remembered.
 
-- Whether the completed 100-card configuration is **legal**, with any diagnostic naming the specific
-  rule and cards involved (duplicate singleton copies, a broken or tampered command zone, a card that
-  doesn't resolve, and the rest of the compiler's fixed rule set). When the card-legality facts the
-  compiler was given are unverifiable, that is disclosed rather than assumed legal.
+The report covers three Commander checks:
+
+- Whether cards are banned or not legal in Commander, according to Scryfall's Commander status.
+- Copy limits: only one copy of each card is allowed unless it is a basic land or its text allows
+  more. If the text allows up to N copies, the count is checked against N.
+- Color identity against the combined color identity of the command zone.
+
+Compile does not check commander eligibility, partner or Background pairing, companion, deck size
+beyond the existing 100-card count, or printing or set legality.
+
+The "could not be verified" line means that card data was unavailable, not that there is a finding
+about the deck. It appears when Scryfall is slow, down, or does not know a card name. It names up to
+ten cards, with the rest behind "Show the other N". Download, Copy and Export still work.
+
+When the commander cannot be verified, the color identity check does not run and the report says
+so. The report shows "Checked with Scryfall card data" only when every check passed for every card.
+
+Compile also reports:
 - The exact **swap checklist** for moving from the imported baseline to this configuration: what to
   add, what to cut, and what a full reset back to baseline looks like.
 
