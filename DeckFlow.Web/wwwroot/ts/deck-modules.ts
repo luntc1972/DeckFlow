@@ -430,8 +430,42 @@ interface Window {
         }
     };
     const renderList = (selector: string, entries: unknown) => { const list = query<HTMLElement>(selector); if (!list) return; list.replaceChildren(); (Array.isArray(entries) ? entries : []).forEach(entry => { const item = entry as Entry; addText(list, 'li', `${item.quantity} ${item.name}`); }); };
-    const renderDiagnostic = (item: unknown) => { if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item); const diagnostic = item as { rule: string; affectedIdentifiers?: unknown }; const identifiers = Array.isArray(diagnostic.affectedIdentifiers) && diagnostic.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? diagnostic.affectedIdentifiers as string[] : []; const list = identifiers.join('; '); switch (diagnostic.rule) { case 'MissingSelection': return 'Select a strategy before compiling.'; case 'UnknownStrategy': return `Unknown strategy module: ${list}.`; case 'InvalidQuantity': return `Quantity must be greater than zero: ${list}.`; case 'EmptyCommandZone': return 'The imported command zone is empty.'; case 'MissingLinkedManaSupport': return `Missing linked mana-support module: ${list}.`; case 'StrategyCount': return `A project needs between two and four strategy modules; found ${identifiers.length}: ${list}.`; case 'UnequalStrategySize': return `Strategy modules hold unequal card counts: ${list}.`; case 'Overlap': return `Card assigned to more than one source: ${list}.`; case 'CommandZoneMutation': return `Configurable entries cannot occupy the command zone: ${list}.`; case 'TotalCardCount': return `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.`; case 'BannedCard': return `Banned in Commander: ${list}.`; case 'Singleton': return `More than one copy of a non-exempt card: ${list}.`; case 'ColorIdentity': return `Outside the command zone color identity: ${list}.`; case 'UnverifiableCardFacts': return 'Legality was not checked for this configuration; this is not a finding about your deck.'; default: return `${diagnostic.rule}: ${list}.`; } };
-    const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]'); if (diagnostics) { diagnostics.replaceChildren(); (Array.isArray(report.diagnostics) ? report.diagnostics : []).forEach(item => addText(diagnostics, 'li', renderDiagnostic(item))); } const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); };
+    const inlineDiagnosticLimit = 10;
+    const unverifiableSentence = (identifiers: string[]) => {
+        const n = identifiers.length;
+        const noun = n === 1 ? 'card' : 'cards';
+        const shown = identifiers.slice(0, inlineDiagnosticLimit).join('; ');
+        const rest = n - inlineDiagnosticLimit;
+        const more = rest > 0 ? `; and ${rest} more` : '';
+        return `Legality could not be verified for ${n} ${noun} (this is not a finding about your deck): ${shown}${more}.`;
+    };
+    const diagnosticIdentifiers = (item: { affectedIdentifiers?: unknown }) => Array.isArray(item.affectedIdentifiers) && item.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? item.affectedIdentifiers as string[] : [];
+    const renderDiagnostic = (item: unknown) => { if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item); const diagnostic = item as { rule: string; affectedIdentifiers?: unknown }; const identifiers = diagnosticIdentifiers(diagnostic); const list = identifiers.join('; '); switch (diagnostic.rule) { case 'MissingSelection': return 'Select a strategy before compiling.'; case 'UnknownStrategy': return `Unknown strategy module: ${list}.`; case 'InvalidQuantity': return `Quantity must be greater than zero: ${list}.`; case 'EmptyCommandZone': return 'The imported command zone is empty.'; case 'MissingLinkedManaSupport': return `Missing linked mana-support module: ${list}.`; case 'StrategyCount': return `A project needs between two and four strategy modules; found ${identifiers.length}: ${list}.`; case 'UnequalStrategySize': return `Strategy modules hold unequal card counts: ${list}.`; case 'Overlap': return `Card assigned to more than one source: ${list}.`; case 'CommandZoneMutation': return `Configurable entries cannot occupy the command zone: ${list}.`; case 'TotalCardCount': return `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.`; case 'BannedCard': return `Banned or not legal in Commander: ${list}.`; case 'Singleton': return `More copies than Commander allows: ${list}.`; case 'ColorIdentity': return `Outside the command zone color identity: ${list}.`; case 'ColorIdentityUnchecked': return `Color identity was not checked because the commander could not be verified: ${list}.`; case 'UnverifiableCardFacts': return unverifiableSentence(identifiers); default: return `${diagnostic.rule}: ${list}.`; } };
+    const appendDiagnostic = (parent: HTMLElement, item: unknown) => {
+        const li = addText(parent, 'li', renderDiagnostic(item));
+        if (!item || typeof item !== 'object' || (item as { rule?: unknown }).rule !== 'UnverifiableCardFacts') return;
+        const remaining = diagnosticIdentifiers(item as { affectedIdentifiers?: unknown }).slice(inlineDiagnosticLimit);
+        if (!remaining.length) return;
+        const details = document.createElement('details');
+        addText(details, 'summary', `Show the other ${remaining.length}`);
+        details.append(document.createTextNode(`${remaining.join('; ')}.`));
+        li.append(details);
+    };
+    const renderDiagnostics = (report: Record<string, unknown>) => {
+        const items = Array.isArray(report.diagnostics) ? report.diagnostics : [];
+        const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]');
+        if (diagnostics) {
+            diagnostics.replaceChildren();
+            items.forEach(item => appendDiagnostic(diagnostics, item));
+        }
+        const verified = query<HTMLElement>('[data-deck-modules-verified]');
+        if (verified) {
+            const show = Array.isArray(report.diagnostics) && items.length === 0 && report.isVerifiedLegal === true;
+            verified.hidden = !show;
+            verified.textContent = show ? 'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.' : '';
+        }
+    };
+    const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); renderDiagnostics(report); const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); };
     const seedDraft = (baseline: Pick<Draft, 'baselineToken' | 'commandZone' | 'baselineMainboardEntries'>, swapPoolEntries: Entry[] = []): Draft => ({
         ...baseline,
         version,

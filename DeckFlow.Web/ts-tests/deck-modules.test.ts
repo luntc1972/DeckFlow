@@ -29,7 +29,7 @@ const markup = () => `
   <section data-deck-modules-command-zone></section><p data-deck-modules-reconciliation></p>
   ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-selected-count="${panel}"></span><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><thead><tr><th><input type="checkbox" data-deck-modules-select-all="${panel}"></th></tr></thead><tbody data-deck-modules-entries="${panel}"></tbody></table>${panel === 'unassigned' || panel === 'core' ? `<p id="deck-modules-${panel}-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>${noAlternativeMessage}</p>` : ''}<button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
   <p data-deck-modules-balance></p><p data-deck-modules-blocked-summary></p>${feedbackMarkup('actions')}<p id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p><p id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p><p id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p><p id="deck-modules-copy-blocked" data-deck-modules-blocked="copy">Import a deck before copying compiled text.</p><section data-deck-modules-empty></section><button data-deck-modules-compile aria-describedby="deck-modules-compile-blocked">Compile</button><button data-deck-modules-analyze aria-describedby="deck-modules-analyze-blocked">Analyze mana base</button><button data-deck-modules-export aria-describedby="deck-modules-export-blocked">Export</button><button data-deck-modules-copy aria-describedby="deck-modules-copy-blocked">Copy</button><button data-deck-modules-download>Download</button><button data-deck-modules-restart>Restart</button>
-  <section class="deck-modules__report" data-deck-modules-report><span data-deck-modules-report-total></span><span data-deck-modules-report-strategy></span><span data-deck-modules-report-mana></span><ul data-deck-modules-diagnostics></ul><ul data-deck-modules-compiled></ul><ul data-deck-modules-swap="add"></ul><ul data-deck-modules-swap="remove"></ul><ul data-deck-modules-swap="reset"></ul></section>
+  <section class="deck-modules__report" data-deck-modules-report><span data-deck-modules-report-total></span><span data-deck-modules-report-strategy></span><span data-deck-modules-report-mana></span><ul data-deck-modules-diagnostics></ul><p data-deck-modules-verified hidden></p><ul data-deck-modules-compiled></ul><ul data-deck-modules-swap="add"></ul><ul data-deck-modules-swap="remove"></ul><ul data-deck-modules-swap="reset"></ul></section>
   <section data-deck-modules-analysis hidden><p data-deck-modules-analysis-stale hidden>Cards changed since this analysis.</p><p data-deck-modules-core-only hidden></p><a data-deck-modules-manabase-handoff hidden></a><p data-deck-modules-handoff-note></p><span data-deck-modules-analysis-health></span><span data-deck-modules-analysis-lands></span><span data-deck-modules-analysis-target></span><span data-deck-modules-analysis-land-delta></span><span data-deck-modules-analysis-ramp></span><span data-deck-modules-analysis-hardtocast></span><table><tbody data-deck-modules-analysis-colors></tbody></table><div data-deck-modules-signals hidden><span data-deck-modules-bracket></span><ul data-deck-modules-gamechangers></ul><p data-deck-modules-combo-availability></p><table data-deck-modules-interactions-table><tbody data-deck-modules-interactions></tbody></table><p data-deck-modules-interactions-unavailable hidden></p></div><div data-deck-modules-disclosure hidden><span data-deck-modules-declared-profile></span><p data-deck-modules-declared-plan></p><p data-deck-modules-profile-note hidden></p></div></section>
   <section data-deck-modules-comparison hidden><select data-deck-modules-compare-reference></select><select data-deck-modules-compare-other></select><button data-deck-modules-compare disabled>Compare</button><p data-deck-modules-comparison-message></p><table data-deck-modules-comparison-table><thead data-deck-modules-comparison-head></thead><tbody data-deck-modules-comparison-body></tbody></table></section>
 </main>`;
@@ -1453,24 +1453,109 @@ describe('DeckFlowDeckModules', () => {
         expect(report.hidden).toBe(true);
     });
 
-    it('renderDiagnostic_UnverifiableCardFacts_ShowsOneFixedSentence', async () => {
-        const cardNames = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
-        const compilation = { diagnostics: [{ rule: 'UnverifiableCardFacts', affectedIdentifiers: cardNames }] };
-        vi.stubGlobal('fetch', vi.fn()
-            .mockResolvedValueOnce({ ok: true, json: async () => imported })
-            .mockResolvedValueOnce({ ok: true, json: async () => compilation }));
+    const prepareDiagnosticReports = async (...reports: Record<string, unknown>[]) => {
+        const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => imported });
+        for (const report of reports) fetchMock.mockResolvedValueOnce({ ok: true, json: async () => report });
+        vi.stubGlobal('fetch', fetchMock);
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
         await importDraft();
         addTwoAlternatives();
+    };
+    const compileDiagnosticReport = async () => {
         document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
-        const diagnostics = await vi.waitFor(() => {
-            const items = document.querySelectorAll('[data-deck-modules-diagnostics] li');
-            expect(items).toHaveLength(1);
-            return items[0].textContent;
-        });
-        expect(diagnostics, 'RED renderDiagnostic_UnverifiableCardFacts_ShowsOneFixedSentence')
-            .toBe('Legality was not checked for this configuration; this is not a finding about your deck.');
-        expect(cardNames.filter(name => diagnostics?.includes(name))).toEqual([]);
+        await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('false'));
+    };
+    const unverifiable = (names: string[]) => ({ diagnostics: [{ rule: 'UnverifiableCardFacts', affectedIdentifiers: names }] });
+    const diagnosticItem = () => document.querySelector<HTMLElement>('[data-deck-modules-diagnostics] li')!;
+    const inlineSentence = (item: HTMLElement) => Array.from(item.childNodes).filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('');
+    const verifiedLine = () => document.querySelector<HTMLElement>('[data-deck-modules-verified]')!;
+    const verifiedReport = { diagnostics: [], isVerifiedLegal: true };
+    const verifiedText = 'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.';
+
+    it('renderDiagnostic_UnverifiableCardFacts_NamesUpToTenInlineAndTheRestInDetails', async () => {
+        const names = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
+        await prepareDiagnosticReports(unverifiable(names));
+        await compileDiagnosticReport();
+        const item = diagnosticItem();
+        expect(inlineSentence(item), 'RED renderDiagnostic_UnverifiableCardFacts_NamesUpToTenInlineAndTheRestInDetails').toBe(`Legality could not be verified for 100 cards (this is not a finding about your deck): ${names.slice(0, 10).join('; ')}; and 90 more.`);
+        const details = item.querySelector('details')!;
+        expect(item.querySelectorAll('details')).toHaveLength(1);
+        expect(details.open).toBe(false);
+        expect(details.querySelector('summary')!.textContent).toBe('Show the other 90');
+        expect(inlineSentence(details)).toBe(`${names.slice(10).join('; ')}.`);
+    });
+
+    it('renderDiagnostic_UnverifiableCardFacts_SingleCardUsesSingularNoun', async () => {
+        await prepareDiagnosticReports(unverifiable(['Sol Ring']));
+        await compileDiagnosticReport();
+        expect(diagnosticItem().textContent, 'RED renderDiagnostic_UnverifiableCardFacts_SingleCardUsesSingularNoun').toBe('Legality could not be verified for 1 card (this is not a finding about your deck): Sol Ring.');
+        expect(diagnosticItem().querySelector('details')).toBeNull();
+    });
+
+    it('renderDiagnostic_UnverifiableCardFacts_TenNamesAllInline', async () => {
+        const names = Array.from({ length: 10 }, (_, index) => `Card ${index + 1}`);
+        await prepareDiagnosticReports(unverifiable(names));
+        await compileDiagnosticReport();
+        expect(diagnosticItem().textContent, 'RED renderDiagnostic_UnverifiableCardFacts_TenNamesAllInline').toBe(`Legality could not be verified for 10 cards (this is not a finding about your deck): ${names.join('; ')}.`);
+        expect(diagnosticItem().querySelector('details')).toBeNull();
+    });
+
+    it('renderDiagnostic_UnverifiableCardFacts_ElevenNamesPutOneInDetails', async () => {
+        const names = Array.from({ length: 11 }, (_, index) => `Card ${index + 1}`);
+        await prepareDiagnosticReports(unverifiable(names));
+        await compileDiagnosticReport();
+        expect(inlineSentence(diagnosticItem()), 'RED renderDiagnostic_UnverifiableCardFacts_ElevenNamesPutOneInDetails').toBe(`Legality could not be verified for 11 cards (this is not a finding about your deck): ${names.slice(0, 10).join('; ')}; and 1 more.`);
+        const details = diagnosticItem().querySelector('details')!;
+        expect(details.querySelector('summary')!.textContent).toBe('Show the other 1');
+        expect(inlineSentence(details)).toBe('Card 11.');
+    });
+
+    it('renderDiagnostic_LegalityRules_UseNewTexts', async () => {
+        await prepareDiagnosticReports({ diagnostics: ['BannedCard', 'Singleton', 'ColorIdentity', 'ColorIdentityUnchecked'].map(rule => ({ rule, affectedIdentifiers: ['Card A', 'Card B'] })) });
+        await compileDiagnosticReport();
+        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent), 'RED renderDiagnostic_LegalityRules_UseNewTexts').toEqual([
+            'Banned or not legal in Commander: Card A; Card B.',
+            'More copies than Commander allows: Card A; Card B.',
+            'Outside the command zone color identity: Card A; Card B.',
+            'Color identity was not checked because the commander could not be verified: Card A; Card B.'
+        ]);
+    });
+
+    it('renderReport_VerifiedLegalWithNoDiagnostics_ShowsVerifiedLine', async () => {
+        await prepareDiagnosticReports(verifiedReport);
+        await compileDiagnosticReport();
+        expect(verifiedLine().hidden, 'RED renderReport_VerifiedLegalWithNoDiagnostics_ShowsVerifiedLine').toBe(false);
+        expect(verifiedLine().textContent).toBe(verifiedText);
+    });
+
+    it('renderReport_DiagnosticsPresent_HidesVerifiedLine', async () => {
+        const report = { ...unverifiable(['Sol Ring']), isVerifiedLegal: true };
+        await prepareDiagnosticReports(report, verifiedReport, report);
+        await compileDiagnosticReport();
+        expect(verifiedLine().hidden).toBe(true);
+        expect(verifiedLine().textContent).toBe('');
+        await compileDiagnosticReport();
+        await compileDiagnosticReport();
+        expect(verifiedLine().hidden).toBe(true);
+        expect(verifiedLine().textContent).toBe('');
+    });
+
+    it('renderReport_IsVerifiedLegalFalse_HidesVerifiedLine', async () => {
+        await prepareDiagnosticReports({ diagnostics: [], isVerifiedLegal: false }, { diagnostics: [] });
+        await compileDiagnosticReport();
+        expect(verifiedLine().hidden).toBe(true);
+        await compileDiagnosticReport();
+        expect(verifiedLine().hidden).toBe(true);
+    });
+
+    it('renderDiagnostic_CardNameWithMarkup_RendersAsText', async () => {
+        const markup = '<img src=x onerror=alert(1)>';
+        const names = Array.from({ length: 11 }, (_, index) => index === 2 || index === 10 ? markup : `Card ${index + 1}`);
+        await prepareDiagnosticReports(unverifiable(names));
+        await compileDiagnosticReport();
+        expect(inlineSentence(diagnosticItem()), 'RED renderDiagnostic_CardNameWithMarkup_RendersAsText').toContain(markup);
+        expect(inlineSentence(diagnosticItem().querySelector('details')!)).toContain(markup);
+        expect(document.querySelector('[data-deck-modules-diagnostics] img')).toBeNull();
     });
 
     it('initialize_ReportIsRevealedAfterCompilation', async () => {
@@ -1481,7 +1566,7 @@ describe('DeckFlowDeckModules', () => {
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Midrange'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click(); await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('false'));
         expect(document.querySelector<HTMLElement>('[data-deck-modules-report]')!.hidden).toBe(false);
-        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual(['Compiled deck has 3 cards; a Commander deck needs exactly 100.', 'Banned in Commander: Black Lotus; Winota, Joiner of Forces.', 'FutureRule: Card X.']);
+        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual(['Compiled deck has 3 cards; a Commander deck needs exactly 100.', 'Banned or not legal in Commander: Black Lotus; Winota, Joiner of Forces.', 'FutureRule: Card X.']);
         expect(document.querySelector('[data-deck-modules-diagnostics]')!.textContent).not.toContain('[object Object]');
     });
 
