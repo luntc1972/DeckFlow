@@ -79,7 +79,7 @@ public sealed class DeckModulesController : DeckToolControllerBase
     /// <summary>Compiles a submitted Deck Modules configuration.</summary>
     [HttpPost("/deck-modules/compile")]
     [FeatureFlagGate(FlagKey)]
-    public IActionResult Compile([FromBody] DeckModulesCompilationRequest? request)
+    public async Task<IActionResult> Compile([FromBody] DeckModulesCompilationRequest? request, CancellationToken cancellationToken)
     {
         if (!SameOriginRequestValidator.IsValid(Request))
         {
@@ -91,7 +91,7 @@ public sealed class DeckModulesController : DeckToolControllerBase
             return BadRequest(new { message = "Request body is required." });
         }
 
-        var result = _service.Compile(request);
+        var result = await _service.CompileAsync(request, cancellationToken);
         return result.Succeeded ? Ok(result.Value) : Failure(result.ErrorMessage);
     }
 

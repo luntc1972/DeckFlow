@@ -104,32 +104,33 @@ public sealed class DeckModulesControllerTests
     }
 
     [Fact]
-    public void Compile_ReturnsBadRequest_WhenRequestBodyIsNull()
+    public async Task Compile_ReturnsBadRequest_WhenRequestBodyIsNull()
     {
         var controller = CreateController(new FakeDeckModulesPageService());
 
-        var result = controller.Compile(null);
+        var result = await controller.Compile(null, CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(result);
     }
 
     [Fact]
-    public void Compile_ReturnsForbidden_WhenCrossOrigin()
+    public async Task Compile_ReturnsForbidden_WhenCrossOrigin()
     {
         var service = new FakeDeckModulesPageService();
         var controller = CreateController(service);
         controller.Request.Host = new HostString("deckflow.test");
         controller.Request.Headers.Origin = "https://evil.test";
 
-        var result = controller.Compile(CreateCompilationRequest());
+        var result = await controller.Compile(CreateCompilationRequest(), CancellationToken.None);
 
         var status = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status403Forbidden, status.StatusCode);
         Assert.Equal(0, service.CompileCallCount);
+        Assert.Equal(0, service.CompileAsyncCallCount);
     }
 
     [Fact]
-    public void Compile_ReturnsOkWithDiagnostics_OnSuccess()
+    public async Task Compile_ReturnsOkWithDiagnostics_OnSuccess()
     {
         var compilation = CreateCompilationViewModel(isStructurallyValid: true);
         var service = new FakeDeckModulesPageService
@@ -139,16 +140,17 @@ public sealed class DeckModulesControllerTests
         var controller = CreateController(service);
         var request = CreateCompilationRequest();
 
-        var result = controller.Compile(request);
+        var result = await controller.Compile(request, CancellationToken.None);
 
         var ok = Assert.IsType<OkObjectResult>(result);
         Assert.Same(compilation, ok.Value);
         Assert.Same(request, service.LastCompileRequest);
         Assert.Equal(1, service.CompileCallCount);
+        Assert.Equal(1, service.CompileAsyncCallCount);
     }
 
     [Fact]
-    public void Compile_ReturnsBadRequestWithMessage_OnFailure()
+    public async Task Compile_ReturnsBadRequestWithMessage_OnFailure()
     {
         var service = new FakeDeckModulesPageService
         {
@@ -156,7 +158,7 @@ public sealed class DeckModulesControllerTests
         };
         var controller = CreateController(service);
 
-        var result = controller.Compile(CreateCompilationRequest());
+        var result = await controller.Compile(CreateCompilationRequest(), CancellationToken.None);
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(result);
         Assert.Equal("The imported baseline no longer matches the submitted deck.", GetMessage(badRequest.Value));
@@ -244,6 +246,40 @@ public sealed class DeckModulesControllerTests
         Assert.Contains("RESET -", text, System.StringComparison.Ordinal);
         Assert.Contains("+1 New Card", text, System.StringComparison.Ordinal);
         Assert.Contains("-1 Old Card", text, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Export_DoesNotUseCompileAsync()
+    {
+        var service = new FakeDeckModulesPageService
+        {
+            CompileResult = DeckModulesServiceResult<DeckModulesCompilationViewModel>.Success(CreateCompilationViewModel(isStructurallyValid: true)),
+        };
+
+        Assert.IsType<FileContentResult>(CreateController(service).Export(CreateCompilationRequest()));
+        Assert.Equal(0, service.CompileAsyncCallCount);
+        Assert.Equal(1, service.CompileCallCount);
+    }
+
+    [Fact]
+    public void Export_SucceedsWhenLegalityIsUnverified()
+    {
+        var compilation = CreateCompilationViewModel(isStructurallyValid: true) with
+        {
+            IsVerifiedLegal = false,
+            Diagnostics = [new ModularDeckDiagnostic
+            {
+                Rule = ModularDeckDiagnosticRule.UnverifiableCardFacts,
+                AffectedIdentifiers = ["Sol Ring"],
+            }],
+        };
+        var service = new FakeDeckModulesPageService
+        {
+            CompileResult = DeckModulesServiceResult<DeckModulesCompilationViewModel>.Success(compilation),
+        };
+
+        var file = Assert.IsType<FileContentResult>(CreateController(service).Export(CreateCompilationRequest()));
+        Assert.Equal("text/plain; charset=utf-8", file.ContentType);
     }
 
     [Fact]
@@ -374,6 +410,16 @@ public sealed class DeckModulesControllerTests
         public DeckModulesCompilationRequest? LastCompileRequest { get; private set; }
 
         public int CompileCallCount { get; private set; }
+
+        public int CompileAsyncCallCount { get; private set; }
+
+        public Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileAsync(
+            DeckModulesCompilationRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            CompileAsyncCallCount++;
+            return Task.FromResult(Compile(request));
+        }
 
         public Task<DeckModulesServiceResult<DeckModulesViewModel>> ImportAsync(
             DeckModulesImportRequest request,
