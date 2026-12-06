@@ -246,4 +246,18 @@ public sealed class CardGroundingRulesTests
 
     private static IReadOnlySet<string> CreateNormalizedDeckCardNames(string cardName)
         => new HashSet<string>(StringComparer.Ordinal) { CardNormalizer.Normalize(cardName) };
+
+    /// <summary>Verifies basic and nonbasic land type lines are distinguished.</summary>
+    [Theory]
+    [InlineData("Basic Land", true)]
+    [InlineData("Basic Land — Forest", true)]
+    [InlineData("Basic Snow Land — Island", true)]
+    [InlineData("Legendary Land", false)]
+    [InlineData("Snow Land — Island", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsBasicLandTypeLine_ReturnsExpectedVerdict(string? typeLine, bool expected)
+    {
+        Assert.Equal(expected, CardGroundingRules.IsBasicLandTypeLine(typeLine));
+    }
 }

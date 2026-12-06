@@ -27,16 +27,45 @@ public static partial class ModularCardLegalityRules
             return null;
         }
 
+        var unlimitedCopies = CardGroundingRules.IsBasicLandTypeLine(typeLine)
+            || oracleTexts.Any(text => text is not null && text.Contains("A deck can have any number of cards named", StringComparison.OrdinalIgnoreCase));
+        var limitedCopies = oracleTexts.OfType<string>()
+            .Select(text => LimitedCopiesRegex().Match(text))
+            .FirstOrDefault(match => match.Success);
+
         return new ModularCardLegalityFacts
         {
             ColorIdentity = Array.AsReadOnly(colorIdentity.ToArray()),
             IsBanned = banned,
-            IsSingletonExempt = CardGroundingRules.IsBasicLandTypeLine(typeLine)
-                || oracleTexts.Any(text => text is not null && (text.Contains("A deck can have any number of cards named", StringComparison.OrdinalIgnoreCase)
-                    || LimitedCopiesRegex().IsMatch(text))),
+            IsSingletonExempt = unlimitedCopies || limitedCopies is not null,
+            MaxCopies = unlimitedCopies || limitedCopies is null ? null : ParseCopyCap(limitedCopies.Groups[1].Value),
         };
     }
 
-    [GeneratedRegex(@"A deck can have up to \w+ cards named", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static int? ParseCopyCap(string value)
+    {
+        if (int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count))
+        {
+            return count;
+        }
+
+        return value.ToLowerInvariant() switch
+        {
+            "two" => 2,
+            "three" => 3,
+            "four" => 4,
+            "five" => 5,
+            "six" => 6,
+            "seven" => 7,
+            "eight" => 8,
+            "nine" => 9,
+            "ten" => 10,
+            "eleven" => 11,
+            "twelve" => 12,
+            _ => null,
+        };
+    }
+
+    [GeneratedRegex(@"A deck can have up to (\w+) cards named", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LimitedCopiesRegex();
 }

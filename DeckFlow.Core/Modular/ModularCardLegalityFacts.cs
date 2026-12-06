@@ -13,4 +13,7 @@ public sealed record ModularCardLegalityFacts
 
     /// <summary>Gets whether multiple copies of the card are allowed.</summary>
     public required bool IsSingletonExempt { get; init; }
+
+    /// <summary>Gets the optional copy cap for singleton-exempt cards.</summary>
+    public int? MaxCopies { get; init; }
 }
