@@ -58,6 +58,26 @@ const buildFixture = (): HTMLInputElement => {
 };
 
 describe('cut-lab plan panel', () => {
+  it('folds lower-ranked themes but keeps checked themes visible when collapsed', () => {
+    document.body.innerHTML = `<fieldset data-cut-lab-theme-fold>
+      <div id="theme-rows">${Array.from({ length: 15 }, (_, i) => `<label ${i >= 12 ? 'data-cut-lab-theme-extra="true"' : ''}><input type="checkbox" ${i === 14 ? 'checked' : ''} />Theme ${i}</label>`).join('')}</div>
+      <button hidden type="button" data-cut-lab-theme-toggle aria-controls="theme-rows" aria-expanded="true">Show fewer themes</button>
+    </fieldset>`;
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    const button = document.querySelector<HTMLButtonElement>('[data-cut-lab-theme-toggle]')!;
+    const extras = [...document.querySelectorAll<HTMLElement>('[data-cut-lab-theme-extra]')];
+    expect(button.hidden).toBe(false);
+    expect(button.textContent).toBe('Show all 15 themes');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(extras.map(row => row.hidden)).toEqual([true, true, false]);
+    button.click();
+    expect(button.textContent).toBe('Show fewer themes');
+    expect(extras.every(row => !row.hidden)).toBe(true);
+    extras[0].querySelector('input')!.checked = true;
+    button.click();
+    expect(extras.map(row => row.hidden)).toEqual([false, true, false]);
+  });
+
   it('hides the zero-selection notice after an archetype-only apply', async () => {
     buildFixture();
     const radio = document.querySelector<HTMLInputElement>('input[name="PlanArchetype"]')!;

@@ -5784,6 +5784,17 @@ input[data-cut-lab-goal] {
   font-weight: 600;
 }
 
+.cut-lab-plan-panel__themes [hidden] { display: none; }
+
+#cut-lab-theme-rows {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: inherit;
+  gap: inherit;
+}
+
+[data-cut-lab-theme-toggle] { grid-column: 1 / -1; justify-self: start; }
+
 .cut-lab-plan-panel__row {
   display: flex;
   align-items: flex-start;

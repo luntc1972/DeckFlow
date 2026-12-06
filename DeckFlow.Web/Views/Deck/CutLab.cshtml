@@ -676,7 +676,7 @@
                             </label>
                         }
                     </fieldset>
-                    <fieldset class="cut-lab-plan-panel__themes">
+                    <fieldset class="cut-lab-plan-panel__themes" data-cut-lab-theme-fold>
                         <legend>Commander themes</legend>
                         @if (Model.PlanPanel.CommanderThemesUnavailable)
                         {
@@ -684,15 +684,21 @@
                         }
                         else
                         {
-                            @foreach (var theme in Model.PlanPanel.ThemeRows)
+                            <div id="cut-lab-theme-rows">
+                            @foreach (var (theme, index) in Model.PlanPanel.ThemeRows.OrderByDescending(theme => theme.SharePercent).Select((theme, index) => (theme, index)))
                             {
-                                <label class="cut-lab-plan-panel__row">
+                                <label class="cut-lab-plan-panel__row" data-cut-lab-theme-extra="@(index >= 12 ? "true" : "false")">
                                     <input type="checkbox" name="PlanThemes" value="@theme.Slug" checked="@(theme.IsChecked ? "checked" : null)" data-cut-lab-plan-checkbox />
                                     <span class="cut-lab-plan-panel__row-body">
                                         <span class="cut-lab-plan-panel__row-name">@theme.DisplayName</span>
                                         <span class="cut-lab-plan-panel__row-definition">@theme.DeckCount decks (@theme.SharePercent.ToString("0.#")%) on EDHREC</span>
                                     </span>
                                 </label>
+                            }
+                            </div>
+                            @if (Model.PlanPanel.ThemeRows.Count > 12)
+                            {
+                                <button type="button" hidden data-cut-lab-theme-toggle aria-controls="cut-lab-theme-rows" aria-expanded="true">Show fewer themes</button>
                             }
                         }
                     </fieldset>

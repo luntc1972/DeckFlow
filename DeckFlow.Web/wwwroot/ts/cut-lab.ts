@@ -5965,7 +5965,28 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     });
   };
 
+  const initializeThemeFold = (): void => {
+    const fieldset = document.querySelector<HTMLElement>('[data-cut-lab-theme-fold]');
+    const button = fieldset?.querySelector<HTMLButtonElement>('[data-cut-lab-theme-toggle]');
+    if (!fieldset || !button || !button.hidden) return;
+
+    const extras = [...fieldset.querySelectorAll<HTMLElement>('[data-cut-lab-theme-extra="true"]')];
+    const count = fieldset.querySelectorAll('input[type="checkbox"]').length;
+    const update = (expanded: boolean): void => {
+      extras.forEach(row => {
+        row.hidden = !expanded && !row.querySelector<HTMLInputElement>('input')?.checked;
+      });
+      button.setAttribute('aria-expanded', String(expanded));
+      button.textContent = expanded ? 'Show fewer themes' : `Show all ${count} themes`;
+    };
+    button.hidden = false;
+    update(false);
+    button.addEventListener('click', () => update(button.getAttribute('aria-expanded') !== 'true'));
+    fieldset.addEventListener('change', () => update(button.getAttribute('aria-expanded') === 'true'));
+  };
+
   const initializeCutLab = (): void => {
+    initializeThemeFold();
     initializeSectionCollapseState();
     relocateScenarioSection();
     indexSections();
