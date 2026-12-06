@@ -164,15 +164,13 @@ public sealed class ModularCardLegalityRulesTests
         Assert.True(facts.MaxCopies == 12, "RED CreateFacts_UpToDigitsOracle_CapsAtThatNumber");
     }
 
-    /// <summary>Verifies synthetic unknown cap word remains uncapped.</summary>
+    /// <summary>Verifies an unreadable copy cap is reported as unverifiable.</summary>
     [Fact]
-    public void CreateFacts_UpToUnknownWord_IsExemptWithoutCap()
+    public void CreateFacts_UpToUnknownWord_ReturnsNull()
     {
         var facts = CreateFacts(oracleTexts: ["A deck can have up to umpteen cards named Test Card."]);
 
-        Assert.NotNull(facts);
-        Assert.True(facts.IsSingletonExempt);
-        Assert.Null(facts.MaxCopies);
+        Assert.Null(facts);
     }
 
     /// <summary>Verifies the second face can grant exemption.</summary>
