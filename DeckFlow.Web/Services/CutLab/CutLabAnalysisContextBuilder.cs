@@ -687,20 +687,30 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         IReadOnlySet<string> commanderNames,
         IReadOnlyDictionary<string, ScryfallCardData> cardsByName)
     {
+        if (classification.AlmostIncludedCombos.Count == 0)
+        {
+            return classification;
+        }
+
         string[] names = workingList.Where(card => card.IsCommander)
             .Select(card => CutLabCardNames.Normalize(card.Name))
             .Concat(commanderNames)
             .Distinct(CutLabCardNames.Comparer)
             .ToArray();
+        if (names.Length == 0)
+        {
+            return classification;
+        }
+
         IReadOnlyList<string>? Identity(string name)
             => cardsByName.GetValueOrDefault(CutLabCardNames.Normalize(name))?.ColorIdentity
                 ?? _scryfallReferenceResolver.GetCachedColorIdentity(name);
 
         IReadOnlyList<string>?[] identities = names.Select(Identity).ToArray();
         int unknownCommanderCount = identities.Count(identity => identity is null);
-        if (identities.Length == 0 || unknownCommanderCount > 0)
+        if (unknownCommanderCount > 0)
         {
-            _logger.LogWarning("Cut Lab: skipping near-combo color filtering for {CommanderCount} commanders with {UnknownCommanderCount} unknown identities.",
+            _logger.LogInformation("Cut Lab: skipping near-combo color filtering for {CommanderCount} commanders with {UnknownCommanderCount} unknown identities.",
                 identities.Length, unknownCommanderCount);
             return classification;
         }

@@ -232,6 +232,49 @@ public sealed class CutLabAnalysisContextBuilderTests
         }
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task BuildAsync_NearComboColorFiltering_LogsOnlyWhenCommanderIdentityUnknown(bool hasCommander, bool hasNearCombo)
+    {
+        var pool = new List<CutLabPoolCard> { PoolCard("Near Piece", "Artifact") };
+        if (hasCommander)
+        {
+            pool.Add(PoolCard("Unknown Commander", "Legendary Creature", isCommander: true));
+        }
+
+        var resolver = new CountingResolver(
+        [
+            Spell("Near Piece", "Artifact"),
+            Spell("Unknown Commander", "Legendary Creature") with { ColorIdentity = null },
+        ]);
+        var logger = new FakeLogger<CutLabAnalysisContextBuilder>();
+        var nearCombo = new SpellbookAlmostCombo("Missing Piece", ["Near Piece"], ["Win"], "Assemble both.");
+        var builder = new CutLabAnalysisContextBuilder(
+            resolver,
+            new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            new LocalSpellbookService { Result = new CommanderSpellbookResult([], hasNearCombo ? [nearCombo] : []) },
+            logger: logger);
+
+        CutLabAnalysisContext context = await builder.BuildAsync(pool, "Focused", hasCommander ? ["Unknown Commander"] : []);
+
+        Assert.Equal(hasNearCombo ? 1 : 0, context.Classification.AlmostIncludedCombos.Count);
+        var entries = logger.Entries.Where(entry => entry.Message.StartsWith("Cut Lab: skipping near-combo color filtering", StringComparison.Ordinal));
+        if (hasCommander && hasNearCombo)
+        {
+            var entry = Assert.Single(entries);
+            Assert.Equal(LogLevel.Information, entry.Level);
+            Assert.Equal("Cut Lab: skipping near-combo color filtering for 1 commanders with 1 unknown identities.", entry.Message);
+        }
+        else
+        {
+            Assert.Empty(entries);
+        }
+    }
+
     [Fact]
     public async Task BuildAsync_NearComboCard_ResolvesMembershipWithMissingCard()
     {
