@@ -7,6 +7,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Web.Services;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -16,7 +17,7 @@ namespace DeckFlow.Web.Services.Modular;
 /// Adapts the shared deck-import pathway and the Phase 1 <see cref="ModularDeckCompiler"/> to the
 /// Deck Modules browser session. Imports exactly one baseline, keeps the imported command zone
 /// immutable, and compiles the submitted manual state without retaining any server-side project
-/// state and without any outbound network call during compilation.
+/// state. Synchronous compilation uses injected facts; asynchronous compilation may resolve facts.
 /// </summary>
 public sealed class DeckModulesPageService : IDeckModulesPageService
 {
@@ -30,6 +31,8 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
     private readonly IModularCardLegalityCatalog? _legalityCatalog;
     private readonly ITimeLimitedDataProtector _baselineProtector;
     private readonly TimeProvider _timeProvider;
+    private readonly IModularCardLegalityResolver? _legalityResolver;
+    private readonly ILogger<DeckModulesPageService> _logger;
 
     /// <summary>
     /// Creates a new service backed by the shared deck loader and an optional injected
@@ -40,11 +43,15 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
     /// <param name="dataProtectionProvider">Protects the imported baseline returned to the browser.</param>
     /// <param name="legalityCatalog">Optional already-resolved card-legality facts.</param>
     /// <param name="timeProvider">Clock used to issue time-limited baseline tokens.</param>
+    /// <param name="legalityResolver">Optional resolver for asynchronous compilation.</param>
+    /// <param name="logger">Optional logger for legality resolution failures.</param>
     public DeckModulesPageService(
         IDeckEntryLoader deckEntryLoader,
         IDataProtectionProvider dataProtectionProvider,
         IModularCardLegalityCatalog? legalityCatalog = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IModularCardLegalityResolver? legalityResolver = null,
+        ILogger<DeckModulesPageService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(deckEntryLoader);
         ArgumentNullException.ThrowIfNull(dataProtectionProvider);
@@ -52,6 +59,8 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
         _legalityCatalog = legalityCatalog;
         _baselineProtector = dataProtectionProvider.CreateProtector(BaselineProtectionPurpose).ToTimeLimitedDataProtector();
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _legalityResolver = legalityResolver;
+        _logger = logger ?? NullLogger<DeckModulesPageService>.Instance;
     }
 
     /// <inheritdoc />
@@ -110,31 +119,79 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
     /// <inheritdoc />
     public DeckModulesServiceResult<DeckModulesCompilationViewModel> Compile(DeckModulesCompilationRequest request)
     {
+        var (project, error) = PrepareCompilation(request);
+        if (project is null)
+        {
+            return DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure(error!);
+        }
+
+        var selection = new ModularDeckSelection { StrategyId = request.SelectedAlternativeId };
+        return MapCompilation(new ModularDeckCompiler(_legalityCatalog).Compile(project, selection));
+    }
+
+    /// <inheritdoc />
+    public async Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileAsync(
+        DeckModulesCompilationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (_legalityResolver is null)
+        {
+            return Compile(request);
+        }
+
+        var (project, error) = PrepareCompilation(request);
+        if (project is null)
+        {
+            return DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure(error!);
+        }
+
+        var selection = new ModularDeckSelection { StrategyId = request.SelectedAlternativeId };
+        var initial = new ModularDeckCompiler().Compile(project, selection);
+        var names = initial.Entries.Select(entry => entry.Name).ToArray();
+        var catalog = _legalityCatalog;
+        try
+        {
+            catalog = await _legalityResolver.ResolveAsync(names, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning("Legality resolution failed for {NameCount} names ({ExceptionType})", names.Length, ex.GetType().Name);
+        }
+
+        return MapCompilation(new ModularDeckCompiler(catalog).Compile(project, selection));
+    }
+
+    private (ModularDeckProject? Project, string? Error) PrepareCompilation(DeckModulesCompilationRequest request)
+    {
         ArgumentNullException.ThrowIfNull(request);
 
         if (!TryReadBaseline(request.BaselineToken, out var baseline))
         {
-            return DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure(InvalidBaselineMessage);
+            return (null, InvalidBaselineMessage);
         }
 
         var validationError = ValidateCompilationRequest(request);
         if (validationError is not null)
         {
-            return DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure(validationError);
+            return (null, validationError);
         }
 
         var protectedCommandZone = ToDeckEntries(baseline.CommandZone);
         var protectedBaselineMainboard = ToDeckEntries(baseline.BaselineMainboardEntries);
         if (!EntriesMatch(protectedCommandZone, request.CommandZone) || !EntriesMatch(protectedBaselineMainboard, request.BaselineMainboardEntries))
         {
-            return DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure("The imported baseline no longer matches the submitted deck.");
+            return (null, "The imported baseline no longer matches the submitted deck.");
         }
 
-        var project = BuildProject(request, protectedCommandZone, protectedBaselineMainboard);
-        var selection = new ModularDeckSelection { StrategyId = request.SelectedAlternativeId };
-        var compiler = new ModularDeckCompiler(_legalityCatalog);
-        var compilation = compiler.Compile(project, selection);
+        return (BuildProject(request, protectedCommandZone, protectedBaselineMainboard), null);
+    }
 
+    private static DeckModulesServiceResult<DeckModulesCompilationViewModel> MapCompilation(ModularDeckCompilation compilation)
+    {
         var viewModel = new DeckModulesCompilationViewModel
         {
             IsStructurallyValid = compilation.IsStructurallyValid,

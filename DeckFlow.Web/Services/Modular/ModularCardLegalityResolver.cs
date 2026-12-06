@@ -1,0 +1,114 @@
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Modular;
+using DeckFlow.Core.Normalization;
+using DeckFlow.Web.Services.Scryfall;
+using RestSharp;
+
+namespace DeckFlow.Web.Services.Modular;
+
+/// <summary>Resolves available Commander legality facts through the shared Scryfall collection pathway.</summary>
+internal sealed class ModularCardLegalityResolver(
+    IScryfallCardResolver scryfallCardResolver,
+    ILogger<ModularCardLegalityResolver> logger) : IModularCardLegalityResolver
+{
+    /// <inheritdoc />
+    public async Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken = default)
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in cardNames)
+        {
+            var key = CardNormalizer.Normalize(name);
+            if (!string.IsNullOrWhiteSpace(key))
+            {
+                names.TryAdd(key, name);
+            }
+        }
+
+        var facts = new Dictionary<string, ModularCardLegalityFacts>(StringComparer.OrdinalIgnoreCase);
+        foreach (var chunk in ScryfallBatching.Chunk(names.ToArray(), ScryfallLimits.CollectionBatchSize))
+        {
+            try
+            {
+                var request = new RestRequest("cards/collection", Method.Post);
+                request.AddJsonBody(new { identifiers = chunk.Select(pair => new { name = ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value) }).ToArray() });
+                var response = await scryfallCardResolver.ExecuteCollectionAsync(request, cancellationToken);
+                if ((int)response.StatusCode is < 200 or >= 300 || response.Data is null)
+                {
+                    logger.LogWarning("Legality collection failed for {ChunkCount} of {NameCount} names (status {StatusCode})",
+                        chunk.Count, names.Count, (int)response.StatusCode);
+                    break;
+                }
+
+                var chunkFacts = MatchFacts(chunk, response.Data.Data);
+                foreach (var pair in chunkFacts)
+                {
+                    facts.Add(pair.Key, pair.Value);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("Legality collection failed for {ChunkCount} of {NameCount} names ({ExceptionType})",
+                    chunk.Count, names.Count, ex.GetType().Name);
+                break;
+            }
+        }
+
+        return new Snapshot(facts);
+    }
+
+    private static Dictionary<string, ModularCardLegalityFacts> MatchFacts(
+        IReadOnlyList<KeyValuePair<string, string>> chunk, IReadOnlyList<ScryfallCard> cards)
+    {
+        var matches = new Dictionary<string, ScryfallCard>(StringComparer.OrdinalIgnoreCase);
+        foreach (var card in cards)
+        {
+            AddMatch(card.Name, card);
+            foreach (var face in card.CardFaces ?? [])
+            {
+                AddMatch(face.Name, card);
+            }
+        }
+
+        var facts = new Dictionary<string, ModularCardLegalityFacts>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in chunk)
+        {
+            var key = MatchKey(pair.Value);
+            if (key is null || !matches.TryGetValue(key, out var card))
+            {
+                continue;
+            }
+
+            var oracleTexts = new[] { card.OracleText }.Concat((card.CardFaces ?? []).Select(face => face.OracleText)).ToArray();
+            var resolved = ModularCardLegalityRules.CreateFacts(card.TypeLine, oracleTexts, card.ColorIdentity, card.Legalities);
+            if (resolved is not null)
+            {
+                facts.Add(pair.Key, resolved);
+            }
+        }
+
+        return facts;
+
+        void AddMatch(string name, ScryfallCard card)
+        {
+            var key = MatchKey(name);
+            if (key is not null)
+            {
+                matches.TryAdd(key, card);
+            }
+        }
+    }
+
+    private static string? MatchKey(string name) => CommanderSearchKey.Normalize(CardNormalizer.Normalize(name));
+
+    private sealed class Snapshot(Dictionary<string, ModularCardLegalityFacts> facts) : IModularCardLegalityCatalog
+    {
+        private readonly Dictionary<string, ModularCardLegalityFacts> _facts = new(facts, StringComparer.OrdinalIgnoreCase);
+
+        public ModularCardLegalityFacts? GetFacts(string normalizedCardName)
+            => _facts.TryGetValue(normalizedCardName, out var value) ? value : null;
+    }
+}

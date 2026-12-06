@@ -16,6 +16,10 @@ public static partial class CardGroundingRules
     [GeneratedRegex(@"^\s*Basic(\s+\w+)*\s+Land\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BasicLandTypeRegex();
 
+    /// <summary>Determines whether the type line describes a basic land.</summary>
+    public static bool IsBasicLandTypeLine(string? typeLine)
+        => !string.IsNullOrWhiteSpace(typeLine) && BasicLandTypeRegex().IsMatch(typeLine);
+
     /// <summary>
     /// Determines whether a card is legal in Commander using Scryfall legality data.
     /// </summary>
@@ -72,7 +76,7 @@ public static partial class CardGroundingRules
 
         // Why: Scryfall renders basics as "Basic Land - X" and snow basics as "Basic Snow Land - X",
         // so match the "Basic ... Land" supertype shape rather than one literal spelling.
-        if (BasicLandTypeRegex().IsMatch(typeLine))
+        if (IsBasicLandTypeLine(typeLine))
         {
             return false;
         }

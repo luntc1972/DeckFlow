@@ -43,9 +43,14 @@ public interface IDeckModulesPageService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Compiles the submitted browser-session project and active selection. Performs no outbound
-    /// network calls: card-legality facts are either already injected or reported as unverifiable.
+    /// Compiles the submitted browser-session project and active selection. Uses only injected
+    /// card-legality facts; unavailable facts are reported as unverifiable.
     /// </summary>
     /// <param name="request">The compilation request.</param>
     DeckModulesServiceResult<DeckModulesCompilationViewModel> Compile(DeckModulesCompilationRequest request);
+
+    /// <summary>Compiles the submitted project, optionally resolving card-legality facts.</summary>
+    Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileAsync(
+        DeckModulesCompilationRequest request,
+        CancellationToken cancellationToken = default) => Task.FromResult(Compile(request));
 }

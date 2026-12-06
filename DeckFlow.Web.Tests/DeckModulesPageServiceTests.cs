@@ -12,7 +12,10 @@ using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
+using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
 using RestSharp;
@@ -527,6 +530,35 @@ public sealed class DeckModulesPageServiceTests
     }
 
     [Fact]
+    public async Task CompileAsync_BannedCardFromScryfall_NamesItUnderBannedCard()
+    {
+        var upstream = new FakeScryfallLegalityResolver();
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        var banned = Assert.Single(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.BannedCard);
+        Assert.Equal(new[] { "Alt A Card" }, banned.AffectedIdentifiers);
+        Assert.DoesNotContain(result.Value.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        Assert.Equal(new[] { "Command Card", "Alt A Card" }, Assert.Single(upstream.Requests));
+    }
+
+    [Fact]
+    public async Task CompileAsync_WithoutResolver_MatchesSynchronousCompile()
+    {
+        var service = CreateService(CreateLoader());
+        var request = BuildMinimalTwoAlternativeRequest();
+
+        var synchronous = service.Compile(request);
+        var asynchronous = await service.CompileAsync(request);
+
+        Assert.Equal(synchronous.Succeeded, asynchronous.Succeeded);
+        Assert.Equal(JsonSerializer.Serialize(synchronous.Value), JsonSerializer.Serialize(asynchronous.Value));
+    }
+
+    [Fact]
     public void Compile_ReportsUnverifiableFactsWhenNoLegalityCatalogIsInjected()
     {
         var request = BuildMinimalTwoAlternativeRequest();
@@ -915,8 +947,9 @@ public sealed class DeckModulesPageServiceTests
     private static DeckModulesPageService CreateService(
         IDeckEntryLoader loader,
         IModularCardLegalityCatalog? catalog = null,
-        TimeProvider? timeProvider = null)
-        => new(loader, DataProtectionProvider, catalog, timeProvider);
+        TimeProvider? timeProvider = null,
+        IModularCardLegalityResolver? legalityResolver = null)
+        => new(loader, DataProtectionProvider, catalog, timeProvider, legalityResolver);
 
     private static string CreateBaselineToken(
         IReadOnlyList<DeckEntry> commandZone,
@@ -927,6 +960,38 @@ public sealed class DeckModulesPageServiceTests
         return DataProtectionProvider.CreateProtector("DeckFlow.DeckModules.Baseline.v1")
             .ToTimeLimitedDataProtector()
             .Protect(payload, expiresAt ?? TimeProvider.System.GetUtcNow().AddMinutes(30));
+    }
+
+    private sealed class FakeScryfallLegalityResolver : IScryfallCardResolver
+    {
+        public List<string[]> Requests { get; } = new();
+
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        {
+            var body = request.Parameters.Single(parameter => parameter.Type == ParameterType.RequestBody);
+            Requests.Add(JsonSerializer.SerializeToElement(body.Value).GetProperty("identifiers")
+                .EnumerateArray().Select(identifier => identifier.GetProperty("name").GetString()!).ToArray());
+
+            return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            {
+                StatusCode = HttpStatusCode.OK,
+                Data = new ScryfallCollectionResponse(
+                    [CreateCard("Alt A Card", "Creature — Test", "banned"), CreateCard("Command Card", "Legendary Creature — Test", "legal")], []),
+            });
+        }
+
+        private static ScryfallCard CreateCard(string name, string typeLine, string status)
+            => new(name, null, typeLine, null, null, null, null, [], null, null, null,
+                Legalities: new Dictionary<string, string> { ["commander"] = status });
+
+        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
     }
 
     private sealed class FakeLegalityCatalog : IModularCardLegalityCatalog
