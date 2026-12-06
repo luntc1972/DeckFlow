@@ -105,7 +105,7 @@ test('dashboard and youtube export use shared cards', async ({ page }) => {
   await page.goto('/Admin');
   await expect(page.locator('h1')).toHaveText('Dashboard');
   await expect(page.locator('.admin-page-header__lede')).toHaveText('Quick access to admin functions.');
-  await expect(page.locator('a.admin-card.admin-card--link')).toHaveCount(9);
+  await expect(page.locator('a.admin-card.admin-card--link')).toHaveCount(8);
   await expect(page.locator('.admin-hub-personal-tools a.admin-card.admin-card--link')).toHaveCount(2);
   await page.goto('/Admin/YoutubeExport');
   await expect(page.locator('h1')).toHaveText('YouTube Export');

@@ -13,30 +13,6 @@ namespace DeckFlow.Web.Tests;
 public sealed class SuppressionWiringTests
 {
     [Fact]
-    public void ContentKbStores_UseRegisteredSuppressionStoreAndResolver()
-    {
-        using var provider = CreateProvider();
-        var resolver = provider.GetRequiredService<ICreatorIdentityResolver>();
-
-        AssertStore(provider.GetRequiredService<IContentSourceStore>(), resolver, true, true);
-        AssertStore(provider.GetRequiredService<IContentVideoStore>(), resolver, true, false);
-        AssertStore(provider.GetRequiredService<IContentSiteIndexStore>(), resolver, false, true);
-        AssertStore(provider.GetRequiredService<ICreatorStyleStatedRuleStore>(), resolver, true, true);
-    }
-
-    [Fact]
-    public void ContentKbStoreResolution_DoesNotCreateResolverCycle()
-    {
-        using var provider = CreateProvider();
-
-        _ = provider.GetRequiredService<IContentSourceStore>();
-        _ = provider.GetRequiredService<IContentVideoStore>();
-        _ = provider.GetRequiredService<IContentSiteIndexStore>();
-        _ = provider.GetRequiredService<ICreatorStyleStatedRuleStore>();
-        _ = provider.GetRequiredService<ICreatorIdentityResolver>();
-    }
-
-    [Fact]
     public void CreatorStyleStores_UseRegisteredSuppressionStoreAndResolverWithoutCycle()
     {
         using var provider = CreateCreatorStyleProvider();
@@ -46,17 +22,11 @@ public sealed class SuppressionWiringTests
         AssertStore(provider.GetRequiredService<ICreatorStyleProfileStore>(), resolver, true, true);
     }
 
-    private static ServiceProvider CreateProvider()
-        => new ServiceCollection()
-            .AddDeckFlowContentKbStores(RelationalDatabaseConnection.FromSqlitePath(Path.GetTempFileName()))
-            .BuildServiceProvider();
-
     private static ServiceProvider CreateCreatorStyleProvider()
     {
         var contentBase = Path.Combine(Path.GetTempPath(), "suppression-wiring-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(contentBase);
         return new ServiceCollection()
-            .AddDeckFlowContentKbStores(RelationalDatabaseConnection.FromSqlitePath(Path.GetTempFileName()))
             .AddDeckFlowCategoryKnowledge(new TestEnvironment(contentBase))
             .AddDeckFlowCreatorStyle(new TestEnvironment(contentBase))
             .BuildServiceProvider();

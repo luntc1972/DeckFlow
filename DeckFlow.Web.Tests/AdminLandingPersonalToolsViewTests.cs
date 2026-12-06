@@ -35,7 +35,7 @@ public sealed class AdminLandingPersonalToolsViewTests
         var cards = document.QuerySelectorAll("a.admin-card.admin-card--link");
         var hrefs = cards.Select(card => card.GetAttribute("href")).ToArray();
 
-        Assert.Equal(new[] { "/Admin/Feedback", "/Admin/Flags", "/Admin/Tools", "/Admin/Harvest", "/Admin/Analytics", "/Admin/ContentKb", "/Admin/YoutubeExport", "/Admin/CreatorStyle", "/Admin/CreatorProfile" }, hrefs);
+        Assert.Equal(new[] { "/Admin/Feedback", "/Admin/Flags", "/Admin/Tools", "/Admin/Harvest", "/Admin/Analytics", "/Admin/YoutubeExport", "/Admin/CreatorStyle", "/Admin/CreatorProfile" }, hrefs);
         Assert.All(cards, card =>
         {
             Assert.NotNull(card.QuerySelector("h2.admin-card__title"));

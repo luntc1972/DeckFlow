@@ -28,6 +28,18 @@ public static class CreatorStyleServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(environment);
 
+        var connection = DeckFlowDatabaseConnectionFactory.CreateLocalContentKbConnection(environment);
+        services.AddSingleton<ICreatorSuppressionStore>(_ => new CreatorSuppressionStore(connection));
+        services.AddSingleton<IContentSourceStore>(provider => new ContentSourceStore(
+            connection,
+            suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),
+            identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
+        services.AddSingleton<IContentSiteIndexStore>(provider => new ContentSiteIndexStore(
+            connection,
+            suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),
+            identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
+        services.AddSingleton<ICreatorIdentityResolver, CreatorIdentityResolver>();
+
         services.AddHttpClient("archidekt-owner", client =>
         {
             client.BaseAddress = new Uri("https://archidekt.com/");
@@ -68,7 +80,6 @@ public static class CreatorStyleServiceCollectionExtensions
 
         services.AddSingleton<ICreatorSuppressionGate, CreatorSuppressionGate>();
         services.AddSingleton<CreatorWhitelistPoolBuilder>();
-        services.AddSingleton<ICreatorStyleSeedLoader, CreatorStyleSeedLoader>();
         services.AddScoped<IArchidektOwnerClient, ArchidektOwnerClient>();
         services.AddSingleton<MoxfieldRequestPacer>();
         services.AddScoped<IMoxfieldOwnerClient, MoxfieldOwnerClient>();

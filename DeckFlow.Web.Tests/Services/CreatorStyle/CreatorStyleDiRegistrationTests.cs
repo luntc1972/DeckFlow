@@ -47,7 +47,6 @@ public sealed class CreatorStyleDiRegistrationTests
         typeof(ICreatorProfileSourceStore),
         typeof(ICreatorStyleProfileStore),
         typeof(CreatorWhitelistPoolBuilder),
-        typeof(ICreatorStyleSeedLoader),
         typeof(IArchidektOwnerClient),
         typeof(IMoxfieldOwnerClient),
         typeof(MoxfieldRequestPacer),
@@ -247,7 +246,6 @@ public sealed class CreatorStyleDiRegistrationTests
         services.AddSingleton<IFeatureFlagCache, FakeFeatureFlagCache>();
         services.AddSingleton<ICreatorIdentityResolver, FakeCreatorIdentityResolver>();
         services.AddSingleton<ICreatorSuppressionStore, FakeCreatorSuppressionStore>();
-        services.AddSingleton<ContentKbArtifactPathResolver>();
         services.AddSingleton<PacketSessionCache>();
         services.AddSingleton<IArchidektDeckImporter, ArchidektApiDeckImporter>();
         services.AddSingleton<IMoxfieldDeckImporter, MoxfieldApiDeckImporter>();

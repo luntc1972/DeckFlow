@@ -28,13 +28,8 @@
             <div class="tool-nav__dropdown">
                 @foreach (var tool in section.Tools)
                 {
-                    var linkTitle = tool.Key == "content-kb"
-                        ? "Browse distilled creator advice and copyable prompts"
-                        : null;
-
                     <a class="tool-nav__link @(tool.Tab == Model ? "is-active" : string.Empty)"
-                       href="@Url.Content("~" + tool.Route)"
-                       title="@linkTitle">
+                       href="@Url.Content("~" + tool.Route)">
                         <span class="tool-nav__link-icon" aria-hidden="true">
                             @await Html.PartialAsync("_ToolTileIcon", tool.IconKey)
                         </span>

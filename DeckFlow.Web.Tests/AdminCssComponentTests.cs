@@ -125,16 +125,6 @@ public sealed class AdminCssComponentTests
     }
 
     [Fact]
-    public void ContentKbTagBadge_AllowsLongTagsToWrap()
-    {
-        const string selector = ".admin-shell .admin-table td[data-label=\"Tags\"] .admin-badge";
-        AssertDeclares(selector, "white-space", "normal");
-        AssertDeclares(selector, "overflow-wrap", "break-word");
-        AssertDeclares(selector, "max-width", "100%");
-        AssertDeclares(selector, "border-radius", "var(--radius-sm)");
-    }
-
-    [Fact]
     public void Badge_UsesLabelTextSize()
     {
         AssertDeclares(".admin-shell .admin-badge", "font-size", "var(--text-label)");
@@ -144,22 +134,6 @@ public sealed class AdminCssComponentTests
     public void StatTileBadge_UsesFourPixelRadius()
     {
         AssertDeclares(".admin-shell .admin-stat-tile .admin-badge", "border-radius", "var(--radius-sm)");
-    }
-
-    [Fact]
-    public void ContentKbTitleAndSource_BreakAtWordBoundaries()
-    {
-        const string selector = ".admin-shell #kb-entries-table .admin-kb-title, .admin-shell #kb-entries-table .admin-kb-source";
-        AssertDeclares(selector, "overflow-wrap", "break-word");
-    }
-
-    [Fact]
-    public void ContentKbTitleAndSource_WrapAnywhereOnMobileCards()
-    {
-        const string selector = ".admin-shell #kb-entries-table .admin-kb-title, .admin-shell #kb-entries-table .admin-kb-source";
-        var declarations = SingleRule(selector, "admin-mobile.css");
-        declarations.TryGetValue("overflow-wrap", out var overflowWrap);
-        Assert.True(overflowWrap == "anywhere", selector + " must declare overflow-wrap: anywhere; actual: " + (overflowWrap ?? "missing"));
     }
 
     [Fact]

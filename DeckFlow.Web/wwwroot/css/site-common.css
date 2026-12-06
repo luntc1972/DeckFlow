@@ -751,75 +751,6 @@ summary:focus-visible,
   margin-top: 0.5rem;
 }
 
-.kb-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  padding: 0;
-  border: 0;
-}
-
-.kb-filter-bar > input,
-.kb-filter-bar > label {
-  flex: 0 1 22rem;
-  min-width: 7.5rem;
-}
-
-.kb-filter-bar label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-.kb-filter-bar input,
-.kb-filter-bar select:not(.df-select__native) {
-  width: 100%;
-  min-height: 44px;
-}
-
-/* The Filters disclosure drops to its own full-width row; its selects then lay
-   out in a responsive horizontal grid instead of the default vertical stack.
-   The grid lives on an inner wrapper (not the <details> itself) because
-   flexing/gridding a <details> element renders its slotted content as a column
-   in Chromium. */
-.kb-filter-bar > .kb-filters {
-  flex: 1 1 100%;
-}
-
-.kb-filters__summary {
-  margin: 0;
-  cursor: pointer;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-weight: 600;
-}
-
-.kb-filters__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0.5rem 0.75rem;
-  margin-top: 0.5rem;
-}
-
-.kb-tag {
-  display: inline-flex;
-  align-items: center;
-  margin: 0.2rem 0.25rem 0 0;
-  padding: 0.1rem 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  color: var(--muted);
-  background: var(--panel-soft-bg);
-  white-space: nowrap;
-}
-
 .kb-chip-area {
   margin: 1rem 0 1.5rem;
   padding: 1rem;
@@ -926,54 +857,10 @@ summary:focus-visible,
   color: var(--danger);
 }
 
-.kb-empty {
-  color: var(--muted);
-  font-style: italic;
-  margin-top: 2rem;
-  text-align: center;
-}
-
-.kb-artifact-prose {
-  max-width: 72ch;
-  line-height: 1.6;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  padding: 1.5rem 1.75rem;
-  color: var(--ink, inherit);
-}
-
-/* The KB article header (title + source line) sat flush against the deck-tool
-   nav below it because a bare <header> has no bottom margin; match the .hero
-   margin that the deck-tool pages use so the nav gets the same breathing room. */
-.kb-artifact-header {
-  margin-bottom: 1rem;
-}
-
 /* Separate the Analysis questions picker from the candidate-references panel
    directly above it; the picker section itself only carries a bottom margin. */
 .prompt-question-picker {
   margin-bottom: 1rem;
-}
-
-@media (max-width: 600px) {
-  .kb-filter-bar {
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .kb-filter-bar > input,
-  .kb-filter-bar > label {
-    flex: 0 0 auto;
-  }
-
-  .kb-artifact-prose {
-    padding: 1rem;
-  }
-
-  .kb-artifact-prose .copy-button {
-    width: 100%;
-  }
 }
 
 .hub-hero {
@@ -1899,19 +1786,6 @@ table[data-prompt-cedh-reference-table] th[aria-sort="descending"] .cedh-sort-in
 }
 .help-breadcrumb a:hover,
 .help-breadcrumb a:focus-visible {
-    text-decoration: underline;
-}
-.kb-artifact-back {
-    margin-top: 1.5rem;
-}
-.kb-back-link {
-    display: inline-block;
-    color: var(--link, var(--accent-strong, var(--accent)));
-    text-decoration: none;
-    font-size: var(--fs-base);
-}
-.kb-back-link:hover,
-.kb-back-link:focus-visible {
     text-decoration: underline;
 }
 .help-prose {

@@ -112,12 +112,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* Why: the desktop break-word rule for KB title/source carries ID specificity and would otherwise beat the card-cell anywhere rule, so a long URL title would push the card table sideways at 320px. */
-  .admin-shell #kb-entries-table .admin-kb-title,
-  .admin-shell #kb-entries-table .admin-kb-source {
-    overflow-wrap: anywhere;
-  }
-
   /* Visual-only label for sighted users; real column context comes from <th>. */
   .admin-shell .admin-table--card td::before {
     content: attr(data-label);
@@ -152,53 +146,7 @@
     display: inline-flex;
   }
 
-  .admin-shell .admin-table--card td[data-label="Tags"] {
-    align-items: flex-start;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space-sm);
-  }
 
-  .admin-shell .admin-table--card td[data-label="Tags"]::before {
-    width: 100%;
-  }
-
-  .admin-shell .admin-table--card td[data-label="Tags"] .admin-badge {
-    flex: 0 0 auto;
-  }
-
-  .admin-shell #kb-entries-table thead th {
-    position: static;
-  }
-
-  .admin-shell #kb-entries-table tbody tr:nth-child(even) {
-    background: color-mix(in srgb, var(--panel) 40%, transparent);
-  }
-
-  .admin-shell #kb-entries-table tbody tr:nth-child(even) td,
-  .admin-shell #kb-entries-table tbody tr:hover td,
-  .admin-shell #kb-entries-table tbody tr:focus-within td {
-    background: transparent;
-  }
-
-  .admin-shell #kb-entries-table tbody tr:focus-within {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-  }
-
-  /* KB action cards collapse to one column on mobile so the action grid stays legible
-     after confirm-text relabels and does not fight the card-stack action layout. */
-  .admin-shell #kb-entries-table td[data-label="Action"],
-  .admin-shell section[aria-labelledby="kb-bulk-heading"] td[data-label="Actions"] {
-    display: grid;
-    grid-template-columns: 1fr;
-    align-items: stretch;
-    justify-content: stretch;
-  }
-
-  .admin-shell #kb-entries-table td[data-label="Action"] .admin-action-form,
-  .admin-shell section[aria-labelledby="kb-bulk-heading"] td[data-label="Actions"] .admin-action-form {
-    display: block;
-  }
 }
 
 @media (min-width: 769px) {
@@ -242,11 +190,4 @@
 @media (max-width: 768px) {
   .admin-shell .admin-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-shell .admin-card { padding: var(--space-md); }
-  /* In card-stack the title is its own row — let it wrap instead of ellipsis-clipping. */
-  .admin-shell .admin-table--card .admin-kb-title {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-    max-width: none;
-  }
 }

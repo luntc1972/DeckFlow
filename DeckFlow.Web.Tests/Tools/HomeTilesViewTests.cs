@@ -37,7 +37,6 @@ public sealed class HomeTilesViewTests
 
     [Theory]
     [InlineData("tool.manabase.enabled")]
-    [InlineData("tool.knowledge-base.enabled")]
     [InlineData("tool.categories.enabled")]
     public void Home_DoesNotContainHardcodedToolFlagLiterals(string flagKey)
     {

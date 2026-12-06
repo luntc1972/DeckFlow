@@ -1,0 +1,74 @@
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { defineConfig, devices } from '@playwright/test';
+import { tmpdir } from 'node:os';
+
+const windowsDotnetPath = '/mnt/c/Program Files/dotnet/dotnet.exe';
+const dotnetCommand = existsSync(windowsDotnetPath) ? `"${windowsDotnetPath}"` : 'dotnet';
+const port = 20517;
+const username = process.env.FEEDBACK_ADMIN_USER ?? 'admin';
+const password = process.env.FEEDBACK_ADMIN_PASSWORD ?? 'changeme-local';
+
+function seedFlagDatabase(): string {
+  let DatabaseSync: typeof import('node:sqlite').DatabaseSync;
+  try {
+    ({ DatabaseSync } = createRequire(join(process.cwd(), 'package.json'))('node:sqlite'));
+    if (!DatabaseSync) throw new Error('DatabaseSync is missing');
+  } catch {
+    throw new Error('KB removal tests require node:sqlite DatabaseSync (Node >= 22.13).');
+  }
+
+  const directory = mkdtempSync(join(existsSync(windowsDotnetPath) ? process.cwd() : tmpdir(), 'deckflow-kb-removal-'));
+  process.on('exit', () => rmSync(directory, { recursive: true, force: true }));
+  const database = new DatabaseSync(join(directory, 'feedback.db'));
+  try {
+    database.exec(`
+      CREATE TABLE IF NOT EXISTS feature_flags (
+        key        TEXT PRIMARY KEY,
+        enabled    INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO feature_flags (key, enabled) VALUES ('tool.knowledge-base.enabled', 1);
+    `);
+  } finally {
+    database.close();
+  }
+  return directory;
+}
+
+// Workers reload the config; only the runner creates and owns the database.
+process.env.DECKFLOW_E2E_KB_REMOVAL_DIR ??= seedFlagDatabase();
+const dataDirectory = process.env.DECKFLOW_E2E_KB_REMOVAL_DIR;
+const webServerWslEnv = existsSync(windowsDotnetPath)
+  ? [process.env.WSLENV, 'MTG_DATA_DIR/p:DECKFLOW_DATABASE_PROVIDER:DECKFLOW_DISABLE_AUTO_BROWSER:FEEDBACK_ADMIN_USER:FEEDBACK_ADMIN_PASSWORD'].filter(Boolean).join(':')
+  : process.env.WSLENV;
+
+export default defineConfig({
+  testDir: './e2e',
+  testMatch: 'kb-removal.spec.ts',
+  reporter: 'list',
+  use: {
+    baseURL: `http://localhost:${port}`,
+    headless: true,
+    httpCredentials: { username, password, send: 'always' },
+  },
+  projects: [
+    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'] } },
+  ],
+  webServer: {
+    command: `${dotnetCommand} run --launch-profile http-no-browser --urls http://localhost:${port}`,
+    url: `http://localhost:${port}`,
+    reuseExistingServer: false,
+    timeout: 120_000,
+    env: {
+      ASPNETCORE_ENVIRONMENT: 'Development',
+      MTG_DATA_DIR: dataDirectory,
+      DECKFLOW_DATABASE_PROVIDER: 'Sqlite',
+      DECKFLOW_DISABLE_AUTO_BROWSER: 'true',
+      FEEDBACK_ADMIN_USER: username,
+      FEEDBACK_ADMIN_PASSWORD: password,
+      WSLENV: webServerWslEnv,
+    },
+  },
+});

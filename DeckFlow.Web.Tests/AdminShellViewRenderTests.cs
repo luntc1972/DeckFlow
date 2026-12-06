@@ -12,7 +12,6 @@ public sealed class AdminShellViewRenderTests
     [InlineData("AdminLanding", "/Admin", "Dashboard")]
     [InlineData("AdminHarvest", "/Admin/Harvest", "Harvest")]
     [InlineData("AdminAnalytics", "/Admin/Analytics", "Analytics")]
-    [InlineData("AdminContentKb", "/Admin/ContentKb", "Content KB")]
     [InlineData("AdminCreatorProfile", "/Admin/CreatorProfile", "Deck Tendencies")]
     [InlineData("AdminCreatorStyle", "/Admin/CreatorStyle", "Creator Style")]
     [InlineData("AdminYoutubeExport", "/Admin/YoutubeExport", "YouTube Export")]
@@ -29,10 +28,10 @@ public sealed class AdminShellViewRenderTests
     }
 
     [Fact]
-    public async Task Sidebar_ListsAllTenPagesInOrder()
+    public async Task Sidebar_ListsAllNinePagesInOrder()
     {
         var document = await RenderAsync("AdminLanding");
-        Assert.Equal(10, document.QuerySelectorAll("a.admin-sidebar__link").Length);
+        Assert.Equal(9, document.QuerySelectorAll("a.admin-sidebar__link").Length);
     }
 
     [Fact]
