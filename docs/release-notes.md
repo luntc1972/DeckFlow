@@ -6,6 +6,15 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Deck Modules legality checking (2026-12-06)
+
+- **Compile checks:** Scryfall card data identifies cards that are banned or not legal in Commander, cards exceeding their copy limits, and cards outside the command zone's combined color identity.
+- **Unverifiable cards:** Names are listed separately, with up to ten inline and the rest in a collapsed list. Unverifiable cards are never treated as legality findings.
+- **Verified status:** The verified line means only that all three checks passed for every card.
+- **Lookup outages:** Compile still returns when Scryfall lookup fails. Download, Copy and Export remain available.
+- **Lookup switch:** Set `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP` to `false` to disable card lookup, which is enabled by default.
+- **Compile behavior:** Compile now looks cards up through Scryfall, superseding earlier entries describing compile as offline.
+
 ### Unreleased — Deck Modules fixes (2026-12-03)
 
 - **Swap pool:** Imports keep sideboard and maybeboard cards in Unassigned. Origin badges show which board each card came from.
