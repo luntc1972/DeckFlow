@@ -3,7 +3,7 @@ import { expect, test } from './support/admin-fixtures';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
 import { buildPoolDeckText } from './support/deck-modules-pool';
 
-test.use({ enabledTools: ['Deck Modules'] });
+test.use({ enabledTools: ['Deck Modules'], permissions: ['clipboard-read', 'clipboard-write'] });
 test.describe.configure({ timeout: 300_000 });
 
 function rows(page: Page, panel: string) {
@@ -72,8 +72,43 @@ test('compiles two 100-card configurations from a 118-card pool', async ({ page 
 
   const totalDiagnostics = page.locator('[data-deck-modules-diagnostics] li')
     .filter({ hasText: 'Compiled deck has' });
+  const compileResponse = page.waitForResponse('/deck-modules/compile');
   await compile(page, 'Alpha Plan', '100');
   await expect(totalDiagnostics).toHaveCount(0);
+  const response = await compileResponse;
+  expect(response.status()).toBe(200);
+  const report = await response.json();
+  const unverifiable = report.diagnostics.find((diagnostic: { rule: string }) => diagnostic.rule === 'UnverifiableCardFacts');
+  const identifiers: string[] = unverifiable.affectedIdentifiers;
+  expect(identifiers).toHaveLength(100);
+  const legality = page.locator('[data-deck-modules-diagnostics] li')
+    .filter({ hasText: 'Legality could not be verified for' });
+  await expect(legality).toHaveCount(1);
+  const prefix = 'Legality could not be verified for 100 cards (this is not a finding about your deck): ';
+  const suffix = '; and 90 more.';
+  const inline = await legality.evaluate(el => el.firstChild?.textContent ?? '');
+  expect(inline).toBe(`${prefix}${identifiers.slice(0, 10).join('; ')}${suffix}`);
+  const inlineNames = inline.slice(prefix.length, -suffix.length).split('; ');
+  const details = legality.locator('details');
+  await expect(details).toHaveCount(1);
+  await expect(details).not.toHaveAttribute('open');
+  const summary = details.locator('summary');
+  await expect(summary).toHaveText('Show the other 90');
+  await summary.click();
+  await expect(details).toHaveAttribute('open', '');
+  const body = await details.evaluate(el => el.textContent?.slice(el.querySelector('summary')?.textContent?.length ?? 0) ?? '');
+  expect(body).toBe(`${identifiers.slice(10).join('; ')}.`);
+  const detailNames = body.slice(0, -1).split('; ');
+  expect([...inlineNames, ...detailNames]).toEqual(identifiers);
+  expect(new Set([...inlineNames, ...detailNames]).size).toBe(100);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-deck-modules-export]').click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.txt$/);
+  await page.locator('[data-deck-modules-copy]').click();
+  await expect(page.locator('[data-deck-modules-feedback="actions"] [role="status"]')).toHaveText('Compilation copied.');
   await chip(page, 'Beta Plan').click();
   await compile(page, 'Beta Plan', '100');
   await expect(totalDiagnostics).toHaveCount(0);
