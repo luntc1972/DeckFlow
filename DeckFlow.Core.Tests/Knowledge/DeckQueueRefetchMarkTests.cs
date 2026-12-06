@@ -11,6 +11,7 @@ namespace DeckFlow.Core.Tests.Knowledge;
 /// </summary>
 public sealed class DeckQueueRefetchMarkTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _tempDirectory = Path.Combine(Path.GetTempPath(), "DeckFlow.Tests", Guid.NewGuid().ToString("N"));
     private readonly string _databasePath;
 
@@ -131,7 +132,7 @@ public sealed class DeckQueueRefetchMarkTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
+        ClearPool(_databasePath);
         if (Directory.Exists(_tempDirectory))
         {
             Directory.Delete(_tempDirectory, recursive: true);

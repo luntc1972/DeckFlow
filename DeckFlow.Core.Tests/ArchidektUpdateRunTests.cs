@@ -16,6 +16,7 @@ namespace DeckFlow.Core.Tests;
 [Collection(ArchidektThrottleCollection.Name)]
 public sealed class ArchidektUpdateRunTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _tempDirectory = Path.Combine(Path.GetTempPath(), "DeckFlow.Tests", Guid.NewGuid().ToString("N"));
     private readonly string _databasePath;
 
@@ -303,7 +304,7 @@ public sealed class ArchidektUpdateRunTests : IDisposable
     public void Dispose()
     {
         ArchidektThrottle.ResetForTests();
-        SqliteConnection.ClearAllPools();
+        ClearPool(_databasePath);
         if (Directory.Exists(_tempDirectory)) Directory.Delete(_tempDirectory, recursive: true);
     }
 

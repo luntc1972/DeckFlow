@@ -8,6 +8,7 @@ namespace DeckFlow.Core.Tests.Knowledge;
 
 public sealed class DeckPruningBatchProgressTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "batch-progress-" + Guid.NewGuid().ToString("N"));
     private string DatabasePath => Path.Combine(_directory, "knowledge.db");
 
@@ -128,7 +129,7 @@ public sealed class DeckPruningBatchProgressTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
+        ClearPool(DatabasePath);
         if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
     }
 }
