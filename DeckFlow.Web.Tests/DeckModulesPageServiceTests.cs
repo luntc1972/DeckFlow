@@ -10,11 +10,13 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
+using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
@@ -543,6 +545,50 @@ public sealed class DeckModulesPageServiceTests
         Assert.Equal(new[] { "Alt A Card" }, banned.AffectedIdentifiers);
         Assert.DoesNotContain(result.Value.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
         Assert.Equal(new[] { "Command Card", "Alt A Card" }, Assert.Single(upstream.Requests));
+    }
+
+    [Fact]
+    public async Task CompileAsync_ServiceBuiltFromDi_ResolvesThroughRegisteredResolver()
+    {
+        var upstream = new FakeScryfallLegalityResolver();
+        using var provider = BuildLegalityServiceProvider(upstream, true);
+        using var scope = provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(new[] { "Command Card", "Alt A Card" }, Assert.Single(upstream.Requests));
+        Assert.Contains(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.BannedCard);
+        Assert.DoesNotContain(result.Value.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+    }
+
+    [Fact]
+    public async Task CompileAsync_ServiceBuiltFromDiWithLookupDisabled_MakesNoUpstreamCall()
+    {
+        var upstream = new FakeScryfallLegalityResolver();
+        using var provider = BuildLegalityServiceProvider(upstream, false);
+        using var scope = provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.Empty(upstream.Requests);
+        var diagnostic = Assert.Single(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        Assert.Equal(new[] { "Alt A Card", "Command Card" }, diagnostic.AffectedIdentifiers.OrderBy(name => name, StringComparer.Ordinal));
+    }
+
+    private static ServiceProvider BuildLegalityServiceProvider(FakeScryfallLegalityResolver upstream, bool lookupEnabled)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(DataProtectionProvider);
+        services.AddSingleton<IDeckEntryLoader>(CreateLoader());
+        services.AddSingleton<IScryfallCardResolver>(upstream);
+        services.AddScoped<IDeckModulesPageService, DeckModulesPageService>();
+        services.AddDeckFlowDeckModulesLegalityServices(lookupEnabled);
+        return services.BuildServiceProvider();
     }
 
     [Fact]

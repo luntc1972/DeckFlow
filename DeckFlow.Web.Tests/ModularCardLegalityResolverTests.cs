@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using DeckFlow.Core.Modular;
+using DeckFlow.Core.Normalization;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.Logging.Abstractions;
+using RestSharp;
+using Xunit;
+
+namespace DeckFlow.Web.Tests;
+
+public sealed class ModularCardLegalityResolverTests
+{
+    [Fact]
+    public async Task ResolveAsync_EmptyNames_MakesNoUpstreamCall()
+    {
+        var upstream = new FakeResolver();
+
+        var catalog = await CreateResolver(upstream).ResolveAsync([]);
+
+        Assert.Empty(upstream.Requests);
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Sol Ring")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_NamesWithSameNormalizedKey_SendOneIdentifier()
+    {
+        var upstream = new FakeResolver();
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(["Sol Ring", "sol ring"]);
+
+        Assert.Equal(new[] { "Sol Ring" }, Assert.Single(upstream.Requests));
+        var facts = AssertPresent(catalog, "Sol Ring");
+        Assert.Equal(facts, AssertPresent(catalog, "sol ring"));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_SeventyFiveNames_MakesOnePost()
+    {
+        var upstream = new FakeResolver();
+        var names = BuildNames(75);
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(WithDuplicates(names));
+
+        Assert.Equal(names, Assert.Single(upstream.Requests));
+        Assert.All(names, name => AssertPresent(catalog, name));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_SeventySixNames_MakesTwoPostsInFirstOccurrenceOrder()
+    {
+        var upstream = new FakeResolver();
+        var names = BuildNames(76);
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(WithDuplicates(names));
+
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Equal(names.Take(75), upstream.Requests[0]);
+        Assert.Equal(new[] { names[75] }, upstream.Requests[1]);
+        Assert.All(names, name => AssertPresent(catalog, name));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_SplitCardRequestedByFullName_SendsFrontFaceAndMatchesBack()
+    {
+        var card = CreateCard("Fire // Ice") with
+        {
+            ColorIdentity = ["R", "U"],
+            CardFaces = [new("Fire", null, null, null, null, null), new("Ice", null, null, null, null, null)],
+        };
+        var upstream = Returning(card);
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(["Fire // Ice"]);
+
+        Assert.Equal(new[] { "Fire" }, Assert.Single(upstream.Requests));
+        Assert.Equal(new[] { "R", "U" }, AssertPresent(catalog, "Fire // Ice").ColorIdentity);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_NameWithoutDiacritic_MatchesAccentedCard()
+    {
+        var upstream = Returning(CreateCard("Lim-Dûl's Vault"));
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(["Lim-Dul's Vault"]);
+
+        AssertPresent(catalog, "Lim-Dul's Vault");
+    }
+
+    [Fact]
+    public async Task ResolveAsync_NotFoundName_IsUnverifiable()
+    {
+        var upstream = new FakeResolver
+        {
+            Respond = (request, _, _) => Task.FromResult(Response(request, [], [new(Name: "Missing Card")])),
+        };
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(["Missing Card"]);
+
+        Assert.Equal(new[] { "Missing Card" }, Assert.Single(upstream.Requests));
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Missing Card")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_CardWithoutCommanderLegality_IsUnverifiable()
+    {
+        var upstream = Returning(
+            CreateCard("Null Legalities") with { Legalities = null },
+            CreateCard("Missing Commander") with { Legalities = new Dictionary<string, string> { ["modern"] = "legal" } });
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(["Null Legalities", "Missing Commander"]);
+
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Null Legalities")));
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Missing Commander")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_CardWithoutColorIdentity_IsUnverifiable()
+    {
+        var upstream = Returning(CreateCard("Sol Ring") with { ColorIdentity = null });
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(["Sol Ring"]);
+
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Sol Ring")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_CardWithEmptyColorIdentity_IsVerifiedColorless()
+    {
+        var upstream = Returning(CreateCard("Sol Ring") with { ColorIdentity = [] });
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(["Sol Ring"]);
+
+        Assert.Empty(AssertPresent(catalog, "Sol Ring").ColorIdentity);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_ReturnedCardMatchingNoRequestedName_IsIgnored()
+    {
+        var upstream = Returning(CreateCard("Forest"), CreateCard("Unexpected Card"));
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(["Forest", "Missing Card"]);
+
+        AssertPresent(catalog, "Forest");
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Missing Card")));
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Unexpected Card")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_FailedChunk_LeavesThatAndLaterChunksUnverifiable()
+    {
+        var upstream = new FakeResolver
+        {
+            Respond = (request, names, call) => Task.FromResult(call == 2
+                ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }
+                : Response(request, names.Select(CreateCard).ToList())),
+        };
+        var names = BuildNames(151);
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(names);
+
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Equal(names.Take(75), upstream.Requests[0]);
+        Assert.Equal(names.Skip(75).Take(75), upstream.Requests[1]);
+        Assert.All(names.Take(75), name => AssertPresent(catalog, name));
+        Assert.All(names.Skip(75), name => Assert.Null(catalog.GetFacts(CardNormalizer.Normalize(name))));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_ChunkThrows_ReturnsWithoutThrowing()
+    {
+        var upstream = new FakeResolver
+        {
+            Respond = (_, _, _) => throw new HttpRequestException("Collection failed"),
+        };
+        var names = BuildNames(76);
+
+        var catalog = await CreateResolver(upstream).ResolveAsync(names);
+
+        Assert.Single(upstream.Requests);
+        Assert.All(names, name => Assert.Null(catalog.GetFacts(CardNormalizer.Normalize(name))));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_CallerCancels_PropagatesCancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var upstream = new FakeResolver { WaitForCancellation = true };
+
+        var lookup = CreateResolver(upstream).ResolveAsync(["Sol Ring"], cancellation.Token);
+        Assert.Single(upstream.Requests);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => lookup);
+    }
+
+    [Fact]
+    public void Constructor_HasNoDirectHttpDependency()
+    {
+        Type[] forbidden = [typeof(HttpClient), typeof(IHttpClientFactory), typeof(RestClient), typeof(IRestClient)];
+        var parameters = typeof(ModularCardLegalityResolver)
+            .GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .SelectMany(constructor => constructor.GetParameters());
+
+        Assert.DoesNotContain(parameters, parameter => forbidden.Any(type => type.IsAssignableFrom(parameter.ParameterType)));
+    }
+
+    private static ModularCardLegalityResolver CreateResolver(FakeResolver upstream)
+        => new(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+
+    private static ModularCardLegalityFacts AssertPresent(IModularCardLegalityCatalog catalog, string name)
+        => Assert.IsType<ModularCardLegalityFacts>(catalog.GetFacts(CardNormalizer.Normalize(name)));
+
+    private static string[] BuildNames(int count)
+        => new[] { "Sol Ring" }.Concat(Enumerable.Range(2, count - 1).Select(index => $"Card {index}")).ToArray();
+
+    private static string[] WithDuplicates(string[] names)
+    {
+        var input = names.ToList();
+        input.Insert(70, "sol ring");
+        input.Insert(10, "Sol Ring");
+        return input.ToArray();
+    }
+
+    private static ScryfallCard CreateCard(string name)
+        => new(name, null, "Artifact", null, null, null, null, [], null, null, null,
+            Legalities: new Dictionary<string, string> { ["commander"] = "legal" });
+
+    private static FakeResolver Returning(params ScryfallCard[] cards)
+        => new() { Respond = (request, _, _) => Task.FromResult(Response(request, cards.ToList())) };
+
+    private static RestResponse<ScryfallCollectionResponse> Response(
+        RestRequest request, List<ScryfallCard> cards, List<ScryfallCollectionNameIdentifier>? notFound = null)
+        => new(request)
+        {
+            StatusCode = HttpStatusCode.OK,
+            Data = new ScryfallCollectionResponse(cards, notFound ?? []),
+        };
+
+    private sealed class FakeResolver : IScryfallCardResolver
+    {
+        public List<string[]> Requests { get; } = new();
+
+        public Func<RestRequest, string[], int, Task<RestResponse<ScryfallCollectionResponse>>>? Respond { get; init; }
+
+        public bool WaitForCancellation { get; init; }
+
+        public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        {
+            Assert.Equal(Method.Post, request.Method);
+            Assert.Equal("cards/collection", request.Resource);
+            var body = request.Parameters.Single(parameter => parameter.Type == ParameterType.RequestBody);
+            var names = JsonSerializer.SerializeToElement(body.Value).GetProperty("identifiers")
+                .EnumerateArray().Select(identifier => identifier.GetProperty("name").GetString()!).ToArray();
+            Requests.Add(names);
+
+            if (WaitForCancellation)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return Respond is null
+                ? Response(request, names.Select(CreateCard).ToList())
+                : await Respond(request, names, Requests.Count);
+        }
+
+        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+}
