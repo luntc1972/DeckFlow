@@ -9,8 +9,12 @@ namespace DeckFlow.Web.Services.Modular;
 /// <summary>Resolves available Commander legality facts through the shared Scryfall collection pathway.</summary>
 internal sealed class ModularCardLegalityResolver(
     IScryfallCardResolver scryfallCardResolver,
-    ILogger<ModularCardLegalityResolver> logger) : IModularCardLegalityResolver
+    ILogger<ModularCardLegalityResolver> logger,
+    ModularLegalityFactsCache? cache = null,
+    TimeProvider? timeProvider = null) : IModularCardLegalityResolver
 {
+    private readonly ModularLegalityFactsCache _cache = cache ?? new ModularLegalityFactsCache(timeProvider ?? TimeProvider.System);
+
     /// <inheritdoc />
     public async Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken = default)
     {
@@ -25,7 +29,23 @@ internal sealed class ModularCardLegalityResolver(
         }
 
         var facts = new Dictionary<string, ModularCardLegalityFacts>(StringComparer.OrdinalIgnoreCase);
-        foreach (var chunk in ScryfallBatching.Chunk(names.ToArray(), ScryfallLimits.CollectionBatchSize))
+        var misses = new List<KeyValuePair<string, string>>();
+        foreach (var pair in names)
+        {
+            if (_cache.TryGet(pair.Key, out var cached))
+            {
+                if (cached is not null)
+                {
+                    facts.Add(pair.Key, cached);
+                }
+            }
+            else
+            {
+                misses.Add(pair);
+            }
+        }
+
+        foreach (var chunk in ScryfallBatching.Chunk(misses.ToArray(), ScryfallLimits.CollectionBatchSize))
         {
             try
             {
@@ -43,6 +63,24 @@ internal sealed class ModularCardLegalityResolver(
                 foreach (var pair in chunkFacts)
                 {
                     facts.Add(pair.Key, pair.Value);
+                    _cache.SetPositive(pair.Key, pair.Value);
+                }
+
+                var notFound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var identifier in response.Data.NotFound ?? [])
+                {
+                    if (identifier.Name is not null)
+                    {
+                        notFound.Add(identifier.Name);
+                    }
+                }
+
+                foreach (var pair in chunk)
+                {
+                    if (!chunkFacts.ContainsKey(pair.Key) && notFound.Contains(ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value)))
+                    {
+                        _cache.SetNegative(pair.Key);
+                    }
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -27,7 +27,9 @@ public static class DeckModulesLegalityServiceCollectionExtensions
         {
             services.AddSingleton<IModularCardLegalityResolver>(sp => new ModularCardLegalityResolver(
                 sp.GetRequiredService<IScryfallCardResolver>(),
-                sp.GetRequiredService<ILogger<ModularCardLegalityResolver>>()));
+                sp.GetRequiredService<ILogger<ModularCardLegalityResolver>>(),
+                new ModularLegalityFactsCache(TimeProvider.System),
+                TimeProvider.System));
         }
 
         return services;

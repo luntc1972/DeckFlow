@@ -213,8 +213,172 @@ public sealed class ModularCardLegalityResolverTests
         Assert.DoesNotContain(parameters, parameter => forbidden.Any(type => type.IsAssignableFrom(parameter.ParameterType)));
     }
 
-    private static ModularCardLegalityResolver CreateResolver(FakeResolver upstream)
-        => new(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
+    [Fact]
+    public async Task ResolveAsync_SecondResolveOfSameNames_MakesNoUpstreamCall()
+    {
+        var upstream = new FakeResolver();
+        var resolver = CreateResolver(upstream);
+        var names = BuildNames(3);
+
+        var first = await resolver.ResolveAsync(names);
+        var second = await resolver.ResolveAsync(names);
+
+        Assert.True(upstream.Requests.Count == 1, "RED ResolveAsync_SecondResolveOfSameNames_MakesNoUpstreamCall");
+        Assert.All(names, name => Assert.Same(AssertPresent(first, name), AssertPresent(second, name)));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_PartiallyCachedNames_RequestsOnlyTheMisses()
+    {
+        var upstream = new FakeResolver();
+        var resolver = CreateResolver(upstream);
+
+        await resolver.ResolveAsync(["A"]);
+        var catalog = await resolver.ResolveAsync(["A", "B"]);
+
+        Assert.True(upstream.Requests.Count == 2 && upstream.Requests[1].SequenceEqual(["B"]),
+            "RED ResolveAsync_PartiallyCachedNames_RequestsOnlyTheMisses");
+        AssertPresent(catalog, "A");
+        AssertPresent(catalog, "B");
+    }
+
+    [Fact]
+    public async Task ResolveAsync_NotFoundName_IsNotRequestedAgainWithinOneHour()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var upstream = MissingNameUpstream();
+        var resolver = CreateResolver(upstream, clock);
+
+        await resolver.ResolveAsync(["Missing Card"]);
+        clock.Advance(CachedNameResolution.NegativeCacheTtl - TimeSpan.FromMinutes(1));
+        var catalog = await resolver.ResolveAsync(["Missing Card"]);
+
+        Assert.True(upstream.Requests.Count == 1, "RED ResolveAsync_NotFoundName_IsNotRequestedAgainWithinOneHour");
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Missing Card")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_NotFoundName_IsRequestedAgainOnceTheHourHasElapsed()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var upstream = MissingNameUpstream();
+        var resolver = CreateResolver(upstream, clock);
+
+        await resolver.ResolveAsync(["Missing Card"]);
+        clock.Advance(CachedNameResolution.NegativeCacheTtl);
+        var catalog = await resolver.ResolveAsync(["Missing Card"]);
+
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Missing Card")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_FoundCard_IsServedFromCacheUntilTwentyFourHours()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var upstream = new FakeResolver();
+        var resolver = CreateResolver(upstream, clock);
+
+        await resolver.ResolveAsync(["Sol Ring"]);
+        clock.Advance(CachedNameResolution.PositiveCacheTtl - TimeSpan.FromMinutes(1));
+        var cached = await resolver.ResolveAsync(["Sol Ring"]);
+
+        Assert.True(upstream.Requests.Count == 1, "RED ResolveAsync_FoundCard_IsServedFromCacheUntilTwentyFourHours");
+        AssertPresent(cached, "Sol Ring");
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var refreshed = await resolver.ResolveAsync(["Sol Ring"]);
+        Assert.Equal(2, upstream.Requests.Count);
+        AssertPresent(refreshed, "Sol Ring");
+    }
+
+    [Fact]
+    public async Task ResolveAsync_FailedChunk_CachesNothing()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var upstream = new FakeResolver
+        {
+            Respond = (request, names, call) => Task.FromResult(call == 1
+                ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }
+                : Response(request, names.Select(CreateCard).ToList())),
+        };
+        var resolver = CreateResolver(upstream, clock);
+
+        var failed = await resolver.ResolveAsync(["Sol Ring"]);
+        Assert.Null(failed.GetFacts(CardNormalizer.Normalize("Sol Ring")));
+        clock.Advance(TimeSpan.FromMinutes(3));
+        var recovered = await resolver.ResolveAsync(["Sol Ring"]);
+
+        Assert.Equal(2, upstream.Requests.Count);
+        AssertPresent(recovered, "Sol Ring");
+    }
+
+    [Fact]
+    public async Task ResolveAsync_UnmatchedName_IsNotCached()
+    {
+        var upstream = Returning(CreateCard("Forest"));
+        var resolver = CreateResolver(upstream);
+
+        await resolver.ResolveAsync(["Sol Ring"]);
+        var catalog = await resolver.ResolveAsync(["Sol Ring"]);
+
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Sol Ring")));
+    }
+
+    [Fact]
+    public async Task FactsCache_BeyondMaxEntries_StaysBoundedWithoutThrowing()
+    {
+        var cache = new ModularLegalityFactsCache(new FakeTimeProvider(DateTimeOffset.UnixEpoch));
+        var catalog = await CreateResolver(new FakeResolver()).ResolveAsync(["Sol Ring"]);
+        var facts = AssertPresent(catalog, "Sol Ring");
+
+        for (var index = 0; index < ModularLegalityFactsCache.MaxEntries + 5; index++)
+        {
+            cache.SetPositive($"Card {index}", facts);
+        }
+
+        Assert.True(cache.Count <= ModularLegalityFactsCache.MaxEntries);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_NullFactsCard_IsNotCached()
+    {
+        var upstream = Returning(CreateCard("Sol Ring") with { Legalities = new Dictionary<string, string>() });
+        var resolver = CreateResolver(upstream);
+
+        await resolver.ResolveAsync(["Sol Ring"]);
+        var catalog = await resolver.ResolveAsync(["Sol Ring"]);
+
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Sol Ring")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_LaterChunkFails_EarlierChunkStaysCached()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var upstream = new FakeResolver
+        {
+            Respond = (request, names, call) => Task.FromResult(call == 2
+                ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }
+                : Response(request, names.Select(CreateCard).ToList())),
+        };
+        var resolver = CreateResolver(upstream, clock);
+        var names = BuildNames(76);
+
+        await resolver.ResolveAsync(names);
+        clock.Advance(TimeSpan.FromMinutes(3));
+        var catalog = await resolver.ResolveAsync(names.Take(75).ToArray());
+
+        Assert.True(upstream.Requests.Count == 2, "RED ResolveAsync_LaterChunkFails_EarlierChunkStaysCached");
+        Assert.All(names.Take(75), name => AssertPresent(catalog, name));
+    }
+
+    private static FakeResolver MissingNameUpstream()
+        => new() { Respond = (request, _, _) => Task.FromResult(Response(request, [], [new(Name: "missing card")])) };
+
+    private static ModularCardLegalityResolver CreateResolver(FakeResolver upstream, TimeProvider? timeProvider = null)
+        => new(upstream, NullLogger<ModularCardLegalityResolver>.Instance, timeProvider: timeProvider);
 
     private static ModularCardLegalityFacts AssertPresent(IModularCardLegalityCatalog catalog, string name)
         => Assert.IsType<ModularCardLegalityFacts>(catalog.GetFacts(CardNormalizer.Normalize(name)));
