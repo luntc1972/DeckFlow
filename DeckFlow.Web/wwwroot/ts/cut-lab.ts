@@ -5982,7 +5982,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     button.hidden = false;
     update(false);
     button.addEventListener('click', () => update(button.getAttribute('aria-expanded') !== 'true'));
-    fieldset.addEventListener('change', () => update(button.getAttribute('aria-expanded') === 'true'));
   };
 
   const initializeCutLab = (): void => {

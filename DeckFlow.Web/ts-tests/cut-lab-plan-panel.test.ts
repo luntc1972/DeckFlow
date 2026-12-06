@@ -70,12 +70,18 @@ describe('cut-lab plan panel', () => {
     expect(button.textContent).toBe('Show all 15 themes');
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(extras.map(row => row.hidden)).toEqual([true, true, false]);
+    const checkedExtra = extras[2].querySelector<HTMLInputElement>('input')!;
+    checkedExtra.focus();
+    checkedExtra.click();
+    expect(checkedExtra.checked).toBe(false);
+    expect(extras[2].hidden).toBe(false);
+    expect(document.activeElement).toBe(checkedExtra);
     button.click();
     expect(button.textContent).toBe('Show fewer themes');
     expect(extras.every(row => !row.hidden)).toBe(true);
-    extras[0].querySelector('input')!.checked = true;
+    extras[0].querySelector('input')!.click();
     button.click();
-    expect(extras.map(row => row.hidden)).toEqual([false, true, false]);
+    expect(extras.map(row => row.hidden)).toEqual([false, true, true]);
   });
 
   it('hides the zero-selection notice after an archetype-only apply', async () => {
