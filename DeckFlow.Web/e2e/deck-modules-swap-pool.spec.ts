@@ -66,9 +66,10 @@ test('paste with Sideboard and Maybeboard fills Unassigned with badges and compi
   await page.locator('[data-deck-modules-compile]').click();
   await expect(page.locator('.deck-modules__report')).toBeVisible();
   const diagnostics = page.locator('[data-deck-modules-diagnostics]');
-  const legality = diagnostics.locator('li').filter({ hasText: 'Legality was not checked' });
+  const legality = diagnostics.locator('li').filter({ hasText: 'Legality could not be verified for' });
   await expect(legality).toHaveCount(1);
-  await expect(legality).toHaveText('Legality was not checked for this configuration; this is not a finding about your deck.');
+  await expect(legality).toHaveText('Legality could not be verified for 2 cards (this is not a finding about your deck): Tracer Commander; Tracer Side Card.');
+  await expect(legality.locator('details')).toHaveCount(0);
   await expect(diagnostics).not.toContainText('Tracer Main One');
   const add = page.locator('[data-deck-modules-swap="add"]');
   const remove = page.locator('[data-deck-modules-swap="remove"]');

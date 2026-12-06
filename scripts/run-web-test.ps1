@@ -16,6 +16,7 @@ $env:DECKFLOW_DISABLE_AUTO_BROWSER = "true"
 if (-not $env:ASPNETCORE_ENVIRONMENT) { $env:ASPNETCORE_ENVIRONMENT = "Development" }
 if (-not $env:FEEDBACK_ADMIN_USER)     { $env:FEEDBACK_ADMIN_USER = "admin" }
 if (-not $env:FEEDBACK_ADMIN_PASSWORD) { $env:FEEDBACK_ADMIN_PASSWORD = "changeme-local" }
+if (-not $env:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP) { $env:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP = "false" }
 
 $port = if ($env:DECKFLOW_E2E_PORT) {
     $env:DECKFLOW_E2E_PORT

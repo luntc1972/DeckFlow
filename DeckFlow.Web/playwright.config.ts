@@ -19,7 +19,7 @@ if (contentKbE2eFixtureSkipReason) {
 }
 const contentKbE2eContentBase = process.env.DECKFLOW_E2E_CONTENT_BASE;
 const webServerWslEnv = existsSync(windowsDotnetPath)
-  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}ContentKb__ContentBase/p`
+  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}ContentKb__ContentBase/p:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP`
   : process.env.WSLENV;
 
 export default defineConfig({
@@ -107,6 +107,7 @@ export default defineConfig({
     env: {
       ASPNETCORE_ENVIRONMENT: 'Development',
       DECKFLOW_DISABLE_AUTO_BROWSER: 'true',
+      DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: process.env.DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP ?? 'false',
       FEEDBACK_ADMIN_USER: 'admin',
       FEEDBACK_ADMIN_PASSWORD: 'changeme-local',
       ContentKb__ContentBase: contentKbE2eContentBase,

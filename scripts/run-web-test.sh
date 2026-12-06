@@ -25,6 +25,8 @@ export DECKFLOW_DISABLE_AUTO_BROWSER=true
 export ASPNETCORE_ENVIRONMENT="${ASPNETCORE_ENVIRONMENT:-Development}"
 export FEEDBACK_ADMIN_USER="${FEEDBACK_ADMIN_USER:-admin}"
 export FEEDBACK_ADMIN_PASSWORD="${FEEDBACK_ADMIN_PASSWORD:-changeme-local}"
+# Why: test servers must not reach live Scryfall; set to true for the manual live smoke.
+export DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP="${DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP:-false}"
 TEST_RUN_ID="${DECKFLOW_TEST_RUN_ID:-}"
 if [ -n "$TEST_RUN_ID" ] && ! [[ "$TEST_RUN_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]; then
   echo "error: DECKFLOW_TEST_RUN_ID must match [A-Za-z0-9-]{1,64}" >&2
@@ -64,7 +66,7 @@ fi
 # Why: resolve symlinks (e.g. ~/.local/bin/dotnet -> dotnet.exe) or the check misses and a browser opens.
 DOTNET_REAL="$(readlink -f "$DOTNET" 2>/dev/null || echo "$DOTNET")"
 if [[ "$DOTNET_REAL" == *.exe || "$DOTNET_REAL" == *"/mnt/c/"* ]]; then
-  export WSLENV="${WSLENV:+${WSLENV}:}DECKFLOW_DISABLE_AUTO_BROWSER:DECKFLOW_E2E_PORT:ASPNETCORE_ENVIRONMENT:FEEDBACK_ADMIN_USER:FEEDBACK_ADMIN_PASSWORD"
+  export WSLENV="${WSLENV:+${WSLENV}:}DECKFLOW_DISABLE_AUTO_BROWSER:DECKFLOW_E2E_PORT:ASPNETCORE_ENVIRONMENT:FEEDBACK_ADMIN_USER:FEEDBACK_ADMIN_PASSWORD:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP"
 fi
 
 # Why: a caller that proves ownership by run id must never have the launcher
