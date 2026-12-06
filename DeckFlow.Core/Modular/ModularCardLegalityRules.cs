@@ -6,7 +6,7 @@ namespace DeckFlow.Core.Modular;
 /// <summary>Maps resolved card data to the facts used by modular compilation.</summary>
 public static partial class ModularCardLegalityRules
 {
-    /// <summary>Creates known Commander legality facts, or returns null for incomplete data.</summary>
+    /// <summary>Creates known Commander legality facts, or returns null for incomplete data or an unreadable copy cap.</summary>
     public static ModularCardLegalityFacts? CreateFacts(string? typeLine, IReadOnlyList<string?> oracleTexts,
         IReadOnlyList<string>? colorIdentity, IReadOnlyDictionary<string, string>? legalities)
     {
@@ -32,13 +32,19 @@ public static partial class ModularCardLegalityRules
         var limitedCopies = oracleTexts.OfType<string>()
             .Select(text => LimitedCopiesRegex().Match(text))
             .FirstOrDefault(match => match.Success);
+        var maxCopies = unlimitedCopies || limitedCopies is null ? null : ParseCopyCap(limitedCopies.Groups[1].Value);
+        // Why: Fail closed; an unreadable cap must not grant unlimited copies.
+        if (!unlimitedCopies && limitedCopies is not null && maxCopies is null)
+        {
+            return null;
+        }
 
         return new ModularCardLegalityFacts
         {
             ColorIdentity = Array.AsReadOnly(colorIdentity.ToArray()),
             IsBanned = banned,
             IsSingletonExempt = unlimitedCopies || limitedCopies is not null,
-            MaxCopies = unlimitedCopies || limitedCopies is null ? null : ParseCopyCap(limitedCopies.Groups[1].Value),
+            MaxCopies = maxCopies,
         };
     }
 
