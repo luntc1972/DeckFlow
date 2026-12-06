@@ -18,33 +18,33 @@ public sealed class FeatureFlagSeedTests : IDisposable
     }
 
     [Fact]
-    public async Task EnsureSchema_FreshDatabase_SeedsKnowledgeBaseOff()
+    public async Task EnsureSchema_FreshDatabase_SeedsDeckModulesOff()
     {
         var flags = await BootstrapAsync();
 
-        Assert.False(flags["tool.knowledge-base.enabled"]);
+        Assert.False(flags["tool.deck-modules.enabled"]);
     }
 
     [Fact]
-    public async Task EnsureSchema_PreExistingKnowledgeBaseOn_PreservesOn()
+    public async Task EnsureSchema_PreExistingDeckModulesOn_PreservesOn()
     {
         await BootstrapAsync();
-        await SetKnowledgeBaseAsync(true);
+        await SetDeckModulesAsync(true);
 
         var flags = await BootstrapAsync();
 
-        Assert.True(flags["tool.knowledge-base.enabled"]);
+        Assert.True(flags["tool.deck-modules.enabled"]);
     }
 
     [Fact]
-    public async Task EnsureSchema_PreExistingKnowledgeBaseOff_PreservesOff()
+    public async Task EnsureSchema_PreExistingDeckModulesOff_PreservesOff()
     {
         await BootstrapAsync();
-        await SetKnowledgeBaseAsync(false);
+        await SetDeckModulesAsync(false);
 
         var flags = await BootstrapAsync();
 
-        Assert.False(flags["tool.knowledge-base.enabled"]);
+        Assert.False(flags["tool.deck-modules.enabled"]);
     }
 
     [Fact]
@@ -56,12 +56,30 @@ public sealed class FeatureFlagSeedTests : IDisposable
     }
 
     [Fact]
-    public void PostgresSeedSql_SeedsKnowledgeBaseFlagOff()
+    public void PostgresSeedSql_SeedsDeckModulesFlagOff()
     {
         var field = typeof(FeatureFlagStore).GetField("PostgresSeedSql", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
         var sql = field?.GetValue(null) as string;
 
-        Assert.Contains("('tool.knowledge-base.enabled', FALSE)", sql);
+        Assert.Contains("('tool.deck-modules.enabled', FALSE)", sql);
+    }
+
+    [Fact]
+    public async Task EnsureSchema_RetiredRows_AreNotSeededButExistingRowsSurvive()
+    {
+        var flags = await BootstrapAsync();
+        var store = new FeatureFlagStore(_dbPath);
+        foreach (var key in FeatureFlagCatalog.RetiredKeys)
+        {
+            Assert.False(flags.ContainsKey(key));
+            await store.SetEnabledAsync(key, true);
+        }
+
+        flags = await BootstrapAsync();
+        foreach (var key in FeatureFlagCatalog.RetiredKeys)
+        {
+            Assert.True(flags[key]);
+        }
     }
 
     private async Task<System.Collections.Generic.IReadOnlyDictionary<string, bool>> BootstrapAsync()
@@ -71,12 +89,12 @@ public sealed class FeatureFlagSeedTests : IDisposable
         return await store.GetAllAsync();
     }
 
-    private async Task SetKnowledgeBaseAsync(bool enabled)
+    private async Task SetDeckModulesAsync(bool enabled)
     {
         await using var connection = new SqliteConnection($"Data Source={Path.GetFullPath(_dbPath)}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE feature_flags SET enabled = $enabled WHERE key = 'tool.knowledge-base.enabled'";
+        command.CommandText = "UPDATE feature_flags SET enabled = $enabled WHERE key = 'tool.deck-modules.enabled'";
         command.Parameters.AddWithValue("$enabled", enabled ? 1 : 0);
         await command.ExecuteNonQueryAsync();
     }

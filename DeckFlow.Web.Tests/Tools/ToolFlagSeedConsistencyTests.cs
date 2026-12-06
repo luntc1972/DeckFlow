@@ -25,8 +25,6 @@ public sealed class ToolFlagSeedConsistencyTests : IDisposable
         "tool.primer.stale-flag",
         "tool.cut-lab.enabled",
         "tool.deck-modules.enabled",
-        // Retained for 9a compatibility; the public tool is removed before flag retirement.
-        "tool.knowledge-base.enabled",
     ];
 
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"tool-flags-{Guid.NewGuid():N}.db");
@@ -52,7 +50,7 @@ public sealed class ToolFlagSeedConsistencyTests : IDisposable
 
         var seeded = await store.GetAllAsync();
 
-        Assert.Equal(19, expectedKeys.Count);
+        Assert.Equal(18, expectedKeys.Count);
         Assert.All(expectedKeys, key =>
         {
             Assert.True(seeded.TryGetValue(key, out var enabled), $"Missing seeded key '{key}'.");

@@ -29,7 +29,7 @@ function seedFlagDatabase(): string {
         enabled    INTEGER NOT NULL DEFAULT 1,
         updated_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
-      INSERT INTO feature_flags (key, enabled) VALUES ('tool.knowledge-base.enabled', 1);
+      INSERT INTO feature_flags (key, enabled) VALUES ('tool.knowledge-base.enabled', 1), ('sync.directpush-gitbody', 1);
     `);
   } finally {
     database.close();

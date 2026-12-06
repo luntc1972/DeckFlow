@@ -54,6 +54,32 @@ public sealed class AdminFlagsControllerToggleTests
         Assert.True(store.LastSetEnabled);
     }
 
+    [Fact]
+    public async Task RetiredFlagRows_AreHiddenAndNotToggleable()
+    {
+        var store = new FakeFeatureFlagStore();
+        var keys = new[] { "tool.knowledge-base.enabled", "sync.directpush-gitbody" };
+        foreach (var key in keys)
+        {
+            await store.SetEnabledAsync(key, true);
+        }
+
+        var cache = new FakeFeatureFlagCache(keys.ToDictionary(key => key, _ => true));
+        var controller = Build(store, crossOrigin: false);
+        controller = new AdminFlagsController(store, cache)
+        {
+            ControllerContext = controller.ControllerContext,
+            TempData = controller.TempData,
+        };
+        var model = Assert.IsType<AdminFlagsListViewModel>(Assert.IsType<ViewResult>(controller.Index()).Model);
+        Assert.DoesNotContain(model.Flags, flag => keys.Contains(flag.Key));
+        foreach (var key in keys)
+        {
+            Assert.IsType<NotFoundResult>(await controller.Toggle(key, false, default));
+        }
+        Assert.Equal(2, store.SetCallCount);
+    }
+
     private static AdminFlagsController Build(FakeFeatureFlagStore store, bool crossOrigin)
     {
         var cache = new FakeFeatureFlagCache(new Dictionary<string, bool> { ["tool.deck-modules.enabled"] = false });

@@ -57,7 +57,6 @@ public sealed class FeatureFlagStoreSeedTests : IDisposable
     [InlineData("analysis.manabase.restricted-lands", false)] // restricted-land approximation dark launch
     [InlineData("analysis.manabase.cedh-land-target", false)] // cEDH land-target dark launch
     [InlineData("analysis.manabase.baseline", false)] // community baseline dark launch
-    [InlineData("sync.directpush-gitbody", false)] // SYNC-07/D-05: seeded OFF
     [InlineData("sync.reconcile", false)] // SYNC-12: seeded OFF
     public async Task EnsureSchema_SeedsManabaseFlags_AtExpectedDefault(string key, bool expectedOn)
     {

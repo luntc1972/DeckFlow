@@ -11,7 +11,7 @@ public enum FeedbackType
     Suggestion = 1,
     /// <summary>General comment that is not a bug report or suggestion.</summary>
     Comment = 2,
-    /// <summary>Request to change or remove creator content.</summary>
+    /// <summary>Historical rows only.</summary>
     [Display(Name = "Creator removal request")]
     CreatorRemoval = 3
 }

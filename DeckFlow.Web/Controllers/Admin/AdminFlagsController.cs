@@ -58,7 +58,7 @@ public sealed class AdminFlagsController : Controller
         var rows = snapshot
             // Why: tool.* flags are administered on /Admin/Tools (public-tool visibility);
             // exclude them here so the same flag isn't administrated in two places.
-            .Where(kv => !kv.Key.StartsWith("tool.", StringComparison.OrdinalIgnoreCase))
+            .Where(kv => !kv.Key.StartsWith("tool.", StringComparison.OrdinalIgnoreCase) && !FeatureFlagCatalog.RetiredKeys.Contains(kv.Key))
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => new FlagRow(kv.Key, kv.Value, FeatureFlagCatalog.Describe(kv.Key)))
             .ToArray();
@@ -95,6 +95,11 @@ public sealed class AdminFlagsController : Controller
         // T-06-E2: only allow toggling keys the cache already knows about. Prevents an
         // attacker (with valid creds + token, e.g. via leaked browser session) from
         // creating arbitrary new flag rows that downstream code never expects to see.
+        if (FeatureFlagCatalog.RetiredKeys.Contains(key))
+        {
+            return NotFound();
+        }
+
         var snapshot = _cache.Snapshot();
         if (!snapshot.ContainsKey(key))
         {

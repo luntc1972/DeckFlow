@@ -22,7 +22,6 @@ public sealed class FeatureFlagStore : IFeatureFlagStore
     [
         (Key("feature", "categories", "enabled"), "tool.categories.enabled"),
         (Key("feature", "manabase", "enabled"), "tool.manabase.enabled"),
-        (Key("content", "kb", "enabled"), "tool.knowledge-base.enabled"),
         (Key("page", "help", "enabled"), "tool.help.enabled"),
         (Key("scryfall", "tagger", "enabled"), "service.scryfall-tagger.enabled"),
         (Key("harvest", "cron", "enabled"), "service.harvest-cron.enabled"),
@@ -216,15 +215,13 @@ public sealed class FeatureFlagStore : IFeatureFlagStore
         """;
 
     // D-09 seed. These values are defaults for new rows only; ON CONFLICT (key) DO
-    // NOTHING preserves operator-set values on re-bootstrap. The knowledge-base flag
-    // ships OFF until creator-compliance go-live.
+    // NOTHING preserves operator-set values on re-bootstrap.
     private const string PostgresSeedSql = """
         INSERT INTO feature_flags (key, enabled) VALUES
           ('service.scryfall-tagger.enabled', TRUE),
           ('tool.help.enabled', TRUE),
           ('service.harvest-cron.enabled', TRUE),
           ('tool.categories.enabled', TRUE),
-          ('tool.knowledge-base.enabled', FALSE),
           ('tool.manabase.enabled', TRUE),
           ('tool.deck-analysis.enabled', TRUE),
           ('tool.deck-comparison.enabled', TRUE),
@@ -266,7 +263,6 @@ public sealed class FeatureFlagStore : IFeatureFlagStore
           ('analysis.manabase.cedh-land-target', FALSE),
           ('analysis.manabase.baseline', FALSE),
           ('tool.primer.stale-flag', FALSE),
-          ('sync.directpush-gitbody', FALSE),
           ('sync.reconcile', FALSE),
           ('tool.deck-history.enabled', TRUE),
           ('tool.cut-lab.enabled', FALSE),
@@ -281,7 +277,6 @@ public sealed class FeatureFlagStore : IFeatureFlagStore
           ('tool.help.enabled', 1),
           ('service.harvest-cron.enabled', 1),
           ('tool.categories.enabled', 1),
-          ('tool.knowledge-base.enabled', 0),
           ('tool.manabase.enabled', 1),
           ('tool.deck-analysis.enabled', 1),
           ('tool.deck-comparison.enabled', 1),
@@ -323,7 +318,6 @@ public sealed class FeatureFlagStore : IFeatureFlagStore
           ('analysis.manabase.cedh-land-target', 0),
           ('analysis.manabase.baseline', 0),
           ('tool.primer.stale-flag', 0),
-          ('sync.directpush-gitbody', 0),
           ('sync.reconcile', 0),
           ('tool.deck-history.enabled', 1),
           ('tool.cut-lab.enabled', 0),

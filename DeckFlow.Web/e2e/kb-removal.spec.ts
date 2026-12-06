@@ -19,7 +19,7 @@ test('sitemap has no knowledge base', async ({ request }) => {
 });
 
 test('public pages have no knowledge base links', async ({ page }) => {
-  for (const path of ['/', '/deck-analysis']) {
+  for (const path of ['/', '/deck-analysis', '/about', '/help/ai-methodology']) {
     const response = await page.goto(path);
     expect(response?.ok(), path).toBeTruthy();
     await expect.soft(page.locator('a[href*="content-kb"]'), path).toHaveCount(0);
