@@ -11,8 +11,23 @@ internal sealed class ModularCardLegalityResolver(
     IScryfallCardResolver scryfallCardResolver,
     ILogger<ModularCardLegalityResolver> logger,
     ModularLegalityFactsCache? cache = null,
-    TimeProvider? timeProvider = null) : IModularCardLegalityResolver
+    TimeProvider? timeProvider = null,
+    TimeSpan? lookupBudget = null,
+    int? maxUpstreamNames = null) : IModularCardLegalityResolver
 {
+    /// <summary>Maximum elapsed time for upstream lookup.</summary>
+    internal static readonly TimeSpan DefaultLookupBudget = TimeSpan.FromSeconds(15);
+
+    /// <summary>Maximum number of uncached names sent upstream per resolve.</summary>
+    internal const int DefaultMaxUpstreamNames = 400;
+
+    /// <summary>Duration of upstream suppression following an outage.</summary>
+    internal static readonly TimeSpan OutageBackoff = TimeSpan.FromMinutes(2);
+
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+    private long _outageUntilUtcTicks;
+    private readonly TimeSpan _lookupBudget = lookupBudget ?? DefaultLookupBudget;
+    private readonly int _maxUpstreamNames = maxUpstreamNames ?? DefaultMaxUpstreamNames;
     private readonly ModularLegalityFactsCache _cache = cache ?? new ModularLegalityFactsCache(timeProvider ?? TimeProvider.System);
 
     /// <inheritdoc />
@@ -45,17 +60,39 @@ internal sealed class ModularCardLegalityResolver(
             }
         }
 
-        foreach (var chunk in ScryfallBatching.Chunk(misses.ToArray(), ScryfallLimits.CollectionBatchSize))
+        cancellationToken.ThrowIfCancellationRequested();
+        if (misses.Count == 0)
+        {
+            return new Snapshot(facts);
+        }
+
+        if (_timeProvider.GetUtcNow().UtcTicks < Volatile.Read(ref _outageUntilUtcTicks))
+        {
+            logger.LogInformation("Legality lookup suppressed for {MissCount} names", misses.Count);
+            return new Snapshot(facts);
+        }
+
+        if (misses.Count > _maxUpstreamNames)
+        {
+            logger.LogInformation("Legality lookup capped at {MaxCount} of {MissCount} misses", _maxUpstreamNames, misses.Count);
+        }
+
+        using var budget = new CancellationTokenSource(_lookupBudget, _timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
+        foreach (var chunk in ScryfallBatching.Chunk(misses.Take(_maxUpstreamNames).ToArray(), ScryfallLimits.CollectionBatchSize))
         {
             try
             {
+                linked.Token.ThrowIfCancellationRequested();
                 var request = new RestRequest("cards/collection", Method.Post);
                 request.AddJsonBody(new { identifiers = chunk.Select(pair => new { name = ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value) }).ToArray() });
-                var response = await scryfallCardResolver.ExecuteCollectionAsync(request, cancellationToken);
+                var response = await scryfallCardResolver.ExecuteCollectionAsync(request, linked.Token);
+                linked.Token.ThrowIfCancellationRequested();
                 if ((int)response.StatusCode is < 200 or >= 300 || response.Data is null)
                 {
                     logger.LogWarning("Legality collection failed for {ChunkCount} of {NameCount} names (status {StatusCode})",
                         chunk.Count, names.Count, (int)response.StatusCode);
+                    MarkOutage();
                     break;
                 }
 
@@ -87,16 +124,26 @@ internal sealed class ModularCardLegalityResolver(
             {
                 throw;
             }
+            catch (OperationCanceledException)
+            {
+                logger.LogWarning("Legality lookup budget expired with {ChunkCount} names in the current chunk", chunk.Count);
+                MarkOutage();
+                break;
+            }
             catch (Exception ex)
             {
                 logger.LogWarning("Legality collection failed for {ChunkCount} of {NameCount} names ({ExceptionType})",
                     chunk.Count, names.Count, ex.GetType().Name);
+                MarkOutage();
                 break;
             }
         }
 
         return new Snapshot(facts);
     }
+
+    private void MarkOutage()
+        => Interlocked.Exchange(ref _outageUntilUtcTicks, (_timeProvider.GetUtcNow() + OutageBackoff).UtcTicks);
 
     private static Dictionary<string, ModularCardLegalityFacts> MatchFacts(
         IReadOnlyList<KeyValuePair<string, string>> chunk, IReadOnlyList<ScryfallCard> cards)
