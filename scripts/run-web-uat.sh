@@ -7,7 +7,6 @@
 # Prod admin creds live in the Render dashboard (sync: false). Override the
 # local defaults any time by exporting FEEDBACK_ADMIN_USER / FEEDBACK_ADMIN_PASSWORD
 # before running.
-#
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

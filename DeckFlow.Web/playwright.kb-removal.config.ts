@@ -15,9 +15,26 @@ function resolveTemporaryDirectory(): string {
   if (!existsSync(windowsDotnetPath)) return tmpdir();
   const override = process.env.DECKFLOW_E2E_TEMP_DIR?.trim();
   if (override) return override;
-  const windowsTemp = execFileSync('cmd.exe', ['/d', '/s', '/c', 'echo %TEMP%'], { encoding: 'utf8' }).trim();
-  if (!windowsTemp || windowsTemp.includes('%TEMP%')) throw new Error('Unable to resolve Windows TEMP');
-  return execFileSync('wslpath', ['-u', windowsTemp], { encoding: 'utf8' }).trim();
+  let lastError: unknown = new Error('no attempts made');
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const windowsTemporaryDirectory = execFileSync('cmd.exe', ['/d', '/s', '/c', 'echo %TEMP%'], { encoding: 'utf8' }).trim();
+      if (!windowsTemporaryDirectory || windowsTemporaryDirectory.includes('%TEMP%')) {
+        throw new Error('cmd.exe returned an empty or unexpanded TEMP path');
+      }
+      const temporaryDirectory = execFileSync('wslpath', ['-u', windowsTemporaryDirectory], { encoding: 'utf8' }).trim();
+      if (temporaryDirectory) {
+        return temporaryDirectory;
+      }
+      throw new Error('wslpath returned an empty temporary path');
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250 * (attempt + 1));
+      }
+    }
+  }
+  throw new Error(`Unable to resolve the Windows temp directory; set DECKFLOW_E2E_TEMP_DIR to override it: ${lastError instanceof Error ? lastError.message : String(lastError)}`);
 }
 
 function seedFlagDatabase(): string {

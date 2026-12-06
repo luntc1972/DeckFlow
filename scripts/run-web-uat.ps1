@@ -6,7 +6,6 @@
 # Prod admin creds live in the Render dashboard (sync: false). Override the
 # local defaults any time by setting FEEDBACK_ADMIN_USER / FEEDBACK_ADMIN_PASSWORD
 # in your environment before running.
-#
 $ErrorActionPreference = 'Stop'
 
 Set-Location (Join-Path $PSScriptRoot '..')

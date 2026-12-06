@@ -19,9 +19,6 @@ public sealed class FeedbackSubmission
     [EmailAddress]
     public string? Email { get; set; }
 
-    /// <summary>Optional legacy feedback page URL supplied by the form.</summary>
-    public string? SourcePageUrl { get; set; }
-
     // Honeypot field. Must remain empty. Never surface to users.
     /// <summary>Hidden honeypot field used to reject automated submissions.</summary>
     public string? Website { get; set; }
