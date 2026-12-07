@@ -204,7 +204,7 @@ public partial class Program
         builder.Services.AddSingleton<ContentBodyHashBackfill>();
         // Why (SYNC-17/D-02): host-agnostic seed_managed backfill, bound to the SAME local
         // content-kb.db store above. StudioSeedKeyMembershipSource resolves the private
-        // content-kb/seed/index-seed.json (never a prod seed).
+        // content-kb/seed/index-seed.json for local Studio use.
         builder.Services.AddSingleton<ISeedKeyMembershipSource, StudioSeedKeyMembershipSource>();
         builder.Services.AddSingleton<SeedManagedBackfill>();
         builder.Services.AddSingleton<IBlockedVideoStore>(_ => new BlockedVideoStore(contentKbDatabasePath));

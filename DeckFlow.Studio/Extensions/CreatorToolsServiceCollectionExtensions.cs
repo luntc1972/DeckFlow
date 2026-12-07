@@ -76,7 +76,7 @@ public static class CreatorToolsServiceCollectionExtensions
             new CreatorProfileSourceStore(
                 RelationalDatabaseConnection.FromSqlitePath(creatorDeckCachePath)));
         services.AddSingleton<ICreatorStyleProfileStore>(provider =>
-            // Why: creator-style profiles live in the local-only content-kb DB because production never crawls; it only reads git-shipped seeds.
+            // Why: creator-style profiles live in Studio’s local content-kb database.
             new CreatorStyleProfileStore(
                 RelationalDatabaseConnection.FromSqlitePath(contentKbDatabasePath),
                 suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),

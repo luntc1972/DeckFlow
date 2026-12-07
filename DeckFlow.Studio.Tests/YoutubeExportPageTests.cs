@@ -103,11 +103,16 @@ public sealed class YoutubeExportPageTests : BunitContext
         Assert.Empty(page.FindAll(".alert-danger"));
     }
 
-    [Fact]
-    public void Export_DownloadFailure_ShowsDownloadNotice()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Export_DownloadFailure_ShowsDownloadNotice(bool invalidOperation)
     {
+        var logger = new CreatorProfileCoordinatorTests.LevelLogger<YoutubeExport>();
+        Services.AddSingleton<ILogger<YoutubeExport>>(logger);
         Register(new YoutubeExportTestLister());
-        JSInterop.SetupVoid("studioDownload.fromStream", _ => true).SetException(new Microsoft.JSInterop.JSException("download failed"));
+        Exception exception = invalidOperation ? new InvalidOperationException("download failed") : new Microsoft.JSInterop.JSException("download failed");
+        JSInterop.SetupVoid("studioDownload.fromStream", _ => true).SetException(exception);
         var page = Render<YoutubeExport>();
         page.Find("#channel").Change("@example");
         page.Find("form").Submit();
@@ -115,6 +120,27 @@ public sealed class YoutubeExportPageTests : BunitContext
         {
             Assert.Contains("The export was built but the download failed. Try again.", page.Markup);
             Assert.DoesNotContain("YouTube lookup failed", page.Markup);
+            Assert.Equal(LogLevel.Warning, Assert.Single(logger.Levels));
+            Assert.Equal("YouTube export download failed.", Assert.Single(logger.Templates));
+        });
+    }
+
+    [Fact]
+    public void Export_DownloadDisconnected_PreservesMessageAndLogsWarning()
+    {
+        var logger = new CreatorProfileCoordinatorTests.LevelLogger<YoutubeExport>();
+        Services.AddSingleton<ILogger<YoutubeExport>>(logger);
+        Register(new YoutubeExportTestLister());
+        JSInterop.SetupVoid("studioDownload.fromStream", _ => true).SetException(new Microsoft.JSInterop.JSDisconnectedException("disconnected"));
+        var page = Render<YoutubeExport>();
+        page.Find("#channel").Change("@example");
+        page.Find("form").Submit();
+        page.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("YouTube lookup failed", page.Markup);
+            Assert.DoesNotContain("The export was built but the download failed", page.Markup);
+            Assert.Equal(LogLevel.Warning, Assert.Single(logger.Levels));
+            Assert.Equal("YouTube export download disconnected.", Assert.Single(logger.Templates));
         });
     }
 

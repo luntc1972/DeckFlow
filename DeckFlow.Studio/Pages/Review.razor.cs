@@ -307,8 +307,7 @@ public partial class Review
             return default;
         }
 
-        // Strip the YAML frontmatter before rendering, exactly like the public detail page
-        // (ContentKbController splits the header and renders only the body). Otherwise the
+        // Strip the YAML frontmatter before rendering the local Studio preview. Otherwise the
         // source/title/tags metadata block renders as visible text at the top of the preview.
         var (_, body) = ContentArtifactParser.SplitHeader(markdown);
         return (MarkupString)Markdown.ToHtml(body, NotesPipeline);
