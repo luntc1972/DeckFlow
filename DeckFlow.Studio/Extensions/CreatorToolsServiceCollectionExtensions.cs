@@ -23,8 +23,9 @@ public static class CreatorToolsServiceCollectionExtensions
     /// </summary>
     /// <param name="services">DI service collection.</param>
     /// <param name="dataDirectory">Directory containing local creator artifacts.</param>
+    /// <param name="categoryKnowledgePath">Shared local category-knowledge.db path resolved by the host; defaults to a database inside dataDirectory.</param>
     /// <returns>The same service collection, for chaining.</returns>
-    public static IServiceCollection AddStudioCreatorTools(this IServiceCollection services, string dataDirectory)
+    public static IServiceCollection AddStudioCreatorTools(this IServiceCollection services, string dataDirectory, string? categoryKnowledgePath = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(dataDirectory);
@@ -54,8 +55,7 @@ public static class CreatorToolsServiceCollectionExtensions
         services.AddSingleton<IFeatureFlagCache>(provider => provider.GetRequiredService<FeatureFlagCache>());
         services.AddHostedService(provider => provider.GetRequiredService<FeatureFlagCache>());
         // Why: Studio creator tools share the local category knowledge database used by Web.
-        var artifactsDirectory = Directory.GetParent(Path.GetFullPath(dataDirectory))!.FullName;
-        services.AddSingleton(_ => new CategoryKnowledgeRepository(Path.Combine(artifactsDirectory, "category-knowledge.db")));
+        services.AddSingleton(_ => new CategoryKnowledgeRepository(categoryKnowledgePath ?? Path.Combine(dataDirectory, "category-knowledge.db")));
         services.AddSingleton<ICardNameGrounder, ScryfallCardNameGrounder>();
         services.AddSingleton<ICardGroundingGuard, CardGroundingGuard>();
 

@@ -9,7 +9,7 @@ need any user-secrets**. Studio boots against a **local SQLite** database and
 local artifact folder. User-secrets only gate the *direct prod-publish* page (DirectPush), which
 is Phase 52 work.
 
-From the repo root (`DeckFlow.Studio/`), just run the batch file you already have:
+From the repository root (the directory containing `DeckFlow.Studio/`), just run the batch file you already have:
 
 ```
 DeckFlow.Studio\_run-claude.bat
@@ -30,7 +30,7 @@ That script sets:
 - If `MTG_DATA_DIR` is set → data lives under `%MTG_DATA_DIR%\studio\`
 - If not set → data lives under `.\artifacts\studio\` (relative to the working dir)
 
-Creator tools read `category-knowledge.db` from the parent of the Studio data directory, sharing the local Web database.
+Creator tools share Web’s local `category-knowledge.db`: when `MTG_DATA_DIR` is set, the file is directly inside that directory; otherwise it is in `../artifacts` relative to Studio’s content root. Studio’s own data directory is unchanged.
 
 Inside that folder:
 - `content-kb.db` — SQLite store (sources, videos, site index, blocked videos, harvest runs, spend ledger)

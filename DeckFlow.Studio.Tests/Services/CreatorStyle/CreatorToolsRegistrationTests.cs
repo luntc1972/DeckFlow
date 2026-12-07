@@ -12,6 +12,10 @@ using DeckFlow.Studio.Services.CreatorStyle;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using DeckFlow.Studio.Tests.Infrastructure;
+using DeckFlow.Studio.ViewModels;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Hosting;
 
 namespace DeckFlow.Studio.Tests.Services.CreatorStyle;
 
@@ -23,9 +27,11 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
     public CreatorToolsRegistrationTests() => Directory.CreateDirectory(_dataDirectory);
 
     [Fact]
-    public void AddStudioCreatorTools_ResolvesPacketServiceCrawlerAndProfileBuilder()
+    public async Task AddStudioCreatorTools_ResolvesPacketServiceCrawlerAndProfileBuilder()
     {
-        using var provider = CreateServices().BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
+        using var env = EnvScope.Clear("MTG_DATA_DIR");
+        await using var app = CreateBuilder().Build();
+        var provider = app.Services;
         using var scope = provider.CreateScope();
         var services = scope.ServiceProvider;
         Assert.NotNull(services.GetRequiredService<ICreatorStylePacketService>());
@@ -39,11 +45,14 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
     [Fact]
     public async Task AddStudioCreatorTools_ReusesStudioSuppressionRegistrations()
     {
-        var services = CreateServices();
+        using var env = EnvScope.Clear("MTG_DATA_DIR");
+        var builder = CreateBuilder();
+        var services = builder.Services;
         foreach (var type in new[] { typeof(ICreatorSuppressionStore), typeof(ICreatorIdentityResolver), typeof(IContentSourceStore), typeof(IContentSiteIndexStore) })
             Assert.Single(services, service => service.ServiceType == type);
 
-        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
+        await using var app = builder.Build();
+        var provider = app.Services;
         var suppression = provider.GetRequiredService<ICreatorSuppressionStore>();
         var resolver = provider.GetRequiredService<ICreatorIdentityResolver>();
         await suppression.SuppressAsync("test-slug", [], "test", DateTimeOffset.UtcNow, null);
@@ -54,13 +63,15 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
     }
 
     [Fact]
-    public void CreatorStores_IgnorePostgresProvider_UseLocalSqlite()
+    public async Task CreatorStores_IgnorePostgresProvider_UseLocalSqlite()
     {
         var prior = Environment.GetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER");
         try
         {
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER", "Postgres");
-            using var provider = CreateServices().BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
+            using var env = EnvScope.Clear("MTG_DATA_DIR");
+            await using var app = CreateBuilder().Build();
+            var provider = app.Services;
             foreach (var store in new object[] { provider.GetRequiredService<ICreatorDeckCacheStore>(), provider.GetRequiredService<ICreatorProfileSourceStore>() })
             {
                 var connection = Assert.IsType<RelationalDatabaseConnection>(ReadField(store, "_connectionInfo"));
@@ -74,32 +85,41 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
         }
     }
 
-    [Fact]
-    public void AddStudioCreatorTools_CategoryKnowledgeRepository_UsesParentDatabase()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConfigureServices_CategoryKnowledgeRepository_UsesWebPath(bool configured)
     {
-        var services = new ServiceCollection();
-        services.AddStudioCreatorTools(Path.Combine(_dataDirectory, "studio"));
-
-        using var provider = services.BuildServiceProvider();
-        var repository = provider.GetRequiredService<CategoryKnowledgeRepository>();
-
-        Assert.Equal(Path.Combine(_dataDirectory, "category-knowledge.db"), repository.DatabasePath);
+        var dataRoot = Path.Combine(_dataDirectory, "configured");
+        using var env = configured ? EnvScope.Set("MTG_DATA_DIR", dataRoot) : EnvScope.Clear("MTG_DATA_DIR");
+        var builder = CreateBuilder();
+        await using var app = builder.Build();
+        using var scope = app.Services.CreateScope();
+        var services = scope.ServiceProvider;
+        Assert.Equal(Path.Combine(configured ? dataRoot : Path.Combine(_dataDirectory, "artifacts"), "category-knowledge.db"),
+            services.GetRequiredService<CategoryKnowledgeRepository>().DatabasePath);
+        Assert.NotNull(services.GetRequiredService<ICreatorStylePacketService>());
+        Assert.NotNull(services.GetRequiredService<CreatorStyleCoordinator>());
+        Assert.NotNull(services.GetRequiredService<CreatorProfileDeckCrawler>());
+        Assert.NotNull(services.GetRequiredService<MeasuredStyleProfileBuilder>());
     }
 
-    private ServiceCollection CreateServices()
+    private WebApplicationBuilder CreateBuilder()
     {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddMemoryCache();
-        services.AddStudioContentKbStores(Path.Combine(_dataDirectory, "content-kb.db"));
-        services.AddDeckFlowHttpClients();
-        services.AddDeckFlowResiliencePipelines();
-        services.AddDeckFlowScryfallServices();
-        services.AddTransient<MoxfieldParser>();
-        services.AddTransient<ArchidektParser>();
-        services.AddDeckFlowDeckImporters();
-        services.AddStudioCreatorTools(_dataDirectory);
-        return services;
+        var contentRoot = Path.Combine(_dataDirectory, "DeckFlow.Studio");
+        Directory.CreateDirectory(contentRoot);
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            ContentRootPath = contentRoot,
+            ApplicationName = typeof(Program).Assembly.GetName().Name
+        });
+        builder.Host.UseDefaultServiceProvider(options =>
+        {
+            options.ValidateOnBuild = true;
+            options.ValidateScopes = true;
+        });
+        Program.ConfigureServices(builder, _dataDirectory);
+        return builder;
     }
 
     private static void AssertStore(object store, ICreatorSuppressionStore suppression, ICreatorIdentityResolver resolver)
