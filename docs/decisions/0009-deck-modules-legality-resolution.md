@@ -20,7 +20,7 @@ The resolver owns a private, bounded `ModularLegalityFactsCache`. Its cache and 
 
 The rules treat Scryfall Commander status `not_legal` the same as `banned`, reporting cards as banned or not legal. The default copy limit is one, except for basic lands and cards whose oracle text permits any number of copies. For cards whose oracle text permits up to N copies, `MaxCopies` sets the limit to N. Color identity is compared with the command zone's combined identity; when commander facts are unverifiable, `ColorIdentityUnchecked` replaces the color identity check.
 
-`DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP` enables lookup by default; only an explicit `false` disables it. Every test server sets it to `false`.
+`DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP` enables lookup by default; `false`, `0`, `off`, `no` or `disabled` (any case) turn it off; any unrecognized non-blank value keeps lookup on and is logged once at startup. `DeckModulesLegalityServiceCollectionExtensions.ParseLookupSwitch` is the canonical list. Every test server sets it to `false`.
 
 ## Consequences
 
