@@ -18,8 +18,10 @@ internal sealed class ModularCardLegalityResolver(
     /// <summary>Maximum elapsed time for upstream lookup.</summary>
     internal static readonly TimeSpan DefaultLookupBudget = TimeSpan.FromSeconds(15);
 
-    /// <summary>Maximum number of uncached names sent upstream per resolve.</summary>
-    internal const int DefaultMaxUpstreamNames = 400;
+    /// <summary>Maximum distinct uncached names sent upstream per resolve; names past the cap stay unverifiable.</summary>
+    // Why: One realistic 100-card configuration plus headroom bounds upstream cost for requests with up to 600 names.
+    // Cached names are unaffected because they cost no upstream call.
+    internal const int DefaultMaxUpstreamNames = 150;
 
     /// <summary>Duration of upstream suppression following an outage.</summary>
     internal static readonly TimeSpan OutageBackoff = TimeSpan.FromMinutes(2);

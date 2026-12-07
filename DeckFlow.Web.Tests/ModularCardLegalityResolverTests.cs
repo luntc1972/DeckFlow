@@ -460,23 +460,84 @@ public sealed class ModularCardLegalityResolverTests
     }
 
     [Fact]
-    public async Task ResolveAsync_MoreThanCapNames_SendsOnlyTheFirstFourHundred()
+    public void DefaultMaxUpstreamNames_IsOneHundredFifty()
+    {
+        Assert.Equal(150, ModularCardLegalityResolver.DefaultMaxUpstreamNames);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_MoreThanCapNames_SendsOnlyTheFirstCapNames()
     {
         var upstream = new FakeScryfallLegalityResolver();
         var resolver = CreateResolver(upstream, new FakeTimeProvider(DateTimeOffset.UnixEpoch));
-        var names = BuildNames(ModularCardLegalityResolver.DefaultMaxUpstreamNames + 1);
+        var cap = ModularCardLegalityResolver.DefaultMaxUpstreamNames;
+        var expectedRequests = (cap + ScryfallLimits.CollectionBatchSize - 1) / ScryfallLimits.CollectionBatchSize;
+        var names = BuildNames(cap + 1);
 
         var catalog = await resolver.ResolveAsync(names);
 
         Assert.Equal(ModularCardLegalityResolver.DefaultMaxUpstreamNames, upstream.Requests.SelectMany(chunk => chunk).Count());
-        Assert.Equal(6, upstream.Requests.Count);
+        Assert.Equal(expectedRequests, upstream.Requests.Count);
         Assert.Equal(names.SkipLast(1), upstream.Requests.SelectMany(chunk => chunk));
         Assert.All(names.SkipLast(1), name => AssertPresent(catalog, name));
         Assert.Null(catalog.GetFacts(CardNormalizer.Normalize(names[^1])));
         var recovered = await resolver.ResolveAsync([names[^1]]);
-        Assert.Equal(7, upstream.Requests.Count);
+        Assert.Equal(expectedRequests + 1, upstream.Requests.Count);
         Assert.Equal(new[] { names[^1] }, upstream.Requests[^1]);
         AssertPresent(recovered, names[^1]);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_TimeoutRejected_SetsOutageMarker()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (_, _, _) => throw new Polly.Timeout.TimeoutRejectedException(),
+        };
+        var resolver = CreateResolver(upstream, clock);
+        await resolver.ResolveAsync(["X"]);
+        clock.Advance(ModularCardLegalityResolver.OutageBackoff - TimeSpan.FromSeconds(1));
+
+        var catalog = await resolver.ResolveAsync(["Y"]);
+
+        Assert.Single(upstream.Requests);
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Y")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_UnrelatedCancellation_SetsOutageMarker()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (_, _, _) => throw new TaskCanceledException(),
+        };
+        var resolver = CreateResolver(upstream, clock);
+        await resolver.ResolveAsync(["X"]);
+        clock.Advance(ModularCardLegalityResolver.OutageBackoff - TimeSpan.FromSeconds(1));
+
+        var catalog = await resolver.ResolveAsync(["Y"]);
+
+        Assert.Single(upstream.Requests);
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Y")));
+    }
+
+    [Fact]
+    public async Task ResolveAsync_CachedNamesPlusMoreThanCapMisses_CachedKeepFactsAndOnlyCapMissesGoUpstream()
+    {
+        var upstream = new FakeScryfallLegalityResolver();
+        var resolver = CreateResolver(upstream, new FakeTimeProvider(DateTimeOffset.UnixEpoch));
+        string[] cachedNames = ["Cached X", "Cached Y"];
+        await resolver.ResolveAsync(cachedNames);
+        var cap = ModularCardLegalityResolver.DefaultMaxUpstreamNames;
+        var misses = BuildNames(cap + 1);
+
+        var catalog = await resolver.ResolveAsync([.. cachedNames, .. misses]);
+
+        Assert.Equal(misses.Take(cap), upstream.Requests.Skip(1).SelectMany(chunk => chunk));
+        Assert.All(cachedNames, name => AssertPresent(catalog, name));
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize(misses[^1])));
     }
 
     [Fact]
