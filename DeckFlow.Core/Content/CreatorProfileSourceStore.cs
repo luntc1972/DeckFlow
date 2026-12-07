@@ -50,6 +50,11 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride)
     {
         ArgumentNullException.ThrowIfNull(connectionInfo);
+        if (connectionInfo.IsPostgres)
+        {
+            throw new NotSupportedException("CreatorProfileSourceStore supports SQLite only.");
+        }
+
         _connectionInfo = connectionInfo;
         _ensureSchemaEnabled = ensureSchemaEnabled;
         _connectionFactoryOverride = connectionFactoryOverride;
@@ -74,7 +79,7 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
             if (_schemaReady) return;
             await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var create = connection.CreateCommand();
-            create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
+            create.CommandText = SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
@@ -153,9 +158,7 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
         var slugKeys = identity.FolderSlugs.Append(identity.CanonicalSlug).Distinct().ToArray();
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var sql = _connectionInfo.IsPostgres
-            ? "DELETE FROM creator_profile_source WHERE slug = ANY(@slugKeys);"
-            : "DELETE FROM creator_profile_source WHERE slug IN @slugKeys;";
+        var sql = "DELETE FROM creator_profile_source WHERE slug IN @slugKeys;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { slugKeys }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
@@ -210,19 +213,6 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
             weights_uncurated = EXCLUDED.weights_uncurated,
             last_crawled_utc = EXCLUDED.last_crawled_utc,
             updated_utc = EXCLUDED.updated_utc;
-        """;
-
-    private const string PostgresCreateTableSql = """
-        CREATE TABLE IF NOT EXISTS creator_profile_source (
-            slug TEXT PRIMARY KEY,
-            platform TEXT NOT NULL,
-            profile_username TEXT NOT NULL,
-            profile_url TEXT NULL,
-            folder_weights_json TEXT NULL,
-            weights_uncurated BOOLEAN NOT NULL DEFAULT FALSE,
-            last_crawled_utc TIMESTAMPTZ NULL,
-            updated_utc TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
         """;
 
     private const string SqliteCreateTableSql = """

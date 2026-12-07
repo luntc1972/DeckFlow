@@ -1,5 +1,6 @@
 using System.IO;
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Storage;
 using Microsoft.Data.Sqlite;
 
 namespace DeckFlow.Core.Tests;
@@ -26,6 +27,16 @@ public sealed class CreatorProfileSourceStoreTests : IDisposable
             GC.WaitForPendingFinalizers();
             File.Delete(_dbPath);
         }
+    }
+
+    [Fact]
+    public void Constructor_PostgresConnection_ThrowsNotSupportedException()
+    {
+        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, "Host=localhost;Database=unused");
+
+        var exception = Assert.Throws<NotSupportedException>(() => new CreatorProfileSourceStore(connection));
+
+        Assert.Equal("CreatorProfileSourceStore supports SQLite only.", exception.Message);
     }
 
     [Fact]

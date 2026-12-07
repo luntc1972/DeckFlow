@@ -30,6 +30,11 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
     public CreatorSourceStore(RelationalDatabaseConnection connectionInfo)
     {
         ArgumentNullException.ThrowIfNull(connectionInfo);
+        if (connectionInfo.IsPostgres)
+        {
+            throw new NotSupportedException("CreatorSourceStore supports SQLite only.");
+        }
+
         _connectionInfo = connectionInfo;
         if (_connectionInfo.IsSqlite)
         {
@@ -64,7 +69,7 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
             if (_schemaReady) return;
             await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var create = connection.CreateCommand();
-            create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
+            create.CommandText = SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
             // Why: additive column backfills for an existing creator_sources table (P87). CREATE TABLE
@@ -81,9 +86,7 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
             {
                 await TryAddColumnAsync(
                     connection,
-                    _connectionInfo.IsPostgres
-                        ? "ALTER TABLE creator_sources ADD COLUMN content_source_id BIGINT NULL;"
-                        : "ALTER TABLE creator_sources ADD COLUMN content_source_id INTEGER NULL;",
+                    "ALTER TABLE creator_sources ADD COLUMN content_source_id INTEGER NULL;",
                     cancellationToken).ConfigureAwait(false);
             }
 
@@ -112,7 +115,7 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(new CommandDefinition(
-            _connectionInfo.IsPostgres ? PostgresInsertSql : SqliteInsertSql,
+            SqliteInsertSql,
             new { displayName = trimmedName, channelRef = trimmedRef, normalizedChannelRef = normalizedRef, sourceSlug = provisionalSlug },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
@@ -205,9 +208,7 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
         var sourceIds = identity.SourceIds.ToArray();
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var sql = _connectionInfo.IsPostgres
-            ? "DELETE FROM creator_sources WHERE source_slug = ANY(@slugKeys) OR display_name = ANY(@displayNames) OR content_source_id = ANY(@sourceIds);"
-            : "DELETE FROM creator_sources WHERE source_slug IN @slugKeys OR display_name IN @displayNames OR content_source_id IN @sourceIds;";
+        var sql = "DELETE FROM creator_sources WHERE source_slug IN @slugKeys OR display_name IN @displayNames OR content_source_id IN @sourceIds;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { slugKeys, displayNames, sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
@@ -233,7 +234,7 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
         }
     }
 
-    // Why: PRAGMA / information_schema introspection is an intentional raw ADO.NET carve-out so the
+    // Why: PRAGMA introspection is an intentional raw ADO.NET carve-out so the
     // additive column migration can run only when a column is actually missing (idempotent).
     private async Task<IReadOnlySet<string>> GetTableColumnsAsync(
         DbConnection connection,
@@ -242,37 +243,14 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
     {
         var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        if (_connectionInfo.IsSqlite)
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info({tableName});";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"PRAGMA table_info({tableName});";
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            if (!reader.IsDBNull(1))
             {
-                if (!reader.IsDBNull(1))
-                {
-                    columns.Add(reader.GetString(1));
-                }
-            }
-
-            return columns;
-        }
-
-        await using var pgCommand = connection.CreateCommand();
-        pgCommand.CommandText = """
-            SELECT column_name
-            FROM information_schema.columns
-            WHERE table_schema = current_schema()
-              AND table_name = @tableName
-            ORDER BY ordinal_position;
-            """;
-        RelationalDatabaseConnection.AddParameter(pgCommand, "@tableName", tableName);
-        await using var pgReader = await pgCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await pgReader.ReadAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (!pgReader.IsDBNull(0))
-            {
-                columns.Add(pgReader.GetString(0));
+                columns.Add(reader.GetString(1));
             }
         }
 
@@ -281,18 +259,6 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
 
     // Why: lives outside the content_* prefix so Phase 37.5-style corpus resets (which purge
     // content_* tables) leave the curated creator list intact, exactly like blocked_videos.
-    private const string PostgresCreateTableSql = """
-        CREATE TABLE IF NOT EXISTS creator_sources (
-          id                     BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-          display_name           TEXT NOT NULL,
-          channel_ref            TEXT NOT NULL,
-          normalized_channel_ref TEXT NOT NULL UNIQUE,
-          added_utc              TIMESTAMPTZ NOT NULL DEFAULT now(),
-          source_slug            TEXT NULL,
-          content_source_id      BIGINT NULL
-        );
-        """;
-
     private const string SqliteCreateTableSql = """
         CREATE TABLE IF NOT EXISTS creator_sources (
           id                     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -303,22 +269,6 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
           source_slug            TEXT NULL,
           content_source_id      INTEGER NULL
         );
-        """;
-
-    private const string PostgresInsertSql = """
-        INSERT INTO creator_sources (
-          display_name,
-          channel_ref,
-          normalized_channel_ref,
-          source_slug
-        )
-        VALUES (
-          @displayName,
-          @channelRef,
-          @normalizedChannelRef,
-          @sourceSlug
-        )
-        ON CONFLICT (normalized_channel_ref) DO NOTHING;
         """;
 
     private const string SqliteInsertSql = """

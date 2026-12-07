@@ -31,6 +31,16 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
     }
 
     [Fact]
+    public void Constructor_PostgresConnection_ThrowsNotSupportedException()
+    {
+        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, "Host=localhost;Database=unused");
+
+        var exception = Assert.Throws<NotSupportedException>(() => new CreatorDeckCacheStore(connection));
+
+        Assert.Equal("CreatorDeckCacheStore supports SQLite only.", exception.Message);
+    }
+
+    [Fact]
     public async Task UpsertAsync_ThenGetByCreator_RoundTripsMultiDeckSet()
     {
         var expected = CreateDeckSet("snail");

@@ -31,6 +31,16 @@ public sealed class CreatorStyleProfileStoreTests : IDisposable
     }
 
     [Fact]
+    public void Constructor_PostgresConnection_ThrowsNotSupportedException()
+    {
+        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, "Host=localhost;Database=unused");
+
+        var exception = Assert.Throws<NotSupportedException>(() => new CreatorStyleProfileStore(connection));
+
+        Assert.Equal("CreatorStyleProfileStore supports SQLite only.", exception.Message);
+    }
+
+    [Fact]
     public async Task EnsureSchemaAsync_IsIdempotent()
     {
         await _store.EnsureSchemaAsync();

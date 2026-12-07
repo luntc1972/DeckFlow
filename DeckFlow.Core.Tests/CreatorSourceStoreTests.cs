@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Storage;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -32,6 +33,16 @@ public sealed class CreatorSourceStoreTests : IDisposable
             GC.WaitForPendingFinalizers();
             File.Delete(_dbPath);
         }
+    }
+
+    [Fact]
+    public void Constructor_PostgresConnection_ThrowsNotSupportedException()
+    {
+        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, "Host=localhost;Database=unused");
+
+        var exception = Assert.Throws<NotSupportedException>(() => new CreatorSourceStore(connection));
+
+        Assert.Equal("CreatorSourceStore supports SQLite only.", exception.Message);
     }
 
     [Fact]

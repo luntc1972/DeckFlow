@@ -1,4 +1,5 @@
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Storage;
 using DeckFlow.Core.Knowledge.ProfileFusion;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 using Microsoft.Data.Sqlite;
@@ -28,6 +29,16 @@ public sealed class CreatorStyleStatedRuleStoreTests : IDisposable
         GC.Collect();
         GC.WaitForPendingFinalizers();
         File.Delete(_dbPath);
+    }
+
+    [Fact]
+    public void Constructor_PostgresConnection_ThrowsNotSupportedException()
+    {
+        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, "Host=localhost;Database=unused");
+
+        var exception = Assert.Throws<NotSupportedException>(() => new CreatorStyleStatedRuleStore(connection));
+
+        Assert.Equal("CreatorStyleStatedRuleStore supports SQLite only.", exception.Message);
     }
 
     [Fact]

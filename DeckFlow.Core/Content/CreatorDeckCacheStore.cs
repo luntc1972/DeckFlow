@@ -61,6 +61,11 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         Lazy<ICreatorIdentityResolver>? identityResolver = null)
     {
         ArgumentNullException.ThrowIfNull(connectionInfo);
+        if (connectionInfo.IsPostgres)
+        {
+            throw new NotSupportedException("CreatorDeckCacheStore supports SQLite only.");
+        }
+
         _connectionInfo = connectionInfo;
         _suppressionStore = suppressionStore;
         _suppressionFilter = CreatorSuppressionFilter.CreateOrNull(suppressionStore, identityResolver);
@@ -87,7 +92,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             if (_schemaReady) return;
             await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var create = connection.CreateCommand();
-            create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
+            create.CommandText = SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
@@ -191,9 +196,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         var slugKeys = identity.FolderSlugs.Append(identity.CanonicalSlug).Distinct().ToArray();
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var sql = _connectionInfo.IsPostgres
-            ? "DELETE FROM creator_deck_cache WHERE creator_slug = ANY(@slugKeys);"
-            : "DELETE FROM creator_deck_cache WHERE creator_slug IN @slugKeys;";
+        var sql = "DELETE FROM creator_deck_cache WHERE creator_slug IN @slugKeys;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { slugKeys }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
@@ -209,9 +212,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var sql = deckIds.Length == 0
             ? "DELETE FROM creator_deck_cache WHERE creator_slug = @creatorSlug;"
-            : _connectionInfo.IsPostgres
-                ? "DELETE FROM creator_deck_cache WHERE creator_slug = @creatorSlug AND NOT (deck_id = ANY(@deckIds));"
-                : "DELETE FROM creator_deck_cache WHERE creator_slug = @creatorSlug AND deck_id NOT IN @deckIds;";
+            : "DELETE FROM creator_deck_cache WHERE creator_slug = @creatorSlug AND deck_id NOT IN @deckIds;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { creatorSlug, deckIds }, cancellationToken: cancellationToken)).ConfigureAwait(false);
         return count;
     }
@@ -294,21 +295,6 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             confidence_marker = EXCLUDED.confidence_marker,
             entries_json = EXCLUDED.entries_json,
             cached_utc = EXCLUDED.cached_utc;
-        """;
-
-    private const string PostgresCreateTableSql = """
-        CREATE TABLE IF NOT EXISTS creator_deck_cache (
-            creator_slug TEXT NOT NULL,
-            deck_id TEXT NOT NULL,
-            content_hash TEXT NOT NULL,
-            folder_id INTEGER NULL,
-            folder_name TEXT NULL,
-            size INTEGER NOT NULL,
-            confidence_marker TEXT NOT NULL,
-            entries_json TEXT NOT NULL,
-            cached_utc TIMESTAMPTZ NOT NULL DEFAULT now(),
-            PRIMARY KEY (creator_slug, deck_id)
-        );
         """;
 
     private const string SqliteCreateTableSql = """

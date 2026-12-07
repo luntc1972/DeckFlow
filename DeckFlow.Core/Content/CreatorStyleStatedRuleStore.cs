@@ -60,6 +60,11 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
         Lazy<ICreatorIdentityResolver>? identityResolver = null)
     {
         ArgumentNullException.ThrowIfNull(connectionInfo);
+        if (connectionInfo.IsPostgres)
+        {
+            throw new NotSupportedException("CreatorStyleStatedRuleStore supports SQLite only.");
+        }
+
         _connectionInfo = connectionInfo;
         _suppressionStore = suppressionStore;
         _suppressionFilter = CreatorSuppressionFilter.CreateOrNull(suppressionStore, identityResolver);
@@ -86,7 +91,7 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
             if (_schemaReady) return;
             await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var create = connection.CreateCommand();
-            create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
+            create.CommandText = SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
@@ -161,9 +166,7 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
         var slugKeys = identity.FolderSlugs.Append(identity.CanonicalSlug).Distinct().ToArray();
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var sql = _connectionInfo.IsPostgres
-            ? "DELETE FROM content_stated_rules WHERE slug = ANY(@slugKeys);"
-            : "DELETE FROM content_stated_rules WHERE slug IN @slugKeys;";
+        var sql = "DELETE FROM content_stated_rules WHERE slug IN @slugKeys;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { slugKeys }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
@@ -249,28 +252,6 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
             card_grounded = EXCLUDED.card_grounded,
             video_date_utc = EXCLUDED.video_date_utc,
             provenance = EXCLUDED.provenance;
-        """;
-
-    private const string PostgresCreateTableSql = """
-        CREATE TABLE IF NOT EXISTS content_stated_rules (
-            slug TEXT NOT NULL,
-            category TEXT NOT NULL,
-            metric TEXT NOT NULL,
-            value DOUBLE PRECISION NULL,
-            value_min DOUBLE PRECISION NULL,
-            value_max DOUBLE PRECISION NULL,
-            comparator TEXT NOT NULL,
-            condition TEXT NOT NULL DEFAULT '',
-            clip_timestamp_seconds INTEGER NULL,
-            source_clip TEXT NOT NULL,
-            confidence DOUBLE PRECISION NOT NULL,
-            card_reference TEXT NULL,
-            card_grounded BOOLEAN NULL,
-            video_date_utc TIMESTAMPTZ NOT NULL,
-            provenance TEXT NULL,
-            created_utc TIMESTAMPTZ NOT NULL DEFAULT now(),
-            PRIMARY KEY (slug, metric, condition)
-        );
         """;
 
     private const string SqliteCreateTableSql = """
