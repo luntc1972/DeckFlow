@@ -12,7 +12,7 @@ public sealed class CreatorManagementCoordinatorSuppressionTests
     public async Task SuppressCreatorAsync_AddsLocalSuppression()
     {
         var store = new FakeCreatorSuppressionStore();
-        var coordinator = new CreatorManagementCoordinator(new FakeCreatorSourceStore(), new FakeContentKbOrchestrator(), store, new FakeSuppressionTimeProvider(Now));
+        var coordinator = new CreatorManagementCoordinator(new FakeCreatorSourceStore(), new FakeContentKbOrchestrator(), store, new FakeSuppressionTimeProvider(Now), new FakeCreatorIdentityResolver(), new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(new FakeCreatorIdentityResolver(), store));
         await coordinator.SuppressCreatorAsync("creator-a", ["Creator A"], "test", "note");
         var row = Assert.Single(await store.ListAsync());
         Assert.Equal("creator-a", row.Slug);
@@ -26,10 +26,15 @@ public sealed class CreatorManagementCoordinatorSuppressionTests
     public async Task UnsuppressCreatorAsync_RemovesIt()
     {
         var store = new FakeCreatorSuppressionStore();
-        var coordinator = new CreatorManagementCoordinator(new FakeCreatorSourceStore(), new FakeContentKbOrchestrator(), store, new FakeSuppressionTimeProvider(Now));
+        var coordinator = new CreatorManagementCoordinator(new FakeCreatorSourceStore(), new FakeContentKbOrchestrator(), store, new FakeSuppressionTimeProvider(Now), new FakeCreatorIdentityResolver(), new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(new FakeCreatorIdentityResolver(), store));
         await coordinator.SuppressCreatorAsync("creator-a", ["Creator A"], "test", null);
-        await coordinator.UnsuppressCreatorAsync("creator-a");
-        Assert.Empty(await store.ListAsync());
+        var creators = new FakeCreatorSourceStore();
+        creators.Seed(("Creator A", "https://youtube.com/@A"));
+        var creator = Assert.Single(await creators.ListAsync());
+        await store.SuppressAsync("creator-b", ["Creator A"], "test", Now, null);
+        Assert.False(await coordinator.UnsuppressCreatorAsync(creator, "creator-b"));
+        Assert.True(await coordinator.UnsuppressCreatorAsync(creator, "creator-a"));
+        Assert.Equal("creator-b", Assert.Single(await store.ListAsync()).Slug);
     }
 
     [Fact]
@@ -39,7 +44,7 @@ public sealed class CreatorManagementCoordinatorSuppressionTests
         creators.Seed(("Creator A", "https://youtube.com/@A"));
         var creator = Assert.Single(await creators.ListAsync());
         var store = new FakeCreatorSuppressionStore();
-        var coordinator = new CreatorManagementCoordinator(creators, new FakeContentKbOrchestrator(), store, new FakeSuppressionTimeProvider(Now));
+        var coordinator = new CreatorManagementCoordinator(creators, new FakeContentKbOrchestrator(), store, new FakeSuppressionTimeProvider(Now), new FakeCreatorIdentityResolver(), new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(new FakeCreatorIdentityResolver(), store));
         await coordinator.SuppressCreatorAsync("creator-a", [creator.DisplayName], "test", null);
         var video = new VideoViewModel("v1", "https://youtu.be/v1", "Test", null, VideoStatus.NotHarvested, "chan1", creator.DisplayName);
         var plan = HarvestPlanner.ResolveChannelGroups([video], "");

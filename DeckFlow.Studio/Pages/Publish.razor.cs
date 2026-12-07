@@ -74,6 +74,14 @@ public partial class Publish
             if (result.Status == PublishExportStatus.Success)
             {
                 _success = true;
+                if (result.PublishStateRecorded)
+                {
+                    _publishStateSummary = (await Coordinator.LoadInitDataAsync(Cts.Token)).StateSummary;
+                }
+                else
+                {
+                    _error = "Exported, but the publish state could not be recorded.";
+                }
             }
             else
             {

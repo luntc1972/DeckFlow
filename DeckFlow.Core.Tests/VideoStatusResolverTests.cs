@@ -50,7 +50,7 @@ public sealed class VideoStatusResolverTests
         public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<int> SetApprovalStatusAsync(IReadOnlyList<(string Type, string Value)> keys, string status, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> MarkExportedAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class FakeSourceStore : IContentSourceStore

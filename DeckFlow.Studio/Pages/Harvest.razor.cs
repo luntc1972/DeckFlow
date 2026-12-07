@@ -908,6 +908,7 @@ public partial class Harvest
         CancellationToken cancellationToken)
     {
         var suppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var creators = await CreatorCoordinator.ListCreatorsAsync(cancellationToken);
         var groupRepresentations = groups.Select(group => new
         {
             Group = group,
@@ -918,6 +919,9 @@ public partial class Harvest
                     CreatorNameResolver.FromChannelTitle(group.ChannelName),
                     group.ChannelUrl,
                 }
+                .Concat(creators.Where(creator => new[] { group.CreatorRef, group.ChannelUrl }.Any(reference =>
+                    reference is not null && CreatorSourceStore.NormalizeChannelRef(reference) == CreatorSourceStore.NormalizeChannelRef(creator.ChannelRef)))
+                    .Select(creator => creator.DisplayName))
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .OfType<string>()
                 .Distinct(CreatorSuppressionMatcher.ValueComparer)
@@ -1007,6 +1011,7 @@ public partial class Harvest
 
         try
         {
+            // Why: This discarded read is the fail-closed availability probe, matching the CLI suppression-readable check.
             await CreatorSuppressionStore.ListAsync();
         }
         catch (Exception)

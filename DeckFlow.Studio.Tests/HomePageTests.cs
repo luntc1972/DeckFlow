@@ -71,7 +71,7 @@ public sealed class HomePageTests : BunitContext
     }
 
     [Fact]
-    public void Counts_RenderPerVideoStatusBucket()
+    public async Task Counts_RenderPerVideoStatusBucket()
     {
         var pushedUtc = new DateTimeOffset(2026, 06, 20, 12, 0, 0, TimeSpan.Zero);
         var store = new FakeContentSiteIndexStore();
@@ -81,9 +81,10 @@ public sealed class HomePageTests : BunitContext
             MakeYoutubeRow(2, "vid-2", approvalStatus: "rejected"),
             MakeYoutubeRow(3, "vid-3", approvalStatus: "approved"),
             MakeYoutubeRow(4, "vid-4", approvalStatus: "approved", pushedToProdUtc: pushedUtc, isVisible: false),
-            MakeYoutubeRow(5, "vid-5", approvalStatus: "approved", pushedToProdUtc: pushedUtc, isVisible: true, indexedUtc: pushedUtc.AddMinutes(-5)),
+            MakeYoutubeRow(5, "vid-5", approvalStatus: "approved", indexedUtc: pushedUtc.AddMinutes(-5)),
         ]);
 
+        await store.MarkExportedAsync([(ContentSourceType.Youtube, "vid-5")], pushedUtc);
         var cut = RenderHome(store);
 
         cut.WaitForAssertion(() =>

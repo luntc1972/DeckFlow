@@ -18,7 +18,10 @@ public sealed class CreatorSourcesPageTests : BunitContext
         ICreatorSuppressionStore? suppressionStore = null,
         FakeCreatorIdentityResolver? identityResolver = null)
     {
-        Services.AddSingleton(new CreatorManagementCoordinator(store, new FakeContentKbOrchestrator(), suppressionStore ?? new FakeCreatorSuppressionStore(), TimeProvider.System));
+        var suppressions = suppressionStore ?? new FakeCreatorSuppressionStore();
+        var resolver = identityResolver ?? new FakeCreatorIdentityResolver();
+        Services.AddSingleton(new CreatorManagementCoordinator(store, new FakeContentKbOrchestrator(), suppressions, TimeProvider.System, resolver,
+            new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(resolver, suppressions)));
         Services.AddSingleton<IContentSourceStore>(sources ?? new FakeContentSourceStore());
         Services.AddSingleton<ICreatorSuppressionStore>(suppressionStore ?? new FakeCreatorSuppressionStore());
         Services.AddSingleton<ICreatorIdentityResolver>(identityResolver ?? new FakeCreatorIdentityResolver());
@@ -57,6 +60,19 @@ public sealed class CreatorSourcesPageTests : BunitContext
         cut.WaitForAssertion(() => Assert.Single(suppression.Rows));
         cut.Find("button[aria-label='Unsuppress Creator A']").Click();
         cut.WaitForAssertion(() => Assert.Empty(suppression.Rows));
+    }
+
+    [Fact]
+    public async Task CreatorSources_ForeignAlias_DoesNotOfferUnsuppress()
+    {
+        var store = new FakeCreatorSourceStore();
+        store.Seed(("Creator A", "https://youtube.com/@A"));
+        var suppression = new FakeCreatorSuppressionStore();
+        await suppression.SuppressAsync("creator-b", ["Creator A"], "test", DateTimeOffset.UtcNow, null);
+        var cut = RenderPage(store, suppressionStore: suppression);
+        cut.WaitForAssertion(() => Assert.Contains("Suppressed by another creator's entry.", cut.Markup));
+        Assert.Empty(cut.FindAll("button[aria-label='Unsuppress Creator A']"));
+        Assert.Single(suppression.Rows);
     }
 
     [Fact]

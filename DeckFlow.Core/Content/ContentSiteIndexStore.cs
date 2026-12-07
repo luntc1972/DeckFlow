@@ -433,9 +433,9 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
     }
 
     /// <inheritdoc />
-    public async Task<int> StampPushedToProdAsync(
+    public async Task<int> MarkExportedAsync(
         IReadOnlyList<(string Type, string Value)> keys,
-        DateTimeOffset pushedUtc,
+        DateTimeOffset exportedUtc,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(keys);
@@ -450,7 +450,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         const string sql = """
             UPDATE content_site_index
-               SET pushed_to_prod_utc = @pushed
+               SET pushed_to_prod_utc = @exported, is_visible = @visible
              WHERE natural_key_type = @type
                AND natural_key_value = @value;
             """;
@@ -459,7 +459,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         {
             total += await connection.ExecuteAsync(new CommandDefinition(
                 sql,
-                new { pushed = pushedUtc, type, value },
+                new { exported = exportedUtc, visible = true, type, value },
                 transaction: transaction,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
         }

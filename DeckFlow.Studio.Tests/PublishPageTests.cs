@@ -46,6 +46,7 @@ public sealed class PublishPageTests : BunitContext
         Services.AddSingleton<PublishStateDeriver>();
         Services.AddSingleton<CreatorSuppressionRowFilter>();
         Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddScoped<PublishCoordinator>();
         return Render<Publish>();
     }
@@ -120,7 +121,7 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_ApprovedRows_ExportsAndDoesNotStampRows()
+    public void ExportToPrivateRoot_ApprovedRows_ExportsAndStampsRows()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -137,7 +138,35 @@ public sealed class PublishPageTests : BunitContext
             {
                 Assert.Single(orchestrator.ExportToFilePaths);
                 Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
-                Assert.Empty(_lastStore.StampCalls);
+                Assert.Single(_lastStore.StampCalls);
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExportToPrivateRoot_StampFailure_ShowsWarningWithSuccess()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var rows = new[] { MakeApprovedRow(1, "first") };
+            var orchestrator = new FakeContentKbOrchestrator();
+            var cut = RenderPublish(root, rows, orchestrator);
+
+            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            _lastStore.ThrowOnStamp = new IOException("stamp failed");
+            cut.Find("button.btn-primary").Click();
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(orchestrator.ExportToFilePaths);
+                Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
+                Assert.Contains("Exported, but the publish state could not be recorded.", cut.Markup);
             });
         }
         finally

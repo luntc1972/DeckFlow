@@ -96,7 +96,7 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         return Task.FromResult(count);
     }
 
-    public Task<int> StampPushedToProdAsync(
+    public Task<int> MarkExportedAsync(
         IReadOnlyList<(string Type, string Value)> keys,
         DateTimeOffset pushedUtc,
         CancellationToken cancellationToken = default)

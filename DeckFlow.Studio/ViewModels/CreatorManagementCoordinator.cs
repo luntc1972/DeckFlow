@@ -1,5 +1,6 @@
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Orchestration;
+using DeckFlow.Studio.Services.CreatorStyle;
 
 namespace DeckFlow.Studio.ViewModels;
 
@@ -16,9 +17,11 @@ public sealed class CreatorManagementCoordinator
 
     private readonly ICreatorSuppressionStore _suppressionStore;
     private readonly TimeProvider _timeProvider;
+    private readonly ICreatorIdentityResolver _resolver;
+    private readonly ICreatorSuppressionGate _suppressionGate;
 
     /// <summary>Creates the coordinator with local creator stores and the content maintenance orchestrator.</summary>
-    public CreatorManagementCoordinator(ICreatorSourceStore creatorStore, IContentMaintenanceOrchestrator maintenanceOrchestrator, ICreatorSuppressionStore suppressionStore, TimeProvider timeProvider)
+    public CreatorManagementCoordinator(ICreatorSourceStore creatorStore, IContentMaintenanceOrchestrator maintenanceOrchestrator, ICreatorSuppressionStore suppressionStore, TimeProvider timeProvider, ICreatorIdentityResolver resolver, ICreatorSuppressionGate suppressionGate)
     {
         ArgumentNullException.ThrowIfNull(creatorStore);
         ArgumentNullException.ThrowIfNull(maintenanceOrchestrator);
@@ -26,6 +29,8 @@ public sealed class CreatorManagementCoordinator
         ArgumentNullException.ThrowIfNull(timeProvider);
         _suppressionStore = suppressionStore;
         _timeProvider = timeProvider;
+        _resolver = resolver;
+        _suppressionGate = suppressionGate;
         _creatorStore = creatorStore;
         _maintenanceOrchestrator = maintenanceOrchestrator;
     }
@@ -35,28 +40,59 @@ public sealed class CreatorManagementCoordinator
         => _creatorStore.ListAsync(ct);
 
     /// <summary>Adds a local creator source.</summary>
-    public async Task AddCreatorAsync(string name, string channelRef, CancellationToken ct = default)
-        => await _creatorStore.AddAsync(name, channelRef, ct);
+    public Task AddCreatorAsync(string name, string channelRef, CancellationToken ct = default)
+        => _creatorStore.AddAsync(name, channelRef, ct);
 
     /// <summary>Removes a local creator source.</summary>
-    public async Task RemoveCreatorAsync(long id, CancellationToken ct = default)
-        => await _creatorStore.RemoveAsync(id, ct);
+    public Task RemoveCreatorAsync(long id, CancellationToken ct = default)
+        => _creatorStore.RemoveAsync(id, ct);
 
     /// <summary>Lists locally authored suppressions.</summary>
     public Task<IReadOnlyList<CreatorSuppression>> ListSuppressionsAsync(CancellationToken ct = default)
         => _suppressionStore.ListAsync(ct);
 
     /// <summary>Checks local suppression using the creator identity resolver.</summary>
-    public Task<bool> IsSuppressedAsync(string representation, ICreatorIdentityResolver resolver, CancellationToken ct = default)
-        => new CreatorSuppressionFilter(_suppressionStore, new Lazy<ICreatorIdentityResolver>(() => resolver)).IsSuppressedAsync(representation, ct);
+    public Task<bool> IsSuppressedAsync(string representation, CancellationToken ct = default)
+        => _suppressionGate.IsSuppressedAsync(representation, ct);
 
     /// <summary>Suppresses a creator locally without purging content.</summary>
     public Task SuppressCreatorAsync(string slug, IReadOnlyList<string> aliases, string reason, string? note, CancellationToken ct = default)
         => _suppressionStore.SuppressAsync(slug, aliases, reason, _timeProvider.GetUtcNow(), note, ct);
 
-    /// <summary>Removes a local creator suppression.</summary>
-    public Task UnsuppressCreatorAsync(string slug, CancellationToken ct = default)
-        => _suppressionStore.UnsuppressAsync(slug, ct);
+    /// <summary>Resolves the canonical slug of a creator.</summary>
+    public async Task<string> ResolveCanonicalSlugAsync(CreatorSource creator, CancellationToken ct = default)
+    {
+        var identity = await _resolver.ResolveAsync(creator.DisplayName, ct) ?? await _resolver.ResolveAsync(creator.ChannelRef, ct);
+        return CanonicalSlug(creator, identity);
+    }
+
+    private static string CanonicalSlug(CreatorSource creator, CreatorIdentity? identity)
+    {
+        var slug = identity?.CanonicalSlug ?? creator.SourceSlug;
+        return string.IsNullOrWhiteSpace(slug) ? SlugifySourceName.Slugify(creator.DisplayName) : slug;
+    }
+
+    /// <summary>Removes only the creator's own local suppression.</summary>
+    public async Task<bool> UnsuppressCreatorAsync(CreatorSource creator, string slug, CancellationToken ct = default)
+    {
+        if (!CreatorSuppressionMatcher.ValueComparer.Equals(slug, await ResolveCanonicalSlugAsync(creator, ct)))
+        {
+            return false;
+        }
+        await _suppressionStore.UnsuppressAsync(slug, ct);
+        return true;
+    }
+
+    /// <summary>Suppresses the creator using its canonical slug and known aliases.</summary>
+    public async Task SuppressCreatorAsync(CreatorSource creator, CancellationToken ct = default)
+    {
+        var identity = await _resolver.ResolveAsync(creator.DisplayName, ct) ?? await _resolver.ResolveAsync(creator.ChannelRef, ct);
+        var slug = CanonicalSlug(creator, identity);
+        var aliases = new[] { creator.DisplayName, creator.ChannelRef }
+            .Concat(identity?.DisplayNames ?? []).Concat(identity?.FolderSlugs ?? [])
+            .Distinct(CreatorSuppressionMatcher.ValueComparer).ToList();
+        await SuppressCreatorAsync(slug, aliases, "Studio creator suppression", null, ct);
+    }
 
     /// <summary>
     /// Loads the saved creators for the browse dropdown (SRC-02). Failure is non-fatal — the

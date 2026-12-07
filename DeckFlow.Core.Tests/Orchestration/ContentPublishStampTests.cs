@@ -26,14 +26,14 @@ public sealed class ContentPublishStampTests
     }
 
     [Fact]
-    public async Task StampPushedToProdAsync_RecordsApprovedKeys_AndSharedInstant()
+    public async Task MarkExportedAsync_RecordsApprovedKeys_AndSharedInstant()
     {
         var store = new RecordingContentSiteIndexStore();
         await store.UpsertContentColumnsOnlyAsync(CreateRow("vid-one"));
         await store.UpsertContentColumnsOnlyAsync(CreateRow("vid-two"));
         var pushedUtc = DateTimeOffset.Parse("2026-06-18T23:59:58+00:00");
 
-        await store.StampPushedToProdAsync(
+        await store.MarkExportedAsync(
             [(ContentSourceType.Youtube, "vid-one"), (ContentSourceType.Youtube, "vid-two")],
             pushedUtc);
 
@@ -44,6 +44,8 @@ public sealed class ContentPublishStampTests
         var second = await store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "vid-two");
         Assert.Equal(pushedUtc, first!.PushedToProdUtc);
         Assert.Equal(pushedUtc, second!.PushedToProdUtc);
+        Assert.True(first.IsVisible);
+        Assert.True(second.IsVisible);
     }
 
     private static ContentSiteIndexRow CreateRow(string youtubeVideoId)
@@ -121,7 +123,7 @@ public sealed class ContentPublishStampTests
         public Task<int> SetApprovalStatusAsync(IReadOnlyList<(string Type, string Value)> keys, string status, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default)
+        public Task<int> MarkExportedAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default)
         {
             StampCalls.Add((keys, pushedUtc));
             var count = 0;
@@ -133,7 +135,7 @@ public sealed class ContentPublishStampTests
                     continue;
                 }
 
-                _rows[i] = _rows[i] with { PushedToProdUtc = pushedUtc };
+                _rows[i] = _rows[i] with { PushedToProdUtc = pushedUtc, IsVisible = true };
                 count++;
             }
 

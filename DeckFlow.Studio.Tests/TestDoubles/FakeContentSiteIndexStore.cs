@@ -168,11 +168,11 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         return Task.FromResult(count);
     }
 
-    // If set, StampPushedToProdAsync throws this exception. Lets the PublishCoordinator
+    // If set, MarkExportedAsync throws this exception. Lets the PublishCoordinator
     // local-stamp-failed (non-fatal) path be exercised without a live store.
     public Exception? ThrowOnStamp { get; set; }
 
-    public Task<int> StampPushedToProdAsync(
+    public Task<int> MarkExportedAsync(
         IReadOnlyList<(string Type, string Value)> keys,
         DateTimeOffset pushedUtc,
         CancellationToken cancellationToken = default)
@@ -195,7 +195,7 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
                 continue;
             }
 
-            Rows[i] = Rows[i] with { PushedToProdUtc = pushedUtc };
+            Rows[i] = Rows[i] with { PushedToProdUtc = pushedUtc, IsVisible = true };
             count++;
         }
 

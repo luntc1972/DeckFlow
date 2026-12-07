@@ -1016,10 +1016,12 @@ namespace DeckFlow.Studio.Tests
             var suppression = new FakeCreatorSuppressionStore();
             suppression.Suppressed.Add("blocked-display-name");
             var identities = new FakeCreatorIdentityResolver();
-            identities.Identities["https://www.youtube.com/channel/UCdisplay"] = new CreatorIdentity("allowed-creator", [], ["blocked-display-name"], []);
+            var creators = new FakeCreatorSourceStore();
+            creators.Seed(("blocked-display-name", "https://www.youtube.com/channel/UCdisplay"));
+            identities.Identities["blocked-display-name"] = new CreatorIdentity("blocked-display-name", [], [], []);
             var (cut, _, harv, _) = RenderHarvest(
                 new[] { Vid("display-video", "Display video", channelId: "UCdisplay") },
-                new MapBlockedStore(), new MapSiteIndexStore(), suppressionStore: suppression, identityResolver: identities);
+                new MapBlockedStore(), new MapSiteIndexStore(), creators: creators, suppressionStore: suppression, identityResolver: identities);
 
             await cut.InvokeAsync(() => cut.Find("#channelInput").Change("https://youtube.com/@paste"));
             await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
@@ -1293,8 +1295,10 @@ namespace DeckFlow.Studio.Tests
             }, UiTimeout);
         }
 
-        [Fact]
-        public async Task HarvestPage_HarvestSelected_RefusesWhenPerGroupSuppressionReadThrows()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task HarvestPage_HarvestSelected_RefusesWhenPerGroupSuppressionReadThrows(bool creatorReadFails)
         {
             var creators = new FakeCreatorSourceStore();
             creators.Seed(("Creator", "https://youtube.com/@creator"));
@@ -1308,7 +1312,14 @@ namespace DeckFlow.Studio.Tests
             await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() => Assert.DoesNotContain("Fetching channel videos", cut.Markup), UiTimeout);
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Creator video']").Change(true));
-            suppression.ReadException = new InvalidOperationException("Suppression store unavailable.");
+            if (creatorReadFails)
+            {
+                creators.ReadException = new InvalidOperationException("Creator store unavailable.");
+            }
+            else
+            {
+                suppression.ReadException = new InvalidOperationException("Suppression store unavailable.");
+            }
             await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() =>
             {
@@ -1803,7 +1814,8 @@ namespace DeckFlow.Studio.Tests
             Services.AddSingleton(new HarvestQueueCoordinator(lister, resolver));
             Services.AddSingleton(harvestRunner);
             Services.AddSingleton(new AutoApproveSettingsCoordinator(autoApproveSettingsStore, autoApproveSignal, index));
-            Services.AddSingleton(new CreatorManagementCoordinator(creatorStore, maint, localSuppressionStore, TimeProvider.System));
+            Services.AddSingleton(new CreatorManagementCoordinator(creatorStore, maint, localSuppressionStore, TimeProvider.System, identityResolver ?? new FakeCreatorIdentityResolver(),
+                new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(identityResolver ?? new FakeCreatorIdentityResolver(), localSuppressionStore)));
             Services.AddSingleton(new SpendCapCoordinator(spendLedger, capOverride));
 
             var cut = Render<Harvest>();
@@ -1983,7 +1995,7 @@ namespace DeckFlow.Studio.Tests
                 return Task.FromResult(keys.Count);
             }
 
-            public Task<int> StampPushedToProdAsync(
+            public Task<int> MarkExportedAsync(
                 IReadOnlyList<(string Type, string Value)> keys,
                 DateTimeOffset pushedUtc,
                 CancellationToken cancellationToken = default)

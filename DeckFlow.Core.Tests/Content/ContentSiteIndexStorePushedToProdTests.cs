@@ -77,13 +77,13 @@ public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
     }
 
     [Fact]
-    public async Task StampPushedToProdAsync_UpdatesOnlyListedKeys_AndRoundTripsUtcInstant()
+    public async Task MarkExportedAsync_UpdatesOnlyListedKeys_AndRoundTripsUtcInstant()
     {
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-stamp-target"));
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-stamp-untouched"));
         var pushedUtc = DateTimeOffset.Parse("2026-06-18T23:14:15.1234567+00:00");
 
-        var rowsAffected = await _store.StampPushedToProdAsync(
+        var rowsAffected = await _store.MarkExportedAsync(
             [(ContentSourceType.Youtube, "yt-stamp-target")],
             pushedUtc);
 
@@ -91,9 +91,11 @@ public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
         var untouched = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-stamp-untouched");
 
         Assert.Equal(1, rowsAffected);
+        Assert.Equal(0, await _store.MarkExportedAsync([(ContentSourceType.Youtube, "unknown-key")], pushedUtc));
         Assert.NotNull(stamped);
         Assert.NotNull(untouched);
         Assert.Equal(pushedUtc, stamped!.PushedToProdUtc);
+        Assert.True(stamped.IsVisible);
         Assert.Null(untouched!.PushedToProdUtc);
     }
 
@@ -102,7 +104,7 @@ public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
     {
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-preserve-pushed"));
         var pushedUtc = DateTimeOffset.Parse("2026-06-18T22:00:00+00:00");
-        await _store.StampPushedToProdAsync([(ContentSourceType.Youtube, "yt-preserve-pushed")], pushedUtc);
+        await _store.MarkExportedAsync([(ContentSourceType.Youtube, "yt-preserve-pushed")], pushedUtc);
 
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-preserve-pushed",

@@ -16,6 +16,8 @@ public sealed class PublishCoordinator
     private readonly ContentKbOrchestratorOptions _options;
     private readonly PublishStateDeriver _deriver;
     private readonly CreatorSuppressionRowFilter _suppressionFilter;
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<PublishCoordinator> _logger;
 
     /// <summary>Creates the coordinator with a lazy private-root resolver.</summary>
     public PublishCoordinator(
@@ -24,7 +26,9 @@ public sealed class PublishCoordinator
         IContentSiteIndexStore indexStore,
         ContentKbOrchestratorOptions options,
         PublishStateDeriver deriver,
-        CreatorSuppressionRowFilter suppressionFilter)
+        CreatorSuppressionRowFilter suppressionFilter,
+        TimeProvider timeProvider,
+        ILogger<PublishCoordinator> logger)
     {
         ArgumentNullException.ThrowIfNull(privateKbRootProvider);
         ArgumentNullException.ThrowIfNull(orchestrator);
@@ -37,6 +41,8 @@ public sealed class PublishCoordinator
         _options = options;
         _deriver = deriver;
         _suppressionFilter = suppressionFilter;
+        _timeProvider = timeProvider;
+        _logger = logger;
     }
 
     /// <summary>
@@ -98,7 +104,19 @@ public sealed class PublishCoordinator
 
         var writtenPaths = new List<string> { Path.GetRelativePath(privateKbRoot.Root, privateKbRoot.SeedFile) };
         writtenPaths.AddRange(copiedArtifactPaths);
-        return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly());
+        var stateRecorded = true;
+        try
+        {
+            await _indexStore.MarkExportedAsync(exportResult.Rows.Select(row => (row.NaturalKeyType, row.NaturalKeyValue)).ToArray(),
+                _timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogError(exception, "Could not record publish state for exported content.");
+            stateRecorded = false;
+        }
+
+        return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with { PublishStateRecorded = stateRecorded };
     }
 
 }
@@ -136,6 +154,9 @@ public sealed record PublishExportResult(
     string SeedExportMessage,
     IReadOnlyList<string> WrittenPaths)
 {
+    /// <summary>Whether the local publish state was recorded after export.</summary>
+    public bool PublishStateRecorded { get; init; } = true;
+
     /// <summary>Builds a seed-export-failure result carrying the orchestrator message.</summary>
     public static PublishExportResult SeedExportFailure(string message) => new(
         PublishExportStatus.SeedExportFailed,

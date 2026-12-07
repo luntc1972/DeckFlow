@@ -45,11 +45,11 @@ public sealed class VideoStatusResolver
     /// <c>Review.razor</c> calls it directly for each displayed row without extra store round-trips.
     /// </summary>
     /// <param name="approvalStatus">The <c>approval_status</c> column value (e.g. "approved", "pending").</param>
-    /// <param name="pushedToProdUtc">Timestamp when the artifact was pushed to prod, or <see langword="null"/>.</param>
-    /// <param name="isVisible">Whether the artifact is visible on the production site.</param>
+    /// <param name="pushedToProdUtc">Timestamp when the artifact was exported to the private KB root, or <see langword="null"/>.</param>
+    /// <param name="isVisible">Whether the artifact is visible.</param>
     /// <returns>
-    /// <see cref="VideoStatus.Published"/> when pushed and visible;
-    /// <see cref="VideoStatus.Approved"/> when approved but not yet live (including pushed-but-hidden);
+    /// <see cref="VideoStatus.Published"/> when exported and visible;
+    /// <see cref="VideoStatus.Approved"/> when approved but not yet live (including exported-but-hidden);
     /// <see cref="VideoStatus.Distilled"/> otherwise.
     /// </returns>
     public static VideoStatus FromContentRow(
@@ -57,7 +57,7 @@ public sealed class VideoStatusResolver
         DateTimeOffset? pushedToProdUtc,
         bool isVisible)
     {
-        // Published: pushed AND visible (pushed-but-hidden stays Approved — operator limbo semantic).
+        // Published: exported AND visible (exported-but-hidden stays Approved — operator limbo semantic).
         if (pushedToProdUtc.HasValue && isVisible)
         {
             return VideoStatus.Published;
@@ -79,7 +79,7 @@ public sealed class VideoStatusResolver
     /// Resolution rules (checked in order):
     /// <list type="number">
     ///   <item><description>Blocked wins: <see cref="VideoStatus.Blocked"/> if <see cref="IBlockedVideoStore.IsBlockedAsync"/> returns true.</description></item>
-    ///   <item><description>Published: <see cref="VideoStatus.Published"/> if the index row is pushed to prod and visible.</description></item>
+    ///   <item><description>Published: <see cref="VideoStatus.Published"/> if the index row is exported to the private KB root and visible.</description></item>
     ///   <item><description>Approved: <see cref="VideoStatus.Approved"/> if the index row has approval_status "approved" but is not yet published.</description></item>
     ///   <item><description>Distilled: <see cref="VideoStatus.Distilled"/> if a content_site_index row exists but is not yet approved.</description></item>
     ///   <item><description>Harvested: <see cref="VideoStatus.Harvested"/> if the video exists in any enabled source.</description></item>

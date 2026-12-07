@@ -121,16 +121,16 @@ public interface IContentSiteIndexStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Stamps <c>pushed_to_prod_utc</c> = <paramref name="pushedUtc"/> for the given natural keys inside one transaction.
+    /// Stamps <c>pushed_to_prod_utc</c> = <paramref name="exportedUtc"/> and sets visibility true for the given natural keys inside one transaction.
     /// The ONLY writer of <c>pushed_to_prod_utc</c>; no upsert touches the column. Local fact (PUB-01).
     /// </summary>
     /// <param name="keys">Natural-key pairs to update.</param>
-    /// <param name="pushedUtc">UTC instant to stamp.</param>
+    /// <param name="exportedUtc">UTC instant of the export to the private KB root.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The total number of rows updated.</returns>
-    Task<int> StampPushedToProdAsync(
+    Task<int> MarkExportedAsync(
         IReadOnlyList<(string Type, string Value)> keys,
-        DateTimeOffset pushedUtc,
+        DateTimeOffset exportedUtc,
         CancellationToken cancellationToken = default);
 
 

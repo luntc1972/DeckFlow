@@ -96,10 +96,14 @@
                                         aria-label="Remove @creator.DisplayName">
                                     Remove
                                 </button>
-                                @if (FindSuppression(creator) is { } suppression)
+                                @if (FindSuppression(creator) is { } suppression && !OwnsSuppression(creator, suppression))
+                                {
+                                    <span>Suppressed by another creator's entry.</span>
+                                }
+                                else if (FindSuppression(creator) is { } ownSuppression)
                                 {
                                     <button class="btn btn-sm btn-outline-secondary"
-                                            @onclick="() => ChangeSuppressionAsync(creator, suppression)"
+                                            @onclick="() => ChangeSuppressionAsync(creator, ownSuppression)"
                                             disabled="@(_operationInFlight || !_suppressionLoaded)"
                                             aria-label="Unsuppress @creator.DisplayName">Unsuppress</button>
                                 }
@@ -138,6 +142,8 @@
     private string _channelRef = string.Empty;
     private List<CreatorSource> _creators = new();
     private IReadOnlyList<CreatorSuppression> _suppressions = [];
+    private readonly Dictionary<long, string> _canonicalSlugs = new();
+    private IReadOnlyList<(CreatorSuppression Row, CreatorSuppressionMatcher Matcher)> _suppressionMatchers = [];
     private bool _suppressionLoaded;
     // Why: existence-aware link status (P87). Maps each linked creator's content_source_id to the
     // resolved ContentSource, or null when the id points at a row that no longer exists (there is no
@@ -158,6 +164,12 @@
             _suppressionLoaded = false;
             loadingSuppressions = true;
             _suppressions = await Coordinator.ListSuppressionsAsync(Cts.Token);
+            _canonicalSlugs.Clear();
+            foreach (var creator in _creators)
+            {
+                _canonicalSlugs[creator.Id] = await Coordinator.ResolveCanonicalSlugAsync(creator, Cts.Token);
+            }
+            _suppressionMatchers = _suppressions.Select(row => (row, new CreatorSuppressionMatcher([row]))).ToList();
             _suppressionLoaded = true;
         }
         catch (OperationCanceledException)
@@ -260,14 +272,18 @@
 
     private async Task<bool> IsSuppressedAsync(string displayName, string channelRef)
     {
-        return await Coordinator.IsSuppressedAsync(displayName, CreatorIdentityResolver, Cts.Token)
-            || await Coordinator.IsSuppressedAsync(channelRef, CreatorIdentityResolver, Cts.Token);
+        return await Coordinator.IsSuppressedAsync(displayName, Cts.Token)
+            || await Coordinator.IsSuppressedAsync(channelRef, Cts.Token);
     }
 
     private CreatorSuppression? FindSuppression(CreatorSource creator)
-        => _suppressions.FirstOrDefault(row => new CreatorSuppressionMatcher([row]).IsSuppressed(creator.DisplayName)
-            || new CreatorSuppressionMatcher([row]).IsSuppressed(creator.ChannelRef)
-            || new CreatorSuppressionMatcher([row]).IsSuppressed(creator.SourceSlug ?? string.Empty));
+        => _suppressions.FirstOrDefault(row => OwnsSuppression(creator, row))
+            ?? _suppressionMatchers.FirstOrDefault(entry => entry.Matcher.IsSuppressed(creator.DisplayName)
+                || entry.Matcher.IsSuppressed(creator.ChannelRef)
+                || entry.Matcher.IsSuppressed(creator.SourceSlug ?? string.Empty)).Row;
+
+    private bool OwnsSuppression(CreatorSource creator, CreatorSuppression suppression)
+        => _canonicalSlugs.TryGetValue(creator.Id, out var slug) && CreatorSuppressionMatcher.ValueComparer.Equals(slug, suppression.Slug);
 
     private async Task ChangeSuppressionAsync(CreatorSource creator, CreatorSuppression? suppression)
     {
@@ -283,21 +299,11 @@
         {
             if (suppression is not null)
             {
-                await Coordinator.UnsuppressCreatorAsync(suppression.Slug, Cts.Token);
+                await Coordinator.UnsuppressCreatorAsync(creator, suppression.Slug, Cts.Token);
             }
             else
             {
-                var identity = await CreatorIdentityResolver.ResolveAsync(creator.DisplayName, Cts.Token)
-                    ?? await CreatorIdentityResolver.ResolveAsync(creator.ChannelRef, Cts.Token);
-                var slug = identity?.CanonicalSlug ?? creator.SourceSlug;
-                if (string.IsNullOrWhiteSpace(slug))
-                {
-                    slug = SlugifySourceName.Slugify(creator.DisplayName);
-                }
-                var aliases = new[] { creator.DisplayName, creator.ChannelRef }
-                    .Concat(identity?.DisplayNames ?? []).Concat(identity?.FolderSlugs ?? [])
-                    .Distinct(CreatorSuppressionMatcher.ValueComparer).ToList();
-                await Coordinator.SuppressCreatorAsync(slug, aliases, "Studio creator suppression", null, Cts.Token);
+                await Coordinator.SuppressCreatorAsync(creator, Cts.Token);
             }
 
             await ReloadAsync();
