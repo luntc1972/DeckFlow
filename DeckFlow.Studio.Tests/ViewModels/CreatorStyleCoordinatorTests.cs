@@ -55,7 +55,7 @@ public sealed class CreatorStyleCoordinatorTests
         var suppression = new FakeCreatorSuppressionStore();
         suppression.Suppressed.Add("suppressed");
         var coordinator = Create(new CreatorStyleTestStore("control", "suppressed"), packets, new FakeCreatorSuppressionGate(suppression));
-        var result = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = slug, DeckText = deck });
+        var (result, _) = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = slug, DeckText = deck });
         Assert.Equal(notice, result.Notice);
         Assert.Empty(packets.Requests);
         Assert.Equal("control", Assert.Single(await coordinator.GetAvailableCreatorsAsync()).Slug);
@@ -69,7 +69,7 @@ public sealed class CreatorStyleCoordinatorTests
         var packets = new CreatorStyleTestPackets { Result = CreatorStyleTestPackets.Packet(notice) };
         var coordinator = Create(new CreatorStyleTestStore("control"), packets);
         var request = new CreatorStyleRequest { CreatorSlug = "control", DeckText = "1 Sol Ring" };
-        var result = await coordinator.BuildAsync(request);
+        var (result, _) = await coordinator.BuildAsync(request);
         Assert.Same(request, Assert.Single(packets.Requests));
         Assert.Equal(notice, result.Notice);
         Assert.Equal("packet text", result.ArtifactText);
@@ -80,7 +80,7 @@ public sealed class CreatorStyleCoordinatorTests
     {
         var coordinator = Create(new CreatorStyleTestStore(), new CreatorStyleTestPackets());
         Assert.Empty(await coordinator.GetAvailableCreatorsAsync());
-        var result = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
+        var (result, _) = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
         Assert.Equal("No creator style profiles are seeded yet. Run the operator pipeline to populate one, then come back and pick a creator here.", result.Notice);
         Assert.Equal("packet text", result.ArtifactText);
     }
@@ -92,9 +92,21 @@ public sealed class CreatorStyleCoordinatorTests
     {
         var packets = new CreatorStyleTestPackets { Exception = canceled ? new OperationCanceledException() : new InvalidOperationException() };
         var coordinator = Create(new CreatorStyleTestStore("control"), packets);
-        var result = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
+        var (result, _) = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
         Assert.Equal(notice, result.Notice);
         Assert.Empty(result.ArtifactText);
+    }
+
+    [Fact]
+    public async Task BuildAsync_ReloadFailure_LogsOneError()
+    {
+        var logger = new DeckFlow.Studio.Tests.ViewModels.CreatorProfileCoordinatorTests.LevelLogger<CreatorStyleCoordinator>();
+        var suppression = new FakeCreatorSuppressionStore { ReadException = new InvalidOperationException("read failed") };
+        var coordinator = new CreatorStyleCoordinator(new CreatorStyleTestStore("control"), new CreatorStyleTestPackets(), new FakeCreatorSuppressionGate(suppression), logger);
+        var (result, _) = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
+        Assert.Equal("Something went wrong building the critique packet. Try again in a few minutes.", result.Notice);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Error, Assert.Single(logger.Levels));
+        Assert.Equal("Creator-style packet build failed for creator {CreatorSlug}.", Assert.Single(logger.Templates));
     }
 
     internal static CreatorStyleCoordinator Create(CreatorStyleTestStore store, CreatorStyleTestPackets packets, ICreatorSuppressionGate? gate = null)

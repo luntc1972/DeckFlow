@@ -40,7 +40,19 @@ public partial class YoutubeExport
             if (result.Content is not null)
             {
                 using var stream = new DotNetStreamReference(new MemoryStream(result.Content));
-                await JS.InvokeVoidAsync("studioDownload.fromStream", cancellationToken, result.FileName, result.ContentType, stream);
+                try
+                {
+                    await JS.InvokeVoidAsync("studioDownload.fromStream", cancellationToken, result.FileName, result.ContentType, stream);
+                }
+                catch (JSDisconnectedException exception)
+                {
+                    Logger.LogWarning(exception, "YouTube export download disconnected.");
+                }
+                catch (JSException exception)
+                {
+                    Logger.LogWarning(exception, "YouTube export download failed.");
+                    _message = "The export was built but the download failed. Try again.";
+                }
             }
         }
         catch (OperationCanceledException)

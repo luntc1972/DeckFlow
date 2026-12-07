@@ -47,7 +47,7 @@ public partial class Harvest
 
     // Why: extracted coordinators (Phase 82 SRP split) — each owns the I/O for one Harvest concern
     // while the page keeps the markup-bound state fields and the busy/error/log wiring around the
-    // calls. Mirrors the DirectPushCoordinator precedent (H1 split).
+    // calls.
     [Inject]
     private HarvestQueueCoordinator QueueCoordinator { get; set; } = default!;
 

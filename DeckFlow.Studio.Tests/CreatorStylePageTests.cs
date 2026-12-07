@@ -51,6 +51,17 @@ public sealed class CreatorStylePageTests : BunitContext
         Assert.Equal("https://example.test/deck", Assert.Single(packets.Requests).DeckSource);
     }
 
+    [Fact]
+    public void CreatorStylePage_InitialLoadCanceled_DoesNotLogError()
+    {
+        Register(new CreatorStyleTestPackets(), "control");
+        var logger = new DeckFlow.Studio.Tests.ViewModels.CreatorProfileCoordinatorTests.LevelLogger<CreatorStyle>();
+        Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<CreatorStyle>>(logger);
+        Services.AddSingleton<ICreatorSuppressionGate>(new FakeCreatorSuppressionGate(new FakeCreatorSuppressionStore { ReadException = new OperationCanceledException() }));
+        Render<CreatorStyle>();
+        Assert.DoesNotContain(Microsoft.Extensions.Logging.LogLevel.Error, logger.Levels);
+    }
+
     private void Register(CreatorStyleTestPackets packets, params string[] slugs)
     {
         Services.AddLogging();

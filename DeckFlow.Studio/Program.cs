@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
-using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Storage;
 using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Extensions;
@@ -84,12 +83,7 @@ public partial class Program
                 }
             }
 
-            // Why (D-08): one-time deterministic body_sha256 backfill against the LOCAL
-            // content-kb.db store only — the IContentSiteIndexStore singleton resolved here is
-            // the line-81 local store, never a remote store (those stay
-            // schema-ensure OFF, P88 D-10). Ensure the local store's own schema first (adds
-            // body_sha256 if missing on a pre-Phase-89 local DB), then run the idempotent
-            // null-only pass so legacy local rows hash identically to web rows (D-08).
+            // Why: ensure the local schema before the idempotent null-only body hash backfill.
             var localIndexStore = app.Services.GetRequiredService<IContentSiteIndexStore>();
             await localIndexStore.EnsureSchemaAsync();
             await app.Services.GetRequiredService<ContentBodyHashBackfill>().RunAsync();
@@ -143,7 +137,7 @@ public partial class Program
                 });
             }
 
-            // Why: H2 — Studio is an unauthenticated private KB export tool; it closes the only
+            // Why: H2 — Studio is an unauthenticated local operator tool; it closes the only
             // network-exposure hole by refusing to bind any non-loopback address. Wildcards
             // (0.0.0.0, +, *, [::]) and routable IPs/hostnames are rejected here so Kestrel
             // never gets to bind them. Fix ASPNETCORE_URLS or Kestrel:Endpoints:*:Url and relaunch.
@@ -153,7 +147,7 @@ public partial class Program
             {
                 Log.Fatal(
                     "DeckFlow Studio refuses to start: non-loopback bind address(es) detected: {Offending}. "
-                    + "Studio is an unauthenticated private KB export tool and may only bind loopback "
+                    + "Studio is an unauthenticated local operator tool and may only bind loopback "
                     + "(localhost / 127.0.0.1 / [::1]). "
                     + "Fix ASPNETCORE_URLS or Kestrel:Endpoints:*:Url and relaunch.",
                     string.Join(", ", offending));
@@ -197,20 +191,15 @@ public partial class Program
         builder.Services.AddSingleton<IPrivateKbRootProvider>(_ => new StudioPrivateKbRootProvider(
             Environment.GetEnvironmentVariable(PrivateKbRoot.EnvironmentVariableName),
             builder.Configuration["ContentKb:PrivateRoot"]));
-        // Why: production content readers resolve through the registered store services below.
         builder.Services.AddStudioContentKbStores(contentKbDatabasePath);
         builder.Services.AddMemoryCache();
         builder.Services.AddDeckFlowHttpClients();
         builder.Services.AddDeckFlowResiliencePipelines();
         builder.Services.AddDeckFlowScryfallServices();
-        builder.Services.AddTransient<MoxfieldParser>();
-        builder.Services.AddTransient<ArchidektParser>();
+        builder.Services.AddStudioFeatureFlags(studioDataDirectory);
         builder.Services.AddDeckFlowDeckImporters();
-        builder.Services.AddStudioCreatorTools(studioDataDirectory, ResolveCategoryKnowledgePath(builder.Environment.ContentRootPath));
-        // Why (D-08): host-agnostic body_sha256 backfill, bound to the LOCAL content-kb.db
-        // store above via the IContentSiteIndexStore singleton — explicitly NOT any
-        // remote store (those stay schema-ensure OFF, P88 D-10). Run at
-        // startup after this registration (see the app.Services resolution below).
+        builder.Services.AddStudioCreatorTools(studioDataDirectory, ResolveCategoryKnowledgePath(builder.Environment.ContentRootPath), contentKbDatabasePath);
+        // Why: run the local content database backfill at startup.
         builder.Services.AddSingleton<IContentArtifactBodyResolver, StudioContentArtifactBodyResolver>();
         builder.Services.AddSingleton<ContentBodyHashBackfill>();
         // Why (SYNC-17/D-02): host-agnostic seed_managed backfill, bound to the SAME local
@@ -287,6 +276,7 @@ public partial class Program
         // from the page code-behind (H1). Scoped because it depends on the scoped
         // IContentKbOrchestrator — a singleton would capture it (captive dependency).
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.PublishCoordinator>();
+        // Why: the creator-style packet service is scoped.
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.CreatorStyleCoordinator>();
         // Why: the measured builder is scoped to the operator circuit.
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.CreatorProfileCoordinator>();
@@ -312,11 +302,7 @@ public partial class Program
 
     private static string ResolveCategoryKnowledgePath(string contentRoot)
     {
-        // Why: match DeckFlow.Web's DeckFlowDatabaseConnectionFactory.ResolveArtifactsPath.
-        var dataDir = Environment.GetEnvironmentVariable("MTG_DATA_DIR");
-        var artifacts = string.IsNullOrWhiteSpace(dataDir)
-            ? Path.GetFullPath(Path.Combine(contentRoot, "..", "artifacts"))
-            : Path.GetFullPath(dataDir);
+        var artifacts = DeckFlow.Web.Services.DeckFlowDatabaseConnectionFactory.ResolveArtifactsPath(contentRoot);
         return Path.Combine(artifacts, "category-knowledge.db");
     }
 

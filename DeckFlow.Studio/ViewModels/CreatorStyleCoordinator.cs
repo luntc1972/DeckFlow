@@ -19,68 +19,72 @@ public sealed class CreatorStyleCoordinator(
     /// <summary>Loads only creator summaries that are not suppressed.</summary>
     public async Task<IReadOnlyList<CreatorStyleProfileSummary>> GetAvailableCreatorsAsync(CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<CreatorStyleProfileSummary> summaries;
-        try
-        {
-            summaries = await profileStore.GetAllAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (NotSupportedException)
-        {
-            return Array.Empty<CreatorStyleProfileSummary>();
-        }
-
+        var summaries = await LoadSummariesAsync(cancellationToken).ConfigureAwait(false);
         var unsuppressed = await suppressionGate.GetUnsuppressedAsync(
             summaries.Select(summary => summary.Slug), cancellationToken).ConfigureAwait(false);
         return summaries.Where(summary => unsuppressed.Contains(summary.Slug)).ToArray();
     }
 
-    /// <summary>Validates the request and builds a critique packet or an operator notice.</summary>
-    public async Task<CreatorStylePacketResult> BuildAsync(CreatorStyleRequest request, CancellationToken cancellationToken = default)
+    /// <summary>Reloads the available creators and builds a critique packet or an operator notice.</summary>
+    public async Task<(CreatorStylePacketResult Result, IReadOnlyList<CreatorStyleProfileSummary>? Summaries)> BuildAsync(CreatorStyleRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var summaries = await GetAvailableCreatorsAsync(cancellationToken).ConfigureAwait(false);
-        return await BuildAsync(request, summaries, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Builds a packet using the creator summaries already loaded for this request.</summary>
-    public async Task<CreatorStylePacketResult> BuildAsync(CreatorStyleRequest request, IReadOnlyList<CreatorStyleProfileSummary> summaries, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(summaries);
-        if (string.IsNullOrWhiteSpace(request.CreatorSlug))
-        {
-            return Notice("Select a creator.");
-        }
-
-        if (string.IsNullOrWhiteSpace(request.DeckSource))
-        {
-            return Notice("Provide a deck URL or pasted decklist.");
-        }
-
-        if (await suppressionGate.IsSuppressedAsync(request.CreatorSlug, cancellationToken).ConfigureAwait(false))
-        {
-            return Notice("This creator is suppressed and cannot be used for critique.");
-        }
-
+        IReadOnlyList<CreatorStyleProfileSummary>? summaries = null;
         try
         {
+            var loaded = await LoadSummariesAsync(cancellationToken).ConfigureAwait(false);
+            var slugs = loaded.Select(summary => summary.Slug);
+            if (!string.IsNullOrWhiteSpace(request.CreatorSlug))
+            {
+                slugs = slugs.Append(request.CreatorSlug);
+            }
+
+            var unsuppressed = await suppressionGate.GetUnsuppressedAsync(slugs, cancellationToken).ConfigureAwait(false);
+            summaries = loaded.Where(summary => unsuppressed.Contains(summary.Slug)).ToArray();
+            if (string.IsNullOrWhiteSpace(request.CreatorSlug))
+            {
+                return (Notice("Select a creator."), summaries);
+            }
+
+            if (string.IsNullOrWhiteSpace(request.DeckSource))
+            {
+                return (Notice("Provide a deck URL or pasted decklist."), summaries);
+            }
+
+            if (!unsuppressed.Contains(request.CreatorSlug))
+            {
+                return (Notice("This creator is suppressed and cannot be used for critique."), summaries);
+            }
+
             var result = await packetService.BuildAsync(request, cancellationToken).ConfigureAwait(false);
             if (summaries.Count == 0)
             {
-                return result with { Notice = NoProfilesSeededMessage };
+                result = result with { Notice = NoProfilesSeededMessage };
             }
 
-            return result;
+            return (result, summaries);
         }
         catch (OperationCanceledException)
         {
             logger.LogWarning("Creator-style packet build canceled for creator {CreatorSlug}.", request.CreatorSlug);
-            return Notice("The request was canceled before a critique could be generated. Try again.");
+            return (Notice("The request was canceled before a critique could be generated. Try again."), summaries);
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "Creator-style packet build failed for creator {CreatorSlug}.", request.CreatorSlug);
-            return Notice("Something went wrong building the critique packet. Try again in a few minutes.");
+            return (Notice("Something went wrong building the critique packet. Try again in a few minutes."), summaries);
+        }
+    }
+
+    private async Task<IReadOnlyList<CreatorStyleProfileSummary>> LoadSummariesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await profileStore.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (NotSupportedException)
+        {
+            return Array.Empty<CreatorStyleProfileSummary>();
         }
     }
 

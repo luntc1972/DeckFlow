@@ -152,16 +152,16 @@ public sealed class CreatorProfilePageTests : BunitContext
     public void Index_EmptyModel_UsesSharedFormCardFieldsAndPrimaryRun()
     {
         var document = new HtmlParser().ParseDocument(RenderModel(new CreatorProfileViewModel()));
-        var form = Assert.Single(document.QuerySelectorAll("form.admin-card[aria-label='Creator profile run form']"));
-        Assert.Equal(4, form.QuerySelectorAll(".admin-field").Length);
+        var form = Assert.Single(document.QuerySelectorAll("form.card[aria-label='Creator profile run form']"));
+        Assert.Equal(4, form.QuerySelectorAll(".mb-3").Length);
         var ids = new[] { "creator-profile-slug", "creator-profile-username", "creator-profile-platform", "creator-profile-force-refresh" };
-        Assert.Equal(ids, form.QuerySelectorAll(".admin-field").Select(field => field.QuerySelector("label")?.GetAttribute("for")).ToArray());
-        Assert.Equal(ids, form.QuerySelectorAll(".admin-field").Select(field => field.QuerySelector("[id]")?.Id).ToArray());
+        Assert.Equal(ids, form.QuerySelectorAll(".mb-3").Select(field => field.QuerySelector("label")?.GetAttribute("for")).ToArray());
+        Assert.Equal(ids, form.QuerySelectorAll(".mb-3").Select(field => field.QuerySelector("[id]")?.Id).ToArray());
         Assert.Null(form.QuerySelector("table"));
-        var button = Assert.Single(form.QuerySelectorAll("button[type='submit'].admin-button.admin-button--primary"));
+        var button = Assert.Single(form.QuerySelectorAll("button[type='submit'].btn.btn-primary"));
         Assert.Equal("Run Crawl + Measure", button.TextContent.Trim());
 
-        var stack = Assert.Single(document.QuerySelectorAll("div.admin-stack"));
+        var stack = Assert.Single(document.QuerySelectorAll("body > div"));
         Assert.Same(form, Assert.Single(stack.Children));
     }
 
@@ -170,10 +170,10 @@ public sealed class CreatorProfilePageTests : BunitContext
     {
         var profile = new CreatorStyleProfile { Slug = "sample-creator", Platform = "archidekt", MinDecks = 7, InsufficientSample = true, UpdatedUtc = DateTimeOffset.UtcNow };
         var document = new HtmlParser().ParseDocument(RenderModel(new CreatorProfileViewModel { ErrorMessage = "crawl failed <b>x</b>", Profile = profile }));
-        Assert.Equal("crawl failed <b>x</b>", Assert.Single(document.QuerySelectorAll("div.admin-banner.admin-banner--danger[role=alert]")).TextContent.Trim());
-        Assert.Contains("below the minimum deck floor", Assert.Single(document.QuerySelectorAll("div.admin-banner.admin-banner--warning[role=status]")).TextContent, StringComparison.Ordinal);
+        Assert.Equal("crawl failed <b>x</b>", Assert.Single(document.QuerySelectorAll("div.alert.alert-danger[role=alert]")).TextContent.Trim());
+        Assert.Contains("below the minimum deck floor", Assert.Single(document.QuerySelectorAll("div.alert.alert-warning[role=status]")).TextContent, StringComparison.Ordinal);
         Assert.Empty(document.QuerySelectorAll("b"));
-        var children = Assert.Single(document.QuerySelectorAll("div.admin-stack")).Children;
+        var children = Assert.Single(document.QuerySelectorAll("body > div")).Children;
         Assert.Contains("danger", children[0].ClassName);
         Assert.Contains("warning", children[1].ClassName);
         Assert.Equal("FORM", children[2].TagName);
@@ -184,16 +184,16 @@ public sealed class CreatorProfilePageTests : BunitContext
     {
         var document = new HtmlParser().ParseDocument(RenderModel(CreateReportModel()));
         var expected = new[] { "creator-profile-summary", "creator-profile-metrics", "creator-profile-decks", "creator-profile-repeat-cards", "creator-profile-repeat-commanders", "creator-profile-category-tendencies" };
-        var cards = document.QuerySelectorAll("section.admin-card[aria-labelledby]");
+        var cards = document.QuerySelectorAll("section.card[aria-labelledby]");
         Assert.Equal(expected, cards.Select(card => card.GetAttribute("aria-labelledby")).ToArray());
         foreach (var card in cards)
         {
             var id = card.GetAttribute("aria-labelledby");
-            Assert.NotNull(card.QuerySelector($"h2#{id}.admin-card__title"));
-            Assert.NotNull(card.QuerySelector("table.admin-table.admin-table--card caption"));
+            Assert.NotNull(card.QuerySelector($"h2#{id}"));
+            Assert.NotNull(card.QuerySelector("table.table.table-striped caption"));
         }
         Assert.Empty(document.QuerySelectorAll(".admin-tools__section"));
-        Assert.Equal(expected, Assert.Single(document.QuerySelectorAll("div.admin-stack")).QuerySelectorAll("section").Select(card => card.GetAttribute("aria-labelledby")).ToArray());
+        Assert.Equal(expected, Assert.Single(document.QuerySelectorAll("body > div")).QuerySelectorAll("section").Select(card => card.GetAttribute("aria-labelledby")).ToArray());
     }
 
     [Fact]
@@ -203,8 +203,8 @@ public sealed class CreatorProfilePageTests : BunitContext
         var document = new HtmlParser().ParseDocument(RenderModel(model));
         foreach (var (id, colspan, text) in new[] { ("creator-profile-decks", 5, "No decks."), ("creator-profile-repeat-cards", 4, "No repeat cards."), ("creator-profile-repeat-commanders", 4, "No repeat commanders."), ("creator-profile-category-tendencies", 5, "No category tendencies.") })
         {
-            var card = Assert.Single(document.QuerySelectorAll($"div.admin-stack > section.admin-card[aria-labelledby='{id}']"));
-            var row = Assert.Single(card.QuerySelectorAll("table.admin-table.admin-table--card tbody tr"));
+            var card = Assert.Single(document.QuerySelectorAll($"body > div > section.card[aria-labelledby='{id}']"));
+            var row = Assert.Single(card.QuerySelectorAll("table.table.table-striped tbody tr"));
             var cell = Assert.Single(row.QuerySelectorAll("td"));
             Assert.Equal(colspan.ToString(), cell.GetAttribute("colspan"));
             Assert.Equal(text, cell.TextContent.Trim());
@@ -212,10 +212,10 @@ public sealed class CreatorProfilePageTests : BunitContext
     }
 
     [Fact]
-    public void Index_EmptyReportTables_RenderMutedEmptyCells()
+    public void Index_EmptyReportTables_RenderEmptyCells()
     {
         var document = new HtmlParser().ParseDocument(RenderModel(CreateReportModel(emptyCollections: true)));
-        var cells = document.QuerySelectorAll("section.admin-card table.admin-table.admin-table--card td.admin-empty");
+        var cells = document.QuerySelectorAll("section.card table.table.table-striped td[colspan]");
 
         Assert.Equal(4, cells.Length);
         Assert.Equal(["No decks.", "No repeat cards.", "No repeat commanders.", "No category tendencies."], cells.Select(cell => cell.TextContent.Trim()).ToArray());
@@ -266,18 +266,17 @@ public sealed class CreatorProfilePageTests : BunitContext
     [Fact]
     public void CreatorProfilePage_SuppressionReadCanceled_LogsWarningNotError()
     {
-        var logger = new CreatorProfileCoordinatorTests.LevelLogger<CreatorProfile>();
+        var logger = new CreatorProfileCoordinatorTests.LevelLogger<DeckFlow.Studio.ViewModels.CreatorProfileCoordinator>();
         Services.AddLogging();
-        Services.AddSingleton<ILogger<CreatorProfile>>(logger);
         Services.AddSingleton(CreatorProfileCoordinatorTests.Build(suppressionStore: new FakeCreatorSuppressionStore
         {
             ReadException = new OperationCanceledException(),
-        }));
+        }, logger: logger));
         var page = Render<CreatorProfile>();
         page.Find("#creator-profile-slug").Change("sample");
         page.Find("#creator-profile-username").Change("user");
         page.Find("form").Submit();
-        page.WaitForAssertion(() => Assert.Contains("timed out", page.Find(".alert-danger").TextContent));
+        page.WaitForAssertion(() => Assert.Contains("Creator suppression check was canceled.", page.Find(".alert-danger").TextContent));
         Assert.Contains(LogLevel.Warning, logger.Levels);
         Assert.DoesNotContain(LogLevel.Error, logger.Levels);
     }

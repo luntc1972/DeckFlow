@@ -103,6 +103,21 @@ public sealed class YoutubeExportPageTests : BunitContext
         Assert.Empty(page.FindAll(".alert-danger"));
     }
 
+    [Fact]
+    public void Export_DownloadFailure_ShowsDownloadNotice()
+    {
+        Register(new YoutubeExportTestLister());
+        JSInterop.SetupVoid("studioDownload.fromStream", _ => true).SetException(new Microsoft.JSInterop.JSException("download failed"));
+        var page = Render<YoutubeExport>();
+        page.Find("#channel").Change("@example");
+        page.Find("form").Submit();
+        page.WaitForAssertion(() =>
+        {
+            Assert.Contains("The export was built but the download failed. Try again.", page.Markup);
+            Assert.DoesNotContain("YouTube lookup failed", page.Markup);
+        });
+    }
+
     private void Register(YoutubeExportTestLister lister)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;

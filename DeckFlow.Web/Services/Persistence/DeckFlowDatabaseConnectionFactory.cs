@@ -34,7 +34,7 @@ public static class DeckFlowDatabaseConnectionFactory
     /// In local-dev SQLite, also shares the feedback.db file.
     /// </summary>
     public static RelationalDatabaseConnection CreateFeatureFlagConnection(IWebHostEnvironment environment)
-        => CreateFeatureFlagConnection(ResolveArtifactsPath(environment));
+        => CreateFeatureFlagConnection(ResolveArtifactsPath(environment.ContentRootPath));
 
     /// <summary>
     /// Returns the relational connection used by FeatureFlagStore for a caller-resolved artifacts path.
@@ -69,7 +69,7 @@ public static class DeckFlowDatabaseConnectionFactory
         => CreateCategoryKnowledgeConnection(environment);
 
     private static RelationalDatabaseConnection CreateConnection(IWebHostEnvironment environment, string sqliteFileName)
-        => CreateConnection(ResolveArtifactsPath(environment), sqliteFileName);
+        => CreateConnection(ResolveArtifactsPath(environment.ContentRootPath), sqliteFileName);
 
     private static RelationalDatabaseConnection CreateConnection(string artifactsPath, string sqliteFileName)
     {
@@ -113,7 +113,7 @@ public static class DeckFlowDatabaseConnectionFactory
     internal static string NormalizePostgresConnectionString(string raw)
         => PostgresConnectionStringNormalizer.Normalize(raw);
 
-    private static string ResolveArtifactsPath(IWebHostEnvironment environment)
+    internal static string ResolveArtifactsPath(string contentRootPath)
     {
         var dataDir = Environment.GetEnvironmentVariable("MTG_DATA_DIR");
         if (!string.IsNullOrWhiteSpace(dataDir))
@@ -121,6 +121,6 @@ public static class DeckFlowDatabaseConnectionFactory
             return Path.GetFullPath(dataDir);
         }
 
-        return Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "artifacts"));
+        return Path.GetFullPath(Path.Combine(contentRootPath, "..", "artifacts"));
     }
 }

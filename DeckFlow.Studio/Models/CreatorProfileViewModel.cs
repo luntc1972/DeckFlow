@@ -11,7 +11,7 @@ namespace DeckFlow.Studio.Models;
 public sealed class CreatorProfileViewModel : CreatorProfileInputModel
 {
     /// <summary>Field validation errors keyed by input property.</summary>
-    public IReadOnlyDictionary<string, string[]> ValidationErrors { get; init; } = new Dictionary<string, string[]>();
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ValidationErrors { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
 
     /// <summary>Action-boundary error surfaced back to the operator.</summary>
     public string? ErrorMessage { get; init; }

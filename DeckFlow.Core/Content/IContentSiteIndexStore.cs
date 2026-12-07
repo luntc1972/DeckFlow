@@ -3,7 +3,7 @@ using DeckFlow.Core.Knowledge;
 namespace DeckFlow.Core.Content;
 
 /// <summary>
-/// Persists the slim Render-bound Content KB site index.
+/// Persists the slim Content KB site index.
 /// </summary>
 public interface IContentSiteIndexStore
 {

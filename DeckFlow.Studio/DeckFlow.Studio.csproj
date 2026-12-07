@@ -24,8 +24,8 @@
   </Target>
 
   <ItemGroup>
-    <!-- Why: grants the test project access to the internal WriteRowsAsync test seam on
-         DirectPush (Codex MEDIUM-1 hard-guard test); no internal surface leaks to consumers. -->
+    <!-- Why: Studio.Tests exercises internal service seams, including ArtifactPathSafety
+         and the ResilientHttpHandler retry timing constructor. -->
     <InternalsVisibleTo Include="DeckFlow.Studio.Tests" />
   </ItemGroup>
 

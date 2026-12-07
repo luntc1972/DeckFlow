@@ -1,16 +1,16 @@
 @using System.Globalization
 @using DeckFlow.Studio.Models
 
-<div class="admin-stack">
+<div>
 
     @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
     {
-        <div class="admin-banner admin-banner--danger alert alert-danger" role="alert">@Model.ErrorMessage</div>
+        <div class="alert alert-danger" role="alert">@Model.ErrorMessage</div>
     }
 
     @if (Model.Profile?.InsufficientSample == true)
     {
-        <div class="admin-banner admin-banner--warning alert alert-warning" role="status">
+        <div class="alert alert-warning" role="status">
             The measured profile sample is below the minimum deck floor. Review the partial results carefully.
         </div>
     }
@@ -23,34 +23,34 @@
         }
     }
 
-    <form @onsubmit="Run" @onsubmit:preventDefault class="admin-card card p-3 mb-3" aria-label="Creator profile run form">
-        <div class="admin-field mb-3">
+    <form @onsubmit="Run" @onsubmit:preventDefault class="card p-3 mb-3" aria-label="Creator profile run form">
+        <div class="mb-3">
             <label for="creator-profile-slug">Slug</label>
-            <input id="creator-profile-slug" type="text" class="form-control" disabled="@Busy" name="Slug" autocomplete="off" @bind="Model.Slug" />
+            <input id="creator-profile-slug" type="text" class="form-control" disabled="@Busy" autocomplete="off" @bind="Model.Slug" />
         </div>
-        <div class="admin-field mb-3">
+        <div class="mb-3">
             <label for="creator-profile-username">Username</label>
-            <input id="creator-profile-username" type="text" class="form-control" disabled="@Busy" name="Username" autocomplete="off" @bind="Model.Username" />
+            <input id="creator-profile-username" type="text" class="form-control" disabled="@Busy" autocomplete="off" @bind="Model.Username" />
         </div>
-        <div class="admin-field mb-3">
+        <div class="mb-3">
             <label for="creator-profile-platform">Platform</label>
-            <select id="creator-profile-platform" class="form-select" disabled="@Busy" name="Platform" @bind="Model.Platform">
+            <select id="creator-profile-platform" class="form-select" disabled="@Busy" @bind="Model.Platform">
                 <option value="archidekt">archidekt</option>
                 <option value="moxfield">moxfield</option>
             </select>
         </div>
-        <div class="admin-field admin-field--checkbox mb-3">
-            <input id="creator-profile-force-refresh" type="checkbox" disabled="@Busy" name="ForceRefresh" @bind="Model.ForceRefresh" />
+        <div class="mb-3">
+            <input id="creator-profile-force-refresh" type="checkbox" disabled="@Busy" @bind="Model.ForceRefresh" />
             <label for="creator-profile-force-refresh">Force Refresh</label>
         </div>
-        <button type="submit" class="admin-button admin-button--primary btn btn-primary" disabled="@Busy">Run Crawl + Measure</button>
+        <button type="submit" class="btn btn-primary" disabled="@Busy">Run Crawl + Measure</button>
     </form>
 
 @if (Model.Profile is not null)
 {
-    <section class="admin-card card p-3 mb-3" aria-labelledby="creator-profile-summary">
-        <h2 id="creator-profile-summary" class="admin-card__title">Profile Summary</h2>
-        <table class="admin-table admin-table--card table table-striped">
+    <section class="card p-3 mb-3" aria-labelledby="creator-profile-summary">
+        <h2 id="creator-profile-summary">Profile Summary</h2>
+        <table class="table table-striped">
             <caption class="sr-only">Measured creator profile summary</caption>
             <tbody>
                 <tr>
@@ -80,9 +80,9 @@
 
 @if (Model.Profile?.MeasuredMetrics.Count > 0)
 {
-    <section class="admin-card card p-3 mb-3" aria-labelledby="creator-profile-metrics">
-        <h2 id="creator-profile-metrics" class="admin-card__title">Measured Metrics</h2>
-        <table class="admin-table admin-table--card table table-striped">
+    <section class="card p-3 mb-3" aria-labelledby="creator-profile-metrics">
+        <h2 id="creator-profile-metrics">Measured Metrics</h2>
+        <table class="table table-striped">
             <caption class="sr-only">Measured profile metrics</caption>
             <thead>
                 <tr>
@@ -107,9 +107,9 @@
 
 @if (Model.Report is not null)
 {
-    <section class="admin-card card p-3 mb-3" aria-labelledby="creator-profile-decks">
-        <h2 id="creator-profile-decks" class="admin-card__title">Decks</h2>
-        <table class="admin-table admin-table--card table table-striped">
+    <section class="card p-3 mb-3" aria-labelledby="creator-profile-decks">
+        <h2 id="creator-profile-decks">Decks</h2>
+        <table class="table table-striped">
             <caption class="sr-only">Deck rows used in the creator tendencies report</caption>
             <thead>
                 <tr>
@@ -124,7 +124,7 @@
                 @if (Model.Report.Decks.Count == 0)
                 {
                     <tr>
-                        <td colspan="5" class="admin-empty">No decks.</td>
+                        <td colspan="5">No decks.</td>
                     </tr>
                 }
                 else
@@ -144,9 +144,9 @@
         </table>
     </section>
 
-    <section class="admin-card card p-3 mb-3" aria-labelledby="creator-profile-repeat-cards">
-        <h2 id="creator-profile-repeat-cards" class="admin-card__title">Repeat Cards</h2>
-        <table class="admin-table admin-table--card table table-striped">
+    <section class="card p-3 mb-3" aria-labelledby="creator-profile-repeat-cards">
+        <h2 id="creator-profile-repeat-cards">Repeat Cards</h2>
+        <table class="table table-striped">
             <caption class="sr-only">Repeated non-commander cards across the creator sample</caption>
             <thead>
                 <tr>
@@ -160,7 +160,7 @@
                 @if (Model.Report.RepeatCards.Count == 0)
                 {
                     <tr>
-                        <td colspan="4" class="admin-empty">No repeat cards.</td>
+                        <td colspan="4">No repeat cards.</td>
                     </tr>
                 }
                 else
@@ -179,9 +179,9 @@
         </table>
     </section>
 
-    <section class="admin-card card p-3 mb-3" aria-labelledby="creator-profile-repeat-commanders">
-        <h2 id="creator-profile-repeat-commanders" class="admin-card__title">Repeat Commanders</h2>
-        <table class="admin-table admin-table--card table table-striped">
+    <section class="card p-3 mb-3" aria-labelledby="creator-profile-repeat-commanders">
+        <h2 id="creator-profile-repeat-commanders">Repeat Commanders</h2>
+        <table class="table table-striped">
             <caption class="sr-only">Repeated commander-board cards across the creator sample</caption>
             <thead>
                 <tr>
@@ -195,7 +195,7 @@
                 @if (Model.Report.RepeatCommanders.Count == 0)
                 {
                     <tr>
-                        <td colspan="4" class="admin-empty">No repeat commanders.</td>
+                        <td colspan="4">No repeat commanders.</td>
                     </tr>
                 }
                 else
@@ -214,9 +214,9 @@
         </table>
     </section>
 
-    <section class="admin-card card p-3 mb-3" aria-labelledby="creator-profile-category-tendencies">
-        <h2 id="creator-profile-category-tendencies" class="admin-card__title">Category Tendencies</h2>
-        <table class="admin-table admin-table--card table table-striped">
+    <section class="card p-3 mb-3" aria-labelledby="creator-profile-category-tendencies">
+        <h2 id="creator-profile-category-tendencies">Category Tendencies</h2>
+        <table class="table table-striped">
             <caption class="sr-only">Category tendencies for the creator sample</caption>
             <thead>
                 <tr>
@@ -231,7 +231,7 @@
                 @if (Model.Report.CategoryTendencies.Count == 0)
                 {
                     <tr>
-                        <td colspan="5" class="admin-empty">No category tendencies.</td>
+                        <td colspan="5">No category tendencies.</td>
                     </tr>
                 }
                 else

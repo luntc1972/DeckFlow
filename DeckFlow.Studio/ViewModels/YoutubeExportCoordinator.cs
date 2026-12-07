@@ -29,6 +29,7 @@ public sealed class YoutubeExportCoordinator(IYouTubeChannelVideoLister lister, 
             var content = csv
                 ? YouTubeVideoListExport.BuildCsv(videos)
                 : YouTubeVideoListExport.BuildText(channel, videos, DateTimeOffset.UtcNow);
+            // Why: preserve existing download filenames rather than applying source-name slug rules.
             var slug = new string(channel.Select(character => char.IsLetterOrDigit(character) ? char.ToLowerInvariant(character) : '-').ToArray()).Trim('-');
             if (slug.Length == 0)
             {

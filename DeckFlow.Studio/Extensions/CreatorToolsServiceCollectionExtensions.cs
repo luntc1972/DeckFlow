@@ -18,14 +18,25 @@ namespace DeckFlow.Studio.Extensions;
 /// </summary>
 public static class CreatorToolsServiceCollectionExtensions
 {
+    /// <summary>Registers the Studio-local feature flag store and cache.</summary>
+    public static IServiceCollection AddStudioFeatureFlags(this IServiceCollection services, string dataDirectory)
+    {
+        services.AddSingleton<IFeatureFlagStore>(_ => new FeatureFlagStore(Path.Combine(dataDirectory, "feedback.db")));
+        services.AddSingleton<FeatureFlagCache>();
+        services.AddSingleton<IFeatureFlagCache>(provider => provider.GetRequiredService<FeatureFlagCache>());
+        services.AddHostedService(provider => provider.GetRequiredService<FeatureFlagCache>());
+        return services;
+    }
+
     /// <summary>
     /// Registers the service graph for Studio local creator tools.
     /// </summary>
     /// <param name="services">DI service collection.</param>
     /// <param name="dataDirectory">Directory containing local creator artifacts.</param>
-    /// <param name="categoryKnowledgePath">Shared local category-knowledge.db path resolved by the host; defaults to a database inside dataDirectory.</param>
+    /// <param name="categoryKnowledgePath">Shared local category-knowledge.db path resolved by the host.</param>
     /// <returns>The same service collection, for chaining.</returns>
-    public static IServiceCollection AddStudioCreatorTools(this IServiceCollection services, string dataDirectory, string? categoryKnowledgePath = null)
+    /// <param name="contentKbDatabasePath">Local content knowledge database path.</param>
+    public static IServiceCollection AddStudioCreatorTools(this IServiceCollection services, string dataDirectory, string categoryKnowledgePath, string contentKbDatabasePath)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(dataDirectory);
@@ -50,27 +61,24 @@ public static class CreatorToolsServiceCollectionExtensions
             client.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", MoxfieldApiUrl.AcceptLanguage);
         });
 
-        services.AddSingleton<IFeatureFlagStore>(_ => new FeatureFlagStore(Path.Combine(dataDirectory, "feedback.db")));
-        services.AddSingleton<FeatureFlagCache>();
-        services.AddSingleton<IFeatureFlagCache>(provider => provider.GetRequiredService<FeatureFlagCache>());
-        services.AddHostedService(provider => provider.GetRequiredService<FeatureFlagCache>());
         // Why: Studio creator tools share the local category knowledge database used by Web.
-        services.AddSingleton(_ => new CategoryKnowledgeRepository(categoryKnowledgePath ?? Path.Combine(dataDirectory, "category-knowledge.db")));
+        services.AddSingleton(_ => new CategoryKnowledgeRepository(categoryKnowledgePath));
         services.AddSingleton<ICardNameGrounder, ScryfallCardNameGrounder>();
         services.AddSingleton<ICardGroundingGuard, CardGroundingGuard>();
 
+        var creatorDeckCachePath = Path.Combine(dataDirectory, "creator-deck-cache.db");
         services.AddSingleton<ICreatorDeckCacheStore>(provider =>
             new CreatorDeckCacheStore(
-                RelationalDatabaseConnection.FromSqlitePath(Path.Combine(dataDirectory, "creator-deck-cache.db")),
+                RelationalDatabaseConnection.FromSqlitePath(creatorDeckCachePath),
                 suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),
                 identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
         services.AddSingleton<ICreatorProfileSourceStore>(_ =>
             new CreatorProfileSourceStore(
-                RelationalDatabaseConnection.FromSqlitePath(Path.Combine(dataDirectory, "creator-deck-cache.db"))));
+                RelationalDatabaseConnection.FromSqlitePath(creatorDeckCachePath)));
         services.AddSingleton<ICreatorStyleProfileStore>(provider =>
             // Why: creator-style profiles live in the local-only content-kb DB because production never crawls; it only reads git-shipped seeds.
             new CreatorStyleProfileStore(
-                RelationalDatabaseConnection.FromSqlitePath(Path.Combine(dataDirectory, "content-kb.db")),
+                RelationalDatabaseConnection.FromSqlitePath(contentKbDatabasePath),
                 suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),
                 identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
 

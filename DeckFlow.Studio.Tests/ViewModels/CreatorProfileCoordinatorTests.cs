@@ -443,7 +443,7 @@ public sealed class CreatorProfileCoordinatorTests
     }
 
     [Fact]
-    public async Task Run_SuppressionReadFailure_PropagatesWithoutBuildOrUpsert()
+    public async Task Run_SuppressionReadFailure_ReturnsNoticeWithoutBuildOrUpsert()
     {
         var readableStore = new FakeCreatorProfileSourceStore();
         var readableCalls = new List<string>();
@@ -455,11 +455,14 @@ public sealed class CreatorProfileCoordinatorTests
         var store = new FakeCreatorProfileSourceStore();
         var suppressionStore = new FakeCreatorSuppressionStore { ReadException = new InvalidOperationException("suppression unavailable") };
         var calls = new List<string>();
-        var controller = Build(store, (slug, platform, ct) => { calls.Add("build"); return Task.FromResult(NewBuildResult(slug, platform)); }, suppressionStore: suppressionStore);
+        var logger = new LevelLogger<CreatorProfileCoordinator>();
+        var controller = Build(store, (slug, platform, ct) => { calls.Add("build"); return Task.FromResult(NewBuildResult(slug, platform)); }, suppressionStore: suppressionStore, logger: logger);
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => controller.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" }));
+        var result = await controller.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" });
 
-        Assert.Equal("suppression unavailable", exception.Message);
+        Assert.Equal("Could not check creator suppression. Try again.", result.ErrorMessage);
+        Assert.Equal(LogLevel.Error, Assert.Single(logger.Levels));
+        Assert.Equal("Creator suppression check failed for {CreatorSlug}.", Assert.Single(logger.Templates));
         Assert.Empty(calls);
         Assert.Empty(store.Upserts);
     }
@@ -477,9 +480,9 @@ public sealed class CreatorProfileCoordinatorTests
         var calls = new List<string>();
         var controller = Build(store, (slug, platform, ct) => { calls.Add("build"); return Task.FromResult(NewBuildResult(slug, platform)); }, suppressionStore: new FakeCreatorSuppressionStore { ReadException = new InvalidOperationException("suppression unavailable") });
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => controller.RunAsync(new CreatorProfileInputModel { Slug = "suppressed", Username = "user", Platform = "archidekt" }));
+        var result = await controller.RunAsync(new CreatorProfileInputModel { Slug = "suppressed", Username = "user", Platform = "archidekt" });
 
-        Assert.Equal("suppression unavailable", exception.Message);
+        Assert.Equal("Could not check creator suppression. Try again.", result.ErrorMessage);
         Assert.Empty(calls);
         Assert.Empty(store.Upserts);
     }
@@ -494,9 +497,20 @@ public sealed class CreatorProfileCoordinatorTests
         Assert.DoesNotContain(LogLevel.Error, logger.Levels);
     }
 
+    [Fact]
+    public async Task Run_SuppressionReadCanceled_ReturnsCancellationNotice()
+    {
+        var logger = new LevelLogger<CreatorProfileCoordinator>();
+        var controller = Build(suppressionStore: new FakeCreatorSuppressionStore { ReadException = new OperationCanceledException() }, logger: logger);
+        var result = await controller.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" });
+        Assert.Equal("Creator suppression check was canceled.", result.ErrorMessage);
+        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Levels));
+    }
+
     internal sealed class LevelLogger<T> : ILogger<T>
     {
         public List<LogLevel> Levels { get; } = [];
+        public List<string?> Templates { get; } = [];
 
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -505,6 +519,7 @@ public sealed class CreatorProfileCoordinatorTests
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             Levels.Add(logLevel);
+            Templates.Add((state as IEnumerable<KeyValuePair<string, object?>>)?.FirstOrDefault(pair => pair.Key == "{OriginalFormat}").Value?.ToString());
         }
     }
 

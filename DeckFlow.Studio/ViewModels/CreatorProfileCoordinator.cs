@@ -27,7 +27,7 @@ public sealed class CreatorProfileCoordinator
     private readonly ILogger<CreatorProfileCoordinator> _logger;
 
     /// <summary>
-    /// Creates the production creator-profile admin controller.
+    /// Creates the creator-profile workflow coordinator.
     /// </summary>
     /// <param name="sourceStore">Store persisting the creator profile-source mapping.</param>
     /// <param name="builder">Builder that runs the crawl-plus-measure pipeline.</param>
@@ -81,9 +81,12 @@ public sealed class CreatorProfileCoordinator
     }
 
     /// <summary>Validates the input, updates the source and builds the measured report.</summary>
+    /// <param name="input">Creator profile input.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The measured profile or an operator notice.</returns>
     public async Task<CreatorProfileViewModel> RunAsync(CreatorProfileInputModel input, CancellationToken cancellationToken = default)
     {
-        var validationErrors = new Dictionary<string, string[]>();
+        var validationErrors = new Dictionary<string, IReadOnlyList<string>>();
         input ??= new CreatorProfileInputModel();
 
         var normalizedSlug = NormalizeSlug(input.Slug);
@@ -118,11 +121,24 @@ public sealed class CreatorProfileCoordinator
             return BuildViewModel(normalizedInput, validationErrors: validationErrors);
         }
 
-        if (await _suppressionGate.IsSuppressedAsync(normalizedSlug, cancellationToken).ConfigureAwait(false))
+        try
         {
-            return BuildViewModel(
-                normalizedInput,
-                errorMessage: "This creator is suppressed and cannot be rebuilt.");
+            if (await _suppressionGate.IsSuppressedAsync(normalizedSlug, cancellationToken).ConfigureAwait(false))
+            {
+                return BuildViewModel(
+                    normalizedInput,
+                    errorMessage: "This creator is suppressed and cannot be rebuilt.");
+            }
+        }
+        catch (OperationCanceledException exception)
+        {
+            _logger.LogWarning(exception, "Creator suppression check was canceled for {CreatorSlug}.", normalizedSlug);
+            return BuildViewModel(normalizedInput, errorMessage: "Creator suppression check was canceled.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Creator suppression check failed for {CreatorSlug}.", normalizedSlug);
+            return BuildViewModel(normalizedInput, errorMessage: "Could not check creator suppression. Try again.");
         }
 
         try
@@ -188,7 +204,7 @@ public sealed class CreatorProfileCoordinator
         CreatorStyleProfile? profile = null,
         DeckTendenciesReport? report = null,
         string? errorMessage = null,
-        IReadOnlyDictionary<string, string[]>? validationErrors = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? validationErrors = null)
         => new()
         {
             Slug = input.Slug,
@@ -196,7 +212,7 @@ public sealed class CreatorProfileCoordinator
             Platform = string.IsNullOrWhiteSpace(input.Platform) ? "archidekt" : input.Platform,
             ForceRefresh = input.ForceRefresh,
             ErrorMessage = errorMessage,
-            ValidationErrors = validationErrors ?? new Dictionary<string, string[]>(),
+            ValidationErrors = validationErrors ?? new Dictionary<string, IReadOnlyList<string>>(),
             Profile = profile,
             Report = report,
         };

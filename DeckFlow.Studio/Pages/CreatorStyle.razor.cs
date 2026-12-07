@@ -32,6 +32,10 @@ public partial class CreatorStyle
                 _notice = CreatorStyleCoordinator.NoProfilesSeededMessage;
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Navigation canceled the initial load.
+        }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Failed to load creator-style profiles.");
@@ -55,21 +59,10 @@ public partial class CreatorStyle
         _artifact = null;
         try
         {
-            var cancellationToken = Cts.Token;
-            _creators = await Coordinator.GetAvailableCreatorsAsync(cancellationToken);
-            var result = await Coordinator.BuildAsync(_request, _creators, cancellationToken);
+            var (result, summaries) = await Coordinator.BuildAsync(_request, Cts.Token);
+            _creators = summaries ?? _creators;
             _notice = result.Notice;
             _artifact = result.ArtifactText;
-        }
-        catch (OperationCanceledException)
-        {
-            Logger.LogWarning("Creator-style packet build canceled for creator {CreatorSlug}.", _request.CreatorSlug);
-            _notice = "The request was canceled before a critique could be generated. Try again.";
-        }
-        catch (Exception exception)
-        {
-            Logger.LogError(exception, "Failed to build creator-style critique packet.");
-            _notice = "Something went wrong building the critique packet. Try again in a few minutes.";
         }
         finally
         {

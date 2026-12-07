@@ -7,8 +7,8 @@ using DeckFlow.Core.Storage;
 namespace DeckFlow.Core.Content;
 
 /// <summary>
-/// Default implementation of <see cref="IContentSiteIndexStore"/> for the only Render-bound
-/// Content KB table; it carries no transcript, audio, or spend data.
+/// Default implementation of <see cref="IContentSiteIndexStore"/> for the shared
+/// Content KB index table; it carries no transcript, audio, or spend data.
 /// </summary>
 public sealed class ContentSiteIndexStore : IContentSiteIndexStore
 {

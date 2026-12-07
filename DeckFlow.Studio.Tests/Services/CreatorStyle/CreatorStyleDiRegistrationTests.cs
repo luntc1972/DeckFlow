@@ -87,7 +87,7 @@ public sealed class CreatorStyleDiRegistrationTests
         using var dataDirScope = EnvScope.Set("MTG_DATA_DIR", Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
         var services = CreateCreatorStyleServiceCollection(testRoot.Environment);
         services.AddDeckFlowResiliencePipelines();
-        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
+        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "category-knowledge.db"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "content-kb.db"));
 
         using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -111,7 +111,7 @@ public sealed class CreatorStyleDiRegistrationTests
         var handler = new HeaderCapturingHandler();
         var services = CreateCreatorStyleServiceCollection(testRoot.Environment);
         services.AddDeckFlowResiliencePipelines();
-        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
+        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "category-knowledge.db"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "content-kb.db"));
         services.AddHttpClient("archidekt-owner").ConfigurePrimaryHttpMessageHandler(() => handler);
         using ServiceProvider provider = services.BuildServiceProvider();
 
@@ -144,7 +144,7 @@ public sealed class CreatorStyleDiRegistrationTests
 
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(CategoryKnowledgeRepository));
         var baselineCount = services.Count;
-        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
+        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "category-knowledge.db"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "content-kb.db"));
         ServiceDescriptor[] addedDescriptors = [.. services.Skip(baselineCount)];
 
         Assert.Single(addedDescriptors, descriptor => descriptor.ServiceType == typeof(CategoryKnowledgeRepository));
@@ -188,7 +188,7 @@ public sealed class CreatorStyleDiRegistrationTests
         using var dataDirScope = EnvScope.Set("MTG_DATA_DIR", Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
         var services = CreateCreatorStyleServiceCollection(testRoot.Environment);
         services.AddDeckFlowResiliencePipelines();
-        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
+        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "category-knowledge.db"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "content-kb.db"));
         using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         using IServiceScope scope = provider.CreateScope();
         Assert.IsType<MoxfieldOwnerClient>(scope.ServiceProvider.GetRequiredService<IMoxfieldOwnerClient>());
@@ -204,7 +204,7 @@ public sealed class CreatorStyleDiRegistrationTests
         var handler = new HeaderCapturingHandler();
         var services = CreateCreatorStyleServiceCollection(testRoot.Environment);
         services.AddDeckFlowResiliencePipelines();
-        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
+        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "category-knowledge.db"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "content-kb.db"));
         services.AddHttpClient("moxfield-owner").ConfigurePrimaryHttpMessageHandler(() => handler);
         using ServiceProvider provider = services.BuildServiceProvider();
         using IServiceScope scope = provider.CreateScope();
@@ -225,7 +225,7 @@ public sealed class CreatorStyleDiRegistrationTests
         using var dataDirScope = EnvScope.Set("MTG_DATA_DIR", Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
         var services = CreateCreatorStyleServiceCollection(testRoot.Environment);
         services.AddDeckFlowResiliencePipelines();
-        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"));
+        services.AddStudioCreatorTools(Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "category-knowledge.db"), Path.Combine(testRoot.Environment.ContentRootPath, "..", "artifacts", "content-kb.db"));
         Assert.Single(services, descriptor => descriptor.ServiceType == typeof(MoxfieldRequestPacer));
         Assert.Equal(ServiceLifetime.Singleton, services.Single(descriptor => descriptor.ServiceType == typeof(MoxfieldRequestPacer)).Lifetime);
         using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
@@ -251,6 +251,7 @@ public sealed class CreatorStyleDiRegistrationTests
 
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddStudioFeatureFlags(Path.Combine(environment.ContentRootPath, "..", "artifacts"));
 
 
         return services;

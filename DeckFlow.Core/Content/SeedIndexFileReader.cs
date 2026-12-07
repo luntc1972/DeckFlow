@@ -24,11 +24,9 @@ public sealed record SeedIndexReadResult(bool SeedAvailable, IReadOnlySet<string
 /// <summary>
 /// Shared Core reader for <c>index-seed.json</c> natural-key membership. <see cref="Read"/> is the
 /// ONLY public read API — there is deliberately NO convenience overload that returns a bare key
-/// set, so every downstream consumer (D-02 backfill, seed-drift classifier, reconcile
-/// orchestrator, Apply) carries the <see cref="SeedIndexReadResult.SeedAvailable"/> flag BY
+/// set, so every downstream consumer carries the <see cref="SeedIndexReadResult.SeedAvailable"/> flag BY
 /// CONSTRUCTION and can never collapse an unavailable seed into empty membership (Codex BLOCK).
-/// Pure/static (no DI, no I/O beyond the one file read) so it can be reused verbatim by both the
-/// Web host's D-02 backfill and the Studio reconcile orchestrator.
+/// Pure/static (no DI, no I/O beyond the one file read) so it can be reused by hosts that read the shipped seed.
 /// </summary>
 public static class SeedIndexFileReader
 {

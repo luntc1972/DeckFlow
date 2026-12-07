@@ -14,7 +14,7 @@ namespace DeckFlow.Core.Content;
 /// </summary>
 /// <remarks>
 /// Deliberately excludes is_visible, is_hidden, is_evergreen, approval_status, and
-/// pushed_to_prod_utc — those are admin/publish columns not touched by the content upsert
+/// pushed_to_prod_utc — those are visibility and export metadata columns not touched by the content upsert
 /// (D-08 / T-qyc-03).
 /// <para>
 /// Date columns are normalized to UTC and truncated to whole seconds before hashing.
@@ -91,7 +91,7 @@ public static class ContentSiteIndexContentSignature
         sb.Append(FieldDelimiter);
 
         // Why: indexed_utc is included because it changes only when an artifact is
-        // re-distilled, which IS a real content change worth pushing to prod.
+        // re-distilled, which IS a real content change worth exporting.
         sb.Append(TruncateToSeconds(row.IndexedUtc));
         sb.Append(FieldDelimiter);
 
@@ -135,7 +135,7 @@ public static class ContentSiteIndexContentSignature
         var (_, body) = ContentArtifactParser.SplitHeader(rawArtifactText);
 
         // Normalize line endings to LF before hashing (D-02) — .gitattributes enforces LF in
-        // git, but the git-tree /app, the SFTP /data overlay, and OS write paths can differ on
+        // git, but the git tree and OS write paths can differ on
         // EOL/encoding; without normalization the render guard would trip on byte-identical
         // content. Directly hardens against the CP437 mojibake class that motivated this phase.
         var normalizedBody = body.Replace("\r\n", "\n").Replace("\r", "\n");

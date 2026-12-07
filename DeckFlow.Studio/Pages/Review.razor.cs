@@ -342,7 +342,7 @@ public partial class Review
         public string ArtifactPath { get; }
         /// <summary>Moderation state saved when the reviewer approves or rejects the item.</summary>
         public string ApprovalStatus { get; set; }
-        /// <summary>Time of the most recent production push shown in review metadata.</summary>
+        /// <summary>Time of the most recent export shown in review metadata.</summary>
         public DateTimeOffset? PushedToProdUtc { get; }
         /// <summary>Indicates whether the item is visible in the published knowledge base.</summary>
         public bool IsVisible { get; }

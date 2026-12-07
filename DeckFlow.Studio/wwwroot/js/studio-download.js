@@ -10,7 +10,7 @@ window.studioDownload = {
             anchor.click();
         } finally {
             anchor.remove();
-            URL.revokeObjectURL(url);
+            setTimeout(() => URL.revokeObjectURL(url), 0);
         }
     }
 };
