@@ -338,7 +338,7 @@ public static class CutLabStructuralFindings
             yield return new CutLabFinding(
                 CutLabFindingKind.CurveCongestion,
                 "Curve congestion",
-                $"{count} nonland cards sit at mana value {bucket.Key} — {FormatPercent(share)}% of your nonland pool.",
+                $"{count} nonland cards sit at mana value {bucket.Key} — {CutLabPercent.Round(share)}% of your nonland pool.",
                 bucket.Select(card => new CutLabFindingEvidence(card.Name, card.ManaValue)).ToArray());
         }
     }
@@ -774,9 +774,6 @@ public static class CutLabStructuralFindings
             "5+" => 4,
             _ => int.MaxValue,
         };
-
-    private static int FormatPercent(double share)
-        => (int)Math.Round(share * 100, MidpointRounding.AwayFromZero);
 
     private static string RoleDisplayName(string roleKey)
         => roleKey switch
