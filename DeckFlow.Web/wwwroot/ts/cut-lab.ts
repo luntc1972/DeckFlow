@@ -262,6 +262,15 @@ function afterLayout(fn: () => void): void {
   window.requestAnimationFrame(() => window.requestAnimationFrame(fn));
 }
 
+function toSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
+}
+
 function goalsEqual(a: NonNullable<CutLabPatchResponse['appliedGoals']>, b: CutLabPatchResponse['appliedGoals']): boolean {
   return a.commanderByTurn === b?.commanderByTurn &&
     a.engineByTurn === b?.engineByTurn &&
@@ -2911,12 +2920,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    const toSlug = (name: string): string => name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 60)
-      .replace(/-+$/g, '');
     const slug = toSlug(getForm()?.dataset.cutLabDeckName ?? '') || toSlug(snapshot.pool
       .filter(card => card.isCommander)
       .map(card => card.name)
