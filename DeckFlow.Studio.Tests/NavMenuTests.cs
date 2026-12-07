@@ -122,9 +122,9 @@ public sealed class NavMenuTests : BunitContext
     {
         var cut = Render<NavMenu>();
         var navLinks = cut.FindAll("nav a.nav-link");
-        // Home, Guide, Harvest, Creator Style, Creator Profile, Creators, Review, Publish,
+        // Home, Guide, Harvest, Creator Style, Creator Profile, YouTube Export, Creators, Review, Publish,
         // Direct Push, Pull from Prod, Reconcile, Git Body Coverage, Data Coverage, Skipped, Blocked = 15
-        Assert.Equal(15, navLinks.Count);
+        Assert.Equal(16, navLinks.Count);
         cut.Find("a[href='creator-profile']");
         cut.Find("a[href='creator-style']");
     }

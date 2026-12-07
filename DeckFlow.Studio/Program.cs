@@ -323,6 +323,7 @@ public partial class Program
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.CreatorStyleCoordinator>();
         // Why: the measured builder is scoped to the operator circuit.
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.CreatorProfileCoordinator>();
+        builder.Services.AddScoped<DeckFlow.Studio.ViewModels.YoutubeExportCoordinator>();
         // Why: Review page orchestration (queue load / approval-status writes / artifact path
         // containment + read), extracted from the page code-behind (H1). Stateless and both its
         // dependencies are singletons, so it is registered as a singleton too.
