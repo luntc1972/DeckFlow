@@ -209,9 +209,6 @@ public partial class Program
         builder.Services.AddSingleton<IPrivateKbRootProvider>(_ => new StudioPrivateKbRootProvider(
             Environment.GetEnvironmentVariable(PrivateKbRoot.EnvironmentVariableName),
             builder.Configuration["ContentKb:PrivateRoot"]));
-        builder.Services.AddSingleton<ISshArtifactUploader, SftpArtifactUploader>();
-        builder.Services.AddSingleton<ISshArtifactDownloader, SftpArtifactDownloader>();
-        builder.Services.AddSingleton<IProdContentReader, ProdContentReader>();
         builder.Services.AddSingleton<IProdStoreFactory, ProdStoreFactory>();
         builder.Services.AddSingleton<CreatorSuppressionSyncCoordinator>();
         builder.Services.AddSingleton<IStudioProdConnectionSource, StudioProdConnectionSource>();
@@ -242,9 +239,6 @@ public partial class Program
         builder.Services.AddSingleton<ICreatorSourceStore>(_ => new CreatorSourceStore(contentKbDatabasePath));
         builder.Services.AddSingleton<ISkippedVideoStore>(_ => new SkippedVideoStore(contentKbDatabasePath));
         builder.Services.AddSingleton<IContentHarvestRunStore>(_ => new ContentHarvestRunStore(contentKbDatabasePath));
-        // Why (D-05/SYNC-11): the 10th content-kb.db sibling — local, durable reconcile
-        // discrepancy store (idempotent upsert + resolution-by-absence, scope-tagged).
-        builder.Services.AddSingleton<IContentKbReconcileStore>(_ => new ContentKbReconcileStore(contentKbDatabasePath));
         // Why: persisted auto-approve settings (D-07) live in the studio data dir, beside content-kb.db,
         // so the operator's on/off + cutoff survive Studio restarts (unlike SessionCapOverride).
         builder.Services.AddSingleton(_ => new AutoApproveSettingsStore(studioDataDirectory));
@@ -284,13 +278,6 @@ public partial class Program
         builder.Services.AddSingleton(new StudioDistillConfig(isSubscriptionProvider));
         builder.Services.AddSingleton<IYouTubeChannelVideoLister>(sp => new YouTubeChannelVideoLister(sp.GetRequiredService<HttpClient>()));
         builder.Services.AddSingleton<IFfmpegAudioChunker, FfmpegAudioChunker>();
-        builder.Services.AddScoped<IGitBodyCoverageAudit, GitBodyCoverageAudit>();
-        builder.Services.AddScoped<IDataCoverageAudit, DataCoverageAudit>();
-        // Why (D-04/SYNC-11): the reconcile dry-run I/O orchestrator — reads prod once, walks the
-        // git content-kb tree, reads the seed availability-aware, drives the pure classifier, and
-        // persists to the IContentKbReconcileStore singleton registered above. Stateless/singleton
-        // dependencies only, so it is safe as a singleton too.
-        builder.Services.AddSingleton<IContentKbReconcileOrchestrator, ContentKbReconcileOrchestrator>();
         builder.Services.AddSingleton<ITranscriptSource>(sp => new YouTubeTranscriptSource(
             TranscriptProviderFactory.Resolve(sp.GetRequiredService<HttpClient>()),
             new YouTubeAudioSource(sp.GetRequiredService<HttpClient>()),
@@ -311,11 +298,6 @@ public partial class Program
         builder.Services.AddSingleton<PublishStateDeriver>();
         builder.Services.AddSingleton<CreatorSuppressionRowFilter>();
         builder.Services.AddScoped<ContentKbOrchestratorSmokeService>();
-        // Why: DirectPush page orchestration (prod read / diff / SCP / transactional write /
-        // private-root export), extracted from the page code-behind (H1). Scoped because the
-        // private-root export depends on the scoped IContentKbOrchestrator — a singleton would
-        // capture it (captive dependency), same as PublishCoordinator below.
-        builder.Services.AddScoped<DeckFlow.Studio.ViewModels.DirectPushCoordinator>();
         // Why: Publish page orchestration (private-root seed export / artifact copy), extracted
         // from the page code-behind (H1). Scoped because it depends on the scoped
         // IContentKbOrchestrator — a singleton would capture it (captive dependency).
@@ -328,20 +310,11 @@ public partial class Program
         // containment + read), extracted from the page code-behind (H1). Stateless and both its
         // dependencies are singletons, so it is registered as a singleton too.
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.ReviewCoordinator>();
-        // Why: PullFromProd page orchestration (read-only prod pull + local-only adopt apply),
-        // extracted from the page code-behind (H1). Stateless and all its dependencies are
-        // singletons, so it is registered as a singleton too.
-        builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.PullFromProdCoordinator>();
-        // Why (D-04/SYNC-11): Reconcile page orchestration (dry-run delegate + open-discrepancy
-        // read), mirroring the DirectPush/Pull coordinator convention. Stateless — both
-        // dependencies (the orchestrator + the local store) are singletons, so this is
-        // registered as a singleton too.
-        builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.ReconcileCoordinator>();
         // Why: Harvest page collaborators (Phase 82 SRP split), each owning the I/O for one
         // concern while the page keeps the markup-bound state. All dependencies are singletons
         // except CreatorManagementCoordinator's IContentMaintenanceOrchestrator (scoped) — that
         // one is registered scoped to avoid a captive dependency, same reasoning as
-        // DirectPushCoordinator/PublishCoordinator above.
+        // PublishCoordinator above.
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestQueueCoordinator>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestJobRunner>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.AutoApproveSettingsCoordinator>();

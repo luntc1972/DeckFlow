@@ -3,6 +3,7 @@ using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Tests;
@@ -42,6 +43,30 @@ public sealed class HomePageTests : BunitContext
         Services.AddSingleton(new StudioConfig(true, false));
 
         return Render<Home>();
+    }
+
+    [Fact]
+    public void HomeAndPipelineStepper_HaveNoProdSyncLinks()
+    {
+        var home = RenderHome(CreateLinkBucketRows());
+        var routes = new[] { "direct-push", "pull-from-prod", "reconcile", "git-body-coverage", "data-coverage" };
+        home.WaitForAssertion(() =>
+        {
+            Assert.NotEmpty(home.FindAll("[data-publish-state]"));
+            foreach (var route in routes)
+            {
+                Assert.Empty(home.FindAll($"a[href='/{route}'], a[href='{route}']"));
+            }
+        });
+
+        foreach (var stage in new[] { "", "harvest", "review", "publish", "direct-push", "unknown" })
+        {
+            var stepper = Render<PipelineStepper>(p => p.Add(c => c.CurrentStage, stage));
+            foreach (var route in routes)
+            {
+                Assert.Empty(stepper.FindAll($"a[href='/{route}'], a[href='{route}']"));
+            }
+        }
     }
 
     [Fact]
@@ -182,10 +207,10 @@ public sealed class HomePageTests : BunitContext
     }
 
     [Fact]
-    public void PushedHiddenItem_LinksToDirectPush()
+    public void PushedHiddenItem_RendersNoLink()
     {
         var cut = RenderHome(CreateLinkBucketRows());
-        cut.WaitForAssertion(() => Assert.Equal("/direct-push", cut.Find("[data-publish-state='PushedHidden'] a").GetAttribute("href")));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-publish-state='PushedHidden'] a")));
     }
 
     [Fact]

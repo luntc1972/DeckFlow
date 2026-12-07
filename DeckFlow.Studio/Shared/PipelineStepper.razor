@@ -8,11 +8,10 @@
         @foreach (var stage in Stages)
         {
             var isCurrent = IsCurrentStage(stage.Id);
-            var label = EffectiveLabel(stage);
-            var destination = EffectiveDestination(stage);
-            var variantAttr = stage.Id == "publish" && IsDirectPush ? "direct-push" : null;
+            var label = stage.Label;
+            var destination = stage.Destination;
 
-            <li class="pipeline-step" data-stage="@stage.Id" data-variant="@variantAttr">
+            <li class="pipeline-step" data-stage="@stage.Id">
                 @if (isCurrent)
                 {
                     <span class="pipeline-step-link pipeline-step-current" aria-current="step">@label</span>
@@ -29,13 +28,11 @@
 @code {
     /// <summary>
     /// The pipeline stage the operator is currently on. Accepts <c>harvest</c>, <c>review</c>,
-    /// <c>publish</c>, or <c>direct-push</c> (case-insensitive). Any other value, including
+    /// or <c>publish</c> (case-insensitive). Any other value, including
     /// empty or null, marks no step current rather than failing.
     /// </summary>
     [Parameter, EditorRequired]
     public string CurrentStage { get; set; } = string.Empty;
-
-    private bool IsDirectPush => string.Equals(CurrentStage?.Trim(), "direct-push", StringComparison.OrdinalIgnoreCase);
 
     private static readonly StageDefinition[] Stages =
     [
@@ -48,22 +45,10 @@
     {
         var normalized = CurrentStage?.Trim() ?? string.Empty;
 
-        if (string.Equals(normalized, "direct-push", StringComparison.OrdinalIgnoreCase))
-        {
-            return string.Equals(stageId, "publish", StringComparison.OrdinalIgnoreCase);
-        }
-
         return string.Equals(normalized, stageId, StringComparison.OrdinalIgnoreCase);
     }
 
-    private string EffectiveLabel(StageDefinition stage)
-        => stage.Id == "publish" && IsDirectPush ? "Publish (Direct)" : stage.Label;
-
-    private string EffectiveDestination(StageDefinition stage)
-        => stage.Id == "publish" && IsDirectPush ? "/direct-push" : stage.Destination;
-
     // Why: an unrecognised CurrentStage value must degrade to three plain links with none marked
-    // current, and must not fail — a stepper is not worth taking a workflow page down over,
-    // including Direct Push mid-production-write.
+    // current, and must not fail — a stepper is not worth taking a workflow page down over.
     private sealed record StageDefinition(string Id, string Label, string Destination);
 }

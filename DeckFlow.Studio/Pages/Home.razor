@@ -127,7 +127,7 @@
     private static readonly (PublishState State, string? Href)[] PublishStateBuckets =
     {
         (PublishState.NeverPublished, "/publish"),
-        (PublishState.PushedHidden, "/direct-push"),
+        (PublishState.PushedHidden, null),
         (PublishState.Published, null),
         (PublishState.LocalNewer, "/publish"),
     };

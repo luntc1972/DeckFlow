@@ -12,6 +12,21 @@ public sealed class NavMenuTests : BunitContext
     // ── A3: Pipeline section contains the expected nav links ──────────────────
 
     [Fact]
+    public void NavMenu_HasNoProdSyncLinks()
+    {
+        var cut = Render<NavMenu>();
+        foreach (var route in new[] { "direct-push", "pull-from-prod", "reconcile", "git-body-coverage", "data-coverage" })
+        {
+            Assert.Empty(cut.FindAll($"a[href='{route}']"));
+        }
+
+        foreach (var route in new[] { "creator-style", "creator-profile", "youtube-export" })
+        {
+            cut.Find($"a[href='{route}']");
+        }
+    }
+
+    [Fact]
     public void NavMenu_Renders_HomeLinkInPipelineSection()
     {
         var cut = Render<NavMenu>();
@@ -53,34 +68,6 @@ public sealed class NavMenuTests : BunitContext
         cut.Find("a[href='publish']");
     }
 
-    [Fact]
-    public void NavMenu_Renders_DirectPushLink()
-    {
-        var cut = Render<NavMenu>();
-        cut.Find("a[href='direct-push']");
-    }
-
-    [Fact]
-    public void NavMenu_Renders_PullFromProdLink()
-    {
-        var cut = Render<NavMenu>();
-        cut.Find("a[href='pull-from-prod']");
-    }
-
-    [Fact]
-    public void NavMenu_Renders_ReconcileLink()
-    {
-        var cut = Render<NavMenu>();
-        cut.Find("a[href='reconcile']");
-    }
-
-    [Fact]
-    public void NavMenu_Renders_GitBodyCoverageLink()
-    {
-        var cut = Render<NavMenu>();
-        cut.Find("a[href='git-body-coverage']");
-    }
-
     // ── A3: Support section contains Skipped and Blocked ─────────────────────
 
     [Fact]
@@ -118,13 +105,13 @@ public sealed class NavMenuTests : BunitContext
     // ── A3/91-07: All destinations are present (count check) ──────────────────
 
     [Fact]
-    public void NavMenu_Renders_AllFourteenDestinations()
+    public void NavMenu_Renders_AllElevenDestinations()
     {
         var cut = Render<NavMenu>();
         var navLinks = cut.FindAll("nav a.nav-link");
         // Home, Guide, Harvest, Creator Style, Creator Profile, YouTube Export, Creators, Review, Publish,
-        // Direct Push, Pull from Prod, Reconcile, Git Body Coverage, Data Coverage, Skipped, Blocked = 15
-        Assert.Equal(16, navLinks.Count);
+        // Skipped, Blocked = 11
+        Assert.Equal(11, navLinks.Count);
         cut.Find("a[href='creator-profile']");
         cut.Find("a[href='creator-style']");
     }
