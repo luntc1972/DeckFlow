@@ -5480,13 +5480,30 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       activeLockRefresh.restoreButtons();
       activeLockRefresh = null;
     }
+    const previousState = tryReadSerializedState();
     refreshAndSerialize();
+
+    const latestDecisions = new Map<string, CutLabStateDecision>();
+    for (const decision of previousState?.decisions ?? []) {
+      const name = normalizeAsciiCase(decision.cardName);
+      const latest = latestDecisions.get(name);
+      if (!latest || decision.ordinal >= latest.ordinal) {
+        latestDecisions.set(name, decision);
+      }
+    }
+    const previousLocks = new Map(previousState?.pool?.map(card => [normalizeAsciiCase(card.name), card.isLocked]));
+    const softKeepChanged = tryReadSerializedState()?.pool?.some(card => {
+      const name = normalizeAsciiCase(card.name);
+      const kind = latestDecisions.get(name)?.kind;
+      return (kind === 'Rejected' || kind === 'Deferred' || kind === 1 || kind === 2)
+        && previousLocks.get(name) !== card.isLocked;
+    });
 
     const proposal = getProposalCard();
     const cardName = proposal?.dataset.cutLabCard ?? '';
     const proposedRow = cardName ? getCardRowByName(cardName) : null;
     const lockedProposalName = proposedRow && getLockCheckbox(proposedRow)?.checked ? cardName : '';
-    const shouldRefresh = rowLock || (locked ? lockedProposalName : proposal && !cardName);
+    const shouldRefresh = softKeepChanged || rowLock || (locked ? lockedProposalName : proposal && !cardName);
     if (shouldRefresh || !lockedProposalName) {
       restoreLockedProposal?.();
       restoreLockedProposal = null;
