@@ -18,9 +18,6 @@ public sealed record CutLabUiPatchDto
     /// <summary>Total card count in the current derived working list.</summary>
     public int CurrentCount { get; init; }
 
-    /// <summary>Land-front card copies after a quantity adjustment.</summary>
-    public int? CurrentLandSlots { get; init; }
-
     /// <summary>Cards still remaining to cut in order to reach 100 cards.</summary>
     public int CardsRemaining { get; init; }
 

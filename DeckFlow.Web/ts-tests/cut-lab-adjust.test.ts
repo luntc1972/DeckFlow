@@ -7,7 +7,6 @@ let fetchMock: any;
 interface CutLabUiPatch {
   cutLabStateJson: string;
   currentCount: number;
-  currentLandSlots?: number;
   landsSummary?: string;
   cardsRemaining: number;
   canBuildExport: boolean;
@@ -407,7 +406,6 @@ describe('cut-lab adjust enhancement', () => {
         json: async () => ({
           patch: buildPatch(buildStateJson(98, currentCount - 99), {
             currentCount,
-            currentLandSlots: currentCount - 1,
             landsSummary: currentCount === 100
               ? "Lands: 99/36 (272%) as your pool stands now (100 cards)."
               : "Lands: 98/36 (272%) as your pool stands now (99 cards).",
