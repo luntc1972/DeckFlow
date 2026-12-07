@@ -221,7 +221,6 @@ a:hover { text-decoration: underline; }
 
 .admin-shell .admin-hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-md); margin-top: var(--space-md); }
 
-
 .admin-shell .admin-banner { padding: var(--space-md) var(--space-md); border-radius: var(--radius-sm); margin-bottom: var(--space-md); background: var(--panel); border: 1px solid var(--border); }
 
 .admin-shell .admin-table th a.is-active {

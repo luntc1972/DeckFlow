@@ -21,7 +21,7 @@ namespace DeckFlow.Web.Tests;
 
 /// <summary>Renders the admin dashboard link cards.
 /// </summary>
-public sealed class AdminLandingPersonalToolsViewTests
+public sealed class AdminLandingHubViewTests
 {
     [Fact]
     public async Task LandingIndex_HubCardsAreSharedLinkCards()

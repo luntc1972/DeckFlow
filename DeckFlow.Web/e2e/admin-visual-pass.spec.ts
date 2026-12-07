@@ -127,7 +127,7 @@ test('admin shell marks the current page and renders one page header', async ({ 
   await page.goto('/Admin/Tools');
   await page.locator('details.admin-sidebar__disclosure').evaluate((details: HTMLDetailsElement) => { details.open = true; });
   const current = page.locator('a.admin-sidebar__link[aria-current="page"]');
-  await expect(page.locator('a.admin-sidebar__link')).toHaveCount(9);
+  await expect(page.locator('a.admin-sidebar__link')).toHaveCount(6);
   await expect(current).toHaveCount(1);
   await expect(current).toHaveAttribute('href', /\/Admin\/Tools$/);
   await expect(current).toHaveCSS('border-left-width', '4px');
