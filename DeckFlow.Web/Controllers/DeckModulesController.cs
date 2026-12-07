@@ -101,7 +101,7 @@ public sealed class DeckModulesController : DeckToolControllerBase
     [HttpPost("/deck-modules/export")]
     [FeatureFlagGate(FlagKey)]
     [EnableRateLimiting(DeckModulesLookupRateLimit.PolicyName)]
-    public IActionResult Export([FromBody] DeckModulesCompilationRequest? request)
+    public async Task<IActionResult> Export([FromBody] DeckModulesCompilationRequest? request, CancellationToken cancellationToken)
     {
         if (!SameOriginRequestValidator.IsValid(Request))
         {
@@ -113,7 +113,8 @@ public sealed class DeckModulesController : DeckToolControllerBase
             return BadRequest(new { message = "Request body is required." });
         }
 
-        var result = _service.Compile(request);
+        // Why: EXP-01 requires export to report the same legality result as compile.
+        var result = await _service.CompileAsync(request, cancellationToken);
         if (!result.Succeeded)
         {
             return Failure(result.ErrorMessage);
