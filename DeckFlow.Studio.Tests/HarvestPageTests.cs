@@ -1317,6 +1317,35 @@ namespace DeckFlow.Studio.Tests
             }, UiTimeout);
         }
 
+        [Theory]
+        [InlineData("distinct display name")]
+        [InlineData("https://youtube.com/@creator")]
+        public async Task HarvestPage_SuppressionAliasMatchesDisplayNameOrChannelRef_SkipsCreatorWithoutSync(string alias)
+        {
+            var creators = new FakeCreatorSourceStore();
+            creators.Seed(("Distinct Display Name", "https://youtube.com/@creator"));
+            var suppression = new FakeCreatorSuppressionStore();
+            var (cut, _, harv, _) = RenderHarvest(
+                new[] { Vid("creator-video", "Creator video", "Distinct Display Name", "UCunrelated") },
+                new MapBlockedStore(), new MapSiteIndexStore(), creators: creators, suppressionStore: suppression);
+
+            await cut.InvokeAsync(() => cut.Find("#creatorSelect").Change("https://youtube.com/@creator"));
+            await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
+            cut.WaitForAssertion(() => Assert.DoesNotContain("Fetching channel videos", cut.Markup), UiTimeout);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Creator video']").Change(true));
+
+            // Add only the local alias after browsing; the harvest must re-read it without a sync service.
+            await suppression.SuppressAsync("unrelated-slug", [alias], "Test", DateTimeOffset.UtcNow, null);
+            var readsBeforeHarvest = suppression.ListCalls;
+            await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains("Nothing was harvested; 1 suppressed creator group(s) were skipped.", cut.Markup);
+                Assert.Empty(harv.HarvestCalls);
+                Assert.True(suppression.ListCalls > readsBeforeHarvest);
+            }, UiTimeout);
+        }
+
         [Fact]
         public async Task HarvestPage_HarvestSelected_ReadablePerGroupSuppressionStore_Harvests()
         {

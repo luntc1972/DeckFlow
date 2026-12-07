@@ -26,6 +26,26 @@ public sealed class CreatorSourcesPageTests : BunitContext
     }
 
     [Fact]
+    public void CreatorSources_SuppressionLoadFails_ShowsCreatorsAndSpecificError()
+    {
+        var store = new FakeCreatorSourceStore();
+        store.Seed(("Creator A", "https://youtube.com/@A"));
+        var suppression = new FakeCreatorSuppressionStore
+        {
+            ReadException = new InvalidOperationException("Suppression store unavailable."),
+        };
+        var cut = RenderPage(store, suppressionStore: suppression);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Could not load suppressions.", cut.Markup);
+            Assert.DoesNotContain("Could not load creators", cut.Markup);
+            Assert.Contains("Creator A", cut.Markup);
+            Assert.True(cut.Find("button[aria-label='Suppress Creator A']").HasAttribute("disabled"));
+        });
+    }
+
+    [Fact]
     public void CreatorSources_ShowsSuppressAndUnsuppressActions()
     {
         var store = new FakeCreatorSourceStore();

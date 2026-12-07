@@ -27,7 +27,6 @@ public partial class Review
     [Inject]
     private PublishStateDeriver Deriver { get; set; } = default!;
 
-
     // ── Query parameters ────────────────────────────────────────────────────
     /// <summary>
     /// Seeds the initially selected tab from the query string; in-page tab buttons own the state thereafter.

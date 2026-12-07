@@ -148,6 +148,7 @@
 
     private async Task ReloadAsync()
     {
+        var loadingSuppressions = false;
         try
         {
             // Why: Task.Run moves the store call off the Blazor sync context.
@@ -155,6 +156,7 @@
             _creators = creators.ToList();
             _linkedSources = await Task.Run(() => LoadLinkedSourcesAsync(_creators), Cts.Token);
             _suppressionLoaded = false;
+            loadingSuppressions = true;
             _suppressions = await Coordinator.ListSuppressionsAsync(Cts.Token);
             _suppressionLoaded = true;
         }
@@ -164,7 +166,7 @@
         catch (Exception)
         {
             // Why: never echo exception.Message (may leak the DB path) — generic operator-safe copy only.
-            _error = "Could not load creators. Try again.";
+            _error = loadingSuppressions ? "Could not load suppressions. Try again." : "Could not load creators. Try again.";
         }
         finally
         {
