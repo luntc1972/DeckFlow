@@ -722,12 +722,19 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
             return identity is null || identity.All(colors.Contains);
         }
 
+        HashSet<SpellbookAlmostCombo> legalCombos = classification.AlmostIncludedCombos
+            .Distinct()
+            .Where(IsLegal)
+            .ToHashSet();
+
         return classification with
         {
-            AlmostIncludedCombos = classification.AlmostIncludedCombos.Where(IsLegal).ToArray(),
+            AlmostIncludedCombos = classification.AlmostIncludedCombos.Where(legalCombos.Contains).ToArray(),
             CardComboMembership = classification.CardComboMembership.ToDictionary(
                 pair => pair.Key,
-                pair => pair.Value with { NearCombos = pair.Value.NearCombos.Where(IsLegal).ToArray() },
+                pair => pair.Value.NearCombos.All(legalCombos.Contains)
+                    ? pair.Value
+                    : pair.Value with { NearCombos = pair.Value.NearCombos.Where(legalCombos.Contains).ToArray() },
                 CutLabCardNames.Comparer),
         };
     }
