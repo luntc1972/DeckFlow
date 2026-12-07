@@ -111,12 +111,14 @@ public static class FullImportExporter
         }
 
         var finalEntries = DeduplicateCommanderCopies(resolvedEntries);
+        var useCommanderHeaders = string.Equals(targetSystem, "Moxfield", StringComparison.OrdinalIgnoreCase)
+            && finalEntries.Any(entry => string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase));
         var builder = new StringBuilder();
         string? currentBoard = null;
 
-        foreach (var entry in finalEntries.OrderBy(entry => BoardOrder(OutputBoard(entry.Board, targetSystem))).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var entry in finalEntries.OrderBy(entry => BoardOrder(entry.Board)).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var outputBoard = OutputBoard(entry.Board, targetSystem);
+            var outputBoard = entry.Board;
             if (!string.Equals(currentBoard, outputBoard, StringComparison.Ordinal))
             {
                 currentBoard = outputBoard;
@@ -125,7 +127,12 @@ public static class FullImportExporter
                     builder.AppendLine();
                 }
 
-                builder.AppendLine($"// {TitleCaseBoard(currentBoard)}");
+                builder.AppendLine(useCommanderHeaders ? currentBoard switch
+                {
+                    "commander" => "Commander",
+                    "mainboard" => "Deck",
+                    _ => $"// {TitleCaseBoard(currentBoard)}",
+                } : $"// {TitleCaseBoard(currentBoard)}");
             }
 
             builder.AppendLine(FormatLine(entry, targetSystem));
@@ -312,17 +319,6 @@ public static class FullImportExporter
         }
 
         return $"{entry.NormalizedName}|{entry.Board}|{entry.SetCode}|{entry.CollectorNumber}|{entry.Category}";
-    }
-
-    private static string OutputBoard(string board, string targetSystem)
-    {
-        if (string.Equals(targetSystem, "Moxfield", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(board, "commander", StringComparison.OrdinalIgnoreCase))
-        {
-            return "mainboard";
-        }
-
-        return board;
     }
 
     private static int BoardOrder(string board) => board switch

@@ -262,4 +262,35 @@ public sealed class ExporterTests
         Assert.Contains("1 Bridgeworks Battle // Tanglespan Bridgeworks (mh3) 249 [Lands]", text);
         Assert.Contains("98 Forest (ktk) 258", text);
     }
+
+    [Theory]
+    [InlineData("Moxfield", true, "Commander\n1 Kinnan, Bonder Prodigy\n\nDeck\n99 Forest")]
+    [InlineData("Moxfield", false, "// Mainboard\n99 Forest")]
+    [InlineData("Archidekt", true, "// Commander\n1 Kinnan, Bonder Prodigy [Commander]\n\n// Mainboard\n99 Forest")]
+    public void FullImportExporter_PreservesBoardContract(string targetSystem, bool hasCommander, string expected)
+    {
+        var source = new MoxfieldParser().ParseText(hasCommander
+            ? "Commander\n1 Kinnan, Bonder Prodigy\n\nDeck\n99 Forest"
+            : "Deck\n99 Forest");
+
+        var text = FullImportExporter.ToText(source, [], MatchMode.Loose, targetSystem);
+
+        Assert.Equal(expected.Replace("\n", Environment.NewLine), text);
+    }
+
+    [Fact]
+    public void FullImportExporter_MoxfieldRoundTrip_PreservesBothCommanders()
+    {
+        var parser = new MoxfieldParser();
+        var source = parser.ParseText("Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n98 Forest");
+
+        var text = FullImportExporter.ToText(source, [], MatchMode.Loose, "Moxfield");
+        var imported = parser.ParseText(text);
+
+        Assert.Equal(2, imported.Count(entry => entry.Board == "commander"));
+        Assert.Contains(imported, entry => entry.Board == "commander" && entry.Name == "Tymna the Weaver");
+        Assert.Contains(imported, entry => entry.Board == "commander" && entry.Name == "Thrasios, Triton Hero");
+        Assert.Contains(imported, entry => entry.Board == "mainboard" && entry.Name == "Forest" && entry.Quantity == 98);
+    }
+
 }

@@ -283,6 +283,7 @@ public sealed class CutLabExportComposerTests
         return exportText
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(line => !line.StartsWith("//", StringComparison.Ordinal))
+            .Where(line => line is not ("Commander" or "Deck"))
             .Select(line => int.Parse(line.Split(' ', 2)[0]))
             .Sum();
     }
