@@ -1421,6 +1421,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   let planPanelHandlersAttached = false;
   let decisionSubmitInFlight = false;
   let lockRevision = 0;
+  let serverPatchRevision = 0;
   let activeLockRefresh: { controller: AbortController; restoreButtons: () => void } | null = null;
   let restoreLockedProposal: (() => void) | null = null;
   let adjustSubmitInFlight = false;
@@ -4237,6 +4238,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     antiForgeryToken: string,
     options: { preserveCutsSection?: boolean; preserveProposal?: boolean; preserveFindings?: boolean; adjustedCardName?: string } = {},
   ): void => {
+    ++serverPatchRevision;
     const shouldRenderProposal = patch.nextProposal !== null && (!options.preserveProposal || patch.nextProposal.isTerminal);
     writeDecisionStateToHiddenInputs(patch.cutLabStateJson);
     setExportEnabled(patch.canBuildExport);
@@ -4530,7 +4532,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const handleRestartRoundsSubmit = async (form: HTMLFormElement, submitter: HTMLButtonElement | null): Promise<void> => {
-    if (decisionSubmitInFlight || roleOverrideSubmitInFlight) {
+    if (decisionSubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh) {
       return;
     }
 
@@ -5422,6 +5424,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     const controller = new AbortController();
+    const patchRevision = serverPatchRevision;
     const decisionForm = proposal?.querySelector<HTMLFormElement>('form[data-cut-lab-decide-form]');
     const restoreButtons = setDecisionButtonsBusy(decisionForm ?? form, null);
     activeLockRefresh = { controller, restoreButtons };
@@ -5448,7 +5451,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
     }
 
-    if (revision !== lockRevision) {
+    // A refresh must not replace a mutation already applied or still awaiting its response.
+    if (revision !== lockRevision || patchRevision !== serverPatchRevision || isAnyCutLabMutationInFlight()) {
       return;
     }
 
@@ -5853,7 +5857,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
 
       event.preventDefault();
-      if (decisionSubmitInFlight || roleOverrideSubmitInFlight) {
+      if (decisionSubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh) {
         return;
       }
 

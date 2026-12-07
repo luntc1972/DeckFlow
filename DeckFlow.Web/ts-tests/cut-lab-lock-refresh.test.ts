@@ -27,7 +27,7 @@ const fixture = (options: { terminal?: boolean; rowCard?: string; endpoint?: str
     </form>
     <div class="cutlab-proposal" ${terminal ? '' : 'data-cut-lab-card="Counterspell"'}>
       <div class="cutlab-proposal--pinned">
-        <form data-cut-lab-decide-form><input name="CutLabStateJson" type="hidden"><button type="submit">Accept</button></form>
+        <form data-cut-lab-decide-form><input name="CutLabStateJson" type="hidden"><input name="CardName" value="Counterspell"><input name="Decision" value="accept"><button type="submit">Accept</button></form>
         <button type="button" data-cut-lab-proposal-lock hidden>Lock</button>
       </div>
     </div>
@@ -100,6 +100,49 @@ describe('Cut Lab lock refresh', () => {
     expect(proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
     await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Next card'));
     expect(JSON.parse(stateInput().value)).toEqual({ proposal: 'Next card' });
+  });
+
+  it.each([true, false])('preserves a pending decision when refresh resolves last: %s', async (refreshLast) => {
+    fixture();
+    const decision = deferredResponse();
+    const refresh = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValueOnce(decision.promise).mockReturnValueOnce(refresh.promise);
+    vi.stubGlobal('fetch', fetchMock);
+    const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/cut-lab/decide');
+    changeLock(poolLock('Counterspell'), true);
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/refresh');
+
+    if (refreshLast) {
+      decision.resolve(responseWithProposal('Decision card'));
+      await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Decision card'));
+      refresh.resolve(responseWithProposal('Stale card'));
+    } else {
+      refresh.resolve(responseWithProposal('Stale card'));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      decision.resolve(responseWithProposal('Decision card'));
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(proposal().dataset.cutLabCard).toBe('Decision card');
+    expect(JSON.parse(stateInput().value).proposal).toBe('Decision card');
+  });
+
+  it('ignores restart rounds while lock refresh is pending', async () => {
+    fixture();
+    const refresh = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValue(refresh.promise);
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    const form = document.createElement('form');
+    form.setAttribute('data-cut-lab-restart-rounds-form', '');
+    form.innerHTML = '<input name="CutLabStateJson" type="hidden"><button type="submit">Re-run rounds</button>';
+    document.body.append(form);
+    changeLock(poolLock('Counterspell'), true);
+    form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: form.querySelector('button') }));
+    expect(fetchMock).toHaveBeenCalledOnce();
+    refresh.resolve(responseWithProposal('Next card'));
+    await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Next card'));
   });
 
   it('refreshes a non-proposal row lock through the configured endpoint', async () => {
