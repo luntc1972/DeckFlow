@@ -10,6 +10,8 @@ namespace DeckFlow.Studio.Tests;
 /// </summary>
 public sealed class BlockedPageTests : BunitContext
 {
+    private static readonly TimeSpan UnblockTimeout = TimeSpan.FromSeconds(5);
+
     private IRenderedComponent<Blocked> RenderBlocked(
         IEnumerable<BlockedVideoListResult.BlockedVideoListItem> blocked)
     {
@@ -78,15 +80,18 @@ public sealed class BlockedPageTests : BunitContext
 
         var (cut, fake) = RenderBlockedWithFake(videos);
 
-        cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup));
+        // Why: default 1s timeout flaked when Web+Core suites ran concurrently in a full-solution test run.
+        cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
 
         cut.Find("button[aria-label='Unblock abc123']").Click();
 
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Contains("abc123", fake.UnblockCalls);
-            Assert.DoesNotContain("abc123", cut.Markup);
-        });
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Contains("abc123", fake.UnblockCalls);
+                Assert.DoesNotContain("abc123", cut.Markup);
+            },
+            UnblockTimeout);
     }
 
     [Fact]
