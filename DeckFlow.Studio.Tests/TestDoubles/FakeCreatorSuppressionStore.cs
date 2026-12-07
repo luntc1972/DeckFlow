@@ -1,5 +1,4 @@
 using DeckFlow.Core.Content;
-using DeckFlow.Studio.Services;
 
 namespace DeckFlow.Studio.Tests;
 
@@ -12,8 +11,18 @@ internal sealed class FakeCreatorSuppressionStore : ICreatorSuppressionStore
     public Exception? ReadException { get; set; }
     public long Revision { get; set; }
 
-    public Task SuppressAsync(string slug, IReadOnlyList<string> aliases, string reason, DateTimeOffset requestedUtc, string? note, CancellationToken cancellationToken = default) => Task.CompletedTask;
-    public Task UnsuppressAsync(string slug, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task SuppressAsync(string slug, IReadOnlyList<string> aliases, string reason, DateTimeOffset requestedUtc, string? note, CancellationToken cancellationToken = default)
+    {
+        Rows.RemoveAll(row => CreatorSuppressionMatcher.ValueComparer.Equals(row.Slug, slug));
+        Rows.Add(new CreatorSuppression { Slug = slug, Aliases = aliases, Reason = reason, RequestedUtc = requestedUtc, Note = note });
+        return Task.CompletedTask;
+    }
+    public Task UnsuppressAsync(string slug, CancellationToken cancellationToken = default)
+    {
+        Rows.RemoveAll(row => CreatorSuppressionMatcher.ValueComparer.Equals(row.Slug, slug));
+        Suppressed.Remove(slug);
+        return Task.CompletedTask;
+    }
     public Task SetAliasesAsync(string slug, IReadOnlyList<string> aliases, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task<long> GetRevisionAsync(CancellationToken cancellationToken = default) => Task.FromResult(Revision);
     public Task<long?> GetSyncedRevisionAsync(CancellationToken cancellationToken = default) => Task.FromResult<long?>(null);
@@ -38,11 +47,6 @@ internal sealed class FakeCreatorSuppressionStore : ICreatorSuppressionStore
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
-internal sealed class FakeStudioProdConnectionSource : IStudioProdConnectionSource
-{
-    public string ConnectionString => string.Empty;
-}
-
 internal sealed class ThrowingCreatorSuppressionStore : ICreatorSuppressionStore
 {
     private static readonly InvalidOperationException ReadFailure = new("Suppression store unavailable.");
@@ -57,22 +61,6 @@ internal sealed class ThrowingCreatorSuppressionStore : ICreatorSuppressionStore
     public Task<bool> IsStaleComparedToAsync(ICreatorSuppressionStore productionStore, CancellationToken cancellationToken = default) => throw ReadFailure;
     public Task<IReadOnlyList<CreatorSuppression>> ListAsync(CancellationToken cancellationToken = default) => throw ReadFailure;
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-}
-
-internal sealed class PerGroupThrowingCreatorSuppressionStore : ICreatorSuppressionStore
-{
-    private readonly FakeCreatorSuppressionStore _inner = new();
-
-    public Task SuppressAsync(string slug, IReadOnlyList<string> aliases, string reason, DateTimeOffset requestedUtc, string? note, CancellationToken cancellationToken = default) => _inner.SuppressAsync(slug, aliases, reason, requestedUtc, note, cancellationToken);
-    public Task UnsuppressAsync(string slug, CancellationToken cancellationToken = default) => _inner.UnsuppressAsync(slug, cancellationToken);
-    public Task SetAliasesAsync(string slug, IReadOnlyList<string> aliases, CancellationToken cancellationToken = default) => _inner.SetAliasesAsync(slug, aliases, cancellationToken);
-    public Task<long> GetRevisionAsync(CancellationToken cancellationToken = default) => _inner.GetRevisionAsync(cancellationToken);
-    public Task<long?> GetSyncedRevisionAsync(CancellationToken cancellationToken = default) => _inner.GetSyncedRevisionAsync(cancellationToken);
-    public Task<CreatorSuppressionSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default) => _inner.ReadSnapshotAsync(cancellationToken);
-    public Task ApplySnapshotAsync(CreatorSuppressionSnapshot snapshot, CancellationToken cancellationToken = default) => _inner.ApplySnapshotAsync(snapshot, cancellationToken);
-    public Task<bool> IsStaleComparedToAsync(ICreatorSuppressionStore productionStore, CancellationToken cancellationToken = default) => Task.FromResult(false);
-    public Task<IReadOnlyList<CreatorSuppression>> ListAsync(CancellationToken cancellationToken = default) => throw new InvalidOperationException("Suppression store unavailable.");
-    public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => _inner.EnsureSchemaAsync(cancellationToken);
 }
 
 internal sealed class FakeCreatorIdentityResolver : ICreatorIdentityResolver

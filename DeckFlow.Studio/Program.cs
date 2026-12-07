@@ -86,7 +86,7 @@ public partial class Program
 
             // Why (D-08): one-time deterministic body_sha256 backfill against the LOCAL
             // content-kb.db store only — the IContentSiteIndexStore singleton resolved here is
-            // the line-81 local store, never a ProdStoreFactory prod store (those stay
+            // the line-81 local store, never a remote store (those stay
             // schema-ensure OFF, P88 D-10). Ensure the local store's own schema first (adds
             // body_sha256 if missing on a pre-Phase-89 local DB), then run the idempotent
             // null-only pass so legacy local rows hash identically to web rows (D-08).
@@ -209,9 +209,6 @@ public partial class Program
         builder.Services.AddSingleton<IPrivateKbRootProvider>(_ => new StudioPrivateKbRootProvider(
             Environment.GetEnvironmentVariable(PrivateKbRoot.EnvironmentVariableName),
             builder.Configuration["ContentKb:PrivateRoot"]));
-        builder.Services.AddSingleton<IProdStoreFactory, ProdStoreFactory>();
-        builder.Services.AddSingleton<CreatorSuppressionSyncCoordinator>();
-        builder.Services.AddSingleton<IStudioProdConnectionSource, StudioProdConnectionSource>();
         // Why: production content readers resolve through the registered store services below.
         builder.Services.AddStudioContentKbStores(contentKbDatabasePath);
         builder.Services.AddMemoryCache();
@@ -224,7 +221,7 @@ public partial class Program
         builder.Services.AddStudioCreatorTools(studioDataDirectory, ResolveCategoryKnowledgePath(builder.Environment.ContentRootPath));
         // Why (D-08): host-agnostic body_sha256 backfill, bound to the LOCAL content-kb.db
         // store above via the IContentSiteIndexStore singleton — explicitly NOT any
-        // ProdStoreFactory prod store (those stay schema-ensure OFF, P88 D-10). Run at
+        // remote store (those stay schema-ensure OFF, P88 D-10). Run at
         // startup after this registration (see the app.Services resolution below).
         builder.Services.AddSingleton<IContentArtifactBodyResolver, StudioContentArtifactBodyResolver>();
         builder.Services.AddSingleton<ContentBodyHashBackfill>();
@@ -318,6 +315,7 @@ public partial class Program
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestQueueCoordinator>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestJobRunner>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.AutoApproveSettingsCoordinator>();
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.CreatorManagementCoordinator>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.SpendCapCoordinator>();
         builder.Services.AddRazorPages();

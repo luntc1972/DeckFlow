@@ -11,7 +11,7 @@ namespace DeckFlow.Studio.Tests;
 public sealed class CreatorManagementCoordinatorTests
 {
     private static CreatorManagementCoordinator Create(FakeCreatorSourceStore store)
-        => new(store, new FakeContentKbOrchestrator());
+        => new(store, new FakeContentKbOrchestrator(), new FakeCreatorSuppressionStore(), TimeProvider.System);
 
     [Fact]
     public async Task LinkCreatorToSourceAsync_MatchingRef_LinksCreatorWithCanonicalSlug()

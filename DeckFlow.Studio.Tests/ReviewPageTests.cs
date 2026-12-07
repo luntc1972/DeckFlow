@@ -70,10 +70,6 @@ public sealed class ReviewPageTests : BunitContext
         configureSuppression?.Invoke(suppressionStore);
         Services.AddSingleton<ICreatorSuppressionStore>(suppressionStore);
         Services.AddSingleton<ICreatorIdentityResolver>(new FakeCreatorIdentityResolver());
-        Services.AddSingleton(new CreatorSuppressionSyncCoordinator(
-            suppressionStore,
-            new FakeProdStoreFactory(store),
-            new FakeStudioProdConnectionSource()));
         Services.AddSingleton(new ContentKbOrchestratorOptions { ArtifactRoot = artifactRoot });
         Services.AddSingleton<PublishStateDeriver>();
         // Why: the page now resolves its store I/O + artifact reads through ReviewCoordinator (H1

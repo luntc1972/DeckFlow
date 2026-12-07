@@ -1301,12 +1301,14 @@ namespace DeckFlow.Studio.Tests
             var identities = new FakeCreatorIdentityResolver();
             identities.Identities["https://youtube.com/@creator"] = new CreatorIdentity("creator", [], [], []);
             var harv = new RecordingHarvestOrchestrator();
-            var (cut, _, _, _) = RenderHarvest(new[] { Vid("creator-video", "Creator video") }, new MapBlockedStore(), new MapSiteIndexStore(), creators: creators, harv: harv, suppressionStore: new PerGroupThrowingCreatorSuppressionStore(), identityResolver: identities);
+            var suppression = new FakeCreatorSuppressionStore();
+            var (cut, _, _, _) = RenderHarvest(new[] { Vid("creator-video", "Creator video") }, new MapBlockedStore(), new MapSiteIndexStore(), creators: creators, harv: harv, suppressionStore: suppression, identityResolver: identities);
 
             await cut.InvokeAsync(() => cut.Find("#creatorSelect").Change("https://youtube.com/@creator"));
             await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() => Assert.DoesNotContain("Fetching channel videos", cut.Markup), UiTimeout);
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Creator video']").Change(true));
+            suppression.ReadException = new InvalidOperationException("Suppression store unavailable.");
             await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() =>
             {
@@ -1766,17 +1768,13 @@ namespace DeckFlow.Studio.Tests
             var localSuppressionStore = suppressionStore ?? new FakeCreatorSuppressionStore();
             Services.AddSingleton<ICreatorSuppressionStore>(localSuppressionStore);
             Services.AddSingleton<ICreatorIdentityResolver>(identityResolver ?? new FakeCreatorIdentityResolver());
-            Services.AddSingleton(new CreatorSuppressionSyncCoordinator(
-                localSuppressionStore,
-                new StubProdStoreFactory(localSuppressionStore),
-                new StubProdConnectionSource()));
 
             // Why: Harvest page collaborators (Phase 82 SRP split) — the page now [Inject]s these
             // instead of the raw services directly, so bUnit's DI container needs them registered too.
             Services.AddSingleton(new HarvestQueueCoordinator(lister, resolver));
             Services.AddSingleton(harvestRunner);
             Services.AddSingleton(new AutoApproveSettingsCoordinator(autoApproveSettingsStore, autoApproveSignal, index));
-            Services.AddSingleton(new CreatorManagementCoordinator(creatorStore, maint));
+            Services.AddSingleton(new CreatorManagementCoordinator(creatorStore, maint, localSuppressionStore, TimeProvider.System));
             Services.AddSingleton(new SpendCapCoordinator(spendLedger, capOverride));
 
             var cut = Render<Harvest>();
@@ -1787,17 +1785,6 @@ namespace DeckFlow.Studio.Tests
         private VideoStatusResolver BuildResolver(MapBlockedStore blocked, MapSiteIndexStore index)
         {
             return new VideoStatusResolver(blocked, index, new EmptySourceStore(), new EmptyVideoStore());
-        }
-
-        private sealed class StubProdStoreFactory(ICreatorSuppressionStore suppressionStore) : IProdStoreFactory
-        {
-            public IContentSiteIndexStore Create(string connectionString) => throw new NotSupportedException();
-            public ICreatorSuppressionStore CreateSuppression(string connectionString) => suppressionStore;
-        }
-
-        private sealed class StubProdConnectionSource : IStudioProdConnectionSource
-        {
-            public string ConnectionString => string.Empty;
         }
 
         private static YouTubeChannelVideo Vid(string id, string title = "T", string? channelTitle = null, string channelId = "UCchan")

@@ -16,8 +16,6 @@ namespace DeckFlow.Studio.Pages;
 public partial class Harvest
 {
     // ── Injected services ───────────────────────────────────────────────────
-    [Inject]
-    private CreatorSuppressionSyncCoordinator SuppressionSync { get; set; } = default!;
 
     [Inject]
     private ICreatorSuppressionStore CreatorSuppressionStore { get; set; } = default!;
@@ -784,7 +782,6 @@ public partial class Harvest
         IReadOnlySet<string> suppressedGroupKeys;
         try
         {
-            await SuppressionSync.EnsureCurrentAsync(cancellationToken);
             suppressedGroupKeys = await ResolveSuppressedGroupKeysAsync(plan.Groups, selectedVideos, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -1010,7 +1007,7 @@ public partial class Harvest
 
         try
         {
-            await SuppressionSync.EnsureCurrentAsync();
+            await CreatorSuppressionStore.ListAsync();
         }
         catch (Exception)
         {

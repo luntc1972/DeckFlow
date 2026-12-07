@@ -1,6 +1,7 @@
 using Bunit;
 using DeckFlow.Core.Content;
 using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -17,11 +18,25 @@ public sealed class CreatorSourcesPageTests : BunitContext
         ICreatorSuppressionStore? suppressionStore = null,
         FakeCreatorIdentityResolver? identityResolver = null)
     {
-        Services.AddSingleton<ICreatorSourceStore>(store);
+        Services.AddSingleton(new CreatorManagementCoordinator(store, new FakeContentKbOrchestrator(), suppressionStore ?? new FakeCreatorSuppressionStore(), TimeProvider.System));
         Services.AddSingleton<IContentSourceStore>(sources ?? new FakeContentSourceStore());
         Services.AddSingleton<ICreatorSuppressionStore>(suppressionStore ?? new FakeCreatorSuppressionStore());
         Services.AddSingleton<ICreatorIdentityResolver>(identityResolver ?? new FakeCreatorIdentityResolver());
         return Render<CreatorSources>();
+    }
+
+    [Fact]
+    public void CreatorSources_ShowsSuppressAndUnsuppressActions()
+    {
+        var store = new FakeCreatorSourceStore();
+        store.Seed(("Creator A", "https://youtube.com/@A"));
+        var suppression = new FakeCreatorSuppressionStore();
+        var cut = RenderPage(store, suppressionStore: suppression);
+        cut.WaitForAssertion(() => cut.Find("button[aria-label='Suppress Creator A']"));
+        cut.Find("button[aria-label='Suppress Creator A']").Click();
+        cut.WaitForAssertion(() => Assert.Single(suppression.Rows));
+        cut.Find("button[aria-label='Unsuppress Creator A']").Click();
+        cut.WaitForAssertion(() => Assert.Empty(suppression.Rows));
     }
 
     [Fact]

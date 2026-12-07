@@ -27,8 +27,6 @@ public partial class Review
     [Inject]
     private PublishStateDeriver Deriver { get; set; } = default!;
 
-    [Inject]
-    private CreatorSuppressionSyncCoordinator SuppressionSync { get; set; } = default!;
 
     // ── Query parameters ────────────────────────────────────────────────────
     /// <summary>
@@ -97,7 +95,6 @@ public partial class Review
 
         try
         {
-            await SuppressionSync.EnsureCurrentAsync();
             // Why: Task.Run moves the store calls off the Blazor sync context (Pitfall 1).
             var rows = await Task.Run(() => Coordinator.LoadRowsAsync(Cts.Token), Cts.Token);
 

@@ -14,14 +14,49 @@ public sealed class CreatorManagementCoordinator
     private readonly ICreatorSourceStore _creatorStore;
     private readonly IContentMaintenanceOrchestrator _maintenanceOrchestrator;
 
-    /// <summary>Creates the coordinator with the creator-source store and the content maintenance orchestrator.</summary>
-    public CreatorManagementCoordinator(ICreatorSourceStore creatorStore, IContentMaintenanceOrchestrator maintenanceOrchestrator)
+    private readonly ICreatorSuppressionStore _suppressionStore;
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Creates the coordinator with local creator stores and the content maintenance orchestrator.</summary>
+    public CreatorManagementCoordinator(ICreatorSourceStore creatorStore, IContentMaintenanceOrchestrator maintenanceOrchestrator, ICreatorSuppressionStore suppressionStore, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(creatorStore);
         ArgumentNullException.ThrowIfNull(maintenanceOrchestrator);
+        ArgumentNullException.ThrowIfNull(suppressionStore);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        _suppressionStore = suppressionStore;
+        _timeProvider = timeProvider;
         _creatorStore = creatorStore;
         _maintenanceOrchestrator = maintenanceOrchestrator;
     }
+
+    /// <summary>Lists local creator sources, propagating read failures.</summary>
+    public Task<IReadOnlyList<CreatorSource>> ListCreatorsAsync(CancellationToken ct = default)
+        => _creatorStore.ListAsync(ct);
+
+    /// <summary>Adds a local creator source.</summary>
+    public async Task AddCreatorAsync(string name, string channelRef, CancellationToken ct = default)
+        => await _creatorStore.AddAsync(name, channelRef, ct);
+
+    /// <summary>Removes a local creator source.</summary>
+    public async Task RemoveCreatorAsync(long id, CancellationToken ct = default)
+        => await _creatorStore.RemoveAsync(id, ct);
+
+    /// <summary>Lists locally authored suppressions.</summary>
+    public Task<IReadOnlyList<CreatorSuppression>> ListSuppressionsAsync(CancellationToken ct = default)
+        => _suppressionStore.ListAsync(ct);
+
+    /// <summary>Checks local suppression using the creator identity resolver.</summary>
+    public Task<bool> IsSuppressedAsync(string representation, ICreatorIdentityResolver resolver, CancellationToken ct = default)
+        => new CreatorSuppressionFilter(_suppressionStore, new Lazy<ICreatorIdentityResolver>(() => resolver)).IsSuppressedAsync(representation, ct);
+
+    /// <summary>Suppresses a creator locally without purging content.</summary>
+    public Task SuppressCreatorAsync(string slug, IReadOnlyList<string> aliases, string reason, string? note, CancellationToken ct = default)
+        => _suppressionStore.SuppressAsync(slug, aliases, reason, _timeProvider.GetUtcNow(), note, ct);
+
+    /// <summary>Removes a local creator suppression.</summary>
+    public Task UnsuppressCreatorAsync(string slug, CancellationToken ct = default)
+        => _suppressionStore.UnsuppressAsync(slug, ct);
 
     /// <summary>
     /// Loads the saved creators for the browse dropdown (SRC-02). Failure is non-fatal — the
