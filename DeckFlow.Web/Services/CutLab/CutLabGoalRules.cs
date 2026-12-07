@@ -6,12 +6,15 @@ namespace DeckFlow.Web.Services.CutLab;
 public static class CutLabGoalRules
 {
     internal static bool MatchesGoalTurn(CutLabMetricValue metric, CutLabGoalSettings goals)
-        => metric.Kind switch
+        => TurnFor(metric.Kind, goals) is not int turn || metric.Label == FormatGoalLabel(metric.Kind, turn);
+
+    private static int? TurnFor(CutLabMetricKind kind, CutLabGoalSettings goals)
+        => kind switch
         {
-            CutLabMetricKind.CommanderByTurn => metric.Label == FormatGoalLabel(metric.Kind, goals.CommanderByTurn),
-            CutLabMetricKind.EngineByTurn => metric.Label == FormatGoalLabel(metric.Kind, goals.EngineByTurn),
-            CutLabMetricKind.RepresentativeLineByTurn => metric.Label == FormatGoalLabel(metric.Kind, goals.RepresentativeLineByTurn),
-            _ => true,
+            CutLabMetricKind.CommanderByTurn => goals.CommanderByTurn,
+            CutLabMetricKind.EngineByTurn => goals.EngineByTurn,
+            CutLabMetricKind.RepresentativeLineByTurn => goals.RepresentativeLineByTurn,
+            _ => null,
         };
 
     internal static string FormatGoalLabel(CutLabMetricKind kind, int turnValue)
