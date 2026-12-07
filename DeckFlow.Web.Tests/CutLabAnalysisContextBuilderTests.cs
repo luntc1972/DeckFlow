@@ -232,6 +232,30 @@ public sealed class CutLabAnalysisContextBuilderTests
         }
     }
 
+    [Fact]
+    public async Task BuildAsync_NoCommander_KeepsColoredNearComboWithoutLogging()
+    {
+        IReadOnlyList<CutLabPoolCard> pool = [PoolCard("Near Piece", "Artifact")];
+        var resolver = new CountingResolver([Spell("Near Piece", "Artifact")]);
+        var logger = new FakeLogger<CutLabAnalysisContextBuilder>();
+        var nearCombo = new SpellbookAlmostCombo("Missing Piece", ["Near Piece"], ["Win"], "Assemble both.")
+        {
+            VariantColorIdentity = ["U"],
+        };
+        var builder = new CutLabAnalysisContextBuilder(
+            resolver,
+            new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            new LocalSpellbookService { Result = new CommanderSpellbookResult([], [nearCombo]) },
+            logger: logger);
+
+        CutLabAnalysisContext context = await builder.BuildAsync(pool, "Focused", []);
+
+        Assert.Equal(nearCombo, Assert.Single(context.Classification.AlmostIncludedCombos));
+        Assert.Equal("Missing Piece", Assert.Single(context.Classification.CardComboMembership[CutLabCardNames.Normalize("Near Piece")].NearCombos).MissingCard);
+        Assert.Empty(logger.Entries);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
