@@ -6,7 +6,7 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
-### Unreleased — Deck Modules legality checking (2026-12-06)
+### 2026.12.1 — Deck Modules legality checking (2026-12-06)
 
 - **Compile checks:** Scryfall card data identifies cards that are banned or not legal in Commander, cards exceeding their copy limits, and cards outside the command zone's combined color identity.
 - **Unverifiable cards:** Names are listed separately, with up to ten inline and the rest in a collapsed list. Unverifiable cards are never treated as legality findings.
@@ -15,7 +15,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Lookup switch:** Set `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP` to `false` to disable card lookup, which is enabled by default.
 - **Compile behavior:** Compile now looks cards up through Scryfall, superseding earlier entries describing compile as offline.
 
-### Unreleased — Deck Modules fixes (2026-12-03)
+### 2026.12.1 — Deck Modules fixes (2026-12-03)
 
 - **Swap pool:** Imports keep sideboard and maybeboard cards in Unassigned. Origin badges show which board each card came from.
 - **Import progress:** The Import deck button is disabled while an import is in progress and is available again when the request ends.
@@ -28,20 +28,20 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Phone Move bar and select-all:** Each panel has a select-all checkbox for the filtered cards. Move bars stay pinned on phones so bulk moves remain within reach.
 - **Compile report note:** The compile report uses one fixed sentence for the unverified card-facts note in place of the card list.
 
-### Unreleased — Harvest error handling (2026-12-01)
+### 2026.12.1 — Harvest error handling (2026-12-01)
 
 - **Harvest errors:** When an Archidekt deck returns "not found" and DeckFlow hits an unexpected error while retiring it, the harvest now skips that deck as a fetch failure and tries it again on a later run. Before, it marked the deck as permanently not found.
 
-### Unreleased — Recursion counts (2026-11-30)
+### 2026.12.1 — Recursion counts (2026-11-30)
 
 - **Recursion counts:** Cut Lab's Recursion role, deck stats and the interaction audit now count cards that choose graveyard cards first and return them later (Victimize, Meren of Clan Nel Toth, Colossal Grave-Reaver), and cards that return themselves together with another card (Slimefoot and Squee).
 - **Bounce spells:** A bounce spell that mentions your graveyard only in an "unless" condition or a "where X is" count no longer counts as recursion.
 
-### Unreleased — DeckFlow Bridge 0.1.3 (2026-11-30)
+### 2026.12.1 — DeckFlow Bridge 0.1.3 (2026-11-30)
 
 - DeckFlow Bridge now allows local DeckFlow instances at `localhost` and `127.0.0.1` on any port by default. Reload the extension from your browser's extensions page after updating. If you saved a custom allow list, the extension continues to use it.
 
-### Unreleased — Cut Lab EDHREC theme pages (2026-11-30)
+### 2026.12.1 — Cut Lab EDHREC theme pages (2026-11-30)
 
 - **Missing theme pages:** When EDHREC has no page for a commander's theme, Cut Lab now remembers that for a few minutes instead of asking EDHREC again on every run. A failed EDHREC request is still retried next time.
 
