@@ -124,7 +124,6 @@ public static class HttpClientServiceCollectionExtensions
         });
         services.AddSingleton<IScryfallTaggerHttpClient>(sp => sp.GetRequiredService<ScryfallTaggerHttpClient>());
 
-
         return services;
     }
 }

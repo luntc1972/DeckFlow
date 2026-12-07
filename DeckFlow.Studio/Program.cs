@@ -101,7 +101,6 @@ public partial class Program
             await app.Services.GetRequiredService<SeedManagedBackfill>().RunAsync();
             Log.Information("Content KB seed_managed backfill completed for the local content-kb.db store.");
 
-
             if (!app.Environment.IsDevelopment())
             {
                 app.UseExceptionHandler("/Error");

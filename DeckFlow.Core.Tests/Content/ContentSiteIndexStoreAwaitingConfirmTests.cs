@@ -96,13 +96,11 @@ public sealed class ContentSiteIndexStoreAwaitingConfirmTests : IDisposable
         var postgres = GetPrivateSql("PostgresCreateTableSql");
         var sqlite = GetPrivateSql("SqliteCreateTableSql");
         var upsert = GetPrivateSql("UpsertContentColumnsOnlySql");
-        var upsertPreservingVisibility = GetPrivateSql("UpsertPreservingVisibilitySql");
         var upsertRow = GetPrivateSql("UpsertSql");
 
         Assert.Contains("awaiting_confirm_utc TIMESTAMPTZ NULL", postgres, StringComparison.Ordinal);
         Assert.Contains("awaiting_confirm_utc TEXT NULL", sqlite, StringComparison.Ordinal);
         Assert.DoesNotContain("awaiting_confirm_utc", upsert, StringComparison.Ordinal);
-        Assert.DoesNotContain("awaiting_confirm_utc", upsertPreservingVisibility, StringComparison.Ordinal);
         Assert.DoesNotContain("awaiting_confirm_utc", upsertRow, StringComparison.Ordinal);
     }
 

@@ -40,7 +40,7 @@ public sealed class ContentSiteIndexStoreAwaitingConfirmSetClearTests : IDisposa
         await using var connection = new SqliteConnection($"Data Source={Path.GetFullPath(_dbPath)}");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE content_site_index SET awaiting_confirm_utc = @when WHERE youtube_video_id = @video";
+        command.CommandText = "UPDATE content_site_index SET awaiting_confirm_utc = @when WHERE natural_key_type = 'youtube_channel' AND natural_key_value = @video";
         command.Parameters.AddWithValue("@when", whenUtc.ToString("O"));
         command.Parameters.AddWithValue("@video", "yt-awaiting-preserve");
         Assert.Equal(1, await command.ExecuteNonQueryAsync());
@@ -56,8 +56,6 @@ public sealed class ContentSiteIndexStoreAwaitingConfirmSetClearTests : IDisposa
         Assert.Equal("Updated after distill", row!.Title);
         Assert.Equal(whenUtc, row.AwaitingConfirmUtc);
     }
-
-    // ── Throwing default interface methods (non-implementing double) ────────
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 

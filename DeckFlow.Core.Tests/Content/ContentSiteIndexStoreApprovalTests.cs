@@ -230,7 +230,6 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         Assert.Equal(1, suppressionStore.ListCalls);
     }
 
-    // Seeds an approved/visible-controlled row and returns its id.
     [Fact]
     public async Task ApprovalStatusColumn_DefaultsToPending_WhenInsertedWithoutExplicitStatus()
     {

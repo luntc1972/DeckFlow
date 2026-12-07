@@ -60,16 +60,6 @@ public sealed class ContentSiteIndexStoreVisibilityTests : IDisposable
         }
     }
 
-    private sealed class ThrowingSuppressionStore : ICreatorSuppressionStore
-    {
-        private static InvalidOperationException Failure() => new("Suppression table unreadable.");
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => throw Failure();
-        public Task<long> GetRevisionAsync(CancellationToken cancellationToken = default) => throw Failure();
-        public Task<IReadOnlyList<CreatorSuppression>> ListAsync(CancellationToken cancellationToken = default) => throw Failure();
-        public Task SuppressAsync(string slug, IReadOnlyList<string> aliases, string reason, DateTimeOffset requestedUtc, string? note, CancellationToken cancellationToken = default) => throw Failure();
-        public Task UnsuppressAsync(string slug, CancellationToken cancellationToken = default) => throw Failure();
-    }
-
     private async Task<int> SetFieldsAsync(long id, string fields)
     {
         await using var connection = new SqliteConnection($"Data Source={Path.GetFullPath(_dbPath)}");
