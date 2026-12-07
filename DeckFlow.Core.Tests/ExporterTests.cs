@@ -172,7 +172,7 @@ public sealed class ExporterTests
 
         var text = FullImportExporter.ToText(source, [], MatchMode.Loose, "Moxfield");
 
-        Assert.Equal(1, text.Split("Sol Ring", StringSplitOptions.None).Length - 1);
+        Assert.Single(text.Split('\n'), line => line.Contains("Sol Ring", StringComparison.Ordinal));
     }
 
     [Fact]

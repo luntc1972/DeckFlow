@@ -66,14 +66,21 @@ public static class FullImportExporter
         ArgumentException.ThrowIfNullOrWhiteSpace(targetSystem);
 
         var targetLookup = targetEntries
+            .Select(NormalizeBoard)
             .GroupBy(entry => BuildLooseKey(entry), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
         var conflictLookup = (conflicts ?? [])
+            .Select(conflict => conflict with
+            {
+                MoxfieldVersion = NormalizeBoard(conflict.MoxfieldVersion),
+                ArchidektVersion = NormalizeBoard(conflict.ArchidektVersion),
+            })
             .ToDictionary(conflict => BuildLooseKey(conflict.MoxfieldVersion), StringComparer.Ordinal);
 
         var resolvedEntries = new List<DeckEntry>();
         foreach (var entry in sourceEntries
+            .Select(NormalizeBoard)
             .Where(entry => includeSideboard || !string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
             .OrderBy(entry => BoardOrder(entry.Board))
             .ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase))
@@ -118,7 +125,7 @@ public static class FullImportExporter
 
         foreach (var entry in finalEntries.OrderBy(entry => BoardOrder(entry.Board)).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var board = entry.Board.ToLowerInvariant();
+            var board = entry.Board;
             if (!string.Equals(currentBoard, board, StringComparison.Ordinal))
             {
                 currentBoard = board;
@@ -127,12 +134,7 @@ public static class FullImportExporter
                     builder.AppendLine();
                 }
 
-                builder.AppendLine(useCommanderHeaders ? currentBoard switch
-                {
-                    "commander" => "Commander",
-                    "mainboard" => "Deck",
-                    _ => $"// {TitleCaseBoard(currentBoard)}",
-                } : $"// {TitleCaseBoard(currentBoard)}");
+                builder.AppendLine(BoardHeader(currentBoard, useCommanderHeaders));
             }
 
             builder.AppendLine(FormatLine(entry, targetSystem));
@@ -140,6 +142,16 @@ public static class FullImportExporter
 
         return builder.ToString().TrimEnd();
     }
+
+    // Why: Board keys, ordering, and headings must agree regardless of input casing.
+    private static DeckEntry NormalizeBoard(DeckEntry entry) => entry with { Board = entry.Board.ToLowerInvariant() };
+
+    private static string BoardHeader(string board, bool arenaStyle) => board switch
+    {
+        "commander" when arenaStyle => "Commander",
+        "mainboard" when arenaStyle => "Deck",
+        _ => $"// {TitleCaseBoard(board)}",
+    };
 
     private static string FormatLine(DeckEntry entry, string targetSystem)
     {
@@ -216,7 +228,7 @@ public static class FullImportExporter
         return tags.Count == 0 ? null : string.Join(" ", tags);
     }
 
-    private static string BuildLooseKey(DeckEntry entry) => $"{entry.NormalizedName}|{entry.Board.ToLowerInvariant()}";
+    private static string BuildLooseKey(DeckEntry entry) => $"{entry.NormalizedName}|{entry.Board}";
 
     private static bool TryGetTargetMatch(Dictionary<string, DeckEntry> targetLookup, DeckEntry sourceEntry, out DeckEntry targetMatch)
     {
@@ -318,10 +330,10 @@ public static class FullImportExporter
             return $"{entry.NormalizedName}|commander";
         }
 
-        return $"{entry.NormalizedName}|{entry.Board.ToLowerInvariant()}|{entry.SetCode}|{entry.CollectorNumber}|{entry.Category}";
+        return $"{entry.NormalizedName}|{entry.Board}|{entry.SetCode}|{entry.CollectorNumber}|{entry.Category}";
     }
 
-    private static int BoardOrder(string board) => board.ToLowerInvariant() switch
+    private static int BoardOrder(string board) => board switch
     {
         "commander" => 0,
         "mainboard" => 1,
