@@ -18,6 +18,10 @@ public interface ICategoryKnowledgeReader
     Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default);
     /// <summary>Returns all card-category observations from decks led by the specified commander.</summary>
     Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default);
+    /// <summary>Returns at most maxRows + 1 filtered commander rows, in aggregate order.</summary>
+    Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, int maxRows, CancellationToken cancellationToken = default);
+    /// <summary>Returns distinct deck counts grouped by canonical category, excluding blank categories.</summary>
+    Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default);
     /// <summary>
     /// Returns the number of decks already processed by the category cache.
     /// </summary>

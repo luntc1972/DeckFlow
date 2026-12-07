@@ -35,12 +35,12 @@ public sealed record CommanderCategoryResult(
 /// </summary>
 public sealed class CommanderCategoryService : ICommanderCategoryService
 {
-    private readonly ICategoryKnowledgeStore _knowledgeStore;
+    private readonly ICategoryKnowledgeReader _knowledgeStore;
 
     /// <summary>
     /// Initializes a new instance of <see cref="CommanderCategoryService"/>.
     /// </summary>
-    public CommanderCategoryService(ICategoryKnowledgeStore knowledgeStore)
+    public CommanderCategoryService(ICategoryKnowledgeReader knowledgeStore)
     {
         _knowledgeStore = knowledgeStore;
     }
@@ -52,11 +52,7 @@ public sealed class CommanderCategoryService : ICommanderCategoryService
 
         var trimmed = commanderName.Trim();
         var rows = await _knowledgeStore.GetCategoryRowsForCommanderAsync(trimmed, cancellationToken);
-        var membership = await _knowledgeStore.GetCategoryDeckMembershipForCommanderAsync(trimmed, cancellationToken);
-        var deckCountByCanonicalKey = membership
-            .Where(m => !string.IsNullOrWhiteSpace(m.Category))
-            .GroupBy(m => CategoryCanonicalizer.CanonicalKey(m.Category), StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Select(m => m.DeckId).Distinct().Count(), StringComparer.Ordinal);
+        var deckCountByCanonicalKey = await _knowledgeStore.GetCategoryDeckCountsForCommanderAsync(trimmed, cancellationToken);
 
         var deckCount = includeProcessedDeckCount
             ? await _knowledgeStore.GetProcessedDeckCountAsync(cancellationToken)

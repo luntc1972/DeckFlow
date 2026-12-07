@@ -1,5 +1,6 @@
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Reporting;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Storage;
@@ -852,6 +853,33 @@ public sealed class CategoryKnowledgeStoreTests
 
             Assert.True(await repository.HasSourceDataAsync(source));
             Assert.Equal("h1", await repository.GetContentHashAsync("123"));
+        });
+    }
+
+    [Fact]
+    public async Task GetCategoryDeckCountsForCommanderAsync_CanonicalSpellingsAndBlank_MatchesMembershipReduction()
+    {
+        await WithTemporaryUrlStoreAsync(async (store, repository) =>
+        {
+            await repository.AddDeckIdsAsync(["first", "second"]);
+            await repository.MarkDeckProcessedAsync("first", "Krenko");
+            await repository.MarkDeckProcessedAsync("second", "Krenko");
+            await store.PersistObservedCategoriesAsync("archidekt_live:first", "Sol Ring", ["Draw", "Card Draw"]);
+            await store.PersistObservedCategoriesAsync("archidekt_live:second", "Sol Ring", ["Card Draw", " "]);
+
+            var memberships = await store.GetCategoryDeckMembershipForCommanderAsync("Krenko");
+            var expected = memberships
+                .Where(m => !string.IsNullOrWhiteSpace(m.Category))
+                .GroupBy(m => CategoryCanonicalizer.CanonicalKey(m.Category), StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(m => m.DeckId).Distinct().Count(), StringComparer.Ordinal);
+            ICategoryKnowledgeReader reader = store;
+            var actual = await reader.GetCategoryDeckCountsForCommanderAsync("Krenko");
+            Assert.Equal(expected.OrderBy(p => p.Key), actual.OrderBy(p => p.Key));
+            Assert.Equal(2, actual[CategoryCanonicalizer.CanonicalKey("Draw")]);
+            Assert.DoesNotContain(actual.Keys, string.IsNullOrWhiteSpace);
+
+            var rows = await reader.GetCategoryRowsForCommanderAsync("Krenko");
+            Assert.Equal(rows.Take(1), await reader.GetCategoryRowsForCommanderAsync("Krenko", 0));
         });
     }
 

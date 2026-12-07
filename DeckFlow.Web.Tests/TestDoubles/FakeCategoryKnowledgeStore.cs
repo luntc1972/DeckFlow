@@ -335,6 +335,21 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
     public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
         => Task.FromResult(CategoryRowsResult);
 
+    public async Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, int maxRows, CancellationToken cancellationToken = default)
+    {
+        var rows = await GetCategoryRowsForCommanderAsync(commanderName, cancellationToken);
+        return rows.Count <= (long)maxRows + 1 ? rows : rows.Take(maxRows + 1).ToArray();
+    }
+
+    public async Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
+    {
+        var memberships = await GetCategoryDeckMembershipForCommanderAsync(commanderName, cancellationToken);
+        return memberships
+            .Where(m => !string.IsNullOrWhiteSpace(m.Category))
+            .GroupBy(m => CategoryCanonicalizer.CanonicalKey(m.Category), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(m => m.DeckId).Distinct().Count(), StringComparer.Ordinal);
+    }
+
     public Task<IReadOnlyList<CategoryDeckMembership>> GetCategoryDeckMembershipForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<CategoryDeckMembership>>(Memberships);
 
