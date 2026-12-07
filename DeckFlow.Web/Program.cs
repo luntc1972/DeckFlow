@@ -237,7 +237,6 @@ public partial class Program
         builder.Services.AddDeckFlowScryfallServices();
 
         builder.Services.AddDeckFlowCategoryKnowledge(builder.Environment);
-        builder.Services.AddDeckFlowCreatorStyle(builder.Environment);
 
         builder.Services.AddSingleton<IHelpContentService, HelpContentService>();
         builder.Services.AddSingleton<IGameChangerCatalogService, GameChangerCatalogService>();

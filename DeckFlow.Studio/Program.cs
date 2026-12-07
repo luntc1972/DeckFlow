@@ -2,10 +2,13 @@ using System.Diagnostics;
 using System.Globalization;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Storage;
 using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Services;
+using DeckFlow.Web.Extensions;
+using DeckFlow.Web.Services.Http;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -85,6 +88,14 @@ public partial class Program
             builder.Services.AddSingleton<IStudioProdConnectionSource, StudioProdConnectionSource>();
             // Why: production content readers resolve through the registered store services below.
             builder.Services.AddStudioContentKbStores(contentKbDatabasePath);
+            builder.Services.AddMemoryCache();
+            builder.Services.AddDeckFlowHttpClients();
+            builder.Services.AddDeckFlowResiliencePipelines();
+            builder.Services.AddDeckFlowScryfallServices();
+            builder.Services.AddTransient<MoxfieldParser>();
+            builder.Services.AddTransient<ArchidektParser>();
+            builder.Services.AddDeckFlowDeckImporters();
+            builder.Services.AddStudioCreatorTools(studioDataDirectory);
             // Why (D-08): host-agnostic body_sha256 backfill, bound to the LOCAL content-kb.db
             // store above via the IContentSiteIndexStore singleton — explicitly NOT any
             // ProdStoreFactory prod store (those stay schema-ensure OFF, P88 D-10). Run at
