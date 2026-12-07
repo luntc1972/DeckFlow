@@ -103,14 +103,10 @@ internal sealed class ModularCardLegalityResolver(
                     _cache.SetPositive(pair.Key, pair.Value);
                 }
 
-                var notFound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var identifier in response.Data.NotFound ?? [])
-                {
-                    if (identifier.Name is not null)
-                    {
-                        notFound.Add(identifier.Name);
-                    }
-                }
+                var notFound = (response.Data.NotFound ?? [])
+                    .Where(identifier => identifier.Name is not null)
+                    .Select(identifier => identifier.Name!)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
                 foreach (var pair in chunk)
                 {
