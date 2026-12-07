@@ -6,6 +6,11 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Local-only Knowledge Base and creator tools (2026-12-07)
+
+- **Local-only corpus:** The public site no longer serves the content knowledge base or creator admin pages. Creator Style, Creator Profile and YouTube Export now run in Studio.
+- **Studio:** Production sync and coverage pages are removed. Creator Sources supports local Suppress and Unsuppress actions; Harvest and Review honor them immediately without purging content.
+
 ### Unreleased — Harvest error handling (2026-12-01)
 
 - **Harvest errors:** When an Archidekt deck returns "not found" and DeckFlow hits an unexpected error while retiring it, the harvest now skips that deck as a fetch failure and tries it again on a later run. Before, it marked the deck as permanently not found.

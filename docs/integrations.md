@@ -180,9 +180,9 @@ dotnet run --project DeckFlow.CLI -- category-find \
   --card "Guardian Project" --cache-seconds 20
 ```
 
-Content KB distill selects its LLM backend with `DECKFLOW_LLM_PROVIDER` (`openai` default, `claude` for the local CLI subscription backend). See [`docs/ops/content-kb-llm-cli-backends.md`](ops/content-kb-llm-cli-backends.md) for exact WSL, Windows, and Windows `dotnet.exe` from WSL commands.
+Local Content KB distillation selects its LLM backend with `DECKFLOW_LLM_PROVIDER` (`openai` by default, `claude` for the local CLI subscription backend). See [Studio setup](../DeckFlow.Studio/STUDIO-SETUP.md) for configuration.
 
-Content KB artifacts are private. Set `ContentKb__ContentBase` to the private artifacts directory, which contains `content-kb/`, when running the Web app locally with real bodies. Studio resolves `DECKFLOW_KB_ROOT` first and `ContentKb:PrivateRoot` second. Keep `tool.knowledge-base.enabled` OFF until `/data/content-kb/` has been backfilled and Studio's Data Coverage audit reports zero missing and zero mismatched visible, approved rows.
+Studio resolves the private artifact root from `DECKFLOW_KB_ROOT` first and `ContentKb:PrivateRoot` second. Artifacts remain local; the public Web app no longer serves the corpus, and Studio does not sync it to production.
 
 ---
 
