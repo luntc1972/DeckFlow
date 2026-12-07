@@ -27,23 +27,31 @@ public static partial class ModularCardLegalityRules
             return null;
         }
 
-        var unlimitedCopies = CardGroundingRules.IsBasicLandTypeLine(typeLine)
-            || oracleTexts.Any(text => text is not null && text.Contains("A deck can have any number of cards named", StringComparison.OrdinalIgnoreCase));
-        var limitedCopies = oracleTexts.OfType<string>()
-            .Select(text => LimitedCopiesRegex().Match(text))
-            .FirstOrDefault(match => match.Success);
-        var maxCopies = unlimitedCopies || limitedCopies is null ? null : ParseCopyCap(limitedCopies.Groups[1].Value);
-        // Why: Fail closed; an unreadable cap must not grant unlimited copies.
-        if (!unlimitedCopies && limitedCopies is not null && maxCopies is null)
+        var unlimitedCopies = CardGroundingRules.IsBasicLandTypeLine(typeLine);
+        int? maxCopies = null;
+        if (!unlimitedCopies)
         {
-            return null;
+            var matches = oracleTexts.OfType<string>()
+                .SelectMany(text => CopyCapRegex().Matches(text).Cast<Match>())
+                .ToArray();
+            unlimitedCopies = matches.Any(match => !match.Groups[1].Success);
+            var limitedCopy = matches.FirstOrDefault();
+            if (!unlimitedCopies && limitedCopy is not null)
+            {
+                maxCopies = ParseCopyCap(limitedCopy.Groups[1].Value);
+                // Why: Fail closed; an unreadable cap must not grant unlimited copies.
+                if (maxCopies is null)
+                {
+                    return null;
+                }
+            }
         }
 
         return new ModularCardLegalityFacts
         {
             ColorIdentity = Array.AsReadOnly(colorIdentity.ToArray()),
             IsBanned = banned,
-            IsSingletonExempt = unlimitedCopies || limitedCopies is not null,
+            IsSingletonExempt = unlimitedCopies || maxCopies is not null,
             MaxCopies = maxCopies,
         };
     }
@@ -72,6 +80,6 @@ public static partial class ModularCardLegalityRules
         };
     }
 
-    [GeneratedRegex(@"A deck can have up to (\w+) cards named", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex LimitedCopiesRegex();
+    [GeneratedRegex(@"A deck can have (?:any number of|up to (\w+)) cards named", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CopyCapRegex();
 }
