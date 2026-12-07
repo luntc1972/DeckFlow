@@ -46,32 +46,12 @@ public sealed class ModularDeckCompiler
             AddDiagnostic(diagnostics, ModularDeckDiagnosticRule.MissingSelection, "selection");
         }
 
-        var strategy = selection is null
-            ? null
-            : project.StrategyModules.FirstOrDefault(module => module.Id == selection.StrategyId);
+        var entries = SelectEntries(project, selection, out var strategy, out var manaSupport, out var mainboardEntries);
         if (selection is not null && strategy is null)
         {
             AddDiagnostic(diagnostics, ModularDeckDiagnosticRule.UnknownStrategy, selection.StrategyId);
         }
 
-        var manaSupport = strategy is null
-            ? null
-            : project.ManaSupportModules.FirstOrDefault(module => module.Id == strategy.ManaSupportModuleId);
-        var mainboardEntries = new List<DeckEntry>(project.CoreEntries.Count + (strategy?.MainboardEntries.Count ?? 0) + (manaSupport?.MainboardEntries.Count ?? 0));
-        mainboardEntries.AddRange(project.CoreEntries);
-        if (strategy is not null)
-        {
-            mainboardEntries.AddRange(strategy.MainboardEntries);
-        }
-
-        if (manaSupport is not null)
-        {
-            mainboardEntries.AddRange(manaSupport.MainboardEntries);
-        }
-
-        var entries = new List<DeckEntry>(project.CommandZone.Count + mainboardEntries.Count);
-        entries.AddRange(project.CommandZone);
-        entries.AddRange(mainboardEntries);
         var totalCardCount = entries.Sum(entry => entry.Quantity);
         if (totalCardCount != 100)
         {
@@ -104,6 +84,39 @@ public sealed class ModularDeckCompiler
         };
     }
 
+    /// <summary>Selects the command zone and mainboard entries for the requested strategy.</summary>
+    public static IReadOnlyList<DeckEntry> SelectEntries(ModularDeckProject project, ModularDeckSelection? selection) =>
+        SelectEntries(project, selection, out _, out _, out _).AsReadOnly();
+
+    private static List<DeckEntry> SelectEntries(ModularDeckProject project, ModularDeckSelection? selection,
+        out ModularStrategyModule? strategy, out ModularManaSupportModule? manaSupport, out List<DeckEntry> mainboardEntries)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        strategy = selection is null
+            ? null
+            : project.StrategyModules.FirstOrDefault(module => module.Id == selection.StrategyId);
+        var selectedStrategy = strategy;
+        manaSupport = selectedStrategy is null
+            ? null
+            : project.ManaSupportModules.FirstOrDefault(module => module.Id == selectedStrategy.ManaSupportModuleId);
+        mainboardEntries = new List<DeckEntry>(project.CoreEntries.Count + (strategy?.MainboardEntries.Count ?? 0) + (manaSupport?.MainboardEntries.Count ?? 0));
+        mainboardEntries.AddRange(project.CoreEntries);
+        if (strategy is not null)
+        {
+            mainboardEntries.AddRange(strategy.MainboardEntries);
+        }
+
+        if (manaSupport is not null)
+        {
+            mainboardEntries.AddRange(manaSupport.MainboardEntries);
+        }
+
+        var entries = new List<DeckEntry>(project.CommandZone.Count + mainboardEntries.Count);
+        entries.AddRange(project.CommandZone);
+        entries.AddRange(mainboardEntries);
+        return entries;
+    }
+
     private void AddLegalityDiagnostics(
         IReadOnlyList<DeckEntry> entries,
         IReadOnlyList<DeckEntry> commandZone,
@@ -115,12 +128,12 @@ public sealed class ModularDeckCompiler
         AddDiagnostic(
             diagnostics,
             ModularDeckDiagnosticRule.UnverifiableCardFacts,
-            entries.Where(entry => factsByName[entry.NormalizedName] is null).Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase));
+            DistinctNames(entries.Where(entry => factsByName[entry.NormalizedName] is null)));
 
         AddDiagnostic(
             diagnostics,
             ModularDeckDiagnosticRule.BannedCard,
-            entries.Where(entry => factsByName[entry.NormalizedName]?.IsBanned == true).Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase));
+            DistinctNames(entries.Where(entry => factsByName[entry.NormalizedName]?.IsBanned == true)));
 
         AddDiagnostic(
             diagnostics,
@@ -131,12 +144,13 @@ public sealed class ModularDeckCompiler
                 .Where(group => factsByName[group.Key]?.ExceedsCopyLimit(group.Sum(entry => entry.Quantity)) == true)
                 .Select(group => group.First().Name));
 
-        if (commandZone.Any(entry => factsByName[entry.NormalizedName] is null))
+        var unknownCommanders = DistinctNames(commandZone.Where(entry => factsByName[entry.NormalizedName] is null)).ToArray();
+        if (unknownCommanders.Length > 0)
         {
             AddDiagnostic(
                 diagnostics,
                 ModularDeckDiagnosticRule.ColorIdentityUnchecked,
-                commandZone.Where(entry => factsByName[entry.NormalizedName] is null).Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase));
+                unknownCommanders);
             return;
         }
 
@@ -152,11 +166,13 @@ public sealed class ModularDeckCompiler
         AddDiagnostic(
             diagnostics,
             ModularDeckDiagnosticRule.ColorIdentity,
-            entries
+            DistinctNames(entries
                 .Where(entry => factsByName[entry.NormalizedName] is not null)
-                .Where(entry => CommanderIdentityCheck.IsWithinCommanderIdentity(factsByName[entry.NormalizedName]!.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)
-                .Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase));
+                .Where(entry => CommanderIdentityCheck.IsWithinCommanderIdentity(factsByName[entry.NormalizedName]!.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)));
     }
+
+    private static IEnumerable<string> DistinctNames(IEnumerable<DeckEntry> entries) =>
+        entries.Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase);
 
     private static ModularDeckSwapPlan CreateSwapPlan(IReadOnlyList<DeckEntry> baseline, IReadOnlyList<DeckEntry> compiled)
     {

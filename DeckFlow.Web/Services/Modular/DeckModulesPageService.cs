@@ -119,14 +119,9 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
     /// <inheritdoc />
     public DeckModulesServiceResult<DeckModulesCompilationViewModel> Compile(DeckModulesCompilationRequest request)
     {
-        var (project, error) = PrepareCompilation(request);
-        if (project is null)
-        {
-            return DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure(error!);
-        }
-
-        var selection = new ModularDeckSelection { StrategyId = request.SelectedAlternativeId };
-        return MapCompilation(new ModularDeckCompiler(_legalityCatalog).Compile(project, selection));
+        return PrepareCompilation(request,
+            (project, selection) => MapCompilation(new ModularDeckCompiler(_legalityCatalog).Compile(project, selection)),
+            failure => failure);
     }
 
     /// <inheritdoc />
@@ -134,24 +129,26 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
         DeckModulesCompilationRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (_legalityResolver is null)
+        var resolver = _legalityResolver;
+        if (resolver is null)
         {
             return Compile(request);
         }
 
-        var (project, error) = PrepareCompilation(request);
-        if (project is null)
-        {
-            return DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure(error!);
-        }
+        return await PrepareCompilation(request,
+            (project, selection) => CompileResolvedAsync(project, selection, resolver, cancellationToken),
+            Task.FromResult);
+    }
 
-        var selection = new ModularDeckSelection { StrategyId = request.SelectedAlternativeId };
-        var initial = new ModularDeckCompiler().Compile(project, selection);
-        var names = initial.Entries.Select(entry => entry.Name).ToArray();
+    private async Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileResolvedAsync(
+        ModularDeckProject project, ModularDeckSelection selection, IModularCardLegalityResolver resolver,
+        CancellationToken cancellationToken)
+    {
+        var names = ModularDeckCompiler.SelectEntries(project, selection).Select(entry => entry.Name).ToArray();
         var catalog = _legalityCatalog;
         try
         {
-            catalog = await _legalityResolver.ResolveAsync(names, cancellationToken);
+            catalog = await resolver.ResolveAsync(names, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -165,29 +162,33 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
         return MapCompilation(new ModularDeckCompiler(catalog).Compile(project, selection));
     }
 
-    private (ModularDeckProject? Project, string? Error) PrepareCompilation(DeckModulesCompilationRequest request)
+    private TResult PrepareCompilation<TResult>(DeckModulesCompilationRequest request,
+        Func<ModularDeckProject, ModularDeckSelection, TResult> compile,
+        Func<DeckModulesServiceResult<DeckModulesCompilationViewModel>, TResult> completeFailure)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         if (!TryReadBaseline(request.BaselineToken, out var baseline))
         {
-            return (null, InvalidBaselineMessage);
+            return completeFailure(DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure(InvalidBaselineMessage));
         }
 
         var validationError = ValidateCompilationRequest(request);
         if (validationError is not null)
         {
-            return (null, validationError);
+            return completeFailure(DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure(validationError));
         }
 
         var protectedCommandZone = ToDeckEntries(baseline.CommandZone);
         var protectedBaselineMainboard = ToDeckEntries(baseline.BaselineMainboardEntries);
         if (!EntriesMatch(protectedCommandZone, request.CommandZone) || !EntriesMatch(protectedBaselineMainboard, request.BaselineMainboardEntries))
         {
-            return (null, "The imported baseline no longer matches the submitted deck.");
+            return completeFailure(DeckModulesServiceResult<DeckModulesCompilationViewModel>.Failure("The imported baseline no longer matches the submitted deck."));
         }
 
-        return (BuildProject(request, protectedCommandZone, protectedBaselineMainboard), null);
+        var project = BuildProject(request, protectedCommandZone, protectedBaselineMainboard);
+        var selection = new ModularDeckSelection { StrategyId = request.SelectedAlternativeId };
+        return compile(project, selection);
     }
 
     private static DeckModulesServiceResult<DeckModulesCompilationViewModel> MapCompilation(ModularDeckCompilation compilation)
