@@ -120,10 +120,11 @@ internal sealed class ModularCardLegalityResolver(
             {
                 throw;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (budget.IsCancellationRequested)
             {
+                // Why: Budget expiry includes time queued behind the shared ScryfallThrottle Collection gate.
+                // It is not evidence of an upstream outage; marking it would let one client suppress lookups for every user (WR-01).
                 logger.LogWarning("Legality lookup budget expired with {ChunkCount} names in the current chunk", chunk.Count);
-                MarkOutage();
                 break;
             }
             catch (Exception ex)

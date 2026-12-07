@@ -439,7 +439,7 @@ public sealed class ModularCardLegalityResolverTests
     }
 
     [Fact]
-    public async Task ResolveAsync_BudgetExpiry_SetsOutageMarker()
+    public async Task ResolveAsync_BudgetExpiry_DoesNotSetOutageMarker()
     {
         using var caller = new CancellationTokenSource();
         var upstream = new FakeScryfallLegalityResolver { WaitForCancellationOnCall = 1 };
@@ -450,8 +450,8 @@ public sealed class ModularCardLegalityResolverTests
             Assert.Same(lookup, await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(2))));
             await lookup;
             var catalog = await resolver.ResolveAsync(["Y"]);
-            Assert.Single(upstream.Requests);
-            Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Y")));
+            Assert.Equal(2, upstream.Requests.Count);
+            Assert.NotNull(catalog.GetFacts(CardNormalizer.Normalize("Y")));
         }
         finally
         {
