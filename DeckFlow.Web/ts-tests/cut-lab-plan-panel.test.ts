@@ -90,6 +90,7 @@ describe('cut-lab plan panel', () => {
         checkbox.replaceWith(replacement);
       }
       if (outcome === 'moved focus') toggle.focus();
+      const focusSpy = vi.spyOn(root.querySelector<HTMLInputElement>(selector)!, 'focus');
       settle(outcome === 'error' ? { ok: false } : response([], []));
       await flush();
 
@@ -97,6 +98,12 @@ describe('cut-lab plan panel', () => {
       expect(restored.disabled).toBe(false);
       expect(restored.closest<HTMLElement>('label')!.hidden).toBe(false);
       expect(document.activeElement).toBe(outcome === 'moved focus' ? toggle : restored);
+      if (outcome === 'moved focus') {
+        expect(focusSpy).not.toHaveBeenCalled();
+      } else {
+        expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+      }
+      focusSpy.mockRestore();
     });
 
   it('folds lower-ranked themes but keeps checked themes visible when collapsed', () => {

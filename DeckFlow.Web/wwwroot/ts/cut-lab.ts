@@ -4655,7 +4655,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
           ? focusedCheckbox
           : getPlanPanelCheckboxes(focusedCheckbox.name as 'PlanStrategies' | 'PlanThemes')
             .find(checkbox => checkbox.value === focusedCheckbox.value);
-        target?.focus();
+        target?.focus({ preventScroll: true });
       }
       applying?.previousSibling?.remove();
       applying?.remove();
