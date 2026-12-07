@@ -136,7 +136,7 @@ public sealed class SeedManagedBackfill
             }
 
             // Why: U+0000 NULL separator matches the shipped Codex anti-collision key format
-            // (ContentNaturalKey / SeedIndexFileReader / ContentSyncDiffClassifier, SYNC-05).
+            // (ContentNaturalKey / SeedIndexFileReader, SYNC-05).
             var classified = membershipResult.NaturalKeys.Contains($"{naturalKey.Type}\u0000{naturalKey.Value}");
             await _store.SetSeedManagedIfNullAsync(row.Id, classified, cancellationToken).ConfigureAwait(false);
 

@@ -198,8 +198,8 @@ public interface IContentSiteIndexStore
     /// <summary>
     /// Sets <c>is_visible</c> = <paramref name="visible"/> for the given natural keys inside one transaction.
     /// <c>is_hidden</c> is always cleared to <c>FALSE</c>, exactly mirroring the single-row
-    /// <see cref="SetVisibilityAsync(long, bool, CancellationToken)"/>. Used by DirectPush so an
-    /// operator-confirmed push publishes its rows visible in the same batch (both prod and local stores).
+    /// <see cref="SetVisibilityAsync(long, bool, CancellationToken)"/>.
+    /// The batch updates visibility consistently for all matching rows.
     /// </summary>
     /// <param name="keys">Natural-key pairs to update.</param>
     /// <param name="visible">Whether the matching rows should be visible.</param>

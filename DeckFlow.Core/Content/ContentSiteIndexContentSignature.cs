@@ -9,8 +9,8 @@ namespace DeckFlow.Core.Content;
 /// Stable content signature over the exact column set written by
 /// <c>UpsertContentColumnsOnlySql</c>: source, title, video_url, artifact_path,
 /// published_utc, indexed_utc, archetype_tags, bracket_tags, card_category_tags, body_sha256.
-/// Used by DirectPush to classify rows as New / Updated / Unchanged without re-writing
-/// content that is already identical in production.
+/// Used to compare content rows without re-writing
+/// content that is already identical.
 /// </summary>
 /// <remarks>
 /// Deliberately excludes is_visible, is_hidden, is_evergreen, approval_status, and

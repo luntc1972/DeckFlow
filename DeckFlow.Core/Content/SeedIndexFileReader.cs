@@ -15,7 +15,7 @@ namespace DeckFlow.Core.Content;
 /// <param name="SeedAvailable">Whether the seed file was present and successfully parsed.</param>
 /// <param name="NaturalKeys">
 /// U+0000-joined <c>"{Type}\u0000{Value}"</c> natural-key set, matching the
-/// <see cref="ContentNaturalKey"/> / <see cref="ContentSyncDiffClassifier"/> anti-collision key
+/// <see cref="ContentNaturalKey"/> anti-collision key
 /// format (SYNC-05). Empty when <see cref="SeedAvailable"/> is <see langword="false"/>, or when the
 /// seed legitimately contains zero entries.
 /// </param>
@@ -78,7 +78,7 @@ public static class SeedIndexFileReader
                 }
 
                 // Why: U+0000 NULL separator matches the shipped Codex anti-collision format
-                // (ContentNaturalKey / ContentSyncDiffClassifier, SYNC-05) — never a printable separator.
+                // (ContentNaturalKey, SYNC-05) — never a printable separator.
                 keys.Add($"{entry.NaturalKeyType}\u0000{entry.NaturalKeyValue}");
             }
 
