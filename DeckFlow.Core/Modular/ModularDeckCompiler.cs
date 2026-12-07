@@ -1,5 +1,7 @@
 using DeckFlow.Core.Exporting;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 
 namespace DeckFlow.Core.Modular;
 
@@ -156,8 +158,9 @@ public sealed class ModularDeckCompiler
             ModularDeckDiagnosticRule.Singleton,
             entries
                 .Where(entry => !string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase))
-                .GroupBy(entry => entry.NormalizedName, StringComparer.OrdinalIgnoreCase)
-                .Where(group => factsByName[group.Key]?.ExceedsCopyLimit(group.Sum(entry => entry.Quantity)) == true)
+                .GroupBy(DedupeKey, StringComparer.Ordinal)
+                .Where(group => group.Select(member => factsByName[member.NormalizedName]).FirstOrDefault(facts => facts is not null)
+                    ?.ExceedsCopyLimit(group.Sum(entry => entry.Quantity)) == true)
                 .Select(group => group.First().Name));
 
         var unknownCommanders = DistinctNames(commandZone.Where(entry => factsByName[entry.NormalizedName] is null)).ToArray();
@@ -188,7 +191,12 @@ public sealed class ModularDeckCompiler
     }
 
     private static IEnumerable<string> DistinctNames(IEnumerable<DeckEntry> entries) =>
-        entries.Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase);
+        entries.GroupBy(DedupeKey, StringComparer.Ordinal).Select(group => group.First().Name);
+
+    // Why: D-04/IN-05 and review H1 (plan 03-04 Dedupe scope) require folding accents before punctuation,
+    // from Name because NormalizedName has already lost decomposed marks to spaces.
+    private static string DedupeKey(DeckEntry entry) =>
+        CardNormalizer.Normalize(CommanderSearchKey.Normalize(entry.Name) ?? entry.Name);
 
     private static ModularDeckSwapPlan CreateSwapPlan(IReadOnlyList<DeckEntry> baseline, IReadOnlyList<DeckEntry> compiled)
     {

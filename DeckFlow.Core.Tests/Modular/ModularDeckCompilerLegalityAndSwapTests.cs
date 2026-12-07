@@ -1,5 +1,6 @@
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 
 namespace DeckFlow.Core.Tests.Modular;
 
@@ -219,6 +220,138 @@ public sealed class ModularDeckCompilerLegalityAndSwapTests
 
         AssertDiagnostic(compilation, ModularDeckDiagnosticRule.EmptyCommandZone, "command zone");
         Assert.DoesNotContain(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.ColorIdentityUnchecked);
+    }
+
+    [Fact]
+    public void Compile_PunctuationVariants_NamedOnceInUnverifiableCardFacts()
+    {
+        var project = VariantProject("Sol Ring", "Sol-Ring") with
+        {
+            CoreEntries = new[] { NormalizedEntry("Sol Ring"), NormalizedEntry("sol ring") },
+        };
+        var compilation = new ModularDeckCompiler().Compile(project, Selection("alpha"));
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.UnverifiableCardFacts, "Sol Ring");
+    }
+
+    [Fact]
+    public void Compile_AccentVariants_NamedOnceInBannedCard()
+    {
+        var project = VariantProject("Lim-Dûl's Vault", "Lim-Dul's Vault");
+        var compilation = CompileVariants(project, Facts(banned: true), Facts(banned: true));
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.BannedCard, "Lim-Dûl's Vault");
+    }
+
+    [Fact]
+    public void Compile_AccentOnlyVariants_CountAsOneCardForSingleton()
+    {
+        var project = VariantProject("Lim-Dûl's Vault", "Lim-Dul's Vault");
+        var compilation = CompileVariants(project, null, Facts(maxCopies: 1));
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.Singleton, "Lim-Dûl's Vault");
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.UnverifiableCardFacts, "Lim-Dûl's Vault");
+    }
+
+    [Fact]
+    public void Compile_AccentVariantOutsideIdentity_NamedOnceInColorIdentity()
+    {
+        var project = VariantProject("Lim-Dûl's Vault", "Lim-Dul's Vault") with
+        {
+            CommandZone = new[] { NormalizedEntry("Commander", "commander") },
+        };
+        var compilation = CompileVariants(project, Facts("U"), Facts("U"));
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.ColorIdentity, "Lim-Dûl's Vault");
+    }
+
+    [Fact]
+    public void Compile_AccentVariantCommanders_NamedOnceInColorIdentityUnchecked()
+    {
+        var project = VariantProject("Lim-Dûl's Vault", "Lim-Dul's Vault") with
+        {
+            CommandZone = new[] { NormalizedEntry("Lim-Dûl's Vault", "commander"), NormalizedEntry("Lim-Dul's Vault", "commander") },
+        };
+        var compilation = new ModularDeckCompiler().Compile(project, Selection("alpha"));
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.ColorIdentityUnchecked, "Lim-Dûl's Vault");
+    }
+
+    [Fact]
+    public void Compile_DifferentCards_StaySeparate()
+    {
+        var compilation = new ModularDeckCompiler().Compile(VariantProject("Sol Ring", "Sol Talisman"), Selection("alpha"));
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.UnverifiableCardFacts, "Sol Ring", "Sol Talisman");
+    }
+
+    [Fact]
+    public void Compile_DecomposedAndPrecomposedSpellings_NamedOnceInUnverifiableCardFacts()
+    {
+        const string precomposed = "Lim-D\u00FBl's Vault";
+        const string decomposed = "Lim-Du\u0302l's Vault";
+        Assert.False(string.Equals(precomposed, decomposed, StringComparison.Ordinal));
+        Assert.Equal(precomposed, decomposed.Normalize(System.Text.NormalizationForm.FormC));
+        var compilation = new ModularDeckCompiler().Compile(VariantProject(precomposed, decomposed), Selection("alpha"));
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.UnverifiableCardFacts, precomposed);
+    }
+
+    [Fact]
+    public void Compile_DecomposedAndPrecomposedSpellings_CountAsOneCardForSingleton()
+    {
+        const string precomposed = "Lim-D\u00FBl's Vault";
+        const string decomposed = "Lim-Du\u0302l's Vault";
+        var compilation = CompileVariants(VariantProject(precomposed, decomposed), Facts(maxCopies: 1), null);
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.Singleton, precomposed);
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.UnverifiableCardFacts, decomposed);
+    }
+
+    [Fact]
+    public void Compile_NoLegalityFindings_EmitsNoLegalityDiagnostic()
+    {
+        var project = CreateProject(new[] { Entry("Core", 94) });
+        var facts = AllFacts();
+        facts["core"] = Facts(singletonExempt: true);
+        facts["strategy alpha"] = Facts(singletonExempt: true);
+        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(project, Selection("alpha"));
+        Assert.Empty(compilation.Diagnostics);
+    }
+
+    [Fact]
+    public void Compile_SingleUnverifiableEntry_NamedOnce()
+    {
+        var compilation = CompileVariants(VariantProject("Sol Ring", "Sol Talisman"), null, Facts());
+        AssertIdentifiers(compilation, ModularDeckDiagnosticRule.UnverifiableCardFacts, "Sol Ring");
+    }
+
+    private static void AssertIdentifiers(ModularDeckCompilation compilation, ModularDeckDiagnosticRule rule, params string[] identifiers) =>
+        Assert.Equal(identifiers, Assert.Single(compilation.Diagnostics, diagnostic => diagnostic.Rule == rule).AffectedIdentifiers);
+
+    private static DeckEntry NormalizedEntry(string name, string board = "mainboard") => new()
+    {
+        Name = name,
+        NormalizedName = CardNormalizer.Normalize(name),
+        Quantity = 1,
+        Board = board,
+    };
+
+    private static ModularDeckProject VariantProject(string first, string second) => new()
+    {
+        CommandZone = Array.Empty<DeckEntry>(),
+        BaselineMainboardEntries = new[] { NormalizedEntry(first), NormalizedEntry(second) },
+        CoreEntries = new[] { NormalizedEntry(first) },
+        StrategyModules = new[] { new ModularStrategyModule { Id = "alpha", DisplayName = "Alpha", ManaSupportModuleId = "mana", MainboardEntries = new[] { NormalizedEntry(second) } } },
+        ManaSupportModules = new[] { new ModularManaSupportModule { Id = "mana", DisplayName = "Mana", MainboardEntries = Array.Empty<DeckEntry>() } },
+    };
+
+    private static ModularDeckCompilation CompileVariants(ModularDeckProject project, ModularCardLegalityFacts? first, ModularCardLegalityFacts? second)
+    {
+        var facts = new Dictionary<string, ModularCardLegalityFacts>(StringComparer.Ordinal) { ["commander"] = Facts("W") };
+        if (first is not null)
+        {
+            facts[project.CoreEntries[0].NormalizedName] = first;
+        }
+
+        if (second is not null)
+        {
+            facts[project.StrategyModules[0].MainboardEntries[0].NormalizedName] = second;
+        }
+
+        return new ModularDeckCompiler(new TestCatalog(facts)).Compile(project, Selection("alpha"));
     }
 
     private static void AssertDiagnostic(ModularDeckCompilation compilation, ModularDeckDiagnosticRule rule, string identifier) =>
