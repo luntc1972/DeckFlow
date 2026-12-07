@@ -69,6 +69,63 @@ public sealed class ModularDeckCompilerCompilationTests
         Assert.DoesNotContain(betaCompilation.Entries, entry => entry.Name is "Alpha Card" or "Alpha Land");
     }
 
+    [Fact]
+    public void Assemble_ValidSelection_ReturnsCommandZoneThenCoreStrategyAndManaEntries()
+    {
+        var project = AssemblyProject();
+        var assembly = ModularDeckCompiler.Assemble(project, new ModularDeckSelection { StrategyId = "alpha" });
+
+        Assert.Same(project.StrategyModules[0], assembly.Strategy);
+        Assert.Same(project.ManaSupportModules[0], assembly.ManaSupport);
+        Assert.Equal(new[] { "Commander", "Core", "Strategy", "Mana" }, assembly.Entries.Select(entry => entry.Name));
+        Assert.Equal(new[] { "Core", "Strategy", "Mana" }, assembly.MainboardEntries.Select(entry => entry.Name));
+    }
+
+    [Fact]
+    public void Compile_Assembly_ReusesAssembledEntries()
+    {
+        var assembly = ModularDeckCompiler.Assemble(AssemblyProject(), new ModularDeckSelection { StrategyId = "alpha" });
+        var compilation = new ModularDeckCompiler().Compile(assembly);
+
+        Assert.Same(assembly.Entries, compilation.Entries);
+        Assert.Same(assembly.MainboardEntries, compilation.MainboardEntries);
+    }
+
+    [Theory]
+    [InlineData("alpha")]
+    [InlineData("unknown")]
+    [InlineData(null)]
+    public void Compile_ProjectAndSelection_MatchesCompileOfAssembly(string? strategyId)
+    {
+        var project = AssemblyProject();
+        var selection = strategyId is null ? null : new ModularDeckSelection { StrategyId = strategyId };
+        var compiler = new ModularDeckCompiler();
+
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(compiler.Compile(project, selection)),
+            System.Text.Json.JsonSerializer.Serialize(compiler.Compile(ModularDeckCompiler.Assemble(project, selection))));
+    }
+
+    [Fact]
+    public void Compile_NullAssembly_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new ModularDeckCompiler().Compile(null!));
+    }
+
+    [Fact]
+    public void Assemble_NullProject_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() => ModularDeckCompiler.Assemble(null!, null));
+    }
+
+    private static ModularDeckProject AssemblyProject() => new()
+    {
+        CommandZone = new[] { Entry("Commander", 1, "commander") },
+        BaselineMainboardEntries = new[] { Entry("Core", 70), Entry("Strategy", 9), Entry("Mana", 20) },
+        CoreEntries = new[] { Entry("Core", 70) },
+        StrategyModules = new[] { new ModularStrategyModule { Id = "alpha", DisplayName = "Alpha", ManaSupportModuleId = "mana", MainboardEntries = new[] { Entry("Strategy", 9) } } },
+        ManaSupportModules = new[] { new ModularManaSupportModule { Id = "mana", DisplayName = "Mana", MainboardEntries = new[] { Entry("Mana", 20) } } },
+    };
+
     private static DeckEntry Entry(string name, int quantity, string board = "mainboard") => new()
     {
         Name = name,

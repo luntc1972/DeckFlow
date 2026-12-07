@@ -144,7 +144,9 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
         ModularDeckProject project, ModularDeckSelection selection, IModularCardLegalityResolver resolver,
         CancellationToken cancellationToken)
     {
-        var names = ModularDeckCompiler.SelectEntries(project, selection).Select(entry => entry.Name).ToArray();
+        // Why: lookup names and compiled entries come from one assembly pass (IN-02).
+        var assembly = ModularDeckCompiler.Assemble(project, selection);
+        var names = assembly.Entries.Select(entry => entry.Name).ToArray();
         var catalog = _legalityCatalog;
         try
         {
@@ -159,7 +161,7 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
             _logger.LogWarning("Legality resolution failed for {NameCount} names ({ExceptionType})", names.Length, ex.GetType().Name);
         }
 
-        return MapCompilation(new ModularDeckCompiler(catalog).Compile(project, selection));
+        return MapCompilation(new ModularDeckCompiler(catalog).Compile(assembly));
     }
 
     private TResult PrepareCompilation<TResult>(DeckModulesCompilationRequest request,

@@ -4,7 +4,7 @@ using DeckFlow.Core.Models;
 namespace DeckFlow.Core.Modular;
 
 /// <summary>
-/// Assembles a selected modular deck configuration from already-resolved card entries.
+/// Assembles selected deck entries once and compiles the prepared configuration.
 /// </summary>
 public sealed class ModularDeckCompiler
 {
@@ -29,6 +29,27 @@ public sealed class ModularDeckCompiler
     public ModularDeckCompilation Compile(ModularDeckProject project, ModularDeckSelection? selection)
     {
         ArgumentNullException.ThrowIfNull(project);
+        return Compile(Assemble(project, selection));
+    }
+
+    /// <summary>Prepares the selected configuration in deterministic source-list order.</summary>
+    public static ModularDeckAssembly Assemble(ModularDeckProject project, ModularDeckSelection? selection)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var entries = SelectEntries(project, selection, out var strategy, out var manaSupport, out var mainboardEntries);
+        return new ModularDeckAssembly(project, selection, strategy, manaSupport, mainboardEntries.AsReadOnly(), entries.AsReadOnly());
+    }
+
+    /// <summary>Compiles a previously assembled configuration without selecting entries again.</summary>
+    public ModularDeckCompilation Compile(ModularDeckAssembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        var project = assembly.Project;
+        var selection = assembly.Selection;
+        var strategy = assembly.Strategy;
+        var manaSupport = assembly.ManaSupport;
+        var entries = assembly.Entries;
+        var mainboardEntries = assembly.MainboardEntries;
 
         var strategyEntries = project.StrategyModules.SelectMany(module => module.MainboardEntries).ToArray();
         var manaSupportEntries = project.ManaSupportModules.SelectMany(module => module.MainboardEntries).ToArray();
@@ -46,7 +67,6 @@ public sealed class ModularDeckCompiler
             AddDiagnostic(diagnostics, ModularDeckDiagnosticRule.MissingSelection, "selection");
         }
 
-        var entries = SelectEntries(project, selection, out var strategy, out var manaSupport, out var mainboardEntries);
         if (selection is not null && strategy is null)
         {
             AddDiagnostic(diagnostics, ModularDeckDiagnosticRule.UnknownStrategy, selection.StrategyId);
@@ -78,15 +98,11 @@ public sealed class ModularDeckCompiler
             SelectedManaSupportModuleId = manaSupport?.Id ?? strategy?.ManaSupportModuleId ?? string.Empty,
             SelectedManaSupportModuleName = manaSupport?.DisplayName ?? string.Empty,
             CommandZoneEntries = Array.AsReadOnly(project.CommandZone.ToArray()),
-            MainboardEntries = mainboardEntries.AsReadOnly(),
-            Entries = entries.AsReadOnly(),
+            MainboardEntries = mainboardEntries,
+            Entries = entries,
             TotalCardCount = totalCardCount,
         };
     }
-
-    /// <summary>Selects the command zone and mainboard entries for the requested strategy.</summary>
-    public static IReadOnlyList<DeckEntry> SelectEntries(ModularDeckProject project, ModularDeckSelection? selection) =>
-        SelectEntries(project, selection, out _, out _, out _).AsReadOnly();
 
     private static List<DeckEntry> SelectEntries(ModularDeckProject project, ModularDeckSelection? selection,
         out ModularStrategyModule? strategy, out ModularManaSupportModule? manaSupport, out List<DeckEntry> mainboardEntries)
