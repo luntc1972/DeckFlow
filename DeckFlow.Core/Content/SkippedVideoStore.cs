@@ -30,6 +30,11 @@ public sealed class SkippedVideoStore : ISkippedVideoStore
     public SkippedVideoStore(RelationalDatabaseConnection connectionInfo)
     {
         ArgumentNullException.ThrowIfNull(connectionInfo);
+        if (connectionInfo.IsPostgres)
+        {
+            throw new NotSupportedException("SkippedVideoStore supports SQLite only.");
+        }
+
         _connectionInfo = connectionInfo;
         if (_connectionInfo.IsSqlite)
         {
@@ -51,7 +56,7 @@ public sealed class SkippedVideoStore : ISkippedVideoStore
             if (_schemaReady) return;
             await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var create = connection.CreateCommand();
-            create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
+            create.CommandText = SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
             _schemaReady = true;
@@ -71,7 +76,7 @@ public sealed class SkippedVideoStore : ISkippedVideoStore
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(new CommandDefinition(
-            _connectionInfo.IsPostgres ? PostgresInsertSql : SqliteInsertSql,
+            SqliteInsertSql,
             new { youtubeVideoId, reason },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
@@ -137,32 +142,12 @@ public sealed class SkippedVideoStore : ISkippedVideoStore
 
     // Why: a SEPARATE table from blocked_videos (skip != block) and outside the content_* prefix so
     // Phase 37.5-style corpus resets leave the skip list intact.
-    private const string PostgresCreateTableSql = """
-        CREATE TABLE IF NOT EXISTS skipped_videos (
-          youtube_video_id TEXT PRIMARY KEY,
-          reason           TEXT NULL,
-          skipped_utc      TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
-        """;
-
     private const string SqliteCreateTableSql = """
         CREATE TABLE IF NOT EXISTS skipped_videos (
           youtube_video_id TEXT PRIMARY KEY,
           reason           TEXT NULL,
           skipped_utc      TEXT NOT NULL DEFAULT (datetime('now'))
         );
-        """;
-
-    private const string PostgresInsertSql = """
-        INSERT INTO skipped_videos (
-          youtube_video_id,
-          reason
-        )
-        VALUES (
-          @youtubeVideoId,
-          @reason
-        )
-        ON CONFLICT (youtube_video_id) DO NOTHING;
         """;
 
     private const string SqliteInsertSql = """
