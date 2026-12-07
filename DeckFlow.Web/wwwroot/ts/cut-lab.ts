@@ -258,6 +258,10 @@ interface CutLabPatchResponse {
   goalOutcome?: 'Unchanged' | 'Replaced' | 'Kept' | null;
 }
 
+function afterLayout(fn: () => void): void {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(fn));
+}
+
 function goalsEqual(a: NonNullable<CutLabPatchResponse['appliedGoals']>, b: CutLabPatchResponse['appliedGoals']): boolean {
   return a.commanderByTurn === b?.commanderByTurn &&
     a.engineByTurn === b?.engineByTurn &&
@@ -688,37 +692,35 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       stopWatchingJumpSpace?.();
 
       // Wait for the expanded section to reach layout before measuring the needed scroll range.
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          if (version !== sectionJumpVersion) return;
+      afterLayout(() => {
+        if (version !== sectionJumpVersion) return;
 
-          const scroller = document.scrollingElement;
-          const behavior = prefersReduced ? 'instant' : 'smooth';
-          const top = sectionJumpTop(target, results, panel);
-          if (results && scroller) {
-            const previousSpace = Number.parseFloat(results.style.getPropertyValue(jumpSpaceProperty)) || 0;
-            const naturalMax = scroller.scrollHeight - scroller.clientHeight - previousSpace;
-            // A second jump may start while the viewport still depends on the previous jump's space.
-            const desiredTop = Math.max(top, window.scrollY);
-            if (desiredTop > Math.max(0, naturalMax)) {
-              // Overflow can extend the scroll range beyond the normal-flow body. Padding must
-              // reach past that overflow before it can extend the document's scroll range.
-              const naturalBodyBottom = document.body.getBoundingClientRect().bottom + window.scrollY - previousSpace;
-              const space = Math.ceil(desiredTop - Math.max(0, Math.min(naturalMax, naturalBodyBottom - scroller.clientHeight)));
-              results.style.setProperty(jumpSpaceProperty, `${space}px`);
-              // Padding can change which bars remain pinned at the landing position.
-              window.requestAnimationFrame(() => {
-                if (version !== sectionJumpVersion) return;
+        const scroller = document.scrollingElement;
+        const behavior = prefersReduced ? 'instant' : 'smooth';
+        const top = sectionJumpTop(target, results, panel);
+        if (results && scroller) {
+          const previousSpace = Number.parseFloat(results.style.getPropertyValue(jumpSpaceProperty)) || 0;
+          const naturalMax = scroller.scrollHeight - scroller.clientHeight - previousSpace;
+          // A second jump may start while the viewport still depends on the previous jump's space.
+          const desiredTop = Math.max(top, window.scrollY);
+          if (desiredTop > Math.max(0, naturalMax)) {
+            // Overflow can extend the scroll range beyond the normal-flow body. Padding must
+            // reach past that overflow before it can extend the document's scroll range.
+            const naturalBodyBottom = document.body.getBoundingClientRect().bottom + window.scrollY - previousSpace;
+            const space = Math.ceil(desiredTop - Math.max(0, Math.min(naturalMax, naturalBodyBottom - scroller.clientHeight)));
+            results.style.setProperty(jumpSpaceProperty, `${space}px`);
+            // Padding can change which bars remain pinned at the landing position.
+            window.requestAnimationFrame(() => {
+              if (version !== sectionJumpVersion) return;
 
-                window.scrollTo({ top: sectionJumpTop(target, results, panel), behavior });
-                watchJumpSpace(results, scroller, space);
-              });
-              return;
-            }
-            results.style.removeProperty(jumpSpaceProperty);
+              window.scrollTo({ top: sectionJumpTop(target, results, panel), behavior });
+              watchJumpSpace(results, scroller, space);
+            });
+            return;
           }
-          window.scrollTo({ top, behavior });
-        });
+          results.style.removeProperty(jumpSpaceProperty);
+        }
+        window.scrollTo({ top, behavior });
       });
       return;
     }
@@ -947,13 +949,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         : selectedPanel.querySelector<HTMLElement>('[data-scroll-on-load]');
       if (landing) {
         // Wait for the selected panel to be laid out after the full-page POST.
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => {
-            if (getSelectedStepTab() === selectedTab) {
-              focusJumpTarget(landing);
-              landing.scrollIntoView({ behavior: 'instant', block: 'start' });
-            }
-          });
+        afterLayout(() => {
+          if (getSelectedStepTab() === selectedTab) {
+            focusJumpTarget(landing);
+            landing.scrollIntoView({ behavior: 'instant', block: 'start' });
+          }
         });
       }
     }
@@ -1096,7 +1096,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
     } catch { return; }
     // Why: deck-sync scrolls after two frames; two further frames make our restoration last.
-    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    afterLayout(() => afterLayout(() => {
       window.scrollTo({ top: saved.scrollY, behavior: 'instant' });
       const section = saved.reference ? document.getElementById(saved.reference) : null;
       const opener = Array.from(document.querySelectorAll<HTMLElement>('[data-cut-lab-reference-open]'))
@@ -1105,7 +1105,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
           .find(link => link.getAttribute('href') === `#${saved.reference}`);
       if (section && opener) openReference(section, opener);
       try { sessionStorage.removeItem(referenceRestoreKey); } catch { /* Storage is optional. */ }
-    }))));
+    }));
   };
 
   const updateStepOrientation = (): void => {
