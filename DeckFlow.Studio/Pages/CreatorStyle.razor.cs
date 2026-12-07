@@ -55,10 +55,16 @@ public partial class CreatorStyle
         _artifact = null;
         try
         {
-            var result = await Coordinator.BuildAsync(_request, Cts.Token);
-            _creators = await Coordinator.GetAvailableCreatorsAsync(Cts.Token);
+            var cancellationToken = Cts.Token;
+            _creators = await Coordinator.GetAvailableCreatorsAsync(cancellationToken);
+            var result = await Coordinator.BuildAsync(_request, _creators, cancellationToken);
             _notice = result.Notice;
             _artifact = result.ArtifactText;
+        }
+        catch (OperationCanceledException)
+        {
+            Logger.LogWarning("Creator-style packet build canceled for creator {CreatorSlug}.", _request.CreatorSlug);
+            _notice = "The request was canceled before a critique could be generated. Try again.";
         }
         catch (Exception exception)
         {

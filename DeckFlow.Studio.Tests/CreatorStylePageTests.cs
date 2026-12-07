@@ -13,8 +13,12 @@ public sealed class CreatorStylePageTests : BunitContext
     public void CreatorStylePage_RendersFormAndPacketOutput()
     {
         var packets = new CreatorStyleTestPackets();
-        Register(packets, "control");
+        Register(packets, "control", "second");
         var page = Render<CreatorStyle>();
+        Assert.Equal("Commander", page.Find("#format").GetAttribute("value"));
+        Assert.Contains(page.FindAll("#creator-slug option"), option => option.GetAttribute("value") == "control");
+        Assert.Contains(page.FindAll("#creator-slug option"), option => option.GetAttribute("value") == "second");
+        Assert.Empty(page.FindAll(".alert-warning"));
         page.Find("#creator-slug").Change("control");
         page.Find("#deck-text").Change("1 Sol Ring");
         page.Find("form").Submit();
@@ -33,7 +37,7 @@ public sealed class CreatorStylePageTests : BunitContext
     }
 
     [Fact]
-    public void CreatorStylePage_PublicUrlWithNotice_PostsUrlAndHidesArtifact()
+    public void CreatorStylePage_PublicUrlWithNotice_PostsUrlAndShowsArtifact()
     {
         var packets = new CreatorStyleTestPackets { Result = CreatorStyleTestPackets.Packet("Profile unavailable.") };
         Register(packets, "control");
@@ -43,7 +47,7 @@ public sealed class CreatorStylePageTests : BunitContext
         page.Find("#deck-url").Change("https://example.test/deck");
         page.Find("form").Submit();
         page.WaitForAssertion(() => Assert.Equal("Profile unavailable.", page.Find(".alert-warning").TextContent));
-        Assert.Empty(page.FindAll("pre"));
+        Assert.Contains("packet text", page.Find("pre").TextContent);
         Assert.Equal("https://example.test/deck", Assert.Single(packets.Requests).DeckSource);
     }
 

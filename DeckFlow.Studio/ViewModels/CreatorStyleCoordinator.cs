@@ -39,6 +39,14 @@ public sealed class CreatorStyleCoordinator(
     {
         ArgumentNullException.ThrowIfNull(request);
         var summaries = await GetAvailableCreatorsAsync(cancellationToken).ConfigureAwait(false);
+        return await BuildAsync(request, summaries, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Builds a packet using the creator summaries already loaded for this request.</summary>
+    public async Task<CreatorStylePacketResult> BuildAsync(CreatorStyleRequest request, IReadOnlyList<CreatorStyleProfileSummary> summaries, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(summaries);
         if (string.IsNullOrWhiteSpace(request.CreatorSlug))
         {
             return Notice("Select a creator.");
@@ -59,10 +67,10 @@ public sealed class CreatorStyleCoordinator(
             var result = await packetService.BuildAsync(request, cancellationToken).ConfigureAwait(false);
             if (summaries.Count == 0)
             {
-                return result with { Notice = NoProfilesSeededMessage, ArtifactText = string.Empty };
+                return result with { Notice = NoProfilesSeededMessage };
             }
 
-            return result.Notice is null ? result : result with { ArtifactText = string.Empty };
+            return result;
         }
         catch (OperationCanceledException)
         {

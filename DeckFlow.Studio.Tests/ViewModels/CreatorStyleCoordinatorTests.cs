@@ -64,7 +64,7 @@ public sealed class CreatorStyleCoordinatorTests
     [Theory]
     [InlineData(null)]
     [InlineData("Profile has insufficient samples.")]
-    public async Task BuildAsync_ValidRequest_ReturnsPacketOrNotice(string? notice)
+    public async Task BuildAsync_ValidRequest_ReturnsPacketAndNotice(string? notice)
     {
         var packets = new CreatorStyleTestPackets { Result = CreatorStyleTestPackets.Packet(notice) };
         var coordinator = Create(new CreatorStyleTestStore("control"), packets);
@@ -72,7 +72,7 @@ public sealed class CreatorStyleCoordinatorTests
         var result = await coordinator.BuildAsync(request);
         Assert.Same(request, Assert.Single(packets.Requests));
         Assert.Equal(notice, result.Notice);
-        Assert.Equal(notice is null ? "packet text" : "", result.ArtifactText);
+        Assert.Equal("packet text", result.ArtifactText);
     }
 
     [Fact]
@@ -82,6 +82,7 @@ public sealed class CreatorStyleCoordinatorTests
         Assert.Empty(await coordinator.GetAvailableCreatorsAsync());
         var result = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
         Assert.Equal("No creator style profiles are seeded yet. Run the operator pipeline to populate one, then come back and pick a creator here.", result.Notice);
+        Assert.Equal("packet text", result.ArtifactText);
     }
 
     [Theory]

@@ -51,13 +51,16 @@
         {
             <p class="text-muted" role="status">Working…</p>
         }
-        else if (_notice is not null)
+        else
         {
-            <div class="alert alert-warning">@_notice</div>
-        }
-        else if (!string.IsNullOrWhiteSpace(_artifact))
-        {
-            <pre class="border rounded p-3">@_artifact</pre>
+            @if (!string.IsNullOrWhiteSpace(_notice))
+            {
+                <div class="alert alert-warning">@_notice</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(_artifact))
+            {
+                <pre class="border rounded p-3">@_artifact</pre>
+            }
         }
     </section>
 </article>
