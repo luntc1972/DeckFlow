@@ -222,7 +222,7 @@ public sealed class ModularCardLegalityResolverTests
         var first = await resolver.ResolveAsync(names);
         var second = await resolver.ResolveAsync(names);
 
-        Assert.True(upstream.Requests.Count == 1, "RED ResolveAsync_SecondResolveOfSameNames_MakesNoUpstreamCall");
+        Assert.Single(upstream.Requests);
         Assert.All(names, name => Assert.Same(AssertPresent(first, name), AssertPresent(second, name)));
     }
 
@@ -235,8 +235,8 @@ public sealed class ModularCardLegalityResolverTests
         await resolver.ResolveAsync(["A"]);
         var catalog = await resolver.ResolveAsync(["A", "B"]);
 
-        Assert.True(upstream.Requests.Count == 2 && upstream.Requests[1].SequenceEqual(["B"]),
-            "RED ResolveAsync_PartiallyCachedNames_RequestsOnlyTheMisses");
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Equal("B", Assert.Single(upstream.Requests[1]));
         AssertPresent(catalog, "A");
         AssertPresent(catalog, "B");
     }
@@ -252,7 +252,7 @@ public sealed class ModularCardLegalityResolverTests
         clock.Advance(CachedNameResolution.NegativeCacheTtl - TimeSpan.FromMinutes(1));
         var catalog = await resolver.ResolveAsync(["Missing Card"]);
 
-        Assert.True(upstream.Requests.Count == 1, "RED ResolveAsync_NotFoundName_IsNotRequestedAgainWithinOneHour");
+        Assert.Single(upstream.Requests);
         Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Missing Card")));
     }
 
@@ -282,7 +282,7 @@ public sealed class ModularCardLegalityResolverTests
         clock.Advance(CachedNameResolution.PositiveCacheTtl - TimeSpan.FromMinutes(1));
         var cached = await resolver.ResolveAsync(["Sol Ring"]);
 
-        Assert.True(upstream.Requests.Count == 1, "RED ResolveAsync_FoundCard_IsServedFromCacheUntilTwentyFourHours");
+        Assert.Single(upstream.Requests);
         AssertPresent(cached, "Sol Ring");
         clock.Advance(TimeSpan.FromMinutes(1));
         var refreshed = await resolver.ResolveAsync(["Sol Ring"]);
@@ -369,7 +369,7 @@ public sealed class ModularCardLegalityResolverTests
         clock.Advance(TimeSpan.FromMinutes(3));
         var catalog = await resolver.ResolveAsync(names.Take(75).ToArray());
 
-        Assert.True(upstream.Requests.Count == 2, "RED ResolveAsync_LaterChunkFails_EarlierChunkStaysCached");
+        Assert.Equal(2, upstream.Requests.Count);
         Assert.All(names.Take(75), name => AssertPresent(catalog, name));
     }
 
@@ -386,8 +386,7 @@ public sealed class ModularCardLegalityResolverTests
         var lookup = resolver.ResolveAsync(names, caller.Token);
         try
         {
-            Assert.True(await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(2))) == lookup,
-                "RED ResolveAsync_BudgetExpires_ReturnsWithEveryMissUnverifiable");
+            Assert.Same(lookup, await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(2))));
             var catalog = await lookup;
             Assert.All(names, name => Assert.Null(catalog.GetFacts(CardNormalizer.Normalize(name))));
         }
@@ -414,7 +413,7 @@ public sealed class ModularCardLegalityResolverTests
 
         var catalog = await resolver.ResolveAsync(["X", "Z"]);
 
-        Assert.True(upstream.Requests.Count == 2, "RED ResolveAsync_AfterOutage_MakesNoUpstreamCallForTwoMinutes");
+        Assert.Equal(2, upstream.Requests.Count);
         AssertPresent(catalog, "X");
         Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Z")));
     }
@@ -448,8 +447,7 @@ public sealed class ModularCardLegalityResolverTests
         var lookup = resolver.ResolveAsync(["X"], caller.Token);
         try
         {
-            Assert.True(await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(2))) == lookup,
-                "RED ResolveAsync_BudgetExpiry_SetsOutageMarker");
+            Assert.Same(lookup, await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(2))));
             await lookup;
             var catalog = await resolver.ResolveAsync(["Y"]);
             Assert.Single(upstream.Requests);
@@ -470,8 +468,7 @@ public sealed class ModularCardLegalityResolverTests
 
         var catalog = await resolver.ResolveAsync(names);
 
-        Assert.True(upstream.Requests.SelectMany(chunk => chunk).Count() == ModularCardLegalityResolver.DefaultMaxUpstreamNames,
-            "RED ResolveAsync_MoreThanCapNames_SendsOnlyTheFirstFourHundred");
+        Assert.Equal(ModularCardLegalityResolver.DefaultMaxUpstreamNames, upstream.Requests.SelectMany(chunk => chunk).Count());
         Assert.Equal(6, upstream.Requests.Count);
         Assert.Equal(names.SkipLast(1), upstream.Requests.SelectMany(chunk => chunk));
         Assert.All(names.SkipLast(1), name => AssertPresent(catalog, name));

@@ -174,7 +174,7 @@ public sealed class ModularDeckCompilerLegalityAndSwapTests
             CreateProject(new[] { Entry("Off Color Card", 1), Entry("Core", 93) }),
             Selection("alpha"));
 
-        Assert.True(compilation.Diagnostics.Any(diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.ColorIdentityUnchecked && diagnostic.AffectedIdentifiers.SequenceEqual(new[] { "Commander" })), "RED Compile_UnverifiableCommander_ReportsColorIdentityUncheckedNamingTheCommander");
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.ColorIdentityUnchecked && diagnostic.AffectedIdentifiers.SequenceEqual(new[] { "Commander" }));
         Assert.DoesNotContain(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.ColorIdentity);
     }
 
@@ -206,7 +206,7 @@ public sealed class ModularDeckCompilerLegalityAndSwapTests
         var rules = compilation.Diagnostics.Select(diagnostic => diagnostic.Rule).ToList();
         var unverifiableIndex = rules.IndexOf(ModularDeckDiagnosticRule.UnverifiableCardFacts);
         var uncheckedIndex = rules.IndexOf(ModularDeckDiagnosticRule.ColorIdentityUnchecked);
-        Assert.True(unverifiableIndex >= 0 && uncheckedIndex > unverifiableIndex, "RED Compile_ColorIdentityUnchecked_FollowsUnverifiableCardFacts");
+        Assert.InRange(unverifiableIndex, 0, uncheckedIndex - 1);
     }
 
     [Fact]
