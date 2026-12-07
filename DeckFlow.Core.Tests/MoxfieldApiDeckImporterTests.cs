@@ -27,6 +27,18 @@ public sealed class MoxfieldApiDeckImporterTests
         Assert.Equal(expected, result.DeckName);
     }
 
+    [Theory]
+    [InlineData("{\"name\":\"  My Deck  \"}", "  My Deck  ")]
+    [InlineData("{\"name\":\"   \"}", null)]
+    [InlineData("{\"name\":123}", null)]
+    [InlineData("{}", null)]
+    public async Task ImportWithSourceAsync_RootDeckName_PreservesNonblankStringOnly(string json, string? expected)
+    {
+        var importer = CreateImporterReturning(json);
+        var result = await importer.ImportWithSourceAsync("https://www.moxfield.com/decks/test-deck-id");
+        Assert.Equal(expected, result.DeckName);
+    }
+
     [Fact]
     public async Task FetchViaCommanderSpellbookAsync_AlwaysForwardsCanonicalUrl_NeverSubmittedUrl()
     {
