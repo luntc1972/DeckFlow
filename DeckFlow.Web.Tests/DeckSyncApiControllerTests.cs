@@ -128,6 +128,7 @@ public sealed class DeckSyncApiControllerTests
         var payload = Assert.IsType<DeckSyncApiResponse>(ok.Value);
         Assert.Equal("Moxfield", payload.SourceSystem);
         Assert.Equal("Moxfield", payload.TargetSystem);
+        Assert.Equal("Commander\n1 Kinnan, Bonder Prodigy\n\nDeck\n1 Sol Ring".Replace("\n", Environment.NewLine), payload.FullImportText);
     }
 
     /// <summary>
@@ -252,6 +253,17 @@ public sealed class DeckSyncApiControllerTests
                         Category = "Ramp"
                     }
                 });
+
+            if (request.Direction == SyncDirection.MoxfieldToMoxfield)
+            {
+                loadedDecks.MoxfieldEntries.Add(new DeckEntry
+                {
+                    Name = "Kinnan, Bonder Prodigy",
+                    NormalizedName = CardNormalizer.Normalize("Kinnan, Bonder Prodigy"),
+                    Quantity = 1,
+                    Board = "commander"
+                });
+            }
 
             return Task.FromResult(new DeckSyncResult(diff, loadedDecks));
         }

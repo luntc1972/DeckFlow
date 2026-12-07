@@ -293,4 +293,32 @@ public sealed class ExporterTests
         Assert.Contains(imported, entry => entry.Board == "mainboard" && entry.Name == "Forest" && entry.Quantity == 98);
     }
 
+    [Fact]
+    public void FullImportExporter_MoxfieldCapitalizedBoards_PreservesBoardContract()
+    {
+        var source = new List<DeckEntry>
+        {
+            new() { Name = "Forest", NormalizedName = "forest", Quantity = 99, Board = "Mainboard" },
+            new() { Name = "Kinnan, Bonder Prodigy", NormalizedName = "kinnan bonder prodigy", Quantity = 1, Board = "Commander" },
+        };
+
+        var text = FullImportExporter.ToText(source, [], MatchMode.Loose, "Moxfield");
+
+        Assert.Equal("Commander\n1 Kinnan, Bonder Prodigy\n\nDeck\n99 Forest".Replace("\n", Environment.NewLine), text);
+    }
+
+    [Fact]
+    public void FullImportExporter_MoxfieldWithoutCommander_PreservesAllBoardHeaders()
+    {
+        var source = new List<DeckEntry>
+        {
+            new() { Name = "Forest", NormalizedName = "forest", Quantity = 99, Board = "mainboard" },
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "sideboard" },
+            new() { Name = "Arcane Signet", NormalizedName = "arcane signet", Quantity = 1, Board = "maybeboard" },
+        };
+
+        var text = FullImportExporter.ToText(source, [], MatchMode.Loose, "Moxfield", includeSideboard: true);
+
+        Assert.Equal("// Mainboard\n99 Forest\n\n// Maybeboard\n1 Arcane Signet\n\n// Sideboard\n1 Sol Ring".Replace("\n", Environment.NewLine), text);
+    }
 }

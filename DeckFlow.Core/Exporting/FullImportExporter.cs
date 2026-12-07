@@ -118,10 +118,10 @@ public static class FullImportExporter
 
         foreach (var entry in finalEntries.OrderBy(entry => BoardOrder(entry.Board)).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var outputBoard = entry.Board;
-            if (!string.Equals(currentBoard, outputBoard, StringComparison.Ordinal))
+            var board = entry.Board.ToLowerInvariant();
+            if (!string.Equals(currentBoard, board, StringComparison.Ordinal))
             {
-                currentBoard = outputBoard;
+                currentBoard = board;
                 if (builder.Length > 0)
                 {
                     builder.AppendLine();
@@ -321,7 +321,7 @@ public static class FullImportExporter
         return $"{entry.NormalizedName}|{entry.Board}|{entry.SetCode}|{entry.CollectorNumber}|{entry.Category}";
     }
 
-    private static int BoardOrder(string board) => board switch
+    private static int BoardOrder(string board) => board.ToLowerInvariant() switch
     {
         "commander" => 0,
         "mainboard" => 1,
