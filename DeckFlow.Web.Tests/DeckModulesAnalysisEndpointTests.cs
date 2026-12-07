@@ -144,6 +144,10 @@ public sealed class DeckModulesAnalysisEndpointTests
 
         public DeckModulesServiceResult<DeckModulesCompilationViewModel> Compile(DeckModulesCompilationRequest request) =>
             throw new NotSupportedException();
+
+        // Why: Analysis uses the fake analysis service, not page-service compilation or legality lookup; any call is a test failure.
+        public Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileAsync(DeckModulesCompilationRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeConfigurationAnalysisService : IConfigurationAnalysisService

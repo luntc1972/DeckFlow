@@ -49,8 +49,11 @@ public interface IDeckModulesPageService
     /// <param name="request">The compilation request.</param>
     DeckModulesServiceResult<DeckModulesCompilationViewModel> Compile(DeckModulesCompilationRequest request);
 
-    /// <summary>Compiles the submitted project, optionally resolving card-legality facts.</summary>
+    /// <summary>
+    /// Compiles the submitted project. Implementers must state whether they resolve card-legality facts,
+    /// so this method has no default implementation.
+    /// </summary>
     Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileAsync(
         DeckModulesCompilationRequest request,
-        CancellationToken cancellationToken = default) => Task.FromResult(Compile(request));
+        CancellationToken cancellationToken = default);
 }

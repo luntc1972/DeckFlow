@@ -173,5 +173,8 @@ public sealed class DeckModulesCompareEndpointTests
         public Task<DeckModulesServiceResult<DeckModulesViewModel>> ImportAsync(DeckModulesImportRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public DeckModulesServiceResult<DeckModulesCompilationViewModel> Compile(DeckModulesCompilationRequest request) => throw new NotSupportedException();
+
+        // Why: Compare uses the delta service, not page-service compilation or legality lookup; any call is a test failure.
+        public Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileAsync(DeckModulesCompilationRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

@@ -316,6 +316,8 @@ public sealed class ConfigurationSignalSummaryTests
     private sealed class StubDeckModulesPageService(DeckModulesCompilationViewModel compilation) : IDeckModulesPageService
     {
         public DeckModulesServiceResult<DeckModulesCompilationViewModel> Compile(DeckModulesCompilationRequest request) => DeckModulesServiceResult<DeckModulesCompilationViewModel>.Success(compilation);
+        // Why: This stub serves a fixed compilation; legality lookup is not under test here.
+        public Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileAsync(DeckModulesCompilationRequest request, CancellationToken cancellationToken = default) => Task.FromResult(Compile(request));
         public Task<DeckModulesServiceResult<DeckModulesViewModel>> ImportAsync(DeckModulesImportRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
