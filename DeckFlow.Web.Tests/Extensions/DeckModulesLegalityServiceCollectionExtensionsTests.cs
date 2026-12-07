@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using DeckFlow.Web.Extensions;
@@ -165,6 +166,37 @@ public sealed class DeckModulesLegalityServiceCollectionExtensionsTests
 
         await resolver.ResolveAsync(["Sol Ring"]);
         Assert.Single(fake.Requests);
+    }
+
+    [Theory]
+    [InlineData(true, null, true)]
+    [InlineData(false, null, false)]
+    [InlineData(null, "off", false)]
+    [InlineData(null, "true", true)]
+    [InlineData(null, "", true)]
+    [InlineData(null, "maybe", true)]
+    public void AddDeckFlowDeckModulesLegalityServices_RegistersOneStatusMatchingResolverRegistration(bool? lookupEnabled, string? raw, bool expected)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IScryfallCardResolver>(new FakeScryfallLegalityResolver());
+        if (lookupEnabled.HasValue)
+        {
+            services.AddDeckFlowDeckModulesLegalityServices(lookupEnabled.Value);
+        }
+        else
+        {
+            services.AddDeckFlowDeckModulesLegalityServices(raw);
+        }
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateOnBuild = true,
+            ValidateScopes = true,
+        });
+        var status = Assert.Single(provider.GetServices<DeckModulesLegalityLookupStatus>());
+        Assert.Equal(expected, status.LookupEnabled);
+        Assert.Equal(provider.GetServices<IModularCardLegalityResolver>().Any(), status.LookupEnabled);
     }
 
     [Fact]

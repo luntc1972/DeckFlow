@@ -65,6 +65,8 @@ public static class DeckModulesLegalityServiceCollectionExtensions
     internal static IServiceCollection AddDeckFlowDeckModulesLegalityServices(this IServiceCollection services, bool lookupEnabled)
     {
         ArgumentNullException.ThrowIfNull(services);
+        // Why: The page exposes lookup state without a compile so the e2e guard can reject lookup-on servers before any Scryfall call.
+        services.AddSingleton(new DeckModulesLegalityLookupStatus(lookupEnabled));
         if (lookupEnabled)
         {
             services.AddSingleton<IModularCardLegalityResolver>(sp => new ModularCardLegalityResolver(

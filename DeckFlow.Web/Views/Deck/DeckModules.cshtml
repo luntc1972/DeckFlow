@@ -1,5 +1,6 @@
 @using DeckFlow.Web.Models
 @model DeckModulesIndexViewModel
+@inject DeckFlow.Web.Services.Modular.DeckModulesLegalityLookupStatus LookupStatus
 @{
     ViewData["Title"] = "Deck Modules";
     ViewData["Description"] = "Assign an imported Commander deck to modular strategy alternatives in this browser tab.";
@@ -7,7 +8,7 @@
 
 @await Html.PartialAsync("_DeckToolTabs", Model.ActiveTab)
 
-<section class="result-panel deck-modules" data-deck-modules data-deck-modules-stage="empty">
+<section class="result-panel deck-modules" data-deck-modules data-deck-modules-stage="empty" data-deck-modules-legality-lookup="@(LookupStatus.LookupEnabled ? "on" : "off")">
     <h1>Deck Modules</h1>
     <p>Import a baseline, then assign its cards (mainboard, maybeboard and sideboard) to Core, an active Strategy, or its linked Mana Support. Cards you leave in Unassigned are left out of every configuration.</p>
     <p class="deck-modules__next" id="deck-modules-next" role="status" aria-atomic="true" data-deck-modules-next>Start by importing a baseline deck below.</p>
