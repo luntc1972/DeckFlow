@@ -307,6 +307,9 @@ public sealed class DeckModulesControllerTests
 
         var file = Assert.IsType<FileContentResult>(await CreateController(service).Export(CreateCompilationRequest(), CancellationToken.None));
         Assert.Equal("text/plain; charset=utf-8", file.ContentType);
+        var text = Encoding.UTF8.GetString(file.FileContents);
+        Assert.Contains("== Legality ==", text, StringComparison.Ordinal);
+        Assert.Contains("Legality could not be verified for 1 card (this is not a finding about your deck): Sol Ring.", text, StringComparison.Ordinal);
     }
 
     [Fact]

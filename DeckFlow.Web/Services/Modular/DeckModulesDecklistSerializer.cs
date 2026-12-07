@@ -13,8 +13,36 @@ namespace DeckFlow.Web.Services.Modular;
 /// </summary>
 public static class DeckModulesDecklistSerializer
 {
+    // Why: These mirror deck-modules.ts; ExportWording_MatchesBrowserWording fails on drift.
+    // Phase 4 (UX-05) must update these constants alongside browser wording changes.
     internal const string LegalityNotCheckedSentence = "Legality was not checked: card lookup is turned off. This is not a finding about your deck.";
     internal const string VerifiedLegalSentence = "Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.";
+
+    internal const string EmptyCommandZoneSentence = "The imported command zone is empty.";
+    internal const string BannedPrefix = "Banned or not legal in Commander: ";
+    internal const string SingletonPrefix = "More copies than Commander allows: ";
+    internal const string ColorIdentityPrefix = "Outside the command zone color identity: ";
+    internal const string ColorIdentityUncheckedPrefix = "Color identity was not checked because the commander could not be verified: ";
+    internal const string UnverifiablePrefix = "Legality could not be verified for ";
+    internal const string UnverifiableExplanation = " (this is not a finding about your deck): ";
+
+    // Why: EmptyCommandZone means color identity was never established (review H2).
+    // InvalidQuantity is excluded because the page service rejects it before compile.
+    private static readonly HashSet<ModularDeckDiagnosticRule> ExportLegalityRules =
+    [
+        ModularDeckDiagnosticRule.BannedCard,
+        ModularDeckDiagnosticRule.Singleton,
+        ModularDeckDiagnosticRule.ColorIdentity,
+        ModularDeckDiagnosticRule.ColorIdentityUnchecked,
+        ModularDeckDiagnosticRule.UnverifiableCardFacts,
+        ModularDeckDiagnosticRule.EmptyCommandZone,
+    ];
+
+    private static readonly HashSet<ModularDeckDiagnosticRule> LookupDependentRules =
+    [
+        ModularDeckDiagnosticRule.UnverifiableCardFacts,
+        ModularDeckDiagnosticRule.ColorIdentityUnchecked,
+    ];
 
     /// <summary>
     /// Builds the full export text for a compiled configuration: command zone, mainboard, and
@@ -54,6 +82,29 @@ public static class DeckModulesDecklistSerializer
     private static void AppendLegality(StringBuilder builder, DeckModulesCompilationViewModel compilation)
     {
         var lines = new List<string>();
+        foreach (var diagnostic in compilation.Diagnostics)
+        {
+            if (!ExportLegalityRules.Contains(diagnostic.Rule) ||
+                (compilation.LegalityLookupDisabled && LookupDependentRules.Contains(diagnostic.Rule)))
+            {
+                continue;
+            }
+
+            var names = string.Join("; ", diagnostic.AffectedIdentifiers);
+            var count = diagnostic.AffectedIdentifiers.Count;
+            var line = diagnostic.Rule switch
+            {
+                ModularDeckDiagnosticRule.BannedCard => BannedPrefix + names + ".",
+                ModularDeckDiagnosticRule.Singleton => SingletonPrefix + names + ".",
+                ModularDeckDiagnosticRule.ColorIdentity => ColorIdentityPrefix + names + ".",
+                ModularDeckDiagnosticRule.ColorIdentityUnchecked => ColorIdentityUncheckedPrefix + names + ".",
+                ModularDeckDiagnosticRule.UnverifiableCardFacts => UnverifiablePrefix + count + (count == 1 ? " card" : " cards") + UnverifiableExplanation + names + ".",
+                ModularDeckDiagnosticRule.EmptyCommandZone => EmptyCommandZoneSentence,
+                _ => throw new InvalidOperationException("Unexpected export legality rule."),
+            };
+            lines.Add(NormalizeLine(line));
+        }
+
         if (compilation.LegalityLookupDisabled)
         {
             lines.Add(LegalityNotCheckedSentence);

@@ -21,6 +21,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
+using System.Text;
+using DeckFlow.Web.Controllers;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using RestSharp;
 using Xunit;
 
@@ -826,6 +830,40 @@ public sealed class DeckModulesPageServiceTests
         Assert.Equal(synchronous.Value!.IsStructurallyValid, result.Value!.IsStructurallyValid);
         AssertUnverifiableNames(result.Value, result.Value.Entries.Select(entry => entry.Name));
         Assert.Single(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task Export_RealPageServiceWithFailingScryfall_DownloadNamesEveryCardUnverifiable()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (_, _, _) => throw new HttpRequestException("Scryfall unavailable"),
+        };
+        var service = CreateLegalityService(upstream);
+        var import = await ImportPoolFixtureAsync(service);
+        var controller = new DeckModulesController(service, NullLogger<DeckModulesController>.Instance, new UnusedAnalysisService(), new PacketSessionCache(), new ConfigurationDeltaService())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        var file = Assert.IsType<FileContentResult>(await controller.Export(BuildPoolRequest(import), CancellationToken.None));
+        var text = Encoding.UTF8.GetString(file.FileContents).Replace("\r\n", "\n", StringComparison.Ordinal);
+        Assert.Contains("== Legality ==", text, StringComparison.Ordinal);
+        var line = Assert.Single(text.Split('\n'), line => line.StartsWith("Legality could not be verified for 100 cards", StringComparison.Ordinal));
+        foreach (var entry in import.CommandZone.Concat(import.BaselineMainboardEntries))
+        {
+            Assert.Contains(entry.Name, line, StringComparison.Ordinal);
+        }
+
+        Assert.NotEmpty(upstream.Requests);
+    }
+
+    // Why: Export never analyzes.
+    private sealed class UnusedAnalysisService : IConfigurationAnalysisService
+    {
+        public Task<DeckModulesServiceResult<ConfigurationAnalysisResult>> AnalyzeAsync(
+            ConfigurationAnalysisRequest request, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     [Fact]
