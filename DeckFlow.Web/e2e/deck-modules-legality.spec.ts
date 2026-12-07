@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
+import { assertLegalityLookupOff, assertPageLegalityLookupOff, compileGuarded, type DeckModulesCompileReport } from './support/legality-lookup-guard';
 
 test.setTimeout(120_000);
 test.use({ enabledTools: ['Deck Modules'] });
@@ -18,17 +19,13 @@ async function prepareDeck(page: Page) {
   await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(2);
 }
 
-async function compile(page: Page) {
-  const [response] = await Promise.all([
-    page.waitForResponse('/deck-modules/compile'),
-    page.locator('[data-deck-modules-compile]').click(),
-  ]);
-  expect(response.status()).toBe(200);
+async function compile(page: Page): Promise<DeckModulesCompileReport> {
+  const report = await compileGuarded(page, page.locator('[data-deck-modules-compile]'));
   await expect(page.locator('.deck-modules__report')).toBeVisible();
-  return response.json();
+  return report;
 }
 
-test('lookup off names real cards as unverifiable', async ({ page }) => {
+test('lookup off states once that legality was not checked', async ({ page }) => {
   await prepareDeck(page);
   const report = await compile(page);
   expect(report.diagnostics).toEqual(expect.arrayContaining([
@@ -38,21 +35,29 @@ test('lookup off names real cards as unverifiable', async ({ page }) => {
   expect(report.diagnostics).not.toEqual(expect.arrayContaining([expect.objectContaining({ rule: 'ColorIdentity' })]));
 
   const diagnostics = page.locator('[data-deck-modules-diagnostics] li');
-  await expect(diagnostics.filter({ hasText: 'Legality could not be verified for' })).toHaveText(
-    'Legality could not be verified for 3 cards (this is not a finding about your deck): Krenko, Mob Boss; Lightning Bolt; Sol Ring.');
-  await expect(diagnostics.filter({ hasText: 'Color identity was not checked' })).toHaveText(
-    'Color identity was not checked because the commander could not be verified: Krenko, Mob Boss.');
+  const notChecked = diagnostics.filter({ hasText: 'Legality was not checked' });
+  await expect(notChecked).toHaveCount(1);
+  await expect(notChecked).toHaveText('Legality was not checked: card lookup is turned off. This is not a finding about your deck.');
+  await expect(diagnostics.filter({ hasText: 'Legality could not be verified for' })).toHaveCount(0);
+  await expect(diagnostics.filter({ hasText: 'Color identity was not checked' })).toHaveCount(0);
   await expect(page.locator('[data-deck-modules-verified]')).toBeHidden();
 });
 
 test('verified line follows the compile response', async ({ page }) => {
   await prepareDeck(page);
+  await assertPageLegalityLookupOff(page);
   await page.route('**/deck-modules/compile', async route => {
     const response = await route.fetch();
     const json = await response.json();
-    await route.fulfill({ response, json: { ...json, diagnostics: [], isVerifiedLegal: true } });
+    assertLegalityLookupOff(json);
+    await route.fulfill({ response, json: { ...json, diagnostics: [], isVerifiedLegal: true, legalityLookupDisabled: false } });
   });
-  await compile(page);
+  const [response] = await Promise.all([
+    page.waitForResponse('/deck-modules/compile'),
+    page.locator('[data-deck-modules-compile]').click(),
+  ]);
+  expect(response.status()).toBe(200);
+  await expect(page.locator('.deck-modules__report')).toBeVisible();
   const verified = page.locator('[data-deck-modules-verified]');
   await expect(verified).toBeVisible();
   await expect(verified).toHaveText(

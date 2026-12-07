@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 import { resolveE2EPort } from './e2e/support/e2e-port';
+import { effectiveLegalityLookupValue } from './e2e/support/legality-lookup-guard';
 import { createContentKbE2eFixture, getContentKbE2eFixtureSkipReason } from './e2e/support/content-kb-e2e-fixture';
 
 const windowsDotnetPath = '/mnt/c/Program Files/dotnet/dotnet.exe';
@@ -107,7 +108,7 @@ export default defineConfig({
     env: {
       ASPNETCORE_ENVIRONMENT: 'Development',
       DECKFLOW_DISABLE_AUTO_BROWSER: 'true',
-      DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: process.env.DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP ?? 'false',
+      DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: effectiveLegalityLookupValue(process.env.DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP),
       FEEDBACK_ADMIN_USER: 'admin',
       FEEDBACK_ADMIN_PASSWORD: 'changeme-local',
       ContentKb__ContentBase: contentKbE2eContentBase,
