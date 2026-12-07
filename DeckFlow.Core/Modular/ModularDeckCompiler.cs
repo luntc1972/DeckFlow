@@ -128,9 +128,7 @@ public sealed class ModularDeckCompiler
             entries
                 .Where(entry => !string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(entry => entry.NormalizedName, StringComparer.OrdinalIgnoreCase)
-                .Where(group =>
-                    (factsByName[group.Key]?.IsSingletonExempt == false && group.Sum(entry => entry.Quantity) > 1) ||
-                    (factsByName[group.Key] is { IsSingletonExempt: true, MaxCopies: int maxCopies } && group.Sum(entry => entry.Quantity) > maxCopies))
+                .Where(group => factsByName[group.Key]?.ExceedsCopyLimit(group.Sum(entry => entry.Quantity)) == true)
                 .Select(group => group.First().Name));
 
         if (commandZone.Any(entry => factsByName[entry.NormalizedName] is null))

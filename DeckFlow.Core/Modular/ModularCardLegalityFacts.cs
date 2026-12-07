@@ -16,4 +16,8 @@ public sealed record ModularCardLegalityFacts
 
     /// <summary>Gets the optional copy cap for singleton-exempt cards.</summary>
     public int? MaxCopies { get; init; }
+
+    /// <summary>Determines whether the quantity exceeds the permitted copy limit.</summary>
+    public bool ExceedsCopyLimit(int quantity) =>
+        IsSingletonExempt ? MaxCopies is int maxCopies && quantity > maxCopies : quantity > 1;
 }
