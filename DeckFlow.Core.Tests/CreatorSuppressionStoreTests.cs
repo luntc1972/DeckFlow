@@ -22,10 +22,10 @@ public sealed class CreatorSuppressionStoreTests : IDisposable
     public async Task SuppressAsync_RoundTripsStoredEntry()
     {
         var store = CreateStore();
-        await store.SuppressAsync("salubrious-snail", new[] { "Salubrious Snail", "salubrioussnail" }, "request", DateTimeOffset.UtcNow, "note");
+        await store.SuppressAsync("bramble-hollow", new[] { "Bramble Hollow", "bramblehollow" }, "request", DateTimeOffset.UtcNow, "note");
 
         var entry = Assert.Single(await store.ListAsync());
-        Assert.Equal("salubrious-snail", entry.Slug);
+        Assert.Equal("bramble-hollow", entry.Slug);
         Assert.Equal("request", entry.Reason);
     }
 
@@ -77,9 +77,9 @@ public sealed class CreatorSuppressionStoreTests : IDisposable
     public async Task MatcherFromList_AliasResolvesToCanonicalSlug()
     {
         var store = CreateStore();
-        await store.SuppressAsync("salubrious-snail", new[] { "Salubrious Snail" }, "request", DateTimeOffset.UtcNow, null);
+        await store.SuppressAsync("bramble-hollow", new[] { "Bramble Hollow" }, "request", DateTimeOffset.UtcNow, null);
 
-        Assert.True(new CreatorSuppressionMatcher(await store.ListAsync()).IsSuppressed("Salubrious Snail"));
+        Assert.True(new CreatorSuppressionMatcher(await store.ListAsync()).IsSuppressed("Bramble Hollow"));
     }
 
     [Fact]

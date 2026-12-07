@@ -14,8 +14,8 @@ public sealed class CreatorNameResolverTests
     public void FromArtifactPath_NormalPath_ReturnsCreatorSlug()
     {
         // content-kb/<creator>/<id>.md → <creator>
-        var result = CreatorNameResolver.FromArtifactPath("content-kb/salubrioussnail/abc123.md");
-        Assert.Equal("salubrioussnail", result);
+        var result = CreatorNameResolver.FromArtifactPath("content-kb/bramblehollow/abc123.md");
+        Assert.Equal("bramblehollow", result);
     }
 
     [Fact]

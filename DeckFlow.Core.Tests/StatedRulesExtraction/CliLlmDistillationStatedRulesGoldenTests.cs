@@ -120,7 +120,7 @@ public sealed class CliLlmDistillationStatedRulesGoldenTests
         string fixturePath = Path.Combine(
             AppContext.BaseDirectory,
             "Fixtures",
-            "salubrious-snail-transcript.txt");
+            "bramble-hollow-transcript.txt");
         return await File.ReadAllTextAsync(fixturePath, Encoding.UTF8).ConfigureAwait(false);
     }
 

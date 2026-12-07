@@ -24,14 +24,14 @@ public sealed class CreatorIdentityResolverTests : IDisposable
         var connection = RelationalDatabaseConnection.FromSqlitePath(_dbPath);
         var resolver = new CreatorIdentityResolver(new CreatorSuppressionStore(connection), new ContentSourceStore(connection), new ContentSiteIndexStore(connection));
         var index = new ContentSiteIndexStore(connection);
-        await index.UpsertRowAsync(CreateRow("Salubrious Snail", "content-kb/salubrioussnail/one.md", "one"));
-        await index.UpsertRowAsync(CreateRow("Salubrious Snail", "content-kb/salubrious-snail/two.md", "two"));
+        await index.UpsertRowAsync(CreateRow("Bramble Hollow", "content-kb/bramblehollow/one.md", "one"));
+        await index.UpsertRowAsync(CreateRow("Bramble Hollow", "content-kb/bramble-hollow/two.md", "two"));
 
-        foreach (var representation in new[] { "Salubrious Snail", "salubrioussnail", "salubrious-snail" })
+        foreach (var representation in new[] { "Bramble Hollow", "bramblehollow", "bramble-hollow" })
         {
             var identity = await resolver.ResolveAsync(representation);
             Assert.NotNull(identity);
-            Assert.Equal(new[] { "salubrious-snail", "salubrioussnail" }, identity!.FolderSlugs.OrderBy(value => value));
+            Assert.Equal(new[] { "bramble-hollow", "bramblehollow" }, identity!.FolderSlugs.OrderBy(value => value));
         }
     }
 
@@ -39,7 +39,7 @@ public sealed class CreatorIdentityResolverTests : IDisposable
     public async Task ResolveManyAsync_FixtureRepresentationsMatchIndividualResolution()
     {
         var resolver = await CreateResolverAsync();
-        var representations = new[] { "salubrious-snail", "Salubrious Snail", "sal2brious" };
+        var representations = new[] { "bramble-hollow", "Bramble Hollow", "sal2brious" };
 
         var many = await resolver.ResolveManyAsync(representations);
 
@@ -88,14 +88,14 @@ public sealed class CreatorIdentityResolverTests : IDisposable
     {
         var rows = new[]
         {
-            CreateRow("Salubrious Snail", "content-kb/salubrioussnail/one.md", "one"),
-            CreateRow("Salubrious Snail", "content-kb/salubrious-snail/two.md", "two"),
+            CreateRow("Bramble Hollow", "content-kb/bramblehollow/one.md", "one"),
+            CreateRow("Bramble Hollow", "content-kb/bramble-hollow/two.md", "two"),
         };
 
-        var forward = await ResolveRowsAsync(rows, "Salubrious Snail");
-        var reversed = await ResolveRowsAsync(rows.Reverse().ToArray(), "Salubrious Snail");
+        var forward = await ResolveRowsAsync(rows, "Bramble Hollow");
+        var reversed = await ResolveRowsAsync(rows.Reverse().ToArray(), "Bramble Hollow");
 
-        Assert.Equal("salubrious-snail", forward!.CanonicalSlug);
+        Assert.Equal("bramble-hollow", forward!.CanonicalSlug);
         Assert.Equal(forward.CanonicalSlug, reversed!.CanonicalSlug);
         Assert.Equal(forward.FolderSlugs, reversed.FolderSlugs);
     }
@@ -160,30 +160,30 @@ public sealed class CreatorIdentityResolverTests : IDisposable
     public async Task ResolveAsync_BySlugReturnsIdentity()
     {
         var resolver = await CreateResolverAsync();
-        var identity = await resolver.ResolveAsync("salubrious-snail");
+        var identity = await resolver.ResolveAsync("bramble-hollow");
         Assert.NotNull(identity);
-        Assert.Equal("salubrious-snail", identity!.CanonicalSlug);
+        Assert.Equal("bramble-hollow", identity!.CanonicalSlug);
     }
 
     [Fact]
     public async Task ResolveAsync_ByDisplayNameReturnsIdentity()
     {
         var resolver = await CreateResolverAsync();
-        Assert.Equal("salubrious-snail", (await resolver.ResolveAsync("Salubrious Snail"))!.CanonicalSlug);
+        Assert.Equal("bramble-hollow", (await resolver.ResolveAsync("Bramble Hollow"))!.CanonicalSlug);
     }
 
     [Fact]
     public async Task ResolveAsync_ByFolderSlugReturnsIdentity()
     {
         var resolver = await CreateResolverAsync();
-        Assert.Equal("salubrious-snail", (await resolver.ResolveAsync("salubrioussnail"))!.CanonicalSlug);
+        Assert.Equal("bramble-hollow", (await resolver.ResolveAsync("bramblehollow"))!.CanonicalSlug);
     }
 
     [Fact]
     public async Task ResolveAsync_BySourceIdReturnsIdentity()
     {
         var resolver = await CreateResolverAsync();
-        Assert.Equal("salubrious-snail", (await resolver.ResolveAsync("2"))!.CanonicalSlug);
+        Assert.Equal("bramble-hollow", (await resolver.ResolveAsync("2"))!.CanonicalSlug);
     }
 
     [Fact]
@@ -208,12 +208,12 @@ public sealed class CreatorIdentityResolverTests : IDisposable
         var resolver = await CreateResolverAsync();
         var first = await resolver.ResolveAsync("Sal2brious");
         var second = await resolver.ResolveAsync("sal2brious");
-        Assert.Equal("salubrious-snail", first!.CanonicalSlug);
+        Assert.Equal("bramble-hollow", first!.CanonicalSlug);
         Assert.Equal(first.CanonicalSlug, second!.CanonicalSlug);
         Assert.Equal(2, first.SourceIds.Count);
-        Assert.Contains("Salubrious Snail", first.DisplayNames);
+        Assert.Contains("Bramble Hollow", first.DisplayNames);
         Assert.Contains("Sal2brious", first.DisplayNames);
-        Assert.Contains("salubrioussnail", first.FolderSlugs);
+        Assert.Contains("bramblehollow", first.FolderSlugs);
         Assert.Contains("sal2brious", first.FolderSlugs);
     }
 
@@ -221,29 +221,29 @@ public sealed class CreatorIdentityResolverTests : IDisposable
     public async Task ResolveAsync_SourceDisplayNameMatchesIndexRow()
     {
         var identity = await ResolveDataAsync(
-            new[] { ("snail-yt", "Salubrious Snail") },
-            new[] { CreateRow("Salubrious Snail", "content-kb/salubrioussnail/one.md", "one") },
-            Array.Empty<(string, IReadOnlyList<string>)>(), "Salubrious Snail");
+            new[] { ("snail-yt", "Bramble Hollow") },
+            new[] { CreateRow("Bramble Hollow", "content-kb/bramblehollow/one.md", "one") },
+            Array.Empty<(string, IReadOnlyList<string>)>(), "Bramble Hollow");
 
         Assert.Equal("snail-yt", identity!.CanonicalSlug);
-        Assert.Contains("salubrioussnail", identity.FolderSlugs);
+        Assert.Contains("bramblehollow", identity.FolderSlugs);
     }
 
     [Fact]
     public async Task ResolveAsync_SuppressionSlugAndDisplayAliasResolveCompleteIdentity()
     {
-        var sources = new[] { ("snail-yt", "Salubrious Snail") };
-        var rows = new[] { CreateRow("Salubrious Snail", "content-kb/salubrioussnail/one.md", "one") };
-        var suppressions = new[] { ("snail", (IReadOnlyList<string>)new[] { "Salubrious Snail" }) };
+        var sources = new[] { ("snail-yt", "Bramble Hollow") };
+        var rows = new[] { CreateRow("Bramble Hollow", "content-kb/bramblehollow/one.md", "one") };
+        var suppressions = new[] { ("snail", (IReadOnlyList<string>)new[] { "Bramble Hollow" }) };
 
         var identities = new List<CreatorIdentity>();
-        foreach (var representation in new[] { "snail", "Salubrious Snail" })
+        foreach (var representation in new[] { "snail", "Bramble Hollow" })
         {
             var identity = await ResolveDataAsync(sources, rows, suppressions, representation);
 
             Assert.Equal("snail", identity!.CanonicalSlug);
             Assert.Single(identity.SourceIds);
-            Assert.Contains("salubrioussnail", identity.FolderSlugs);
+            Assert.Contains("bramblehollow", identity.FolderSlugs);
             identities.Add(identity);
         }
 
@@ -255,16 +255,16 @@ public sealed class CreatorIdentityResolverTests : IDisposable
     public async Task ResolveAsync_SuppressionSlugAliasIsIncludedAsFolder()
     {
         var sources = Array.Empty<(string, string)>();
-        var rows = new[] { CreateRow("Salubrious Snail", "content-kb/salubrioussnail/one.md", "one") };
-        var suppressions = new[] { ("snail", (IReadOnlyList<string>)new[] { "Salubrious Snail", "snail-archive" }) };
+        var rows = new[] { CreateRow("Bramble Hollow", "content-kb/bramblehollow/one.md", "one") };
+        var suppressions = new[] { ("snail", (IReadOnlyList<string>)new[] { "Bramble Hollow", "snail-archive" }) };
 
         var identities = new List<CreatorIdentity>();
-        foreach (var representation in new[] { "Salubrious Snail", "snail-archive" })
+        foreach (var representation in new[] { "Bramble Hollow", "snail-archive" })
         {
             var identity = await ResolveDataAsync(sources, rows, suppressions, representation);
 
             Assert.Equal("snail", identity!.CanonicalSlug);
-            Assert.Contains("salubrioussnail", identity.FolderSlugs);
+            Assert.Contains("bramblehollow", identity.FolderSlugs);
             Assert.Contains("snail-archive", identity.FolderSlugs);
             identities.Add(identity);
         }
@@ -390,10 +390,10 @@ public sealed class CreatorIdentityResolverTests : IDisposable
         var sources = new ContentSourceStore(connection);
         var index = new ContentSiteIndexStore(connection);
         var suppressions = new CreatorSuppressionStore(connection);
-        await sources.InsertSourceAsync("salubrious-snail", "Salubrious Snail", ContentSourceType.Youtube, "https://example.test/one");
+        await sources.InsertSourceAsync("bramble-hollow", "Bramble Hollow", ContentSourceType.Youtube, "https://example.test/one");
         await sources.InsertSourceAsync("sal2brious", "Sal2brious", ContentSourceType.Youtube, "https://example.test/two");
-        await suppressions.SuppressAsync("salubrious-snail", new[] { "Salubrious Snail", "Sal2brious", "salubrioussnail", "sal2brious" }, "request", DateTimeOffset.UtcNow, null);
-        await index.UpsertRowAsync(CreateRow("Salubrious Snail", "content-kb/salubrioussnail/one.md", "one"));
+        await suppressions.SuppressAsync("bramble-hollow", new[] { "Bramble Hollow", "Sal2brious", "bramblehollow", "sal2brious" }, "request", DateTimeOffset.UtcNow, null);
+        await index.UpsertRowAsync(CreateRow("Bramble Hollow", "content-kb/bramblehollow/one.md", "one"));
         await index.UpsertRowAsync(CreateRow("Sal2brious", "content-kb/sal2brious/two.md", "two"));
         return new CreatorIdentityResolver(suppressions, sources, index);
     }
