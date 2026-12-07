@@ -269,6 +269,25 @@ public sealed class CutLabDecisionApplierTests
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Other Accepted" && decision.Kind == CutLabDecisionKind.Accepted);
     }
 
+    [Theory]
+    [InlineData(CutLabCutRoundEngine.Round1Key)]
+    [InlineData(CutLabCutRoundEngine.SecondPassDeferredKey)]
+    public void RestartRounds_UppercaseRejectedRoundKey_ClearsDecision(string round)
+    {
+        CutLabState state = BuildState(
+            new CutLabDecision
+            {
+                CardName = "Rejected Card",
+                Kind = CutLabDecisionKind.Rejected,
+                Round = round.ToUpperInvariant(),
+                Ordinal = 1,
+            });
+
+        CutLabState updated = CutLabDecisionApplier.RestartRounds(state);
+
+        Assert.Empty(updated.Decisions);
+    }
+
     private static CutLabState BuildState(params CutLabDecision[] decisions)
         => new()
         {
