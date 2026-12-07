@@ -272,6 +272,7 @@ public sealed class CutLabDecisionApplierTests
     [Theory]
     [InlineData(CutLabCutRoundEngine.Round1Key)]
     [InlineData(CutLabCutRoundEngine.SecondPassDeferredKey)]
+    [InlineData(CutLabCutRoundEngine.SecondPassRejectedKey)]
     public void RestartRounds_UppercaseRejectedRoundKey_ClearsDecision(string round)
     {
         CutLabState state = BuildState(
@@ -280,6 +281,23 @@ public sealed class CutLabDecisionApplierTests
                 CardName = "Rejected Card",
                 Kind = CutLabDecisionKind.Rejected,
                 Round = round.ToUpperInvariant(),
+                Ordinal = 1,
+            });
+
+        CutLabState updated = CutLabDecisionApplier.RestartRounds(state);
+
+        Assert.Empty(updated.Decisions);
+    }
+
+    [Fact]
+    public void RestartRounds_UppercaseDeferredRoundKey_ClearsDecision()
+    {
+        CutLabState state = BuildState(
+            new CutLabDecision
+            {
+                CardName = "Deferred Card",
+                Kind = CutLabDecisionKind.Deferred,
+                Round = CutLabCutRoundEngine.Round2Key.ToUpperInvariant(),
                 Ordinal = 1,
             });
 
