@@ -37,7 +37,7 @@ public sealed class EnsureYoutubeSourceTests
     [Fact]
     public async Task EnsureYoutubeSourceAsync_AlreadyExistsDisabled_ResolvesIdViaUrlAndEnables()
     {
-        const string url = "https://www.youtube.com/@playtowinmtg";
+        const string url = "https://www.youtube.com/@TempoLanternChannel";
         const long existingId = 12;
 
         // Why: InsertException simulates the UNIQUE constraint violation AddSourceAsync handles.

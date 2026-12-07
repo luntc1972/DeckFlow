@@ -71,7 +71,7 @@ public sealed class CreatorNameResolverTests
     public void FromChannelTitle_Normal_ReturnsTrimmedTitle()
     {
         Assert.Equal("The Command Zone", CreatorNameResolver.FromChannelTitle("  The Command Zone  "));
-        Assert.Equal("SaluSnail", CreatorNameResolver.FromChannelTitle("SaluSnail"));
+        Assert.Equal("Bramble", CreatorNameResolver.FromChannelTitle("Bramble"));
     }
 
     [Fact]

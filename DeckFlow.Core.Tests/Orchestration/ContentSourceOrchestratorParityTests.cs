@@ -30,7 +30,7 @@ public sealed class ContentSourceOrchestratorParityTests
     [Fact]
     public async Task AddSourceAsync_AlreadyExistsSameUrl_ReturnsSuccessOutcome()
     {
-        const string url = "https://www.youtube.com/@playtowinmtg";
+        const string url = "https://www.youtube.com/@TempoLanternChannel";
         var sourceStore = new RecordingContentSourceStore
         {
             InsertException = new InvalidOperationException("UNIQUE constraint failed: content_sources.source_url"),
@@ -78,7 +78,7 @@ public sealed class ContentSourceOrchestratorParityTests
                     SourceSlug = "tempo-lantern",
                     DisplayName = "Tempo Lantern",
                     SourceType = ContentSourceType.Youtube,
-                    SourceUrl = "https://www.youtube.com/@playtowinmtg",
+                    SourceUrl = "https://www.youtube.com/@TempoLanternChannel",
                     IsEnabled = true,
                     CreatedUtc = DateTimeOffset.Parse("2026-06-12T00:00:00Z")
                 }
@@ -87,7 +87,7 @@ public sealed class ContentSourceOrchestratorParityTests
 
         var result = await CreateOrchestrator(sourceStore)
             .AddSourceAsync(
-                "https://www.youtube.com/@playtowinpodcast",
+                "https://www.youtube.com/@TempoLanternChannelNew",
                 "Tempo Lantern",
                 ContentSourceType.Youtube,
                 progress: null,
