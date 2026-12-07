@@ -343,7 +343,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
     private readonly IScryfallCardResolver _scryfallCardResolver;
     private readonly IScryfallCollectionProtocol _collectionProtocol;
     private readonly IFeatureFlagCache? _featureFlags;
-    private readonly ICategoryKnowledgeStore? _categoryKnowledge;
+    private readonly ICategoryKnowledgeReader? _categoryKnowledge;
     private readonly ICommanderSpellbookService? _spellbook;
     private readonly ILogger<ManabaseAnalysisService> _logger;
     private readonly ICedhLandBaselineProvider? _cedhLandBaseline;
@@ -355,7 +355,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         IDeckEntryLoader deckEntryLoader,
         IScryfallCardResolver scryfallCardResolver,
         IFeatureFlagCache? featureFlags = null,
-        ICategoryKnowledgeStore? categoryKnowledge = null,
+        ICategoryKnowledgeReader? categoryKnowledge = null,
         ICommanderSpellbookService? spellbook = null,
         ILogger<ManabaseAnalysisService>? logger = null,
         ICedhLandBaselineProvider? cedhLandBaseline = null,

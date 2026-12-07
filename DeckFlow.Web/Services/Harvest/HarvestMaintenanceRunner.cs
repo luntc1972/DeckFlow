@@ -10,7 +10,7 @@ namespace DeckFlow.Web.Services.Harvest;
 public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMaintenanceRunner
 {
     private readonly object _lock = new();
-    private readonly ICategoryKnowledgeStore _store;
+    private readonly IHarvestJobStore _store;
     private readonly IHarvestMaintenanceRunStore _runStore;
     private readonly TimeSpan _persistInterval;
     private readonly TimeSpan _stopGrace;
@@ -22,12 +22,12 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
     private CancellationTokenSource? _operationCts;
 
     /// <summary>Initializes a maintenance runner using UTC time.</summary>
-    public HarvestMaintenanceRunner(ICategoryKnowledgeStore store, IHarvestMaintenanceRunStore runStore, ILogger<HarvestMaintenanceRunner> logger)
+    public HarvestMaintenanceRunner(IHarvestJobStore store, IHarvestMaintenanceRunStore runStore, ILogger<HarvestMaintenanceRunner> logger)
         : this(store, runStore, logger, () => DateTimeOffset.UtcNow)
     {
     }
 
-    internal HarvestMaintenanceRunner(ICategoryKnowledgeStore store, IHarvestMaintenanceRunStore runStore, ILogger<HarvestMaintenanceRunner> logger, Func<DateTimeOffset> utcNow, TimeSpan? persistInterval = null, TimeSpan? stopGrace = null)
+    internal HarvestMaintenanceRunner(IHarvestJobStore store, IHarvestMaintenanceRunStore runStore, ILogger<HarvestMaintenanceRunner> logger, Func<DateTimeOffset> utcNow, TimeSpan? persistInterval = null, TimeSpan? stopGrace = null)
     {
         _store = store;
         _runStore = runStore;

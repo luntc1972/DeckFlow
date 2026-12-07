@@ -26,6 +26,7 @@ public sealed class HarvestServiceCollectionExtensionsTests
         var services = new ServiceCollection();
         services.AddSingleton<IWebHostEnvironment>(environment);
         services.AddSingleton<ICategoryKnowledgeStore, FakeCategoryKnowledgeStore>();
+        services.AddCategoryKnowledgeRoleForwarding();
         services.AddSingleton<IFeatureFlagCache, FakeFeatureFlagCache>();
         services.AddSingleton<IArchidektCacheJobService, FakeArchidektCacheJobService>();
         services.AddMemoryCache();
@@ -62,6 +63,7 @@ public sealed class HarvestServiceCollectionExtensionsTests
         var services = new ServiceCollection();
         services.AddSingleton<IWebHostEnvironment>(environment);
         services.AddSingleton<ICategoryKnowledgeStore, FakeCategoryKnowledgeStore>();
+        services.AddCategoryKnowledgeRoleForwarding();
         services.AddSingleton<IFeatureFlagCache, FakeFeatureFlagCache>();
         services.AddSingleton<IArchidektCacheJobService, FakeArchidektCacheJobService>();
         services.AddMemoryCache();
@@ -82,6 +84,7 @@ public sealed class HarvestServiceCollectionExtensionsTests
         var services = new ServiceCollection();
         services.AddSingleton<IWebHostEnvironment>(environment);
         services.AddSingleton<ICategoryKnowledgeStore, FakeCategoryKnowledgeStore>();
+        services.AddCategoryKnowledgeRoleForwarding();
         services.AddSingleton<IFeatureFlagCache, FakeFeatureFlagCache>();
         services.AddSingleton<IArchidektCacheJobService, FakeArchidektCacheJobService>();
         services.AddMemoryCache();
@@ -104,6 +107,7 @@ public sealed class HarvestServiceCollectionExtensionsTests
         var services = new ServiceCollection();
         services.AddSingleton<IWebHostEnvironment>(environment);
         services.AddSingleton<ICategoryKnowledgeStore, FakeCategoryKnowledgeStore>();
+        services.AddCategoryKnowledgeRoleForwarding();
         services.AddSingleton<IFeatureFlagCache, FakeFeatureFlagCache>();
         services.AddMemoryCache();
         services.AddLogging();

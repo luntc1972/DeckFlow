@@ -20,4 +20,20 @@ public static class CategoryKnowledgeServiceCollectionExtensions
                 DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(environment)));
         return services;
     }
+
+    /// <summary>Registers the composite category knowledge store as a singleton.</summary>
+    public static IServiceCollection AddCategoryKnowledgeStore(this IServiceCollection services)
+    {
+        return services.AddSingleton<ICategoryKnowledgeStore, CategoryKnowledgeStore>();
+    }
+
+    /// <summary>Forwards each role to the existing composite singleton.</summary>
+    public static IServiceCollection AddCategoryKnowledgeRoleForwarding(this IServiceCollection services)
+    {
+        services.AddSingleton<ICategoryKnowledgeReader>(sp => sp.GetRequiredService<ICategoryKnowledgeStore>());
+        services.AddSingleton<ICategoryObservationWriter>(sp => sp.GetRequiredService<ICategoryKnowledgeStore>());
+        services.AddSingleton<IHarvestJobStore>(sp => sp.GetRequiredService<ICategoryKnowledgeStore>());
+        services.AddSingleton<IHarvestStatsStore>(sp => sp.GetRequiredService<ICategoryKnowledgeStore>());
+        return services;
+    }
 }

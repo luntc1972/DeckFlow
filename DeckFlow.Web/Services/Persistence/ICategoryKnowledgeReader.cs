@@ -1,0 +1,60 @@
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Reporting;
+
+namespace DeckFlow.Web.Services;
+
+/// <summary>
+/// Reads stored category observations and deck counts.
+/// </summary>
+public interface ICategoryKnowledgeReader
+{
+    /// <summary>
+    /// Returns stored category observations for a card, optionally narrowed to one board.
+    /// </summary>
+    /// <param name="cardName">Card name to query.</param>
+    /// <param name="boardFilter">Optional board name used to filter observations.</param>
+    /// <param name="cancellationToken">Token used to cancel the query.</param>
+    /// <returns>The matching category observation rows for the card.</returns>
+    Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default);
+    /// <summary>Returns all card-category observations from decks led by the specified commander.</summary>
+    Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Returns the number of decks already processed by the category cache.
+    /// </summary>
+    Task<int> GetProcessedDeckCountAsync(CancellationToken cancellationToken = default);
+    /// <summary>Returns the count of processed decks led by the specified commander.</summary>
+    Task<int> GetCommanderDeckCountAsync(string commanderName, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Returns cached category names for a card.
+    /// </summary>
+    /// <param name="cardName">Card name to query.</param>
+    /// <param name="cancellationToken">Token used to cancel the query.</param>
+    Task<IReadOnlyList<string>> GetCategoriesAsync(string cardName, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Returns cached per-category deck counts for a card, keyed by canonical category label.
+    /// </summary>
+    /// <param name="cardName">Card name to query.</param>
+    /// <param name="cancellationToken">Token used to cancel the query.</param>
+    Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsAsync(string cardName, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Returns cached category names for many cards in a single round-trip. Prefer this over calling
+    /// <see cref="GetCategoriesAsync"/> in a loop: a per-card loop over a full decklist issues one
+    /// database query per card, which can exhaust a request timeout on a large deck. The result is
+    /// keyed by the original requested name (case-insensitive) and every distinct name gets an entry.
+    /// </summary>
+    /// <param name="cardNames">Card names to resolve.</param>
+    /// <param name="cancellationToken">Token used to cancel the query.</param>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns category names narrowed by caller-supplied noise-reduction limits.</summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CategoryLookupOptions options, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Returns deck-level totals for a card, optionally narrowed to one board.
+    /// </summary>
+    /// <param name="cardName">Card name to total.</param>
+    /// <param name="boardFilter">Optional board name used to filter deck totals.</param>
+    /// <param name="cancellationToken">Token used to cancel the totals query.</param>
+    /// <returns>The aggregate deck totals for the requested card.</returns>
+    Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default);
+}

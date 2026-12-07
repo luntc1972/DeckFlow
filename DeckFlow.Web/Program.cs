@@ -310,7 +310,8 @@ public partial class Program
             }
         });
         builder.Services.AddDeckFlowPromptVariants();
-        builder.Services.AddSingleton<ICategoryKnowledgeStore, CategoryKnowledgeStore>();
+        builder.Services.AddCategoryKnowledgeStore();
+        builder.Services.AddCategoryKnowledgeRoleForwarding();
         builder.Services.AddDeckFlowPacketServices();
         builder.Services.AddSingleton<ArchidektCacheJobService>();
         builder.Services.AddSingleton<IArchidektCacheJobService>(sp => sp.GetRequiredService<ArchidektCacheJobService>());

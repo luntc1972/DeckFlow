@@ -73,6 +73,7 @@ public sealed class DiCompositionExtensionsTests
         services.AddScoped<IDeckEntryLoader, StubDeckEntryLoader>();
         services.AddDeckFlowManabaseServices();
         services.AddSingleton<ICategoryKnowledgeStore, FakeCategoryKnowledgeStore>();
+        services.AddCategoryKnowledgeRoleForwarding();
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
         services.AddSingleton<DeckFlow.Web.Services.Bracket.IGameChangerCatalogService,
             DeckFlow.Web.Services.Bracket.GameChangerCatalogService>();
@@ -141,6 +142,7 @@ public sealed class DiCompositionExtensionsTests
         services.Configure<AiPlatformOptions>(_ => { });
         services.AddScoped<IDeckEntryLoader, StubDeckEntryLoader>();
         services.AddSingleton<ICategoryKnowledgeStore, FakeCategoryKnowledgeStore>();
+        services.AddCategoryKnowledgeRoleForwarding();
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
         services.AddSingleton<DeckFlow.Web.Services.Bracket.IGameChangerCatalogService,
             DeckFlow.Web.Services.Bracket.GameChangerCatalogService>();

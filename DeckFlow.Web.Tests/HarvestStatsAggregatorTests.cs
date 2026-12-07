@@ -518,6 +518,7 @@ public sealed class HarvestStatsAggregatorTests
         };
         var service = new ArchidektCacheJobService(
             knowledgeStore,
+            knowledgeStore,
             runStore,
             new HarvestThrottleStore(path),
             new FakeHarvestScheduleCache(),

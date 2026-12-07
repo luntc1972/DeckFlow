@@ -3667,6 +3667,7 @@ public sealed class CutLabPageServiceTests
         services.AddSingleton<CutLabDeltaCache>();
         services.AddScoped<ICutLabAnalysisContextBuilder, CutLabAnalysisContextBuilder>();
         services.AddSingleton<ICategoryKnowledgeStore>(new FakeCategoryKnowledgeStore());
+        services.AddCategoryKnowledgeRoleForwarding();
         services.AddSingleton<ICommanderSpellbookService>(new FakeSpellbookService());
         if (!omitSimulationService)
         {

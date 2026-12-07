@@ -22,7 +22,7 @@ public sealed class CommanderCategoryNormsProvider : ICommanderCategoryNormsProv
     private static readonly SemaphoreSlim[] Stripes = Enumerable.Range(0, StripeCount).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
 
     private readonly ICommanderCategoryService _categoryService;
-    private readonly ICategoryKnowledgeStore _knowledgeStore;
+    private readonly ICategoryKnowledgeReader _knowledgeStore;
     private readonly IMemoryCache _memoryCache;
     private readonly ILogger<CommanderCategoryNormsProvider> _logger;
     private readonly TimeSpan _lookupTimeout;
@@ -32,7 +32,7 @@ public sealed class CommanderCategoryNormsProvider : ICommanderCategoryNormsProv
     /// </summary>
     public CommanderCategoryNormsProvider(
         ICommanderCategoryService categoryService,
-        ICategoryKnowledgeStore knowledgeStore,
+        ICategoryKnowledgeReader knowledgeStore,
         IMemoryCache memoryCache,
         ILogger<CommanderCategoryNormsProvider> logger)
         : this(categoryService, knowledgeStore, memoryCache, logger, DefaultLookupTimeout)
@@ -41,7 +41,7 @@ public sealed class CommanderCategoryNormsProvider : ICommanderCategoryNormsProv
 
     internal CommanderCategoryNormsProvider(
         ICommanderCategoryService categoryService,
-        ICategoryKnowledgeStore knowledgeStore,
+        ICategoryKnowledgeReader knowledgeStore,
         IMemoryCache memoryCache,
         ILogger<CommanderCategoryNormsProvider> logger,
         TimeSpan lookupTimeout)

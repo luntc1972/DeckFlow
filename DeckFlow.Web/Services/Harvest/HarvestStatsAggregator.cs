@@ -21,7 +21,7 @@ public sealed class HarvestStatsAggregator : IHarvestStatsAggregator
     private readonly IHarvestRunStore _runStore;
     private readonly IHarvestScheduleCache _scheduleCache;
     private readonly IHarvestUpdateScheduleCache _updateScheduleCache;
-    private readonly ICategoryKnowledgeStore _categoryStore;
+    private readonly IHarvestStatsStore _categoryStore;
     private readonly IMemoryCache _memoryCache;
     private readonly ILogger<HarvestStatsAggregator> _logger;
     private readonly IOptions<HarvestHealthOptions> _healthOptions;
@@ -45,7 +45,7 @@ public sealed class HarvestStatsAggregator : IHarvestStatsAggregator
         IHarvestRunStore runStore,
         IHarvestScheduleCache scheduleCache,
         IHarvestUpdateScheduleCache updateScheduleCache,
-        ICategoryKnowledgeStore categoryStore,
+        IHarvestStatsStore categoryStore,
         IMemoryCache memoryCache,
         ILogger<HarvestStatsAggregator> logger,
         IOptions<HarvestHealthOptions> healthOptions)
@@ -57,7 +57,7 @@ public sealed class HarvestStatsAggregator : IHarvestStatsAggregator
         IHarvestRunStore runStore,
         IHarvestScheduleCache scheduleCache,
         IHarvestUpdateScheduleCache updateScheduleCache,
-        ICategoryKnowledgeStore categoryStore,
+        IHarvestStatsStore categoryStore,
         IMemoryCache memoryCache,
         ILogger<HarvestStatsAggregator> logger,
         IOptions<HarvestHealthOptions> healthOptions,
