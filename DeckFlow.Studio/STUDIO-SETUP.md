@@ -30,6 +30,8 @@ That script sets:
 - If `MTG_DATA_DIR` is set → data lives under `%MTG_DATA_DIR%\studio\`
 - If not set → data lives under `.\artifacts\studio\` (relative to the working dir)
 
+Creator tools read `category-knowledge.db` from the parent of the Studio data directory, sharing the local Web database.
+
 Inside that folder:
 - `content-kb.db` — SQLite store (sources, videos, site index, blocked videos, harvest runs, spend ledger)
 - `content-kb\` — artifact root (distilled prompt files copied here)

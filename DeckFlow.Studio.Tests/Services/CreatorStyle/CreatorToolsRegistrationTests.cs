@@ -1,6 +1,7 @@
 using System.Reflection;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Storage;
@@ -71,6 +72,18 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
         {
             Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER", prior);
         }
+    }
+
+    [Fact]
+    public void AddStudioCreatorTools_CategoryKnowledgeRepository_UsesParentDatabase()
+    {
+        var services = new ServiceCollection();
+        services.AddStudioCreatorTools(Path.Combine(_dataDirectory, "studio"));
+
+        using var provider = services.BuildServiceProvider();
+        var repository = provider.GetRequiredService<CategoryKnowledgeRepository>();
+
+        Assert.Equal(Path.Combine(_dataDirectory, "category-knowledge.db"), repository.DatabasePath);
     }
 
     private ServiceCollection CreateServices()

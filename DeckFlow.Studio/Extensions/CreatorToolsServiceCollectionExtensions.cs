@@ -1,14 +1,14 @@
 using System.Net.Http.Headers;
-using DeckFlow.Core.Integration;
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
+using DeckFlow.Core.Storage;
+using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
-using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Web.Services.Scryfall;
-using DeckFlow.Core.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Extensions;
@@ -19,7 +19,7 @@ namespace DeckFlow.Studio.Extensions;
 public static class CreatorToolsServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the single creator-style service graph for the admin-only creator-style engine (D-10).
+    /// Registers the service graph for Studio local creator tools.
     /// </summary>
     /// <param name="services">DI service collection.</param>
     /// <param name="dataDirectory">Directory containing local creator artifacts.</param>
@@ -53,7 +53,9 @@ public static class CreatorToolsServiceCollectionExtensions
         services.AddSingleton<FeatureFlagCache>();
         services.AddSingleton<IFeatureFlagCache>(provider => provider.GetRequiredService<FeatureFlagCache>());
         services.AddHostedService(provider => provider.GetRequiredService<FeatureFlagCache>());
-        services.AddSingleton(_ => new CategoryKnowledgeRepository(Path.Combine(dataDirectory, "category-knowledge.db")));
+        // Why: Studio creator tools share the local category knowledge database used by Web.
+        var artifactsDirectory = Directory.GetParent(Path.GetFullPath(dataDirectory))!.FullName;
+        services.AddSingleton(_ => new CategoryKnowledgeRepository(Path.Combine(artifactsDirectory, "category-knowledge.db")));
         services.AddSingleton<ICardNameGrounder, ScryfallCardNameGrounder>();
         services.AddSingleton<ICardGroundingGuard, CardGroundingGuard>();
 
