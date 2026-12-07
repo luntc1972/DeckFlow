@@ -308,8 +308,8 @@ New tool (behind `tool.deck-modules.enabled`, seeded OFF):
 - **Deck Modules** (`/deck-modules`): import one baseline Commander deck, keep its legal command
   zone fixed, and manually assign the rest of the pool to a shared Core plus 2-4 named strategy
   alternatives with linked mana support. Selecting one alternative compiles it into a single
-  100-card configuration with legality diagnostics and an exact IN/OUT/reset swap checklist,
-  in-process with no network calls during compile.
+  100-card configuration with legality diagnostics (card facts are looked up through Scryfall;
+  see 2026.12.1) and an exact IN/OUT/reset swap checklist.
 - **Per-configuration analysis**: mana-base and interaction/signal deltas against the existing Mana
   Base and Bracket/Game Changer math, a two-up comparison table between compiled configurations, and
   a short-lived handoff link that opens the full Mana Base report already populated with the
