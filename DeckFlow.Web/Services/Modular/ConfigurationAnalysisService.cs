@@ -71,6 +71,7 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // Why: Analysis is not a legality verdict, so compile without Scryfall lookup to avoid spending the shared throttle and per-client lookup budget.
         var compileResult = _pageService.Compile(request.Configuration);
         if (!compileResult.Succeeded)
         {
