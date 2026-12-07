@@ -106,15 +106,12 @@ internal sealed class ThrowingContentVideoStore : IContentVideoStore
 
 internal sealed class ThrowingContentSiteIndexStore : IContentSiteIndexStore
 {
-    public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(EnsureSchemaAsync)} must not be called by the current path");
 
     public Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(UpsertRowAsync)} must not be called by the current path");
 
-    public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(UpsertRowPreservingVisibilityAsync)} must not be called by the current path");
 
     public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(UpsertContentColumnsOnlyAsync)} must not be called by the current path");
@@ -122,8 +119,6 @@ internal sealed class ThrowingContentSiteIndexStore : IContentSiteIndexStore
     public Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(string naturalKeyType, string naturalKeyValue, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(GetByNaturalKeyAsync)} must not be called by the current path");
 
-    public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(GetPublishedRowsAsync)} must not be called by the current path");
 
     public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(GetApprovedRowsAsync)} must not be called by the current path");
@@ -134,14 +129,8 @@ internal sealed class ThrowingContentSiteIndexStore : IContentSiteIndexStore
     public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(GetByIdAsync)} must not be called by the current path");
 
-    public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(GetPublishedByIdAsync)} must not be called by the current path");
 
-    public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(SetVisibilityAsync)} must not be called by the current path");
 
-    public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(SetHiddenAsync)} must not be called by the current path");
 
     public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(DeleteByIdAsync)} must not be called by the current path");
@@ -149,17 +138,9 @@ internal sealed class ThrowingContentSiteIndexStore : IContentSiteIndexStore
     public Task<int> DeleteAllRowsAsync(CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(DeleteAllRowsAsync)} must not be called by the current path");
 
-    public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(SetEvergreenAsync)} must not be called by the current path");
 
-    public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(SetVisibilityBySourceAsync)} must not be called by the current path");
 
-    public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(SetVisibilityByCreatorAsync)} must not be called by the current path");
 
-    public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(SetHiddenBySourceAsync)} must not be called by the current path");
 
     public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(SetApprovalStatusAsync)} must not be called by the current path");
@@ -170,8 +151,6 @@ internal sealed class ThrowingContentSiteIndexStore : IContentSiteIndexStore
     public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default)
         => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(StampPushedToProdAsync)} must not be called by the current path");
 
-    public Task<int> SetVisibilityAsync(IReadOnlyList<(string Type, string Value)> keys, bool visible, CancellationToken cancellationToken = default)
-        => throw new InvalidOperationException($"{nameof(ThrowingContentSiteIndexStore)}.{nameof(SetVisibilityAsync)} must not be called by the current path");
 }
 
 internal sealed class ThrowingContentHarvestRunStore : IContentHarvestRunStore

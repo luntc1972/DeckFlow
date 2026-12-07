@@ -176,8 +176,6 @@ public sealed class ContentArtifactCopyTests : IDisposable
     /// </summary>
     private sealed class FakeApprovedIndexStore : IContentSiteIndexStore
     {
-        public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
         private readonly IReadOnlyList<ContentSiteIndexRow> _rows;
 
         public FakeApprovedIndexStore(IReadOnlyList<ContentSiteIndexRow> rows)
@@ -195,8 +193,6 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -204,8 +200,6 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(string naturalKeyType, string naturalKeyValue, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetAllRowsAsync(CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -213,14 +207,8 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -228,14 +216,8 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task<int> DeleteAllRowsAsync(CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -246,7 +228,5 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default)
             => Task.FromResult(0);
 
-        public Task<int> SetVisibilityAsync(IReadOnlyList<(string Type, string Value)> keys, bool visible, CancellationToken cancellationToken = default)
-            => Task.FromResult(0);
     }
 }

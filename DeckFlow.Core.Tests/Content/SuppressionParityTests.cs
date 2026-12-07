@@ -42,7 +42,7 @@ public sealed class SuppressionParityTests : IDisposable
         var resolver = new Resolver();
         if (identity is not null) resolver.Identities[source] = identity;
         var store = new ContentSiteIndexStore(_databasePath, suppressionStore, new Lazy<ICreatorIdentityResolver>(() => resolver));
-        await store.UpsertRowPreservingVisibilityAsync(Row(source, artifactPath));
+        await store.UpsertContentColumnsOnlyAsync(Row(source, artifactPath));
 
         var rows = await store.GetApprovedRowsAsync();
 

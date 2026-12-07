@@ -209,25 +209,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
-    public async Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
-    {
-        ValidateRowForUpsert(row);
-        var naturalKey = GetNaturalKey(row);
-        ValidateArtifactPath(row.ArtifactPath);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        var parameters = BuildUpsertParameters(row, naturalKey);
-        parameters.Add("isVisible", false);
-        parameters.Add("isHidden", false);
-        parameters.Add("isEvergreen", false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await connection.ExecuteAsync(new CommandDefinition(
-            UpsertPreservingVisibilitySql,
-            parameters,
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
 
     /// <inheritdoc />
     public async Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
@@ -269,24 +250,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         return row is null ? null : ContentSiteIndexRowMapper.ToRow(row);
     }
 
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await connection.QueryAsync<ContentSiteIndexReadModel>(new CommandDefinition(
-            $"""
-            SELECT {ContentSiteIndexReadColumns.SelectList}
-              FROM content_site_index
-             WHERE is_visible = @visible
-               AND approval_status = 'approved'
-             ORDER BY source, title, id;
-            """,
-            new { visible = true },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-        return await ExcludeSuppressedCreatorsAsync(rows.Select(ContentSiteIndexRowMapper.ToRow).ToList(), cancellationToken).ConfigureAwait(false);
-    }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default)
@@ -338,61 +301,8 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         return row is null ? null : ContentSiteIndexRowMapper.ToRow(row);
     }
 
-    /// <inheritdoc />
-    public async Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
 
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        // Why: defense-in-depth on the public detail route — a drifted visible-but-pending row
-        // must never render at /content-kb/{id}; GetByIdAsync stays unfiltered for admin/Studio.
-        var row = await connection.QuerySingleOrDefaultAsync<ContentSiteIndexReadModel>(new CommandDefinition(
-            $"""
-            SELECT {ContentSiteIndexReadColumns.SelectList}
-              FROM content_site_index
-             WHERE id = @id
-               AND is_visible = @visible
-               AND approval_status = 'approved';
-            """,
-            new { id, visible = true },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-        if (row is null) return null;
-        return (await ExcludeSuppressedCreatorsAsync(new[] { ContentSiteIndexRowMapper.ToRow(row) }, cancellationToken).ConfigureAwait(false)).SingleOrDefault();
-    }
 
-    /// <inheritdoc />
-    public async Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteAsync(new CommandDefinition(
-            """
-            UPDATE content_site_index
-               SET is_visible = @visible,
-                   is_hidden = FALSE
-             WHERE id = @id;
-            """,
-            new { visible, id },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
-
-    /// <inheritdoc />
-    public async Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteAsync(new CommandDefinition(
-            """
-            UPDATE content_site_index
-               SET is_hidden = @hidden,
-                   is_visible = CASE WHEN @hidden THEN FALSE ELSE is_visible END
-             WHERE id = @id;
-            """,
-            new { hidden, id },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
 
     /// <inheritdoc />
     public async Task<int> SetBodySha256IfNullAsync(long id, string bodySha256, CancellationToken cancellationToken = default)
@@ -457,63 +367,8 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Sets evergreen flag for a single site-index row.
-    /// </summary>
-    /// <param name="id">Site-index row identifier.</param>
-    /// <param name="evergreen">Whether the row should be evergreen.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The number of rows updated.</returns>
-    public async Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
 
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteAsync(new CommandDefinition(
-            """
-            UPDATE content_site_index
-               SET is_evergreen = @evergreen
-             WHERE id = @id;
-            """,
-            new { evergreen, id },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
 
-    /// <inheritdoc />
-    public async Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(source);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteAsync(new CommandDefinition(
-            """
-            UPDATE content_site_index
-               SET is_visible = @visible,
-                   is_hidden = FALSE
-             WHERE source = @source;
-            """,
-            new { visible, source },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
-
-    /// <inheritdoc />
-    public async Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(source);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteAsync(new CommandDefinition(
-            """
-            UPDATE content_site_index
-               SET is_hidden = @hidden,
-                   is_visible = CASE WHEN @hidden THEN FALSE ELSE is_visible END
-             WHERE source = @source;
-            """,
-            new { hidden, source },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
 
     /// <inheritdoc />
     public async Task<int> SetApprovalStatusAsync(
@@ -613,78 +468,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         return total;
     }
 
-    /// <inheritdoc />
-    public async Task<int> SetAwaitingConfirmAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        DateTimeOffset whenUtc,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-        if (keys.Count == 0)
-        {
-            return 0;
-        }
 
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        // Why: one transaction = atomic + one logical round-trip (mirrors StampPushedToProdAsync).
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        const string sql = """
-            UPDATE content_site_index
-               SET awaiting_confirm_utc = @whenUtc
-             WHERE natural_key_type = @type
-               AND natural_key_value = @value;
-            """;
-        var total = 0;
-        foreach (var (type, value) in keys)
-        {
-            total += await connection.ExecuteAsync(new CommandDefinition(
-                sql,
-                new { whenUtc, type, value },
-                transaction: transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return total;
-    }
-
-    /// <inheritdoc />
-    public async Task<int> ClearAwaitingConfirmAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-        if (keys.Count == 0)
-        {
-            return 0;
-        }
-
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        // Why: one transaction = atomic + one logical round-trip (mirrors StampPushedToProdAsync).
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        const string sql = """
-            UPDATE content_site_index
-               SET awaiting_confirm_utc = NULL
-             WHERE natural_key_type = @type
-               AND natural_key_value = @value;
-            """;
-        var total = 0;
-        foreach (var (type, value) in keys)
-        {
-            total += await connection.ExecuteAsync(new CommandDefinition(
-                sql,
-                new { type, value },
-                transaction: transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return total;
-    }
 
     /// <inheritdoc />
     public async Task UpsertContentColumnsOnlyBatchAsync(
@@ -766,86 +550,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
-    public async Task<int> SetVisibilityAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        bool visible,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-        if (keys.Count == 0)
-        {
-            return 0;
-        }
 
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        // Why: one transaction = atomic + one logical round-trip (mirrors StampPushedToProdAsync).
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        // is_hidden cleared unconditionally, exactly mirroring the single-row SetVisibilityAsync(long, bool).
-        const string sql = """
-            UPDATE content_site_index
-               SET is_visible = @visible,
-                   is_hidden = FALSE
-             WHERE natural_key_type = @type
-               AND natural_key_value = @value;
-            """;
-        var total = 0;
-        foreach (var (type, value) in keys)
-        {
-            total += await connection.ExecuteAsync(new CommandDefinition(
-                sql,
-                new { visible, type, value },
-                transaction: transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return total;
-    }
-
-    /// <inheritdoc />
-    public async Task<int> HideSeedManagedAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-        if (keys.Count == 0)
-        {
-            return 0;
-        }
-
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        // Why: one transaction = atomic + one logical round-trip (mirrors the batch SetVisibilityAsync).
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        // Why (Codex 91-08 HIGH / SYNC-17 invariant): the seed_managed = TRUE predicate lives IN the WHERE so a
-        // prod-owned row whose marker flipped to false/null between the coordinator's fresh read and this write is
-        // atomically protected — the write itself, not a caller-side snapshot, is the last word on ownership. A
-        // prod-owned row can never be hidden by Apply. Non-seed-managed keys simply do not match and are skipped.
-        const string sql = """
-            UPDATE content_site_index
-               SET is_visible = FALSE,
-                   is_hidden = FALSE
-             WHERE natural_key_type = @type
-               AND natural_key_value = @value
-               AND seed_managed = @seedManagedTrue;
-            """;
-        var total = 0;
-        foreach (var (type, value) in keys)
-        {
-            total += await connection.ExecuteAsync(new CommandDefinition(
-                sql,
-                new { type, value, seedManagedTrue = true },
-                transaction: transaction,
-                cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return total;
-    }
 
     /// <summary>
     /// Shared required-field validation for all three <c>Upsert*Async</c> row variants and the
@@ -918,53 +623,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         return _suppressionFilter is null ? rows : await _suppressionFilter.FilterRowsAsync(rows, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
-    public async Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(identity);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        var displayNames = identity.DisplayNames.ToArray();
-        var folderSlugs = identity.FolderSlugs.Distinct().ToArray();
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var candidates = await connection.QueryAsync<CreatorPurgeCandidate>(new CommandDefinition(
-            "SELECT id, artifact_path AS ArtifactPath FROM content_site_index WHERE artifact_path LIKE 'content-kb/%';",
-            transaction: transaction,
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-        var folderIds = candidates
-            .Where(candidate => folderSlugs.Contains(CreatorArtifactPathParser.GetFolder(candidate.ArtifactPath), StringComparer.Ordinal))
-            .Select(candidate => candidate.Id)
-            .ToArray();
-        var parameters = new { displayNames, folderIds };
-        var sql = _connectionInfo.IsPostgres
-            ? "DELETE FROM content_site_index WHERE source = ANY(@displayNames) OR id = ANY(@folderIds);"
-            : "DELETE FROM content_site_index WHERE source IN @displayNames OR id IN @folderIds;";
-        var count = await connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return count;
-    }
 
-    /// <inheritdoc />
-    public async Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(identity);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        var displayNames = identity.DisplayNames.ToArray();
-        var folderSlugs = identity.FolderSlugs.Distinct().ToArray();
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var candidates = await connection.QueryAsync<CreatorPurgeCandidate>(new CommandDefinition(
-            "SELECT id, artifact_path AS ArtifactPath FROM content_site_index WHERE artifact_path LIKE 'content-kb/%';",
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-        var folderIds = candidates
-            .Where(candidate => folderSlugs.Contains(CreatorArtifactPathParser.GetFolder(candidate.ArtifactPath), StringComparer.Ordinal))
-            .Select(candidate => candidate.Id)
-            .ToArray();
-        var parameters = new { displayNames, folderIds, visible };
-        var sql = _connectionInfo.IsPostgres
-            ? "UPDATE content_site_index SET is_visible = @visible WHERE source = ANY(@displayNames) OR id = ANY(@folderIds);"
-            : "UPDATE content_site_index SET is_visible = @visible WHERE source IN @displayNames OR id IN @folderIds;";
-        return await connection.ExecuteAsync(new CommandDefinition(sql, parameters, cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
 
     /// <summary>Maps site-index rows needed to hide artifact folders belonging to a suppressed creator.</summary>
     private sealed class CreatorPurgeCandidate
@@ -1104,66 +763,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
           is_hidden          = EXCLUDED.is_hidden,
           is_evergreen       = EXCLUDED.is_evergreen,
           body_sha256        = EXCLUDED.body_sha256;
-        """;
-
-    private const string UpsertPreservingVisibilitySql = """
-        INSERT INTO content_site_index (
-          source,
-          title,
-          video_url,
-          artifact_path,
-          published_utc,
-          indexed_utc,
-          archetype_tags,
-          bracket_tags,
-          card_category_tags,
-          natural_key_type,
-          natural_key_value,
-          approval_status,
-          is_visible,
-          is_hidden,
-          is_evergreen,
-          body_sha256,
-          seed_managed)
-        VALUES (
-          @source,
-          @title,
-          @videoUrl,
-          @artifactPath,
-          @publishedUtc,
-          @indexedUtc,
-          @archetypeTags,
-          @bracketTags,
-          @cardCategoryTags,
-          @naturalKeyType,
-          @naturalKeyValue,
-          @approvalStatus,
-          @isVisible,
-          @isHidden,
-          @isEvergreen,
-          @bodySha256,
-          @seedManaged)
-        ON CONFLICT (natural_key_type, natural_key_value) DO UPDATE SET
-          source             = EXCLUDED.source,
-          title              = EXCLUDED.title,
-          video_url          = EXCLUDED.video_url,
-          artifact_path      = EXCLUDED.artifact_path,
-          published_utc      = EXCLUDED.published_utc,
-          indexed_utc        = EXCLUDED.indexed_utc,
-          archetype_tags     = EXCLUDED.archetype_tags,
-          bracket_tags       = EXCLUDED.bracket_tags,
-          card_category_tags = EXCLUDED.card_category_tags,
-          approval_status    = EXCLUDED.approval_status,
-          is_visible         = content_site_index.is_visible,
-          is_hidden          = content_site_index.is_hidden,
-          is_evergreen       = content_site_index.is_evergreen,
-          -- body_sha256 is OVERWRITTEN from EXCLUDED (like indexed_utc), NOT preserved (WARNING 1):
-          -- a corrected seed hash must propagate on reseed, protecting D-08's one-time backfill intent.
-          body_sha256        = EXCLUDED.body_sha256,
-          -- seed_managed is ALWAYS overwritten TRUE-from-EXCLUDED on this variant (not preserved like
-          -- is_visible/is_hidden/is_evergreen): every row passing through the seed-load path is by
-          -- definition (re)entering the seed-managed set (D-01).
-          seed_managed       = EXCLUDED.seed_managed;
         """;
 
     private const string UpsertContentColumnsOnlySql = """

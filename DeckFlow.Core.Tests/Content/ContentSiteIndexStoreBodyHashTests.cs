@@ -133,30 +133,6 @@ public sealed class ContentSiteIndexStoreBodyHashTests : IDisposable
 
     // ── Reseed overwrite-from-EXCLUDED round-trip ────────────────────────────
 
-    [Fact]
-    public async Task UpsertRowPreservingVisibilityAsync_ReseedWithNewHash_OverwritesStoredHash()
-    {
-        var store = new ContentSiteIndexStore(_dbPath);
-        var firstHash = new string('c', 64);
-        var secondHash = new string('d', 64);
-
-        // First reseed sets is_visible=false (default) and the first hash.
-        await store.UpsertRowPreservingVisibilityAsync(CreateYoutubeRow("yt-reseed-hash", bodySha256: firstHash));
-
-        // Admin makes the row visible via a real curation action (not the reseed path).
-        var firstRow = await store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-reseed-hash");
-        Assert.NotNull(firstRow);
-        await store.SetVisibilityAsync(firstRow!.Id, visible: true);
-
-        // Second reseed carries a corrected hash — must overwrite, while is_visible stays preserved.
-        await store.UpsertRowPreservingVisibilityAsync(CreateYoutubeRow("yt-reseed-hash", bodySha256: secondHash));
-
-        var reseeded = await store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-reseed-hash");
-        Assert.NotNull(reseeded);
-        Assert.Equal(secondHash, reseeded!.BodySha256);
-        Assert.True(reseeded.IsVisible, "is_visible must still be preserved by the reseed path");
-    }
-
     // ── Legacy null round-trips as null ──────────────────────────────────────
 
     [Fact]
@@ -274,27 +250,16 @@ public sealed class ContentSiteIndexStoreBodyHashTests : IDisposable
     /// </summary>
     private sealed class NonImplementingStoreDouble : IContentSiteIndexStore
     {
-        public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(string naturalKeyType, string naturalKeyValue, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetAllRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> SetApprovalStatusAsync(IReadOnlyList<(string Type, string Value)> keys, string status, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityAsync(IReadOnlyList<(string Type, string Value)> keys, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
     }
 }

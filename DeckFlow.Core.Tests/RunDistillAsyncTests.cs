@@ -662,8 +662,6 @@ public sealed class RunDistillAsyncTests : IDisposable
 
     private sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
     {
-        public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public List<ContentSiteIndexRow> Rows { get; } = [];
 
         public List<ContentSiteIndexRow> ContentColumnsOnlyUpserts { get; } = [];
@@ -679,23 +677,6 @@ public sealed class RunDistillAsyncTests : IDisposable
             return Task.CompletedTask;
         }
 
-        public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
-        {
-            var index = Rows.FindIndex(existing => MatchesNaturalKey(existing, row));
-            if (index < 0)
-            {
-                Rows.Add(row with { IsVisible = false, IsHidden = false });
-                return Task.CompletedTask;
-            }
-
-            Rows[index] = row with
-            {
-                Id = Rows[index].Id,
-                IsVisible = Rows[index].IsVisible,
-                IsHidden = Rows[index].IsHidden
-            };
-            return Task.CompletedTask;
-        }
 
         public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
         {
@@ -710,8 +691,6 @@ public sealed class RunDistillAsyncTests : IDisposable
             CancellationToken cancellationToken = default)
             => Task.FromResult(Rows.FirstOrDefault(row => MatchesNaturalKey(row, naturalKeyType, naturalKeyValue)));
 
-        public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Rows.Where(row => row.IsVisible).ToArray());
 
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Rows.Where(row => row.ApprovalStatus == "approved").ToArray());
@@ -722,46 +701,8 @@ public sealed class RunDistillAsyncTests : IDisposable
         public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
             => Task.FromResult(Rows.FirstOrDefault(row => row.Id == id));
 
-        public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default)
-            => Task.FromResult(Rows.FirstOrDefault(row => row.Id == id && row.IsVisible && row.ApprovalStatus == "approved"));
 
-        public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default)
-        {
-            var count = 0;
-            for (var i = 0; i < Rows.Count; i++)
-            {
-                if (Rows[i].Id != id)
-                {
-                    continue;
-                }
 
-                Rows[i] = Rows[i] with { IsVisible = visible, IsHidden = false };
-                count++;
-            }
-
-            return Task.FromResult(count);
-        }
-
-        public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default)
-        {
-            var count = 0;
-            for (var i = 0; i < Rows.Count; i++)
-            {
-                if (Rows[i].Id != id)
-                {
-                    continue;
-                }
-
-                Rows[i] = Rows[i] with
-                {
-                    IsHidden = hidden,
-                    IsVisible = hidden ? false : Rows[i].IsVisible
-                };
-                count++;
-            }
-
-            return Task.FromResult(count);
-        }
 
         public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default)
         {
@@ -770,60 +711,8 @@ public sealed class RunDistillAsyncTests : IDisposable
             return Task.FromResult(removed);
         }
 
-        public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default)
-        {
-            var count = 0;
-            for (var i = 0; i < Rows.Count; i++)
-            {
-                if (Rows[i].Id != id)
-                {
-                    continue;
-                }
 
-                Rows[i] = Rows[i] with { IsEvergreen = evergreen };
-                count++;
-            }
 
-            return Task.FromResult(count);
-        }
-
-        public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default)
-        {
-            var count = 0;
-            for (var i = 0; i < Rows.Count; i++)
-            {
-                if (!string.Equals(Rows[i].Source, source, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                Rows[i] = Rows[i] with { IsVisible = visible, IsHidden = false };
-                count++;
-            }
-
-            return Task.FromResult(count);
-        }
-
-        public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default)
-        {
-            var count = 0;
-            for (var i = 0; i < Rows.Count; i++)
-            {
-                if (!string.Equals(Rows[i].Source, source, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                Rows[i] = Rows[i] with
-                {
-                    IsHidden = hidden,
-                    IsVisible = hidden ? false : Rows[i].IsVisible
-                };
-                count++;
-            }
-
-            return Task.FromResult(count);
-        }
 
         public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -834,8 +723,6 @@ public sealed class RunDistillAsyncTests : IDisposable
         public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default)
             => Task.FromResult(0);
 
-        public Task<int> SetVisibilityAsync(IReadOnlyList<(string Type, string Value)> keys, bool visible, CancellationToken cancellationToken = default)
-            => Task.FromResult(0);
 
         private static bool MatchesNaturalKey(ContentSiteIndexRow left, ContentSiteIndexRow right)
             => MatchesNaturalKey(left, ContentSourceType.Youtube, right.YoutubeVideoId)

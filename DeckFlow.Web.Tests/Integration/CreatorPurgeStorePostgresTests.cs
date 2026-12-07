@@ -42,20 +42,6 @@ public sealed class CreatorPurgeStorePostgresTests : IClassFixture<PostgresConta
     }
 
     [PostgresFact]
-    public async Task ContentSiteIndexStore_DeleteBySourceAsync_RemovesExactFolderAndDisplayNameRowsOnly()
-    {
-        var store = new ContentSiteIndexStore(await GetConnectionAsync());
-        var identity = NewIdentity();
-        await store.UpsertRowAsync(CreateIndexRow(identity.DisplayNames[0], "content-kb/other/display.md", "display"));
-        await store.UpsertRowAsync(CreateIndexRow("Other", $"content-kb/{identity.FolderSlugs[0]}/target.md", "target"));
-        await store.UpsertRowAsync(CreateIndexRow("Other", "content-kb/a-b/control.md", "hyphen-control"));
-        await store.UpsertRowAsync(CreateIndexRow("Other", "content-kb/A_B/control.md", "case-control"));
-
-        Assert.Equal(2, await store.DeleteBySourceAsync(identity));
-        Assert.Equal(["case-control", "hyphen-control"], (await store.GetAllRowsAsync()).Where(row => row.YoutubeVideoId is "case-control" or "hyphen-control").Select(row => row.YoutubeVideoId!).Order().ToArray());
-    }
-
-    [PostgresFact]
     public async Task CreatorSourceStore_DeleteByCreatorAsync_RemovesDisplayNameAndTwoChannelRowsOnly()
     {
         var connection = await GetConnectionAsync();

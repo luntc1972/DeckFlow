@@ -200,8 +200,6 @@ public sealed class ContentMaintenanceOrchestratorParityTests
 
     private sealed class RecordingDeleteAllContentSiteIndexStore : IContentSiteIndexStore
     {
-        public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public int DeleteAllRowsCalls { get; private set; }
 
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
@@ -210,8 +208,6 @@ public sealed class ContentMaintenanceOrchestratorParityTests
         public Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
@@ -219,8 +215,6 @@ public sealed class ContentMaintenanceOrchestratorParityTests
         public Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(string naturalKeyType, string naturalKeyValue, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
@@ -231,14 +225,8 @@ public sealed class ContentMaintenanceOrchestratorParityTests
         public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -249,14 +237,8 @@ public sealed class ContentMaintenanceOrchestratorParityTests
             return Task.FromResult(2);
         }
 
-        public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -267,7 +249,5 @@ public sealed class ContentMaintenanceOrchestratorParityTests
         public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default)
             => Task.FromResult(0);
 
-        public Task<int> SetVisibilityAsync(IReadOnlyList<(string Type, string Value)> keys, bool visible, CancellationToken cancellationToken = default)
-            => Task.FromResult(0);
     }
 }
