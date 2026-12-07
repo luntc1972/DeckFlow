@@ -16,6 +16,7 @@ public static class FeatureFlagCatalog
         "content.kb.enabled",
         "tool.knowledge-base.enabled",
         "sync.directpush-gitbody",
+        "sync.reconcile",
     };
 
     /// <summary>Flag key (dotted namespace) → one-line operator description.</summary>
@@ -169,10 +170,6 @@ public static class FeatureFlagCatalog
                 "size is deep enough. cEDH only; off = byte-identical output.",
             ["analysis.manabase.baseline"] =
                 "Manabase: show the empirical community land baseline (per bracket) beside the Karsten target.",
-            ["sync.reconcile"] =
-                "Gate the Studio Reconcile page's destructive soft-hide Apply action, which removes " +
-                "seed-managed rows absent from the current git seed. Detection and the read-only dry-run " +
-                "stay always-available regardless of this flag; off blocks Apply only.",
         };
 
     /// <summary>

@@ -58,7 +58,7 @@ public sealed class AdminFlagsControllerToggleTests
     public async Task RetiredFlagRows_AreHiddenAndNotToggleable()
     {
         var store = new FakeFeatureFlagStore();
-        var keys = new[] { "tool.knowledge-base.enabled", "sync.directpush-gitbody", "content.kb.enabled" };
+        var keys = new[] { "tool.knowledge-base.enabled", "sync.directpush-gitbody", "content.kb.enabled", "sync.reconcile" };
         foreach (var key in keys)
         {
             await store.SetEnabledAsync(key, true);
