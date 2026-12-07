@@ -82,13 +82,11 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
         var entries = new List<DeckEntry>();
         var excludedCategoryNames = ReadExcludedCategoryNames(root);
         var metadata = TryExtractMetadata(root);
-        var deckName = root.TryGetProperty("name", out var nameElement) && nameElement.ValueKind == JsonValueKind.String
-            ? nameElement.GetString()
-            : null;
+        var deckName = DeckNameReader.Read(root);
 
         if (!root.TryGetProperty("cards", out var cardsElement) || cardsElement.ValueKind != JsonValueKind.Array)
         {
-            return new ArchidektDeckImportResult(entries, metadata) { DeckName = string.IsNullOrWhiteSpace(deckName) ? null : deckName };
+            return new ArchidektDeckImportResult(entries, metadata) { DeckName = deckName };
         }
 
         foreach (var item in cardsElement.EnumerateArray())
@@ -131,7 +129,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
             });
         }
 
-        return new ArchidektDeckImportResult(entries, metadata) { DeckName = string.IsNullOrWhiteSpace(deckName) ? null : deckName };
+        return new ArchidektDeckImportResult(entries, metadata) { DeckName = deckName };
     }
 
     /// <summary>
