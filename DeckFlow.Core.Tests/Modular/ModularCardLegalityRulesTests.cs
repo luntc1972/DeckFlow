@@ -5,44 +5,18 @@ namespace DeckFlow.Core.Tests.Modular;
 /// <summary>Tests Commander legality facts against resolved card data.</summary>
 public sealed class ModularCardLegalityRulesTests
 {
-    /// <summary>Verifies Black Lotus is banned.</summary>
-    [Fact]
-    public void CreateFacts_BannedStatus_IsBanned()
+    /// <summary>Verifies commander legality statuses, including case-insensitive matching.</summary>
+    [Theory]
+    [InlineData("banned", true)]
+    [InlineData("not_legal", true)]
+    [InlineData("Banned", true)]
+    [InlineData("legal", false)]
+    public void CreateFacts_Status_ReportsBanned(string status, bool expected)
     {
-        var facts = CreateFacts(status: "banned");
+        var facts = CreateFacts(status: status);
 
         Assert.NotNull(facts);
-        Assert.True(facts.IsBanned);
-    }
-
-    /// <summary>Verifies Ambiguity is treated as banned.</summary>
-    [Fact]
-    public void CreateFacts_NotLegalStatus_IsBanned()
-    {
-        var facts = CreateFacts(status: "not_legal");
-
-        Assert.NotNull(facts);
-        Assert.True(facts.IsBanned);
-    }
-
-    /// <summary>Verifies Kenrith is not banned.</summary>
-    [Fact]
-    public void CreateFacts_LegalStatus_IsNotBanned()
-    {
-        var facts = CreateFacts(status: "legal");
-
-        Assert.NotNull(facts);
-        Assert.False(facts.IsBanned);
-    }
-
-    /// <summary>Verifies synthetic mixed-case status is recognized.</summary>
-    [Fact]
-    public void CreateFacts_StatusIgnoresCase()
-    {
-        var facts = CreateFacts(status: "Banned");
-
-        Assert.NotNull(facts);
-        Assert.True(facts.IsBanned);
+        Assert.Equal(expected, facts.IsBanned);
     }
 
     /// <summary>Verifies mapping rejects missing legalities.</summary>
@@ -131,37 +105,18 @@ public sealed class ModularCardLegalityRulesTests
         Assert.Null(facts.MaxCopies);
     }
 
-    /// <summary>Verifies Nazgûl is capped at nine.</summary>
-    [Fact]
-    public void CreateFacts_UpToNineOracle_CapsAtNine()
+    /// <summary>Verifies written and numeric copy caps are preserved.</summary>
+    [Theory]
+    [InlineData("A deck can have up to nine cards named Nazgûl.", 9)]
+    [InlineData("A deck can have up to seven cards named Seven Dwarves.", 7)]
+    [InlineData("A deck can have up to 12 cards named Test Card.", 12)]
+    public void CreateFacts_UpToOracle_CapsAtExpectedNumber(string oracleText, int expected)
     {
-        var facts = CreateFacts(oracleTexts: ["A deck can have up to nine cards named Nazgûl."]);
+        var facts = CreateFacts(oracleTexts: [oracleText]);
 
         Assert.NotNull(facts);
         Assert.True(facts.IsSingletonExempt);
-        Assert.True(facts.MaxCopies == 9, "RED CreateFacts_UpToNineOracle_CapsAtNine");
-    }
-
-    /// <summary>Verifies Seven Dwarves is capped at seven.</summary>
-    [Fact]
-    public void CreateFacts_UpToSevenOracle_CapsAtSeven()
-    {
-        var facts = CreateFacts(oracleTexts: ["A deck can have up to seven cards named Seven Dwarves."]);
-
-        Assert.NotNull(facts);
-        Assert.True(facts.IsSingletonExempt);
-        Assert.True(facts.MaxCopies == 7, "RED CreateFacts_UpToSevenOracle_CapsAtSeven");
-    }
-
-    /// <summary>Verifies synthetic numeric cap is preserved.</summary>
-    [Fact]
-    public void CreateFacts_UpToDigitsOracle_CapsAtThatNumber()
-    {
-        var facts = CreateFacts(oracleTexts: ["A deck can have up to 12 cards named Test Card."]);
-
-        Assert.NotNull(facts);
-        Assert.True(facts.IsSingletonExempt);
-        Assert.True(facts.MaxCopies == 12, "RED CreateFacts_UpToDigitsOracle_CapsAtThatNumber");
+        Assert.Equal(expected, facts.MaxCopies);
     }
 
     /// <summary>Verifies an unreadable copy cap is reported as unverifiable.</summary>

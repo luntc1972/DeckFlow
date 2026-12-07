@@ -124,84 +124,44 @@ public sealed class ModularDeckCompilerLegalityAndSwapTests
         Assert.Equal(new[] { ("Alpha Land", 2), ("Beta Land", 2), ("Strategy Alpha", 3), ("Strategy Beta", 3) }, compilation.SwapPlan.ToReset.Select(entry => (entry.Name, entry.Quantity)));
     }
 
-    [Fact]
-    public void Compile_UpToNCardAtCap_PassesSingleton()
+    [Theory]
+    [InlineData("Seven Dwarves", 7, 7, false)]
+    [InlineData("Seven Dwarves", 8, 7, true)]
+    [InlineData("Relentless Rats", 30, null, false)]
+    public void Compile_SingletonExemptCard_ReportsExpectedCapViolation(string name, int quantity, int? cap, bool expected)
     {
         var facts = AllFacts();
         facts["core"] = Facts(singletonExempt: true);
         facts["strategy alpha"] = Facts(singletonExempt: true);
-        facts["seven dwarves"] = Facts(singletonExempt: true, maxCopies: 7);
+        facts[name.ToLowerInvariant()] = Facts(singletonExempt: true, maxCopies: cap);
         var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
-            CreateProject(new[] { Entry("Seven Dwarves", 7), Entry("Core", 87) }),
+            CreateProject(new[] { Entry(name, quantity), Entry("Core", 94 - quantity) }),
             Selection("alpha"));
 
-        Assert.DoesNotContain(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.Singleton && diagnostic.AffectedIdentifiers.Contains("Seven Dwarves"));
+        Assert.Equal(expected, compilation.Diagnostics.Any(diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.Singleton && diagnostic.AffectedIdentifiers.Contains(name)));
     }
 
-    [Fact]
-    public void Compile_UpToNCardOneOverCap_ReportsSingleton()
+    [Theory]
+    [InlineData("Mystery Card", ModularDeckDiagnosticRule.UnverifiableCardFacts)]
+    [InlineData("Banned Card", ModularDeckDiagnosticRule.BannedCard)]
+    [InlineData("Off Color Card", ModularDeckDiagnosticRule.ColorIdentity)]
+    public void Compile_CaseOnlyDuplicateCard_IsNamedOnce(string name, ModularDeckDiagnosticRule rule)
     {
         var facts = AllFacts();
-        facts["core"] = Facts(singletonExempt: true);
-        facts["strategy alpha"] = Facts(singletonExempt: true);
-        facts["seven dwarves"] = Facts(singletonExempt: true, maxCopies: 7);
+        if (rule == ModularDeckDiagnosticRule.BannedCard)
+        {
+            facts[name.ToLowerInvariant()] = Facts(banned: true);
+        }
+        else if (rule == ModularDeckDiagnosticRule.ColorIdentity)
+        {
+            facts[name.ToLowerInvariant()] = Facts("U");
+        }
         var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
-            CreateProject(new[] { Entry("Seven Dwarves", 8), Entry("Core", 86) }),
+            CreateProject(new[] { Entry(name, 1), Entry(name.ToLowerInvariant(), 1), Entry("Core", 92) }),
             Selection("alpha"));
 
-        Assert.True(compilation.Diagnostics.Any(diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.Singleton && diagnostic.AffectedIdentifiers.Contains("Seven Dwarves")), "RED Compile_UpToNCardOneOverCap_ReportsSingleton");
-    }
-
-    [Fact]
-    public void Compile_AnyNumberCardWithoutCap_PassesSingleton()
-    {
-        var facts = AllFacts();
-        facts["core"] = Facts(singletonExempt: true);
-        facts["strategy alpha"] = Facts(singletonExempt: true);
-        facts["relentless rats"] = Facts(singletonExempt: true);
-        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
-            CreateProject(new[] { Entry("Relentless Rats", 30), Entry("Core", 64) }),
-            Selection("alpha"));
-
-        Assert.DoesNotContain(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.Singleton && diagnostic.AffectedIdentifiers.Contains("Relentless Rats"));
-    }
-
-    [Fact]
-    public void Compile_CaseOnlyDuplicateUnverifiableCard_IsNamedOnce()
-    {
-        var facts = AllFacts();
-        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
-            CreateProject(new[] { Entry("Mystery Card", 1), Entry("mystery card", 1), Entry("Core", 92) }),
-            Selection("alpha"));
-
-        var diagnostic = Assert.Single(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
-        Assert.True(diagnostic.AffectedIdentifiers.SequenceEqual(new[] { "Mystery Card" }), "RED Compile_CaseOnlyDuplicateUnverifiableCard_IsNamedOnce");
-    }
-
-    [Fact]
-    public void Compile_CaseOnlyDuplicateBannedCard_IsNamedOnce()
-    {
-        var facts = AllFacts();
-        facts["banned card"] = Facts(banned: true);
-        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
-            CreateProject(new[] { Entry("Banned Card", 1), Entry("banned card", 1), Entry("Core", 92) }),
-            Selection("alpha"));
-
-        var diagnostic = Assert.Single(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.BannedCard);
-        Assert.True(diagnostic.AffectedIdentifiers.SequenceEqual(new[] { "Banned Card" }), "RED Compile_CaseOnlyDuplicateBannedCard_IsNamedOnce");
-    }
-
-    [Fact]
-    public void Compile_CaseOnlyDuplicateOffColorCard_IsNamedOnce()
-    {
-        var facts = AllFacts();
-        facts["off color card"] = Facts("U");
-        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
-            CreateProject(new[] { Entry("Off Color Card", 1), Entry("off color card", 1), Entry("Core", 92) }),
-            Selection("alpha"));
-
-        var diagnostic = Assert.Single(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.ColorIdentity);
-        Assert.True(diagnostic.AffectedIdentifiers.SequenceEqual(new[] { "Off Color Card" }), "RED Compile_CaseOnlyDuplicateOffColorCard_IsNamedOnce");
+        var diagnostic = Assert.Single(compilation.Diagnostics, diagnostic => diagnostic.Rule == rule);
+        Assert.Equal(name, Assert.Single(diagnostic.AffectedIdentifiers));
     }
 
     [Fact]
