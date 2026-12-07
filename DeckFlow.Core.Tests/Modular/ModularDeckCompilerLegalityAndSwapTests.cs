@@ -124,6 +124,103 @@ public sealed class ModularDeckCompilerLegalityAndSwapTests
         Assert.Equal(new[] { ("Alpha Land", 2), ("Beta Land", 2), ("Strategy Alpha", 3), ("Strategy Beta", 3) }, compilation.SwapPlan.ToReset.Select(entry => (entry.Name, entry.Quantity)));
     }
 
+    [Theory]
+    [InlineData("Seven Dwarves", 7, 7, false)]
+    [InlineData("Seven Dwarves", 8, 7, true)]
+    [InlineData("Relentless Rats", 30, null, false)]
+    public void Compile_SingletonExemptCard_ReportsExpectedCapViolation(string name, int quantity, int? cap, bool expected)
+    {
+        var facts = AllFacts();
+        facts["core"] = Facts(singletonExempt: true);
+        facts["strategy alpha"] = Facts(singletonExempt: true);
+        facts[name.ToLowerInvariant()] = Facts(singletonExempt: true, maxCopies: cap);
+        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
+            CreateProject(new[] { Entry(name, quantity), Entry("Core", 94 - quantity) }),
+            Selection("alpha"));
+
+        Assert.Equal(expected, compilation.Diagnostics.Any(diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.Singleton && diagnostic.AffectedIdentifiers.Contains(name)));
+    }
+
+    [Theory]
+    [InlineData("Mystery Card", ModularDeckDiagnosticRule.UnverifiableCardFacts)]
+    [InlineData("Banned Card", ModularDeckDiagnosticRule.BannedCard)]
+    [InlineData("Off Color Card", ModularDeckDiagnosticRule.ColorIdentity)]
+    public void Compile_CaseOnlyDuplicateCard_IsNamedOnce(string name, ModularDeckDiagnosticRule rule)
+    {
+        var facts = AllFacts();
+        if (rule == ModularDeckDiagnosticRule.BannedCard)
+        {
+            facts[name.ToLowerInvariant()] = Facts(banned: true);
+        }
+        else if (rule == ModularDeckDiagnosticRule.ColorIdentity)
+        {
+            facts[name.ToLowerInvariant()] = Facts("U");
+        }
+        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
+            CreateProject(new[] { Entry(name, 1), Entry(name.ToLowerInvariant(), 1), Entry("Core", 92) }),
+            Selection("alpha"));
+
+        var diagnostic = Assert.Single(compilation.Diagnostics, diagnostic => diagnostic.Rule == rule);
+        Assert.Equal(name, Assert.Single(diagnostic.AffectedIdentifiers));
+    }
+
+    [Fact]
+    public void Compile_UnverifiableCommander_ReportsColorIdentityUncheckedNamingTheCommander()
+    {
+        var facts = AllFacts();
+        facts.Remove("commander");
+        facts["off color card"] = Facts("U");
+        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
+            CreateProject(new[] { Entry("Off Color Card", 1), Entry("Core", 93) }),
+            Selection("alpha"));
+
+        Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.ColorIdentityUnchecked && diagnostic.AffectedIdentifiers.SequenceEqual(new[] { "Commander" }));
+        Assert.DoesNotContain(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.ColorIdentity);
+    }
+
+    [Fact]
+    public void Compile_UnverifiableCommander_StaysStructurallyValid()
+    {
+        var facts = AllFacts();
+        facts["core"] = Facts(singletonExempt: true);
+        facts["strategy alpha"] = Facts(singletonExempt: true);
+        facts.Remove("commander");
+
+        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
+            CreateProject(new[] { Entry("Core", 94) }),
+            Selection("alpha"));
+
+        Assert.True(compilation.IsStructurallyValid);
+        Assert.False(compilation.IsVerifiedLegal);
+    }
+
+    [Fact]
+    public void Compile_ColorIdentityUnchecked_FollowsUnverifiableCardFacts()
+    {
+        var facts = AllFacts();
+        facts.Remove("commander");
+        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(
+            CreateProject(new[] { Entry("Core", 94) }),
+            Selection("alpha"));
+
+        var rules = compilation.Diagnostics.Select(diagnostic => diagnostic.Rule).ToList();
+        var unverifiableIndex = rules.IndexOf(ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        var uncheckedIndex = rules.IndexOf(ModularDeckDiagnosticRule.ColorIdentityUnchecked);
+        Assert.InRange(unverifiableIndex, 0, uncheckedIndex - 1);
+    }
+
+    [Fact]
+    public void Compile_EmptyCommandZone_EmitsNoColorIdentityUnchecked()
+    {
+        var project = CreateProject(new[] { Entry("Colored Card", 95) }) with { CommandZone = Array.Empty<DeckEntry>() };
+        var facts = AllFacts();
+        facts["colored card"] = Facts("U");
+        var compilation = new ModularDeckCompiler(new TestCatalog(facts)).Compile(project, Selection("alpha"));
+
+        AssertDiagnostic(compilation, ModularDeckDiagnosticRule.EmptyCommandZone, "command zone");
+        Assert.DoesNotContain(compilation.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.ColorIdentityUnchecked);
+    }
+
     private static void AssertDiagnostic(ModularDeckCompilation compilation, ModularDeckDiagnosticRule rule, string identifier) =>
         Assert.Contains(compilation.Diagnostics, diagnostic => diagnostic.Rule == rule && diagnostic.AffectedIdentifiers.Contains(identifier));
 
@@ -137,11 +234,12 @@ public sealed class ModularDeckCompilerLegalityAndSwapTests
         ["beta land"] = Facts(singletonExempt: true),
     };
 
-    private static ModularCardLegalityFacts Facts(string? color = null, bool banned = false, bool singletonExempt = false) => new()
+    private static ModularCardLegalityFacts Facts(string? color = null, bool banned = false, bool singletonExempt = false, int? maxCopies = null) => new()
     {
         ColorIdentity = color is null ? Array.Empty<string>() : new[] { color },
         IsBanned = banned,
         IsSingletonExempt = singletonExempt,
+        MaxCopies = maxCopies,
     };
 
     private static ModularDeckProject CreateProject(IReadOnlyList<DeckEntry> core, IReadOnlyList<DeckEntry>? baseline = null) => new()

@@ -22,6 +22,30 @@ public sealed class ArchidektApiDeckImporterTests : IDisposable
     {
         ArchidektThrottle.ResetForTests();
     }
+
+    [Theory]
+    [InlineData("{\"name\":\"My Deck\"}", "My Deck")]
+    [InlineData("{\"name\":\"   \"}", null)]
+    [InlineData("{}", null)]
+    public async Task ImportWithMetadataAsync_DeckName_ReturnsOptionalName(string json, string? expected)
+    {
+        var importer = CreateImporterReturningJson(json);
+        var result = await importer.ImportWithMetadataAsync("https://archidekt.com/decks/123");
+        Assert.Equal(expected, result.DeckName);
+    }
+
+    [Theory]
+    [InlineData("{\"name\":\"  My Deck  \"}", "  My Deck  ")]
+    [InlineData("{\"name\":\"   \"}", null)]
+    [InlineData("{\"name\":123}", null)]
+    [InlineData("{}", null)]
+    public async Task ImportWithMetadataAsync_RootDeckName_PreservesNonblankStringOnly(string json, string? expected)
+    {
+        var importer = CreateImporterReturningJson(json);
+        var result = await importer.ImportWithMetadataAsync("https://archidekt.com/decks/123");
+        Assert.Equal(expected, result.DeckName);
+    }
+
     [Fact]
     public async Task ImportAsync_BackgroundFixture_RoutesBackgroundCardToCommanderBoard()
     {

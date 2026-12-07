@@ -29,7 +29,14 @@ public sealed record SpellbookAlmostCombo(
     string MissingCard,
     IReadOnlyList<string> CardsInDeck,
     IReadOnlyList<string> Results,
-    string Instructions);
+    string Instructions)
+{
+    /// <summary>Missing card color identity when supplied by the combo response.</summary>
+    public IReadOnlyList<string>? MissingCardColorIdentity { get; init; }
+
+    /// <summary>Color identity of the entire variant when supplied by Spellbook.</summary>
+    public IReadOnlyList<string>? VariantColorIdentity { get; init; }
+}
 
 /// <summary>
 /// The combo lookup result for a deck.
@@ -309,6 +316,38 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         }
     }
 
+    private static IReadOnlyList<string>? ExtractMissingCardIdentity(JsonElement variant, string missingCard)
+    {
+        if (!variant.TryGetProperty("uses", out var uses) || uses.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        foreach (var use in uses.EnumerateArray())
+        {
+            if (use.TryGetProperty("card", out var card)
+                && card.TryGetProperty("name", out var name)
+                && string.Equals(name.GetString(), missingCard, StringComparison.OrdinalIgnoreCase)
+                && card.TryGetProperty("identity", out var identity)
+                && identity.ValueKind == JsonValueKind.String)
+            {
+                return ParseColorIdentity(identity.GetString());
+            }
+        }
+        return null;
+    }
+
+    private static IReadOnlyList<string>? ParseColorIdentity(string? value)
+    {
+        if (value == "C")
+        {
+            return [];
+        }
+        return !string.IsNullOrEmpty(value) && value.All(color => "WUBRG".Contains(color))
+            ? value.Select(color => color.ToString()).ToArray()
+            : null;
+    }
+
     private static IEnumerable<SpellbookAlmostCombo> ParseAlmostVariants(JsonElement array, HashSet<string> deckCardNames)
     {
         if (array.ValueKind != JsonValueKind.Array)
@@ -341,7 +380,13 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 continue;
             }
 
-            yield return new SpellbookAlmostCombo(missing[0], inDeck, results, instructions);
+            yield return new SpellbookAlmostCombo(missing[0], inDeck, results, instructions)
+            {
+                MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
+                VariantColorIdentity = variant.TryGetProperty("identity", out var identity) && identity.ValueKind == JsonValueKind.String
+                    ? ParseColorIdentity(identity.GetString())
+                    : null,
+            };
         }
     }
 

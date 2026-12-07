@@ -151,7 +151,7 @@ const buildFixture = (setup?: () => void): void => {
     </section>
     <section class="result-panel" data-cut-lab-cuts-made-section="true">
       <details class="cutlab-cuts-made" open>
-        <summary>Cuts made · 1 card</summary>
+        <summary>1 card</summary>
       </details>
     </section>
     <section class="result-panel">

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { type Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
-import { expandCutLabSection, expandMobileCollapsibles } from './support/cut-lab-mobile-collapse';
+import { expandCutLabSection } from './support/cut-lab-mobile-collapse';
 import { openIntake } from './support/cut-lab-details';
 import { importPool, submitImportPool } from './support/cut-lab-import';
 import { cutLabPool as oversizedPool } from './fixtures/cut-lab-pool';
@@ -132,7 +132,7 @@ const readProposedCardName = async (page: Page): Promise<string> => {
 
 test('the plan panel renders after import and the free-text plan fields are gone', async ({ page }) => {
   await importPool(page, oversizedPool, { landing: 'plan-panel' });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
 
   await expect(page.locator('[data-cut-lab-plan-panel]')).toBeVisible();
   await expect(page.locator('input[name="PrimaryPlan"], textarea[name="PrimaryPlan"]')).toHaveCount(0);
@@ -177,7 +177,7 @@ test('the archetype picker shows condensed copy only on phones', async ({ page }
 
 test('every generic strategy checkbox documents a definition and a consequence', async ({ page }) => {
   await importPool(page, oversizedPool, { landing: 'plan-panel' });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
 
   const rows = page.locator('.cut-lab-plan-panel__strategies .cut-lab-plan-panel__row');
   const count = await rows.count();
@@ -198,7 +198,7 @@ test('commander themes render sorted with at most three pre-checked, or the unav
   page,
 }, testInfo) => {
   await importPool(page, oversizedPool, { landing: 'plan-panel' });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
 
   const unavailable = page.locator('.cut-lab-plan-panel__themes-unavailable');
 
@@ -240,14 +240,14 @@ test('commander themes render sorted with at most three pre-checked, or the unav
 
 test('the zero-selection notice appears once every checkbox is cleared', async ({ page }) => {
   await importPool(page, oversizedPool, { landing: 'plan-panel' });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
 
   await clearAllPlanCheckboxes(page);
 
   // Why: re-import verifies the persisted zero-selection state after the immediate client-side
   // update performed by syncPlanPanel following the plan-apply response.
   await reimportPool(page);
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
 
   await expect(page.locator('[data-cut-lab-plan-zero-notice]')).toBeVisible();
 });
@@ -297,14 +297,13 @@ test('checking a generic strategy the pool matches changes the proposed cut', as
   );
 
   await importPool(page, oversizedPool, { landing: 'plan-panel' });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
   await clearAllPlanCheckboxes(page);
 
   const baselineCard = await readProposedCardName(page);
   expect(baselineCard, 'baseline proposal should be the seeded non-infrastructure card').toBe(engineEffectCardName);
 
   await expandCutLabSection(page, 'cut-lab-section-plan-panel');
-  await expandMobileCollapsibles(page);
   const strategyCheckbox = page.locator(`input[name="PlanStrategies"][value="${engineEffectStrategySlug}"]`);
   await togglePlanCheckbox(page, strategyCheckbox);
   await expect(strategyCheckbox).toBeChecked();
@@ -315,14 +314,14 @@ test('checking a generic strategy the pool matches changes the proposed cut', as
 
 test('a checked plan box survives a pool re-import', async ({ page }) => {
   await importPool(page, oversizedPool, { landing: 'plan-panel' });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
 
   const controlCheckbox = page.locator('input[name="PlanStrategies"][value="control"]');
   await togglePlanCheckbox(page, controlCheckbox);
   await expect(controlCheckbox).toBeChecked();
 
   await reimportPool(page);
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
 
   await expect(page.locator('input[name="PlanStrategies"][value="control"]')).toBeChecked({ timeout: 30_000 });
 });
@@ -331,7 +330,7 @@ test('captures a plan panel screenshot and enforces no horizontal scroll on mobi
   mkdirSync(screenshotDir, { recursive: true });
 
   await importPool(page, oversizedPool, { landing: 'plan-panel' });
-  await expandMobileCollapsibles(page);
+  await expandCutLabSection(page, 'cut-lab-section-plan-panel');
   await expect(page.locator('[data-cut-lab-plan-panel]')).toBeVisible();
 
   const projectName = test.info().project.name;

@@ -128,6 +128,8 @@ test('builds the export once accepted cuts reach the target count and shows the 
 
   // Activating the Export tab submits cut-lab-export-form (server POST) and re-renders.
   await exportTab.click();
+  await expect.soft(exportPanel.locator('summary').first()).toBeInViewport({ ratio: 1 });
+  await expect(exportPanel).toBeFocused();
   await expandCutLabSection(page, 'cut-lab-section-export');
 
   const moxfieldFull = exportPanel.locator('#cut-lab-export-moxfield-full');

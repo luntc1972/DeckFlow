@@ -78,7 +78,7 @@ test.use({ enabledTools: ['Cut Lab'] });
 const formatColor = ({ r, g, b }: RgbColor): string => `rgb(${r}, ${g}, ${b})`;
 
 const ensureCutRoundsVisible = async (page: Page): Promise<void> => {
-  await page.getByRole('tab', { name: 'Decide' }).click();
+  await page.getByRole('tab', { name: 'Cut' }).click();
   await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
 
   const stickyBar = page.locator('.cutlab-sticky-bar[data-cut-lab-sticky-target]');
@@ -373,7 +373,7 @@ test('keeps the Cut Lab named elements readable across every supported theme', a
     await importPoolToLandsGroup(page, oversizedPool);
     await ensureCutRoundsVisible(page);
 
-    await page.getByRole('tab', { name: 'Process' }).click();
+    await page.getByRole('tab', { name: 'Review pool' }).click();
     await expandCutLabSection(page, 'cut-lab-section-competes');
     await expandCutLabSection(page, 'cut-lab-section-structural');
 
@@ -400,7 +400,7 @@ test('keeps the Cut Lab named elements readable across every supported theme', a
     await expect(packageToggle, `${theme.name}: Fast mana package toggle should exist for CLUP-19 package coverage`).toBeVisible();
     await expect(packageMemberChip, `${theme.name}: Fast mana package member chip should exist for CLUP-19 package coverage`).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Process' }).click();
+    await page.getByRole('tab', { name: 'Review pool' }).click();
 
     // Lock pills are short, bold button labels, so WCAG AA permits the 3.0 large-text floor.
     await assertContrastFloor(theme.name, 'Lock All lands pill', lockAllPill, 3.0);
@@ -417,13 +417,13 @@ test('keeps the Cut Lab named elements readable across every supported theme', a
     // Plan panel strategy definitions render explanatory body copy, so the normal-text AA floor is 4.5.
     await assertContrastFloor(theme.name, 'plan panel strategy definition', planStrategyDefinition, 4.5);
     await assertFocusIndicatorContrast(theme.name, 'plan panel strategy checkbox', page, planStrategyCheckbox, 3.0);
-    await page.getByRole('tab', { name: 'Process' }).click();
+    await page.getByRole('tab', { name: 'Review pool' }).click();
 
     await assertFocusIndicatorContrast(theme.name, 'Lock All lands pill', page, lockAllPill, 3.0);
     await assertFocusIndicatorContrast(theme.name, 'Lands role chip', page, roleChip, 3.0);
     await expandCutLabSection(page, 'cut-lab-section-lock-pool');
     await assertFocusIndicatorContrast(theme.name, 'Fast mana package toggle', page, packageToggle, 3.0);
-    await page.getByRole('tab', { name: 'Process' }).click();
+    await page.getByRole('tab', { name: 'Review pool' }).click();
     const cardPopup = await openCardModal(roleChip, page);
     // The popup lock control is a bold CTA-style button label, so the 3.0 large/bold UI-text floor applies.
     await assertContrastFloor(theme.name, 'card popup lock button', cardPopup.locator('[data-cutlab-modal-lock]'), 3.0);
@@ -439,7 +439,7 @@ test('keeps the Cut Lab named elements readable across every supported theme', a
     // Package member chips are pill/chip UI labels, so 3.0 is the AA floor for their emphasized text.
     await assertContrastFloor(theme.name, 'Fast mana package member chip', packageMemberChip, 3.0);
 
-    await page.getByRole('tab', { name: 'Decide' }).click();
+    await page.getByRole('tab', { name: 'Cut' }).click();
     await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
     // Sticky round/count text is normal-size status copy, so it must clear the full 4.5 AA body-text floor.
     await assertContrastFloor(theme.name, 'sticky status bar', stickyBar, 4.5);

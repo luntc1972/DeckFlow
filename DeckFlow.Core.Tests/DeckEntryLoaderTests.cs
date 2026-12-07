@@ -1,7 +1,9 @@
+using System.Net;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
+using RestSharp;
 
 namespace DeckFlow.Core.Tests;
 
@@ -92,6 +94,43 @@ public sealed class DeckEntryLoaderTests
 
         Assert.Equal("Jegantha, the Wellspring", result.DetectedCompanionName);
         Assert.False(result.IncludedBoardsUnavailable);
+    }
+
+    [Fact]
+    public async Task LoadFromSourceAsync_MoxfieldUrl_PropagatesDeckName()
+    {
+        var importer = new FakeMoxfieldDeckImporter(
+            _ => [],
+            _ => new MoxfieldImportResult([], MoxfieldImportSource.Direct) { DeckName = "Moxfield Deck" });
+        var loader = CreateLoader(importer: importer);
+
+        var result = await loader.LoadFromSourceAsync("https://www.moxfield.com/decks/example");
+
+        Assert.Equal("Moxfield Deck", result.DeckName);
+    }
+
+    [Theory]
+    [InlineData("{\"name\":\"Archidekt Deck\",\"cards\":[]}", "Archidekt Deck")]
+    [InlineData("{\"name\":\"   \",\"cards\":[]}", null)]
+    public async Task LoadFromSourceAsync_ArchidektUrl_PropagatesOptionalDeckName(string json, string? expected)
+    {
+        using var handler = new DeckNameFixtureHandler(json);
+        using var client = new RestClient(new RestClientOptions
+        {
+            BaseUrl = new Uri("https://archidekt.com"),
+            ConfigureMessageHandler = _ => handler
+        });
+        var loader = CreateLoader(archidektImporter: new ArchidektApiDeckImporter(client));
+
+        var result = await loader.LoadFromSourceAsync("https://archidekt.com/decks/123");
+
+        Assert.Equal(expected, result.DeckName);
+    }
+
+    private sealed class DeckNameFixtureHandler(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
     }
 
     [Fact]

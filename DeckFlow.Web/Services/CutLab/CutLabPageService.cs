@@ -107,6 +107,9 @@ public sealed record CutLabProcessResult
     /// <summary>True when a result state is available for rendering.</summary>
     public bool HasResult { get; init; }
 
+    /// <summary>Imported deck name, when available.</summary>
+    public string? DeckName { get; init; }
+
     /// <summary>
     /// All known EDHREC commander themes for the resolved commander, ordered by deck count
     /// descending, for the plan panel's full checkbox list (not just the checked subset carried in
@@ -130,6 +133,8 @@ internal sealed class CutLabPageService : ICutLabPageService
 
     private static readonly HashSet<string> AnalyzedBoards =
         new(StringComparer.OrdinalIgnoreCase) { "mainboard", "commander" };
+
+    private static readonly string[] PreferredBoardOrder = ["commander", "mainboard", "sideboard", "maybeboard"];
 
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IScryfallCardResolver _cardResolver;
@@ -485,9 +490,12 @@ internal sealed class CutLabPageService : ICutLabPageService
         CutLabMetricSnapshot? currentSnapshot = null;
         int? currentActualLands = null;
         double? currentTargetLands = null;
-        if (state.Decisions.Count == 0 && state.BaselineSnapshot is not null)
+        if (state.Decisions.Count == 0
+            && state.QuantityAdjustments.Count == 0
+            && state.BaselineSnapshot is { } baseline
+            && baseline.Metrics.All(metric => CutLabGoalRules.MatchesGoalTurn(metric, state.Goals)))
         {
-            currentSnapshot = state.BaselineSnapshot;
+            currentSnapshot = baseline;
             currentActualLands = state.BaselineActualLands;
             currentTargetLands = state.BaselineTargetLands;
         }
@@ -590,6 +598,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             CurrentTargetLands = currentTargetLands,
             CommanderFloorsEnabled = commanderFloorsEnabled,
             HasResult = true,
+            DeckName = load.DeckName,
             AvailableCommanderThemes = planThemeResult.Themes,
             CommanderThemesUnavailable = planThemeResult.IsUnavailable,
             ArchetypeSuggestion = archetypeSuggestion,
@@ -863,10 +872,37 @@ internal sealed class CutLabPageService : ICutLabPageService
         int maybeboardCount = 0;
         var analyzedEntries = new List<DeckEntry>(entries.Count);
 
+        var preferredBoards = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (analyzedBoards.Count > AnalyzedBoards.Count)
+        {
+            // Keep quantities and printings from the highest-priority included board.
+            foreach (string board in PreferredBoardOrder)
+            {
+                if (!analyzedBoards.Contains(board))
+                {
+                    continue;
+                }
+
+                foreach (DeckEntry entry in entries)
+                {
+                    if (string.Equals(entry.Board, board, StringComparison.OrdinalIgnoreCase))
+                    {
+                        preferredBoards.TryAdd(entry.Name, board);
+                    }
+                }
+            }
+        }
+
         foreach (DeckEntry entry in entries)
         {
             if (analyzedBoards.Contains(entry.Board))
             {
+                if (preferredBoards.TryGetValue(entry.Name, out string? preferredBoard)
+                    && !string.Equals(entry.Board, preferredBoard, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 analyzedEntries.Add(entry);
             }
 

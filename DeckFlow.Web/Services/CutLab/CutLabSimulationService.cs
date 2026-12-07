@@ -26,6 +26,17 @@ public interface ICutLabSimulationService
         IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Gets the current land count and target without computing goal probabilities.</summary>
+    async Task<(int Actual, double Target)> GetLandCountsAsync(
+        IReadOnlyList<CutLabPoolCard> workingList,
+        string? playExperience,
+        CancellationToken cancellationToken = default)
+    {
+        CutLabSimulationResult result = await BuildSnapshotResult(
+            workingList, playExperience, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return (result.ActualLands, result.TargetLands);
+    }
+
     /// <summary>Builds the metric snapshot for the current working list.</summary>
     /// <param name="workingList">Current working pool cards.</param>
     /// <param name="playExperience">Cut Lab play-experience label used to resolve the shared manabase mode.</param>
@@ -220,6 +231,63 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         return result;
     }
 
+    /// <inheritdoc />
+    public async Task<(int Actual, double Target)> GetLandCountsAsync(
+        IReadOnlyList<CutLabPoolCard> workingList,
+        string? playExperience,
+        CancellationToken cancellationToken = default)
+    {
+        string[] names = workingList.Select(card => card.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var cardsByName = new Dictionary<string, ScryfallCardData>(StringComparer.OrdinalIgnoreCase);
+        var missingNames = new List<string>();
+        foreach (string name in names)
+        {
+            if (_resolvedCardCache.FindCard(name) is { } card)
+            {
+                cardsByName.Add(name, card);
+            }
+            else if (_resolvedCardCache.IsKnownMissing(name))
+            {
+                throw new InvalidOperationException($"Cut Lab simulation could not resolve '{name}'.");
+            }
+            else
+            {
+                missingNames.Add(name);
+            }
+        }
+
+        IReadOnlyList<ScryfallCardData> resolved = await ResolveCardDataAsync(missingNames, cancellationToken).ConfigureAwait(false);
+        for (int index = 0; index < missingNames.Count; index++)
+        {
+            cardsByName.Add(missingNames[index], resolved[index]);
+        }
+
+        IReadOnlyList<DeckCardEntry> entries = BuildDeckEntries(workingList, workingList.Select(card => cardsByName[card.Name]));
+        ManabaseDeck deck = Classify(ScryfallCardFactMapper.ToCardFacts(entries));
+        int commanderCount = Math.Max(1, deck.CommanderCount);
+        ManabaseMode mode = CutLabRoleAssigner.ResolveMode(playExperience);
+        double target = mode == ManabaseMode.Cedh
+            ? KarstenManabase.CedhLandTarget(
+                deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana,
+                GetLandContext(mode), deck.OneShots.Count, ritualLandCredit: true)
+            : KarstenManabase.SingletonLandTarget(
+                deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana);
+        return (deck.Sources.Count(source => source.IsLand), target);
+    }
+
+    private static ManabaseDeck Classify(IReadOnlyList<CardFact> facts)
+        => ManabaseClassifier.Classify(
+            facts,
+            isSingleton: true,
+            rampCreditV2: true,
+            landRampSim: true,
+            payLifeUntapped: true,
+            checkLandUntapped: true,
+            restrictedLands: true);
+
+    private static CedhLandContext GetLandContext(ManabaseMode mode)
+        => mode == ManabaseMode.Cedh ? new CedhLandContext(null, 0, Enabled: true) : CedhLandContext.Disabled;
+
     private static CutLabSimulationResult BuildSnapshotResult(
         IReadOnlyList<DeckCardEntry> deckEntries,
         string? playExperience,
@@ -229,18 +297,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
     {
         ManabaseMode mode = CutLabRoleAssigner.ResolveMode(playExperience);
         IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(deckEntries);
-        ManabaseDeck deck = ManabaseClassifier.Classify(
-            facts,
-            isSingleton: true,
-            rampCreditV2: true,
-            landRampSim: true,
-            payLifeUntapped: true,
-            checkLandUntapped: true,
-            restrictedLands: true);
-        deck = TagPlanRoles(deck, facts, mode, roleOverrides);
-        CedhLandContext cedhContext = mode == ManabaseMode.Cedh
-            ? new CedhLandContext(null, 0, Enabled: true)
-            : CedhLandContext.Disabled;
+        ManabaseDeck deck = TagPlanRoles(Classify(facts), facts, mode, roleOverrides);
 
         // Why: 103-01 measured 5,164 ms at DefaultTrials on a 147-card pool. In-loop Cut Lab deltas
         // therefore default to 4,000 trials here, while callers can pass null for full-fidelity runs.
@@ -258,7 +315,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             interactionLens: mode == ManabaseMode.Cedh,
             useHealthBandCastability: true,
             useHealthBandHeadlineFloor: true,
-            cedhContext: cedhContext,
+            cedhContext: GetLandContext(mode),
             trialsOverride: trialsOverride);
 
         IReadOnlyList<CutLabMetricValue> metrics = BuildMetrics(report, deck, facts, goals);
@@ -358,45 +415,8 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         IReadOnlyList<ScryfallCardData> cards;
         if (!_resolvedCardCache.TryGetLookup(poolKey, out cardsByName) || cardsByName is null)
         {
-            try
-            {
-                string[] requestNames = workingList.Select(card => card.Name)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                ScryfallBatchResolution batch = await _referenceResolver.ResolveBatchAsync(
-                    requestNames,
-                    _resolver.ResolveSingleAsync,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-                var resolvedByName = batch.Resolutions.ToDictionary(
-                    resolution => resolution.RequestName,
-                    resolution => resolution.Card,
-                    StringComparer.OrdinalIgnoreCase);
-                cards = workingList.Select(poolCard =>
-                {
-                    if (!resolvedByName.TryGetValue(poolCard.Name, out ScryfallCard? resolved))
-                    {
-                        throw new InvalidOperationException($"Cut Lab simulation could not resolve '{poolCard.Name}'.");
-                    }
-
-                    return ScryfallCardDataMapper.ToCardData(resolved);
-                }).ToArray();
-            }
-            catch (ScryfallReferenceCollectionException)
-            {
-                // Preserve the original per-card resolution and exception behavior when collection lookup fails.
-                var resolvedCards = new List<ScryfallCardData>(workingList.Count);
-                foreach (CutLabPoolCard poolCard in workingList)
-                {
-                    ScryfallCard? resolved = await _resolver.ResolveSingleAsync(poolCard.Name, cancellationToken).ConfigureAwait(false);
-                    if (resolved is null)
-                    {
-                        throw new InvalidOperationException($"Cut Lab simulation could not resolve '{poolCard.Name}'.");
-                    }
-
-                    resolvedCards.Add(ScryfallCardDataMapper.ToCardData(resolved));
-                }
-
-                cards = resolvedCards;
-            }
+            string[] names = workingList.Select(card => card.Name).ToArray();
+            cards = await ResolveCardDataAsync(names, cancellationToken).ConfigureAwait(false);
             _resolvedCardCache.Set(poolKey, cards);
             _logger.LogInformation("Resolved {CardCount} Cut Lab cards for snapshot pool {PoolKey}.", cards.Count, poolKey);
         }
@@ -413,6 +433,63 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                 .ToArray();
         }
 
+        return BuildDeckEntries(workingList, cards);
+    }
+
+    private async Task<IReadOnlyList<ScryfallCardData>> ResolveCardDataAsync(
+        IReadOnlyList<string> names,
+        CancellationToken cancellationToken)
+    {
+        if (names.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyDictionary<string, ScryfallCard> resolved;
+        try
+        {
+            ScryfallBatchResolution batch = await _referenceResolver.ResolveBatchAsync(
+                names.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                _resolver.ResolveSingleAsync,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            resolved = batch.Resolutions.ToDictionary(
+                resolution => resolution.RequestName,
+                resolution => resolution.Card,
+                StringComparer.OrdinalIgnoreCase);
+        }
+        catch (ScryfallReferenceCollectionException)
+        {
+            // Preserve the original per-card fallback in working-list order.
+            var fallbackCards = new List<ScryfallCardData>(names.Count);
+            foreach (string name in names)
+            {
+                ScryfallCard? card = await _resolver.ResolveSingleAsync(name, cancellationToken).ConfigureAwait(false);
+                fallbackCards.Add(RememberResolvedCard(name, card));
+            }
+
+            return fallbackCards;
+        }
+
+        return names.Select(name => RememberResolvedCard(name, resolved.GetValueOrDefault(name))).ToArray();
+    }
+
+    private ScryfallCardData RememberResolvedCard(string name, ScryfallCard? card)
+    {
+        if (card is null)
+        {
+            _resolvedCardCache.RememberMissingCard(name);
+            throw new InvalidOperationException($"Cut Lab simulation could not resolve '{name}'.");
+        }
+
+        ScryfallCardData cardData = ScryfallCardDataMapper.ToCardData(card);
+        _resolvedCardCache.RememberCard(name, cardData);
+        return cardData;
+    }
+
+    private static IReadOnlyList<DeckCardEntry> BuildDeckEntries(
+        IReadOnlyList<CutLabPoolCard> workingList,
+        IEnumerable<ScryfallCardData> cards)
+    {
         return workingList
             .Zip(
                 cards,
@@ -442,9 +519,9 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             Metric(CutLabMetricKind.ManaColorReliability, CutLabMetricFamily.ManaColorReliability, "Mana and color reliability", report.ColorFindings.FirstOrDefault()?.AverageCastPercent ?? 0, CutLabMetricUnit.Percent),
             Metric(CutLabMetricKind.EarlyInteraction, CutLabMetricFamily.EarlyInteraction, "Early interaction", EarlyInteractionValue(report.InteractionLens), CutLabMetricUnit.Percent),
             Metric(CutLabMetricKind.PlanPresence, CutLabMetricFamily.PlanPresence, "Plan presence", report.MulliganEvaluation?.PlanPresence?.PlanPresencePercent ?? 0, CutLabMetricUnit.Percent),
-            Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, $"Commander by turn {goals.CommanderByTurn}", PercentByTurn(commander, goals.CommanderByTurn), CutLabMetricUnit.Percent),
-            Metric(CutLabMetricKind.EngineByTurn, CutLabMetricFamily.CategoryByTurn, $"Engine by turn {goals.EngineByTurn}", MaxPercentByTurn(engineRows, goals.EngineByTurn), CutLabMetricUnit.Percent),
-            Metric(CutLabMetricKind.RepresentativeLineByTurn, CutLabMetricFamily.CategoryByTurn, $"Representative line by turn {goals.RepresentativeLineByTurn}", MaxPercentByTurn(lineRows, goals.RepresentativeLineByTurn), CutLabMetricUnit.Percent),
+            Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, CutLabGoalRules.FormatGoalLabel(CutLabMetricKind.CommanderByTurn, goals.CommanderByTurn), PercentByTurn(commander, goals.CommanderByTurn), CutLabMetricUnit.Percent),
+            Metric(CutLabMetricKind.EngineByTurn, CutLabMetricFamily.CategoryByTurn, CutLabGoalRules.FormatGoalLabel(CutLabMetricKind.EngineByTurn, goals.EngineByTurn), MaxPercentByTurn(engineRows, goals.EngineByTurn), CutLabMetricUnit.Percent),
+            Metric(CutLabMetricKind.RepresentativeLineByTurn, CutLabMetricFamily.CategoryByTurn, CutLabGoalRules.FormatGoalLabel(CutLabMetricKind.RepresentativeLineByTurn, goals.RepresentativeLineByTurn), MaxPercentByTurn(lineRows, goals.RepresentativeLineByTurn), CutLabMetricUnit.Percent),
             Metric(CutLabMetricKind.Flood, CutLabMetricFamily.FloodScrewCurveRisk, "Flood", Math.Max(0, report.LandDelta), CutLabMetricUnit.Cards),
             Metric(CutLabMetricKind.Screw, CutLabMetricFamily.FloodScrewCurveRisk, "Screw", report.MulliganEvaluation?.MulliganTo5Percent ?? 0, CutLabMetricUnit.Percent),
             Metric(CutLabMetricKind.Curve, CutLabMetricFamily.FloodScrewCurveRisk, "Curve", CurveCongestionValue(facts), CutLabMetricUnit.Cards),
@@ -575,7 +652,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         // Why: Curve is a continuous quantity metric; thresholded findings would make one cut
         // crossing the congestion boundary change the value by the whole bucket.
         return facts
-            .Where(fact => !CutLabLockRules.IsLand(fact.TypeLine))
+            .Where(fact => !CutLabLockRules.IsLand(fact))
             .GroupBy(fact => CutLabStructuralFindings.ManaValueBucket(fact.ManaValue))
             .Select(bucket => bucket.Sum(fact => fact.Quantity))
             .DefaultIfEmpty(0)

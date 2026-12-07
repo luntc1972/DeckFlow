@@ -152,6 +152,116 @@ public sealed class CutLabSimulationServiceTests
         Assert.Empty(snapshotLists);
     }
 
+    [Theory]
+    [InlineData("cEDH")]
+    [InlineData("Casual")]
+    public async Task GetLandCountsAsync_QuantityChanged_MatchesFullSnapshot(string playExperience)
+    {
+        TestPool pool = BuildCedhPool();
+        var workingList = pool.WorkingList
+            .Select(card => card.Name == "Island" ? card with { Quantity = card.Quantity + 1 } : card)
+            .ToArray();
+        Assert.NotEqual(pool.WorkingList.Sum(card => card.Quantity), workingList.Sum(card => card.Quantity));
+        var service = CreateService(new FakeResolver(pool.Cards));
+
+        (int actual, double target) = await service.GetLandCountsAsync(workingList, playExperience);
+        CutLabSimulationResult snapshot = await service.BuildSnapshotResult(workingList, playExperience, trialsOverride: 32);
+
+        Assert.Equal(snapshot.ActualLands, actual);
+        Assert.Equal(snapshot.TargetLands, target);
+    }
+
+    [Theory]
+    [InlineData("modal_dfc", 1)]
+    [InlineData("transform", 0)]
+    public async Task BuildSnapshotResult_DoubleFacedBackLand_CountsOnlyModalAsLand(string layout, int expectedExtraLands)
+    {
+        TestPool pool = BuildCedhPool();
+        TestPool withDoubleFaced = AddDoubleFacedBackLand(pool, layout);
+        var service = CreateService(new FakeResolver(withDoubleFaced.Cards));
+
+        CutLabSimulationResult baseline = await CreateService(new FakeResolver(pool.Cards))
+            .BuildSnapshotResult(pool.WorkingList, "cEDH", trialsOverride: 32);
+        CutLabSimulationResult result = await service.BuildSnapshotResult(withDoubleFaced.WorkingList, "cEDH", trialsOverride: 32);
+        (int actual, _) = await service.GetLandCountsAsync(withDoubleFaced.WorkingList, "cEDH");
+
+        Assert.Equal(baseline.ActualLands + expectedExtraLands, result.ActualLands);
+        Assert.Equal(result.ActualLands, actual);
+    }
+
+    [Theory]
+    [InlineData("modal_dfc", 0)]
+    [InlineData("transform", 1)]
+    public async Task BuildSnapshot_DoubleFacedBackLand_CurveExcludesOnlyModalLand(string layout, int expectedCurveIncrease)
+    {
+        TestPool pool = BuildCedhPool();
+        TestPool withDoubleFaced = AddDoubleFacedBackLand(pool, layout);
+
+        CutLabMetricSnapshot baseline = await CreateService(new FakeResolver(pool.Cards)).BuildSnapshot(pool.WorkingList, "cEDH");
+        CutLabMetricSnapshot result = await CreateService(new FakeResolver(withDoubleFaced.Cards))
+            .BuildSnapshot(withDoubleFaced.WorkingList, "cEDH");
+
+        Assert.Equal(CurveValue(baseline) + expectedCurveIncrease, CurveValue(result));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetLandCountsAsync_UnresolvableName_MatchesFullSnapshotAndAvoidsRepeatLookup(bool knownMissing)
+    {
+        TestPool pool = BuildCedhPool();
+        CutLabPoolCard[] workingList = [.. pool.WorkingList, new CutLabPoolCard { Name = "Absent", Quantity = 1 }];
+        var cache = new CutLabResolvedCardCache();
+        var resolver = new FakeResolver(pool.Cards);
+        cache.Set(CutLabResolvedCardCache.ComputePoolKey(workingList),
+            pool.Cards.Select(ScryfallCardDataMapper.ToCardData).ToArray(), knownMissing ? ["Absent"] : []);
+        var service = new CutLabSimulationService(cache, new CutLabDeltaCache(), resolver,
+            NullLogger<CutLabSimulationService>.Instance);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildSnapshotResult(workingList, "cEDH", trialsOverride: 32));
+        int initialCalls = resolver.CollectionCalls + resolver.ResolveSingleCalls;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetLandCountsAsync(workingList, "cEDH"));
+        int firstCalls = resolver.CollectionCalls + resolver.ResolveSingleCalls;
+        if (knownMissing)
+        {
+            Assert.Equal(initialCalls, firstCalls);
+        }
+
+        CutLabPoolCard[] adjusted = workingList.Select(card => card.Name == "Island" ? card with { Quantity = card.Quantity + 1 } : card).ToArray();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetLandCountsAsync(adjusted, "cEDH"));
+        Assert.Equal(firstCalls, resolver.CollectionCalls + resolver.ResolveSingleCalls);
+    }
+
+    [Fact]
+    public async Task GetLandCountsAsync_TwoQuantityChanges_ReusesResolvedCards()
+    {
+        TestPool pool = BuildCedhPool();
+        var resolver = new FakeResolver(pool.Cards);
+        var flags = new FakeFeatureFlagCache(
+            new Dictionary<string, bool> { ["service.scryfall-collection-cache.enabled"] = false });
+        var service = new CutLabSimulationService(
+            new CutLabResolvedCardCache(),
+            new CutLabDeltaCache(),
+            resolver,
+            NullLogger<CutLabSimulationService>.Instance,
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache(flags)));
+        CutLabSimulationResult original = await service.BuildSnapshotResult(pool.WorkingList, "cEDH", trialsOverride: 32);
+        int collectionCalls = resolver.CollectionCalls;
+        int singleCalls = resolver.ResolveSingleCalls;
+
+        foreach (int delta in new[] { 1, 2 })
+        {
+            CutLabPoolCard[] adjusted = pool.WorkingList
+                .Select(card => card.Name == "Island" ? card with { Quantity = card.Quantity + delta } : card)
+                .ToArray();
+            (int actual, _) = await service.GetLandCountsAsync(adjusted, "cEDH");
+            Assert.Equal(original.ActualLands + delta, actual);
+        }
+
+        Assert.Equal(collectionCalls, resolver.CollectionCalls);
+        Assert.Equal(singleCalls, resolver.ResolveSingleCalls);
+    }
+
     [Fact]
     public async Task BuildSnapshot_ProjectsKeepableHandFromUnderlyingReport()
     {
@@ -960,12 +1070,36 @@ public sealed class CutLabSimulationServiceTests
             Cmc: cmc,
             ProducedMana: producedMana);
 
+    private static double CurveValue(CutLabMetricSnapshot snapshot)
+        => Assert.Single(snapshot.Metrics, metric => metric.Kind == CutLabMetricKind.Curve).Value;
+
+    private static TestPool AddDoubleFacedBackLand(TestPool pool, string layout)
+    {
+        const string name = "Double Faced Test";
+        const string typeLine = "Instant // Land";
+        const string manaCost = "{1}{R}";
+        // Why: real Scryfall modal DFCs carry the land face's produced_mana at the top level; without
+        // it Core's classifier skips the land face and the fixture would not match production data.
+        ScryfallCard card = Spell(name, typeLine, manaCost: manaCost, oracleText: "Deal 1 damage.", cmc: 2, producedMana: ["R"]) with
+        {
+            Layout = layout,
+            CardFaces =
+            [
+                new ScryfallCardFace(name, manaCost, "Instant", "Deal 1 damage.", null, null),
+                new ScryfallCardFace("Double Faced Test Cave", null, "Land", "{T}: Add {R}.", null, null),
+            ],
+        };
+
+        return new TestPool([.. pool.WorkingList, PoolCard(name, typeLine)], [.. pool.Cards, card]);
+    }
+
     private sealed record TestPool(IReadOnlyList<CutLabPoolCard> WorkingList, IReadOnlyList<ScryfallCard> Cards);
 
-    private sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
+    internal sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
         public int ResolveSingleCalls { get; private set; }
         public int CollectionCalls { get; private set; }
+        public HttpRequestException? LookupFailure { get; init; }
         public HttpStatusCode CollectionStatusCode { get; init; } = HttpStatusCode.OK;
         public List<string> ResolveSingleNames { get; } = [];
 
@@ -975,6 +1109,11 @@ public sealed class CutLabSimulationServiceTests
         private Task<RestResponse<ScryfallCollectionResponse>> CountCollection(RestRequest request)
         {
             CollectionCalls++;
+            if (LookupFailure is not null)
+            {
+                throw LookupFailure;
+            }
+
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = CollectionStatusCode,
@@ -991,6 +1130,11 @@ public sealed class CutLabSimulationServiceTests
         public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
         {
             ResolveSingleCalls++;
+            if (LookupFailure is not null)
+            {
+                throw LookupFailure;
+            }
+
             ResolveSingleNames.Add(cardName);
             return Task.FromResult(cards.FirstOrDefault(card => string.Equals(card.Name, cardName, StringComparison.OrdinalIgnoreCase)));
         }

@@ -2499,6 +2499,10 @@ table[data-prompt-cedh-reference-table] th[aria-sort="descending"] .cedh-sort-in
     display: none;
 }
 
+.prompt-step-tab__short-label {
+    display: none;
+}
+
 .prompt-step-tab[aria-disabled="true"] {
   color: var(--muted);
   cursor: not-allowed;
@@ -5328,6 +5332,12 @@ button.cutlab-role-chip:focus-visible {
   border-color: var(--accent);
 }
 
+.cutlab-finding__item .cutlab-role-chip {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .cutlab-combo-badge {
   display: inline-flex;
   align-items: center;
@@ -5648,6 +5658,17 @@ input[data-cut-lab-goal] {
   font-weight: 600;
 }
 
+.cut-lab-plan-panel__themes [hidden] { display: none; }
+
+#cut-lab-theme-rows {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: inherit;
+  gap: inherit;
+}
+
+[data-cut-lab-theme-toggle] { grid-column: 1 / -1; justify-self: start; }
+
 .cut-lab-plan-panel__row {
   display: flex;
   align-items: flex-start;
@@ -5729,6 +5750,14 @@ input[data-cut-lab-goal] {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ink);
+}
+
+.cutlab-collapsible__summary > h2 {
+  display: inline;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
 }
 
 .cutlab-collapsible[open] > .cutlab-collapsible__summary {
@@ -5818,7 +5847,7 @@ input[data-cut-lab-floor]:focus-visible,
 
 .cutlab-sticky-bar {
   position: sticky;
-  top: 0;
+  top: var(--cutlab-rail-offset, 0px);
   z-index: 20;
   display: flex;
   align-items: center;
@@ -5839,6 +5868,13 @@ input[data-cut-lab-floor]:focus-visible,
   min-height: auto;
   max-height: none;
   padding: 0.55rem 1rem;
+}
+
+@media (min-width: 641px) {
+  #cut-lab-section-lock-pool > .history-timeline__wrap {
+    max-height: 50vh;
+    overflow-y: auto;
+  }
 }
 
 .cutlab-sticky-bar__count,
@@ -5942,12 +5978,24 @@ input[data-cut-lab-floor]:focus-visible,
   margin-top: 0.5rem;
 }
 
-.cutlab-proposal__pinned-actions form {
+.cutlab-proposal__pinned-actions form,
+.cutlab-proposal__reference-actions,
+.cutlab-proposal__decision-strip {
   display: contents;
+}
+
+.cutlab-proposal__decision-card {
+  display: none;
 }
 
 .cutlab-proposal__body {
   padding-top: 1rem;
+}
+
+@media (640px < width < 1024px) and (min-height: 600px) {
+  .cutlab-proposal__pinned-row .cutlab-proposal__heading {
+    pointer-events: auto;
+  }
 }
 
 .cutlab-proposal__evidence {
@@ -6262,6 +6310,30 @@ tr[data-cut-lab-tuner-row]:has(.cutlab-tuner-badge--added) {
     padding: 0.5rem 0.75rem;
   }
 
+  .cutlab-progress.cutlab-sticky-bar {
+    gap: 0.15rem 0.4rem;
+    padding: 0.25rem 0.5rem;
+    font-size: var(--fs-sm);
+    line-height: 1.15;
+  }
+
+  .cutlab-progress.cutlab-sticky-bar .cutlab-progress__headline {
+    font-size: inherit;
+  }
+
+  /* Give the round label the full row width available after the short counts. */
+  .cutlab-progress.cutlab-sticky-bar .cutlab-progress__round,
+  .cutlab-progress.cutlab-sticky-bar [data-cut-lab-sticky-accepted] {
+    order: 1;
+  }
+
+  .cutlab-progress.cutlab-sticky-bar .cutlab-progress__bar {
+    order: 2;
+    flex: 1 0 1.5rem;
+    min-width: 0;
+    height: 0.3rem;
+  }
+
   .cutlab-sticky-bar--pool {
     position: static;
     top: auto;
@@ -6299,12 +6371,60 @@ tr[data-cut-lab-tuner-row]:has(.cutlab-tuner-badge--added) {
     width: 100%;
   }
 
+  /* Let the strip stick within the full proposal, including its scrolling evidence. */
+  .cutlab-proposal--pinned,
   .cutlab-proposal__pinned-actions {
-    justify-content: flex-start;
+    display: contents;
+  }
+
+  .cutlab-proposal__reference-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+  }
+
+  .cutlab-proposal__decision-strip {
+    position: sticky;
+    top: var(--cutlab-pinned-offset, 4rem);
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+    padding: 0.25rem 0.4rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    pointer-events: none;
+  }
+
+  .cutlab-proposal__decision-card {
+    display: -webkit-box;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+  }
+
+  .cutlab-proposal__decision-strip .cutlab-decision-btn {
+    flex: none;
+    min-height: 44px;
+    padding-inline: 0.45rem;
+    white-space: nowrap;
   }
 
   .cutlab-proposal__pinned-actions .cutlab-decision-btn {
     width: auto;
+  }
+
+  .cutlab-proposal__pinned-actions > form {
+    display: block;
+    margin-top: 0.5rem;
   }
 
   .cutlab-restore-btn {
@@ -7500,9 +7620,10 @@ pre {
   margin-block-end: 0.75rem;
 }
 
-.deck-modules > [data-deck-modules-live]:empty,
-.deck-modules > [data-deck-modules-error]:empty,
-.deck-modules > [data-deck-modules-notice]:empty,
+.deck-modules > .deck-modules__feedback {
+  margin-block-end: 0;
+}
+
 .deck-modules > [data-deck-modules-reconciliation]:empty {
   min-block-size: 0;
   margin: 0;
@@ -7513,9 +7634,8 @@ pre {
 .deck-modules > p,
 .deck-modules > form,
 .deck-modules > .prompt-instructions,
-.deck-modules > [data-deck-modules-live],
-.deck-modules > [data-deck-modules-error],
-.deck-modules > [data-deck-modules-notice],
+.deck-modules > .deck-modules__feedback,
+.deck-modules > [data-deck-modules-banners],
 .deck-modules__commander,
 .deck-modules__overview,
 .deck-modules__howto,
@@ -7586,6 +7706,19 @@ pre {
   vertical-align: middle;
 }
 
+.deck-modules__origin {
+  display: inline-block;
+  margin-inline-start: 0.35rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: var(--fs-xs, 0.85rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
 .deck-modules > form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -7609,6 +7742,11 @@ pre {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel-soft-bg, var(--panel));
+}
+
+.deck-modules__banners > .warning-banner,
+.deck-modules__command-zone p {
+  color: var(--ink);
 }
 
 .deck-modules__command-zone {
@@ -7673,9 +7811,32 @@ pre {
   font-size: var(--fs-sm, 0.85rem);
 }
 
-.deck-modules__configuration > [data-deck-modules-add-alternative] {
+.deck-modules [data-deck-modules-selected-tools]:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ink);
+}
+
+.deck-modules [data-deck-modules-selected-tools] .run-button,
+.deck-modules [data-deck-modules-finish-edit],
+.deck-modules [data-deck-modules-selected-tools] .run-button:is(:hover, :focus-visible),
+.deck-modules [data-deck-modules-finish-edit]:is(:hover, :focus-visible) {
+  min-block-size: 2.75rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.deck-modules__configuration > [data-deck-modules-add-alternative],
+.deck-modules__configuration > [data-deck-modules-finish-edit] {
   align-self: start;
   margin-block-start: 1.4rem;
+}
+
+.deck-modules [data-deck-modules-add-alternative][aria-disabled="true"] {
+  pointer-events: auto;
 }
 
 .deck-modules .deck-modules__configuration .deck-modules__field > textarea {
@@ -7791,6 +7952,39 @@ pre {
   white-space: nowrap;
 }
 
+.deck-modules__feedback > :empty {
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.deck-modules__feedback > :not(:empty) {
+  margin-block: 0.35rem;
+}
+
+.deck-modules__configuration > .deck-modules__feedback,
+.deck-modules__move-bar > .deck-modules__feedback {
+  grid-column: 1 / -1;
+}
+
+.deck-modules__actions > .deck-modules__feedback {
+  flex-basis: 100%;
+}
+
+.deck-modules__feedback:not(:has(> :not(:empty))) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.deck-modules__feedback > [data-deck-modules-live]:not(:empty),
 .deck-modules [data-deck-modules-error]:not(:empty),
 .deck-modules [data-deck-modules-balance]:not(:empty),
 .deck-modules [data-deck-modules-reconciliation]:not(:empty) {
@@ -7832,6 +8026,26 @@ pre {
   box-shadow: inset 0 0 0 1px var(--accent, var(--ink));
 }
 
+.deck-modules__chip-name,
+.deck-modules__chip-meta {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.deck-modules__chip-meta {
+  font-size: var(--fs-sm, 0.85rem);
+  font-weight: 400;
+}
+
+.deck-modules__chip-meta--off {
+  font-weight: 700;
+}
+
+.deck-modules__hint--ink {
+  color: var(--ink);
+}
+
 @media (min-width: 1024px) {
   .deck-modules__configuration {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) auto;
@@ -7862,6 +8076,23 @@ pre {
   }
 }
 
+.deck-modules__select-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  color: var(--ink);
+}
+
+.deck-modules__selected-count {
+  color: var(--ink);
+  font-size: var(--fs-sm, 0.85rem);
+}
+
+.deck-modules__move-lead {
+  display: none;
+}
+
 @media (min-width: 761px) {
   .deck-modules__assignment {
     max-block-size: 36rem;
@@ -7869,24 +8100,31 @@ pre {
     scrollbar-gutter: stable;
   }
 
-  .deck-modules__assignment > button[data-deck-modules-move] {
+  .deck-modules__move-bar {
     position: sticky;
+    inset-block-end: 0;
     z-index: 1;
-    min-block-size: 2.75rem;
-    border-color: var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
     background: var(--panel);
   }
 
-  .deck-modules__assignment > button[data-deck-modules-move]:nth-last-child(1) {
-    inset-block-end: 0;
+  .deck-modules__move-bar > button[data-deck-modules-move] {
+    min-block-size: 2.75rem;
+    border-color: var(--line);
+    background: var(--panel);
+    color: var(--ink);
   }
 
-  .deck-modules__assignment > button[data-deck-modules-move]:nth-last-child(2) {
-    inset-block-end: 2.75rem;
+  .deck-modules__move-bar > button[data-deck-modules-move][aria-disabled="true"] {
+    color: var(--muted);
   }
+}
 
-  .deck-modules__assignment > button[data-deck-modules-move]:nth-last-child(3) {
-    inset-block-end: 5.5rem;
+@media (forced-colors: active) {
+  .deck-modules__move-bar > button[data-deck-modules-move][aria-disabled="true"] {
+    color: GrayText;
   }
 }
 
@@ -7907,6 +8145,50 @@ pre {
   .deck-modules__command-zone,
   .deck-modules__report {
     grid-column: 1;
+  }
+
+  .deck-modules__path {
+    overflow: clip;
+  }
+
+  .deck-modules__move-bar {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+    padding-inline-end: 4rem;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+  }
+
+  .deck-modules__selected-count {
+    grid-column: 1;
+  }
+
+  .deck-modules__move-lead {
+    display: block;
+    grid-column: 2 / -1;
+    color: var(--ink);
+  }
+
+  .deck-modules__move-prefix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .deck-modules__move-bar > button[data-deck-modules-move] {
+    min-block-size: 44px;
+    white-space: normal;
   }
 
   .deck-modules > form,
@@ -8103,6 +8385,16 @@ pre {
 /* end Phase 3: deck-modules analysis */
 
 /* Cut Lab desktop workspace: scoped so shared tool panels retain their existing treatment. */
+.cutlab-step-rail .prompt-step-tab__description {
+  font-size: 0.85em;
+  font-weight: 500;
+  white-space: nowrap;
+}
+@media (width > 600px) {
+  .cutlab-step-rail .prompt-step-tab__description {
+    margin-inline-start: 0.35em;
+  }
+}
 @media (min-width: 1024px) {
   .cutlab-workspace {
     margin: 2.5rem 0 4rem;
@@ -8203,17 +8495,103 @@ pre {
 
 /* Cut Lab keeps one workflow navigation across desktop, tablet, and phone. */
 .cutlab-step-rail { min-width: 0; }
-dialog.cutlab-reference {
-  width: min(64rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+
+.cutlab-workspace :is([id^="cut-lab-section-"], [id^="cut-lab-step-panel-"]) {
+  /* Why: Cut Lab panels override the 180px .prompt-step-panel margin and use the global 4rem base. */
+  scroll-margin-top: calc(var(--cutlab-rail-offset, 0px) + max(4rem, var(--cutlab-jump-bar-height, 0px) + 0.5rem));
+}
+.cutlab-workspace [id^="cut-lab-section-"] {
+  scroll-margin-top: calc(var(--cutlab-rail-offset, 0px) + var(--cutlab-jump-bar-height, 0px) + 1rem);
+}
+.cutlab-workspace .deck-history-results {
+  padding-bottom: var(--cutlab-section-jump-space, 0px);
+}
+.cutlab-workspace .deck-history-results :is(.cutlab-step-rail, .cutlab-sticky-bar).cutlab-measure-sticky {
+  position: static;
+}
+.cutlab-section-nav { display: none; }
+dialog.cutlab-reference,
+dialog.cutlab-sections {
   overflow: auto;
   padding: 1rem;
   border: 1px solid var(--line);
-  border-radius: 10px;
   background: var(--panel);
   color: var(--ink);
 }
-dialog.cutlab-reference::backdrop { background: rgba(0, 0, 0, 0.65); }
+
+dialog.cutlab-reference {
+  width: min(64rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  border-radius: 10px;
+}
+dialog.cutlab-reference::backdrop,
+dialog.cutlab-sections::backdrop { background: rgba(0, 0, 0, 0.65); }
+
+dialog.cutlab-sections {
+  inset: auto 0 0;
+  width: min(100%, 36rem);
+  max-height: 85dvh;
+  margin: 0 auto;
+  overscroll-behavior: contain;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  border-radius: 10px 10px 0 0;
+}
+
+.cutlab-sections-open:not([hidden]) {
+  display: block;
+  min-height: 44px;
+  margin: 0.25rem 0 0 auto;
+}
+
+.cutlab-section-nav ul,
+.cutlab-sections ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cutlab-section-nav p,
+.cutlab-sections p {
+  margin: 0.75rem 0 0.25rem;
+  font-weight: 600;
+}
+
+.cutlab-section-nav li button,
+.cutlab-sections li button {
+  width: 100%;
+  border: 0;
+  padding: 0.25rem;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cutlab-sections li button {
+  min-height: 44px;
+}
+
+.cutlab-section-nav li button:enabled:hover,
+.cutlab-sections li button:enabled:hover {
+  text-decoration: underline;
+}
+
+.cutlab-section-nav li button:disabled,
+.cutlab-sections li button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+@media (640px < width < 1024px) {
+  .cutlab-workspace .cutlab-step-rail {
+    position: sticky;
+    top: 0;
+    z-index: 850;
+    padding-block: 0.25rem;
+    background: var(--panel);
+  }
+}
+
 @media (min-width: 1024px) {
   .cutlab-workspace .deck-history-results {
     display: grid;
@@ -8231,9 +8609,21 @@ dialog.cutlab-reference::backdrop { background: rgba(0, 0, 0, 0.65); }
     grid-row: 1 / span 100;
     position: sticky;
     top: 1rem;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 2rem);
   }
-  .cutlab-step-rail .prompt-step-nav { display: flex; flex-direction: column; }
+  .cutlab-step-rail .prompt-step-nav { display: flex; flex: none; flex-direction: column; }
   .cutlab-step-rail .prompt-step-tab { width: 100%; }
+
+  .cutlab-section-nav:not([hidden]) {
+    display: block;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.25rem;
+  }
+
+  .cutlab-sections-open:not([hidden]) { display: none; }
 }
 @media (max-width: 640px) {
   body:has(.cutlab-workspace .cutlab-step-rail) { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
@@ -8241,9 +8631,11 @@ dialog.cutlab-reference::backdrop { background: rgba(0, 0, 0, 0.65); }
     position: fixed;
     bottom: 0;
     left: 0;
-    right: 4rem;
+    right: 0;
     z-index: 850;
-    padding: 0.25rem 0.25rem calc(0.25rem + env(safe-area-inset-bottom));
+    /* Reserve space for Back to top inside the full-width backdrop. */
+    padding: 0.25rem calc(var(--back-to-top-inset) + var(--back-to-top-size) + 0.75rem)
+      calc(0.25rem + env(safe-area-inset-bottom)) 0.25rem;
     border-top: 1px solid var(--line);
     background: var(--panel);
   }

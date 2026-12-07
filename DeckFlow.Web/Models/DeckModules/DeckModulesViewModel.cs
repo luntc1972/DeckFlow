@@ -18,6 +18,12 @@ public sealed record DeckModulesViewModel
     /// <summary>Gets the imported baseline mainboard entries available for manual module assignment.</summary>
     public required IReadOnlyList<DeckEntry> BaselineMainboardEntries { get; init; }
 
+    /// <summary>
+    /// Gets the imported sideboard and maybeboard cards in source order.
+    /// This response-only list is never part of the baseline token.
+    /// </summary>
+    public IReadOnlyList<DeckEntry> SwapPoolEntries { get; init; } = Array.Empty<DeckEntry>();
+
     /// <summary>Gets an optional, non-blocking notice surfaced by the import pathway (e.g. a detected companion).</summary>
     public string? ImportNotice { get; init; }
 }

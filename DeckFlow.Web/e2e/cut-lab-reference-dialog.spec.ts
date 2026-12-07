@@ -20,7 +20,7 @@ test('reference tools preserve Decide, scroll, live floors, section position and
       next: section.nextSibling,
     }))));
 
-  await page.getByRole('tab', { name: 'Decide' }).click();
+  await page.getByRole('tab', { name: 'Cut' }).click();
   await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
   await page.locator('#cut-lab-section-cut-rounds').scrollIntoViewIfNeeded();
   await page.evaluate(() => window.scrollBy({ top: 200, behavior: 'instant' }));
@@ -86,7 +86,7 @@ test('reference tools preserve Decide, scroll, live floors, section position and
 
 test('desktop dialogs stay vertically centred', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium-desktop', 'Desktop grid regression; mobile uses separate dialog layout.');
-  await page.getByRole('tab', { name: 'Process' }).click();
+  await page.getByRole('tab', { name: 'Review pool' }).click();
   await expandCutLabSection(page, 'cut-lab-section-lock-pool');
   await page.locator('#cut-lab-section-lock-pool [data-cutlab-card-open]').filter({ hasText: 'Command Tower' }).first().click();
   const cardDialog = page.locator('dialog#cutlab-card-modal');
@@ -101,7 +101,7 @@ test('desktop dialogs stay vertically centred', async ({ page }, testInfo) => {
   await assertCentred('dialog#cutlab-card-modal');
   await page.keyboard.press('Escape');
   await expect(cardDialog).not.toHaveAttribute('open', '');
-  await page.getByRole('tab', { name: 'Decide' }).click();
+  await page.getByRole('tab', { name: 'Cut' }).click();
   await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
   await page.locator('[data-cut-lab-reference-open="cut-lab-section-role-floors"]').click();
   await expect(page.locator('dialog#cut-lab-reference')).toHaveAttribute('open', '');

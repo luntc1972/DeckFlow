@@ -68,7 +68,13 @@
 
     button.addEventListener('click', () => {
       button.classList.add('is-theme-locked');
-      button.blur();
+      const cutLabHeading = document.querySelector<HTMLElement>('.cutlab-workspace h1');
+      if (cutLabHeading) {
+        cutLabHeading.tabIndex = -1;
+        cutLabHeading.focus({ preventScroll: true });
+      } else {
+        button.blur();
+      }
       if (themeResetTimer !== undefined) {
         window.clearTimeout(themeResetTimer);
       }

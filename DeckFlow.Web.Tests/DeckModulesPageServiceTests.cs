@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Integration;
@@ -10,11 +11,17 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
+using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
+using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.DataProtection;
 using System.Text.Json;
+using RestSharp;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -92,7 +99,26 @@ public sealed class DeckModulesPageServiceTests
     }
 
     [Fact]
-    public async Task ImportAsync_PreservesCommandZoneVerbatimAndExcludesMaybeboardFromBaseline()
+    public async Task ImportAsync_PasteWithoutCommanderHeader_ReturnsEmptyCommandZone()
+    {
+        var service = CreateService(CreateLoader());
+
+        var result = await service.ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PasteText,
+            PasteText = "1 Sol Ring\n1 Arcane Signet",
+        });
+
+        Assert.True(result.Succeeded);
+        var viewModel = result.Value!;
+        Assert.Empty(viewModel.CommandZone);
+        Assert.Equal(2, viewModel.BaselineMainboardEntries.Count);
+        Assert.Contains(viewModel.BaselineMainboardEntries, entry => entry.Name == "Sol Ring" && entry.Quantity == 1);
+        Assert.Contains(viewModel.BaselineMainboardEntries, entry => entry.Name == "Arcane Signet" && entry.Quantity == 1);
+    }
+
+    [Fact]
+    public async Task ImportAsync_PreservesCommandZoneAndReturnsMaybeboardOnlyInSwapPool()
     {
         var service = CreateService(CreateLoader());
 
@@ -113,8 +139,209 @@ public sealed class DeckModulesPageServiceTests
         Assert.Contains(viewModel.BaselineMainboardEntries, entry => entry.Name == "Sol Ring" && entry.Quantity == 1);
         Assert.Contains(viewModel.BaselineMainboardEntries, entry => entry.Name == "Forest" && entry.Quantity == 2);
         Assert.DoesNotContain(viewModel.BaselineMainboardEntries, entry => entry.Name == "Extra Card");
+        var poolEntry = Assert.Single(viewModel.SwapPoolEntries);
+        Assert.Equal(("Extra Card", 1, "maybeboard"), (poolEntry.Name, poolEntry.Quantity, poolEntry.Board));
         Assert.False(string.IsNullOrWhiteSpace(viewModel.BaselineToken));
         Assert.Null(viewModel.ImportNotice);
+    }
+
+    [Fact]
+    public async Task ImportAsync_PasteWithSideboardAndMaybeboard_ReturnsBothInSwapPool()
+    {
+        var service = CreateService(CreateLoader());
+        var result = await service.ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PasteText,
+            PasteText = "Commander\n1 Command Card\n\nDeck\n1 Sol Ring\n2 Forest\n\n"
+                + "Sideboard\n1 Zeta Side\n1 Able Side\n1 Mid Side\n\nMaybeboard\n2 Yak Maybe\n1 Bee Maybe\n",
+        });
+
+        Assert.True(result.Succeeded);
+        var import = result.Value!;
+        Assert.Equal(new[]
+        {
+            ("Zeta Side", 1, "sideboard"),
+            ("Able Side", 1, "sideboard"),
+            ("Mid Side", 1, "sideboard"),
+            ("Yak Maybe", 2, "maybeboard"),
+            ("Bee Maybe", 1, "maybeboard"),
+        }, import.SwapPoolEntries.Select(entry => (entry.Name, entry.Quantity, entry.Board)));
+        Assert.Equal(2, import.BaselineMainboardEntries.Count);
+        Assert.Contains(import.BaselineMainboardEntries, entry => (entry.Name, entry.Quantity, entry.Board) == ("Sol Ring", 1, "mainboard"));
+        Assert.Contains(import.BaselineMainboardEntries, entry => (entry.Name, entry.Quantity, entry.Board) == ("Forest", 2, "mainboard"));
+
+        var protector = DataProtectionProvider.CreateProtector("DeckFlow.DeckModules.Baseline.v1").ToTimeLimitedDataProtector();
+        var payload = protector.Unprotect(import.BaselineToken);
+        using var document = JsonDocument.Parse(payload);
+        Assert.Equal(new[] { "BaselineMainboardEntries", "CommandZone" },
+            document.RootElement.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.All(import.SwapPoolEntries, entry => Assert.DoesNotContain(entry.Name, payload, StringComparison.Ordinal));
+
+        var request = BuildMinimalTwoAlternativeRequest() with
+        {
+            BaselineToken = import.BaselineToken,
+            CommandZone = import.CommandZone,
+            BaselineMainboardEntries = import.BaselineMainboardEntries,
+            CoreEntries = import.BaselineMainboardEntries,
+        };
+        var compiled = service.Compile(request);
+
+        Assert.True(compiled.Succeeded);
+        Assert.Equal(import.CommandZone.Select(entry => (entry.Name, entry.Quantity, entry.Board)),
+            compiled.Value!.CommandZoneEntries.Select(entry => (entry.Name, entry.Quantity, entry.Board)));
+        Assert.All(import.BaselineMainboardEntries, baseline => Assert.Contains(compiled.Value.MainboardEntries,
+            entry => (entry.Name, entry.Quantity, entry.Board) == (baseline.Name, baseline.Quantity, baseline.Board)));
+    }
+
+    [Fact]
+    public async Task ImportAsync_MoxfieldUrl_ReturnsSideboardAndMaybeboardInSwapPool()
+    {
+        var loader = CreateLoader(moxfieldImporter: new FakeMoxfieldDeckImporter(BuildUrlSwapPoolEntries()));
+
+        await AssertUrlSwapPoolAsync(loader, "https://moxfield.com/decks/test");
+    }
+
+    [Fact]
+    public async Task ImportAsync_ArchidektUrl_ReturnsSideboardAndMaybeboardInSwapPool()
+    {
+        var loader = CreateLoader(archidektImporter: new FakeArchidektDeckImporter(BuildUrlSwapPoolEntries()));
+
+        await AssertUrlSwapPoolAsync(loader, "https://archidekt.com/decks/123/test");
+    }
+
+    [Fact]
+    public async Task ImportAsync_FallbackNotice_IsForwardedWithEmptySwapPool()
+    {
+        const string spellbookResponse = """
+            {
+                "commanders": [{ "card": "Command Card", "quantity": 1 }],
+                "main": [{ "card": "Sol Ring", "quantity": 1 }],
+                "sideboard": [{ "card": "Arcane Signet", "quantity": 1 }],
+                "maybeboard": [{ "card": "Lightning Bolt", "quantity": 1 }]
+            }
+            """;
+        var importer = new MoxfieldApiDeckImporter(executeAsync: (request, _) =>
+            Task.FromResult(request.Resource.StartsWith("https://backend.commanderspellbook.com/", StringComparison.Ordinal)
+                ? new RestResponse
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    ResponseStatus = ResponseStatus.Completed,
+                    IsSuccessStatusCode = true,
+                    Content = spellbookResponse,
+                }
+                : new RestResponse
+                {
+                    StatusCode = HttpStatusCode.Forbidden,
+                    ResponseStatus = ResponseStatus.Completed,
+                }));
+        var loader = CreateLoader(moxfieldImporter: importer);
+
+        var result = await CreateService(loader).ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PublicUrl,
+            Url = "https://moxfield.com/decks/test",
+        });
+
+        Assert.True(result.Succeeded);
+        Assert.Contains("Commander Spellbook fallback", result.Value!.ImportNotice);
+        Assert.Equal("Command Card", Assert.Single(result.Value.CommandZone).Name);
+        Assert.Equal("Sol Ring", Assert.Single(result.Value.BaselineMainboardEntries).Name);
+        Assert.Empty(result.Value.SwapPoolEntries);
+    }
+
+    [Fact]
+    public async Task ImportAsync_OtherBoards_AreInNeitherBaselineNorSwapPool()
+    {
+        var loader = new FakeDeckEntryLoader(_ => Task.FromResult(new DeckSourceLoadResult(
+            new List<DeckEntry>
+            {
+                Entry("Command Card", 1, "commander"),
+                Entry("Sol Ring", 1),
+                Entry("Treasure", 1, "tokens"),
+            },
+            null)));
+
+        var result = await CreateService(loader).ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PublicUrl,
+            Url = "https://moxfield.com/decks/test",
+        });
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("Sol Ring", Assert.Single(result.Value!.BaselineMainboardEntries).Name);
+        Assert.Empty(result.Value.SwapPoolEntries);
+    }
+
+    [Fact]
+    public async Task Compile_PoolLargerThan100_CompilesEachAlternativeToExactly100()
+    {
+        var service = CreateService(CreateLoader());
+        var import = await ImportPoolFixtureAsync(service);
+        Assert.Single(import.CommandZone);
+        Assert.Equal(99, import.BaselineMainboardEntries.Count);
+        Assert.Equal(19, import.SwapPoolEntries.Count);
+        var request = BuildPoolRequest(import);
+
+        var alternativeA = service.Compile(request);
+        var alternativeB = service.Compile(request with { SelectedAlternativeId = "alt-b" });
+
+        foreach (var result in new[] { alternativeA, alternativeB })
+        {
+            Assert.True(result.Succeeded);
+            var compiled = result.Value!;
+            Assert.Equal(100, compiled.TotalCardCount);
+            Assert.True(compiled.IsStructurallyValid);
+            Assert.DoesNotContain(compiled.Diagnostics, diagnostic => diagnostic.Rule is
+                ModularDeckDiagnosticRule.TotalCardCount or ModularDeckDiagnosticRule.Overlap or ModularDeckDiagnosticRule.UnequalStrategySize);
+        }
+
+        Assert.Empty(alternativeA.Value!.SwapPlan.ToAdd);
+        Assert.Empty(alternativeA.Value.SwapPlan.ToRemove);
+        Assert.Equal(import.SwapPoolEntries.Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal),
+            alternativeB.Value!.SwapPlan.ToAdd.Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Equal(import.BaselineMainboardEntries.Where(entry => entry.Name.StartsWith("Alpha ", StringComparison.Ordinal))
+                .Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal),
+            alternativeB.Value.SwapPlan.ToRemove.Select(entry => entry.Name).OrderBy(name => name, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Compile_SwapCardPlacedTwice_ReportsTotal101AndIsNotStructurallyValid()
+    {
+        var service = CreateService(CreateLoader());
+        var import = await ImportPoolFixtureAsync(service, includeO6Duplicate: true);
+        var request = BuildPoolRequest(import);
+        var duplicate = Assert.Single(import.SwapPoolEntries, entry => entry.Name == "Core Card 01");
+        Assert.Equal("sideboard", duplicate.Board);
+
+        var result = service.Compile(request with { CoreEntries = request.CoreEntries.Append(duplicate).ToArray() });
+
+        Assert.True(result.Succeeded);
+        var compiled = result.Value!;
+        Assert.Equal(101, compiled.TotalCardCount);
+        Assert.Contains(compiled.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.TotalCardCount);
+        Assert.False(compiled.IsStructurallyValid);
+        Assert.Contains(compiled.SwapPlan.ToAdd, entry => entry.Name == "Core Card 01" && entry.Quantity == 1);
+    }
+
+    [Fact]
+    public void ImportViewModel_SerializesSwapPoolEntriesAsCamelCaseWithBoard()
+    {
+        var import = new DeckModulesViewModel
+        {
+            BaselineToken = "baseline-token",
+            CommandZone = new[] { Entry("Command Card", 1, "commander") },
+            BaselineMainboardEntries = new[] { Entry("Sol Ring", 1) },
+            SwapPoolEntries = new[] { Entry("Zeta Side", 1, "sideboard") },
+        };
+
+        var json = JsonSerializer.Serialize(import, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var poolEntry = Assert.Single(root.GetProperty("swapPoolEntries").EnumerateArray());
+        Assert.Equal("sideboard", poolEntry.GetProperty("board").GetString());
+        var baselineEntry = Assert.Single(root.GetProperty("baselineMainboardEntries").EnumerateArray());
+        Assert.Equal("mainboard", baselineEntry.GetProperty("board").GetString());
     }
 
     [Fact]
@@ -303,6 +530,374 @@ public sealed class DeckModulesPageServiceTests
         Assert.Equal("Alt A", compiled.SelectedStrategyName);
         Assert.Contains(compiled.Entries, entry => entry.Name == "Command Card" && entry.Board.Equals("commander", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(compiled.Entries, entry => entry.Name == "Basic Land" && entry.Quantity == 97);
+    }
+
+    [Fact]
+    public async Task CompileAsync_IllegalCards_NamesEachUnderItsOwnDiagnostic()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            AnswerEverything = true,
+            Overrides = new Dictionary<string, ScryfallCard>
+            {
+                ["Red Commander"] = FakeScryfallLegalityResolver.CreateCard("Red Commander", "Legendary Creature", "legal", colorIdentity: ["R"]),
+                ["Black Lotus"] = FakeScryfallLegalityResolver.CreateCard("Black Lotus", "Artifact", "banned"),
+                ["Counterspell"] = FakeScryfallLegalityResolver.CreateCard("Counterspell", "Instant", "legal", colorIdentity: ["U"]),
+                ["Lightning Bolt"] = FakeScryfallLegalityResolver.CreateCard("Lightning Bolt", "Instant", "legal", colorIdentity: ["R"]),
+                ["Mountain"] = FakeScryfallLegalityResolver.CreateCard("Mountain", "Basic Land — Mountain", "legal", colorIdentity: ["R"]),
+            },
+        };
+        var service = CreateLegalityService(upstream);
+        var commandZone = new[] { Entry("Red Commander", 1, "commander") };
+        var coreEntries = new[] { Entry("Black Lotus", 1), Entry("Counterspell", 1), Entry("Lightning Bolt", 2), Entry("Mountain", 20) };
+        var request = new DeckModulesCompilationRequest
+        {
+            BaselineToken = CreateBaselineToken(commandZone, coreEntries),
+            CommandZone = commandZone,
+            BaselineMainboardEntries = coreEntries,
+            CoreEntries = coreEntries,
+            Alternatives = new[] { MinimalAlternative("alt-a", "Alt A"), MinimalAlternative("alt-b", "Alt B") },
+            SelectedAlternativeId = "alt-a",
+        };
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        var diagnostics = result.Value!.Diagnostics;
+        Assert.Equal(new[] { "Black Lotus" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.BannedCard).AffectedIdentifiers);
+        Assert.Equal(new[] { "Counterspell" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.ColorIdentity).AffectedIdentifiers);
+        Assert.Equal(new[] { "Lightning Bolt" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.Singleton).AffectedIdentifiers);
+        Assert.DoesNotContain(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+    }
+
+    [Fact]
+    public async Task CompileAsync_UpToNCardOverCap_NamesItUnderSingleton()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            AnswerEverything = true,
+            Overrides = new Dictionary<string, ScryfallCard>
+            {
+                ["Red Commander"] = FakeScryfallLegalityResolver.CreateCard("Red Commander", "Legendary Creature", "legal", colorIdentity: ["R"]),
+                ["Seven Dwarves"] = FakeScryfallLegalityResolver.CreateCard("Seven Dwarves", "Creature — Dwarf", "legal",
+                    "A deck can have up to seven cards named Seven Dwarves.", ["R"]),
+            },
+        };
+        var service = CreateLegalityService(upstream);
+        var commandZone = new[] { Entry("Red Commander", 1, "commander") };
+        var coreEntries = new[] { Entry("Seven Dwarves", 8) };
+        var request = new DeckModulesCompilationRequest
+        {
+            BaselineToken = CreateBaselineToken(commandZone, coreEntries),
+            CommandZone = commandZone,
+            BaselineMainboardEntries = coreEntries,
+            CoreEntries = coreEntries,
+            Alternatives = new[] { MinimalAlternative("alt-a", "Alt A"), MinimalAlternative("alt-b", "Alt B") },
+            SelectedAlternativeId = "alt-a",
+        };
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(new[] { "Seven Dwarves" }, Assert.Single(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.Singleton).AffectedIdentifiers);
+    }
+
+    [Fact]
+    public async Task CompileAsync_UpToNCardAtCap_IsNotFlagged()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            AnswerEverything = true,
+            Overrides = new Dictionary<string, ScryfallCard>
+            {
+                ["Red Commander"] = FakeScryfallLegalityResolver.CreateCard("Red Commander", "Legendary Creature", "legal", colorIdentity: ["R"]),
+                ["Seven Dwarves"] = FakeScryfallLegalityResolver.CreateCard("Seven Dwarves", "Creature — Dwarf", "legal",
+                    "A deck can have up to seven cards named Seven Dwarves.", ["R"]),
+            },
+        };
+        var service = CreateLegalityService(upstream);
+        var commandZone = new[] { Entry("Red Commander", 1, "commander") };
+        var coreEntries = new[] { Entry("Seven Dwarves", 7) };
+        var request = new DeckModulesCompilationRequest
+        {
+            BaselineToken = CreateBaselineToken(commandZone, coreEntries),
+            CommandZone = commandZone,
+            BaselineMainboardEntries = coreEntries,
+            CoreEntries = coreEntries,
+            Alternatives = new[] { MinimalAlternative("alt-a", "Alt A"), MinimalAlternative("alt-b", "Alt B") },
+            SelectedAlternativeId = "alt-a",
+        };
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        Assert.DoesNotContain(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.Singleton);
+    }
+
+    [Fact]
+    public async Task CompileAsync_LegalHundredCardConfigurationFromLargerPool_IsVerifiedLegal()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = true };
+        var service = CreateLegalityService(upstream);
+        var import = await ImportPoolFixtureAsync(service);
+
+        var result = await service.CompileAsync(BuildPoolRequest(import));
+
+        Assert.True(result.Succeeded);
+        var compiled = result.Value!;
+        Assert.True(compiled.IsVerifiedLegal);
+        Assert.Empty(compiled.Diagnostics);
+        Assert.Equal(100, compiled.TotalCardCount);
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Equal(75, upstream.Requests[0].Length);
+        Assert.Equal(25, upstream.Requests[1].Length);
+    }
+
+    [Fact]
+    public async Task CompileAsync_UnverifiableCommander_ReportsColorIdentityUnchecked()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            AnswerEverything = true,
+            NotFound = ["Red Commander"],
+            Overrides = new Dictionary<string, ScryfallCard>
+            {
+                ["Counterspell"] = FakeScryfallLegalityResolver.CreateCard("Counterspell", "Instant", "legal", colorIdentity: ["U"]),
+            },
+        };
+        var service = CreateLegalityService(upstream);
+        var commandZone = new[] { Entry("Red Commander", 1, "commander") };
+        var coreEntries = new[] { Entry("Counterspell", 1) };
+        var request = new DeckModulesCompilationRequest
+        {
+            BaselineToken = CreateBaselineToken(commandZone, coreEntries),
+            CommandZone = commandZone,
+            BaselineMainboardEntries = coreEntries,
+            CoreEntries = coreEntries,
+            Alternatives = new[] { MinimalAlternative("alt-a", "Alt A"), MinimalAlternative("alt-b", "Alt B") },
+            SelectedAlternativeId = "alt-a",
+        };
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        var diagnostics = result.Value!.Diagnostics;
+        Assert.Equal(new[] { "Red Commander" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts).AffectedIdentifiers);
+        Assert.Equal(new[] { "Red Commander" }, Assert.Single(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.ColorIdentityUnchecked).AffectedIdentifiers);
+        Assert.DoesNotContain(diagnostics, d => d.Rule == ModularDeckDiagnosticRule.ColorIdentity);
+    }
+
+    [Fact]
+    public void Compile_Sync_NeverCallsTheResolver()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = true };
+        var resolver = new CountingModularCardLegalityResolver(new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance));
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+
+        var result = service.Compile(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, resolver.CallCount);
+        Assert.Empty(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task CompileAsync_BannedCardFromScryfall_NamesItUnderBannedCard()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
+        var service = CreateLegalityService(upstream);
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        var banned = Assert.Single(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.BannedCard);
+        Assert.Equal(new[] { "Alt A Card" }, banned.AffectedIdentifiers);
+        Assert.DoesNotContain(result.Value.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        Assert.Equal(new[] { "Command Card", "Alt A Card" }, Assert.Single(upstream.Requests));
+    }
+
+    [Fact]
+    public async Task CompileAsync_ServiceBuiltFromDi_ResolvesThroughRegisteredResolver()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
+        using var provider = BuildLegalityServiceProvider(upstream, true);
+        using var scope = provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(new[] { "Command Card", "Alt A Card" }, Assert.Single(upstream.Requests));
+        Assert.Contains(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.BannedCard);
+        Assert.DoesNotContain(result.Value.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+    }
+
+    [Fact]
+    public async Task CompileAsync_ServiceBuiltFromDiWithLookupDisabled_MakesNoUpstreamCall()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
+        using var provider = BuildLegalityServiceProvider(upstream, false);
+        using var scope = provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.Empty(upstream.Requests);
+        var diagnostic = Assert.Single(result.Value!.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        Assert.Equal(new[] { "Alt A Card", "Command Card" }, diagnostic.AffectedIdentifiers.OrderBy(name => name, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task CompileAsync_ScryfallThrows_SucceedsAndNamesEveryCompiledCard()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (_, _, _) => throw new HttpRequestException("Scryfall unavailable"),
+        };
+        var service = CreateLegalityService(upstream);
+        var request = BuildMinimalTwoAlternativeRequest();
+
+        var result = await service.CompileAsync(request);
+        var synchronous = service.Compile(request);
+
+        Assert.True(result.Succeeded);
+        Assert.True(synchronous.Succeeded);
+        Assert.Equal(synchronous.Value!.IsStructurallyValid, result.Value!.IsStructurallyValid);
+        AssertUnverifiableNames(result.Value, result.Value.Entries.Select(entry => entry.Name));
+        Assert.Single(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task CompileAsync_ScryfallReturns500_SucceedsAndNamesEveryCompiledCard()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (request, _, _) => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            {
+                StatusCode = HttpStatusCode.InternalServerError,
+            }),
+        };
+        var service = CreateLegalityService(upstream);
+        var request = BuildMinimalTwoAlternativeRequest();
+
+        var result = await service.CompileAsync(request);
+
+        Assert.True(result.Succeeded);
+        AssertUnverifiableNames(result.Value!, result.Value!.Entries.Select(entry => entry.Name));
+        Assert.Single(upstream.Requests);
+    }
+
+    [Fact]
+    public async Task CompileAsync_PartialChunkFailure_NamesExactlyTheUnresolvedCards()
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (request, names, call) => Task.FromResult(call == 1
+                ? FakeScryfallLegalityResolver.LegalResponse(request, names)
+                : new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }),
+        };
+        var service = CreateLegalityService(upstream);
+        var import = await ImportPoolFixtureAsync(service);
+
+        var result = await service.CompileAsync(BuildPoolRequest(import));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(100, result.Value!.TotalCardCount);
+        Assert.Equal(2, upstream.Requests.Count);
+        Assert.Equal(75, upstream.Requests[0].Length);
+        Assert.Equal(25, upstream.Requests[1].Length);
+        var names = result.Value.Entries.Select(entry => entry.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        Assert.Equal(names.Take(75), upstream.Requests[0]);
+        Assert.Equal(names.Skip(75), upstream.Requests[1]);
+        AssertUnverifiableNames(result.Value, upstream.Requests[1]);
+    }
+
+    [Fact]
+    public async Task CompileAsync_BudgetExceeded_ReturnsWithinBudgetAndNamesUnresolved()
+    {
+        using var caller = new CancellationTokenSource();
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellation = true };
+        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance,
+            timeProvider: TimeProvider.System, lookupBudget: TimeSpan.FromMilliseconds(100));
+        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var compile = service.CompileAsync(BuildMinimalTwoAlternativeRequest(), caller.Token);
+        try
+        {
+            Assert.Same(compile, await Task.WhenAny(compile, Task.Delay(TimeSpan.FromSeconds(2))));
+            var result = await compile;
+
+            Assert.True(result.Succeeded);
+            AssertUnverifiableNames(result.Value!, result.Value!.Entries.Select(entry => entry.Name));
+            Assert.Single(upstream.Requests);
+        }
+        finally
+        {
+            caller.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task CompileAsync_ResolverThrows_FallsBackToUnverifiable()
+    {
+        var service = CreateService(CreateLoader(), legalityResolver: new ThrowingModularCardLegalityResolver());
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        AssertUnverifiableNames(result.Value!, result.Value!.Entries.Select(entry => entry.Name));
+    }
+
+    [Fact]
+    public async Task CompileAsync_SecondCompileOfSameConfiguration_MakesNoFurtherUpstreamCall()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
+        var service = CreateLegalityService(upstream);
+        var request = BuildMinimalTwoAlternativeRequest();
+
+        var first = await service.CompileAsync(request);
+        Assert.True(first.Succeeded);
+        Assert.Single(upstream.Requests);
+        var second = await service.CompileAsync(request);
+
+        Assert.True(second.Succeeded);
+        Assert.Single(upstream.Requests);
+        Assert.DoesNotContain(second.Value!.Diagnostics, diagnostic => diagnostic.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        Assert.Equal(JsonSerializer.Serialize(first.Value), JsonSerializer.Serialize(second.Value));
+    }
+
+    private static void AssertUnverifiableNames(DeckModulesCompilationViewModel compiled, IEnumerable<string> names)
+    {
+        var expected = names.Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(name => name, StringComparer.Ordinal);
+        var diagnostic = Assert.Single(compiled.Diagnostics, d => d.Rule == ModularDeckDiagnosticRule.UnverifiableCardFacts);
+        Assert.Equal(expected, diagnostic.AffectedIdentifiers);
+    }
+
+    private static ServiceProvider BuildLegalityServiceProvider(FakeScryfallLegalityResolver upstream, bool lookupEnabled)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(DataProtectionProvider);
+        services.AddSingleton<IDeckEntryLoader>(CreateLoader());
+        services.AddSingleton<IScryfallCardResolver>(upstream);
+        services.AddScoped<IDeckModulesPageService, DeckModulesPageService>();
+        services.AddDeckFlowDeckModulesLegalityServices(lookupEnabled);
+        return services.BuildServiceProvider();
+    }
+
+    [Fact]
+    public async Task CompileAsync_WithoutResolver_MatchesSynchronousCompile()
+    {
+        var service = CreateService(CreateLoader());
+        var request = BuildMinimalTwoAlternativeRequest();
+
+        var synchronous = service.Compile(request);
+        var asynchronous = await service.CompileAsync(request);
+
+        Assert.Equal(synchronous.Succeeded, asynchronous.Succeeded);
+        Assert.Equal(JsonSerializer.Serialize(synchronous.Value), JsonSerializer.Serialize(asynchronous.Value));
     }
 
     [Fact]
@@ -574,6 +1169,90 @@ public sealed class DeckModulesPageServiceTests
         };
     }
 
+    private static List<DeckEntry> BuildUrlSwapPoolEntries() => new()
+    {
+        Entry("Command Card", 1, "commander"),
+        Entry("Sol Ring", 1),
+        Entry("Zeta Side", 1, "sideboard"),
+        Entry("Able Side", 1, "sideboard"),
+        Entry("Yak Maybe", 2, "maybeboard"),
+    };
+
+    private static async Task AssertUrlSwapPoolAsync(DeckEntryLoader loader, string url)
+    {
+        var result = await CreateService(loader).ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PublicUrl,
+            Url = url,
+        });
+
+        Assert.True(result.Succeeded);
+        var import = result.Value!;
+        Assert.Equal("Command Card", Assert.Single(import.CommandZone).Name);
+        var baseline = Assert.Single(import.BaselineMainboardEntries);
+        Assert.Equal(("Sol Ring", 1, "mainboard"), (baseline.Name, baseline.Quantity, baseline.Board));
+        Assert.Equal(new[] { ("Zeta Side", 1, "sideboard"), ("Able Side", 1, "sideboard"), ("Yak Maybe", 2, "maybeboard") },
+            import.SwapPoolEntries.Select(entry => (entry.Name, entry.Quantity, entry.Board)));
+    }
+
+    private static string BuildPoolFixtureText(bool includeO6Duplicate = false)
+    {
+        var mainboard = CardLines("Core Card", 80).Concat(CardLines("Alpha Card", 9)).Concat(CardLines("Alpha Land", 10));
+        var sideboard = CardLines("Beta Card", 9).Concat(CardLines("Beta Land", 10));
+        if (includeO6Duplicate)
+        {
+            sideboard = sideboard.Append("1 Core Card 01");
+        }
+
+        return $"Commander\n1 Pool Commander\n\nDeck\n{string.Join("\n", mainboard)}\n\nSideboard\n{string.Join("\n", sideboard)}\n";
+
+        static IEnumerable<string> CardLines(string name, int count) => Enumerable.Range(1, count).Select(number => $"1 {name} {number:00}");
+    }
+
+    private static async Task<DeckModulesViewModel> ImportPoolFixtureAsync(DeckModulesPageService service, bool includeO6Duplicate = false)
+    {
+        var result = await service.ImportAsync(new DeckModulesImportRequest
+        {
+            ActiveSource = DeckInputSource.PasteText,
+            PasteText = BuildPoolFixtureText(includeO6Duplicate),
+        });
+
+        Assert.True(result.Succeeded);
+        return result.Value!;
+    }
+
+    private static DeckModulesCompilationRequest BuildPoolRequest(DeckModulesViewModel import) => new()
+    {
+        BaselineToken = import.BaselineToken,
+        CommandZone = import.CommandZone,
+        BaselineMainboardEntries = import.BaselineMainboardEntries,
+        CoreEntries = import.BaselineMainboardEntries.Where(entry => entry.Name.StartsWith("Core Card ", StringComparison.Ordinal)).ToArray(),
+        Alternatives = new[]
+        {
+            BuildPoolAlternative("Alternative A", "alt-a",
+                import.BaselineMainboardEntries.Where(entry => entry.Name.StartsWith("Alpha Card ", StringComparison.Ordinal)).ToArray(),
+                import.BaselineMainboardEntries.Where(entry => entry.Name.StartsWith("Alpha Land ", StringComparison.Ordinal)).ToArray()),
+            BuildPoolAlternative("Alternative B", "alt-b",
+                import.SwapPoolEntries.Where(entry => entry.Name.StartsWith("Beta Card ", StringComparison.Ordinal)).ToArray(),
+                import.SwapPoolEntries.Where(entry => entry.Name.StartsWith("Beta Land ", StringComparison.Ordinal)).ToArray()),
+        },
+        SelectedAlternativeId = "alt-a",
+    };
+
+    private static DeckModulesAlternativeInput BuildPoolAlternative(
+        string name,
+        string id,
+        IReadOnlyList<DeckEntry> strategyEntries,
+        IReadOnlyList<DeckEntry> manaEntries) => new()
+        {
+            Id = id,
+            Name = name,
+            Profile = DeckModulesProfile.Casual,
+            PlayPlan = "Build up mana and play the strategy cards.",
+            MainboardEntries = strategyEntries,
+            ManaSupportEntries = manaEntries,
+        };
+
     private static DeckModulesAlternativeInput MinimalAlternative(string id, string name) => new()
     {
         Id = id,
@@ -598,17 +1277,24 @@ public sealed class DeckModulesPageServiceTests
         IsSingletonExempt = isSingletonExempt,
     };
 
-    private static IDeckEntryLoader CreateLoader() => new DeckEntryLoader(
-        new FakeMoxfieldDeckImporter(new List<DeckEntry>()),
-        new FakeArchidektDeckImporter(new List<DeckEntry>()),
-        new MoxfieldParser(),
-        new ArchidektParser());
+    private static DeckEntryLoader CreateLoader(
+        IMoxfieldDeckImporter? moxfieldImporter = null,
+        IArchidektDeckImporter? archidektImporter = null)
+        => new DeckEntryLoader(
+            moxfieldImporter ?? new FakeMoxfieldDeckImporter(new List<DeckEntry>()),
+            archidektImporter ?? new FakeArchidektDeckImporter(new List<DeckEntry>()),
+            new MoxfieldParser(),
+            new ArchidektParser());
+
+    private static DeckModulesPageService CreateLegalityService(IScryfallCardResolver upstream)
+        => CreateService(CreateLoader(), legalityResolver: new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance));
 
     private static DeckModulesPageService CreateService(
         IDeckEntryLoader loader,
         IModularCardLegalityCatalog? catalog = null,
-        TimeProvider? timeProvider = null)
-        => new(loader, DataProtectionProvider, catalog, timeProvider);
+        TimeProvider? timeProvider = null,
+        IModularCardLegalityResolver? legalityResolver = null)
+        => new(loader, DataProtectionProvider, catalog, timeProvider, legalityResolver);
 
     private static string CreateBaselineToken(
         IReadOnlyList<DeckEntry> commandZone,
@@ -619,6 +1305,23 @@ public sealed class DeckModulesPageServiceTests
         return DataProtectionProvider.CreateProtector("DeckFlow.DeckModules.Baseline.v1")
             .ToTimeLimitedDataProtector()
             .Protect(payload, expiresAt ?? TimeProvider.System.GetUtcNow().AddMinutes(30));
+    }
+
+    private sealed class ThrowingModularCardLegalityResolver : IModularCardLegalityResolver
+    {
+        public Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Legality resolution failed");
+    }
+
+    private sealed class CountingModularCardLegalityResolver(IModularCardLegalityResolver inner) : IModularCardLegalityResolver
+    {
+        public int CallCount { get; private set; }
+
+        public Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return inner.ResolveAsync(cardNames, cancellationToken);
+        }
     }
 
     private sealed class FakeLegalityCatalog : IModularCardLegalityCatalog

@@ -88,6 +88,12 @@ internal sealed partial class ScryfallReferenceResolver
     private readonly IScryfallCollectionProtocol _collectionProtocol;
     private readonly ScryfallCollectionCardCache _collectionCardCache;
 
+    /// <summary>Reads an already-cached card identity without making a network request.</summary>
+    internal IReadOnlyList<string>? GetCachedColorIdentity(string cardName)
+        => _collectionCardCache.TryGetName(CoreScryfallCollectionIdentifier.ToFaceIdentifier(cardName), out var card)
+            ? card?.ColorIdentity
+            : null;
+
     /// <summary>
     /// Creates a resolver over the shared collection cache.
     /// </summary>

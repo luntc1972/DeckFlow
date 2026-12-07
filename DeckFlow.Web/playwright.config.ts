@@ -6,6 +6,11 @@ const windowsDotnetPath = '/mnt/c/Program Files/dotnet/dotnet.exe';
 const dotnetCommand = existsSync(windowsDotnetPath) ? `"${windowsDotnetPath}"` : 'dotnet';
 const reuseExistingServer = !process.env.CI || Boolean(process.env.WSL_DISTRO_NAME);
 const e2ePort = resolveE2EPort();
+// Why: Windows dotnet.exe launched from WSL only sees env vars listed in WSLENV.
+const webServerWslEnv = existsSync(windowsDotnetPath)
+  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP`
+  : process.env.WSLENV;
+
 export default defineConfig({
   testDir: './e2e',
   testIgnore: /kb-removal\.spec\.ts/,
@@ -88,8 +93,10 @@ export default defineConfig({
     env: {
       ASPNETCORE_ENVIRONMENT: 'Development',
       DECKFLOW_DISABLE_AUTO_BROWSER: 'true',
+      DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: process.env.DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP ?? 'false',
       FEEDBACK_ADMIN_USER: 'admin',
       FEEDBACK_ADMIN_PASSWORD: 'changeme-local',
+      WSLENV: webServerWslEnv,
     },
   },
 });

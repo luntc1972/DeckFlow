@@ -44,7 +44,7 @@ describe('cut-lab section collapse persistence', () => {
     renderSections();
     stubMatchMedia(false);
     window.localStorage.setItem(
-      'deckflow.cutlab.sections',
+      'deckflow.cutlab.sections.v2',
       JSON.stringify(['cut-lab-section-packages', 'cut-lab-section-structural']),
     );
 
@@ -65,13 +65,13 @@ describe('cut-lab section collapse persistence', () => {
     structural.open = false;
     structural.dispatchEvent(new Event('toggle'));
 
-    expect(window.localStorage.getItem('deckflow.cutlab.sections')).toBe(JSON.stringify(['cut-lab-section-structural']));
+    expect(window.localStorage.getItem('deckflow.cutlab.sections.v2')).toBe(JSON.stringify(['cut-lab-section-structural']));
   });
 
   it('falls back to default mobile collapse behavior on parse failure without throwing', () => {
     renderSections();
     stubMatchMedia(true);
-    window.localStorage.setItem('deckflow.cutlab.sections', '{not-json');
+    window.localStorage.setItem('deckflow.cutlab.sections.v2', '{not-json');
 
     expect(() => {
       document.dispatchEvent(new Event('DOMContentLoaded'));

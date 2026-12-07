@@ -109,8 +109,26 @@ const readBlobAsText = async (blob: Blob): Promise<string> =>
   });
 
 describe('cut-lab portable session controls', () => {
-  it('downloads the current serialized session as a JSON file', async () => {
+  it.each([
+    { commanders: ['Atraxa'], deckName: 'My Fancy Deck', slug: 'my-fancy-deck' },
+    { commanders: ['Atraxa'], deckName: '   ', slug: 'atraxa' },
+    { commanders: ['Atraxa'], deckName: ' / ? ', slug: 'atraxa' },
+    { commanders: ["Atraxa, Praetors' Voice"], slug: 'atraxa-praetors-voice' },
+    { commanders: ['A // B'], slug: 'a-b' },
+    { commanders: ['Tymna the Weaver', "Kraum, Ludevic's Opus"], slug: 'tymna-the-weaver-kraum-ludevic-s-opus' },
+    { commanders: ['a'.repeat(65)], slug: 'a'.repeat(60) },
+    { commanders: ['a'.repeat(59), 'partner'], slug: 'a'.repeat(59) },
+    { commanders: [' / ? '], slug: '' },
+    { commanders: [], slug: '' },
+  ])('downloads the current session with filename slug "$slug"', async ({ commanders, slug, deckName }) => {
     renderPortableSessionDom();
+    if (deckName !== undefined) document.querySelector<HTMLFormElement>('form')!.dataset.cutLabDeckName = deckName;
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-cut-lab-card]')];
+    rows.forEach((row, index) => {
+      const commander = commanders[index];
+      row.dataset.cutLabCommander = String(commander !== undefined);
+      row.dataset.cutLabCard = commander ?? row.dataset.cutLabCard;
+    });
     document.dispatchEvent(new Event('DOMContentLoaded'));
 
     Object.defineProperty(URL, 'createObjectURL', {
@@ -133,8 +151,11 @@ describe('cut-lab portable session controls', () => {
     expect(blob).toBeInstanceOf(Blob);
     const exportedText = await readBlobAsText(blob as Blob);
     const exportedState = JSON.parse(exportedText) as { pool: Array<{ name: string }> };
-    expect(exportedState.pool.map(card => card.name)).toEqual(["Atraxa, Praetors' Voice", 'Sol Ring']);
+    expect(exportedState.pool.map(card => card.name)).toEqual(rows.map(row => row.dataset.cutLabCard));
     expect(anchorClickSpy).toHaveBeenCalledOnce();
+    const [anchor] = anchorClickSpy.mock.contexts;
+    const prefix = slug ? `cutlab-${slug}-` : 'cutlab-session-';
+    expect(anchor.download).toMatch(new RegExp(`^${prefix}\\d{8}-\\d{6}\\.json$`));
     expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:cutlab-session');
   });
 

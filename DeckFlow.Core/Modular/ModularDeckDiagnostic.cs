@@ -46,6 +46,9 @@ public enum ModularDeckDiagnosticRule
 
     /// <summary>Injected legality facts are unavailable for a compiled card.</summary>
     UnverifiableCardFacts,
+
+    /// <summary>The commander's facts were unavailable, so the color identity check did not run.</summary>
+    ColorIdentityUnchecked,
 }
 
 /// <summary>

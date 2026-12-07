@@ -9,19 +9,17 @@
 
 <section class="result-panel deck-modules" data-deck-modules data-deck-modules-stage="empty">
     <h1>Deck Modules</h1>
-    <p>Import a baseline, then assign every mainboard card to Core, an active Strategy, or its linked Mana Support.</p>
+    <p>Import a baseline, then assign its cards (mainboard, maybeboard and sideboard) to Core, an active Strategy, or its linked Mana Support. Cards you leave in Unassigned are left out of every configuration.</p>
     <p class="deck-modules__next" id="deck-modules-next" role="status" aria-atomic="true" data-deck-modules-next>Start by importing a baseline deck below.</p>
-    <p data-deck-modules-live aria-live="polite" role="status"></p>
-    <p data-deck-modules-error role="alert"></p>
 
     <details class="deck-modules__howto">
         <summary>How Deck Modules works &mdash; the whole flow in 7 steps</summary>
         <ol class="deck-modules__howto-steps">
-            <li>Import the baseline deck &mdash; paste a decklist or a public Moxfield/Archidekt URL, then <code>Import deck</code>. The command zone is fixed from that import and cannot be edited here.</li>
+            <li>Import the baseline deck &mdash; paste a decklist or a public Moxfield/Archidekt URL, then <code>Import deck</code>. Maybeboard and sideboard cards are imported too and start in Unassigned. The command zone is read from the import (when pasting, put the commander under a <code>Commander</code> line) and cannot be edited here.</li>
             <li>Name your first strategy, write the one-sentence play plan, then <code>Add strategy alternative</code>. Repeat until you have 2&ndash;4 alternatives.</li>
-            <li>Assign every Unassigned card to <strong>Core</strong> (shared by every alternative), the active alternative&rsquo;s <strong>Strategy</strong>, or its linked <strong>Mana Support</strong>.</li>
-            <li>Balance the alternatives: each needs the same Strategy card count. The balance line names any alternative that is off and by how much.</li>
-            <li><code>Compile modules</code> for one 100-card configuration, its legality diagnostics, and the IN/OUT/RESET swap checklist.</li>
+            <li>Assign the Unassigned cards you want to <strong>Core</strong> (shared by every alternative), the active alternative&rsquo;s <strong>Strategy</strong>, or its linked <strong>Mana Support</strong>. A card left in Unassigned is left out of every configuration.</li>
+            <li>Balance the alternatives: each needs the same Strategy card count (Mana Support is not counted). Each alternative's chip also shows its Total (command zone, Core, Strategy and Mana Support together), which must reach 100 for a full deck. The balance line names any alternative that is off and by how much.</li>
+            <li><code>Compile modules</code> for one 100-card configuration, its Commander checks against Scryfall card data (banned or not legal cards, copy limits and command zone color identity), and the IN/OUT/RESET swap checklist.</li>
             <li>Optional: <code>Analyze mana base</code> for mana and interaction deltas, or compare two compiled configurations side by side.</li>
             <li>Copy or download the compiled text, then paste it into your AI.</li>
         </ol>
@@ -34,9 +32,14 @@
             IdPrefix: "deck-modules",
             PanelKeyPrefix: "deck-modules",
             TextLabel: "Paste a decklist (one card per line)"))
+        <p class="deck-modules__hint deck-modules__hint--ink">When pasting: put the commander under a "Commander" line, followed by a blank line. "Maybeboard" and "Sideboard" sections are imported too.</p>
         <button type="submit" class="run-button">Import deck</button>
     </form>
-    <p data-deck-modules-notice role="status"></p>
+    <div class="deck-modules__feedback" data-deck-modules-feedback="import">
+        <p role="status" data-deck-modules-live></p>
+        <p role="alert" data-deck-modules-error></p>
+    </div>
+    <div class="deck-modules__banners" data-deck-modules-banners></div>
 
     <section class="deck-modules__empty" data-deck-modules-empty aria-labelledby="deck-modules-empty-heading">
         <h2 id="deck-modules-empty-heading">What you are building</h2>
@@ -60,11 +63,20 @@
 
     <div class="deck-modules__overview">
         <div data-deck-modules-alternatives aria-label="Strategy alternatives"></div>
+        <div class="deck-modules__selected-tools" role="group" aria-label="Selected alternative" data-deck-modules-selected-tools hidden>
+            <span data-deck-modules-selected-name></span>
+            <button type="button" class="run-button" data-deck-modules-edit>Edit details</button>
+            <button type="button" class="run-button" data-deck-modules-remove>Remove alternative</button>
+        </div>
+        <div class="deck-modules__feedback" data-deck-modules-feedback="alternatives">
+            <p role="status" data-deck-modules-live></p>
+            <p role="alert" data-deck-modules-error></p>
+        </div>
         <p id="deck-modules-balance" data-deck-modules-balance></p>
     </div>
 
     <section class="deck-modules__panel deck-modules__configuration" aria-labelledby="deck-modules-configuration-heading" aria-describedby="deck-modules-profile-hint">
-        <h2 id="deck-modules-configuration-heading">Baseline strategy configuration</h2>
+        <h2 id="deck-modules-configuration-heading" data-deck-modules-configuration-heading>Baseline strategy configuration</h2>
         <div class="deck-modules__field">
             <label for="deck-modules-name">Strategy name</label>
             <input id="deck-modules-name" data-deck-modules-name required />
@@ -83,6 +95,12 @@
             <textarea id="deck-modules-plan" data-deck-modules-plan rows="2" required></textarea>
         </div>
         <button type="button" class="run-button" data-deck-modules-add-alternative>Add strategy alternative</button>
+        <button type="button" class="run-button" data-deck-modules-finish-edit hidden>Done editing</button>
+        <div class="deck-modules__feedback" data-deck-modules-feedback="configuration">
+            <p role="status" data-deck-modules-live></p>
+            <p role="alert" data-deck-modules-error></p>
+        </div>
+        <p class="deck-modules__hint deck-modules__hint--ink" id="deck-modules-limit-hint" data-deck-modules-limit-hint hidden>You already have 4 strategy alternatives, the maximum. Remove one to add another.</p>
         @* Why: this hint sits outside the Declared profile field so it can span the whole
            configuration row; inside the field it pushed only that column's select down. *@
         <p class="deck-modules__hint" id="deck-modules-profile-hint">Also sets the mana-base mode used by <code>Analyze mana base</code> &mdash; cEDH and Bracket 4 High Power use tighter land targets than Casual.</p>
@@ -99,12 +117,21 @@
             <input id="deck-modules-unassigned-filter" type="search" data-deck-modules-filter="unassigned" />
             <table class="deck-modules__entries">
                 <caption>Imported baseline cards awaiting assignment</caption>
-                <thead><tr><th scope="col">Select</th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
+                <thead><tr><th scope="col"><label class="deck-modules__select-all"><input type="checkbox" data-deck-modules-select-all="unassigned" aria-label="Select all shown cards in Unassigned" /> All</label></th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
                 <tbody data-deck-modules-entries="unassigned"></tbody>
             </table>
-            <button type="button" class="run-button" data-deck-modules-move="unassigned:core">Move selected to Core</button>
-            <button type="button" class="run-button" data-deck-modules-move="unassigned:strategy">Move selected to Strategy</button>
-            <button type="button" class="run-button" data-deck-modules-move="unassigned:mana">Move selected to Mana Support</button>
+            <p class="deck-modules__hint deck-modules__hint--ink" id="deck-modules-unassigned-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>Add a strategy alternative before moving cards to Strategy or Mana Support.</p>
+            <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Unassigned">
+                <div class="deck-modules__feedback" data-deck-modules-feedback="unassigned">
+                    <p role="status" data-deck-modules-live></p>
+                    <p role="alert" data-deck-modules-error></p>
+                </div>
+                <span class="deck-modules__selected-count" data-deck-modules-selected-count="unassigned">0 selected</span>
+                <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
+                <button type="button" class="run-button" data-deck-modules-move="unassigned:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
+                <button type="button" class="run-button" data-deck-modules-move="unassigned:strategy"><span class="deck-modules__move-prefix">Move selected to </span>Strategy</button>
+                <button type="button" class="run-button" data-deck-modules-move="unassigned:mana"><span class="deck-modules__move-prefix">Move selected to </span>Mana Support</button>
+            </div>
         </section>
     </details>
 
@@ -116,12 +143,21 @@
         <input id="deck-modules-core-filter" type="search" data-deck-modules-filter="core" />
         <table class="deck-modules__entries">
             <caption>Core card assignments</caption>
-            <thead><tr><th scope="col">Select</th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
+            <thead><tr><th scope="col"><label class="deck-modules__select-all"><input type="checkbox" data-deck-modules-select-all="core" aria-label="Select all shown cards in Core" /> All</label></th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
             <tbody data-deck-modules-entries="core"></tbody>
         </table>
-        <button type="button" class="run-button" data-deck-modules-move="core:unassigned">Return selected to Unassigned</button>
-        <button type="button" class="run-button" data-deck-modules-move="core:strategy">Move selected to Strategy</button>
-        <button type="button" class="run-button" data-deck-modules-move="core:mana">Move selected to Mana Support</button>
+        <p class="deck-modules__hint deck-modules__hint--ink" id="deck-modules-core-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>Add a strategy alternative before moving cards to Strategy or Mana Support.</p>
+        <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Core">
+            <div class="deck-modules__feedback" data-deck-modules-feedback="core">
+                <p role="status" data-deck-modules-live></p>
+                <p role="alert" data-deck-modules-error></p>
+            </div>
+            <span class="deck-modules__selected-count" data-deck-modules-selected-count="core">0 selected</span>
+            <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
+            <button type="button" class="run-button" data-deck-modules-move="core:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
+            <button type="button" class="run-button" data-deck-modules-move="core:strategy"><span class="deck-modules__move-prefix">Move selected to </span>Strategy</button>
+            <button type="button" class="run-button" data-deck-modules-move="core:mana"><span class="deck-modules__move-prefix">Move selected to </span>Mana Support</button>
+        </div>
     </section>
 
         <div class="deck-modules__path">
@@ -136,12 +172,20 @@
                 <input id="deck-modules-strategy-filter" type="search" data-deck-modules-filter="strategy" />
                 <table class="deck-modules__entries">
                     <caption>Active strategy card assignments</caption>
-                    <thead><tr><th scope="col">Select</th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
+                    <thead><tr><th scope="col"><label class="deck-modules__select-all"><input type="checkbox" data-deck-modules-select-all="strategy" aria-label="Select all shown cards in Strategy" /> All</label></th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
                     <tbody data-deck-modules-entries="strategy"></tbody>
                 </table>
-                <button type="button" class="run-button" data-deck-modules-move="strategy:unassigned">Return selected to Unassigned</button>
-                <button type="button" class="run-button" data-deck-modules-move="strategy:core">Move selected to Core</button>
-                <button type="button" class="run-button" data-deck-modules-move="strategy:mana">Move selected to Mana Support</button>
+                <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Strategy">
+                    <div class="deck-modules__feedback" data-deck-modules-feedback="strategy">
+                        <p role="status" data-deck-modules-live></p>
+                        <p role="alert" data-deck-modules-error></p>
+                    </div>
+                    <span class="deck-modules__selected-count" data-deck-modules-selected-count="strategy">0 selected</span>
+                    <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
+                    <button type="button" class="run-button" data-deck-modules-move="strategy:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
+                    <button type="button" class="run-button" data-deck-modules-move="strategy:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
+                    <button type="button" class="run-button" data-deck-modules-move="strategy:mana"><span class="deck-modules__move-prefix">Move selected to </span>Mana Support</button>
+                </div>
             </section>
 
             <section class="deck-modules__panel deck-modules__assignment" aria-labelledby="deck-modules-mana-heading" aria-describedby="deck-modules-mana-hint">
@@ -151,18 +195,30 @@
                 <input id="deck-modules-mana-filter" type="search" data-deck-modules-filter="mana" />
                 <table class="deck-modules__entries">
                     <caption>Active strategy Mana Support assignments</caption>
-                    <thead><tr><th scope="col">Select</th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
+                    <thead><tr><th scope="col"><label class="deck-modules__select-all"><input type="checkbox" data-deck-modules-select-all="mana" aria-label="Select all shown cards in Mana Support" /> All</label></th><th scope="col">Quantity</th><th scope="col">Card</th></tr></thead>
                     <tbody data-deck-modules-entries="mana"></tbody>
                 </table>
-                <button type="button" class="run-button" data-deck-modules-move="mana:unassigned">Return selected to Unassigned</button>
-                <button type="button" class="run-button" data-deck-modules-move="mana:core">Move selected to Core</button>
-                <button type="button" class="run-button" data-deck-modules-move="mana:strategy">Move selected to Strategy</button>
+                <div class="deck-modules__move-bar" role="group" aria-label="Move selected cards from Mana Support">
+                    <div class="deck-modules__feedback" data-deck-modules-feedback="mana">
+                        <p role="status" data-deck-modules-live></p>
+                        <p role="alert" data-deck-modules-error></p>
+                    </div>
+                    <span class="deck-modules__selected-count" data-deck-modules-selected-count="mana">0 selected</span>
+                    <span class="deck-modules__move-lead" aria-hidden="true">Move to:</span>
+                    <button type="button" class="run-button" data-deck-modules-move="mana:unassigned"><span class="deck-modules__move-prefix">Return selected to </span>Unassigned</button>
+                    <button type="button" class="run-button" data-deck-modules-move="mana:core"><span class="deck-modules__move-prefix">Move selected to </span>Core</button>
+                    <button type="button" class="run-button" data-deck-modules-move="mana:strategy"><span class="deck-modules__move-prefix">Move selected to </span>Strategy</button>
+                </div>
             </section>
         </div>
     </div>
 
     <div class="deck-modules__actions">
         <p class="deck-modules__blocked" id="deck-modules-blocked" role="status" aria-atomic="true" data-deck-modules-blocked-summary></p>
+        <div class="deck-modules__feedback" data-deck-modules-feedback="actions">
+            <p role="status" data-deck-modules-live></p>
+            <p role="alert" data-deck-modules-error></p>
+        </div>
         <p class="sr-only" id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p>
         <p class="sr-only" id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p>
         <p class="sr-only" id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p>
@@ -179,6 +235,7 @@
         <p>Selected strategy: <span data-deck-modules-report-strategy></span></p>
         <p>Mana Support: <span data-deck-modules-report-mana></span></p>
         <h3>Diagnostics</h3><ul data-deck-modules-diagnostics></ul>
+        <p data-deck-modules-verified hidden></p>
         <h3>Compiled deck</h3><ul data-deck-modules-compiled></ul>
         <h3>IN</h3><ul data-deck-modules-swap="add"></ul>
         <h3>OUT</h3><ul data-deck-modules-swap="remove"></ul>

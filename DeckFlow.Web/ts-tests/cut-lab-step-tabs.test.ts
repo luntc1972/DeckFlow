@@ -14,24 +14,41 @@ const stubMatchMedia = (): void => {
   } satisfies MediaQueryList)));
 };
 
-// Decide is deliberately disabled in this fixture to exercise generic disabled-tab navigation.
+// Cut is deliberately disabled in this fixture to exercise generic disabled-tab navigation.
 const renderFixture = (selectedStep = 1): void => {
   document.body.innerHTML = `
     <div class="prompt-step-nav" role="tablist" aria-label="Cut Lab workflow steps">
-      <button type="button" role="tab" id="cut-lab-step-tab-1" data-cut-lab-step="1" aria-controls="cut-lab-step-panel-1" aria-selected="${selectedStep === 1}" tabindex="${selectedStep === 1 ? 0 : -1}">Process</button>
-      <button type="button" role="tab" id="cut-lab-step-tab-2" data-cut-lab-step="2" aria-controls="cut-lab-step-panel-2" aria-selected="${selectedStep === 2}" tabindex="${selectedStep === 2 ? 0 : -1}">Plan</button>
-      <button type="button" role="tab" id="cut-lab-step-tab-3" data-cut-lab-step="3" aria-controls="cut-lab-step-panel-3" aria-disabled="true" aria-selected="false" tabindex="-1">Decide</button>
-      <button type="button" role="tab" id="cut-lab-step-tab-4" data-cut-lab-step="4" aria-controls="cut-lab-step-panel-4" aria-selected="${selectedStep === 4}" tabindex="${selectedStep === 4 ? 0 : -1}">Goals</button>
+      <button type="button" role="tab" id="cut-lab-step-tab-1" data-cut-lab-step="1" aria-controls="cut-lab-step-panel-1" aria-selected="${selectedStep === 1}" tabindex="${selectedStep === 1 ? 0 : -1}">Review pool</button>
+      <button type="button" role="tab" id="cut-lab-step-tab-2" data-cut-lab-step="2" aria-controls="cut-lab-step-panel-2" aria-selected="${selectedStep === 2}" tabindex="${selectedStep === 2 ? 0 : -1}">Plan and lock</button>
+      <button type="button" role="tab" id="cut-lab-step-tab-3" data-cut-lab-step="3" aria-controls="cut-lab-step-panel-3" aria-disabled="true" aria-selected="false" tabindex="-1">Cut</button>
+      <button type="button" role="tab" id="cut-lab-step-tab-4" data-cut-lab-step="4" aria-controls="cut-lab-step-panel-4" aria-selected="${selectedStep === 4}" tabindex="${selectedStep === 4 ? 0 : -1}">Check goals</button>
       <button type="submit" role="tab" id="cut-lab-step-tab-5" form="cut-lab-export-form" data-cut-lab-step="5" aria-controls="cut-lab-step-panel-5" aria-selected="${selectedStep === 5}" tabindex="${selectedStep === 5 ? 0 : -1}">Export</button>
     </div>
-    <section role="tabpanel" id="cut-lab-step-panel-1" aria-labelledby="cut-lab-step-tab-1">Process</section>
+    <section role="tabpanel" id="cut-lab-step-panel-1" aria-labelledby="cut-lab-step-tab-1">Review pool</section>
     <section role="tabpanel" id="cut-lab-step-panel-2" aria-labelledby="cut-lab-step-tab-2">Plan<details id="cut-lab-section-plan-panel" data-cutlab-mobile-collapse open></details><details id="cut-lab-section-lock-pool" data-cutlab-mobile-collapse></details></section>
-    <section role="tabpanel" id="cut-lab-step-panel-3" aria-labelledby="cut-lab-step-tab-3">Decide<details id="cut-lab-section-cut-rounds" data-cutlab-mobile-collapse open></details></section>
-    <section role="tabpanel" id="cut-lab-step-panel-4" aria-labelledby="cut-lab-step-tab-4">Goals<details id="cut-lab-section-goals" data-cutlab-mobile-collapse></details><details id="cut-lab-section-scenarios"></details></section>
+    <section role="tabpanel" id="cut-lab-step-panel-3" aria-labelledby="cut-lab-step-tab-3">Cut<details id="cut-lab-section-cut-rounds" data-cutlab-mobile-collapse open></details></section>
+    <section role="tabpanel" id="cut-lab-step-panel-4" aria-labelledby="cut-lab-step-tab-4">Check goals<details id="cut-lab-section-goals" data-cutlab-mobile-collapse></details><details id="cut-lab-section-scenarios"></details></section>
     <section role="tabpanel" id="cut-lab-step-panel-5" aria-labelledby="cut-lab-step-tab-5">Export<details id="cut-lab-section-export" data-cutlab-mobile-collapse></details></section>
     <form id="cut-lab-export-form"></form>
   `;
 };
+
+const primarySectionIdsByStep = [
+  'cut-lab-section-competes',
+  'cut-lab-section-plan-panel',
+  'cut-lab-section-cut-rounds',
+  'cut-lab-section-goals',
+];
+
+const renderEnabledSteps = (selectedStep = 2): void => {
+  renderFixture(selectedStep);
+  document.getElementById('cut-lab-step-tab-3')!.removeAttribute('aria-disabled');
+  document.getElementById('cut-lab-step-panel-1')!.insertAdjacentHTML('beforeend',
+    '<details id="cut-lab-section-competes" data-cutlab-mobile-collapse></details>');
+  (document.getElementById('cut-lab-section-goals') as HTMLDetailsElement).open = true;
+};
+
+const settleToggles = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
 
 const initialize = (): void => {
   stubMatchMedia();
@@ -50,7 +67,47 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+const selectStep = (step: number): void => {
+  document.getElementById(`cut-lab-step-tab-${step}`)!.click();
+};
+
+const getSection = (id: string): HTMLDetailsElement => document.getElementById(id) as HTMLDetailsElement;
+
 describe('cut-lab step tabs', () => {
+  it('reopens the primary section when entering each step with all sections saved closed', () => {
+    renderEnabledSteps(1);
+    document.getElementById('cut-lab-section-lock-pool')!.remove();
+    window.localStorage.setItem('deckflow.cutlab.sections.v2', JSON.stringify(primarySectionIdsByStep.slice(1)));
+    // Why: the pre-fix code reads only the legacy key, so seeding it too makes this test fail before the fix.
+    window.localStorage.setItem('deckflow.cutlab.sections', JSON.stringify(primarySectionIdsByStep.slice(1)));
+    initialize();
+
+    for (const [index, id] of primarySectionIdsByStep.slice(1).entries()) {
+      document.getElementById(`cut-lab-step-tab-${index + 2}`)!.click();
+      const section = document.getElementById(id)!;
+      expect.soft(section.closest('details:not([open])'), id).toBeNull();
+    }
+  });
+
+  it('keeps other steps open and out of saved closed state after activating Review pool', async () => {
+    renderEnabledSteps();
+    initialize();
+    await settleToggles();
+    const otherSectionIds = primarySectionIdsByStep.slice(1);
+    expect(otherSectionIds.every(id => document.getElementById(id)?.hasAttribute('open'))).toBe(true);
+    window.localStorage.clear();
+    expect(window.localStorage.getItem('deckflow.cutlab.sections.v2')).toBeNull();
+
+    document.getElementById('cut-lab-step-tab-1')!.click();
+    await settleToggles();
+
+    const closedIds = JSON.parse(window.localStorage.getItem('deckflow.cutlab.sections.v2') ?? '[]') as string[];
+    for (const id of otherSectionIds) {
+      expect.soft(document.getElementById(id)?.hasAttribute('open'), id).toBe(true);
+      expect.soft(closedIds, id).not.toContain(id);
+    }
+  });
+
   // Killing mutation: M4 - skip the initialization hide
   it('preserves the server-selected tab on load and shows one panel on click', () => {
     renderFixture();
@@ -126,7 +183,7 @@ describe('cut-lab step tabs', () => {
     }
   });
 
-  it('requires selecting Plan before the Lock your pool panel is visible after a Process load', () => {
+  it('requires selecting Plan before the Lock your pool panel is visible after a Review pool load', () => {
     renderFixture(1);
     initialize();
     expect(document.getElementById('cut-lab-step-panel-2')?.hidden).toBe(true);
@@ -139,27 +196,102 @@ describe('cut-lab step tabs', () => {
     initialize();
     expect(document.getElementById('cut-lab-section-cut-rounds')?.hasAttribute('open')).toBe(true);
     expect(document.getElementById('cut-lab-section-lock-pool')?.hasAttribute('open')).toBe(false);
-    expect(window.localStorage.getItem('deckflow.cutlab.sections')).toBeNull();
+    expect(window.localStorage.getItem('deckflow.cutlab.sections.v2')).toBeNull();
   });
 
-  it('opens the Process primary section and collapses other sections when selected', () => {
+  it('opens the Review pool primary section and preserves open sections in other steps', () => {
     renderFixture(2);
     document.getElementById('cut-lab-step-panel-1')!.insertAdjacentHTML('beforeend', '<details id="cut-lab-section-competes" data-cutlab-mobile-collapse></details>');
     initialize();
     document.getElementById('cut-lab-step-tab-1')!.click();
     expect(document.getElementById('cut-lab-section-competes')!.hasAttribute('open')).toBe(true);
-    expect(document.getElementById('cut-lab-section-plan-panel')!.hasAttribute('open')).toBe(false);
-    expect(document.getElementById('cut-lab-section-cut-rounds')!.hasAttribute('open')).toBe(false);
+    expect(getSection('cut-lab-section-plan-panel').open).toBe(true);
+    expect(getSection('cut-lab-section-cut-rounds').open).toBe(true);
   });
 
-  // Killing mutation: M6 - delete the collapse default from activation too
-  it('still applies the default section collapse state when a tab is clicked', () => {
+  it('keeps a step as-is when it already shows an open section', () => {
     renderFixture();
+    getSection('cut-lab-section-plan-panel').open = false;
+    getSection('cut-lab-section-lock-pool').open = true;
     initialize();
-    (document.getElementById('cut-lab-step-tab-2') as HTMLButtonElement).click();
-    expect(document.getElementById('cut-lab-section-lock-pool')?.hasAttribute('open')).toBe(false);
-    expect(document.getElementById('cut-lab-section-cut-rounds')?.hasAttribute('open')).toBe(false);
-    expect(document.getElementById('cut-lab-section-plan-panel')?.hasAttribute('open')).toBe(true);
+
+    selectStep(2);
+
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(true);
+    expect(getSection('cut-lab-section-cut-rounds').open).toBe(true);
+    expect(getSection('cut-lab-section-plan-panel').open).toBe(false);
+  });
+
+  it('keeps a user-closed non-primary section closed across tab visits and reload', async () => {
+    renderEnabledSteps();
+    getSection('cut-lab-section-plan-panel').open = false;
+    getSection('cut-lab-section-lock-pool').open = true;
+    initialize();
+    getSection('cut-lab-section-lock-pool').open = false;
+    await settleToggles();
+
+    selectStep(1);
+    selectStep(2);
+    expect(getSection('cut-lab-section-plan-panel').open).toBe(true);
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(false);
+
+    renderEnabledSteps();
+    getSection('cut-lab-section-lock-pool').open = true;
+    initialize();
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(false);
+  });
+
+  it('reopens Cut rounds on reentry and reload when open Tune quantities is hidden inside it', async () => {
+    const renderDecide = (): void => {
+      renderEnabledSteps(3);
+      document.getElementById('cut-lab-step-tab-3')!.setAttribute('aria-selected', 'true');
+      getSection('cut-lab-section-cut-rounds').innerHTML =
+        '<details id="cut-lab-section-tune" data-cutlab-mobile-collapse open></details>';
+      initialize();
+    };
+
+    renderDecide();
+    getSection('cut-lab-section-cut-rounds').open = false;
+    await settleToggles();
+    expect(getSection('cut-lab-section-tune').open).toBe(true);
+
+    selectStep(4);
+    selectStep(3);
+    expect(getSection('cut-lab-section-cut-rounds').open).toBe(true);
+    await settleToggles();
+    expect(JSON.parse(window.localStorage.getItem('deckflow.cutlab.sections.v2')!))
+      .toContain('cut-lab-section-cut-rounds');
+
+    renderDecide();
+    expect(getSection('cut-lab-section-cut-rounds').open).toBe(true);
+    expect(getSection('cut-lab-section-tune').closest('details:not([open])')).toBeNull();
+  });
+
+  it('ignores and removes the legacy saved closed IDs', () => {
+    renderEnabledSteps();
+    getSection('cut-lab-section-plan-panel').open = false;
+    getSection('cut-lab-section-lock-pool').open = true;
+    window.localStorage.setItem('deckflow.cutlab.sections', JSON.stringify(['cut-lab-section-lock-pool']));
+    initialize();
+
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(true);
+    expect(window.localStorage.getItem('deckflow.cutlab.sections')).toBeNull();
+  });
+
+  it.each(['{not-json', '{}', 'unavailable'])('opens the selected primary with %s storage', state => {
+    renderEnabledSteps(1);
+    if (state === 'unavailable') {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('Storage unavailable');
+      });
+    } else {
+      window.localStorage.setItem('deckflow.cutlab.sections.v2', state);
+    }
+
+    initialize();
+
+    expect(getSection('cut-lab-section-competes').open).toBe(true);
+    expect(getSection('cut-lab-section-lock-pool').open).toBe(false);
   });
 
   // Killing mutation: M18 - no-op activation on click
@@ -238,7 +370,7 @@ describe('cut-lab step tabs', () => {
 
     const visiblePanelIdsBefore = Array.from(document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden])')).map(panel => panel.id);
     goals.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    expect(document.activeElement, 'arrowLeft: focus returns to Decide').toBe(decide);
+    expect(document.activeElement, 'arrowLeft: focus returns to Cut').toBe(decide);
     expect(decide.getAttribute('aria-selected'), 'arrowLeft: aria-selected stays false').toBe('false');
     expect(Array.from(document.querySelectorAll<HTMLElement>('[role="tabpanel"]:not([hidden])')).map(panel => panel.id), 'arrowLeft: visible-panel set unchanged').toEqual(visiblePanelIdsBefore);
   });
@@ -279,4 +411,128 @@ describe('cut-lab step tabs', () => {
   expect(document.activeElement?.id).toBe('cut-lab-step-tab-1');
   document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
   expect(document.activeElement?.id).toBe('cut-lab-step-tab-5');
+});
+
+describe('Cut Lab Plan accordion', () => {
+  const profileId = 'cut-lab-section-plan-panel';
+  const poolId = 'cut-lab-section-lock-pool';
+  const packagesId = 'cut-lab-section-packages';
+  const storageKey = 'deckflow.cutlab.sections.v2';
+
+  const renderPlan = (openId: string, selectedStep = 2): void => {
+    renderFixture(selectedStep);
+    getSection(profileId).innerHTML = '<summary>Plan profile</summary>';
+    getSection(poolId).innerHTML = `<summary>Lock your pool</summary>
+      <details id="${packagesId}" data-cutlab-mobile-collapse><summary>Packages</summary></details>`;
+    getSection(profileId).open = openId === profileId;
+    getSection(poolId).open = openId === poolId;
+  };
+
+  const expectOnlyOpen = (openId: string): void => {
+    expect(getSection(profileId).open).toBe(openId === profileId);
+    expect(getSection(poolId).open).toBe(openId === poolId);
+  };
+
+  it.each([profileId, poolId])('clicking %s closes and saves its accordion peer', async id => {
+    const peerId = id === profileId ? poolId : profileId;
+    renderPlan(peerId);
+    initialize();
+
+    getSection(id).querySelector('summary')!.click();
+    await settleToggles();
+
+    expectOnlyOpen(id);
+    const closed = JSON.parse(window.localStorage.getItem(storageKey) ?? '[]') as string[];
+    expect(closed).toContain(peerId);
+    expect(closed).not.toContain(id);
+  });
+
+  it.each([
+    ['jump-link', profileId],
+    ['jump-link', poolId],
+    ['jump-link', packagesId],
+    ['tab-link', profileId],
+    ['tab-link', poolId],
+    ['tab-link', packagesId],
+  ])('%s to %s opens only its accordion member', (linkType, targetId) => {
+    const openId = targetId === profileId ? profileId : poolId;
+    renderPlan(openId === profileId ? poolId : profileId, linkType === 'tab-link' ? 1 : 2);
+    const source = document.getElementById(`cut-lab-step-panel-${linkType === 'tab-link' ? 1 : 2}`)!;
+    source.insertAdjacentHTML('beforeend', `<a data-cut-lab-${linkType} href="#${targetId}">Go</a>`);
+    initialize();
+
+    source.querySelector('a')!.click();
+
+    expectOnlyOpen(openId);
+    expect(getSection(packagesId).open).toBe(targetId === packagesId);
+    expect(document.getElementById('cut-lab-step-panel-2')!.hidden).toBe(false);
+  });
+
+  it('a cross-step jump opens Lock your pool before showing Packages in the reference dialog', () => {
+    renderPlan(profileId, 1);
+    const reviewPanel = document.getElementById('cut-lab-step-panel-1')!;
+    reviewPanel.insertAdjacentHTML('beforeend', `<a data-cut-lab-jump-link href="#${packagesId}">Packages</a>`);
+    document.body.insertAdjacentHTML('beforeend',
+      '<dialog id="cut-lab-reference"><div data-cut-lab-reference-body></div></dialog>');
+    const dialog = document.querySelector<HTMLDialogElement>('#cut-lab-reference')!;
+    dialog.showModal = vi.fn();
+    initialize();
+
+    reviewPanel.querySelector('a')!.click();
+
+    expectOnlyOpen(poolId);
+    expect(dialog.querySelector(`#${packagesId}`)).toBe(getSection(packagesId));
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    expect(reviewPanel.hidden).toBe(false);
+  });
+
+  it.each([profileId, poolId])('a cross-step jump to %s closes its accordion peer before showing the reference dialog', targetId => {
+    renderPlan(targetId === profileId ? poolId : profileId, 1);
+    const reviewPanel = document.getElementById('cut-lab-step-panel-1')!;
+    reviewPanel.insertAdjacentHTML('beforeend', `<a data-cut-lab-jump-link href="#${targetId}">Go</a>`);
+    document.body.insertAdjacentHTML('beforeend',
+      '<dialog id="cut-lab-reference"><div data-cut-lab-reference-body></div></dialog>');
+    const dialog = document.querySelector<HTMLDialogElement>('#cut-lab-reference')!;
+    dialog.showModal = vi.fn();
+    initialize();
+
+    reviewPanel.querySelector('a')!.click();
+
+    expectOnlyOpen(targetId);
+    expect(dialog.querySelector(`#${targetId}`)).toBe(getSection(targetId));
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+  });
+
+  it('restores only Plan profile when both were saved open because it is the default Plan section', () => {
+    renderPlan(profileId);
+    window.localStorage.setItem(storageKey, JSON.stringify([packagesId]));
+    initialize();
+
+    expectOnlyOpen(profileId);
+    const closed = JSON.parse(window.localStorage.getItem(storageKey)!) as string[];
+    expect(closed).toContain(poolId);
+    expect(closed).not.toContain(profileId);
+  });
+
+  it('opening Packages directly opens Lock your pool and closes Plan profile', async () => {
+    renderPlan(profileId);
+    initialize();
+
+    getSection(packagesId).open = true;
+    await settleToggles();
+
+    expectOnlyOpen(poolId);
+    expect(getSection(packagesId).open).toBe(true);
+  });
+
+  it('opens Plan profile on entry even when open Packages is hidden in the closed Lock your pool', () => {
+    renderPlan('', 1);
+    getSection(packagesId).open = true;
+    initialize();
+
+    selectStep(2);
+
+    expectOnlyOpen(profileId);
+    expect(getSection(packagesId).open).toBe(true);
+  });
 });

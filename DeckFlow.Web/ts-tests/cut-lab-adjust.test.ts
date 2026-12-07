@@ -7,6 +7,7 @@ let fetchMock: any;
 interface CutLabUiPatch {
   cutLabStateJson: string;
   currentCount: number;
+  landsSummary?: string;
   cardsRemaining: number;
   canBuildExport: boolean;
   nextProposal: {
@@ -207,9 +208,27 @@ const buildFixture = (options: { includePlainsRow?: boolean; addableBasics?: str
         <span data-cut-lab-sticky-remaining>1 to cut</span>
         <span data-cut-lab-sticky-accepted>0 cuts so far</span>
       </div>
-      <button type="button" id="cut-lab-step-tab-5" class="prompt-step-tab" aria-disabled="true">Export</button>
+      <div class="prompt-step-nav" role="tablist">
+        <button type="button" role="tab" data-cut-lab-step="3" aria-selected="true">Cut</button>
+        <button type="submit" form="cut-lab-export-form" role="tab" data-cut-lab-step="5" id="cut-lab-step-tab-5"
+          class="prompt-step-tab" aria-selected="false" aria-disabled="true">Export</button>
+      </div>
+      <nav class="cutlab-section-nav" aria-label="Sections"></nav>
+      <button type="button" data-cut-lab-sections-open>Sections</button>
+      <dialog id="cut-lab-sections" aria-label="Sections">
+        <button type="button" data-cut-lab-sections-close>Close</button>
+        <div data-cut-lab-sections-list></div>
+      </dialog>
+      <div id="cut-lab-step-panel-3" role="tabpanel"></div>
+      <div id="cut-lab-step-panel-5" role="tabpanel" hidden>
+        <details id="cut-lab-section-export" data-cutlab-mobile-collapse><summary>Export</summary></details>
+      </div>
     </section>
     <section class="result-panel">
+      <details data-cut-lab-lands-disclosure>
+        <summary>Lands right now</summary>
+        <p data-cut-lab-lands-text>Lands: 98/38 (258%) as your pool stands now (99 cards).</p>
+      </details>
       <div class="cutlab-round-banner">
         <p>Keep tuning basics.</p>
       </div>
@@ -249,7 +268,7 @@ const buildFixture = (options: { includePlainsRow?: boolean; addableBasics?: str
     </section>
     <section class="result-panel" data-cut-lab-cuts-made-section="true">
       <details class="cutlab-cuts-made" open>
-        <summary>Cuts made · 1 card</summary>
+        <summary>1 card</summary>
         <div class="cutlab-cuts-made__row">
           <span>Old Cut</span>
           <span class="prompt-size-note">cut in Round 1</span>
@@ -335,6 +354,7 @@ describe('cut-lab adjust enhancement', () => {
     });
 
     const button = document.querySelector<HTMLButtonElement>('tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-delta="1"]');
+    button?.focus();
     const form = button?.closest('form');
     form?.dispatchEvent(new SubmitEvent('submit', {
       bubbles: true,
@@ -342,6 +362,10 @@ describe('cut-lab adjust enhancement', () => {
       submitter: button ?? undefined,
     }));
     await flushAdjustSubmit();
+
+    expect(document.activeElement).toBe(
+      document.querySelector('tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-delta="-1"]'),
+    );
 
     expect(document.querySelector('[data-cut-lab-floor-locked-label]')?.textContent).toBe('7 locked');
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -360,6 +384,64 @@ describe('cut-lab adjust enhancement', () => {
     const rowButtons = document.querySelectorAll<HTMLButtonElement>('tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-adjust]');
     expect(rowButtons[0]?.disabled).toBe(false);
     expect(rowButtons[1]?.disabled).toBe(true);
+  });
+
+  it('updates rendered Export entries as the count enters and leaves the target', async () => {
+    buildFixture();
+    const sheet = document.querySelector<HTMLDialogElement>('#cut-lab-sections')!;
+    sheet.showModal = () => { sheet.open = true; };
+    sheet.close = () => { sheet.open = false; };
+    const opener = document.querySelector<HTMLButtonElement>('[data-cut-lab-sections-open]')!;
+    const entry = (container: ParentNode): HTMLButtonElement =>
+      container.querySelector<HTMLButtonElement>('[aria-controls="cut-lab-section-export"]')!;
+    const rail = document.querySelector('.cutlab-section-nav')!;
+    const destination = document.querySelector<HTMLDetailsElement>('#cut-lab-section-export')!;
+    const exportTab = document.querySelector<HTMLButtonElement>('#cut-lab-step-tab-5')!;
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector('#cut-lab-export-form')!.addEventListener('submit', submit);
+
+    const adjustCount = async (delta: number, currentCount: number): Promise<void> => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          patch: buildPatch(buildStateJson(98, currentCount - 99), {
+            currentCount,
+            landsSummary: currentCount === 100
+              ? "Lands: 99/36 (272%) as your pool stands now (100 cards)."
+              : "Lands: 98/36 (272%) as your pool stands now (99 cards).",
+            canBuildExport: currentCount === 100,
+          }),
+        }),
+      });
+      const button = document.querySelector<HTMLButtonElement>(
+        `tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-delta="${delta}"]`,
+      )!;
+      button.closest('form')!.dispatchEvent(new SubmitEvent('submit', {
+        bubbles: true, cancelable: true, submitter: button,
+      }));
+      await flushAdjustSubmit();
+    };
+
+    opener.click();
+    expect(entry(sheet).disabled).toBe(true);
+    expect(rail.contains(entry(sheet))).toBe(false);
+    await adjustCount(1, 100);
+    expect(document.querySelector('[data-cut-lab-lands-text]')?.textContent).toBe('Lands: 99/36 (272%) as your pool stands now (100 cards).');
+    expect(entry(sheet).disabled).toBe(false);
+
+    entry(sheet).click();
+    expect(sheet.open).toBe(false);
+    expect(destination.open).toBe(true);
+    expect(document.activeElement).toBe(destination);
+    expect(exportTab.getAttribute('aria-selected')).toBe('true');
+    expect(entry(rail).disabled).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+    exportTab.click();
+    expect(submit).toHaveBeenCalledTimes(1);
+
+    await adjustCount(-1, 99);
+    expect(entry(rail).disabled).toBe(true);
+    expect(entry(sheet).disabled).toBe(true);
   });
 
   it('preserves the existing proposal and findings panels when adjust returns a light patch', async () => {
@@ -415,19 +497,56 @@ describe('cut-lab adjust enhancement', () => {
     expect(document.querySelector('[data-cut-lab-sticky-current]')?.textContent).toBe('99/100 cards');
   });
 
-  it('renders the terminal at-target proposal when adjust preserves proposals', async () => {
+  it('updates the visible remaining count on a light adjust after the queue ends', async () => {
     buildFixture();
-    const nextStateJson = buildStateJson(99, 1);
+    const stickyRound = document.querySelector<HTMLElement>('[data-cut-lab-sticky-round]')!;
+    const stickyRemaining = document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]')!;
+    stickyRound.hidden = true;
+    stickyRound.textContent = '';
+
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        patch: buildPatch(buildStateJson(100, 1), {
+          currentCount: 100,
+          cardsRemaining: 0,
+          nextProposal: null,
+        }),
+      }),
+    });
+
+    const button = document.querySelector<HTMLButtonElement>('tr[data-cut-lab-tuner-row="Island"] [data-cut-lab-delta="1"]')!;
+    button.form!.dispatchEvent(new SubmitEvent('submit', {
+      bubbles: true,
+      cancelable: true,
+      submitter: button,
+    }));
+    await flushAdjustSubmit();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(stickyRemaining.textContent).toBe('0 to cut');
+    expect(stickyRemaining.hidden).toBe(false);
+    expect(stickyRound.textContent).toBe('');
+    expect(stickyRound.hidden).toBe(true);
+  });
+
+  it.each([
+    { currentCount: 100, cardsRemaining: 0, heading: "You're at 100 cards" },
+    { currentCount: 106, cardsRemaining: 6, heading: 'Nothing to cut' },
+  ])('clears sticky round fields for a terminal adjust at $currentCount cards', async ({ currentCount, cardsRemaining, heading }) => {
+    buildFixture();
+    const nextStateJson = buildStateJson(currentCount - 1, 1);
     fetchMock.mockResolvedValue({
       ok: true,
       json: async () => ({
         patch: buildPatch(nextStateJson, {
-          currentCount: 100,
-          canBuildExport: true,
+          currentCount,
+          cardsRemaining,
+          canBuildExport: currentCount === 100,
           nextProposal: {
             isTerminal: true,
-            isAtTarget: true,
-            isNothingToCut: false,
+            isAtTarget: currentCount === 100,
+            isNothingToCut: currentCount > 100,
             cardName: '',
             roundKey: '',
             roundLabel: '',
@@ -463,10 +582,16 @@ describe('cut-lab adjust enhancement', () => {
     }));
     await flushAdjustSubmit();
 
-    expect(document.querySelector('.cutlab-proposal__heading')?.textContent).toBe("You're at 100 cards");
+    expect(document.querySelector('.cutlab-proposal__heading')?.textContent).toBe(heading);
     expect(document.querySelector('.cutlab-round-banner')).toBeNull();
-    expect(document.querySelector('[data-cut-lab-sticky-remaining]')?.textContent).toBe('0 to cut');
-    expect(document.querySelector('[data-cut-lab-sticky-round]')?.textContent).toBe('Round 1');
+    const stickyRemaining = document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]');
+    expect(stickyRemaining?.textContent).toBe(`${cardsRemaining} to cut`);
+    expect(stickyRemaining?.hidden).toBe(false);
+    for (const field of ['round', 'accepted']) {
+      const stickyField = document.querySelector<HTMLElement>(`[data-cut-lab-sticky-${field}]`);
+      expect(stickyField?.hidden).toBe(true);
+      expect(stickyField?.textContent).toBe('');
+    }
   });
 
   it('preserves the existing proposal panel when adjust returns a non-terminal proposal', async () => {

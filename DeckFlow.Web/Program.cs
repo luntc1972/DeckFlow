@@ -330,6 +330,7 @@ public partial class Program
         builder.Services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabExportService, DeckFlow.Web.Services.CutLab.CutLabExportService>();
         builder.Services.AddScoped<IDeckModulesPageService, DeckModulesPageService>();
         builder.Services.AddDeckFlowDeckModulesAnalysisServices();
+        builder.Services.AddDeckFlowDeckModulesLegalityServices();
         builder.Services.AddScoped<IDeckConvertService>(sp =>
             new DeckConvertService(
                 sp.GetRequiredService<IScryfallRestClientFactory>(),

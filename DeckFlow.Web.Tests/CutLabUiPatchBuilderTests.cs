@@ -26,10 +26,10 @@ public sealed class CutLabUiPatchBuilderTests
     }
 
     [Fact]
-    public void BuildAdjustPatch_Always_LeavesRoleKeysByCardNameEmpty()
+    public async Task BuildAdjustPatch_Always_LeavesRoleKeysByCardNameEmpty()
     {
         var builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)));
-        Assert.Empty(builder.BuildAdjustPatch(CreateState(), ["Commander"]).RoleKeysByCardName);
+        Assert.Empty((await builder.BuildAdjustPatchAsync(CreateState(), ["Commander"])).RoleKeysByCardName);
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class CutLabUiPatchBuilderTests
     }
 
     [Fact]
-    public void BuildAdjustPatch_DuplicateNormalizedLandOverrides_LastWins()
+    public async Task BuildAdjustPatch_DuplicateNormalizedLandOverrides_LastWins()
     {
         CutLabState state = CreateState(pool: [Card("Commander", 1, isCommander: true, isLocked: true), Card("Plains", 1, typeLine: "Basic Land — Plains")]) with
         {
@@ -72,20 +72,20 @@ public sealed class CutLabUiPatchBuilderTests
         };
         var builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)));
 
-        var patch = builder.BuildAdjustPatch(state, ["Commander"]);
+        var patch = await builder.BuildAdjustPatchAsync(state, ["Commander"]);
 
         Assert.Equal("Lands · Card draw", Assert.Single(patch.QuantityTuners, row => row.CardName == "Plains").RoleLabel);
     }
 
     [Fact]
-    public void BuildAdjustPatch_RoleOverride_LandTunerIncludesAddedDraw()
+    public async Task BuildAdjustPatch_RoleOverride_LandTunerIncludesAddedDraw()
     {
         CutLabState state = CreateState(pool: [Card("Commander", 1, isCommander: true, isLocked: true), Card("Plains", 1, typeLine: "Basic Land — Plains")]) with
         {
             RoleOverrides = [new CutLabRoleOverride { Name = "Plains", Added = ["draw"] }],
         };
         var builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)));
-        var patch = builder.BuildAdjustPatch(state, ["Commander"]);
+        var patch = await builder.BuildAdjustPatchAsync(state, ["Commander"]);
         Assert.Equal("Lands · Card draw", Assert.Single(patch.QuantityTuners, row => row.CardName == "Plains").RoleLabel);
     }
 
@@ -402,7 +402,7 @@ public sealed class CutLabUiPatchBuilderTests
             twinsEnabled: false);
 
         Assert.Equal(ComboBadgeState.NeedsPartner, patch.ComboBadgeByCardName["Demonic Consultation"].BadgeState);
-        Assert.Equal("Needs Thassa's Oracle", patch.ComboBadgeByCardName["Demonic Consultation"].Context);
+        Assert.Equal("Combo option: add Thassa's Oracle", patch.ComboBadgeByCardName["Demonic Consultation"].Context);
         Assert.Equal(ComboBadgeState.NeedsPartner, patch.ComboBadgeByCardName["Tainted Pact"].BadgeState);
     }
 
@@ -711,7 +711,7 @@ public sealed class CutLabUiPatchBuilderTests
     }
 
     [Fact]
-    public void BuildAdjustPatch_ReturnsLightAdjustProjectionWithoutAnalysisOrSimulation()
+    public async Task BuildAdjustPatch_ReturnsLightAdjustProjectionWithoutAnalysisOrSimulation()
     {
         CutLabState state = CreateState(
             pool:
@@ -756,7 +756,7 @@ public sealed class CutLabUiPatchBuilderTests
         };
         CutLabUiPatchBuilder builder = CreateBuilder(contextBuilder, simulationService);
 
-        CutLabUiPatchDto patch = builder.BuildAdjustPatch(state, ["Commander"]);
+        CutLabUiPatchDto patch = await builder.BuildAdjustPatchAsync(state, ["Commander"]);
 
         Assert.Equal(CutLabStateSerializer.Serialize(state), patch.CutLabStateJson);
         Assert.Equal(102, patch.CurrentCount);
@@ -813,7 +813,7 @@ public sealed class CutLabUiPatchBuilderTests
     }
 
     [Fact]
-    public void BuildAdjustPatch_LeavesComboBadgeMapEmpty()
+    public async Task BuildAdjustPatch_LeavesComboBadgeMapEmpty()
     {
         CutLabState state = CreateState(
             pool:
@@ -829,7 +829,7 @@ public sealed class CutLabUiPatchBuilderTests
         };
         CutLabUiPatchBuilder builder = CreateBuilder(contextBuilder);
 
-        CutLabUiPatchDto patch = builder.BuildAdjustPatch(state, ["Commander"]);
+        CutLabUiPatchDto patch = await builder.BuildAdjustPatchAsync(state, ["Commander"]);
 
         Assert.Empty(patch.StructuralFindings);
         Assert.Empty(patch.ComboBadgeByCardName);
@@ -837,7 +837,7 @@ public sealed class CutLabUiPatchBuilderTests
     }
 
     [Fact]
-    public void BuildAdjustPatch_ReturnsTerminalAtTargetProposalWhenAdjustedWorkingListHitsOneHundred()
+    public async Task BuildAdjustPatch_ReturnsTerminalAtTargetProposalWhenAdjustedWorkingListHitsOneHundred()
     {
         CutLabState state = CreateState(
             pool:
@@ -864,7 +864,7 @@ public sealed class CutLabUiPatchBuilderTests
         };
         CutLabUiPatchBuilder builder = CreateBuilder(contextBuilder, simulationService);
 
-        CutLabUiPatchDto patch = builder.BuildAdjustPatch(state, ["Commander"]);
+        CutLabUiPatchDto patch = await builder.BuildAdjustPatchAsync(state, ["Commander"]);
 
         Assert.Equal(100, patch.CurrentCount);
         Assert.Equal(0, patch.CardsRemaining);
@@ -881,7 +881,7 @@ public sealed class CutLabUiPatchBuilderTests
     [Theory]
     [InlineData(97, 0, 99, false)]
     [InlineData(98, 1, 101, false)]
-    public void BuildAdjustPatch_DoesNotReturnTerminalProposalWhenAdjustedWorkingListIsNotAtTarget(
+    public async Task BuildAdjustPatch_DoesNotReturnTerminalProposalWhenAdjustedWorkingListIsNotAtTarget(
         int fillerQuantity,
         int signetDelta,
         int expectedCount,
@@ -913,7 +913,7 @@ public sealed class CutLabUiPatchBuilderTests
             ThrowOnComputeProposalDeltas = true,
         };
         CutLabUiPatchBuilder builder = CreateBuilder(contextBuilder, simulationService);
-        CutLabUiPatchDto patch = builder.BuildAdjustPatch(state, ["Commander"]);
+        CutLabUiPatchDto patch = await builder.BuildAdjustPatchAsync(state, ["Commander"]);
 
         Assert.Equal(expectedCount, patch.CurrentCount);
         Assert.Equal(expectedCanBuildExport, patch.CanBuildExport);

@@ -113,6 +113,44 @@ public sealed class CutLabResolvedCardCache
         return false;
     }
 
+    internal ScryfallCardData? FindCard(string name)
+        => _cache.Get<ScryfallCardData>(new CardIdentity(CutLabCardNames.Normalize(name)));
+
+    internal void RememberCard(string name, ScryfallCardData card)
+    {
+        var identity = new CardIdentity(CutLabCardNames.Normalize(name));
+        _cache.Remove(new MissingCardIdentity(identity.Name));
+        if (!_cache.TryGetValue(identity, out ScryfallCardData? existing) || !ReferenceEquals(existing, card))
+        {
+            _cache.Set(identity, card, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = EntryTtl,
+                Size = EstimateSizeBytes([card]),
+            });
+        }
+    }
+
+    internal bool IsKnownMissing(string name)
+        => _cache.TryGetValue(new MissingCardIdentity(CutLabCardNames.Normalize(name)), out _);
+
+    internal void RememberMissingCard(string name)
+    {
+        string normalizedName = CutLabCardNames.Normalize(name);
+        if (FindCard(normalizedName) is null)
+        {
+            // Why: quantity changes invalidate the pool hash but not a definitive name miss.
+            _cache.Set(new MissingCardIdentity(normalizedName), true, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = EntryTtl,
+                Size = 128 + (normalizedName.Length * sizeof(char)),
+            });
+        }
+    }
+
+    private sealed record MissingCardIdentity(string Name);
+
+    private sealed record CardIdentity(string Name);
+
     internal bool TryGetKnownMissingNames(string poolKey, out IReadOnlySet<string>? missingCardNames)
     {
         ArgumentNullException.ThrowIfNull(poolKey);
@@ -156,6 +194,17 @@ public sealed class CutLabResolvedCardCache
                 .ToHashSet(CutLabCardNames.Comparer);
         var entry = new CachedEntry(cards, normalizedMissingCardNames, sizeBytes);
         StoreEntry(poolKey, entry);
+
+        // Adjustments can reuse these facts even when quantities or pool membership change.
+        foreach (ScryfallCardData card in cards)
+        {
+            RememberCard(card.Name, card);
+        }
+
+        foreach (string name in normalizedMissingCardNames)
+        {
+            RememberMissingCard(name);
+        }
     }
 
     internal bool Refresh(string poolKey)

@@ -42,6 +42,10 @@ public sealed class MetaGapViewRenderTests
 
         string html = await RenderCedhMetaGapViewAsync(model);
 
+        Assert.Contains("id=\"prompt-cedh-step-tab-1\"", html);
+        Assert.DoesNotContain("prompt-step-tab__short-label", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("aria-describedby", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("prompt-step-tab__description", html, StringComparison.Ordinal);
         Assert.Contains("<div class=\"cutlab-intake cutlab-intake--empty\">", html, StringComparison.Ordinal);
         Assert.DoesNotContain("cutlab-intake-summary", html, StringComparison.Ordinal);
         Assert.DoesNotContain("data-cut-lab-intake-summary", html, StringComparison.Ordinal);

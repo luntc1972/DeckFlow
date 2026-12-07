@@ -38,8 +38,7 @@ interface CutLabUiPatch {
     cmc?: number;
     castPercent?: number;
   }>;
-  actualLands?: number;
-  targetLands?: number;
+  landsSummary?: string;
   nextProposal: {
     isTerminal: boolean;
     isAtTarget: boolean;
@@ -168,7 +167,7 @@ const buildDecisionFixture = (): void => {
         <form method="post" action="/cut-lab/restart-rounds" data-cut-lab-restart-rounds-form>
           <input type="hidden" name="__RequestVerificationToken" value="token-123" />
           <input type="hidden" name="CutLabStateJson" value="{&quot;version&quot;:1}" />
-          <button type="submit" data-cut-lab-restart-rounds data-cut-lab-restart-rounds-api="/api/cut-lab/restart-rounds">Re-run rounds 1 &amp; 2 — your accepted cuts are kept</button>
+          <button type="submit" data-cut-lab-restart-rounds data-cut-lab-restart-rounds-api="/api/cut-lab/restart-rounds">Re-run all rounds — your accepted cuts are kept</button>
         </form>
       </div>
       <div class="cutlab-sticky-bar">
@@ -262,7 +261,7 @@ const buildDecisionFixture = (): void => {
     </section>
     <section class="result-panel">
       <details class="cutlab-cuts-made" open>
-        <summary>Cuts made · 1 cards</summary>
+        <summary>1 cards</summary>
         <div class="cutlab-cuts-made__row">
           <span>Mana Crypt</span>
           <span class="prompt-size-note">cut in Round 1 · Obvious cuts</span>
@@ -308,8 +307,7 @@ const buildDecisionFixture = (): void => {
 const buildPatch = (overrides: Partial<CutLabUiPatch> = {}): CutLabUiPatch => ({
   cutLabStateJson: '{"version":2}',
   currentCount: 111,
-  actualLands: 38,
-  targetLands: 40,
+  landsSummary: 'Lands: 38/40 (95%) as your pool stands now (108 cards).',
   canBuildExport: false,
   nextProposal: {
     isTerminal: false,
@@ -319,7 +317,7 @@ const buildPatch = (overrides: Partial<CutLabUiPatch> = {}): CutLabUiPatch => ({
     roundKey: 'round-2',
     roundLabel: 'Round 2 · Structural choices',
     roundBannerBody: 'Cards with one reason to cut: a stranded subtheme, or off your plan.',
-    findingSummary: "No structural finding flags this card — it's a preference call.",
+    findingSummary: "Flagged by 1 finding kind(s):",
     findingCount: 1,
     findingChips: ['Redundant finishers'],
   },
@@ -375,12 +373,13 @@ const buildPatch = (overrides: Partial<CutLabUiPatch> = {}): CutLabUiPatch => ({
 describe('cut-lab proposal enhancement', () => {
   it.each([
     ['round-2', 'No structural finding flags this card, but it is off your plan.'],
+    ['infrastructure', 'This card provides mana ramp, so it is proposed after other cut candidates.', 1],
     ['round-3', "No structural finding flags this card — it's a preference call."],
     ['round-2', "No structural finding flags this card — it's a preference call."],
-  ])('renders server evidence after a decision in %s: %s', async (roundKey, findingSummary) => {
+  ])('renders server evidence after a decision in %s: %s', async (roundKey, findingSummary, findingCount = 0) => {
     buildDecisionFixture();
     const patch = buildPatch();
-    Object.assign(patch.nextProposal, { roundKey, findingCount: 0, findingSummary });
+    Object.assign(patch.nextProposal, { roundKey, findingCount, findingSummary });
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ patch }) });
     const form = document.querySelector<HTMLFormElement>('form[action="/cut-lab/decide"]');
     const button = form?.querySelector<HTMLButtonElement>('[data-cut-lab-decision="accept"]');
@@ -432,6 +431,37 @@ describe('cut-lab proposal enhancement', () => {
     ]);
   });
 
+  it.each([
+    ['accept', 0, true],
+    ['reject', 11, false],
+    ['restore', 12, false],
+  ] as const)('updates Cut progress after %s', async (decision, count, complete) => {
+    buildDecisionFixture();
+    document.body.insertAdjacentHTML('beforeend', `
+      <button data-cut-lab-step="3" class="${complete ? '' : 'is-complete'}">
+        Cut<span class="prompt-step-tab__description">1 left</span>
+      </button>`);
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        patch: { ...buildPatch(), currentCount: 100 + count, cardsRemaining: count },
+      }),
+    });
+
+    const button = document.querySelector<HTMLButtonElement>(
+      decision === 'restore' ? '[data-cut-lab-restore]' : `[data-cut-lab-decision="${decision}"]`,
+    )!;
+    button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    await flushDecisionSubmit();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const tab = document.querySelector('[data-cut-lab-step="3"]')!;
+    expect(tab.classList.contains('is-complete')).toBe(complete);
+    const description = tab.querySelector<HTMLElement>('.prompt-step-tab__description')!;
+    expect(description.hidden).toBe(count === 0);
+    expect(description.textContent).toBe(count ? `${count} left` : '');
+  });
+
   it('patches the sticky bar, round banner, and proposal card in place after a successful decision', async () => {
     buildDecisionFixture();
     fetchMock.mockResolvedValue({
@@ -454,10 +484,10 @@ describe('cut-lab proposal enhancement', () => {
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-accepted]')?.textContent).toBe('1 cut so far');
     expect(document.querySelector<HTMLElement>('.cutlab-round-banner p:last-child')?.textContent).toBe('Cards with one reason to cut: a stranded subtheme, or off your plan.');
     expect(document.querySelector<HTMLElement>('.cutlab-proposal__heading')?.textContent).toBe('Proposed cut: Arcane Signet');
-    expect(document.querySelector<HTMLElement>('.cutlab-proposal__evidence p')?.textContent).toBe('Flagged by 1 findings:');
+    expect(document.querySelector<HTMLElement>('.cutlab-proposal__evidence p')?.textContent).toBe('Flagged by 1 finding kind(s):');
     expect(document.querySelectorAll('.cutlab-delta__line')).toHaveLength(3);
     expect(document.querySelector<HTMLElement>('.cutlab-proposal__floor-warning .cutlab-finding__lead')?.textContent).toBe('Cutting Arcane Signet drops ramp to 9, below your floor of 10.');
-    expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('Cuts made · 1 card');
+    expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('1 card');
   });
 
   it('renders the locked overshoot advisory alongside a non-terminal proposal', async () => {
@@ -729,6 +759,11 @@ describe('cut-lab proposal enhancement', () => {
     expect(proposal?.querySelector('.cutlab-proposal--pinned')).not.toBeNull();
     expect(proposal?.querySelector('.cutlab-proposal__pinned-row .cutlab-proposal__glance')?.textContent).toBe('2 of 7 deck numbers move · Keepable hand −2pt');
     expect(proposal?.querySelectorAll('.cutlab-proposal__pinned-actions form')).toHaveLength(3);
+    const strip = proposal?.querySelector('.cutlab-proposal__decision-strip');
+    expect(strip?.querySelector('.cutlab-proposal__decision-card')?.textContent)
+      .toBe(proposal?.querySelector('.cutlab-proposal__heading button')?.textContent);
+    expect(Array.from(strip?.querySelectorAll('button[type="submit"]') ?? [], button =>
+      button.getAttribute('data-cut-lab-decision'))).toEqual(['accept', 'reject']);
     expect(proposal?.querySelector('.cutlab-proposal__body .cutlab-proposal__evidence')).not.toBeNull();
   });
 
@@ -831,7 +866,7 @@ describe('cut-lab proposal enhancement', () => {
     await flushDecisionSubmit();
 
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-accepted]')?.textContent).toBe('2 cuts so far');
-    expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('Cuts made · 2 cards');
+    expect(document.querySelector<HTMLDetailsElement>('details.cutlab-cuts-made summary')?.textContent).toBe('2 cards');
   });
 
   it('rebuilds cuts-made rows as popup triggers and omits the lock button for cut cards', async () => {
@@ -911,8 +946,7 @@ describe('cut-lab proposal enhancement', () => {
       ok: true,
       json: async () => ({ patch: buildPatch({
         currentCount: 108,
-        actualLands: 38,
-        targetLands: 40,
+        landsSummary: 'Lands: 38/40 (95%) as your pool stands now (108 cards).',
       }) }),
     });
 
@@ -999,7 +1033,47 @@ describe('cut-lab proposal enhancement', () => {
     )).every(button => !button.disabled)).toBe(true);
   });
 
-  it('keeps sticky locked and current counts visible when a terminal response arrives', async () => {
+  it('renders Nothing to cut guidance when the proposal queue is exhausted', async () => {
+    buildDecisionFixture();
+    const basePatch = buildPatch();
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ patch: buildPatch({
+        nextProposal: {
+          ...basePatch.nextProposal,
+          isTerminal: true,
+          isAtTarget: false,
+          isNothingToCut: true,
+        },
+        proposalDeltas: null,
+      }) }),
+    });
+
+    const form = document.querySelector<HTMLFormElement>('form[action="/cut-lab/decide"]');
+    const button = form?.querySelector<HTMLButtonElement>('[data-cut-lab-decision="accept"]');
+    form?.dispatchEvent(new SubmitEvent('submit', {
+      bubbles: true,
+      cancelable: true,
+      submitter: button ?? undefined,
+    }));
+    await flushDecisionSubmit();
+
+    const heading = document.querySelector('.cutlab-proposal__heading');
+    expect(heading?.textContent).toBe('Nothing to cut');
+    const stickyRemaining = document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]');
+    expect(stickyRemaining?.textContent).toBe(`${basePatch.cardsRemaining} to cut`);
+    expect(stickyRemaining?.hidden).toBe(false);
+    for (const field of ['round', 'accepted']) {
+      const stickyField = document.querySelector<HTMLElement>(`[data-cut-lab-sticky-${field}]`);
+      expect(stickyField?.hidden).toBe(true);
+      expect(stickyField?.textContent).toBe('');
+    }
+    expect(heading?.nextElementSibling?.textContent).toBe(
+      'No more cards are queued. Use Re-run all rounds to reconsider rejected cards. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.',
+    );
+  });
+
+  it('keeps sticky locked, current, and remaining counts visible when a terminal response arrives', async () => {
     buildDecisionFixture();
     fetchMock.mockResolvedValue({
       ok: true,
@@ -1036,7 +1110,9 @@ describe('cut-lab proposal enhancement', () => {
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-locked]')?.textContent).toBe('1 locked');
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-current]')?.textContent).toBe('100/100 cards');
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-round]')?.hidden).toBe(true);
-    expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]')?.hidden).toBe(true);
+    const stickyRemaining = document.querySelector<HTMLElement>('[data-cut-lab-sticky-remaining]');
+    expect(stickyRemaining?.textContent).toBe('0 to cut');
+    expect(stickyRemaining?.hidden).toBe(false);
     expect(document.querySelector<HTMLElement>('[data-cut-lab-sticky-accepted]')?.hidden).toBe(true);
   });
 
@@ -1245,6 +1321,7 @@ describe('cut-lab proposal enhancement', () => {
     await flushDecisionSubmit();
 
     expect(confirmMock).toHaveBeenCalledTimes(1);
+    expect(confirmMock).toHaveBeenCalledWith(expect.stringContaining("Re-run all rounds?"));
     expect(fetchMock).toHaveBeenCalledWith('/api/cut-lab/restart-rounds', expect.objectContaining({
       method: 'POST',
       headers: expect.objectContaining({

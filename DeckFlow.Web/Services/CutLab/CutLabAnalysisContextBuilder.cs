@@ -223,6 +223,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         IReadOnlyDictionary<string, ScryfallCardData> cardsByName = CutLabCardNames.ToLastWinsDictionary(
             resolvedCards,
             card => card.Name);
+        classification = FilterNearCombos(classification, workingList, commanderNameSet, cardsByName);
         ManabaseMode mode = CutLabRoleAssigner.ResolveMode(playExperience);
         Dictionary<string, IReadOnlyList<string>> rolesByCardName = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, int> roleCounts = new(StringComparer.OrdinalIgnoreCase);
@@ -678,6 +679,64 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         }
 
         return orderedCards;
+    }
+
+    private CutLabClassificationContext FilterNearCombos(
+        CutLabClassificationContext classification,
+        IReadOnlyList<CutLabPoolCard> workingList,
+        IReadOnlySet<string> commanderNames,
+        IReadOnlyDictionary<string, ScryfallCardData> cardsByName)
+    {
+        if (classification.AlmostIncludedCombos.Count == 0)
+        {
+            return classification;
+        }
+
+        string[] names = workingList.Where(card => card.IsCommander)
+            .Select(card => CutLabCardNames.Normalize(card.Name))
+            .Concat(commanderNames)
+            .Distinct(CutLabCardNames.Comparer)
+            .ToArray();
+        if (names.Length == 0)
+        {
+            return classification;
+        }
+
+        IReadOnlyList<string>? Identity(string name)
+            => cardsByName.GetValueOrDefault(CutLabCardNames.Normalize(name))?.ColorIdentity
+                ?? _scryfallReferenceResolver.GetCachedColorIdentity(name);
+
+        IReadOnlyList<string>?[] identities = names.Select(Identity).ToArray();
+        int unknownCommanderCount = identities.Count(identity => identity is null);
+        if (unknownCommanderCount > 0)
+        {
+            _logger.LogInformation("Cut Lab: skipping near-combo color filtering for {CommanderCount} commanders with {UnknownCommanderCount} unknown identities.",
+                identities.Length, unknownCommanderCount);
+            return classification;
+        }
+
+        HashSet<string> colors = identities.SelectMany(identity => identity!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        bool IsLegal(SpellbookAlmostCombo combo)
+        {
+            IReadOnlyList<string>? identity = combo.VariantColorIdentity ?? Identity(combo.MissingCard) ?? combo.MissingCardColorIdentity;
+            return identity is null || identity.All(colors.Contains);
+        }
+
+        HashSet<SpellbookAlmostCombo> legalCombos = classification.AlmostIncludedCombos
+            .Distinct()
+            .Where(IsLegal)
+            .ToHashSet();
+
+        return classification with
+        {
+            AlmostIncludedCombos = classification.AlmostIncludedCombos.Where(legalCombos.Contains).ToArray(),
+            CardComboMembership = classification.CardComboMembership.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.NearCombos.All(legalCombos.Contains)
+                    ? pair.Value
+                    : pair.Value with { NearCombos = pair.Value.NearCombos.Where(legalCombos.Contains).ToArray() },
+                CutLabCardNames.Comparer),
+        };
     }
 
     private async Task<CutLabClassificationContext> LoadClassificationContextAsync(

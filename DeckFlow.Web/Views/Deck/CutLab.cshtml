@@ -10,21 +10,22 @@
     var isUrl = Model.Request.DeckInputSource == DeckInputSource.PublicUrl;
     var totalStructuralFindings = Model.Findings.Count;
     var cardsRemainingToTarget = Model.StickyBar.CardsRemainingToCut;
+    string cutCountDescription = cardsRemainingToTarget > 0 ? $"{cardsRemainingToTarget} left" : string.Empty;
     var currentCount = Model.CurrentCount;
     var exportTabs = new WorkflowStepTabsModel(
         AriaLabel: "Cut Lab workflow steps",
         TabIdPrefix: "cut-lab-step-tab",
         PanelIdPrefix: "cut-lab-step-panel",
         DataShowStepAttribute: "cut-lab-step",
-        CurrentStepOverride: Model.CurrentStepOverride,
+        CurrentStepOverride: Model.CurrentStepOverride ?? CutLabSteps.Process,
         UseMobileLabeledTabs: true,
         Steps:
         [
-            new WorkflowStepTab(CutLabSteps.Process, "Process", IsComplete: Model.HasResult),
-            new WorkflowStepTab(CutLabSteps.Plan, "Plan", IsComplete: false, IsEnabled: true),
-            new WorkflowStepTab(CutLabSteps.Decide, "Decide", IsComplete: cardsRemainingToTarget == 0),
-            new WorkflowStepTab(CutLabSteps.Goals, "Goals", IsComplete: true),
-            new WorkflowStepTab(CutLabSteps.Export, "Export", IsComplete: Model.Export.HasExport, IsEnabled: currentCount == 100, SubmitFormId: "cut-lab-export-form"),
+            new WorkflowStepTab(CutLabSteps.Process, "Review pool", IsComplete: Model.IsStepComplete(CutLabSteps.Process), ShortLabel: "Review"),
+            new WorkflowStepTab(CutLabSteps.Plan, "Plan and lock", IsComplete: Model.IsStepComplete(CutLabSteps.Plan), IsEnabled: true, ShortLabel: "Plan"),
+            new WorkflowStepTab(CutLabSteps.Decide, "Cut", IsComplete: Model.IsStepComplete(CutLabSteps.Decide), ShortLabel: "Cut", Description: cutCountDescription),
+            new WorkflowStepTab(CutLabSteps.Goals, "Check goals", IsComplete: Model.IsStepComplete(CutLabSteps.Goals), ShortLabel: "Goals"),
+            new WorkflowStepTab(CutLabSteps.Export, "Export", IsComplete: Model.IsStepComplete(CutLabSteps.Export), IsEnabled: currentCount == 100, SubmitFormId: "cut-lab-export-form", ShortLabel: "Export"),
         ]);
     string DeltaValueClass(CutLabMetricDirection direction) => direction switch
     {
@@ -80,22 +81,11 @@
             <input type="hidden" name="RoundKey" value="@roundKey" />
             <input type="hidden" name="checkedCommanderThemesAvailable" value="@(Model.CheckedCommanderThemesAvailable is bool available ? available.ToString().ToLowerInvariant() : string.Empty)" />
             <input type="hidden" name="Decision" value="@decisionValue" />
-            @if (decisionValue == "restore")
-            {
-                <button type="submit"
-                        class="cutlab-restore-btn"
-                        aria-label="@ariaLabel"
-                        data-cut-lab-restore
-                        data-cut-lab-card="@cardName">@buttonText</button>
-            }
-            else
-            {
-                <button type="submit"
-                        class="cutlab-decision-btn cutlab-decision-btn--@classSuffix"
-                        aria-label="@ariaLabel"
-                        data-cut-lab-decision="@decisionValue"
-                        data-cut-lab-card="@cardName">@buttonText</button>
-            }
+            <button type="submit"
+                    class="cutlab-decision-btn cutlab-decision-btn--@classSuffix"
+                    aria-label="@ariaLabel"
+                    data-cut-lab-decision="@decisionValue"
+                    data-cut-lab-card="@cardName">@buttonText</button>
         </form>
     }
     async Task RenderAdjustForm(string cardName, int delta, bool isAddedBasic, string buttonText, string className, string ariaLabel, bool isDisabled, string? title = null)
@@ -145,12 +135,13 @@
     <h1>Cut Lab</h1>
     <p class="lede">Bring an oversized Commander pool into a workspace, declare what the finished 100 should do, then lock the cards that must survive every future cut.</p>
     <details class="cutlab-collapsible" open>
-        <summary class="cutlab-collapsible__summary">How Cut Lab works</summary>
+        <summary class="cutlab-collapsible__summary"><h2>How Cut Lab works</h2></summary>
         <ol>
-            <li>Lock the cards that must survive — tick a card to lock it.</li>
-            <li>Cut Lab proposes cuts one at a time — you don't pick cards, it does.</li>
-            <li>Accept / Reject / Defer each proposal until you reach 100.</li>
-            <li>Tune land / multiple-copy counts, then Export.</li>
+            <li><strong>Review pool</strong> to see its structure and roles.</li>
+            <li><strong>Plan and lock</strong> to set the deck's direction and lock key cards.</li>
+            <li><strong>Cut</strong> by reviewing proposals and tuning quantities to reach 100.</li>
+            <li><strong>Check goals</strong> and see how swaps could affect them.</li>
+            <li><strong>Export</strong> the final list or a CUT/ADD patch.</li>
         </ol>
     </details>
 </section>
@@ -166,6 +157,7 @@
 {
 <form method="post" action="@Url.Content("~/cut-lab")" class="result-panel"
       data-cache-key="cut-lab"
+      data-cut-lab-deck-name="@Model.DeckName"
       data-cut-lab-decide-action="@Url.Content("~/cut-lab/decide")"
       data-cut-lab-decide-api="@Url.Content("~/api/cut-lab/decide")"
       data-busy-title="Importing pool"
@@ -254,11 +246,15 @@
 
 @if (Model.HasResult)
 {
-
-    <section class="deck-history-results" data-scroll-on-load>
+    var landedOnGoals = Model.CurrentStepOverride == CutLabSteps.Goals &&
+        ViewContext.RouteData.Values["action"] as string == nameof(DeckFlow.Web.Controllers.CutLabController.Goals);
+    <section class="deck-history-results" data-scroll-on-load="@(!Model.Export.HasExport && !landedOnGoals ? "true" : null)">
         <script type="application/json" id="cutlab-card-text-data">@Html.Raw(JsonSerializer.Serialize(Model.BuildCardModalData()))</script>
         <div class="cutlab-step-rail">
             @await Html.PartialAsync("_WorkflowStepTabs", exportTabs)
+            <nav class="cutlab-section-nav" aria-label="Sections" hidden></nav>
+            <button type="button" class="clear-cache-button cutlab-sections-open" data-cut-lab-sections-open
+                    aria-haspopup="dialog" aria-controls="cut-lab-sections" hidden>Sections</button>
         </div>
         <div class="toolbar">
             <button type="button" class="run-button" data-cut-lab-session-download>Download session</button>
@@ -279,10 +275,9 @@
 
         <section class="result-panel">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-constraints" open>
-                <summary class="cutlab-collapsible__summary">Constraints</summary>
+                <summary class="cutlab-collapsible__summary"><h2>Constraints</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>Constraints</h2>
                         <p class="prompt-size-note">What's locked while you cut — updates live as you lock cards, packages, and roles below.</p>
                     </div>
                 </div>
@@ -340,10 +335,9 @@
         <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-1" aria-labelledby="cut-lab-step-tab-1">
         <section class="result-panel">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-competes">
-                <summary class="cutlab-collapsible__summary">How your pool competes</summary>
+                <summary class="cutlab-collapsible__summary"><h2>How your pool competes</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>How your pool competes</h2>
                         <p>Cards grouped by the role they're fighting for. A card can fill more than one role — it appears in every group it competes in.</p>
                     </div>
                 </div>
@@ -393,10 +387,9 @@
 
         <section class="result-panel">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-by-type">
-                <summary class="cutlab-collapsible__summary">By type</summary>
+                <summary class="cutlab-collapsible__summary"><h2>By type</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>By type</h2>
                         <p>Your pool grouped by card type.</p>
                     </div>
                 </div>
@@ -420,10 +413,9 @@
 
         <section class="result-panel">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-by-subtype">
-                <summary class="cutlab-collapsible__summary">By subtype</summary>
+                <summary class="cutlab-collapsible__summary"><h2>By subtype</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>By subtype</h2>
                         <p>Search a subtype or supertype — e.g. Ally, Lesson, Legendary — to see how many you have.</p>
                     </div>
                 </div>
@@ -440,10 +432,9 @@
 
         <section class="result-panel" data-cut-lab-structural-findings>
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-structural">
-                <summary class="cutlab-collapsible__summary">Structural findings</summary>
+                <summary class="cutlab-collapsible__summary"><h2>Structural findings</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>Structural findings</h2>
                         <p>Measured observations about your pool's shape. Nothing here says a card is bad — it says what the numbers show.</p>
                     </div>
                         <div class="panel-heading__actions" data-cut-lab-findings-count-slot>
@@ -531,13 +522,12 @@
 
         <section class="result-panel">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-role-floors">
-                <summary class="cutlab-collapsible__summary">Role floors</summary>
+                <summary class="cutlab-collapsible__summary"><h2>Role floors</h2></summary>
                 <div class="panel-heading">
                     <div>
                         @{
                             var roleFloorsBracketLabel = CutLabViewModel.BracketLabel(Model.Request.Bracket);
                         }
-                        <h2>Role floors</h2>
                         <p>Minimum counts the finished 100 should keep, derived from your bracket and play experience. Adjust any floor — later cut suggestions will warn you before breaking one, never silently.</p>
                         <p class="cutlab-role-floors-context">Defaults shown for <strong>@(CutLabCardNames.ToDisplayName(Model.Request.SelectedCommander))</strong> — Bracket @Model.Request.Bracket (@roleFloorsBracketLabel) · @Model.Request.PlayExperience play.</p>
                         @if (Model.FloorFeasibility is not null)
@@ -639,14 +629,12 @@
 
         <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-2" aria-labelledby="cut-lab-step-tab-2">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse open id="cut-lab-section-plan-panel">
-                <summary class="cutlab-collapsible__summary">Plan profile</summary>
+                <summary class="cutlab-collapsible__summary"><h2>Plan profile</h2></summary>
                 <form method="post" action="@Url.Content("~/cut-lab/plan-apply")" id="cut-lab-plan-form" data-cut-lab-plan-form>
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="CutLabStateJson" value="@Model.CutLabStateJson" />
                 <div class="panel-heading">
                     <div>
-                        @* Why: this duplication recurs across the file; a coordinated fix for all sections is separate, out-of-scope work. *@
-                        <h2 aria-hidden="true">Plan profile</h2>
                         <p>Check what this deck actually does. Every box changes how Cut Lab protects, reorders, and flags cards in your working list — nothing here is cosmetic.</p>
                     </div>
                 </div>
@@ -688,7 +676,7 @@
                             </label>
                         }
                     </fieldset>
-                    <fieldset class="cut-lab-plan-panel__themes">
+                    <fieldset class="cut-lab-plan-panel__themes" data-cut-lab-theme-fold>
                         <legend>Commander themes</legend>
                         @if (Model.PlanPanel.CommanderThemesUnavailable)
                         {
@@ -696,15 +684,21 @@
                         }
                         else
                         {
-                            @foreach (var theme in Model.PlanPanel.ThemeRows)
+                            <div id="cut-lab-theme-rows">
+                            @foreach (var (theme, index) in Model.PlanPanel.ThemeRows.OrderByDescending(theme => theme.SharePercent).Select((theme, index) => (theme, index)))
                             {
-                                <label class="cut-lab-plan-panel__row">
+                                <label class="cut-lab-plan-panel__row" data-cut-lab-theme-extra="@(index >= 12 ? "true" : "false")">
                                     <input type="checkbox" name="PlanThemes" value="@theme.Slug" checked="@(theme.IsChecked ? "checked" : null)" data-cut-lab-plan-checkbox />
                                     <span class="cut-lab-plan-panel__row-body">
                                         <span class="cut-lab-plan-panel__row-name">@theme.DisplayName</span>
                                         <span class="cut-lab-plan-panel__row-definition">@theme.DeckCount decks (@theme.SharePercent.ToString("0.#")%) on EDHREC</span>
                                     </span>
                                 </label>
+                            }
+                            </div>
+                            @if (Model.PlanPanel.ThemeRows.Count > 12)
+                            {
+                                <button type="button" hidden data-cut-lab-theme-toggle aria-controls="cut-lab-theme-rows" aria-expanded="true">Show fewer themes</button>
                             }
                         }
                     </fieldset>
@@ -713,10 +707,9 @@
                 </form>
             </details>
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-lock-pool">
-                <summary class="cutlab-collapsible__summary">Lock your pool</summary>
+                <summary class="cutlab-collapsible__summary"><h2>Lock your pool</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>Lock your pool</h2>
                         <p class="prompt-size-note">
                             <span data-cut-lab-lock-count>@Model.PoolStatusText</span>
                         </p>
@@ -870,7 +863,7 @@
 
             <section class="result-panel nested-panel">
                 <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-packages">
-                    <summary class="cutlab-collapsible__summary">Packages</summary>
+                    <summary class="cutlab-collapsible__summary"><h2>Packages</h2></summary>
                     <div class="cutlab-package-help">
                         <p class="cutlab-package-help__heading">How packages work</p>
                         <p>Grouping a card into a package doesn't remove it from the pool — it's still counted and still cuttable unless the package itself is locked. Packages let you lock or unlock several cards together instead of one at a time.</p>
@@ -941,22 +934,22 @@
 
         <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-3" aria-labelledby="cut-lab-step-tab-3">
             <p class="cutlab-lock-callout" data-cut-lab-lock-callout hidden="@(Model.Pool.Any(card => card.IsLocked && !card.IsCommander) ? "hidden" : null)">
-                No cards locked yet. Locking a card protects it from cuts.
+                @(Model.Pool.Any(card => card.IsCommander && card.IsLocked) ? "Only your commander is locked." : "No cards locked yet.")
+                Locking a card protects it from cuts.
                 <a href="#cut-lab-section-lock-pool" data-cut-lab-tab-link>Lock your pool</a>
             </p>
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse open id="cut-lab-section-cut-rounds">
-                <summary class="cutlab-collapsible__summary">Cut rounds</summary>
+                <summary class="cutlab-collapsible__summary"><h2>Cut rounds</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>Cut rounds</h2>
-                        <p>Work through proposed cuts in order. Every proposal shows what actually changes — nothing here says a card is bad.</p>
+                        <p>Cut Lab skips rounds with no candidates. Each proposal shows what changes if you cut the card.</p>
                         <p>Cut Lab picks each card for you. Accept cut removes it and proposes the next; Reject keeps it; Defer revisits it later.</p>
                     </div>
                     <div class="panel-heading__actions clear-cache-button--wrap">
                         <form class="clear-cache-button--wrap" method="post" action="@Url.Content("~/cut-lab/restart-rounds")" data-cut-lab-restart-rounds-form data-cut-lab-restart-rounds-api="@Url.Content("~/api/cut-lab/restart-rounds")">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="CutLabStateJson" value="@Model.CutLabStateJson" />
-                            <button type="submit" class="clear-cache-button clear-cache-button--wrap" data-cut-lab-restart-rounds>Re-run rounds 1 &amp; 2 — your accepted cuts are kept</button>
+                            <button type="submit" class="clear-cache-button clear-cache-button--wrap" data-cut-lab-restart-rounds>Re-run all rounds — your accepted cuts are kept</button>
                         </form>
                     </div>
                 </div>
@@ -971,21 +964,23 @@
                 <span class="cutlab-progress__bar" role="progressbar" aria-label="Cards remaining in pool" aria-valuemin="0" aria-valuemax="@stickyBarTargetDeckSize" aria-valuenow="@Model.StickyBar.CurrentCount">
                     <span class="cutlab-progress__fill" data-cut-lab-progress-fill style="width: @Math.Clamp((Model.StickyBar.CurrentCount * 100) / stickyBarTargetDeckSize, 0, 100)%"></span>
                 </span>
-                @if (Model.StickyBar.HasStickyBar)
-                {
-                    <span class="cutlab-progress__round" data-cut-lab-sticky-round>@Model.StickyBar.RoundLabel</span>
-                    <span data-cut-lab-sticky-remaining aria-live="polite" aria-atomic="true">@Model.StickyBar.CardsRemainingToCut to cut</span>
-                    <span data-cut-lab-sticky-accepted>@CutLabViewModel.FormatCutsAcceptedSoFar(Model.StickyBar.CutsAcceptedCount)</span>
+                @{
+                    var showStickyRound = Model.StickyBar.HasStickyBar
+                        && !Model.Proposal.IsTerminal
+                        && !Model.Proposal.IsNothingToCut
+                        && !Model.Proposal.IsAtTarget
+                        && !string.IsNullOrWhiteSpace(Model.StickyBar.RoundLabel);
                 }
+                <span class="cutlab-progress__round" data-cut-lab-sticky-round hidden="@(!showStickyRound)">@(showStickyRound ? Model.StickyBar.RoundLabel : null)</span>
+                <span data-cut-lab-sticky-remaining aria-live="polite" aria-atomic="true">@Model.StickyBar.CardsRemainingToCut to cut</span>
+                <span data-cut-lab-sticky-accepted hidden="@(!showStickyRound)">@(showStickyRound ? CutLabViewModel.FormatCutsAcceptedSoFar(Model.StickyBar.CutsAcceptedCount) : null)</span>
                 <span data-cut-lab-sticky-locked>@Model.StickyBar.LockedCount locked</span>
             </div>
             @if (Model.CurrentActualLands is int actualLands && Model.CurrentTargetLands is double targetLands)
             {
-                var roundedTargetLands = Math.Round(targetLands);
-                var landPercent = targetLands <= 0 ? 0 : (int)Math.Round((actualLands / targetLands) * 100, MidpointRounding.AwayFromZero);
                 <details class="cutlab-collapsible" data-cut-lab-lands-disclosure id="cut-lab-section-lands-now">
-                    <summary class="cutlab-collapsible__summary">Lands right now</summary>
-                    <p data-cut-lab-lands-text>Lands: @actualLands/@roundedTargetLands (@landPercent%) as your pool stands now (@Model.CurrentCount cards).</p>
+                    <summary class="cutlab-collapsible__summary"><h2>Lands right now</h2></summary>
+                    <p data-cut-lab-lands-text>@CutLabViewModel.FormatLandsSummary(actualLands, targetLands, Model.CurrentCount)</p>
                     <p>Adjust basic land copies in <a href="#cut-lab-section-tune" data-cut-lab-jump-link>Tune quantities</a>.</p>
                 </details>
             }
@@ -1021,11 +1016,16 @@
                             <p class="cutlab-proposal__glance">@Model.Proposal.GlanceLine</p>
                         </div>
                         <div class="cutlab-proposal__pinned-actions">
-                            <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-role-floors">Role floors</button>
-                            <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-structural">Structural findings</button>
-                            <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-constraints">Constraints</button>
-                            @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "accept", "Accept cut", "accept", $"Accept cut for {Model.Proposal.CardName}"); }
-                            @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "reject", "Reject cut", "reject", $"Reject cut for {Model.Proposal.CardName}"); }
+                            <div class="cutlab-proposal__reference-actions">
+                                <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-role-floors">Role floors</button>
+                                <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-structural">Structural findings</button>
+                                <button type="button" class="clear-cache-button" aria-haspopup="dialog" aria-controls="cut-lab-reference" data-cut-lab-reference-open="cut-lab-section-constraints">Constraints</button>
+                            </div>
+                            <div class="cutlab-proposal__decision-strip">
+                                <span class="cutlab-proposal__decision-card">@(CutLabCardNames.ToDisplayName(Model.Proposal.CardName))</span>
+                                @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "accept", "Accept cut", "accept", $"Accept cut for {Model.Proposal.CardName}"); }
+                                @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "reject", "Reject cut", "reject", $"Reject cut for {Model.Proposal.CardName}"); }
+                            </div>
                             @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "defer", "Defer decision", "defer", $"Defer cut for {Model.Proposal.CardName}"); }
                         </div>
                     </div>
@@ -1095,16 +1095,15 @@
             {
                 <div class="cutlab-proposal">
                     <p class="cutlab-proposal__heading">Nothing to cut</p>
-                    <p>Every remaining card is either locked or your working list is already at 100 cards. Review your locks and packages above, or adjust a role floor if you want to reconsider.</p>
+                    <p>No more cards are queued. Use Re-run all rounds to reconsider rejected cards. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.</p>
                 </div>
             }
 
             <section class="result-panel nested-panel cutlab-tuner">
                 <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-tune">
-                    <summary class="cutlab-collapsible__summary">Tune quantities</summary>
+                    <summary class="cutlab-collapsible__summary"><h2>Tune quantities</h2></summary>
                     <div class="panel-heading">
                         <div>
-                            <h2>Tune quantities</h2>
                             <p>Cut or add copies of basics and other legal-multiple cards one at a time, or add a new basic land, to land on exactly 100.</p>
                         </div>
                     </div>
@@ -1184,22 +1183,29 @@
         {
             <section class="result-panel">
                 <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-cuts-made">
-                    <summary class="cutlab-collapsible__summary">Cuts made</summary>
+                    <summary class="cutlab-collapsible__summary"><h2>Cuts made</h2></summary>
                     <div class="panel-heading">
                         <div>
-                            <h2>Cuts made</h2>
                             <p>Every accepted cut, restorable any time — order doesn't matter.</p>
                         </div>
                     </div>
                     <details class="cutlab-cuts-made" open="@(Model.CutsMade.Count <= 5 ? "open" : null)">
-                        <summary>Cuts made · @CutLabViewModel.FormatCutsMadeCount(Model.CutsMade.Count)</summary>
+                        <summary>@CutLabViewModel.FormatCutsMadeCount(Model.CutsMade.Count)</summary>
+                        <form method="post" action="@Url.Content("~/cut-lab/decide")" id="cut-lab-restore-form" data-cut-lab-decide-form>
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="CutLabStateJson" value="@Model.CutLabStateJson" />
+                            <input type="hidden" name="Decision" value="restore" />
+                            <input type="hidden" name="checkedCommanderThemesAvailable" value="@(Model.CheckedCommanderThemesAvailable is bool available ? available.ToString().ToLowerInvariant() : string.Empty)" />
+                        </form>
                         @foreach (var row in Model.CutsMade)
                         {
                             <div class="cutlab-cuts-made__row">
                                 <button type="button" class="cutlab-card-link" data-cutlab-card-open="@row.CardName" data-cutlab-card-view-only="true">@(CutLabCardNames.ToDisplayName(row.CardName))</button>
                                 <span class="prompt-size-note">cut in @row.RoundLabel</span>
                                 <button type="button" class="cutlab-swap-btn" data-cut-lab-swap-card="@row.CardName">What if I swap this?</button>
-                                @{ await RenderDecisionForm(row.CardName, row.RoundKey, "restore", "Restore", string.Empty, $"Restore {row.CardName}"); }
+                                <button type="submit" form="cut-lab-restore-form" name="CardName" value="@row.CardName"
+                                        class="cutlab-restore-btn" aria-label="Restore @row.CardName"
+                                        data-cut-lab-restore data-cut-lab-card="@row.CardName">Restore</button>
                             </div>
                         }
                     </details>
@@ -1209,11 +1215,12 @@
         </section>
 
         <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-4" aria-labelledby="cut-lab-step-tab-4">
-            <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-goals">
-                <summary class="cutlab-collapsible__summary">Goals</summary>
+            <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-goals"
+                     open="@(landedOnGoals ? "open" : null)" tabindex="@(landedOnGoals ? "-1" : null)"
+                     data-scroll-on-load="@(landedOnGoals ? "true" : null)">
+                <summary class="cutlab-collapsible__summary"><h2>Goals</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>Goals</h2>
                         <p>Set the turn targets you care about, then compare your current working list to the original pool baseline. Goal results refresh when you press Recalculate goals; they do not update automatically after each cut. In casual play, the representative line stays visible as an informational goal.</p>
                     </div>
                 </div>
@@ -1235,10 +1242,10 @@
                                 {
                                     <tr class="cutlab-goal-row">
                                         <td data-label="Goal">
-                                            <strong>@row.Label</strong>
+                                            <strong data-cut-lab-goal-turn="@row.TurnValue">@row.Label</strong>
                                             @if (row.IsUncappedInCasual)
                                             {
-                                                <div class="cutlab-floor-source-default">Casual games are uncapped — this goal is informational only.</div>
+                                                <div class="cutlab-floor-source-default">This goal is informational in this play mode.</div>
                                             }
                                         </td>
                                         <td data-label="Turn target">
@@ -1251,11 +1258,20 @@
                                                    value="@row.TurnValue" />
                                         </td>
                                         <td data-label="Current">
-                                            <span class="tabular">@row.CurrentProbability</span>
+                                            <span class="tabular" data-cut-lab-goal-metric>@row.CurrentProbability</span>
                                         </td>
                                         <td data-label="Baseline trend" class="cutlab-goal-row__trend">
-                                            <span class="prompt-size-note">vs @row.BaselineProbability baseline</span>
-                                            @{ await RenderDeltaValue(row.Direction, row.DeltaValueToken); }
+                                            <span data-cut-lab-goal-metric>
+                                                @if (row.BaselineProbability.Length > 0)
+                                                {
+                                                    <span class="prompt-size-note">vs @row.BaselineProbability baseline</span>
+                                                    await RenderDeltaValue(row.Direction, row.DeltaValueToken);
+                                                }
+                                                else
+                                                {
+                                                    <span class="prompt-size-note">No comparable baseline</span>
+                                                }
+                                            </span>
                                         </td>
                                     </tr>
                                 }
@@ -1270,7 +1286,7 @@
 
         <section class="result-panel">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-scenarios">
-                <summary class="cutlab-collapsible__summary">Scenarios</summary>
+                <summary class="cutlab-collapsible__summary"><h2>Scenarios</h2></summary>
                 <p>Save this entire Cut Lab session in this browser, then reload it later to compare different goal, lock, and cut setups.</p>
                 <noscript>
                     <p class="cutlab-degradation-note">Named scenarios require JavaScript.</p>
@@ -1304,7 +1320,7 @@
 
         <section class="result-panel">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-whatif">
-                <summary class="cutlab-collapsible__summary">What-if swap</summary>
+                <summary class="cutlab-collapsible__summary"><h2>What-if swap</h2></summary>
                 <p>Swap one unlocked working-list card for one card from your cut pile, preview the metric deltas, then keep or discard the change.</p>
                 <form method="post" action="@Url.Content("~/cut-lab/whatif")" data-cut-lab-whatif-form>
                     @Html.AntiForgeryToken()
@@ -1421,12 +1437,11 @@
             </section>
         }
         </section>
-        <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-5" aria-labelledby="cut-lab-step-tab-5" data-scroll-on-load="@(Model.Export.HasExport ? "true" : null)">
+        <section class="result-panel" role="tabpanel" id="cut-lab-step-panel-5" aria-labelledby="cut-lab-step-tab-5" tabindex="@(Model.Export.HasExport ? "-1" : null)" data-scroll-on-load="@(Model.Export.HasExport ? "true" : null)">
             <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="cut-lab-section-export">
-                <summary class="cutlab-collapsible__summary">Export</summary>
+                <summary class="cutlab-collapsible__summary"><h2>Export</h2></summary>
                 <div class="panel-heading">
                     <div>
-                        <h2>Export</h2>
                         <p>Rebuild the finished list in builder-ready Moxfield and Archidekt text, plus CUT/ADD patches against the original imported list.</p>
                     </div>
                 </div>
@@ -1545,6 +1560,11 @@
                 </form>
             </details>
         </section>
+
+        <dialog id="cut-lab-sections" class="cutlab-sections" aria-label="Sections">
+            <button type="button" class="clear-cache-button" data-cut-lab-sections-close>Close</button>
+            <div data-cut-lab-sections-list></div>
+        </dialog>
 
         <dialog id="cut-lab-reference" class="cutlab-reference" aria-label="Cut Lab reference">
             <button type="button" class="clear-cache-button" data-cut-lab-reference-close>Close</button>

@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import { addAlternative, pasteImport } from './support/deck-modules-import';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { uiDesignDir } from './support/ui-design-dir';
@@ -14,24 +15,15 @@ test('analyzes a compiled configuration', async ({ page }, testInfo) => {
   const response = await page.goto('/deck-modules');
   expect(response?.ok(), '/deck-modules should return 200 with flag ON').toBeTruthy();
 
-  await page.locator('#deck-modules-input-source').selectOption('PasteText');
-  await page.locator('#deck-modules-deck-text').fill(winotaDeck);
-  const importResponse = page.waitForResponse('/deck-modules/import');
-  await page.getByRole('button', { name: 'Import deck' }).click();
-  expect((await importResponse).status()).toBe(200);
+  const importResponse = await pasteImport(page, winotaDeck);
+  expect(importResponse.status()).toBe(200);
 
-  await page.locator('[data-deck-modules-name]').fill('Winota Combat');
-  await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
-  await page.locator('[data-deck-modules-plan]').fill('Trigger Winota early and pressure every combat.');
-  await page.locator('[data-deck-modules-add-alternative]').click();
+  await addAlternative(page, 'Winota Combat', 'Cedh', 'Trigger Winota early and pressure every combat.');
   await assignWithKeyboard(page, 'unassigned', 'core');
   await assignWithKeyboard(page, 'unassigned', 'strategy');
   await assignWithKeyboard(page, 'unassigned', 'mana');
 
-  await page.locator('[data-deck-modules-name]').fill('Winota Stax');
-  await page.locator('[data-deck-modules-profile]').selectOption('Cedh');
-  await page.locator('[data-deck-modules-plan]').fill('Lock opponents while Winota supplies pressure.');
-  await page.locator('[data-deck-modules-add-alternative]').click();
+  await addAlternative(page, 'Winota Stax', 'Cedh', 'Lock opponents while Winota supplies pressure.');
   await assignWithKeyboard(page, 'unassigned', 'strategy');
   await assignWithKeyboard(page, 'unassigned', 'mana');
 

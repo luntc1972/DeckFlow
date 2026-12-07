@@ -316,7 +316,27 @@ public sealed class CutLabStructuralFindingsTests
             [ComboBadgeState.NeedsPartner, ComboBadgeState.NeedsPartner],
             finding.Evidence.Select(evidence => evidence.BadgeState));
         Assert.Equal(["Demonic Consultation", "Tainted Pact"], finding.Evidence.Select(evidence => evidence.CardName));
-        Assert.Contains("Needs Thassa's Oracle", finding.Lead, StringComparison.Ordinal);
+        Assert.Contains(" are combo options: add Thassa's Oracle", finding.Lead, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compute_ComboProtected_ReportsSingularNearComboOption()
+    {
+        IReadOnlyList<SpellbookAlmostCombo> nearCombos =
+        [
+            // Two entries satisfy the near-combo minimum but collapse to one distinct card in the lead.
+            new("Missing Piece", ["Card B", "Card B"], ["Infinite mana"], "Assemble both."),
+        ];
+
+        CutLabStructuralFindingsResult result = CutLabStructuralFindings.Compute(
+            Array.Empty<CutLabAnalyzedCard>(),
+            nearCombos,
+            Floors(),
+            comboDataAvailable: true,
+            categoryDataAvailable: true);
+
+        CutLabFinding finding = Assert.Single(result.Findings, candidate => candidate.Kind == CutLabFindingKind.ComboProtected);
+        Assert.Equal("Card B is a combo option: add Missing Piece for Infinite mana.", finding.Lead);
     }
 
     [Fact]

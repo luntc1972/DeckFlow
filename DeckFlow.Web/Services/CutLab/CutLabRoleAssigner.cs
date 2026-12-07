@@ -125,7 +125,7 @@ public static class CutLabRoleAssigner
 
         string typeLine = fact.TypeLine;
         string oracle = fact.FrontOracleText;
-        bool isLand = CutLabLockRules.IsLand(typeLine) || fact.HasLandFace;
+        bool isLand = CutLabLockRules.IsLand(fact);
         // Cut Lab never treats combo membership as a role signal, so isComboPiece is always false.
         PlanRole roles = PlanRoleClassifier.Classify(fact, categories, isComboPiece: false, mode, out _);
         // Why: neutralize name and type so an Instant front alone cannot grant land interaction.
