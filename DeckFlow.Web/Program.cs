@@ -324,6 +324,7 @@ public partial class Program
             options.KnownProxies.Clear();
         });
 
+        var isDevelopment = builder.Environment.IsDevelopment();
         builder.Services.AddRateLimiter(options =>
         {
             options.AddPolicy("feedback-submit", httpContext =>
@@ -336,6 +337,8 @@ public partial class Program
                         QueueLimit = 0,
                         AutoReplenishment = true,
                     }));
+            options.AddPolicy(DeckModulesLookupRateLimit.PolicyName, httpContext => DeckModulesLookupRateLimit.CreatePartition(httpContext, isDevelopment));
+            options.OnRejected = DeckModulesLookupRateLimit.WriteRejectionAsync;
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         });
 

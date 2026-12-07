@@ -8,6 +8,7 @@ using DeckFlow.Web.Security;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace DeckFlow.Web.Controllers;
 
@@ -79,6 +80,7 @@ public sealed class DeckModulesController : DeckToolControllerBase
     /// <summary>Compiles a submitted Deck Modules configuration.</summary>
     [HttpPost("/deck-modules/compile")]
     [FeatureFlagGate(FlagKey)]
+    [EnableRateLimiting(DeckModulesLookupRateLimit.PolicyName)]
     public async Task<IActionResult> Compile([FromBody] DeckModulesCompilationRequest? request, CancellationToken cancellationToken)
     {
         if (!SameOriginRequestValidator.IsValid(Request))
