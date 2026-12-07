@@ -191,7 +191,7 @@ internal sealed class ModularCardLegalityResolver(
 
     private sealed class Snapshot(Dictionary<string, ModularCardLegalityFacts> facts) : IModularCardLegalityCatalog
     {
-        private readonly Dictionary<string, ModularCardLegalityFacts> _facts = new(facts, StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, ModularCardLegalityFacts> _facts = facts;
 
         public ModularCardLegalityFacts? GetFacts(string normalizedCardName)
             => _facts.TryGetValue(normalizedCardName, out var value) ? value : null;
