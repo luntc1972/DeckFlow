@@ -1,6 +1,5 @@
 using System;
 using System.Net;
-using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
@@ -34,7 +33,14 @@ public sealed class DeckModulesLegalityServiceCollectionExtensionsTests
     public async Task AddDeckFlowDeckModulesLegalityServices_LookupEnabled_RegistersOneSingletonResolver()
     {
         var services = new ServiceCollection();
-        var fake = new FakeScryfallCardResolver();
+        var fake = new FakeScryfallLegalityResolver
+        {
+            Respond = (request, _, _) => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            {
+                StatusCode = HttpStatusCode.OK,
+                Data = new ScryfallCollectionResponse([], []),
+            }),
+        };
         services.AddLogging();
         services.AddSingleton<IScryfallCardResolver>(fake);
         services.AddDeckFlowDeckModulesLegalityServices(lookupEnabled: true);
@@ -49,7 +55,7 @@ public sealed class DeckModulesLegalityServiceCollectionExtensionsTests
         Assert.Single(provider.GetServices<IModularCardLegalityResolver>());
 
         await resolver.ResolveAsync(["Sol Ring"]);
-        Assert.Equal(1, fake.CollectionCallCount);
+        Assert.Single(fake.Requests);
     }
 
     [Fact]
@@ -61,27 +67,4 @@ public sealed class DeckModulesLegalityServiceCollectionExtensionsTests
         Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IModularCardLegalityResolver));
     }
 
-    private sealed class FakeScryfallCardResolver : IScryfallCardResolver
-    {
-        public int CollectionCallCount { get; private set; }
-
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
-        {
-            CollectionCallCount++;
-            return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
-            {
-                StatusCode = HttpStatusCode.OK,
-                Data = new ScryfallCollectionResponse([], []),
-            });
-        }
-
-        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
-            => throw new InvalidOperationException();
-
-        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
-            => throw new InvalidOperationException();
-
-        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
-            => throw new InvalidOperationException();
-    }
 }

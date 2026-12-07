@@ -709,7 +709,7 @@ public sealed class DeckModulesPageServiceTests
     [Fact]
     public async Task CompileAsync_BannedCardFromScryfall_NamesItUnderBannedCard()
     {
-        var upstream = new FakeScryfallLegalityResolver();
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
         var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
         var service = CreateService(CreateLoader(), legalityResolver: resolver);
 
@@ -725,7 +725,7 @@ public sealed class DeckModulesPageServiceTests
     [Fact]
     public async Task CompileAsync_ServiceBuiltFromDi_ResolvesThroughRegisteredResolver()
     {
-        var upstream = new FakeScryfallLegalityResolver();
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
         using var provider = BuildLegalityServiceProvider(upstream, true);
         using var scope = provider.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
@@ -741,7 +741,7 @@ public sealed class DeckModulesPageServiceTests
     [Fact]
     public async Task CompileAsync_ServiceBuiltFromDiWithLookupDisabled_MakesNoUpstreamCall()
     {
-        var upstream = new FakeScryfallLegalityResolver();
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
         using var provider = BuildLegalityServiceProvider(upstream, false);
         using var scope = provider.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
@@ -780,10 +780,10 @@ public sealed class DeckModulesPageServiceTests
     {
         var upstream = new FakeScryfallLegalityResolver
         {
-            Respond = (request, _, _) => new RestResponse<ScryfallCollectionResponse>(request)
+            Respond = (request, _, _) => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.InternalServerError,
-            },
+            }),
         };
         var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
         var service = CreateService(CreateLoader(), legalityResolver: resolver);
@@ -801,9 +801,9 @@ public sealed class DeckModulesPageServiceTests
     {
         var upstream = new FakeScryfallLegalityResolver
         {
-            Respond = (request, names, call) => call == 1
+            Respond = (request, names, call) => Task.FromResult(call == 1
                 ? FakeScryfallLegalityResolver.LegalResponse(request, names)
-                : new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError },
+                : new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }),
         };
         var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
         var service = CreateService(CreateLoader(), legalityResolver: resolver);
@@ -860,7 +860,7 @@ public sealed class DeckModulesPageServiceTests
     [Fact]
     public async Task CompileAsync_SecondCompileOfSameConfiguration_MakesNoFurtherUpstreamCall()
     {
-        var upstream = new FakeScryfallLegalityResolver();
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
         var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
         var service = CreateService(CreateLoader(), legalityResolver: resolver);
         var request = BuildMinimalTwoAlternativeRequest();
@@ -1329,79 +1329,6 @@ public sealed class DeckModulesPageServiceTests
             CallCount++;
             return inner.ResolveAsync(cardNames, cancellationToken);
         }
-    }
-
-    private sealed class FakeScryfallLegalityResolver : IScryfallCardResolver
-    {
-        public List<string[]> Requests { get; } = new();
-
-        public Func<RestRequest, string[], int, RestResponse<ScryfallCollectionResponse>>? Respond { get; init; }
-
-        public bool WaitForCancellation { get; init; }
-
-        public bool AnswerEverything { get; init; }
-
-        public IReadOnlyDictionary<string, ScryfallCard> Overrides { get; init; } = new Dictionary<string, ScryfallCard>(StringComparer.OrdinalIgnoreCase);
-
-        public IReadOnlyList<string> NotFound { get; init; } = [];
-
-        public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
-        {
-            var body = request.Parameters.Single(parameter => parameter.Type == ParameterType.RequestBody);
-            Requests.Add(JsonSerializer.SerializeToElement(body.Value).GetProperty("identifiers")
-                .EnumerateArray().Select(identifier => identifier.GetProperty("name").GetString()!).ToArray());
-
-            if (WaitForCancellation)
-            {
-                await Task.Delay(Timeout.Infinite, cancellationToken);
-            }
-
-            if (Respond is not null)
-            {
-                return Respond(request, Requests[^1], Requests.Count);
-            }
-
-            if (AnswerEverything)
-            {
-                var names = Requests[^1];
-                return new RestResponse<ScryfallCollectionResponse>(request)
-                {
-                    StatusCode = HttpStatusCode.OK,
-                    Data = new ScryfallCollectionResponse(
-                        names.Where(name => !NotFound.Contains(name, StringComparer.OrdinalIgnoreCase))
-                            .Select(name => Overrides.TryGetValue(name, out var card) ? card : CreateCard(name, "Artifact", "legal")).ToList(),
-                        names.Where(name => NotFound.Contains(name, StringComparer.OrdinalIgnoreCase))
-                            .Select(name => new ScryfallCollectionNameIdentifier(name)).ToList()),
-                };
-            }
-
-            return new RestResponse<ScryfallCollectionResponse>(request)
-            {
-                StatusCode = HttpStatusCode.OK,
-                Data = new ScryfallCollectionResponse(
-                    [CreateCard("Alt A Card", "Creature — Test", "banned"), CreateCard("Command Card", "Legendary Creature — Test", "legal")], []),
-            };
-        }
-
-        public static RestResponse<ScryfallCollectionResponse> LegalResponse(RestRequest request, string[] names)
-            => new(request)
-            {
-                StatusCode = HttpStatusCode.OK,
-                Data = new ScryfallCollectionResponse(names.Select(name => CreateCard(name, "Legendary Creature — Test", "legal")).ToList(), []),
-            };
-
-        public static ScryfallCard CreateCard(string name, string typeLine, string status, string? oracleText = null, IReadOnlyList<string>? colorIdentity = null)
-            => new(name, null, typeLine, oracleText, null, null, null, colorIdentity ?? [], null, null, null,
-                Legalities: new Dictionary<string, string> { ["commander"] = status });
-
-        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
     }
 
     private sealed class FakeLegalityCatalog : IModularCardLegalityCatalog

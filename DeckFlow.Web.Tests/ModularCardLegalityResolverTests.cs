@@ -4,7 +4,6 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Reflection;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Modular;
@@ -23,7 +22,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_EmptyNames_MakesNoUpstreamCall()
     {
-        var upstream = new FakeResolver();
+        var upstream = new FakeScryfallLegalityResolver();
 
         var catalog = await CreateResolver(upstream).ResolveAsync([]);
 
@@ -34,7 +33,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_NamesWithSameNormalizedKey_SendOneIdentifier()
     {
-        var upstream = new FakeResolver();
+        var upstream = new FakeScryfallLegalityResolver();
 
         var catalog = await CreateResolver(upstream).ResolveAsync(["Sol Ring", "sol ring"]);
 
@@ -46,7 +45,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_SeventyFiveNames_MakesOnePost()
     {
-        var upstream = new FakeResolver();
+        var upstream = new FakeScryfallLegalityResolver();
         var names = BuildNames(75);
 
         var catalog = await CreateResolver(upstream).ResolveAsync(WithDuplicates(names));
@@ -58,7 +57,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_SeventySixNames_MakesTwoPostsInFirstOccurrenceOrder()
     {
-        var upstream = new FakeResolver();
+        var upstream = new FakeScryfallLegalityResolver();
         var names = BuildNames(76);
 
         var catalog = await CreateResolver(upstream).ResolveAsync(WithDuplicates(names));
@@ -72,7 +71,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_SplitCardRequestedByFullName_SendsFrontFaceAndMatchesBack()
     {
-        var card = CreateCard("Fire // Ice") with
+        var card = FakeScryfallLegalityResolver.CreateCard("Fire // Ice") with
         {
             ColorIdentity = ["R", "U"],
             CardFaces = [new("Fire", null, null, null, null, null), new("Ice", null, null, null, null, null)],
@@ -88,7 +87,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_NameWithoutDiacritic_MatchesAccentedCard()
     {
-        var upstream = Returning(CreateCard("Lim-Dûl's Vault"));
+        var upstream = Returning(FakeScryfallLegalityResolver.CreateCard("Lim-Dûl's Vault"));
 
         var catalog = await CreateResolver(upstream).ResolveAsync(["Lim-Dul's Vault"]);
 
@@ -98,7 +97,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_NotFoundName_IsUnverifiable()
     {
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = (request, _, _) => Task.FromResult(Response(request, [], [new(Name: "Missing Card")])),
         };
@@ -113,8 +112,8 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_CardWithoutCommanderLegality_IsUnverifiable()
     {
         var upstream = Returning(
-            CreateCard("Null Legalities") with { Legalities = null },
-            CreateCard("Missing Commander") with { Legalities = new Dictionary<string, string> { ["modern"] = "legal" } });
+            FakeScryfallLegalityResolver.CreateCard("Null Legalities") with { Legalities = null },
+            FakeScryfallLegalityResolver.CreateCard("Missing Commander") with { Legalities = new Dictionary<string, string> { ["modern"] = "legal" } });
 
         var catalog = await CreateResolver(upstream).ResolveAsync(["Null Legalities", "Missing Commander"]);
 
@@ -125,7 +124,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_CardWithoutColorIdentity_IsUnverifiable()
     {
-        var upstream = Returning(CreateCard("Sol Ring") with { ColorIdentity = null });
+        var upstream = Returning(FakeScryfallLegalityResolver.CreateCard("Sol Ring") with { ColorIdentity = null });
 
         var catalog = await CreateResolver(upstream).ResolveAsync(["Sol Ring"]);
 
@@ -135,7 +134,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_CardWithEmptyColorIdentity_IsVerifiedColorless()
     {
-        var upstream = Returning(CreateCard("Sol Ring") with { ColorIdentity = [] });
+        var upstream = Returning(FakeScryfallLegalityResolver.CreateCard("Sol Ring") with { ColorIdentity = [] });
 
         var catalog = await CreateResolver(upstream).ResolveAsync(["Sol Ring"]);
 
@@ -145,7 +144,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_ReturnedCardMatchingNoRequestedName_IsIgnored()
     {
-        var upstream = Returning(CreateCard("Forest"), CreateCard("Unexpected Card"));
+        var upstream = Returning(FakeScryfallLegalityResolver.CreateCard("Forest"), FakeScryfallLegalityResolver.CreateCard("Unexpected Card"));
 
         var catalog = await CreateResolver(upstream).ResolveAsync(["Forest", "Missing Card"]);
 
@@ -157,11 +156,11 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_FailedChunk_LeavesThatAndLaterChunksUnverifiable()
     {
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = (request, names, call) => Task.FromResult(call == 2
                 ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }
-                : Response(request, names.Select(CreateCard).ToList())),
+                : Response(request, names.Select(name => FakeScryfallLegalityResolver.CreateCard(name)).ToList())),
         };
         var names = BuildNames(151);
 
@@ -177,7 +176,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_ChunkThrows_ReturnsWithoutThrowing()
     {
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = (_, _, _) => throw new HttpRequestException("Collection failed"),
         };
@@ -193,7 +192,7 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_CallerCancels_PropagatesCancellation()
     {
         using var cancellation = new CancellationTokenSource();
-        var upstream = new FakeResolver { WaitForCancellation = true };
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellation = true };
 
         var lookup = CreateResolver(upstream).ResolveAsync(["Sol Ring"], cancellation.Token);
         Assert.Single(upstream.Requests);
@@ -216,7 +215,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_SecondResolveOfSameNames_MakesNoUpstreamCall()
     {
-        var upstream = new FakeResolver();
+        var upstream = new FakeScryfallLegalityResolver();
         var resolver = CreateResolver(upstream);
         var names = BuildNames(3);
 
@@ -230,7 +229,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_PartiallyCachedNames_RequestsOnlyTheMisses()
     {
-        var upstream = new FakeResolver();
+        var upstream = new FakeScryfallLegalityResolver();
         var resolver = CreateResolver(upstream);
 
         await resolver.ResolveAsync(["A"]);
@@ -276,7 +275,7 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_FoundCard_IsServedFromCacheUntilTwentyFourHours()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
-        var upstream = new FakeResolver();
+        var upstream = new FakeScryfallLegalityResolver();
         var resolver = CreateResolver(upstream, clock);
 
         await resolver.ResolveAsync(["Sol Ring"]);
@@ -295,11 +294,11 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_FailedChunk_CachesNothing()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = (request, names, call) => Task.FromResult(call == 1
                 ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }
-                : Response(request, names.Select(CreateCard).ToList())),
+                : Response(request, names.Select(name => FakeScryfallLegalityResolver.CreateCard(name)).ToList())),
         };
         var resolver = CreateResolver(upstream, clock);
 
@@ -315,7 +314,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_UnmatchedName_IsNotCached()
     {
-        var upstream = Returning(CreateCard("Forest"));
+        var upstream = Returning(FakeScryfallLegalityResolver.CreateCard("Forest"));
         var resolver = CreateResolver(upstream);
 
         await resolver.ResolveAsync(["Sol Ring"]);
@@ -329,7 +328,7 @@ public sealed class ModularCardLegalityResolverTests
     public async Task FactsCache_BeyondMaxEntries_StaysBoundedWithoutThrowing()
     {
         var cache = new ModularLegalityFactsCache(new FakeTimeProvider(DateTimeOffset.UnixEpoch));
-        var catalog = await CreateResolver(new FakeResolver()).ResolveAsync(["Sol Ring"]);
+        var catalog = await CreateResolver(new FakeScryfallLegalityResolver()).ResolveAsync(["Sol Ring"]);
         var facts = AssertPresent(catalog, "Sol Ring");
 
         for (var index = 0; index < ModularLegalityFactsCache.MaxEntries + 5; index++)
@@ -343,7 +342,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_NullFactsCard_IsNotCached()
     {
-        var upstream = Returning(CreateCard("Sol Ring") with { Legalities = new Dictionary<string, string>() });
+        var upstream = Returning(FakeScryfallLegalityResolver.CreateCard("Sol Ring") with { Legalities = new Dictionary<string, string>() });
         var resolver = CreateResolver(upstream);
 
         await resolver.ResolveAsync(["Sol Ring"]);
@@ -357,11 +356,11 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_LaterChunkFails_EarlierChunkStaysCached()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = (request, names, call) => Task.FromResult(call == 2
                 ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }
-                : Response(request, names.Select(CreateCard).ToList())),
+                : Response(request, names.Select(name => FakeScryfallLegalityResolver.CreateCard(name)).ToList())),
         };
         var resolver = CreateResolver(upstream, clock);
         var names = BuildNames(76);
@@ -374,14 +373,14 @@ public sealed class ModularCardLegalityResolverTests
         Assert.All(names.Take(75), name => AssertPresent(catalog, name));
     }
 
-    private static FakeResolver MissingNameUpstream()
+    private static FakeScryfallLegalityResolver MissingNameUpstream()
         => new() { Respond = (request, _, _) => Task.FromResult(Response(request, [], [new(Name: "missing card")])) };
 
     [Fact]
     public async Task ResolveAsync_BudgetExpires_ReturnsWithEveryMissUnverifiable()
     {
         using var caller = new CancellationTokenSource();
-        var upstream = new FakeResolver { WaitForCancellation = true };
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellation = true };
         var resolver = CreateResolver(upstream, TimeProvider.System, TimeSpan.FromMilliseconds(50));
         var names = new[] { "X", "Y" };
         var lookup = resolver.ResolveAsync(names, caller.Token);
@@ -402,11 +401,11 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_AfterOutage_MakesNoUpstreamCallForTwoMinutes()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = (request, names, call) => Task.FromResult(call == 2
                 ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }
-                : Response(request, names.Select(CreateCard).ToList())),
+                : Response(request, names.Select(name => FakeScryfallLegalityResolver.CreateCard(name)).ToList())),
         };
         var resolver = CreateResolver(upstream, clock);
         await resolver.ResolveAsync(["X"]);
@@ -424,11 +423,11 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_OutageMarkerExpires_CallsResumeAfterTwoMinutes()
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = (request, names, call) => Task.FromResult(call == 1
                 ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }
-                : Response(request, names.Select(CreateCard).ToList())),
+                : Response(request, names.Select(name => FakeScryfallLegalityResolver.CreateCard(name)).ToList())),
         };
         var resolver = CreateResolver(upstream, clock);
         await resolver.ResolveAsync(["X"]);
@@ -444,7 +443,7 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_BudgetExpiry_SetsOutageMarker()
     {
         using var caller = new CancellationTokenSource();
-        var upstream = new FakeResolver { WaitForCancellationOnCall = 1 };
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellationOnCall = 1 };
         var resolver = CreateResolver(upstream, TimeProvider.System, TimeSpan.FromMilliseconds(50));
         var lookup = resolver.ResolveAsync(["X"], caller.Token);
         try
@@ -465,7 +464,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_MoreThanCapNames_SendsOnlyTheFirstFourHundred()
     {
-        var upstream = new FakeResolver();
+        var upstream = new FakeScryfallLegalityResolver();
         var resolver = CreateResolver(upstream, new FakeTimeProvider(DateTimeOffset.UnixEpoch));
         var names = BuildNames(ModularCardLegalityResolver.DefaultMaxUpstreamNames + 1);
 
@@ -487,7 +486,7 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_CallerCancels_SetsNoMarkerAndCachesNothing()
     {
         using var caller = new CancellationTokenSource();
-        var upstream = new FakeResolver { WaitForCancellationOnCall = 1 };
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellationOnCall = 1 };
         var resolver = CreateResolver(upstream, new FakeTimeProvider(DateTimeOffset.UnixEpoch));
         var lookup = resolver.ResolveAsync(["X", "Y"], caller.Token);
         Assert.Single(upstream.Requests);
@@ -505,7 +504,7 @@ public sealed class ModularCardLegalityResolverTests
     [Fact]
     public async Task ResolveAsync_EmptyPayload_LeavesNamesUnverifiable()
     {
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = (request, _, _) => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
@@ -527,7 +526,7 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_CallerCancelsDuringSecondChunk_KeepsOnlyFirstChunkCached()
     {
         using var caller = new CancellationTokenSource();
-        var upstream = new FakeResolver { WaitForCancellationOnCall = 2 };
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellationOnCall = 2 };
         var resolver = CreateResolver(upstream, new FakeTimeProvider(DateTimeOffset.UnixEpoch));
         var names = BuildNames(76);
         var lookup = resolver.ResolveAsync(names, caller.Token);
@@ -546,7 +545,7 @@ public sealed class ModularCardLegalityResolverTests
     public async Task ResolveAsync_ConcurrentResolves_EachReturnCompleteSnapshot()
     {
         var bothStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var upstream = new FakeResolver
+        var upstream = new FakeScryfallLegalityResolver
         {
             Respond = async (request, names, call) =>
             {
@@ -556,7 +555,7 @@ public sealed class ModularCardLegalityResolverTests
                 }
 
                 await bothStarted.Task;
-                return Response(request, names.Select(CreateCard).ToList());
+                return Response(request, names.Select(name => FakeScryfallLegalityResolver.CreateCard(name)).ToList());
             },
         };
         var resolver = CreateResolver(upstream, new FakeTimeProvider(DateTimeOffset.UnixEpoch));
@@ -578,7 +577,7 @@ public sealed class ModularCardLegalityResolverTests
         });
     }
 
-    private static ModularCardLegalityResolver CreateResolver(FakeResolver upstream, TimeProvider? timeProvider = null, TimeSpan? lookupBudget = null)
+    private static ModularCardLegalityResolver CreateResolver(FakeScryfallLegalityResolver upstream, TimeProvider? timeProvider = null, TimeSpan? lookupBudget = null)
         => new(upstream, NullLogger<ModularCardLegalityResolver>.Instance, timeProvider: timeProvider, lookupBudget: lookupBudget);
 
     private static ModularCardLegalityFacts AssertPresent(IModularCardLegalityCatalog catalog, string name)
@@ -595,11 +594,7 @@ public sealed class ModularCardLegalityResolverTests
         return input.ToArray();
     }
 
-    private static ScryfallCard CreateCard(string name)
-        => new(name, null, "Artifact", null, null, null, null, [], null, null, null,
-            Legalities: new Dictionary<string, string> { ["commander"] = "legal" });
-
-    private static FakeResolver Returning(params ScryfallCard[] cards)
+    private static FakeScryfallLegalityResolver Returning(params ScryfallCard[] cards)
         => new() { Respond = (request, _, _) => Task.FromResult(Response(request, cards.ToList())) };
 
     private static RestResponse<ScryfallCollectionResponse> Response(
@@ -610,58 +605,5 @@ public sealed class ModularCardLegalityResolverTests
             Data = new ScryfallCollectionResponse(cards, notFound ?? []),
         };
 
-    private sealed class FakeResolver : IScryfallCardResolver
-    {
-        private readonly List<string[]> _requests = new();
 
-        public IReadOnlyList<string[]> Requests
-        {
-            get
-            {
-                lock (_requests)
-                {
-                    return _requests.ToArray();
-                }
-            }
-        }
-
-        public Func<RestRequest, string[], int, Task<RestResponse<ScryfallCollectionResponse>>>? Respond { get; init; }
-
-        public bool WaitForCancellation { get; init; }
-
-        public int? WaitForCancellationOnCall { get; init; }
-
-        public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
-        {
-            Assert.Equal(Method.Post, request.Method);
-            Assert.Equal("cards/collection", request.Resource);
-            var body = request.Parameters.Single(parameter => parameter.Type == ParameterType.RequestBody);
-            var names = JsonSerializer.SerializeToElement(body.Value).GetProperty("identifiers")
-                .EnumerateArray().Select(identifier => identifier.GetProperty("name").GetString()!).ToArray();
-            int call;
-            lock (_requests)
-            {
-                _requests.Add(names);
-                call = _requests.Count;
-            }
-
-            if (WaitForCancellation || WaitForCancellationOnCall == call)
-            {
-                await Task.Delay(Timeout.Infinite, cancellationToken);
-            }
-
-            return Respond is null
-                ? Response(request, names.Select(CreateCard).ToList())
-                : await Respond(request, names, call);
-        }
-
-        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-    }
 }
