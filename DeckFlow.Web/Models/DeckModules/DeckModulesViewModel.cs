@@ -40,6 +40,13 @@ public sealed record DeckModulesCompilationViewModel
     /// <summary>Gets whether structural and injected legality validation found no diagnostics.</summary>
     public required bool IsVerifiedLegal { get; init; }
 
+    /// <summary>
+    /// True when this server has no legality source configured (lookup switched off by configuration),
+    /// so legality was not checked. False does not mean that this compile ran the lookup or that the
+    /// lookup succeeded: a synchronous compile on a lookup-on server also reports false.
+    /// </summary>
+    public bool LegalityLookupDisabled { get; init; }
+
     /// <summary>Gets the diagnostics discovered while compiling.</summary>
     public required IReadOnlyList<ModularDeckDiagnostic> Diagnostics { get; init; }
 

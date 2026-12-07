@@ -431,6 +431,8 @@ interface Window {
     };
     const renderList = (selector: string, entries: unknown) => { const list = query<HTMLElement>(selector); if (!list) return; list.replaceChildren(); (Array.isArray(entries) ? entries : []).forEach(entry => { const item = entry as Entry; addText(list, 'li', `${item.quantity} ${item.name}`); }); };
     const inlineDiagnosticLimit = 10;
+    const legalityNotCheckedSentence = 'Legality was not checked: card lookup is turned off. This is not a finding about your deck.';
+    const lookupDependentRules = new Set(['UnverifiableCardFacts', 'ColorIdentityUnchecked']);
     const unverifiableSentence = (identifiers: string[]) => {
         const n = identifiers.length;
         const noun = n === 1 ? 'card' : 'cards';
@@ -453,15 +455,20 @@ interface Window {
         li.append(details);
     };
     const renderDiagnostics = (report: Record<string, unknown>) => {
+        const lookupDisabled = report.legalityLookupDisabled === true;
         const items = Array.isArray(report.diagnostics) ? report.diagnostics : [];
         const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]');
         if (diagnostics) {
             diagnostics.replaceChildren();
-            items.forEach(item => appendDiagnostic(diagnostics, item));
+            items.forEach(item => {
+                if (lookupDisabled && item && typeof item === 'object' && lookupDependentRules.has(item.rule)) return;
+                appendDiagnostic(diagnostics, item);
+            });
+            if (lookupDisabled) addText(diagnostics, 'li', legalityNotCheckedSentence);
         }
         const verified = query<HTMLElement>('[data-deck-modules-verified]');
         if (verified) {
-            const show = Array.isArray(report.diagnostics) && items.length === 0 && report.isVerifiedLegal === true;
+            const show = !lookupDisabled && Array.isArray(report.diagnostics) && items.length === 0 && report.isVerifiedLegal === true;
             verified.hidden = !show;
             verified.textContent = show ? 'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.' : '';
         }

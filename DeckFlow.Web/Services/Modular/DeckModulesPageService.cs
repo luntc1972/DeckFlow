@@ -193,12 +193,14 @@ public sealed class DeckModulesPageService : IDeckModulesPageService
         return compile(project, selection);
     }
 
-    private static DeckModulesServiceResult<DeckModulesCompilationViewModel> MapCompilation(ModularDeckCompilation compilation)
+    private DeckModulesServiceResult<DeckModulesCompilationViewModel> MapCompilation(ModularDeckCompilation compilation)
     {
         var viewModel = new DeckModulesCompilationViewModel
         {
             IsStructurallyValid = compilation.IsStructurallyValid,
             IsVerifiedLegal = compilation.IsVerifiedLegal,
+            // Why: D-05; the browser and export need to know lookup is off so they do not present every card as an unverifiable finding.
+            LegalityLookupDisabled = _legalityResolver is null && _legalityCatalog is null,
             Diagnostics = compilation.Diagnostics,
             SelectedStrategyId = compilation.SelectedStrategyId,
             SelectedStrategyName = compilation.SelectedStrategyName,

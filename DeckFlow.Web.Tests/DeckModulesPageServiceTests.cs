@@ -749,6 +749,66 @@ public sealed class DeckModulesPageServiceTests
     }
 
     [Fact]
+    public async Task CompileAsync_ServiceBuiltFromDiWithLookupDisabled_SetsLegalityLookupDisabled()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
+        using var provider = BuildLegalityServiceProvider(upstream, false);
+        using var scope = provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.True(result.Value!.LegalityLookupDisabled);
+        AssertUnverifiableNames(result.Value, result.Value.Entries.Select(entry => entry.Name));
+    }
+
+    [Fact]
+    public async Task CompileAsync_ServiceBuiltFromDiWithLookupEnabled_LegalityLookupDisabledIsFalse()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = true };
+        using var provider = BuildLegalityServiceProvider(upstream, true);
+        using var scope = provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
+
+        var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.False(result.Value!.LegalityLookupDisabled);
+    }
+
+    [Fact]
+    public void Compile_WithStaticCatalog_LegalityLookupDisabledIsFalse()
+    {
+        var catalog = new FakeLegalityCatalog(new Dictionary<string, ModularCardLegalityFacts>(StringComparer.OrdinalIgnoreCase)
+        {
+            [CardNormalizer.Normalize("Command Card")] = ColorlessFacts(),
+            [CardNormalizer.Normalize("Alt A Card")] = ColorlessFacts(),
+        });
+        var service = CreateService(CreateLoader(), catalog);
+
+        var result = service.Compile(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.False(result.Value!.LegalityLookupDisabled);
+    }
+
+    [Fact]
+    public void Compile_WithResolverRegistered_LegalityLookupDisabledIsFalse()
+    {
+        var upstream = new FakeScryfallLegalityResolver { AnswerEverything = true };
+        using var provider = BuildLegalityServiceProvider(upstream, true);
+        using var scope = provider.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<IDeckModulesPageService>();
+
+        var result = service.Compile(BuildMinimalTwoAlternativeRequest());
+
+        Assert.True(result.Succeeded);
+        Assert.False(result.Value!.LegalityLookupDisabled);
+        Assert.Empty(upstream.Requests);
+    }
+
+    [Fact]
     public async Task CompileAsync_ScryfallThrows_SucceedsAndNamesEveryCompiledCard()
     {
         var upstream = new FakeScryfallLegalityResolver

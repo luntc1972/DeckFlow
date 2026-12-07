@@ -1472,6 +1472,21 @@ describe('DeckFlowDeckModules', () => {
     const verifiedReport = { diagnostics: [], isVerifiedLegal: true };
     const verifiedText = 'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.';
 
+    const notCheckedText = 'Legality was not checked: card lookup is turned off. This is not a finding about your deck.';
+
+    it('renderDiagnostics_LookupDisabled_ShowsOneNotCheckedSentence', async () => {
+        const names = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
+        await prepareDiagnosticReports({ legalityLookupDisabled: true, diagnostics: [
+            ...unverifiable(names).diagnostics,
+            { rule: 'ColorIdentityUnchecked', affectedIdentifiers: ['Commander'] }
+        ] });
+        await compileDiagnosticReport();
+        const items = document.querySelectorAll('[data-deck-modules-diagnostics] li');
+        expect(items).toHaveLength(1);
+        expect(items[0].textContent).toBe(notCheckedText);
+        expect(document.querySelector('[data-deck-modules-diagnostics] details')).toBeNull();
+    });
+
     it('renderDiagnostic_UnverifiableCardFacts_NamesUpToTenInlineAndTheRestInDetails', async () => {
         const names = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
         await prepareDiagnosticReports(unverifiable(names));
