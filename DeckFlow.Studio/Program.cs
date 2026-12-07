@@ -321,6 +321,8 @@ public partial class Program
         // IContentKbOrchestrator — a singleton would capture it (captive dependency).
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.PublishCoordinator>();
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.CreatorStyleCoordinator>();
+        // Why: the measured builder is scoped to the operator circuit.
+        builder.Services.AddScoped<DeckFlow.Studio.ViewModels.CreatorProfileCoordinator>();
         // Why: Review page orchestration (queue load / approval-status writes / artifact path
         // containment + read), extracted from the page code-behind (H1). Stateless and both its
         // dependencies are singletons, so it is registered as a singleton too.
