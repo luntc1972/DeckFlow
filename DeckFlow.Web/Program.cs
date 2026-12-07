@@ -236,14 +236,6 @@ public partial class Program
 
         builder.Services.AddDeckFlowScryfallServices();
 
-        // Why (phase 114, WR-11 retired): the creator-style engine now has a controller wired to
-        // it — AdminCreatorStyleController at /Admin/CreatorStyle, reachable only behind the
-        // existing BasicAuth branch (Program.cs UseWhen("/Admin") below) — so the prior opt-in
-        // DECKFLOW_CREATOR_STYLE_ENABLED gate, which existed solely because the engine had zero
-        // HTTP exposure, no longer applies. Registration is unconditional, matching every other
-        // AddDeckFlow* extension call in this method; the underlying registrations are lazy
-        // factory delegates (no SQLite file is opened until something resolves a store), so the
-        // 512MB Render-tier cost this gate used to guard against is unaffected.
         builder.Services.AddDeckFlowCategoryKnowledge(builder.Environment);
         builder.Services.AddDeckFlowCreatorStyle(builder.Environment);
 

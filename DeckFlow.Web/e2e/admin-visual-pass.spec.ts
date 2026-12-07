@@ -8,13 +8,10 @@ let heldLock: LockHandle | null = null;
 const ADMIN_PAGES = [
   { route: '/Admin', slug: 'admin' },
   { route: '/Admin/Analytics', slug: 'analytics' },
-  { route: '/Admin/CreatorProfile', slug: 'creator-profile' },
-  { route: '/Admin/CreatorStyle', slug: 'creator-style' },
   { route: '/Admin/Feedback', slug: 'feedback' },
   { route: '/Admin/Flags', slug: 'flags' },
   { route: '/Admin/Harvest', slug: 'harvest' },
   { route: '/Admin/Tools', slug: 'tools' },
-  { route: '/Admin/YoutubeExport', slug: 'youtube-export' },
 ] as const;
 
 const ADMIN_STATES = [

@@ -93,24 +93,6 @@ public sealed class AdminCssComponentTests
     }
 
     [Fact]
-    public void CheckboxField_MeetsTouchTargetFloor()
-    {
-        const string field = ".admin-shell .admin-field--checkbox";
-        AssertDeclares(field, "flex-direction", "row");
-        AssertDeclares(field, "align-items", "center");
-        AssertDeclares(field, "gap", "var(--space-sm)");
-        AssertDeclares(field, "min-height", "44px");
-        AssertDeclares($"{field} label", "flex", "1");
-        AssertDeclares($"{field} label", "display", "flex");
-        AssertDeclares($"{field} label", "align-items", "center");
-        AssertDeclares($"{field} label", "min-height", "44px");
-        AssertDeclares($"{field} label", "cursor", "pointer");
-        AssertDeclares($"{field} input", "width", "20px");
-        AssertDeclares($"{field} input", "height", "20px");
-        AssertDeclares($"{field} input", "margin", "0");
-    }
-
-    [Fact]
     public void Badge_StaysOnOneLine()
     {
         const string selector = ".admin-shell .admin-badge";

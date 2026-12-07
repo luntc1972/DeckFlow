@@ -12,6 +12,21 @@ test('removed KB routes return 404', async ({ request }) => {
   }
 });
 
+test('removed creator route /Admin/CreatorStyle returns 404', async ({ request }) => {
+  const response = await request.get('/Admin/CreatorStyle', { maxRedirects: 0 });
+  expect(response.status()).toBe(404);
+});
+
+test('removed creator route /Admin/CreatorProfile returns 404', async ({ request }) => {
+  const response = await request.get('/Admin/CreatorProfile', { maxRedirects: 0 });
+  expect(response.status()).toBe(404);
+});
+
+test('removed creator route /Admin/YoutubeExport returns 404', async ({ request }) => {
+  const response = await request.get('/Admin/YoutubeExport', { maxRedirects: 0 });
+  expect(response.status()).toBe(404);
+});
+
 test('sitemap has no knowledge base', async ({ request }) => {
   const response = await request.get('/sitemap.xml');
   expect(response.ok()).toBeTruthy();

@@ -11,9 +11,6 @@
         "AdminAnalytics" => "Analytics",
         "AdminTools" => "Tools",
         "AdminFlags" => "Flags",
-        "AdminYoutubeExport" => "YouTube Export",
-        "AdminCreatorProfile" => "Deck Tendencies",
-        "AdminCreatorStyle" => "Creator Style",
         _ => "Menu"
     };
 }
@@ -48,12 +45,6 @@
                         <p id="admin-nav-group-data" class="admin-sidebar__group-label">Data</p>
                         <a class="admin-sidebar__link" aria-current="@ActiveAria("AdminHarvest")" href="@Url.Content("~/Admin/Harvest")">Harvest</a>
                         <a class="admin-sidebar__link" aria-current="@ActiveAria("AdminAnalytics")" href="@Url.Content("~/Admin/Analytics")">Analytics</a>
-                    </div>
-                    <div class="admin-sidebar__group" role="group" aria-labelledby="admin-nav-group-creators">
-                        <p id="admin-nav-group-creators" class="admin-sidebar__group-label">Creators</p>
-                        <a class="admin-sidebar__link" aria-current="@ActiveAria("AdminCreatorProfile")" href="@Url.Content("~/Admin/CreatorProfile")">Deck Tendencies</a>
-                        <a class="admin-sidebar__link" aria-current="@ActiveAria("AdminCreatorStyle")" href="@Url.Content("~/Admin/CreatorStyle")">Creator Style</a>
-                        <a class="admin-sidebar__link" aria-current="@ActiveAria("AdminYoutubeExport")" href="@Url.Content("~/Admin/YoutubeExport")">YouTube Export</a>
                     </div>
                     <div class="admin-sidebar__group" role="group" aria-labelledby="admin-nav-group-system">
                         <p id="admin-nav-group-system" class="admin-sidebar__group-label">System</p>
