@@ -1,0 +1,135 @@
+using DeckFlow.Core.Content;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Knowledge.CreatorStyleRubric;
+using DeckFlow.Studio.Models;
+using DeckFlow.Studio.Services.CreatorStyle;
+using DeckFlow.Studio.ViewModels;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace DeckFlow.Studio.Tests;
+
+public sealed class CreatorStyleCoordinatorTests
+{
+    [Fact]
+    public async Task GetAvailableCreatorsAsync_SuppressedCreator_IsNotListed()
+    {
+        var store = new CreatorStyleTestStore("suppressed", "control");
+        var suppression = new FakeCreatorSuppressionStore();
+        suppression.Suppressed.Add("suppressed");
+        var coordinator = Create(store, new CreatorStyleTestPackets(), new FakeCreatorSuppressionGate(suppression));
+        Assert.Equal("control", Assert.Single(await coordinator.GetAvailableCreatorsAsync()).Slug);
+    }
+
+    [Fact]
+    public async Task GetAvailableCreatorsAsync_LinkedSuppressedCreator_IsNotListed()
+    {
+        var suppression = new FakeCreatorSuppressionStore();
+        suppression.Rows.Add(new CreatorSuppression { Slug = "linked-display", Aliases = [], Reason = "test", RequestedUtc = DateTimeOffset.UnixEpoch });
+        var resolver = new FakeCreatorIdentityResolver();
+        resolver.Identities["requested-slug"] = new CreatorIdentity("canonical", [], ["linked-display"], []);
+        var coordinator = Create(new CreatorStyleTestStore("requested-slug", "control"), new CreatorStyleTestPackets(), new CreatorSuppressionGate(resolver, suppression));
+        Assert.Equal("control", Assert.Single(await coordinator.GetAvailableCreatorsAsync()).Slug);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAvailableCreatorsAsync_SuppressionReadFailure_Propagates(bool notSupported)
+    {
+        var packets = new CreatorStyleTestPackets();
+        var suppression = new FakeCreatorSuppressionStore();
+        var coordinator = Create(new CreatorStyleTestStore("control"), packets, new FakeCreatorSuppressionGate(suppression));
+        Assert.Single(await coordinator.GetAvailableCreatorsAsync());
+        suppression.ReadException = notSupported ? new NotSupportedException() : new InvalidOperationException("suppression unavailable");
+        await Assert.ThrowsAsync(suppression.ReadException.GetType(), () => coordinator.GetAvailableCreatorsAsync());
+        Assert.Empty(packets.Requests);
+    }
+
+    [Theory]
+    [InlineData("", "deck", "Select a creator.")]
+    [InlineData("control", "", "Provide a deck URL or pasted decklist.")]
+    [InlineData("suppressed", "deck", "This creator is suppressed and cannot be used for critique.")]
+    public async Task BuildAsync_InvalidOrSuppressedRequest_SkipsPacket(string slug, string deck, string notice)
+    {
+        var packets = new CreatorStyleTestPackets();
+        var suppression = new FakeCreatorSuppressionStore();
+        suppression.Suppressed.Add("suppressed");
+        var coordinator = Create(new CreatorStyleTestStore("control", "suppressed"), packets, new FakeCreatorSuppressionGate(suppression));
+        var result = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = slug, DeckText = deck });
+        Assert.Equal(notice, result.Notice);
+        Assert.Empty(packets.Requests);
+        Assert.Equal("control", Assert.Single(await coordinator.GetAvailableCreatorsAsync()).Slug);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Profile has insufficient samples.")]
+    public async Task BuildAsync_ValidRequest_ReturnsPacketOrNotice(string? notice)
+    {
+        var packets = new CreatorStyleTestPackets { Result = CreatorStyleTestPackets.Packet(notice) };
+        var coordinator = Create(new CreatorStyleTestStore("control"), packets);
+        var request = new CreatorStyleRequest { CreatorSlug = "control", DeckText = "1 Sol Ring" };
+        var result = await coordinator.BuildAsync(request);
+        Assert.Same(request, Assert.Single(packets.Requests));
+        Assert.Equal(notice, result.Notice);
+        Assert.Equal(notice is null ? "packet text" : "", result.ArtifactText);
+    }
+
+    [Fact]
+    public async Task BuildAsync_EmptyCorpus_ReturnsCanonicalNotice()
+    {
+        var coordinator = Create(new CreatorStyleTestStore(), new CreatorStyleTestPackets());
+        Assert.Empty(await coordinator.GetAvailableCreatorsAsync());
+        var result = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
+        Assert.Equal("No creator style profiles are seeded yet. Run the operator pipeline to populate one, then come back and pick a creator here.", result.Notice);
+    }
+
+    [Theory]
+    [InlineData(false, "Something went wrong building the critique packet. Try again in a few minutes.")]
+    [InlineData(true, "The request was canceled before a critique could be generated. Try again.")]
+    public async Task BuildAsync_PacketServiceThrows_ReturnsOperatorNotice(bool canceled, string notice)
+    {
+        var packets = new CreatorStyleTestPackets { Exception = canceled ? new OperationCanceledException() : new InvalidOperationException() };
+        var coordinator = Create(new CreatorStyleTestStore("control"), packets);
+        var result = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
+        Assert.Equal(notice, result.Notice);
+        Assert.Empty(result.ArtifactText);
+    }
+
+    internal static CreatorStyleCoordinator Create(CreatorStyleTestStore store, CreatorStyleTestPackets packets, ICreatorSuppressionGate? gate = null)
+        => new(store, packets, gate ?? new FakeCreatorSuppressionGate(new FakeCreatorSuppressionStore()), NullLogger<CreatorStyleCoordinator>.Instance);
+}
+
+internal sealed class CreatorStyleTestStore(params string[] slugs) : ICreatorStyleProfileStore
+{
+    public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
+    public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task UpsertAsync(CreatorStyleProfile profile, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task<CreatorStyleProfile?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default) => Task.FromResult<CreatorStyleProfile?>(null);
+    public Task<IReadOnlyList<CreatorStyleProfileSummary>> GetAllAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<CreatorStyleProfileSummary>>(slugs.Select(slug => new CreatorStyleProfileSummary { Slug = slug, Platform = "youtube", MinDecks = 5, UpdatedUtc = DateTimeOffset.UnixEpoch }).ToArray());
+}
+
+internal sealed class CreatorStyleTestPackets : ICreatorStylePacketService
+{
+    public List<CreatorStyleRequest> Requests { get; } = [];
+    public Exception? Exception { get; init; }
+    public CreatorStylePacketResult Result { get; init; } = Packet(null);
+
+    public Task<CreatorStylePacketResult> BuildAsync(CreatorStyleRequest request, CancellationToken cancellationToken = default)
+    {
+        Requests.Add(request);
+        return Exception is null ? Task.FromResult(Result) : Task.FromException<CreatorStylePacketResult>(Exception);
+    }
+
+    public static CreatorStylePacketResult Packet(string? notice) => new()
+    {
+        ArtifactText = "packet text",
+        RubricScores = new RubricScoreResult { CreatorSlug = "control", MetricScores = [] },
+        Exemplars = [],
+        ValidatedWhitelist = [],
+        ValidatedComboCards = [],
+        GroundingDegraded = false,
+        Notice = notice,
+    };
+}

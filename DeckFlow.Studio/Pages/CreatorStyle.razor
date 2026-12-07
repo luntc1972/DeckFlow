@@ -1,0 +1,63 @@
+@page "/creator-style"
+@inherits StudioCancellableComponentBase
+@using DeckFlow.Web.Models
+
+<PageTitle>Creator Style</PageTitle>
+<h1 class="h4 fw-semibold">Creator Style</h1>
+<p class="text-muted">Build a creator-style critique packet for a submitted deck.</p>
+<article class="content px-4">
+    <form @onsubmit="BuildAsync" @onsubmit:preventDefault>
+        <fieldset disabled="@(_loading || _inFlight)">
+            <div class="mb-3">
+                <label for="creator-slug" class="form-label">Creator</label>
+                <select id="creator-slug" class="form-select" @bind="_request.CreatorSlug">
+                    <option value="">Select a creator</option>
+                    @foreach (var creator in _creators)
+                    {
+                        <option value="@creator.Slug">@creator.Slug</option>
+                    }
+                </select>
+            </div>
+            <div class="mb-3">
+                <label for="deck-source" class="form-label">Deck input</label>
+                <select id="deck-source" class="form-select" @bind="_request.DeckInputSource">
+                    <option value="@DeckInputSource.PasteText">Pasted decklist</option>
+                    <option value="@DeckInputSource.PublicUrl">Public URL</option>
+                </select>
+            </div>
+            @if (_request.DeckInputSource == DeckInputSource.PublicUrl)
+            {
+                <div class="mb-3">
+                    <label for="deck-url" class="form-label">Public deck URL</label>
+                    <input id="deck-url" class="form-control" type="url" @bind="_request.DeckUrl" />
+                </div>
+            }
+            else
+            {
+                <div class="mb-3">
+                    <label for="deck-text" class="form-label">Pasted decklist</label>
+                    <textarea id="deck-text" class="form-control" rows="8" @bind="_request.DeckText"></textarea>
+                </div>
+            }
+            <div class="mb-3">
+                <label for="format" class="form-label">Format</label>
+                <input id="format" class="form-control" @bind="_request.Format" />
+            </div>
+            <button class="btn btn-primary" type="submit">Build critique packet</button>
+        </fieldset>
+    </form>
+    <section class="mt-3" aria-live="polite">
+        @if (_loading || _inFlight)
+        {
+            <p class="text-muted" role="status">Working…</p>
+        }
+        else if (_notice is not null)
+        {
+            <div class="alert alert-warning">@_notice</div>
+        }
+        else if (!string.IsNullOrWhiteSpace(_artifact))
+        {
+            <pre class="border rounded p-3">@_artifact</pre>
+        }
+    </section>
+</article>

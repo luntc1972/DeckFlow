@@ -118,13 +118,14 @@ public sealed class NavMenuTests : BunitContext
     // ── A3/91-07: All destinations are present (count check) ──────────────────
 
     [Fact]
-    public void NavMenu_Renders_AllThirteenDestinations()
+    public void NavMenu_Renders_AllFourteenDestinations()
     {
         var cut = Render<NavMenu>();
         var navLinks = cut.FindAll("nav a.nav-link");
         // Home, Guide, Harvest, Creators, Review, Publish, Direct Push, Pull from Prod,
         // Reconcile, Git Body Coverage, Data Coverage, Skipped, Blocked = 13
-        Assert.Equal(13, navLinks.Count);
+        Assert.Equal(14, navLinks.Count);
+        cut.Find("a[href='creator-style']");
     }
 
     // ── A3: Pipeline links appear before Support links in document order ──────
