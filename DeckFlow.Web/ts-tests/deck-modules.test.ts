@@ -1642,6 +1642,97 @@ describe('DeckFlowDeckModules', () => {
         expect((globalThis.DeckFlowDeckModules as DeckModulesApi).buildExportText(report)).toBe("== Command Zone ==\n1 Krenko's Command\n\n== Mainboard ==\n1 Sol Ring\n\nIN - +1 Sol Ring\nOUT - -1 Llanowar Elves\nRESET - -1 Arcane Signet\n");
     });
 
+    const exportText = (report: Record<string, unknown>) => (globalThis.DeckFlowDeckModules as DeckModulesApi).buildExportText(report);
+    const exportBase = '== Command Zone ==\n\n== Mainboard ==\n\n';
+    const legalitySection = (...lines: string[]) => '== Legality ==\n' + lines.join('\n') + '\n';
+    const emptyCommandZoneDiagnostic = { rule: 'EmptyCommandZone', affectedIdentifiers: ['command zone'] };
+    const emptyCommandZoneText = 'The imported command zone is empty.';
+
+    it('buildExportText_LookupDisabled_EndsWithNotCheckedSection', () => {
+        expect(exportText({ ...unverifiable(['Sol Ring']), legalityLookupDisabled: true })).toBe(exportBase + legalitySection(notCheckedText));
+    });
+
+    it('buildExportText_HundredUnverifiable_ListsEveryName', () => {
+        const names = Array.from({ length: 100 }, (_, index) => `Card ${index + 1}`);
+        expect(exportText(unverifiable(names))).toBe(exportBase + legalitySection('Legality could not be verified for 100 cards (this is not a finding about your deck): ' + names.join('; ') + '.'));
+    });
+
+    it('buildExportText_VerifiedLegal_EndsWithVerifiedSentence', () => {
+        expect(exportText(verifiedReport)).toBe(exportBase + legalitySection(verifiedText));
+    });
+
+    it('buildExportText_EmptySwapPlan_HasExactlyOneBlankLineBeforeLegality', () => {
+        expect(exportText({ ...verifiedReport, swapPlan: { toAdd: [], toRemove: [], toReset: [] } })).toBe(exportBase + legalitySection(verifiedText));
+    });
+
+    it('buildExportText_EmptyCommandZone_HasEmptyCommandZoneLine', () => {
+        expect(exportText({ diagnostics: [emptyCommandZoneDiagnostic], isVerifiedLegal: false })).toBe(exportBase + legalitySection(emptyCommandZoneText));
+    });
+
+    it('buildExportText_LookupDisabledWithEmptyCommandZone_EmptyCommandZoneLineThenNotCheckedSentence', () => {
+        expect(exportText({ diagnostics: [emptyCommandZoneDiagnostic, ...unverifiable(['Sol Ring']).diagnostics], legalityLookupDisabled: true })).toBe(exportBase + legalitySection(emptyCommandZoneText, notCheckedText));
+    });
+
+    const changedNotice = 'Legality changed since you compiled: the downloaded file has the current result. Compile again to update the report and Copy.';
+    const unverifiedDownload = exportBase + legalitySection('Legality could not be verified for 1 card (this is not a finding about your deck): Sol Ring.');
+    const withDownload = async (exercise: (click: ReturnType<typeof vi.spyOn>) => Promise<void>) => {
+        await prepareDiagnosticReports(verifiedReport);
+        await compileDiagnosticReport();
+        const create = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+        const revoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+        Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:test') });
+        Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        try {
+            await exercise(click);
+        } finally {
+            click.mockRestore();
+            if (create) Object.defineProperty(URL, 'createObjectURL', create);
+            else Reflect.deleteProperty(URL, 'createObjectURL');
+            if (revoke) Object.defineProperty(URL, 'revokeObjectURL', revoke);
+            else Reflect.deleteProperty(URL, 'revokeObjectURL');
+        }
+    };
+    const clickDownload = () => document.querySelector<HTMLButtonElement>('[data-deck-modules-export]')!.click();
+    const actionsLine = (line: 'live' | 'error') => document.querySelector(`[data-deck-modules-feedback="actions"] [data-deck-modules-${line}]`)!.textContent;
+
+    it('download_ExportLegalityDiffersFromDisplayed_AnnouncesLegalityChanged', async () => {
+        await withDownload(async click => {
+            vi.mocked(fetch).mockResolvedValueOnce({ ok: true, text: async () => unverifiedDownload } as Response);
+            clickDownload();
+            await vi.waitFor(() => expect(click).toHaveBeenCalledOnce());
+            expect(actionsLine('live')).toBe(changedNotice);
+            expect(actionsLine('error')).toBe('');
+        });
+    });
+
+    it('download_CompilationClearedWhileExportPending_StillDownloadsAndComparesSnapshot', async () => {
+        await withDownload(async click => {
+            let resolve!: (response: Response) => void;
+            vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+            clickDownload();
+            expect(vi.mocked(fetch)).toHaveBeenLastCalledWith('/deck-modules/export', expect.anything());
+            document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[1].click();
+            expect(document.querySelector('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('true');
+            resolve({ ok: true, text: async () => exportBase + legalitySection(verifiedText) } as Response);
+            await vi.waitFor(() => expect(click).toHaveBeenCalledOnce());
+            // The returned legality matches the clicked report, not the now-cleared state.
+            expect(actionsLine('live')).toBe('');
+            expect(actionsLine('error')).toBe('');
+        });
+    });
+
+    it.each(['LF', 'CRLF'])('download_ExportLegalityMatchesDisplayed_NoNotice (%s)', async ending => {
+        await withDownload(async click => {
+            const text = exportBase + legalitySection(verifiedText);
+            vi.mocked(fetch).mockResolvedValueOnce({ ok: true, text: async () => ending === 'CRLF' ? text.replace(/\n/g, '\r\n') : text } as Response);
+            clickDownload();
+            await vi.waitFor(() => expect(click).toHaveBeenCalledOnce());
+            expect(actionsLine('live')).toBe('');
+            expect(actionsLine('error')).toBe('');
+        });
+    });
+
     it('initialize_CalledTwiceOnTheSamePageElement_DoesNotDoubleRegisterListeners', async () => {
         // WR-11: re-initializing against the same page element previously double-registered every
         // listener (initializeWithHandoff also leaked a MutationObserver on top). A single click

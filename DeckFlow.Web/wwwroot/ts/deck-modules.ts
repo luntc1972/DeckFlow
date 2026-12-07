@@ -432,12 +432,13 @@ interface Window {
     const renderList = (selector: string, entries: unknown) => { const list = query<HTMLElement>(selector); if (!list) return; list.replaceChildren(); (Array.isArray(entries) ? entries : []).forEach(entry => { const item = entry as Entry; addText(list, 'li', `${item.quantity} ${item.name}`); }); };
     const inlineDiagnosticLimit = 10;
     const legalityNotCheckedSentence = 'Legality was not checked: card lookup is turned off. This is not a finding about your deck.';
+    const verifiedLegalSentence = 'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.';
     const lookupDependentRules = new Set(['UnverifiableCardFacts', 'ColorIdentityUnchecked']);
-    const unverifiableSentence = (identifiers: string[]) => {
+    const unverifiableSentence = (identifiers: string[], limit = inlineDiagnosticLimit) => {
         const n = identifiers.length;
         const noun = n === 1 ? 'card' : 'cards';
-        const shown = identifiers.slice(0, inlineDiagnosticLimit).join('; ');
-        const rest = n - inlineDiagnosticLimit;
+        const shown = identifiers.slice(0, limit).join('; ');
+        const rest = n - limit;
         const more = rest > 0 ? `; and ${rest} more` : '';
         return `Legality could not be verified for ${n} ${noun} (this is not a finding about your deck): ${shown}${more}.`;
     };
@@ -470,7 +471,7 @@ interface Window {
         if (verified) {
             const show = !lookupDisabled && Array.isArray(report.diagnostics) && items.length === 0 && report.isVerifiedLegal === true;
             verified.hidden = !show;
-            verified.textContent = show ? 'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.' : '';
+            verified.textContent = show ? verifiedLegalSentence : '';
         }
     };
     const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); renderDiagnostics(report); const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); };
@@ -693,7 +694,23 @@ interface Window {
         announce(`Added "${name}". You now have ${draft.alternatives.length} of ${alternativeLimit} alternatives.`, 'configuration');
     };
     const normalizeLine = (value: unknown) => String(value ?? '').replace(/\r|\n/g, ' ').trim();
-    const buildExportText = (report: unknown) => { const compilationReport = report as { commandZoneEntries?: Entry[]; mainboardEntries?: Entry[]; swapPlan?: { toAdd?: Entry[]; toRemove?: Entry[]; toReset?: Entry[] } }; let text = ''; const appendEntries = (heading: string, entries: Entry[] | undefined) => { text += `== ${heading} ==\n`; (entries ?? []).forEach(entry => { text += `${entry.quantity} ${normalizeLine(entry.name)}\n`; }); text += '\n'; }; const appendSwapEntries = (prefix: string, sign: string, entries: Entry[] | undefined) => { (entries ?? []).forEach(entry => { text += `${prefix} - ${sign}${entry.quantity} ${normalizeLine(entry.name)}\n`; }); }; appendEntries('Command Zone', compilationReport.commandZoneEntries); appendEntries('Mainboard', compilationReport.mainboardEntries); appendSwapEntries('IN', '+', compilationReport.swapPlan?.toAdd); appendSwapEntries('OUT', '-', compilationReport.swapPlan?.toRemove); appendSwapEntries('RESET', '-', compilationReport.swapPlan?.toReset); return text; };
+    const exportLegalityRules = new Set(['BannedCard', 'Singleton', 'ColorIdentity', 'ColorIdentityUnchecked', 'UnverifiableCardFacts', 'EmptyCommandZone']);
+    const legalityExportLines = (report: Record<string, unknown>): string[] => {
+        if (!Array.isArray(report.diagnostics)) return [];
+        const lines: string[] = [];
+        for (const item of report.diagnostics) {
+            if (!item || typeof item !== 'object' || !exportLegalityRules.has(item.rule)) continue;
+            if (report.legalityLookupDisabled === true && lookupDependentRules.has(item.rule)) continue;
+            const identifiers = diagnosticIdentifiers(item);
+            lines.push(item.rule === 'UnverifiableCardFacts'
+                ? unverifiableSentence(identifiers, Number.POSITIVE_INFINITY)
+                : renderDiagnostic(item, identifiers));
+        }
+        if (report.legalityLookupDisabled === true) lines.push(legalityNotCheckedSentence);
+        else if (report.diagnostics.length === 0 && report.isVerifiedLegal === true) lines.push(verifiedLegalSentence);
+        return lines;
+    };
+    const buildExportText = (report: unknown) => { const compilationReport = report as { commandZoneEntries?: Entry[]; mainboardEntries?: Entry[]; swapPlan?: { toAdd?: Entry[]; toRemove?: Entry[]; toReset?: Entry[] } }; let text = ''; const appendEntries = (heading: string, entries: Entry[] | undefined) => { text += `== ${heading} ==\n`; (entries ?? []).forEach(entry => { text += `${entry.quantity} ${normalizeLine(entry.name)}\n`; }); text += '\n'; }; const appendSwapEntries = (prefix: string, sign: string, entries: Entry[] | undefined) => { (entries ?? []).forEach(entry => { text += `${prefix} - ${sign}${entry.quantity} ${normalizeLine(entry.name)}\n`; }); }; appendEntries('Command Zone', compilationReport.commandZoneEntries); appendEntries('Mainboard', compilationReport.mainboardEntries); appendSwapEntries('IN', '+', compilationReport.swapPlan?.toAdd); appendSwapEntries('OUT', '-', compilationReport.swapPlan?.toRemove); appendSwapEntries('RESET', '-', compilationReport.swapPlan?.toReset); const legality = legalityExportLines(report as Record<string, unknown>).map(normalizeLine); if (legality.length) { if (!text.endsWith('\n\n')) text += '\n'; text += '== Legality ==\n' + legality.join('\n') + '\n'; } return text; };
     const copy = async () => {
         clearZone('actions');
         if (!compilation) return; try { await navigator.clipboard.writeText(buildExportText(compilation)); announce('Compilation copied.', 'actions'); } catch { announce('Copy failed; select the compiled list and copy it manually.', 'actions'); } };
@@ -727,9 +744,37 @@ interface Window {
             renderBalance();
         }
     };
+    const legalityChangedNotice = 'Legality changed since you compiled: the downloaded file has the current result. Compile again to update the report and Copy.';
+    const legalityLinesOfExportText = (text: string): string[] => {
+        const lines = text.split(/\r?\n/);
+        const heading = lines.lastIndexOf('== Legality ==');
+        if (heading < 0) return [];
+        const legality = lines.slice(heading + 1);
+        while (legality[legality.length - 1] === '') legality.pop();
+        return legality;
+    };
     const download = async () => {
         clearZone('actions');
-        if (!draft || !compilation) return; try { const response = await request('/deck-modules/export', configurationPayload(draft)); const blob = await response.blob(); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'deck-modules.txt'; link.click(); URL.revokeObjectURL(link.href); } catch (exception) { error(exception instanceof Error ? exception.message : 'Deck Modules export failed.', 'actions'); } };
+        if (!draft || !compilation) return;
+        // Capture the displayed result before an edit or recompile can replace it.
+        const expectedLegality = legalityExportLines(compilation).map(normalizeLine);
+        try {
+            const response = await request('/deck-modules/export', configurationPayload(draft));
+            const text = await response.text();
+            const actualLegality = legalityLinesOfExportText(text);
+            if (actualLegality.length !== expectedLegality.length || actualLegality.some((line, index) => line !== expectedLegality[index])) {
+                announce(legalityChangedNotice, 'actions');
+            }
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'deck-modules.txt';
+            link.click();
+            URL.revokeObjectURL(link.href);
+        } catch (exception) {
+            error(exception instanceof Error ? exception.message : 'Deck Modules export failed.', 'actions');
+        }
+    };
     const validateComparisonSelection = () => {
         const { reference, other, button, message } = comparisonElements();
         if (!reference || !other) return;
