@@ -216,7 +216,7 @@ public static class FullImportExporter
         return tags.Count == 0 ? null : string.Join(" ", tags);
     }
 
-    private static string BuildLooseKey(DeckEntry entry) => $"{entry.NormalizedName}|{entry.Board}";
+    private static string BuildLooseKey(DeckEntry entry) => $"{entry.NormalizedName}|{entry.Board.ToLowerInvariant()}";
 
     private static bool TryGetTargetMatch(Dictionary<string, DeckEntry> targetLookup, DeckEntry sourceEntry, out DeckEntry targetMatch)
     {
@@ -318,7 +318,7 @@ public static class FullImportExporter
             return $"{entry.NormalizedName}|commander";
         }
 
-        return $"{entry.NormalizedName}|{entry.Board}|{entry.SetCode}|{entry.CollectorNumber}|{entry.Category}";
+        return $"{entry.NormalizedName}|{entry.Board.ToLowerInvariant()}|{entry.SetCode}|{entry.CollectorNumber}|{entry.Category}";
     }
 
     private static int BoardOrder(string board) => board.ToLowerInvariant() switch

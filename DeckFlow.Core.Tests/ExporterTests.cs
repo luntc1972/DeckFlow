@@ -144,6 +144,38 @@ public sealed class ExporterTests
     }
 
     [Fact]
+    public void FullImportExporter_MixedCaseBoards_PreservesTargetCommander()
+    {
+        var source = new List<DeckEntry>
+        {
+            new() { Name = "Kinnan, Bonder Prodigy", NormalizedName = "kinnan bonder prodigy", Quantity = 1, Board = "Mainboard", SetCode = "IKO", CollectorNumber = "192" },
+        };
+        var target = new List<DeckEntry>
+        {
+            source[0] with { Board = "Commander" },
+        };
+
+        var text = FullImportExporter.ToText(source, target, MatchMode.Loose, "Moxfield");
+
+        Assert.StartsWith($"Commander{Environment.NewLine}1 Kinnan, Bonder Prodigy (IKO) 192", text);
+        Assert.DoesNotContain("// Mainboard", text);
+    }
+
+    [Fact]
+    public void FullImportExporter_MixedCaseBoards_DeduplicatesMainboard()
+    {
+        var source = new List<DeckEntry>
+        {
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard", SetCode = "CMM", CollectorNumber = "396" },
+        };
+        source.Add(source[0] with { Board = "Mainboard" });
+
+        var text = FullImportExporter.ToText(source, [], MatchMode.Loose, "Moxfield");
+
+        Assert.Equal(1, text.Split("Sol Ring", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
     public void FullImportExporter_OmitsCategoriesWhenTargetIsMoxfield()
     {
         var source = new ArchidektParser().ParseText("""
