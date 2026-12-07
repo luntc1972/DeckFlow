@@ -134,6 +134,8 @@ internal sealed class CutLabPageService : ICutLabPageService
     private static readonly HashSet<string> AnalyzedBoards =
         new(StringComparer.OrdinalIgnoreCase) { "mainboard", "commander" };
 
+    private static readonly string[] PreferredBoardOrder = ["commander", "mainboard", "sideboard", "maybeboard"];
+
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IScryfallCardResolver _cardResolver;
     private readonly ICommanderBanListService _banListService;
@@ -874,7 +876,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         if (analyzedBoards.Count > AnalyzedBoards.Count)
         {
             // Keep quantities and printings from the highest-priority included board.
-            foreach (string board in new[] { "commander", "mainboard", "sideboard", "maybeboard" })
+            foreach (string board in PreferredBoardOrder)
             {
                 if (!analyzedBoards.Contains(board))
                 {
