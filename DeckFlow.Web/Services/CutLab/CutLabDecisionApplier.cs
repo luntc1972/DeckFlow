@@ -114,12 +114,15 @@ public static class CutLabDecisionApplier
             CutLabCutRoundEngine.InfrastructureKey,
         ];
 
-        IReadOnlyList<CutLabDecision> remainingDecisions = state.Decisions
-            .Where(decision => !(restartableRounds.Contains(decision.Round, StringComparer.OrdinalIgnoreCase)
+        bool IsRestartable(CutLabDecision decision)
+            => (restartableRounds.Contains(decision.Round, StringComparer.OrdinalIgnoreCase)
                 && (decision.Kind == CutLabDecisionKind.Rejected || decision.Kind == CutLabDecisionKind.Deferred))
-                && !(decision.Kind == CutLabDecisionKind.Rejected
+                || (decision.Kind == CutLabDecisionKind.Rejected
                     && (string.Equals(decision.Round, CutLabCutRoundEngine.SecondPassDeferredKey, StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(decision.Round, CutLabCutRoundEngine.SecondPassRejectedKey, StringComparison.OrdinalIgnoreCase))))
+                        || string.Equals(decision.Round, CutLabCutRoundEngine.SecondPassRejectedKey, StringComparison.OrdinalIgnoreCase)));
+
+        IReadOnlyList<CutLabDecision> remainingDecisions = state.Decisions
+            .Where(decision => !IsRestartable(decision))
             .ToArray();
 
         return CutLabLockRules.EnforceCommanderLock(state with
