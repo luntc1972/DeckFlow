@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import { compileGuarded } from './support/legality-lookup-guard';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
 
 test.setTimeout(120_000);
@@ -63,13 +64,14 @@ test('paste with Sideboard and Maybeboard fills Unassigned with badges and compi
   await expect(core.getByRole('row').filter({ hasText: 'Tracer Side Card' }).locator('.deck-modules__origin')).toHaveText('Sideboard');
   await expect(alphaMeta).toHaveText('Strategy 0 · Total 2 of 100 — 98 short');
 
-  await page.locator('[data-deck-modules-compile]').click();
+  const report = await compileGuarded(page, page.locator('[data-deck-modules-compile]'));
+  const unverifiable = report.diagnostics.find(diagnostic => diagnostic.rule === 'UnverifiableCardFacts');
+  expect(unverifiable?.affectedIdentifiers).toEqual(['Tracer Commander', 'Tracer Side Card']);
   await expect(page.locator('.deck-modules__report')).toBeVisible();
   const diagnostics = page.locator('[data-deck-modules-diagnostics]');
-  const legality = diagnostics.locator('li').filter({ hasText: 'Legality could not be verified for' });
+  const legality = diagnostics.locator('li').filter({ hasText: 'Legality was not checked' });
   await expect(legality).toHaveCount(1);
-  await expect(legality).toHaveText('Legality could not be verified for 2 cards (this is not a finding about your deck): Tracer Commander; Tracer Side Card.');
-  await expect(legality.locator('details')).toHaveCount(0);
+  await expect(legality).toHaveText('Legality was not checked: card lookup is turned off. This is not a finding about your deck.');
   await expect(diagnostics).not.toContainText('Tracer Main One');
   const add = page.locator('[data-deck-modules-swap="add"]');
   const remove = page.locator('[data-deck-modules-swap="remove"]');

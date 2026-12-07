@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import { compileGuarded } from './support/legality-lookup-guard';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,7 +28,7 @@ test('analyzes a compiled configuration', async ({ page }, testInfo) => {
   await assignWithKeyboard(page, 'unassigned', 'strategy');
   await assignWithKeyboard(page, 'unassigned', 'mana');
 
-  await page.locator('[data-deck-modules-compile]').click();
+  await compileGuarded(page, page.locator('[data-deck-modules-compile]'));
   await expect(page.locator('.deck-modules__report')).toBeVisible();
 
   const analysisResponse = page.waitForResponse('/deck-modules/analyze');

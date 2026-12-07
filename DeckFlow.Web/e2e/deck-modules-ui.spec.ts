@@ -1,4 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
+import { compileGuarded } from './support/legality-lookup-guard';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
 import type { Locator } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -151,7 +152,7 @@ test('imports, assigns, compiles, and remains usable at the current viewport', a
   });
   expect(outline).not.toBe('none:0px');
 
-  await page.locator('[data-deck-modules-compile]').click();
+  await compileGuarded(page, page.locator('[data-deck-modules-compile]'));
   await expect(page.locator('.deck-modules__report')).toBeVisible();
   await expect(page.locator('[data-deck-modules-report-total]')).toHaveText('3');
   await expect(page.locator('[data-deck-modules-diagnostics] li')).toContainText(['The imported command zone is empty.', 'Compiled deck has 3 cards; a Commander deck needs exactly 100.']);
@@ -262,7 +263,7 @@ test('places feedback next to the control that caused it', async ({ page }) => {
 
   const compileButton = page.locator('[data-deck-modules-compile]');
   await expect(compileButton).toBeEnabled();
-  await compileButton.click();
+  await compileGuarded(page, compileButton);
   await expect(feedback('actions').locator('[data-deck-modules-live]')).toHaveText('Deck Modules compilation complete.');
   await expectBelow(feedback('actions'), compileButton);
 });
