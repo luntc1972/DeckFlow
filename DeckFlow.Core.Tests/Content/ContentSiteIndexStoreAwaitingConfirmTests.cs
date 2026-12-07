@@ -70,28 +70,6 @@ public sealed class ContentSiteIndexStoreAwaitingConfirmTests : IDisposable
         Assert.Equal(1, await CountColumnsAsync(conn, "awaiting_confirm_utc"));
     }
 
-    // ── ensureSchemaEnabled:false issues no ALTER ────────────────────────────
-
-    [Fact]
-    public async Task ProdModeStore_DoesNotAlterForAwaitingConfirmUtc()
-    {
-        // Pre-create the (pre-90-03) schema via a switch-ON store first so the prod-mode store
-        // finds an existing table and never auto-creates.
-        await CreateLegacySchemaAsync(_dbPath);
-
-        var prodStore = new ContentSiteIndexStore(
-            RelationalDatabaseConnection.FromSqlitePath(_dbPath),
-            ensureSchemaEnabled: false);
-
-        // EnsureSchemaAsync is a no-op when ensureSchemaEnabled:false — assert directly.
-        await prodStore.EnsureSchemaAsync();
-
-        await using var conn = await RelationalDatabaseConnection
-            .FromSqlitePath(_dbPath)
-            .OpenConnectionAsync();
-        Assert.False(await ColumnExistsAsync(conn, "awaiting_confirm_utc"));
-    }
-
     // ── Row round-trip: null by default; upserts never write the marker ─────
 
     [Fact]

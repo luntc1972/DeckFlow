@@ -11,7 +11,7 @@ namespace DeckFlow.Web.Extensions;
 public static class CategoryKnowledgeServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the category knowledge repository independently of creator style.
+    /// Registers the category knowledge repository.
     /// </summary>
     public static IServiceCollection AddDeckFlowCategoryKnowledge(this IServiceCollection services, IWebHostEnvironment environment)
     {

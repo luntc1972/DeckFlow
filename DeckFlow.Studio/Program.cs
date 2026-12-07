@@ -62,7 +62,7 @@ public partial class Program
 
             builder.Configuration.AddUserSecrets<Program>().AddEnvironmentVariables();
 
-            var (isProdConfigured, isScpConfigured) = ConfigureServices(builder, studioDataDirectory);
+            ConfigureServices(builder, studioDataDirectory);
 
             var app = builder.Build();
             using (var scope = app.Services.CreateScope())
@@ -101,8 +101,6 @@ public partial class Program
             await app.Services.GetRequiredService<SeedManagedBackfill>().RunAsync();
             Log.Information("Content KB seed_managed backfill completed for the local content-kb.db store.");
 
-            Log.Information("Studio prod connection: {Status}", isProdConfigured ? "configured" : "not configured");
-            Log.Information("Studio SCP: {Status}", isScpConfigured ? "configured" : "not configured");
 
             if (!app.Environment.IsDevelopment())
             {
@@ -189,23 +187,14 @@ public partial class Program
         }
     }
 
-    internal static (bool IsProdConfigured, bool IsScpConfigured) ConfigureServices(WebApplicationBuilder builder, string studioDataDirectory)
+    internal static void ConfigureServices(WebApplicationBuilder builder, string studioDataDirectory)
     {
-        var prodConnStr = builder.Configuration["Studio:ProdConnectionString"];
-        var isProdConfigured = !string.IsNullOrEmpty(prodConnStr);
-        // Why: presence-only check — never log values (D-07 / SC5). KeyPassphrase is optional
-        // and so is intentionally excluded from the presence check.
-        var isScpConfigured = !string.IsNullOrEmpty(builder.Configuration["Studio:Scp:Host"])
-            && !string.IsNullOrEmpty(builder.Configuration["Studio:Scp:Username"])
-            && !string.IsNullOrEmpty(builder.Configuration["Studio:Scp:KeyFile"])
-            && !string.IsNullOrEmpty(builder.Configuration["Studio:Scp:RemoteArtifactRoot"]);
         var contentKbDatabasePath = Path.Combine(studioDataDirectory, "content-kb.db");
         var contentKbArtifactRoot = Path.Combine(studioDataDirectory, "content-kb");
 
         Directory.CreateDirectory(studioDataDirectory);
         Directory.CreateDirectory(contentKbArtifactRoot);
 
-        builder.Services.AddSingleton(new StudioConfig(isProdConfigured, isScpConfigured));
         builder.Services.AddSingleton<IPrivateKbRootProvider>(_ => new StudioPrivateKbRootProvider(
             Environment.GetEnvironmentVariable(PrivateKbRoot.EnvironmentVariableName),
             builder.Configuration["ContentKb:PrivateRoot"]));
@@ -320,7 +309,6 @@ public partial class Program
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.SpendCapCoordinator>();
         builder.Services.AddRazorPages();
         builder.Services.AddServerSideBlazor();
-        return (isProdConfigured, isScpConfigured);
     }
 
     private static string ResolveCategoryKnowledgePath(string contentRoot)

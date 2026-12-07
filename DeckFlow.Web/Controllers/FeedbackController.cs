@@ -26,7 +26,7 @@ public sealed class FeedbackController : Controller
     /// Renders the public feedback submission form.
     /// </summary>
     [HttpGet]
-    public IActionResult Index(string? type = null, string? source = null)
+    public IActionResult Index(string? type = null)
     {
         // Why: query parameter `type` otherwise overrides the selected form field through ModelState.
         ModelState.Remove(nameof(type));

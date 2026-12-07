@@ -8,12 +8,12 @@ namespace DeckFlow.Web.Services.Scryfall;
 /// <summary>
 /// Shared Scryfall <c>/cards/collection</c> batch resolver for deck-entry inputs.
 /// </summary>
-public static class ScryfallCollectionResolver
+internal static class ScryfallCollectionResolver
 {
     /// <summary>
     /// Resolves deck entries to Scryfall cards using the supplied collection request executor.
     /// </summary>
-    public static async Task<IReadOnlyList<ScryfallCard>> ResolveCardsAsync(
+    internal static async Task<IReadOnlyList<ScryfallCard>> ResolveCardsAsync(
         IReadOnlyList<DeckEntry> deckCards,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>> executeCollectionAsync,
         string errorMessageSuffix,

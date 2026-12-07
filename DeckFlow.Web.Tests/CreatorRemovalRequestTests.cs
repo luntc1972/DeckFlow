@@ -32,7 +32,7 @@ public sealed class CreatorRemovalRequestTests
         Assert.False(controller.ModelState.IsValid);
         Assert.Null(store.LastSubmission);
 
-        var model = Assert.IsType<FeedbackSubmission>(Assert.IsType<ViewResult>(controller.Index("creator-removal", "/content-kb/123")).Model);
+        var model = Assert.IsType<FeedbackSubmission>(Assert.IsType<ViewResult>(controller.Index("creator-removal")).Model);
         Assert.Equal(FeedbackType.Comment, model.Type);
         var html = await RenderFeedbackViewAsync(model, controller.ViewData.ModelState);
         Assert.DoesNotContain("Creator removal request</option>", html, StringComparison.Ordinal);

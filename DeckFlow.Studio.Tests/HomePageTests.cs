@@ -40,7 +40,6 @@ public sealed class HomePageTests : BunitContext
         Services.AddSingleton<IContentSiteIndexStore>(store);
         Services.AddSingleton(new ContentKbOrchestratorOptions { ArtifactRoot = artifactRoot });
         Services.AddSingleton<PublishStateDeriver>();
-        Services.AddSingleton(new StudioConfig(true, false));
 
         return Render<Home>();
     }
@@ -53,6 +52,8 @@ public sealed class HomePageTests : BunitContext
         home.WaitForAssertion(() =>
         {
             Assert.NotEmpty(home.FindAll("[data-publish-state]"));
+            Assert.DoesNotContain("Prod connection", home.Markup);
+            Assert.DoesNotContain("sync pages", home.Markup);
             foreach (var route in routes)
             {
                 Assert.Empty(home.FindAll($"a[href='/{route}'], a[href='{route}']"));

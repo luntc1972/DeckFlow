@@ -63,14 +63,9 @@ public sealed class ContentSiteIndexStoreVisibilityTests : IDisposable
     private sealed class ThrowingSuppressionStore : ICreatorSuppressionStore
     {
         private static InvalidOperationException Failure() => new("Suppression table unreadable.");
-        public Task ApplySnapshotAsync(CreatorSuppressionSnapshot snapshot, CancellationToken cancellationToken = default) => throw Failure();
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => throw Failure();
         public Task<long> GetRevisionAsync(CancellationToken cancellationToken = default) => throw Failure();
-        public Task<long?> GetSyncedRevisionAsync(CancellationToken cancellationToken = default) => throw Failure();
-        public Task<bool> IsStaleComparedToAsync(ICreatorSuppressionStore productionStore, CancellationToken cancellationToken = default) => throw Failure();
         public Task<IReadOnlyList<CreatorSuppression>> ListAsync(CancellationToken cancellationToken = default) => throw Failure();
-        public Task<CreatorSuppressionSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default) => throw Failure();
-        public Task SetAliasesAsync(string slug, IReadOnlyList<string> aliases, CancellationToken cancellationToken = default) => throw Failure();
         public Task SuppressAsync(string slug, IReadOnlyList<string> aliases, string reason, DateTimeOffset requestedUtc, string? note, CancellationToken cancellationToken = default) => throw Failure();
         public Task UnsuppressAsync(string slug, CancellationToken cancellationToken = default) => throw Failure();
     }

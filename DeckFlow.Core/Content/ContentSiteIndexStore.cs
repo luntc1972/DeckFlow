@@ -14,7 +14,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
 {
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ICreatorSuppressionFilter? _suppressionFilter;
-    private readonly bool _ensureSchemaEnabled;
     private readonly Func<CancellationToken, Task<DbConnection>>? _connectionFactoryOverride;
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
@@ -34,13 +33,8 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
     /// <param name="connectionInfo">Provider + connection string descriptor.</param>
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     /// <param name="identityResolver">Lazy creator identity resolver for public suppression checks.</param>
-    /// <param name="ensureSchemaEnabled">
-    /// When <c>true</c> (default) the store auto-creates/backfills its schema on first use. When
-    /// <c>false</c> (prod-pointed stores, D-09/D-10) <see cref="EnsureSchemaAsync"/> is a no-op so the
-    /// store never issues CREATE/ALTER/DROP — prod schema is owned by the web app's startup path.
-    /// </param>
-    public ContentSiteIndexStore(RelationalDatabaseConnection connectionInfo, bool ensureSchemaEnabled = true, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
-        : this(connectionInfo, ensureSchemaEnabled, connectionFactoryOverride: null, suppressionStore, identityResolver) { }
+    public ContentSiteIndexStore(RelationalDatabaseConnection connectionInfo, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
+        : this(connectionInfo, connectionFactoryOverride: null, suppressionStore, identityResolver) { }
 
     /// <summary>
     /// Test-seam constructor: injects a connection-factory override so tests can wrap the real
@@ -49,7 +43,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
     /// The public constructors pass <c>null</c> and behave exactly as production.
     /// </summary>
     /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">Whether schema auto-ensure runs.</param>
     /// <param name="connectionFactoryOverride">
     /// Optional connection factory used by <see cref="OpenConnectionAsync"/> in place of the live one.
     /// </param>
@@ -57,7 +50,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
     /// <param name="identityResolver">Lazy creator identity resolver for public suppression checks.</param>
     internal ContentSiteIndexStore(
         RelationalDatabaseConnection connectionInfo,
-        bool ensureSchemaEnabled,
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride,
         ICreatorSuppressionStore? suppressionStore = null,
         Lazy<ICreatorIdentityResolver>? identityResolver = null)
@@ -65,7 +57,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         ArgumentNullException.ThrowIfNull(connectionInfo);
         _connectionInfo = connectionInfo;
         _suppressionFilter = CreatorSuppressionFilter.CreateOrNull(suppressionStore, identityResolver);
-        _ensureSchemaEnabled = ensureSchemaEnabled;
         _connectionFactoryOverride = connectionFactoryOverride;
         if (_connectionInfo.IsSqlite)
         {
@@ -80,9 +71,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
     /// <inheritdoc />
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
     {
-        // Why: prod-pointed stores (D-09) disable schema-ensure entirely — no CREATE/ALTER/DROP is
-        // issued against prod. Placed before the _schemaReady fast-path so the ~20 call sites are untouched.
-        if (!_ensureSchemaEnabled) return;
         if (_schemaReady) return;
         await _schemaGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

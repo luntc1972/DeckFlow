@@ -13,7 +13,7 @@ public static class HttpClientServiceCollectionExtensions
 {
     /// <summary>
     /// Registers all named HttpClients (commander-banlist, commander-spellbook, scryfall-rest,
-    /// scryfall-tagger, youtube-metadata, render-api), the <see cref="System.Net.CookieContainer"/> singleton,
+    /// scryfall-tagger, render-api), the <see cref="System.Net.CookieContainer"/> singleton,
     /// and the <see cref="ScryfallTaggerHttpClient"/> typed-client singletons.
     /// </summary>
     /// <remarks>
@@ -124,12 +124,6 @@ public static class HttpClientServiceCollectionExtensions
         });
         services.AddSingleton<IScryfallTaggerHttpClient>(sp => sp.GetRequiredService<ScryfallTaggerHttpClient>());
 
-        // Admin YouTube export: transient lister so each request gets a factory-managed
-        // HttpClient (handler rotation) for the per-video YoutubeExplode metadata calls.
-        services.AddHttpClient("youtube-metadata", c => c.Timeout = TimeSpan.FromMinutes(5));
-        services.AddTransient<DeckFlow.Core.Integration.IYouTubeChannelVideoLister>(sp =>
-            new DeckFlow.Core.Integration.YouTubeChannelVideoLister(
-                sp.GetRequiredService<IHttpClientFactory>().CreateClient("youtube-metadata")));
 
         return services;
     }
