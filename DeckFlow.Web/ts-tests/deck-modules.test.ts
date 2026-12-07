@@ -1487,6 +1487,58 @@ describe('DeckFlowDeckModules', () => {
         expect(document.querySelector('[data-deck-modules-diagnostics] details')).toBeNull();
     });
 
+    it('renderDiagnostics_LookupDisabledWithStructuralDiagnostic_ShowsStructuralItemAndOneSentence', async () => {
+        await prepareDiagnosticReports({ legalityLookupDisabled: true, diagnostics: [
+            { rule: 'TotalCardCount', affectedIdentifiers: ['99'] },
+            ...unverifiable(['Sol Ring']).diagnostics
+        ] });
+        await compileDiagnosticReport();
+        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([
+            'Compiled deck has 99 cards; a Commander deck needs exactly 100.',
+            notCheckedText
+        ]);
+    });
+
+    it('renderDiagnostics_LookupDisabledAndVerifiedLegal_HidesVerifiedLine', async () => {
+        await prepareDiagnosticReports({ ...verifiedReport, legalityLookupDisabled: true });
+        await compileDiagnosticReport();
+        expect(verifiedLine().hidden).toBe(true);
+        expect(verifiedLine().textContent).toBe('');
+        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([notCheckedText]);
+    });
+
+    it('renderDiagnostics_LookupDisabledWithNoLookupDiagnostics_StillShowsSentenceOnce', async () => {
+        await prepareDiagnosticReports({ diagnostics: [], legalityLookupDisabled: true });
+        await compileDiagnosticReport();
+        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([notCheckedText]);
+    });
+
+    it('renderDiagnostics_LookupDisabledFalse_RendersUnverifiableAsBefore', async () => {
+        const names = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
+        await prepareDiagnosticReports({ ...unverifiable(names), legalityLookupDisabled: false });
+        await compileDiagnosticReport();
+        const item = diagnosticItem();
+        expect(inlineSentence(item)).toBe(`Legality could not be verified for 100 cards (this is not a finding about your deck): ${names.slice(0, 10).join('; ')}; and 90 more.`);
+        expect(document.querySelectorAll('[data-deck-modules-diagnostics] li')).toHaveLength(1);
+        const details = item.querySelector('details')!;
+        expect(item.querySelectorAll('details')).toHaveLength(1);
+        expect(details.open).toBe(false);
+        expect(details.querySelector('summary')!.textContent).toBe('Show the other 90');
+        expect(inlineSentence(details)).toBe(`${names.slice(10).join('; ')}.`);
+        expect(verifiedLine().hidden).toBe(true);
+    });
+
+    it('renderDiagnostics_RecompileAfterLookupOff_DropsSentence', async () => {
+        await prepareDiagnosticReports({ ...unverifiable(['Sol Ring']), legalityLookupDisabled: true }, { ...verifiedReport, legalityLookupDisabled: false });
+        await compileDiagnosticReport();
+        expect(diagnosticItem().textContent).toBe(notCheckedText);
+        expect(verifiedLine().hidden).toBe(true);
+        await compileDiagnosticReport();
+        expect(document.querySelectorAll('[data-deck-modules-diagnostics] li')).toHaveLength(0);
+        expect(verifiedLine().hidden).toBe(false);
+        expect(verifiedLine().textContent).toBe(verifiedText);
+    });
+
     it('renderDiagnostic_UnverifiableCardFacts_NamesUpToTenInlineAndTheRestInDetails', async () => {
         const names = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
         await prepareDiagnosticReports(unverifiable(names));
