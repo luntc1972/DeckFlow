@@ -35,6 +35,40 @@ public sealed class DeckModulesLookupRateLimitHostTests
         });
     }
 
+    [Fact]
+    public async Task ExportRateLimit_AfterThirtyCompiles_ExportFromSameClientIsRejected()
+    {
+        await WithHostAsync(async client =>
+        {
+            for (var i = 0; i < DeckModulesLookupRateLimit.PermitLimit; i++)
+            {
+                using var response = await PostAsync(client, "/deck-modules/compile", "203.0.113.10");
+                Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
+            }
+
+            using var rejected = await PostAsync(client, "/deck-modules/export", "203.0.113.10");
+            Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        });
+    }
+
+    [Fact]
+    public async Task FeedbackRateLimit_Rejected_DoesNotGetDeckModulesJson()
+    {
+        await WithHostAsync(async client =>
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                using var response = await PostAsync(client, "/Feedback", "203.0.113.10");
+                Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
+            }
+
+            using var rejected = await PostAsync(client, "/Feedback", "203.0.113.10");
+            Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+            Assert.NotEqual("application/json", rejected.Content.Headers.ContentType?.MediaType);
+            Assert.DoesNotContain(DeckModulesLookupRateLimit.RejectionMessage, await rejected.Content.ReadAsStringAsync());
+        });
+    }
+
     private static async Task WithHostAsync(Func<HttpClient, Task> test)
     {
         var tempDirectory = Path.Combine(Path.GetTempPath(), $"deck-modules-rate-limit-{Guid.NewGuid():N}");

@@ -10,11 +10,13 @@ using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
+using DeckFlow.Web.Security;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -295,6 +297,24 @@ public sealed class DeckModulesControllerTests
 
             Assert.NotNull(gate);
             Assert.Equal("tool.deck-modules.enabled", gate!.Key);
+        }
+    }
+
+    [Fact]
+    public void CompileAndExport_RateLimiting_UseDeckModulesLookupPolicy()
+    {
+        foreach (var action in GetDeckModulesActions())
+        {
+            var rateLimit = action.GetCustomAttribute<EnableRateLimitingAttribute>();
+            if (action.Name is "Compile" or "Export")
+            {
+                Assert.NotNull(rateLimit);
+                Assert.Equal(DeckModulesLookupRateLimit.PolicyName, rateLimit.PolicyName);
+            }
+            else
+            {
+                Assert.Null(rateLimit);
+            }
         }
     }
 

@@ -100,6 +100,7 @@ public sealed class DeckModulesController : DeckToolControllerBase
     /// <summary>Exports a compiled Deck Modules configuration as text.</summary>
     [HttpPost("/deck-modules/export")]
     [FeatureFlagGate(FlagKey)]
+    [EnableRateLimiting(DeckModulesLookupRateLimit.PolicyName)]
     public IActionResult Export([FromBody] DeckModulesCompilationRequest? request)
     {
         if (!SameOriginRequestValidator.IsValid(Request))
