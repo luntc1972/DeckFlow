@@ -87,7 +87,7 @@ public sealed record CutLabStructuralFindingsResult(
 /// <summary>A Cut Lab pool card with the role and category data the detectors consume.</summary>
 /// <param name="Name">Display card name.</param>
 /// <param name="ManaValue">Front-face mana value used for curve bucketing.</param>
-/// <param name="IsLand">Whether the front face is a land.</param>
+/// <param name="IsLand">Whether the card counts as a land: a land front face or a modal DFC land back face.</param>
 /// <param name="Roles">Assigned structural role keys for the card.</param>
 /// <param name="Categories">Crowd-sourced category tags for the card.</param>
 public sealed record CutLabAnalyzedCard(

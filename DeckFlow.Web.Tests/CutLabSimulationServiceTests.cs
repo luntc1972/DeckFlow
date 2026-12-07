@@ -172,6 +172,39 @@ public sealed class CutLabSimulationServiceTests
     }
 
     [Theory]
+    [InlineData("modal_dfc", 1)]
+    [InlineData("transform", 0)]
+    public async Task BuildSnapshotResult_DoubleFacedBackLand_CountsOnlyModalAsLand(string layout, int expectedExtraLands)
+    {
+        TestPool pool = BuildCedhPool();
+        TestPool withDoubleFaced = AddDoubleFacedBackLand(pool, layout);
+        var service = CreateService(new FakeResolver(withDoubleFaced.Cards));
+
+        CutLabSimulationResult baseline = await CreateService(new FakeResolver(pool.Cards))
+            .BuildSnapshotResult(pool.WorkingList, "cEDH", trialsOverride: 32);
+        CutLabSimulationResult result = await service.BuildSnapshotResult(withDoubleFaced.WorkingList, "cEDH", trialsOverride: 32);
+        (int actual, _) = await service.GetLandCountsAsync(withDoubleFaced.WorkingList, "cEDH");
+
+        Assert.Equal(baseline.ActualLands + expectedExtraLands, result.ActualLands);
+        Assert.Equal(result.ActualLands, actual);
+    }
+
+    [Theory]
+    [InlineData("modal_dfc", 0)]
+    [InlineData("transform", 1)]
+    public async Task BuildSnapshot_DoubleFacedBackLand_CurveExcludesOnlyModalLand(string layout, int expectedCurveIncrease)
+    {
+        TestPool pool = BuildCedhPool();
+        TestPool withDoubleFaced = AddDoubleFacedBackLand(pool, layout);
+
+        CutLabMetricSnapshot baseline = await CreateService(new FakeResolver(pool.Cards)).BuildSnapshot(pool.WorkingList, "cEDH");
+        CutLabMetricSnapshot result = await CreateService(new FakeResolver(withDoubleFaced.Cards))
+            .BuildSnapshot(withDoubleFaced.WorkingList, "cEDH");
+
+        Assert.Equal(CurveValue(baseline) + expectedCurveIncrease, CurveValue(result));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task GetLandCountsAsync_UnresolvableName_MatchesFullSnapshotAndAvoidsRepeatLookup(bool knownMissing)
@@ -1036,6 +1069,29 @@ public sealed class CutLabSimulationServiceTests
             null,
             Cmc: cmc,
             ProducedMana: producedMana);
+
+    private static double CurveValue(CutLabMetricSnapshot snapshot)
+        => Assert.Single(snapshot.Metrics, metric => metric.Kind == CutLabMetricKind.Curve).Value;
+
+    private static TestPool AddDoubleFacedBackLand(TestPool pool, string layout)
+    {
+        const string name = "Double Faced Test";
+        const string typeLine = "Instant // Land";
+        const string manaCost = "{1}{R}";
+        // Why: real Scryfall modal DFCs carry the land face's produced_mana at the top level; without
+        // it Core's classifier skips the land face and the fixture would not match production data.
+        ScryfallCard card = Spell(name, typeLine, manaCost: manaCost, oracleText: "Deal 1 damage.", cmc: 2, producedMana: ["R"]) with
+        {
+            Layout = layout,
+            CardFaces =
+            [
+                new ScryfallCardFace(name, manaCost, "Instant", "Deal 1 damage.", null, null),
+                new ScryfallCardFace("Double Faced Test Cave", null, "Land", "{T}: Add {R}.", null, null),
+            ],
+        };
+
+        return new TestPool([.. pool.WorkingList, PoolCard(name, typeLine)], [.. pool.Cards, card]);
+    }
 
     private sealed record TestPool(IReadOnlyList<CutLabPoolCard> WorkingList, IReadOnlyList<ScryfallCard> Cards);
 

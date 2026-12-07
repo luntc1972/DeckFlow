@@ -652,7 +652,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         // Why: Curve is a continuous quantity metric; thresholded findings would make one cut
         // crossing the congestion boundary change the value by the whole bucket.
         return facts
-            .Where(fact => !CutLabLockRules.IsLand(fact.TypeLine))
+            .Where(fact => !CutLabLockRules.IsLand(fact))
             .GroupBy(fact => CutLabStructuralFindings.ManaValueBucket(fact.ManaValue))
             .Select(bucket => bucket.Sum(fact => fact.Quantity))
             .DefaultIfEmpty(0)

@@ -102,6 +102,13 @@ public static class CutLabLockRules
     public static bool IsLand(string? typeLine)
         => CardTypeLine.FrontFace(typeLine).Contains("Land", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True when the card counts as a land in Cut Lab: a land front face or a modal DFC land back face.</summary>
+    /// <param name="fact">Resolved card fact.</param>
+    /// <returns><see langword="true"/> when the card can be played as a land from hand; otherwise <see langword="false"/>.</returns>
+    // Why: HasLandFace excludes transform backs, which are never playable as a land from hand.
+    public static bool IsLand(CardFact fact)
+        => IsLand(fact.TypeLine) || fact.HasLandFace;
+
     private static bool NamesMatch(string left, string right)
         => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
