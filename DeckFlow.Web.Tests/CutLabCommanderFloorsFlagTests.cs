@@ -301,7 +301,7 @@ public sealed class CutLabCommanderFloorsFlagTests
 
     private sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,

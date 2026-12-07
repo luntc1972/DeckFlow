@@ -774,7 +774,7 @@ public sealed class MetaGapServiceTests
             new ArchidektParser(),
             edhTop16Client,
             commanderSpellbookService ?? new FakeCommanderSpellbookService(),
-            executeCollectionAsync: resolver.ExecuteCollectionAsync,
+            executeCollectionAsync: (request, cancellationToken) => resolver.ExecuteCollectionAsync(request, cancellationToken),
             executeSearchAsync: resolver.ExecuteSearchAsync);
     }
 
@@ -864,7 +864,7 @@ public sealed class MetaGapServiceTests
         /// </summary>
         public HashSet<string> MissingFromCollection { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             var identifiers = request.Parameters
                 .FirstOrDefault(parameter => string.Equals(parameter.Name, "application/json", StringComparison.OrdinalIgnoreCase))

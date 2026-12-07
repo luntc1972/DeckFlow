@@ -541,7 +541,7 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
 
     private sealed class FakeResolver(IReadOnlyDictionary<string, ScryfallCard> cardsByName) : IScryfallCardResolver
     {
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,

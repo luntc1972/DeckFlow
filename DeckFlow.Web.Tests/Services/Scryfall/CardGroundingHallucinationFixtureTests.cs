@@ -250,7 +250,7 @@ public sealed class CardGroundingHallucinationFixtureTests
         public Func<string, Task<RestResponse<ScryfallCard>>> ExecuteNamedFuzzyAsyncImpl { get; init; }
             = _ => Task.FromResult(NamedResponse(HttpStatusCode.NotFound));
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => ExecuteCollectionAsyncImpl(request);
 
         public Task<RestResponse<ScryfallCard>> ExecuteNamedFuzzyAsync(string cardName, CancellationToken cancellationToken)

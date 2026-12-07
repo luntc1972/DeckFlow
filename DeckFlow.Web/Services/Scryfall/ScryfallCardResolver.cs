@@ -17,7 +17,13 @@ public interface IScryfallCardResolver
     /// <summary>
     /// Executes a single Scryfall collection request and returns the raw response.
     /// </summary>
-    Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken);
+    Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        => ExecuteCollectionAsync(request, cancellationToken, null);
+
+    /// <summary>
+    /// Executes a collection request, invoking the admission callback immediately before an upstream attempt.
+    /// </summary>
+    Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted);
 
     /// <summary>
     /// Performs the shared exact-name fallback search used when collection lookup misses a card.
@@ -77,7 +83,7 @@ public sealed class ScryfallCardResolver : IScryfallCardResolver
     // length rather than the collection endpoint's JSON body. See docs/decisions/0004 and 06-CONTEXT.md.
     private const int SearchFallbackChunkSize = 60;
 
-    private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>> _executeCollectionAsync;
+    private readonly Func<RestRequest, CancellationToken, Action?, Task<RestResponse<ScryfallCollectionResponse>>> _executeCollectionAsync;
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>> _executeSearchAsync;
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>> _executeNamedAsync;
     private readonly ScryfallCollectionCardCache _collectionCardCache;
@@ -115,13 +121,24 @@ public sealed class ScryfallCardResolver : IScryfallCardResolver
         _collectionCardCache = collectionCardCache ?? new ScryfallCollectionCardCache();
         var pipeline = pipelineProvider.GetPipeline<RestResponse>("scryfall") ?? ResiliencePipeline<RestResponse>.Empty;
         var client = restClientOverride ?? scryfallRestClientFactory.Create();
-        _executeCollectionAsync = executeCollectionAsyncOverride ?? ((request, cancellationToken) =>
-            ScryfallThrottle.ExecuteAsync(
-                ScryfallEndpoint.Collection,
-                token => pipeline.ExecuteAsync(
-                    async pollyCt => await client.ExecuteAsync<ScryfallCollectionResponse>(request, pollyCt).ConfigureAwait(false),
-                    token).AsTask(),
-                cancellationToken));
+        _executeCollectionAsync = executeCollectionAsyncOverride is not null
+            ? (request, cancellationToken, onRequestAdmitted) =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                onRequestAdmitted?.Invoke();
+                return executeCollectionAsyncOverride(request, cancellationToken);
+            }
+        : (request, cancellationToken, onRequestAdmitted) => ScryfallThrottle.ExecuteAsync(
+            ScryfallEndpoint.Collection,
+            token => pipeline.ExecuteAsync(
+                async pollyCt =>
+                {
+                    pollyCt.ThrowIfCancellationRequested();
+                    onRequestAdmitted?.Invoke();
+                    return await client.ExecuteAsync<ScryfallCollectionResponse>(request, pollyCt).ConfigureAwait(false);
+                },
+                token).AsTask(),
+            cancellationToken);
         _executeSearchAsync = executeSearchAsyncOverride ?? ((request, cancellationToken) =>
             ScryfallThrottle.ExecuteAsync(
                 ScryfallEndpoint.Search,
@@ -140,9 +157,13 @@ public sealed class ScryfallCardResolver : IScryfallCardResolver
 
     /// <inheritdoc/>
     public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        => ExecuteCollectionAsync(request, cancellationToken, null);
+
+    /// <inheritdoc/>
+    public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return _executeCollectionAsync(request, cancellationToken);
+        return _executeCollectionAsync(request, cancellationToken, onRequestAdmitted);
     }
 
     /// <inheritdoc/>

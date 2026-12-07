@@ -1988,7 +1988,7 @@ public sealed class CutLabControllerTests
     {
         public int ResolveSingleCalls { get; private set; }
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request));
 
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)

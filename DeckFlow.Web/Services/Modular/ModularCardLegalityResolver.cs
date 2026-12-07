@@ -83,12 +83,13 @@ internal sealed class ModularCardLegalityResolver(
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         foreach (var chunk in ScryfallBatching.Chunk(misses.Take(_maxUpstreamNames).ToArray(), ScryfallLimits.CollectionBatchSize))
         {
+            var requestAdmitted = false;
             try
             {
                 linked.Token.ThrowIfCancellationRequested();
                 var request = new RestRequest("cards/collection", Method.Post);
                 request.AddJsonBody(new { identifiers = chunk.Select(pair => new { name = ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value) }).ToArray() });
-                var response = await scryfallCardResolver.ExecuteCollectionAsync(request, linked.Token);
+                var response = await scryfallCardResolver.ExecuteCollectionAsync(request, linked.Token, () => requestAdmitted = true);
                 linked.Token.ThrowIfCancellationRequested();
                 if ((int)response.StatusCode is < 200 or >= 300 || response.Data is null)
                 {
@@ -124,8 +125,13 @@ internal sealed class ModularCardLegalityResolver(
             }
             catch (OperationCanceledException) when (budget.IsCancellationRequested)
             {
-                // Why: Budget expiry includes time queued behind the shared ScryfallThrottle Collection gate.
-                // It is not evidence of an upstream outage; marking it would let one client suppress lookups for every user (WR-01).
+                // Why: Expiry while queued at the shared ScryfallThrottle gate is not evidence of an outage.
+                // After admission, expiry may indicate upstream slowness or rate limiting, so honor back-pressure.
+                if (requestAdmitted)
+                {
+                    MarkOutage();
+                }
+
                 logger.LogWarning("Legality lookup budget expired with {ChunkCount} names in the current chunk", chunk.Count);
                 break;
             }

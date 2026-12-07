@@ -402,7 +402,7 @@ public sealed class CutLabFunctionalTwinsFlagTests
 
     private sealed class FakeResolver(IReadOnlyDictionary<string, ScryfallCard> cards) : IScryfallCardResolver
     {
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken) => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.OK, Data = new ScryfallCollectionResponse(cards.Values.ToList(), null) });
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null) => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.OK, Data = new ScryfallCollectionResponse(cards.Values.ToList(), null) });
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken) => Task.FromResult(cards.TryGetValue(cardName, out ScryfallCard? card) ? card : null);
         public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken) => SearchFallbackCardAsync(cardName, cancellationToken);
         public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken) => SearchFallbackCardAsync(cardName, cancellationToken);

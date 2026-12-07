@@ -447,7 +447,7 @@ public sealed class MeasuredStyleProfileBuilderTests
         object lockObject,
         IReadOnlyDictionary<string, ScryfallCard> cardsByName) : IScryfallCardResolver
     {
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             lock (lockObject)
             {
@@ -849,7 +849,7 @@ public sealed class MeasuredStyleProfileBuilderTests
 
     private sealed class FakeScryfallCardResolver(IReadOnlyDictionary<string, ScryfallCard> cardsByName) : IScryfallCardResolver
     {
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,

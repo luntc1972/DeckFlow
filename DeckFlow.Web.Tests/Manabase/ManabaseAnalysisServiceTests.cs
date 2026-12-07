@@ -2679,7 +2679,7 @@ public sealed class ManabaseAnalysisServiceTests
 
     private sealed class ThrowingCollectionResolver : IScryfallCardResolver
     {
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => throw new Xunit.Sdk.XunitException("ManabaseAnalysisService must delegate collection requests to IScryfallCollectionProtocol.");
 
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
@@ -2703,7 +2703,7 @@ public sealed class ManabaseAnalysisServiceTests
 
         public List<RestRequest> Requests { get; } = [];
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             CollectionCallCount++;
             Requests.Add(request);
@@ -2748,7 +2748,7 @@ public sealed class ManabaseAnalysisServiceTests
 
         public FakeResolver(List<ScryfallCard> cards) => _cards = cards;
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,
@@ -2775,7 +2775,7 @@ public sealed class ManabaseAnalysisServiceTests
 
         public int FallbackCallCount { get; private set; }
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             CollectionCallCount++;
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)

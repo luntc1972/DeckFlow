@@ -327,7 +327,7 @@ public sealed class CutLabOriginalEntriesTests
 
     private sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             var matches = cards.ToList();
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)

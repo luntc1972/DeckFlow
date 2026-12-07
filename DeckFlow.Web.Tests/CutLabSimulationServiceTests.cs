@@ -969,7 +969,7 @@ public sealed class CutLabSimulationServiceTests
         public HttpStatusCode CollectionStatusCode { get; init; } = HttpStatusCode.OK;
         public List<string> ResolveSingleNames { get; } = [];
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => CountCollection(request);
 
         private Task<RestResponse<ScryfallCollectionResponse>> CountCollection(RestRequest request)

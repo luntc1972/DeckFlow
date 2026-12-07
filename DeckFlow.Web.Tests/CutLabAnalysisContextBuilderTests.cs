@@ -1410,7 +1410,7 @@ public sealed class CutLabAnalysisContextBuilderTests
         /// <summary>When outside [200,300), <see cref="ExecuteCollectionAsync"/> returns this status with a null payload, simulating a batch-call failure (e.g. a 429 on cards/collection).</summary>
         public HttpStatusCode CollectionStatusCode { get; set; } = HttpStatusCode.OK;
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             ExecuteCollectionCalls++;
             if ((int)CollectionStatusCode is < 200 or >= 300)
@@ -1478,7 +1478,7 @@ public sealed class CutLabAnalysisContextBuilderTests
 
     private sealed class ThrowingResolver : IScryfallCardResolver
     {
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
             => throw new Xunit.Sdk.XunitException("ExecuteCollectionAsync should not be called for synthetic basics.");
 
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)

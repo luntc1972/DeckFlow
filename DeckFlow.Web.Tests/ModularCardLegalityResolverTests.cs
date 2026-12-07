@@ -439,19 +439,45 @@ public sealed class ModularCardLegalityResolverTests
     }
 
     [Fact]
-    public async Task ResolveAsync_BudgetExpiry_DoesNotSetOutageMarker()
+    public async Task ResolveAsync_BudgetExpiresBeforeAdmission_DoesNotSetOutageMarker()
     {
         using var caller = new CancellationTokenSource();
-        var upstream = new FakeScryfallLegalityResolver { WaitForCancellationOnCall = 1 };
-        var resolver = CreateResolver(upstream, TimeProvider.System, TimeSpan.FromMilliseconds(50));
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch, useManualTimers: true);
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellationOnCall = 1, WaitBeforeAdmission = true };
+        var resolver = CreateResolver(upstream, clock);
         var lookup = resolver.ResolveAsync(["X"], caller.Token);
         try
         {
-            Assert.Same(lookup, await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(2))));
-            await lookup;
+            Assert.Single(upstream.Requests);
+            Assert.Equal(0, upstream.AdmittedRequests);
+            clock.Advance(ModularCardLegalityResolver.DefaultLookupBudget + TimeSpan.FromSeconds(1));
+            await lookup.WaitAsync(TimeSpan.FromSeconds(2));
             var catalog = await resolver.ResolveAsync(["Y"]);
             Assert.Equal(2, upstream.Requests.Count);
-            Assert.NotNull(catalog.GetFacts(CardNormalizer.Normalize("Y")));
+            AssertPresent(catalog, "Y");
+        }
+        finally
+        {
+            caller.Cancel();
+        }
+    }
+
+    [Fact]
+    public async Task ResolveAsync_BudgetExpiresAfterRequestAdmitted_SetsOutageMarker()
+    {
+        using var caller = new CancellationTokenSource();
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch, useManualTimers: true);
+        var upstream = new FakeScryfallLegalityResolver { WaitForCancellationOnCall = 1 };
+        var resolver = CreateResolver(upstream, clock);
+        var lookup = resolver.ResolveAsync(["X"], caller.Token);
+        try
+        {
+            Assert.Equal(1, upstream.AdmittedRequests);
+            clock.Advance(ModularCardLegalityResolver.DefaultLookupBudget + TimeSpan.FromSeconds(1));
+            await lookup.WaitAsync(TimeSpan.FromSeconds(2));
+            var catalog = await resolver.ResolveAsync(["Y"]);
+            Assert.Single(upstream.Requests);
+            Assert.Null(catalog.GetFacts(CardNormalizer.Normalize("Y")));
         }
         finally
         {

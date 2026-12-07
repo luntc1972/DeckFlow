@@ -546,7 +546,7 @@ public sealed class DeckHistoryPageServiceTests
 
         public int ExecuteCollectionCallCount { get; private set; }
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             ExecuteCollectionCallCount++;
             return OnExecuteCollectionAsync is null

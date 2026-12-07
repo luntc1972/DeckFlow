@@ -34,7 +34,11 @@ internal sealed class FakeScryfallLegalityResolver : IScryfallCardResolver
 
     public int? WaitForCancellationOnCall { get; init; }
 
-    public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+    public bool WaitBeforeAdmission { get; init; }
+
+    public int AdmittedRequests { get; private set; }
+
+    public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
     {
         Assert.Equal(Method.Post, request.Method);
         Assert.Equal("cards/collection", request.Resource);
@@ -46,6 +50,12 @@ internal sealed class FakeScryfallLegalityResolver : IScryfallCardResolver
         {
             _requests.Add(names);
             call = _requests.Count;
+        }
+
+        if (!WaitBeforeAdmission || !(WaitForCancellation || WaitForCancellationOnCall == call))
+        {
+            AdmittedRequests++;
+            onRequestAdmitted?.Invoke();
         }
 
         if (WaitForCancellation || WaitForCancellationOnCall == call)

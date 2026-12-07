@@ -3746,7 +3746,7 @@ public sealed class CutLabPageServiceTests
 
         public Action? OnCollection { get; init; }
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             OnCollection?.Invoke();
             if (TransientCollectionFailures > 0)
@@ -3799,7 +3799,7 @@ public sealed class CutLabPageServiceTests
 
         public Dictionary<string, int> ResolveSingleCallsByName { get; } = new(StringComparer.Ordinal);
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             ExecuteCollectionCalls++;
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)

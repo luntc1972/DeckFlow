@@ -393,7 +393,7 @@ public sealed class CardGroundingGuardTests
 
         public int ExecuteNamedFuzzyCallCount { get; private set; }
 
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
         {
             ExecuteCollectionCallCount++;
             return ExecuteCollectionAsyncImpl(request);
