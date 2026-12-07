@@ -547,8 +547,7 @@ public sealed class DeckModulesPageServiceTests
                 ["Mountain"] = FakeScryfallLegalityResolver.CreateCard("Mountain", "Basic Land — Mountain", "legal", colorIdentity: ["R"]),
             },
         };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var commandZone = new[] { Entry("Red Commander", 1, "commander") };
         var coreEntries = new[] { Entry("Black Lotus", 1), Entry("Counterspell", 1), Entry("Lightning Bolt", 2), Entry("Mountain", 20) };
         var request = new DeckModulesCompilationRequest
@@ -584,8 +583,7 @@ public sealed class DeckModulesPageServiceTests
                     "A deck can have up to seven cards named Seven Dwarves.", ["R"]),
             },
         };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var commandZone = new[] { Entry("Red Commander", 1, "commander") };
         var coreEntries = new[] { Entry("Seven Dwarves", 8) };
         var request = new DeckModulesCompilationRequest
@@ -617,8 +615,7 @@ public sealed class DeckModulesPageServiceTests
                     "A deck can have up to seven cards named Seven Dwarves.", ["R"]),
             },
         };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var commandZone = new[] { Entry("Red Commander", 1, "commander") };
         var coreEntries = new[] { Entry("Seven Dwarves", 7) };
         var request = new DeckModulesCompilationRequest
@@ -641,8 +638,7 @@ public sealed class DeckModulesPageServiceTests
     public async Task CompileAsync_LegalHundredCardConfigurationFromLargerPool_IsVerifiedLegal()
     {
         var upstream = new FakeScryfallLegalityResolver { AnswerEverything = true };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var import = await ImportPoolFixtureAsync(service);
 
         var result = await service.CompileAsync(BuildPoolRequest(import));
@@ -669,8 +665,7 @@ public sealed class DeckModulesPageServiceTests
                 ["Counterspell"] = FakeScryfallLegalityResolver.CreateCard("Counterspell", "Instant", "legal", colorIdentity: ["U"]),
             },
         };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var commandZone = new[] { Entry("Red Commander", 1, "commander") };
         var coreEntries = new[] { Entry("Counterspell", 1) };
         var request = new DeckModulesCompilationRequest
@@ -710,8 +705,7 @@ public sealed class DeckModulesPageServiceTests
     public async Task CompileAsync_BannedCardFromScryfall_NamesItUnderBannedCard()
     {
         var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
 
         var result = await service.CompileAsync(BuildMinimalTwoAlternativeRequest());
 
@@ -761,8 +755,7 @@ public sealed class DeckModulesPageServiceTests
         {
             Respond = (_, _, _) => throw new HttpRequestException("Scryfall unavailable"),
         };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var request = BuildMinimalTwoAlternativeRequest();
 
         var result = await service.CompileAsync(request);
@@ -785,8 +778,7 @@ public sealed class DeckModulesPageServiceTests
                 StatusCode = HttpStatusCode.InternalServerError,
             }),
         };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var request = BuildMinimalTwoAlternativeRequest();
 
         var result = await service.CompileAsync(request);
@@ -805,8 +797,7 @@ public sealed class DeckModulesPageServiceTests
                 ? FakeScryfallLegalityResolver.LegalResponse(request, names)
                 : new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = HttpStatusCode.InternalServerError }),
         };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var import = await ImportPoolFixtureAsync(service);
 
         var result = await service.CompileAsync(BuildPoolRequest(import));
@@ -861,8 +852,7 @@ public sealed class DeckModulesPageServiceTests
     public async Task CompileAsync_SecondCompileOfSameConfiguration_MakesNoFurtherUpstreamCall()
     {
         var upstream = new FakeScryfallLegalityResolver { AnswerEverything = false };
-        var resolver = new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance);
-        var service = CreateService(CreateLoader(), legalityResolver: resolver);
+        var service = CreateLegalityService(upstream);
         var request = BuildMinimalTwoAlternativeRequest();
 
         var first = await service.CompileAsync(request);
@@ -1295,6 +1285,9 @@ public sealed class DeckModulesPageServiceTests
             archidektImporter ?? new FakeArchidektDeckImporter(new List<DeckEntry>()),
             new MoxfieldParser(),
             new ArchidektParser());
+
+    private static DeckModulesPageService CreateLegalityService(IScryfallCardResolver upstream)
+        => CreateService(CreateLoader(), legalityResolver: new ModularCardLegalityResolver(upstream, NullLogger<ModularCardLegalityResolver>.Instance));
 
     private static DeckModulesPageService CreateService(
         IDeckEntryLoader loader,
