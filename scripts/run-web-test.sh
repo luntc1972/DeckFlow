@@ -25,8 +25,10 @@ export DECKFLOW_DISABLE_AUTO_BROWSER=true
 export ASPNETCORE_ENVIRONMENT="${ASPNETCORE_ENVIRONMENT:-Development}"
 export FEEDBACK_ADMIN_USER="${FEEDBACK_ADMIN_USER:-admin}"
 export FEEDBACK_ADMIN_PASSWORD="${FEEDBACK_ADMIN_PASSWORD:-changeme-local}"
-# Why: test servers must not reach live Scryfall; set to true for the manual live smoke.
-export DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP="${DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP:-false}"
+# Why: test servers must not reach live Scryfall; set to true for the manual live smoke. Whitespace-only counts as unset, matching playwright.config.ts.
+lookup_value="${DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP-}"
+if [[ -z "${lookup_value//[[:space:]]/}" ]]; then lookup_value=false; fi
+export DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP="$lookup_value"
 TEST_RUN_ID="${DECKFLOW_TEST_RUN_ID:-}"
 if [ -n "$TEST_RUN_ID" ] && ! [[ "$TEST_RUN_ID" =~ ^[A-Za-z0-9-]{1,64}$ ]]; then
   echo "error: DECKFLOW_TEST_RUN_ID must match [A-Za-z0-9-]{1,64}" >&2
