@@ -1,36 +1,10 @@
 import { expect, test } from './support/admin-fixtures';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
+import { deckModulesThemes as themes } from './support/deck-modules-themes';
 import { resolveContrast } from './support/contrast';
 import { resolveE2EPort } from './support/e2e-port';
 
 const baseUrl = `http://localhost:${resolveE2EPort()}`;
-
-const themes = [
-  { name: 'classic', cookie: 'site.css' },
-  { name: 'abzan', cookie: 'site-abzan.css' },
-  { name: 'azorius', cookie: 'site-azorius.css' },
-  { name: 'bant', cookie: 'site-bant.css' },
-  { name: 'boros', cookie: 'site-boros.css' },
-  { name: 'commander-table', cookie: 'site-commander-table.css' },
-  { name: 'dimir', cookie: 'site-dimir.css' },
-  { name: 'esper', cookie: 'site-esper.css' },
-  { name: 'golgari', cookie: 'site-golgari.css' },
-  { name: 'grixis', cookie: 'site-grixis.css' },
-  { name: 'gruul', cookie: 'site-gruul.css' },
-  { name: 'izzet', cookie: 'site-izzet.css' },
-  { name: 'jeskai', cookie: 'site-jeskai.css' },
-  { name: 'jund', cookie: 'site-jund.css' },
-  { name: 'mardu', cookie: 'site-mardu.css' },
-  { name: 'naya', cookie: 'site-naya.css' },
-  { name: 'nyx', cookie: 'site-nyx.css' },
-  { name: 'orzhov', cookie: 'site-orzhov.css' },
-  { name: 'planeswalker-dark', cookie: 'site-planeswalker-dark.css' },
-  { name: 'rakdos', cookie: 'site-rakdos.css' },
-  { name: 'selesnya', cookie: 'site-selesnya.css' },
-  { name: 'simic', cookie: 'site-simic.css' },
-  { name: 'sultai', cookie: 'site-sultai.css' },
-  { name: 'temur', cookie: 'site-temur.css' },
-] as const;
 
 test.use({ enabledTools: ['Deck Modules'] });
 

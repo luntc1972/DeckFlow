@@ -1,7 +1,73 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
+import { parseCssColor, contrastRatio, effectiveBackgroundColor } from './support/contrast';
+import { deckModulesThemes } from './support/deck-modules-themes';
+import { resolveE2EPort } from './support/e2e-port';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
 import { assertLegalityLookupOff, assertPageLegalityLookupOff } from './support/legality-lookup-guard';
+
+const baseUrl = `http://localhost:${resolveE2EPort()}`;
+
+test('report rails keep 3:1 contrast against their panel in every theme', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-desktop', 'Measures report rails across desktop themes');
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await prepareDeck(page);
+  await assertPageLegalityLookupOff(page);
+  await stubCompile(page, index => index % 2 === 0
+    ? { diagnostics: [
+      { rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] },
+      { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Lightning Bolt'] },
+    ], isVerifiedLegal: false, legalityLookupDisabled: false }
+    : { diagnostics: [], isVerifiedLegal: true, legalityLookupDisabled: false });
+
+  const failures: string[] = [];
+  const loadedThemes = new Set<string>();
+  const button = page.locator('[data-deck-modules-compile]');
+  const compile = async () => {
+    const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/deck-modules/compile');
+    await button.click();
+    await response;
+    await expect(button).toHaveText('Compile modules');
+  };
+  for (const theme of deckModulesThemes) {
+    await page.context().addCookies([{ name: 'deckflow-theme', value: theme.cookie, url: baseUrl }]);
+    await page.reload();
+    await expect(button).toBeVisible();
+    const stylesheetPath = await page.evaluate(() => {
+      const stylesheet = document.querySelector<HTMLLinkElement>('#theme-stylesheet');
+      return stylesheet?.sheet ? new URL(stylesheet.href).pathname : null;
+    });
+    expect(stylesheetPath?.endsWith(`/css/${theme.cookie}`), `${theme.name}: expected stylesheet`).toBeTruthy();
+    loadedThemes.add(stylesheetPath!);
+
+    await compile();
+    const railColors: string[] = [];
+    for (const groupName of ['findings', 'notices']) {
+      const group = page.locator(`[data-deck-modules-diagnostic-group="${groupName}"]`);
+      await expect(group.locator('h3')).toBeVisible();
+      await expect(group.locator('h3')).toHaveText(groupName === 'findings' ? 'Findings' : 'Notices');
+      const rail = await group.evaluate(el => getComputedStyle(el).borderInlineStartColor);
+      const background = await effectiveBackgroundColor(group);
+      const ratio = contrastRatio(parseCssColor(rail), background);
+      railColors.push(rail);
+      if (ratio < 3) failures.push(`${theme.name}: ${groupName} rail ratio ${ratio.toFixed(2)}, ${rail} against ${JSON.stringify(background)}`);
+    }
+    if (railColors[0] === railColors[1]) failures.push(`${theme.name}: findings and notices rails are equal (${railColors[0]})`);
+
+    await compile();
+    const verified = page.locator('[data-deck-modules-verified]');
+    await expect(verified).toBeVisible();
+    const rail = await verified.evaluate(el => getComputedStyle(el).borderInlineStartColor);
+    const background = await effectiveBackgroundColor(verified);
+    const ratio = contrastRatio(parseCssColor(rail), background);
+    if (ratio < 3) failures.push(`${theme.name}: verified rail ratio ${ratio.toFixed(2)}, ${rail} against ${JSON.stringify(background)}`);
+  }
+  expect(failures).toEqual([]);
+  expect(loadedThemes.size).toBe(24);
+  await page.unroute('**/deck-modules/compile');
+});
 
 test.setTimeout(120_000);
 test.use({ enabledTools: ['Deck Modules'] });
