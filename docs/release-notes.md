@@ -6,6 +6,10 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### 2026.12.6 — Cut Lab lock controls (2026-12-08)
+
+- **Lock controls:** Lock changes affecting the proposal or Kept and Deferred lists refresh them from the server. While that refresh or any decision, Re-run all rounds, what-if, adjustment, plan, or role-override request is pending, lock controls and Delete package are disabled; other Cut Lab requests cannot start while a lock refresh is pending. If the refresh fails, the lock change is undone and "Couldn't apply lock — try again." appears next to the control you used. This replaces the 2026.12.3 behavior where the local lock was retained after a refresh failure, and the 2026.12.4 behavior where lock changes during a pending request were accepted and then reverted.
+
 ### 2026.12.5 — Local-only Knowledge Base and creator tools (2026-12-08)
 
 - **Local-only corpus:** The public site no longer serves the content knowledge base or creator admin pages. Creator Style, Creator Profile and YouTube Export now run in Studio.

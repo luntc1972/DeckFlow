@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DeckFlow.Web.Controllers;
@@ -30,22 +29,6 @@ namespace DeckFlow.Web.Tests;
 public sealed class CutLabViewRenderTests
 {
     private static readonly IReadOnlyDictionary<string, CutLabCardTextView> EmptyCardTextByCardName = new Dictionary<string, CutLabCardTextView>(StringComparer.OrdinalIgnoreCase);
-
-    [Fact]
-    public async Task SoftKeepRoundLabels_ScriptBreakoutPayload_EncodesAndRoundTripsDictionary()
-    {
-        var labels = new Dictionary<string, string>
-        {
-            ["</script><script>alert(1)</script>"] = "<!--</script><script>alert(1)</script>"
-        };
-        string html = await RenderAsync(new CutLabViewModel { HasResult = true, SoftKeepRoundLabels = labels });
-        Match script = Regex.Match(html, """<script type="application/json" data-cut-lab-soft-keep-round-labels>([\s\S]*?)</script>""");
-
-        Assert.DoesNotContain("</script><script>", html, StringComparison.Ordinal);
-        Assert.True(script.Success);
-        // Why: the lazy group stops at the first </script>, so a breakout truncates the JSON and fails the round-trip.
-        Assert.Equal(labels, JsonSerializer.Deserialize<Dictionary<string, string>>(script.Groups[1].Value));
-    }
 
     [Fact]
     public async Task ImportInstructions_EmptyPool_RenderInsideImportFormOnly()

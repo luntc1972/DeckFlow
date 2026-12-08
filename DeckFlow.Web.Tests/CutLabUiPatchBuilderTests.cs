@@ -193,8 +193,6 @@ public sealed class CutLabUiPatchBuilderTests
         Assert.Equal(typeof(IReadOnlyList<CutLabDecideCutRecordDto>), typeof(CutLabUiPatchDto).GetProperty("Deferred")?.PropertyType);
         Assert.Equal("Kept Card", Assert.Single(patch.Kept).CardName);
         Assert.Equal("Deferred Card", Assert.Single(patch.Deferred).CardName);
-        Assert.Equal(CutLabCutRoundEngine.Round1FallbackLabel, patch.SoftKeepRoundLabels["Locked Card"]);
-        Assert.Equal(3, patch.SoftKeepRoundLabels.Count);
         Assert.Equal(["Arcane Signet", "Deferred Card", "Kept Card"], patch.WhatifCardOutOptions);
         Assert.Equal(["Counterspell", "Cut Card"], patch.WhatifCardInOptions);
     }

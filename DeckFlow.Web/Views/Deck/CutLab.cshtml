@@ -253,7 +253,6 @@
         ViewContext.RouteData.Values["action"] as string == nameof(DeckFlow.Web.Controllers.CutLabController.Goals);
     <section class="deck-history-results" data-scroll-on-load="@(!Model.Export.HasExport && !landedOnGoals ? "true" : null)">
         <script type="application/json" id="cutlab-card-text-data">@Html.Raw(JsonSerializer.Serialize(Model.BuildCardModalData()))</script>
-        <script type="application/json" data-cut-lab-soft-keep-round-labels>@Html.Raw(JsonSerializer.Serialize(Model.SoftKeepRoundLabels))</script>
         <div class="cutlab-step-rail">
             @await Html.PartialAsync("_WorkflowStepTabs", exportTabs)
             <nav class="cutlab-section-nav" aria-label="Sections" hidden></nav>

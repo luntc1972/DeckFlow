@@ -16,7 +16,7 @@ const isPlainsLockedInState = async (page: Page): Promise<boolean> => {
   return state.pool?.find((card) => card.name === 'Plains')?.isLocked === true;
 };
 
-test('lock toggle during an in-flight what-if preview reverts and does not refresh', async ({ page }) => {
+test('lock controls are disabled during an in-flight what-if preview', async ({ page }) => {
   await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
   await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
   await expect(page.locator('.cutlab-proposal')).toBeVisible();
@@ -33,7 +33,7 @@ test('lock toggle during an in-flight what-if preview reverts and does not refre
     }
   });
 
-  // Why: hold the preview POST open so the lock toggle lands while whatifSubmitInFlight is true.
+  // Why: hold the preview POST open to verify the lock control stays disabled.
   let releaseWhatif!: () => Promise<void>;
   const whatifHeld = new Promise<void>((resolve) => {
     void page.route('**/api/cut-lab/whatif', async (route: Route) => {
@@ -53,13 +53,12 @@ test('lock toggle during an in-flight what-if preview reverts and does not refre
   await expandCutLabSection(page, 'cut-lab-section-lock-pool');
   const plainsLock = getPlainsLock(page);
   await expect(plainsLock).not.toBeChecked();
-  await plainsLock.click();
-
-  await expect(plainsLock).not.toBeChecked();
+  await expect(plainsLock).toBeDisabled();
   await expect(getMainStateInput(page)).toHaveValue(stateDuringFlight);
   expect(refreshRequests).toEqual([]);
 
   await releaseWhatif();
+  await expect(plainsLock).toBeEnabled();
   await page.unroute('**/api/cut-lab/whatif');
   await page.getByRole('tab', { name: 'Check goals' }).click();
   await expect(page.locator('[data-cut-lab-whatif-delta-body] tr').first()).toBeVisible({ timeout: 30_000 });
@@ -70,4 +69,24 @@ test('lock toggle during an in-flight what-if preview reverts and does not refre
   await plainsLock.check();
   await expect(plainsLock).toBeChecked();
   await expect.poll(() => isPlainsLockedInState(page)).toBe(true);
+});
+
+test('lock refresh failure reverts the lock and shows an error', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
+  await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
+  await expect(page.locator('.cutlab-proposal')).toBeVisible();
+  await expandMobileCollapsibles(page);
+
+  const proposal = page.locator('.cutlab-proposal');
+  const cardName = await proposal.getAttribute('data-cut-lab-card');
+  await expandCutLabSection(page, 'cut-lab-section-lock-pool');
+  const lock = page.locator(`tr[data-cut-lab-card="${cardName}"] input[data-cut-lab-lock-card]`);
+  await expect(lock).not.toBeChecked();
+  const stateBeforeLock = await getMainStateInput(page).inputValue();
+
+  await page.route('**/api/cut-lab/refresh', route => route.fulfill({ status: 500 }));
+  await lock.click();
+  await expect(lock).not.toBeChecked();
+  await expect(page.getByRole('alert')).toHaveText("Couldn't apply lock — try again.");
+  await expect(getMainStateInput(page)).toHaveValue(stateBeforeLock);
 });
