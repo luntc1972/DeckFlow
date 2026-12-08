@@ -181,6 +181,8 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
     // local-stamp-failed (non-fatal) path be exercised without a live store.
     public Exception? ThrowOnStamp { get; set; }
 
+    public Action? AfterStamp { get; set; }
+
     public Task<int> MarkExportedAsync(
         IReadOnlyList<(string Type, string Value)> keys,
         DateTimeOffset pushedUtc,
@@ -217,6 +219,7 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
             }
         }
 
+        AfterStamp?.Invoke();
         return Task.FromResult(count);
     }
 

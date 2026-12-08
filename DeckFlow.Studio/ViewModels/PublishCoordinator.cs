@@ -19,6 +19,8 @@ public sealed class PublishCoordinator
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PublishCoordinator> _logger;
 
+    internal Action<string> DeleteStaleBody { get; set; } = File.Delete;
+
     /// <summary>Creates the coordinator with a lazy private-root resolver.</summary>
     public PublishCoordinator(
         IPrivateKbRootProvider privateKbRootProvider,
@@ -69,7 +71,7 @@ public sealed class PublishCoordinator
     /// Copies approved artifacts before replacing the approved-only seed in the private KB root. Returns
     /// a status discriminating seed-export failure and artifact-copy failure from success so the page
     /// can surface the matching operator copy. Throws
-    /// <see cref="OperationCanceledException"/> on cancellation; other exceptions propagate to the
+    /// <see cref="OperationCanceledException"/> on cancellation before seed replacement; other exceptions propagate to the
     /// page's generic handler.
     /// </summary>
     public async Task<PublishExportResult> ExportToPrivateRootAsync(
@@ -117,33 +119,45 @@ public sealed class PublishCoordinator
             await _indexStore.MarkExportedAsync(exportResult.Rows.Select(row => (row.NaturalKeyType, row.NaturalKeyValue)).ToArray(),
                 _timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
         {
             _logger.LogError(exception, "Could not record publish state for exported content.");
             stateRecorded = false;
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        var prunedCount = stateRecorded
-            ? PruneStaleBodies(privateKbRoot, exportResult.Rows, cancellationToken)
-            : 0;
+        var prunedCount = 0;
+        var pruneFailed = false;
+        if (stateRecorded && !cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                PruneStaleBodies(privateKbRoot, exportResult.Rows, cancellationToken, ref prunedCount);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
+            {
+                pruneFailed = true;
+                _logger.LogWarning(exception, "Could not finish pruning stale exported content files after removing {PrunedCount} files.", prunedCount);
+            }
+        }
         _logger.LogInformation("Removed {PrunedCount} stale exported content files.", prunedCount);
         return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with
         {
             PublishStateRecorded = stateRecorded,
             PrunedCount = prunedCount,
+            PruneFailed = pruneFailed,
         };
     }
 
-    private static int PruneStaleBodies(
+    private void PruneStaleBodies(
         PrivateKbRoot root,
         IReadOnlyList<ContentIndexExportRow> rows,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ref int prunedCount)
     {
         var contentDir = Path.GetFullPath(root.ContentKbDir);
         if (!Directory.Exists(contentDir) || (File.GetAttributes(contentDir) & FileAttributes.ReparsePoint) != 0)
         {
-            return 0;
+            return;
         }
 
         var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
@@ -167,14 +181,17 @@ public sealed class PublishCoordinator
                 && !referenced.Contains(path))
             .ToArray();
 
-        // Cancellation is honored before the destructive commit point, not mid-prune.
-        cancellationToken.ThrowIfCancellationRequested();
+        // The export is already committed; cancellation stops optional cleanup without changing its outcome.
         foreach (var path in candidates)
         {
-            File.Delete(path);
-        }
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
 
-        return candidates.Length;
+            DeleteStaleBody(path);
+            prunedCount++;
+        }
     }
 }
 
@@ -216,6 +233,9 @@ public sealed record PublishExportResult(
 
     /// <summary>Number of stale exported body files removed after recording publish state.</summary>
     public int PrunedCount { get; init; }
+
+    /// <summary>Whether optional stale-file cleanup failed after the export committed.</summary>
+    public bool PruneFailed { get; init; }
 
     /// <summary>Builds a seed-export-failure result carrying the orchestrator message.</summary>
     public static PublishExportResult SeedExportFailure(string message) => new(

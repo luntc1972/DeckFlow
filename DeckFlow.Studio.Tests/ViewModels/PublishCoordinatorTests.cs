@@ -185,7 +185,7 @@ public sealed class PublishCoordinatorTests
     }
 
     [Fact]
-    public async Task PrivateRootExport_StampCancelled_PropagatesCancellation()
+    public async Task PrivateRootExport_StampCancelled_ReturnsSuccessWithoutRecordedState()
     {
         var root = CreatePrivateRoot();
         try
@@ -193,8 +193,10 @@ public sealed class PublishCoordinatorTests
             var store = new FakeContentSiteIndexStore { ThrowOnStamp = new OperationCanceledException() };
             var coordinator = Build(new StudioPrivateKbRootProvider(null, root), new FakeContentKbOrchestrator(), store);
 
-            await Assert.ThrowsAsync<OperationCanceledException>(() =>
-                coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None));
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.False(result.PublishStateRecorded);
+            Assert.Equal(0, result.PrunedCount);
         }
         finally
         {
@@ -305,21 +307,91 @@ public sealed class PublishCoordinatorTests
                     : outcome == "stamp" ? new IOException("stamp failed") : null,
             };
             var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
-            if (outcome == "cancel")
-            {
-                await Assert.ThrowsAsync<OperationCanceledException>(() =>
-                    coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None));
-            }
-            else
-            {
-                var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
-                Assert.Equal(outcome == "success" ? 1 : 0, result.PrunedCount);
-            }
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+            Assert.Equal(outcome == "success" ? 1 : 0, result.PrunedCount);
 
             Assert.Equal(outcome != "success", File.Exists(stale));
             Assert.True(File.Exists(referenced));
             Assert.True(File.Exists(sibling));
             Assert.True(File.Exists(seed));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task PrivateRootExport_DeleteFails_ReturnsSuccess(int failOnAttempt)
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var stale = Path.Combine(root, "content-kb", "old", "stale.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+            File.WriteAllText(stale, "existing");
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(stale)!, "another.md"), "existing");
+            var store = new FakeContentSiteIndexStore();
+            var logger = new DeckFlow.Studio.Tests.ViewModels.CreatorProfileCoordinatorTests.LevelLogger<PublishCoordinator>();
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), new FakeContentKbOrchestrator(), store, logger: logger);
+            var attempted = 0;
+            coordinator.DeleteStaleBody = path =>
+            {
+                if (++attempted == failOnAttempt)
+                {
+                    throw new IOException("locked");
+                }
+
+                File.Delete(path);
+            };
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.True(result.PublishStateRecorded);
+            Assert.True(result.PruneFailed);
+            Assert.Equal(failOnAttempt - 1, result.PrunedCount);
+            Assert.Equal(3 - failOnAttempt, Directory.GetFiles(Path.GetDirectoryName(stale)!).Length);
+            Assert.Contains(Microsoft.Extensions.Logging.LogLevel.Warning, logger.Levels);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PrivateRootExport_CancelledAfterSeed_ReturnsSuccessWithoutPruning(bool afterStamp)
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var stale = Path.Combine(root, "content-kb", "old", "stale.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+            File.WriteAllText(stale, "existing");
+            using var cancellation = new CancellationTokenSource();
+            var store = new FakeContentSiteIndexStore
+            {
+                AfterStamp = afterStamp ? cancellation.Cancel : null,
+                ThrowOnStamp = afterStamp ? null : new OperationCanceledException(cancellation.Token),
+            };
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                AfterExport = afterStamp ? null : cancellation.Cancel,
+            };
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), cancellation.Token);
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.Equal(afterStamp, result.PublishStateRecorded);
+            Assert.Equal(0, result.PrunedCount);
+            Assert.False(result.PruneFailed);
+            Assert.True(File.Exists(stale));
         }
         finally
         {

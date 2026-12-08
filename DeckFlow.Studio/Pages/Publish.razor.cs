@@ -87,6 +87,10 @@ public partial class Publish
                     {
                         _warning = "Exported, but the publish state could not be recorded.";
                     }
+                    else if (result.PruneFailed)
+                    {
+                        _warning = "Exported, but some stale files could not be removed.";
+                    }
                 }
                 else
                 {
@@ -119,7 +123,9 @@ public partial class Publish
                 catch (Exception exception)
                 {
                     Logger.LogWarning(exception, "Private KB root export succeeded, but publish state refresh failed.");
-                    _warning = "Exported, but the publish state summary could not be refreshed.";
+                    _warning = string.IsNullOrEmpty(_warning)
+                        ? "Exported, but the publish state summary could not be refreshed."
+                        : _warning + " The publish state summary could not be refreshed.";
                 }
             }
         }
