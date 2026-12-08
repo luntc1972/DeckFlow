@@ -69,6 +69,71 @@ test('report rails keep 3:1 contrast against their panel in every theme', async 
   await page.unroute('**/deck-modules/compile');
 });
 
+test('long strategy and card names wrap without horizontal scroll at 360px', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-desktop', 'Measures report wrapping at a narrow viewport');
+  const strategyName = 'Q'.repeat(60);
+  const cardName = 'X'.repeat(60);
+  await page.goto('/deck-modules');
+  const imported = await pasteImport(page, 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Sol Ring\n1 Lightning Bolt');
+  expect(imported.status()).toBe(200);
+  await expect(page.locator('[data-deck-modules-entries="unassigned"] tr')).toHaveCount(2);
+  await addAlternative(page, strategyName, 'Casual', 'Build a board.');
+  await addAlternative(page, 'Beta Plan', 'Casual', 'Build a board.');
+  await page.locator('[data-deck-modules-select-all="unassigned"]').check();
+  await page.locator('[data-deck-modules-move="unassigned:core"]').click();
+  await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(2);
+  const ids = await page.locator('[data-deck-modules-alternative]').evaluateAll(elements => elements.map(el => el.getAttribute('data-deck-modules-alternative')!));
+  expect(ids).toHaveLength(2);
+  await assertPageLegalityLookupOff(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await stubCompile(page, () => ({ diagnostics: [
+    { rule: 'StrategyCount', affectedIdentifiers: ids },
+    { rule: 'BannedCard', affectedIdentifiers: [cardName] },
+  ], isVerifiedLegal: false, legalityLookupDisabled: false }));
+  const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/deck-modules/compile');
+  await page.locator('[data-deck-modules-compile]').click();
+  await response;
+  const findings = page.locator('[data-deck-modules-diagnostic-group="findings"]');
+  await expect(findings.locator('li').filter({ hasText: strategyName })).toHaveCount(1);
+  await expect(findings.locator('li').filter({ hasText: cardName })).toHaveCount(1);
+  for (const id of ids) await expect(findings).not.toContainText(id);
+  const widths = await page.evaluate(() => [
+    document.querySelector('.deck-modules__report')!,
+    ...document.querySelectorAll('[data-deck-modules-diagnostic-group]'),
+    document.documentElement,
+  ].map(el => ({ element: el.className, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })));
+  for (const width of widths) expect(width.scrollWidth, JSON.stringify(width)).toBeLessThanOrEqual(width.clientWidth);
+  await page.unroute('**/deck-modules/compile');
+});
+
+test('progress and rails survive reduced motion and forced colors', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium-desktop', 'Measures browser motion and forced-colors styles');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await prepareDeck(page);
+  await assertPageLegalityLookupOff(page);
+  await stubCompile(page, () => ({ diagnostics: [
+    { rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] },
+    { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Lightning Bolt'] },
+  ], isVerifiedLegal: false, legalityLookupDisabled: false }), { delayMsFor: () => 3000 });
+  const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/deck-modules/compile');
+  const button = page.locator('[data-deck-modules-compile]');
+  await button.click();
+  await expect(button).toHaveText('Compiling…');
+  const spinner = button.locator('.cutlab-busy-spinner');
+  await expect(spinner).toBeVisible();
+  await expect(spinner).toHaveCSS('animation-iteration-count', '1');
+  await response;
+  await expect(button).toHaveText('Compile modules');
+  await page.emulateMedia({ forcedColors: 'active' });
+  const groups = page.locator('[data-deck-modules-diagnostic-group]');
+  await expect(groups).toHaveCount(2);
+  for (const group of await groups.all()) {
+    await expect(group).toHaveCSS('border-inline-start-style', 'solid');
+    await expect(group).toHaveCSS('border-inline-start-width', '4px');
+  }
+  await page.unroute('**/deck-modules/compile');
+});
+
 test.setTimeout(120_000);
 test.use({ enabledTools: ['Deck Modules'] });
 
