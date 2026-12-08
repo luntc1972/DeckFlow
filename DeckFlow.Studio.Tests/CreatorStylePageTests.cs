@@ -10,7 +10,7 @@ namespace DeckFlow.Studio.Tests;
 public sealed class CreatorStylePageTests : BunitContext
 {
     [Fact]
-    public void CreatorStylePage_RendersFormAndPacketOutput()
+    public async Task CreatorStylePage_RendersFormAndPacketOutput()
     {
         var packets = new CreatorStyleTestPackets();
         Register(packets, "control", "second");
@@ -19,9 +19,9 @@ public sealed class CreatorStylePageTests : BunitContext
         Assert.Contains(page.FindAll("#creator-slug option"), option => option.GetAttribute("value") == "control");
         Assert.Contains(page.FindAll("#creator-slug option"), option => option.GetAttribute("value") == "second");
         Assert.Empty(page.FindAll(".alert-warning"));
-        page.Find("#creator-slug").Change("control");
-        page.Find("#deck-text").Change("1 Sol Ring");
-        page.Find("form").Submit();
+        await page.EventAsync(() => page.Find("#creator-slug").Change("control"));
+        await page.EventAsync(() => page.Find("#deck-text").Change("1 Sol Ring"));
+        await page.EventAsync(() => page.Find("form").Submit());
         page.WaitForAssertion(() => Assert.Contains("packet text", page.Find("pre").TextContent));
         Assert.Equal("Commander", Assert.Single(packets.Requests).Format);
     }
@@ -37,15 +37,15 @@ public sealed class CreatorStylePageTests : BunitContext
     }
 
     [Fact]
-    public void CreatorStylePage_PublicUrlWithNotice_PostsUrlAndShowsArtifact()
+    public async Task CreatorStylePage_PublicUrlWithNotice_PostsUrlAndShowsArtifact()
     {
         var packets = new CreatorStyleTestPackets { Result = CreatorStyleTestPackets.Packet("Profile unavailable.") };
         Register(packets, "control");
         var page = Render<CreatorStyle>();
-        page.Find("#creator-slug").Change("control");
-        page.Find("#deck-source").Change("PublicUrl");
-        page.Find("#deck-url").Change("https://example.test/deck");
-        page.Find("form").Submit();
+        await page.EventAsync(() => page.Find("#creator-slug").Change("control"));
+        await page.EventAsync(() => page.Find("#deck-source").Change("PublicUrl"));
+        await page.EventAsync(() => page.Find("#deck-url").Change("https://example.test/deck"));
+        await page.EventAsync(() => page.Find("form").Submit());
         page.WaitForAssertion(() => Assert.Equal("Profile unavailable.", page.Find(".alert-warning").TextContent));
         Assert.Contains("packet text", page.Find("pre").TextContent);
         Assert.Equal("https://example.test/deck", Assert.Single(packets.Requests).DeckSource);

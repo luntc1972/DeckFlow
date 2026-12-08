@@ -1395,7 +1395,7 @@ namespace DeckFlow.Studio.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public async Task HarvestPage_SuppressionAliasMatchesOnlyOneProvenancePath_SkipsCreator(bool matchCreatorRef)
+        public async Task HarvestPage_SuppressionAliasMatchesSavedOrManualBrowse_SkipsCreator(bool selectSavedCreator)
         {
             const string alias = "https://youtube.com/@example";
             var creators = new FakeCreatorSourceStore();
@@ -1405,27 +1405,17 @@ namespace DeckFlow.Studio.Tests
                 new[] { Vid("example-video", "Example video", "Unrelated Channel", "UCunrelated") },
                 new MapBlockedStore(), new MapSiteIndexStore(), creators: creators, suppressionStore: suppression);
 
-            await cut.InvokeAsync(() => cut.Find("#creatorSelect").Change(alias));
+            if (selectSavedCreator)
+            {
+                await cut.InvokeAsync(() => cut.Find("#creatorSelect").Change(alias));
+            }
+            else
+            {
+                await cut.InvokeAsync(() => cut.Find("#channelInput").Change(alias));
+            }
             await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() => Assert.DoesNotContain("Fetching channel videos", cut.Markup), UiTimeout);
-            await cut.InvokeAsync(() =>
-            {
-                // Isolate the two independently persisted provenance fields on the browsed row.
-                var field = cut.Instance.GetType().GetField("_channelVideos", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                var rows = Assert.IsAssignableFrom<IEnumerable<VideoViewModel>>(field!.GetValue(cut.Instance));
-                var row = Assert.Single(rows);
-                Assert.Equal(alias, row.CreatorRef);
-                Assert.Equal(alias, row.BrowseSource);
-                if (matchCreatorRef)
-                {
-                    row.BrowseSource = null;
-                }
-                else
-                {
-                    row.CreatorRef = null;
-                }
-                cut.Find("input[aria-label='Select Example video']").Change(true);
-            });
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Example video']").Change(true));
             await suppression.SuppressAsync("unrelated-slug", [alias], "Test", DateTimeOffset.UtcNow, null);
             await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() =>

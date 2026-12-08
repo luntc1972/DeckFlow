@@ -102,6 +102,8 @@ public sealed class FeatureFlagStoreSeedTests : IDisposable
         Assert.NotNull(field);
 
         var postgresSql = Assert.IsType<string>(field!.GetRawConstantValue());
+        Assert.Contains("ON CONFLICT (key) DO NOTHING", postgresSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("sync.reconcile", postgresSql, StringComparison.Ordinal);
         Assert.Contains("('analysis.manabase.mulligan-eval', TRUE)", postgresSql, StringComparison.Ordinal);
         Assert.Contains("('service.scryfall-collection-cache.enabled', FALSE)", postgresSql, StringComparison.Ordinal);
         Assert.Contains("('analysis.manabase.keep-shapes', FALSE)", postgresSql, StringComparison.Ordinal);
@@ -124,6 +126,7 @@ public sealed class FeatureFlagStoreSeedTests : IDisposable
         Assert.NotNull(field);
 
         var sqliteSql = Assert.IsType<string>(field!.GetRawConstantValue());
+        Assert.Contains("ON CONFLICT (key) DO NOTHING", sqliteSql, StringComparison.Ordinal);
         Assert.Contains("('service.scryfall-collection-cache.enabled', 0)", sqliteSql, StringComparison.Ordinal);
     }
 
