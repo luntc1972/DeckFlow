@@ -909,6 +909,11 @@ public partial class Harvest
     {
         var suppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var creators = await CreatorCoordinator.ListCreatorsAsync(cancellationToken);
+        // Match the old short-circuit: creator refs are only normalized when a group has a reference.
+        var creatorsByChannel = (groups.Any(group => group.CreatorRef is not null || group.ChannelUrl is not null)
+                ? creators.Select((creator, index) => (creator, index))
+                : Enumerable.Empty<(CreatorSource creator, int index)>())
+            .ToLookup(entry => CreatorSourceStore.NormalizeChannelRef(entry.creator.ChannelRef));
         var groupRepresentations = groups.Select(group => new
         {
             Group = group,
@@ -919,9 +924,13 @@ public partial class Harvest
                     CreatorNameResolver.FromChannelTitle(group.ChannelName),
                     group.ChannelUrl,
                 }
-                .Concat(creators.Where(creator => new[] { group.CreatorRef, group.ChannelUrl }.Any(reference =>
-                    reference is not null && CreatorSourceStore.NormalizeChannelRef(reference) == CreatorSourceStore.NormalizeChannelRef(creator.ChannelRef)))
-                    .Select(creator => creator.DisplayName))
+                .Concat(new[] { group.CreatorRef, group.ChannelUrl }
+                    .OfType<string>()
+                    .Select(CreatorSourceStore.NormalizeChannelRef)
+                    .Distinct(StringComparer.Ordinal)
+                    .SelectMany(reference => creatorsByChannel[reference])
+                    .OrderBy(entry => entry.index)
+                    .Select(entry => entry.creator.DisplayName))
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .OfType<string>()
                 .Distinct(CreatorSuppressionMatcher.ValueComparer)

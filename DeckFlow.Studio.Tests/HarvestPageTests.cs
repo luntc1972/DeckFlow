@@ -1062,6 +1062,41 @@ namespace DeckFlow.Studio.Tests
             }, UiTimeout);
         }
 
+        [Theory]
+        [InlineData("first-display-name")]
+        [InlineData("second-display-name")]
+        public async Task HarvestPage_HarvestSelected_SuppressesEitherDisplayNameForSharedChannelUrl(string suppressedName)
+        {
+            var suppression = new FakeCreatorSuppressionStore();
+            suppression.Suppressed.Add(suppressedName);
+            var creators = new FakeCreatorSourceStore();
+            creators.Seed(("first-display-name", "https://www.youtube.com/channel/UCpaste"),
+                ("second-display-name", " HTTPS://WWW.YOUTUBE.COM/CHANNEL/UCPASTE "));
+            var identities = new FakeCreatorIdentityResolver();
+            identities.Identities[suppressedName] = new CreatorIdentity(suppressedName, [], [], []);
+            identities.Identities["https://www.youtube.com/channel/UCcontrol"] = new CreatorIdentity("control-creator", [], [], []);
+            var (cut, _, harv, _) = RenderHarvest(
+                new[]
+                {
+                    Vid("paste-video", "Paste video", channelId: "UCpaste"),
+                    Vid("control-video", "Control video", channelId: "UCcontrol"),
+                },
+                new MapBlockedStore(), new MapSiteIndexStore(), creators: creators, suppressionStore: suppression, identityResolver: identities);
+
+            await cut.InvokeAsync(() => cut.Find("#channelInput").Change("https://youtube.com/@paste"));
+            await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
+            cut.WaitForAssertion(() => Assert.DoesNotContain("Fetching channel videos", cut.Markup), UiTimeout);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Paste video']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Control video']").Change(true));
+            await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains(harv.HarvestCalls, call => call?.Contains("control-video") == true);
+                Assert.DoesNotContain(harv.HarvestCalls, call => call?.Contains("paste-video") == true);
+                Assert.Contains("1 suppressed creator group(s) skipped", cut.Markup, StringComparison.Ordinal);
+            }, UiTimeout);
+        }
+
         [Fact]
         public async Task HarvestPage_HarvestSelected_SkipsChannelIdGroupWhenBrowseHandleIsSuppressed()
         {
