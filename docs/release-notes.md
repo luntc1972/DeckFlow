@@ -6,6 +6,13 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### 2026.12.3 — Cut Lab kept and deferred lists (2026-12-07)
+
+- **Kept and Deferred lists:** Reject keeps a card permanently in the session's deck unless you undo or explicitly reconsider the decision. Defer sets a card aside for later review. The lists show unlocked cards whose latest decision is Reject or Defer, with Undo to remove that decision and Lock to protect the card.
+- **Proposal locking:** Locking the current proposal moves to the next eligible card without recording a decision.
+- **Lock refresh:** Lock changes affecting the proposal or decision lists refresh them from the server. If refresh fails, the local lock is retained, the lists are rebuilt locally, and an error explains the failure so you can retry the lock change. Lock controls are disabled while a decision or Re-run all rounds request is pending.
+- **Import guidance:** Paste instructions now appear in the import form.
+
 ### 2026.12.2 — Cut Lab navigation and workflow (2026-12-07)
 
 - **Step navigation:** Cut Lab opens on Review pool after import. The five steps are Review pool, Plan and lock, Cut, Check goals, and Export. Sticky tabs show your progress and remaining cuts, with section links on wider screens and a Sections dialog on smaller screens. Collapsible sections remember their state, and Back to top returns you to the page heading.
@@ -45,7 +52,6 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 - **Recursion counts:** Cut Lab's Recursion role, deck stats and the interaction audit now count cards that choose graveyard cards first and return them later (Victimize, Meren of Clan Nel Toth, Colossal Grave-Reaver), and cards that return themselves together with another card (Slimefoot and Squee).
 - **Bounce spells:** A bounce spell that mentions your graveyard only in an "unless" condition or a "where X is" count no longer counts as recursion.
-- **Cut Lab decisions:** Locking the current proposal moves to the next eligible card without recording a decision. Reject keeps a card temporarily, and you can undo rejected or deferred decisions from the new Kept and Deferred lists.
 
 ### 2026.12.1 — DeckFlow Bridge 0.1.3 (2026-11-30)
 
