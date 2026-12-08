@@ -278,20 +278,7 @@ public partial class Program
             options.KnownProxies.Clear();
         });
 
-        builder.Services.AddRateLimiter(options =>
-        {
-            options.AddPolicy("feedback-submit", httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    DeriveFeedbackPartitionKey(httpContext),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 5,
-                        Window = TimeSpan.FromHours(1),
-                        QueueLimit = 0,
-                        AutoReplenishment = true,
-                    }));
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-        });
+        builder.Services.AddRateLimiter(ConfigureRateLimiter);
 
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddSwaggerGen(options =>
@@ -427,6 +414,26 @@ public partial class Program
         {
             Environment.SetEnvironmentVariable(reloadConfigOnChangeVariable, originalValue);
         }
+    }
+
+    /// <summary>
+    /// Registers the named rate-limit policies. The global 429 rejection status serves feedback-submit;
+    /// the category knowledge agent policy overrides it with its own 404 rejection.
+    /// </summary>
+    internal static void ConfigureRateLimiter(RateLimiterOptions options)
+    {
+        options.AddPolicy("feedback-submit", httpContext =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                DeriveFeedbackPartitionKey(httpContext),
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5,
+                    Window = TimeSpan.FromHours(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                }));
+        options.AddPolicy<string, CategoryKnowledgeAgentRateLimitPolicy>(CategoryKnowledgeAgentRateLimitPolicy.PolicyName);
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     }
 
     /// <summary>
