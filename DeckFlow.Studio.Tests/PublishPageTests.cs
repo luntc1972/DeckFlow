@@ -204,6 +204,10 @@ public sealed class PublishPageTests : BunitContext
                 Assert.Empty(cut.FindAll(".alert-danger"));
                 Assert.Equal("1", cut.Find(".badge.bg-secondary + .text-muted").TextContent);
                 Assert.Equal(cancelled ? 0 : 1, cut.FindAll(".alert-warning").Count);
+                if (!cancelled)
+                {
+                    Assert.Equal("Exported, but the publish state summary could not be refreshed.", cut.Find(".alert-warning").TextContent);
+                }
             });
         }
         finally

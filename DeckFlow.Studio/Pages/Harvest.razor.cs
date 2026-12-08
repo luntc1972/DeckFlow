@@ -909,10 +909,7 @@ public partial class Harvest
     {
         var suppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var creators = await CreatorCoordinator.ListCreatorsAsync(cancellationToken);
-        // Match the old short-circuit: creator refs are only normalized when a group has a reference.
-        var creatorsByChannel = (groups.Any(group => group.CreatorRef is not null || group.ChannelUrl is not null)
-                ? creators.Select((creator, index) => (creator, index))
-                : Enumerable.Empty<(CreatorSource creator, int index)>())
+        var creatorsByChannel = creators.Select((creator, index) => (creator, index))
             .ToLookup(entry => CreatorSourceStore.NormalizeChannelRef(entry.creator.ChannelRef));
         var groupRepresentations = groups.Select(group => new
         {
