@@ -36,13 +36,10 @@ public sealed class SkippedVideoStore : ISkippedVideoStore
         }
 
         _connectionInfo = connectionInfo;
-        if (_connectionInfo.IsSqlite)
+        var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
+        if (!string.IsNullOrEmpty(directory))
         {
-            var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
+            Directory.CreateDirectory(directory);
         }
     }
 

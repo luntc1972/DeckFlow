@@ -13,7 +13,6 @@ public sealed class CreatorStyleProfileStore : ICreatorStyleProfileStore
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ICreatorSuppressionStore? _suppressionStore;
     private readonly ICreatorSuppressionFilter? _suppressionFilter;
-    private readonly bool _ensureSchemaEnabled;
     private readonly Func<CancellationToken, Task<DbConnection>>? _connectionFactoryOverride;
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
@@ -31,14 +30,10 @@ public sealed class CreatorStyleProfileStore : ICreatorStyleProfileStore
     /// Creates a creator style-profile store using the supplied <see cref="RelationalDatabaseConnection"/>.
     /// </summary>
     /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">
-    /// When <c>true</c> (default) the store auto-creates its schema on first use. When
-    /// <c>false</c> <see cref="EnsureSchemaAsync"/> is a no-op so the store never issues CREATE/ALTER/DROP.
-    /// </param>
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     /// <param name="identityResolver">Optional creator identity resolver.</param>
-    public CreatorStyleProfileStore(RelationalDatabaseConnection connectionInfo, bool ensureSchemaEnabled = true, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
-        : this(connectionInfo, ensureSchemaEnabled, connectionFactoryOverride: null, suppressionStore, identityResolver) { }
+    public CreatorStyleProfileStore(RelationalDatabaseConnection connectionInfo, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
+        : this(connectionInfo, connectionFactoryOverride: null, suppressionStore, identityResolver) { }
 
     /// <summary>
     /// Test-seam constructor: injects a connection-factory override so tests can wrap the real
@@ -46,7 +41,6 @@ public sealed class CreatorStyleProfileStore : ICreatorStyleProfileStore
     /// The public constructors pass <c>null</c> and behave exactly as production.
     /// </summary>
     /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">Whether schema auto-ensure runs.</param>
     /// <param name="connectionFactoryOverride">
     /// Optional connection factory used by <see cref="OpenConnectionAsync"/> in place of the live one.
     /// </param>
@@ -54,7 +48,6 @@ public sealed class CreatorStyleProfileStore : ICreatorStyleProfileStore
     /// <param name="identityResolver">Optional creator identity resolver.</param>
     internal CreatorStyleProfileStore(
         RelationalDatabaseConnection connectionInfo,
-        bool ensureSchemaEnabled,
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride,
         ICreatorSuppressionStore? suppressionStore = null,
         Lazy<ICreatorIdentityResolver>? identityResolver = null)
@@ -68,22 +61,17 @@ public sealed class CreatorStyleProfileStore : ICreatorStyleProfileStore
         _connectionInfo = connectionInfo;
         _suppressionStore = suppressionStore;
         _suppressionFilter = CreatorSuppressionFilter.CreateOrNull(suppressionStore, identityResolver);
-        _ensureSchemaEnabled = ensureSchemaEnabled;
         _connectionFactoryOverride = connectionFactoryOverride;
-        if (_connectionInfo.IsSqlite)
+        var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
+        if (!string.IsNullOrEmpty(directory))
         {
-            var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
+            Directory.CreateDirectory(directory);
         }
     }
 
     /// <inheritdoc />
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
     {
-        if (!_ensureSchemaEnabled) return;
         if (_schemaReady) return;
         await _schemaGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
