@@ -56,7 +56,7 @@ internal sealed class ModularCardLegalityResolver(
                     facts.Add(pair.Key, cached);
                 }
             }
-            else
+            else if (!string.IsNullOrWhiteSpace(ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value)))
             {
                 misses.Add(pair);
             }
@@ -91,11 +91,16 @@ internal sealed class ModularCardLegalityResolver(
                 request.AddJsonBody(new { identifiers = chunk.Select(pair => new { name = ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value) }).ToArray() });
                 var response = await scryfallCardResolver.ExecuteCollectionAsync(request, linked.Token, () => requestAdmitted = true);
                 linked.Token.ThrowIfCancellationRequested();
-                if ((int)response.StatusCode is < 200 or >= 300 || response.Data is null)
+                var statusCode = (int)response.StatusCode;
+                if (statusCode is < 200 or >= 300 || response.Data is null)
                 {
                     logger.LogWarning("Legality collection failed for {ChunkCount} of {NameCount} names (status {StatusCode})",
-                        chunk.Count, names.Count, (int)response.StatusCode);
-                    MarkOutage();
+                        chunk.Count, names.Count, statusCode);
+                    // Why: only upstream-health failures justify suppressing unrelated lookups.
+                    if (statusCode is 0 or 408 or 429 or >= 500 || statusCode is >= 200 and < 300)
+                    {
+                        MarkOutage();
+                    }
                     break;
                 }
 

@@ -396,6 +396,64 @@ public sealed class ModularCardLegalityResolverTests
         }
     }
 
+    [Theory]
+    [InlineData("/Bolt")]
+    [InlineData("// Ice")]
+    public async Task ResolveAsync_BlankFaceIdentifier_IsNotSentUpstream(string name)
+    {
+        var upstream = new FakeScryfallLegalityResolver();
+        var resolver = CreateResolver(upstream);
+
+        var catalog = await resolver.ResolveAsync([name]);
+        await resolver.ResolveAsync([name]);
+
+        Assert.Empty(upstream.Requests);
+        Assert.Null(catalog.GetFacts(CardNormalizer.Normalize(name)));
+    }
+
+    [Theory]
+    [InlineData(400)]
+    [InlineData(404)]
+    [InlineData(302)]
+    public async Task ResolveAsync_Upstream400_DoesNotSetOutageMarker(int status)
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (request, names, call) => Task.FromResult(call == 1
+                ? new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = (HttpStatusCode)status }
+                : Response(request, names.Select(name => FakeScryfallLegalityResolver.CreateCard(name)).ToList())),
+        };
+        var resolver = CreateResolver(upstream);
+        var first = await resolver.ResolveAsync(["X"]);
+        var second = await resolver.ResolveAsync(["X", "Y"]);
+
+        Assert.Null(first.GetFacts(CardNormalizer.Normalize("X")));
+        Assert.Equal(2, upstream.Requests.Count);
+        AssertPresent(second, "X");
+        AssertPresent(second, "Y");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(200)]
+    [InlineData(408)]
+    [InlineData(429)]
+    [InlineData(500)]
+    [InlineData(503)]
+    public async Task ResolveAsync_UpstreamHealthFailure_SetsOutageMarker(int status)
+    {
+        var upstream = new FakeScryfallLegalityResolver
+        {
+            Respond = (request, _, _) => Task.FromResult(
+                new RestResponse<ScryfallCollectionResponse>(request) { StatusCode = (HttpStatusCode)status }),
+        };
+        var resolver = CreateResolver(upstream);
+        await resolver.ResolveAsync(["X"]);
+        await resolver.ResolveAsync(["Y"]);
+
+        Assert.Single(upstream.Requests);
+    }
+
     [Fact]
     public async Task ResolveAsync_AfterOutage_MakesNoUpstreamCallForTwoMinutes()
     {
