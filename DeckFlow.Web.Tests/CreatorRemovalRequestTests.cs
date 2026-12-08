@@ -158,6 +158,8 @@ public sealed class CreatorRemovalRequestTests
     {
         store = new FakeFeedbackStore();
         var httpContext = new DefaultHttpContext();
+        httpContext.Request.Scheme = "https";
+        httpContext.Request.Host = new HostString("deckflow.gg");
         return new FeedbackController(store, new FakeVersionService())
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext },
