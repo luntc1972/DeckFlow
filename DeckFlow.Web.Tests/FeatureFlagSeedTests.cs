@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Data.Sqlite;
@@ -9,6 +13,24 @@ namespace DeckFlow.Web.Tests;
 
 public sealed class FeatureFlagSeedTests : IDisposable
 {
+    [Theory]
+    [InlineData("PostgresSeedSql")]
+    [InlineData("SqliteSeedSql")]
+    public void SeedSql_AllRows_MatchDefaults(string fieldName)
+    {
+        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+        string sql = Assert.IsType<string>(typeof(FeatureFlagStore).GetField(fieldName, flags)?.GetRawConstantValue());
+        var rows = Regex.Matches(sql, @"\('([^']+)',\s*(TRUE|FALSE|0|1)\)")
+            .Select(match => new KeyValuePair<string, bool>(
+                match.Groups[1].Value, match.Groups[2].Value is "TRUE" or "1"))
+            .ToArray();
+        var defaults = FeatureFlagStore.SeedDefaults;
+
+        Assert.NotEmpty(rows);
+        Assert.Equal(defaults.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            rows.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+    }
+
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"feature-flag-seed-{Guid.NewGuid():N}.db");
 
     public void Dispose()
