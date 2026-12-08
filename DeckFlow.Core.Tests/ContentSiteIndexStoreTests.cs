@@ -33,6 +33,34 @@ public sealed class ContentSiteIndexStoreTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MarkExportedAsync_LaterExport_HidesOmittedRows(bool includeOther)
+    {
+        await _store.UpsertRowAsync(CreateYoutubeRow("first"));
+        await _store.UpsertRowAsync(CreateYoutubeRow("other"));
+        await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, "first", "approved");
+        await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, "other", "approved");
+        var stamp = DateTimeOffset.Parse("2026-06-01T00:00:00Z");
+        await _store.MarkExportedAsync([(ContentSourceType.Youtube, "first")], stamp);
+        await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, "first", "rejected");
+        if (!includeOther)
+        {
+            await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, "other", "rejected");
+        }
+
+        var approved = await _store.GetApprovedRowsAsync();
+        await _store.MarkExportedAsync(approved.Select(row => (ContentSourceType.Youtube, row.YoutubeVideoId!)).ToArray(), stamp.AddDays(1));
+        var first = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "first"))!;
+        var other = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "other"))!;
+        var deriver = new PublishStateDeriver();
+        Assert.Equal(stamp, first.PushedToProdUtc);
+        Assert.Equal(PublishState.PushedHidden, deriver.Derive(first.PushedToProdUtc, first.IsVisible, first.IndexedUtc));
+        Assert.Equal(includeOther ? PublishState.Published : PublishState.NeverPublished,
+            deriver.Derive(other.PushedToProdUtc, other.IsVisible, other.IndexedUtc));
+    }
+
     [Fact]
     public async Task EnsureSchemaAsync_IsIdempotent()
     {

@@ -439,10 +439,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(keys);
-        if (keys.Count == 0)
-        {
-            return 0;
-        }
 
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
 
@@ -454,6 +450,16 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
              WHERE natural_key_type = @type
                AND natural_key_value = @value;
             """;
+        // Reset previously exported visibility, then restore this export's keys atomically.
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE content_site_index
+               SET is_visible = @visible
+             WHERE pushed_to_prod_utc IS NOT NULL;
+            """,
+            new { visible = false },
+            transaction: transaction,
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
         var total = 0;
         foreach (var (type, value) in keys)
         {
