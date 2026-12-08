@@ -56,9 +56,9 @@ Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profil
 
 Set `DECKFLOW_KB_ROOT` to the private directory containing `content-kb/`. Studio uses this before the optional `ContentKb:PrivateRoot` configuration setting. Publish exports to this private root for manual review and commit. Published means exported locally, not deployed. The public site no longer serves the corpus. Studio no longer synchronizes with production.
 
-Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after both the seed export and artifact copy succeed. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. After a fully successful export and stamp, Publish removes stale Markdown bodies no longer referenced by the seed and leaves empty directories in place.
+Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after both the seed export and artifact copy succeed. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. If a body copy fails part-way through, bodies copied before the failure are already updated, while the previous seed (and its body hashes) is kept until the next successful export. After a fully successful export and stamp, Publish removes stale Markdown bodies no longer referenced by the seed and leaves empty directories in place.
 
-Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Creators page shows “Suppressed by another creator's entry.” Harvest checks current Creators display names as well as its suppression gate.
+Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Creators page shows “Suppressed by another creator's entry.” Harvest includes current Creators display names in the representations passed to its suppression filter.
 
 ---
 
@@ -70,8 +70,8 @@ Set `DECKFLOW_KB_ROOT` to an existing private directory outside the product chec
 
 ### Harvest, distill and export
 
-- `content-source-add` registers a source; `--url` and `--name` are required. `--type` defaults to `youtube_channel`; `podcast_rss` is also supported.
-- `harvest` fetches transcripts for enabled sources. No required options; `--limit` defaults to five recent videos per source. `--enable-whisper` enables the optional audio fallback. For explicit `--video-ids`, supply `--source-id` when more than one YouTube source is enabled.
+- `content-source-add` registers a source; `--url` and `--name` are required. `--type` defaults to `youtube_channel`; `podcast_rss` can also be registered, but harvest processes YouTube sources only.
+- `harvest` fetches transcripts for enabled YouTube sources only. No required options; `--limit` defaults to five recent videos per source. `--enable-whisper` enables the optional audio fallback. For explicit `--video-ids`, supply `--source-id` when more than one YouTube source is enabled.
 - `distill` processes harvested transcripts into artifacts. No required options; `--limit` defaults to five per enabled source, `--dry-run` estimates spend without processing, and `--video-ids` selects specific pending entries instead of applying the limit.
 - `content-index-export` writes the index JSON seed for manual review and commit in the private repository. No required options; this is an index export, not the Studio publish workflow.
 
@@ -92,15 +92,17 @@ First measure the creator's profile using Creator Profile. Import the stated-rul
 - `fuse-profile` requires `--slug` (the creator slug).
 - `creator-style-index-export` has no required options. Outputs default to `DECKFLOW_KB_ROOT/creator-style-seed/creator-style-profiles.json` and `creator-deck-cache.json` in the same directory; use `--profiles-output` and `--deck-cache-output` to override them.
 
+These examples assume Studio was launched from its project directory with `MTG_DATA_DIR` unset. If set for Studio, use `<MTG_DATA_DIR>/studio/content-kb.db` instead.
+
 ```bash
-dotnet run --project DeckFlow.CLI -- creator-style-import-stated --db ./artifacts/studio/content-kb.db
-dotnet run --project DeckFlow.CLI -- fuse-profile --db ./artifacts/studio/content-kb.db --slug example-channel
-dotnet run --project DeckFlow.CLI -- creator-style-index-export --db ./artifacts/studio/content-kb.db
+dotnet run --project DeckFlow.CLI -- creator-style-import-stated --db ./DeckFlow.Studio/artifacts/studio/content-kb.db
+dotnet run --project DeckFlow.CLI -- fuse-profile --db ./DeckFlow.Studio/artifacts/studio/content-kb.db --slug example-channel
+dotnet run --project DeckFlow.CLI -- creator-style-index-export --db ./DeckFlow.Studio/artifacts/studio/content-kb.db
 ```
 
 ### LLM backend configuration
 
-`DECKFLOW_LLM_PROVIDER` defaults to `openai` when unset or blank. OpenAI uses metered API requests authenticated by the process environment's `OPENAI_API_KEY`. `claude` uses the subscription CLI backend; authenticate the Claude CLI in the account and environment where it will run before distilling. Studio does not supply Claude credentials. On Linux/WSL and macOS the default command is `claude -p` with JSON output and tools disabled. On Windows an override is required.
+`DECKFLOW_LLM_PROVIDER` defaults to `openai` when unset or blank. OpenAI uses metered API requests authenticated by the process environment's `OPENAI_API_KEY`. `claude` uses the subscription CLI backend; authenticate the Claude CLI in the account and environment where it will run before distilling. Studio does not supply Claude credentials. On Linux/WSL and macOS the default command is `claude -p` with JSON output and `--allowedTools ""`. On Windows an override is required.
 
 `DECKFLOW_LLM_CLI_COMMAND` is a JSON array of strings, not a shell command string. Element zero must be a nonblank executable name; null elements are invalid. Exactly one argument must equal `{instruction}` (case-sensitive, not embedded in another argument). An invalid placeholder produces `DECKFLOW_LLM_CLI_COMMAND must contain exactly one {instruction} placeholder in the argument list.` Malformed JSON produces `DECKFLOW_LLM_CLI_COMMAND must be a JSON array of string arguments with exactly one {instruction} placeholder.` Other validation errors are `DECKFLOW_LLM_CLI_COMMAND must contain at least one element for the executable name.`, `DECKFLOW_LLM_CLI_COMMAND must be a JSON array of strings; null elements are not supported.`, and `DECKFLOW_LLM_CLI_COMMAND element 0 must be the executable name.`
 
@@ -242,9 +244,9 @@ variables** (configuration key `:` separator → `__` in env vars):
 
 | Config key | Environment variable | Required for |
 |------------|----------------------|--------------|
-| `MTG_DATA_DIR` | `MTG_DATA_DIR` | Shared local category database |
+| (env-only) | `MTG_DATA_DIR` | Shared local category database |
 | `DECKFLOW_LLM_PROVIDER` | `DECKFLOW_LLM_PROVIDER` | LLM distill (default=openai) |
-| `OPENAI_API_KEY` | `OPENAI_API_KEY` | OpenAI distill path |
+| (env-only) | `OPENAI_API_KEY` | OpenAI distill path |
 | (override port) | `ASPNETCORE_URLS` | Only if overriding the pinned 5271 port |
 
 Example `_launch-studio.bat` wrapper that sets configuration then runs the exe:
