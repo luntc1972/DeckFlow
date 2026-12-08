@@ -8,7 +8,7 @@ using DeckFlow.Core.Storage;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
-using DeckFlow.Studio.Tests.Infrastructure;
+using DeckFlow.Web.Tests.Infrastructure;
 using DeckFlow.Studio.ViewModels;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.FeatureFlags;

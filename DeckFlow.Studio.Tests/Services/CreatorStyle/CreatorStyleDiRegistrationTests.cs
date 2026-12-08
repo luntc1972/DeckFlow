@@ -13,7 +13,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Scryfall;
-using DeckFlow.Studio.Tests.Infrastructure;
+using DeckFlow.Web.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
