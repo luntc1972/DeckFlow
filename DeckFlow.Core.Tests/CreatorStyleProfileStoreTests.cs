@@ -305,5 +305,4 @@ public sealed class CreatorStyleProfileStoreTests : IDisposable
         return Convert.ToInt32(count);
     }
 
-
 }

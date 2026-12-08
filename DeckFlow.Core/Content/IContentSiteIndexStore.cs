@@ -121,7 +121,8 @@ public interface IContentSiteIndexStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Stamps <c>pushed_to_prod_utc</c> = <paramref name="exportedUtc"/> and sets visibility true for the given natural keys inside one transaction.
+    /// Stamps <c>pushed_to_prod_utc</c> = <paramref name="exportedUtc"/> and sets visibility true for the listed natural keys.
+    /// Hides previously exported rows omitted from the list in the same transaction; an empty list hides all previously exported rows.
     /// The ONLY writer of <c>pushed_to_prod_utc</c>; no upsert touches the column. Local fact (PUB-01).
     /// </summary>
     /// <param name="keys">Natural-key pairs to update.</param>

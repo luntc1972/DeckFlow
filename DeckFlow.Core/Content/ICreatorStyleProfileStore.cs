@@ -30,7 +30,6 @@ public interface ICreatorStyleProfileStore
 
     /// <summary>
     /// Gets lightweight summaries for all stored creator style profiles.
-    /// Implementations backing the creator picker/export must override this member.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Stored creator style profile summaries, or an empty list when none exist.</returns>
