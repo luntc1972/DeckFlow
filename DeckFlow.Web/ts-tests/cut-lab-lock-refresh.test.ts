@@ -252,6 +252,55 @@ describe('Cut Lab lock refresh', () => {
     await vi.waitFor(() => expect(next.disabled).toBe(false));
   });
 
+  it('drops a pending lock refresh while plan-apply is in flight', async () => {
+    fixture({ endpoint: '/custom/refresh' });
+    const panel = document.createElement('div');
+    panel.setAttribute('data-cut-lab-plan-panel', '');
+    panel.innerHTML = '<label><input type="checkbox" name="PlanStrategies" value="control">Control</label>';
+    document.body.append(panel);
+    const strategy = panel.querySelector<HTMLInputElement>('input')!;
+    const refresh = deferredResponse();
+    const pending = deferredResponse();
+    const fetchMock = vi.fn()
+      .mockReturnValueOnce(refresh.promise)
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(responseWithProposal('Next card'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    changeLock(poolLock('Counterspell'), true);
+    expect(fetchMock.mock.calls[0][0]).toBe('/custom/refresh');
+    const before = stateInput().value;
+    const beforeProposal = proposal().dataset.cutLabCard;
+    const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(button.disabled).toBe(true);
+
+    expect(strategy.disabled).toBe(false);
+    strategy.click();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/plan-apply');
+    const mutationState = {
+      ...JSON.parse(JSON.parse(fetchMock.mock.calls[1][1].body).cutLabStateJson),
+      proposal: 'Mutation card',
+    };
+
+    try {
+      refresh.resolve(responseWithProposal('Stale card'));
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(proposal().dataset.cutLabCard).toBe(beforeProposal);
+      expect(stateInput().value).toBe(before);
+    } finally {
+      pending.resolve(responseWithProposal('Mutation card', mutationState));
+      await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Mutation card'));
+    }
+    expect(JSON.parse(stateInput().value)).toEqual(mutationState);
+    const next = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    submit(next);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(JSON.parse(fetchMock.mock.calls[2][1].body).cutLabStateJson)).toEqual(mutationState);
+    await vi.waitFor(() => expect(next.disabled).toBe(false));
+  });
+
   it.each([true, false])('disables card locks during restart rounds and restores them afterwards (ok: %s)', async ok => {
     fixture();
     addFloorLock();
