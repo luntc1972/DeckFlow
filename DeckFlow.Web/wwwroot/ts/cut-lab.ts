@@ -4512,15 +4512,22 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     };
   };
 
+  let activeMutationCount = 0;
+  let restoreMutationLockControls: (() => void) | null = null;
   const beginMutation = (setInFlight: (inFlight: boolean) => void): (() => void) => {
     setInFlight(true);
-    const restoreControls = disableLockControlsUntilRestored();
+    if (++activeMutationCount === 1) {
+      restoreMutationLockControls = disableLockControlsUntilRestored();
+    }
     let released = false;
     return (): void => {
       if (released) return;
       released = true;
       setInFlight(false);
-      restoreControls();
+      if (--activeMutationCount === 0) {
+        restoreMutationLockControls?.();
+        restoreMutationLockControls = null;
+      }
     };
   };
 

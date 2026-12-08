@@ -723,6 +723,44 @@ describe('Cut Lab lock controls during mutations', () => {
       expect(document.querySelector<HTMLButtonElement>('[data-cut-lab-floor-lock-role]')!.disabled).toBe(true);
     });
 
+  it.each([
+    ['LockControls_OverlappingMutations_PreviewSettlesFirst_RestoredAfterLast', true],
+    ['LockControls_OverlappingMutations_DecisionSettlesFirst_RestoredAfterLast', false],
+  ] as const)('%s', async (_name, previewFirst) => {
+    const packageDelete = mount();
+    const preview = deferredResponse();
+    const decision = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValueOnce(preview.promise).mockReturnValueOnce(decision.promise);
+    vi.stubGlobal('fetch', fetchMock);
+    start('whatifPreview');
+    const previewForm = document.querySelector<HTMLFormElement>('[data-cut-lab-whatif-form]')!;
+    start('decision');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const expectDisabled = (disabled: boolean): void => {
+      expect.soft(poolLock('Island').disabled).toBe(disabled);
+      expect.soft(packageDelete.disabled).toBe(disabled);
+    };
+    const settlePreview = async (): Promise<void> => {
+      preview.resolve(responseWithProposal('Preview card'));
+      await vi.waitFor(() => expect(previewForm.hasAttribute('aria-busy')).toBe(false));
+    };
+    const settleDecision = async (): Promise<void> => {
+      decision.resolve(responseWithProposal('Decision card'));
+      await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Decision card'));
+    };
+    expectDisabled(true);
+    if (previewFirst) {
+      await settlePreview();
+      expectDisabled(true);
+      await settleDecision();
+    } else {
+      await settleDecision();
+      expectDisabled(true);
+      await settlePreview();
+    }
+    expectDisabled(false);
+  });
+
   it('LockControls_MutationFails_ControlsRestored', async () => {
     const packageDelete = mount();
     let reject!: (reason: Error) => void;
