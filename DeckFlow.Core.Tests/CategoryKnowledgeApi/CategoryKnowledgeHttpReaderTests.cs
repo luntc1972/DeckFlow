@@ -277,6 +277,28 @@ public sealed class CategoryKnowledgeHttpReaderTests
     }
 
     [Fact]
+    public async Task GetCategoryRowsForCommanderAsync_MaxRowsIntMax_ReturnsAllRows()
+    {
+        var rows = new[] { new CategoryKnowledgeRow("Ramp", "Sol Ring", 3, 2), new CategoryKnowledgeRow("Draw", "Rhystic Study", 2, 2) };
+        var handler = new StubHandler(_ => Json(new CommanderRowsResponse(rows, false)));
+
+        var result = await CreateReader(handler, new CategoryKnowledgeHealth()).GetCategoryRowsForCommanderAsync("Atraxa", int.MaxValue);
+
+        Assert.Equal(rows, result);
+    }
+
+    [Fact]
+    public async Task GetCategoryRowsForCommanderAsync_NegativeMaxRows_ThrowsBeforeRequest()
+    {
+        var handler = new StubHandler(_ => Json(new CommanderRowsResponse(Array.Empty<CategoryKnowledgeRow>(), false)));
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
+            () => CreateReader(handler, new CategoryKnowledgeHealth()).GetCategoryRowsForCommanderAsync("Atraxa", -1));
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
     public async Task GetCategoryRowsAsync_ThrowsNotSupported()
     {
         var handler = new StubHandler(_ => Json(Array.Empty<CategoryKnowledgeRow>()));

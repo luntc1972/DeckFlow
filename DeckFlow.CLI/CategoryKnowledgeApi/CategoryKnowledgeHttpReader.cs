@@ -96,8 +96,11 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
     /// <inheritdoc />
     public async Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, int maxRows, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxRows);
         var rows = await GetCommanderRowsAsync(commanderName, cancellationToken);
-        return rows.Count > maxRows + 1 ? rows.Take(maxRows + 1).ToArray() : rows;
+
+        // Why: long arithmetic so int.MaxValue does not wrap to a negative Take; mirrors the local repository overload.
+        return rows.Count <= (long)maxRows + 1 ? rows : rows.Take(maxRows + 1).ToArray();
     }
 
     /// <inheritdoc />
