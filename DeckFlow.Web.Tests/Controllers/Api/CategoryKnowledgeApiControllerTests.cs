@@ -242,6 +242,17 @@ public sealed class CategoryKnowledgeApiControllerTests
         OkBody<IReadOnlyDictionary<string, int>>(afterRelease.Result);
     }
 
+    [Fact]
+    public void PublicConstructor_EveryInstanceSharesProcessWideThrottle()
+    {
+        // Why: controllers are created per request; a per-instance throttle would never limit concurrent commander queries.
+        var first = new CategoryKnowledgeApiController(new FakeCategoryKnowledgeReader(), NullLogger<CategoryKnowledgeApiController>.Instance);
+        var second = new CategoryKnowledgeApiController(new FakeCategoryKnowledgeReader(), NullLogger<CategoryKnowledgeApiController>.Instance);
+
+        Assert.Same(CommanderQueryThrottle.Shared, first.CommanderThrottle);
+        Assert.Same(first.CommanderThrottle, second.CommanderThrottle);
+    }
+
     private static CategoryKnowledgeApiController CreateController(FakeCategoryKnowledgeReader reader, CommanderQueryThrottle? throttle = null)
     {
         var controller = new CategoryKnowledgeApiController(

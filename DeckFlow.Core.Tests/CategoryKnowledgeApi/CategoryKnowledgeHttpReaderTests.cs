@@ -299,6 +299,18 @@ public sealed class CategoryKnowledgeHttpReaderTests
     }
 
     [Fact]
+    public async Task GetCardDeckTotalsAsync_BoardKeys_LookUpCaseInsensitively()
+    {
+        var handler = new StubHandler(_ => Json(new CardDeckTotals(3, new Dictionary<string, int> { ["mainboard"] = 2 })));
+
+        var totals = await CreateReader(handler, new CategoryKnowledgeHealth()).GetCardDeckTotalsAsync("Sol Ring");
+
+        // Why: the local repository builds this map with OrdinalIgnoreCase; JSON drops the comparer.
+        Assert.True(totals.BoardDeckCounts.TryGetValue("Mainboard", out var count));
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
     public async Task GetCategoryRowsAsync_ThrowsNotSupported()
     {
         var handler = new StubHandler(_ => Json(Array.Empty<CategoryKnowledgeRow>()));

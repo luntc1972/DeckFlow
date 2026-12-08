@@ -62,6 +62,19 @@ public sealed class AgentApiKeyGateAttributeTests
         Assert.IsType<NotFoundResult>(context.Result);
     }
 
+    [Theory]
+    [InlineData("k1\n")]
+    [InlineData(" k1 ")]
+    public async Task OnAuthorizationAsync_EnvKeyWithSurroundingWhitespace_AcceptsTrimmedHeader(string configured)
+    {
+        // Why: the CLI trims its copy of the key and HTTP strips header whitespace, so the site must trim its copy too.
+        var context = CreateContext(expectedKey: configured, suppliedKey: "k1");
+
+        await new AgentApiKeyGateAttribute().OnAuthorizationAsync(context);
+
+        Assert.Null(context.Result);
+    }
+
     [Fact]
     public async Task OnAuthorizationAsync_CorrectKey_LeavesResultNull()
     {

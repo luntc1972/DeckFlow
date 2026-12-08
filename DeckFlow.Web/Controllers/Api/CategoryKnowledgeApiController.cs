@@ -44,6 +44,9 @@ public sealed class CategoryKnowledgeApiController : ControllerBase
         _commanderThrottle = commanderThrottle;
     }
 
+    /// <summary>Throttle bounding concurrent commander queries; exposed so tests can pin the production sharing.</summary>
+    internal CommanderQueryThrottle CommanderThrottle => _commanderThrottle;
+
     /// <summary>Returns the number of decks processed into the category cache.</summary>
     /// <param name="cancellationToken">Token used to cancel the query.</param>
     [HttpGet(CategoryKnowledgeApiRoutes.ProcessedDeckCount)]

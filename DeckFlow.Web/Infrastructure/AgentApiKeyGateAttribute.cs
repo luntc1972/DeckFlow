@@ -66,6 +66,8 @@ public sealed class AgentApiKeyGateAttribute : Attribute, IAsyncAuthorizationFil
             return RejectReason.Missing;
         }
 
-        return ConstantTimeText.Equals(supplied, expected) ? null : RejectReason.Mismatch;
+        // Why: the CLI trims its copy and HTTP strips header whitespace, so a pasted trailing newline in the site's
+        // setting must not lock the owner out. The supplied header is still compared exactly.
+        return ConstantTimeText.Equals(supplied, expected.Trim()) ? null : RejectReason.Mismatch;
     }
 }

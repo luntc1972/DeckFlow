@@ -135,11 +135,14 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
     public async Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
     {
         var route = RouteByMethod[nameof(GetCardDeckTotalsAsync)];
-        return await SendAsync<CardDeckTotals>(route, () =>
+        var totals = await SendAsync<CardDeckTotals>(route, () =>
         {
             var request = NewRequest(route, Method.Get).AddQueryParameter("card", cardName);
             return string.IsNullOrWhiteSpace(boardFilter) ? request : request.AddQueryParameter("board", boardFilter);
         }, cancellationToken);
+
+        // Why: the local repository keys boards case-insensitively; JSON drops the comparer.
+        return totals with { BoardDeckCounts = new Dictionary<string, int>(totals.BoardDeckCounts, StringComparer.OrdinalIgnoreCase) };
     }
 
     /// <summary>Disposes the underlying REST client.</summary>
