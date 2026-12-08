@@ -128,10 +128,14 @@ public sealed class PublishPageTests : BunitContext
         try
         {
             var rows = new[] { MakeApprovedRow(1, "first") };
-            var orchestrator = new FakeContentKbOrchestrator();
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                CannedExportResult = new ContentIndexExportResult { Success = true, Rows = [ContentIndexExportRow.From(rows[0])] },
+            };
             var cut = RenderPublish(root, rows, orchestrator);
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            Assert.Equal("1", cut.Find(".badge.bg-secondary + .text-muted").TextContent);
             await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>
@@ -139,6 +143,8 @@ public sealed class PublishPageTests : BunitContext
                 Assert.Single(orchestrator.ExportToFilePaths);
                 Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
                 Assert.Single(_lastStore.StampCalls);
+                Assert.Empty(cut.FindAll(".badge.bg-secondary"));
+                Assert.Equal("1", cut.Find(".badge.bg-success + .text-muted").TextContent);
             });
         }
         finally
@@ -166,7 +172,38 @@ public sealed class PublishPageTests : BunitContext
             {
                 Assert.Single(orchestrator.ExportToFilePaths);
                 Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
-                Assert.Contains("Exported, but the publish state could not be recorded.", cut.Markup);
+                Assert.Equal("Exported, but the publish state could not be recorded.", cut.Find(".alert-warning").TextContent);
+                Assert.Empty(cut.FindAll(".alert-danger"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExportToPrivateRoot_RefreshFails_PreservesSuccessAndOldSummary(bool cancelled)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var rows = new[] { MakeApprovedRow(1, "first") };
+            var cut = RenderPublish(root, rows);
+            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            _lastStore.ThrowOnApprovedReadAfterStamp = cancelled ? new OperationCanceledException() : new IOException("refresh failed");
+            await cut.ClickAsync("button.btn-primary");
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(_lastStore.StampCalls);
+                Assert.Contains("Approved content exported to the private KB root.", cut.Find(".alert-success").TextContent);
+                Assert.Empty(cut.FindAll(".alert-danger"));
+                Assert.Equal("1", cut.Find(".badge.bg-secondary + .text-muted").TextContent);
+                Assert.Equal(cancelled ? 0 : 1, cut.FindAll(".alert-warning").Count);
             });
         }
         finally

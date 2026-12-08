@@ -49,6 +49,10 @@
         {
             <div class="alert alert-danger py-2 mt-3">@_error</div>
         }
+        @if (!string.IsNullOrEmpty(_warning))
+        {
+            <div class="alert alert-warning py-2 mt-3">@_warning</div>
+        }
         @if (_success)
         {
             <div class="alert alert-success py-2 mt-3">Approved content exported to the private KB root.</div>

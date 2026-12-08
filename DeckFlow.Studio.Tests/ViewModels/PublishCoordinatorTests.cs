@@ -185,6 +185,24 @@ public sealed class PublishCoordinatorTests
     }
 
     [Fact]
+    public async Task PrivateRootExport_StampCancelled_PropagatesCancellation()
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var store = new FakeContentSiteIndexStore { ThrowOnStamp = new OperationCanceledException() };
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), new FakeContentKbOrchestrator(), store);
+
+            await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PrivateRootExport_CopyCancelled_PropagatesCancellation()
     {
         var root = CreatePrivateRoot();
