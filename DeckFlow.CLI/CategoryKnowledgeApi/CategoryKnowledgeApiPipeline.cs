@@ -16,13 +16,20 @@ public static class CategoryKnowledgeApiPipeline
     /// <summary>Pipeline name resolved by <see cref="CategoryKnowledgeHttpReader"/>.</summary>
     public const string Name = "category-knowledge-api";
 
+    /// <summary>Pipeline name resolved by <see cref="CategoryKnowledgePreflight"/>.</summary>
+    public const string PreflightName = "category-knowledge-api-preflight";
+
     internal const int MaxRetryAttempts = 2;
     internal static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(6);
     internal static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan RetryBaseDelay = TimeSpan.FromMilliseconds(200);
 
+    // Why: a Render cold start can take 30-60 s; the preflight waits it out once instead of failing the run.
+    internal static readonly TimeSpan PreflightTimeout = TimeSpan.FromSeconds(90);
+
     /// <summary>
-    /// Adds the <c>category-knowledge-api</c> pipeline to DeckFlow's shared pipeline registry.
+    /// Adds the <c>category-knowledge-api</c> and <c>category-knowledge-api-preflight</c> pipelines to DeckFlow's
+    /// shared pipeline registry.
     /// </summary>
     /// <param name="services">CLI service collection.</param>
     public static IServiceCollection AddCategoryKnowledgeApiPipeline(this IServiceCollection services)
@@ -30,6 +37,7 @@ public static class CategoryKnowledgeApiPipeline
         // Why: the shared Web registry, not a second provider, so this coexists with AddDeckFlowResiliencePipelines
         // in one container.
         services.AddResiliencePipeline<string, RestResponse>(Name, static builder => Build(builder));
+        services.AddResiliencePipeline<string, RestResponse>(PreflightName, static builder => BuildPreflight(builder));
         return services;
     }
 
@@ -60,6 +68,16 @@ public static class CategoryKnowledgeApiPipeline
             .AddTimeout(attemptTimeout ?? AttemptTimeout);
 
     // Why: RestSharp sets ResponseStatus.Error for HTTP error statuses too; status 0 means no response arrived.
+    /// <summary>
+    /// One attempt with a long total timeout and no retry.
+    /// </summary>
+    internal static void BuildPreflight(ResiliencePipelineBuilder<RestResponse> builder, TimeSpan? timeout = null) => builder
+        .AddTimeout(new TimeoutStrategyOptions
+        {
+            Timeout = timeout ?? PreflightTimeout,
+            Name = PreflightName,
+        });
+
     private static bool IsTransient(RestResponse response)
         => response.StatusCode == 0
             || response.StatusCode == HttpStatusCode.RequestTimeout

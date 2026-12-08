@@ -51,6 +51,21 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 
 ---
 
+## Agent CLI: prod category knowledge
+
+CLI tools can read the live site's category knowledge (category counts per card and per commander)
+through a private, read-only JSON API instead of a local database. Nothing is written back.
+
+- **Site:** set `DECKFLOW_AGENT_API_KEY` on the web service. While it is unset the API stays dark.
+- **CLI:** set the same `DECKFLOW_AGENT_API_KEY`; `DECKFLOW_AGENT_API_URL` defaults to
+  `https://www.deckflow.gg`. Wiring: `AddRemoteCategoryKnowledge(CategoryKnowledgeApiClientOptions.FromEnvironment(...))`
+  in `DeckFlow.CLI/CategoryKnowledgeApi/`.
+- **404 means "not for you":** a wrong or missing key, an unset site key, or a rate-limited caller all get a
+  plain 404, so the routes stay invisible. Unknown cards or commanders return 200 with empty results.
+- **Fail loud:** run `CategoryKnowledgePreflight` first; it waits up to 90 s for a Render cold start. Every
+  later failure, including a timeout a caller swallows, is recorded on `ICategoryKnowledgeHealth`. Check
+  `HasFailed` before trusting a run's output.
+
 ## UI Notes
 - The floating back-to-top control uses inline SVG in the shared layout, not the old `chevron-up.png` bitmap.
 - The back-to-top button stays hidden while the page is already near the top and appears only after the user scrolls down.

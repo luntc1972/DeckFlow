@@ -1,8 +1,6 @@
-using System.Net;
 using System.Text.Json;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
-using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using Microsoft.Extensions.Logging;
@@ -174,25 +172,14 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
     }
 
     private RestRequest NewRequest(string route, Method method)
-        => new RestRequest(CategoryKnowledgeApiRoutes.Prefix + "/" + route, method)
-            .AddHeader(AgentApiKeyGateAttribute.HeaderName, _options.ApiKey);
+        => CategoryKnowledgeApiTransport.NewRequest(_options, route, method);
 
     private async Task<T> SendAsync<T>(string route, Func<RestRequest> createRequest, CancellationToken cancellationToken)
     {
         RestResponse response;
         try
         {
-            response = await _pipeline.ExecuteAsync(
-                async attemptToken =>
-                {
-                    var result = await _client.ExecuteAsync(createRequest(), attemptToken);
-
-                    // Why: RestSharp reports cancellation as an Aborted response; throwing lets Polly tell an
-                    // attempt timeout from caller cancellation.
-                    attemptToken.ThrowIfCancellationRequested();
-                    return result;
-                },
-                cancellationToken);
+            response = await CategoryKnowledgeApiTransport.ExecuteAsync(_client, _pipeline, createRequest, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -210,7 +197,7 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
 
         if (!response.IsSuccessful)
         {
-            throw Fail(Classify(response), route, $"HTTP {(int)response.StatusCode}", response.ErrorException);
+            throw Fail(CategoryKnowledgeApiTransport.Classify(response), route, $"HTTP {(int)response.StatusCode}", response.ErrorException);
         }
 
         try
@@ -223,15 +210,6 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
             throw Fail(CategoryKnowledgeUnavailableReason.BadResponse, route, "unreadable body", ex);
         }
     }
-
-    private static CategoryKnowledgeUnavailableReason Classify(RestResponse response) => response switch
-    {
-        { StatusCode: 0 } => CategoryKnowledgeUnavailableReason.Unreachable,
-        { StatusCode: HttpStatusCode.NotFound } => CategoryKnowledgeUnavailableReason.KeyRejectedOrDark,
-        { StatusCode: HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests } => CategoryKnowledgeUnavailableReason.ServerError,
-        _ when (int)response.StatusCode >= 500 => CategoryKnowledgeUnavailableReason.ServerError,
-        _ => CategoryKnowledgeUnavailableReason.BadResponse,
-    };
 
     private CategoryKnowledgeUnavailableException Fail(CategoryKnowledgeUnavailableReason reason, string route, string detail, Exception? inner)
     {
