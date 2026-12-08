@@ -99,6 +99,24 @@ public sealed record CreatorStylePacketResult
     /// was missing or insufficient, distinct from grounding degradation.
     /// </summary>
     public bool ProfileUnavailable { get; init; }
+
+    /// <summary>Creates an empty packet with an operator notice.</summary>
+    public static CreatorStylePacketResult NoticeOnly(string notice, bool profileUnavailable = false)
+        => new()
+        {
+            ArtifactText = string.Empty,
+            RubricScores = new RubricScoreResult
+            {
+                CreatorSlug = string.Empty,
+                MetricScores = [],
+            },
+            Exemplars = [],
+            ValidatedWhitelist = [],
+            ValidatedComboCards = [],
+            GroundingDegraded = false,
+            Notice = notice,
+            ProfileUnavailable = profileUnavailable,
+        };
 }
 
 /// <summary>
@@ -182,18 +200,18 @@ public sealed class CreatorStylePacketService : ICreatorStylePacketService
 
         if (await _isSuppressedAsync(request.CreatorSlug, cancellationToken).ConfigureAwait(false))
         {
-            return CreateUnavailableResult("No creator style profile is available for the supplied creator slug.");
+            return CreatorStylePacketResult.NoticeOnly("No creator style profile is available for the supplied creator slug.", profileUnavailable: true);
         }
 
         CreatorStyleProfile? profile = await _getProfileAsync(request.CreatorSlug, cancellationToken).ConfigureAwait(false);
         if (profile is null)
         {
-            return CreateUnavailableResult("No creator style profile is available for the supplied creator slug.");
+            return CreatorStylePacketResult.NoticeOnly("No creator style profile is available for the supplied creator slug.", profileUnavailable: true);
         }
 
         if (profile.InsufficientSample)
         {
-            return CreateUnavailableResult("The creator style profile sample is insufficient for artifact generation.");
+            return CreatorStylePacketResult.NoticeOnly("The creator style profile sample is insufficient for artifact generation.", profileUnavailable: true);
         }
 
         Task<IReadOnlyList<CreatorDeckCacheEntry>> creatorDecksTask = _getCreatorDecksAsync(request.CreatorSlug, cancellationToken);
@@ -312,23 +330,6 @@ public sealed class CreatorStylePacketService : ICreatorStylePacketService
             Notice = notice,
         };
     }
-
-    private static CreatorStylePacketResult CreateUnavailableResult(string notice)
-        => new()
-        {
-            ArtifactText = string.Empty,
-            RubricScores = new RubricScoreResult
-            {
-                CreatorSlug = string.Empty,
-                MetricScores = [],
-            },
-            Exemplars = [],
-            ValidatedWhitelist = [],
-            ValidatedComboCards = [],
-            GroundingDegraded = false,
-            Notice = notice,
-            ProfileUnavailable = true,
-        };
 
     private static Dictionary<string, string> BuildAcceptedByOriginal(
         IReadOnlyList<string> candidateNames,

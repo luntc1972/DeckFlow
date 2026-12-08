@@ -19,6 +19,31 @@ public sealed class CreatorStylePacketServiceTests
     private const string UpstreamOutageNotice = "Card validation is temporarily unavailable, so this packet uses a reduced card pool. Try again in a few minutes for the full picture.";
 
     [Fact]
+    public void NoticeOnly_Default_ReturnsEmptyPacketWithNotice()
+    {
+        var result = CreatorStylePacketResult.NoticeOnly("Notice");
+
+        Assert.False(result.ProfileUnavailable);
+        Assert.False(result.GroundingDegraded);
+        Assert.Equal("Notice", result.Notice);
+        Assert.Empty(result.ArtifactText);
+        Assert.Empty(result.RubricScores.CreatorSlug);
+        Assert.Empty(result.RubricScores.MetricScores);
+        Assert.Empty(result.Exemplars);
+        Assert.Empty(result.ValidatedWhitelist);
+        Assert.Empty(result.ValidatedComboCards);
+    }
+
+    [Fact]
+    public void NoticeOnly_ProfileUnavailable_ReturnsUnavailablePacket()
+    {
+        var result = CreatorStylePacketResult.NoticeOnly("Unavailable", profileUnavailable: true);
+
+        Assert.True(result.ProfileUnavailable);
+        Assert.Equal("Unavailable", result.Notice);
+    }
+
+    [Fact]
     public async Task BuildAsync_SuppressedCreator_ReturnsUnavailableWithoutReadingPacketInputs()
     {
         var suppressionStore = new FakeCreatorSuppressionStore();

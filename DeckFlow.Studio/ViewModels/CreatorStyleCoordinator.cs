@@ -19,10 +19,8 @@ public sealed class CreatorStyleCoordinator(
     /// <summary>Loads only creator summaries that are not suppressed.</summary>
     public async Task<IReadOnlyList<CreatorStyleProfileSummary>> GetAvailableCreatorsAsync(CancellationToken cancellationToken = default)
     {
-        var summaries = await LoadSummariesAsync(cancellationToken).ConfigureAwait(false);
-        var unsuppressed = await suppressionGate.GetUnsuppressedAsync(
-            summaries.Select(summary => summary.Slug), cancellationToken).ConfigureAwait(false);
-        return summaries.Where(summary => unsuppressed.Contains(summary.Slug)).ToArray();
+        var (_, visible, _) = await LoadVisibleAsync(null, cancellationToken).ConfigureAwait(false);
+        return visible;
     }
 
     /// <summary>Reloads the available creators and builds a critique packet or an operator notice.</summary>
@@ -32,28 +30,21 @@ public sealed class CreatorStyleCoordinator(
         IReadOnlyList<CreatorStyleProfileSummary>? summaries = null;
         try
         {
-            var loaded = await LoadSummariesAsync(cancellationToken).ConfigureAwait(false);
-            var slugs = loaded.Select(summary => summary.Slug);
-            if (!string.IsNullOrWhiteSpace(request.CreatorSlug))
-            {
-                slugs = slugs.Append(request.CreatorSlug);
-            }
-
-            var unsuppressed = await suppressionGate.GetUnsuppressedAsync(slugs, cancellationToken).ConfigureAwait(false);
-            summaries = loaded.Where(summary => unsuppressed.Contains(summary.Slug)).ToArray();
+            var (_, visible, unsuppressed) = await LoadVisibleAsync(request.CreatorSlug, cancellationToken).ConfigureAwait(false);
+            summaries = visible;
             if (string.IsNullOrWhiteSpace(request.CreatorSlug))
             {
-                return (Notice("Select a creator."), summaries);
+                return (CreatorStylePacketResult.NoticeOnly("Select a creator."), summaries);
             }
 
             if (string.IsNullOrWhiteSpace(request.DeckSource))
             {
-                return (Notice("Provide a deck URL or pasted decklist."), summaries);
+                return (CreatorStylePacketResult.NoticeOnly("Provide a deck URL or pasted decklist."), summaries);
             }
 
             if (!unsuppressed.Contains(request.CreatorSlug))
             {
-                return (Notice("This creator is suppressed and cannot be used for critique."), summaries);
+                return (CreatorStylePacketResult.NoticeOnly("This creator is suppressed and cannot be used for critique."), summaries);
             }
 
             var result = await packetService.BuildAsync(request, cancellationToken).ConfigureAwait(false);
@@ -67,13 +58,27 @@ public sealed class CreatorStyleCoordinator(
         catch (OperationCanceledException)
         {
             logger.LogWarning("Creator-style packet build canceled for creator {CreatorSlug}.", request.CreatorSlug);
-            return (Notice("The request was canceled before a critique could be generated. Try again."), summaries);
+            return (CreatorStylePacketResult.NoticeOnly("The request was canceled before a critique could be generated. Try again."), summaries);
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "Creator-style packet build failed for creator {CreatorSlug}.", request.CreatorSlug);
-            return (Notice("Something went wrong building the critique packet. Try again in a few minutes."), summaries);
+            return (CreatorStylePacketResult.NoticeOnly("Something went wrong building the critique packet. Try again in a few minutes."), summaries);
         }
+    }
+
+    private async Task<(IReadOnlyList<CreatorStyleProfileSummary> All, IReadOnlyList<CreatorStyleProfileSummary> Visible, IReadOnlySet<string> Unsuppressed)> LoadVisibleAsync(string? extraSlug, CancellationToken ct)
+    {
+        var loaded = await LoadSummariesAsync(ct).ConfigureAwait(false);
+        var slugs = loaded.Select(summary => summary.Slug);
+        if (!string.IsNullOrWhiteSpace(extraSlug))
+        {
+            slugs = slugs.Append(extraSlug);
+        }
+
+        var unsuppressed = await suppressionGate.GetUnsuppressedAsync(slugs, ct).ConfigureAwait(false);
+        var visible = loaded.Where(summary => unsuppressed.Contains(summary.Slug)).ToArray();
+        return (loaded, visible, unsuppressed);
     }
 
     private async Task<IReadOnlyList<CreatorStyleProfileSummary>> LoadSummariesAsync(CancellationToken cancellationToken)
@@ -87,15 +92,4 @@ public sealed class CreatorStyleCoordinator(
             return Array.Empty<CreatorStyleProfileSummary>();
         }
     }
-
-    private static CreatorStylePacketResult Notice(string message) => new()
-    {
-        ArtifactText = string.Empty,
-        RubricScores = new RubricScoreResult { CreatorSlug = string.Empty, MetricScores = [] },
-        Exemplars = [],
-        ValidatedWhitelist = [],
-        ValidatedComboCards = [],
-        GroundingDegraded = false,
-        Notice = message,
-    };
 }
