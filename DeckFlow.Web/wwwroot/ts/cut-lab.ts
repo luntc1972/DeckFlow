@@ -5535,6 +5535,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const section = rowLock?.closest('#cut-lab-section-kept, #cut-lab-section-deferred');
     if (section) {
       renderRowLockRefreshError(section);
+    } else if (trigger?.isConnected) {
+      const alert = createTextElement('p', 'cutlab-degradation-note', cutLabLockRefreshErrorCopy);
+      alert.dataset.cutLabLockRefreshError = '';
+      alert.setAttribute('role', 'alert');
+      (trigger.closest('label') ?? trigger).after(alert);
     } else {
       renderDecisionError(decisionForm ?? form, cutLabLockRefreshErrorCopy);
     }
@@ -5555,6 +5560,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const handleLockChange = (locked: boolean, rowLock?: HTMLButtonElement, trigger?: HTMLElement): void => {
+    document.querySelector('[data-cut-lab-lock-refresh-error]')?.remove();
     if (isAnyCutLabMutationInFlight()) {
       restoreLockCheckboxesFromState();
       return;

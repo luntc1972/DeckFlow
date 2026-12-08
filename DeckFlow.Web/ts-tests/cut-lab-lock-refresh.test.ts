@@ -154,7 +154,7 @@ describe('Cut Lab lock refresh', () => {
     expect(stateInput().value).toBe(before);
     expect(proposal().querySelector<HTMLInputElement>('input[name="CutLabStateJson"]')!.value).toBe(before);
     expect(poolLock('Counterspell').checked).toBe(false);
-    expect(proposal().querySelector('[role="alert"]')?.textContent).toBe(errorCopy);
+    expect(document.querySelector('[data-cut-lab-lock-refresh-error][role="alert"]')?.textContent).toBe(errorCopy);
   };
 
   it.each([
@@ -167,6 +167,38 @@ describe('Cut Lab lock refresh', () => {
     vi.stubGlobal('fetch', vi.fn(fetchResponse));
     changeLock(poolLock('Counterspell'), true);
     await vi.waitFor(() => assertReverted(before));
+  });
+
+  it('LockRefresh_PoolLockFails_ErrorRenderedNextToTrigger', async () => {
+    fixture();
+    const trigger = poolLock('Counterspell');
+    const label = document.createElement('label');
+    trigger.before(label);
+    label.append(trigger);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+
+    changeLock(trigger, true);
+
+    await vi.waitFor(() => {
+      const alert = label.nextElementSibling;
+      expect(alert?.matches('[data-cut-lab-lock-refresh-error].cutlab-degradation-note[role="alert"]')).toBe(true);
+      expect(alert?.textContent).toBe(errorCopy);
+      expect(document.querySelectorAll('[data-cut-lab-lock-refresh-error]')).toHaveLength(1);
+      expect(proposal().querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
+  it('LockRefresh_ErrorClearedOnNextLockChange', async () => {
+    fixture();
+    const trigger = poolLock('Counterspell');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+
+    changeLock(trigger, true);
+    await vi.waitFor(() => expect(trigger.nextElementSibling?.matches('[data-cut-lab-lock-refresh-error]')).toBe(true));
+
+    changeLock(poolLock('Island'), true);
+    expect(document.querySelector('[data-cut-lab-lock-refresh-error]')).toBeNull();
+    expect(poolLock('Island').checked).toBe(true);
   });
 
   it('LockRefresh_Timeout_Reverts', async () => {
@@ -410,7 +442,7 @@ describe('Cut Lab lock refresh', () => {
     await vi.waitFor(() => expect(stateInput().value).toBe(before));
     expect(poolLock('Island').checked).toBe(initiallyLocked);
     expect(row()).toBe(previousRow);
-    expect(proposal().querySelector('[role="alert"]')?.textContent).toBe(errorCopy);
+    expect(document.querySelector('[data-cut-lab-lock-refresh-error][role="alert"]')?.textContent).toBe(errorCopy);
   });
 
   it('keeps non-proposal pool locks and non-terminal unlocks local', () => {

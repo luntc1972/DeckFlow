@@ -162,16 +162,16 @@ describe('cut-lab card modal', () => {
     lockButton.click();
 
     expect(fetchMock).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(proposal.querySelector('[data-cut-lab-decision-error]')).not.toBeNull());
+    await vi.waitFor(() => expect(lockButton.nextElementSibling?.matches('[data-cut-lab-lock-refresh-error][role="alert"]')).toBe(true));
     buttons.forEach(button => expect(button.disabled).toBe(false));
-    const message = proposal.querySelector<HTMLElement>('[data-cut-lab-decision-error]')!;
+    const message = lockButton.nextElementSibling as HTMLElement;
     expect(message.textContent).toBe("Couldn't apply lock — try again.");
     expect(message.hidden).toBe(false);
     expect(message.classList.contains('hidden')).toBe(false);
     expect(document.querySelector<HTMLInputElement>('[data-cut-lab-lock-card="Counterspell"]')!.checked).toBe(false);
   });
 
-  it('places the lock alert immediately after decisions and before evidence on refresh failure', async () => {
+  it('places the lock alert immediately after the pool lock control on refresh failure', async () => {
     buildFixture(true);
     const fetchMock = vi.fn().mockResolvedValue({ ok: false });
     vi.stubGlobal('fetch', fetchMock);
@@ -180,12 +180,11 @@ describe('cut-lab card modal', () => {
     checkbox.dispatchEvent(new Event('change', { bubbles: true }));
 
     expect(fetchMock).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(document.querySelector('[data-cut-lab-decision-error]')).not.toBeNull());
-    const pinned = document.querySelector('.cutlab-proposal--pinned')!;
-    const message = document.querySelector('[data-cut-lab-decision-error]')!;
-    expect(pinned.nextElementSibling).toBe(message);
+    await vi.waitFor(() => expect(document.querySelector('[data-cut-lab-lock-refresh-error]')).not.toBeNull());
+    const message = document.querySelector('[data-cut-lab-lock-refresh-error]')!;
+    expect((checkbox.closest('label') ?? checkbox).nextElementSibling).toBe(message);
     expect(message.getAttribute('role')).toBe('alert');
-    expect(message.nextElementSibling?.classList.contains('cutlab-proposal__body')).toBe(true);
+    expect(document.querySelector('[data-cut-lab-decision-error]')).toBeNull();
   });
 
   it('opens from a trigger, populates the dialog, and toggles the canonical pool lock state', () => {
