@@ -251,7 +251,7 @@ public sealed class CreatorStyleDiRegistrationTests
 
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
-        services.AddStudioFeatureFlags(Path.Combine(environment.ContentRootPath, "..", "artifacts"));
+        services.AddStudioFeatureFlags();
 
 
         return services;

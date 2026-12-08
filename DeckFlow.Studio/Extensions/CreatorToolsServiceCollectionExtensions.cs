@@ -5,6 +5,7 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 using DeckFlow.Core.Storage;
+using DeckFlow.Studio.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
@@ -18,13 +19,10 @@ namespace DeckFlow.Studio.Extensions;
 /// </summary>
 public static class CreatorToolsServiceCollectionExtensions
 {
-    /// <summary>Registers the Studio-local feature flag store and cache.</summary>
-    public static IServiceCollection AddStudioFeatureFlags(this IServiceCollection services, string dataDirectory)
+    /// <summary>Registers Studio's built-in feature flag defaults.</summary>
+    public static IServiceCollection AddStudioFeatureFlags(this IServiceCollection services)
     {
-        services.AddSingleton<IFeatureFlagStore>(_ => new FeatureFlagStore(Path.Combine(dataDirectory, "feedback.db")));
-        services.AddSingleton<FeatureFlagCache>();
-        services.AddSingleton<IFeatureFlagCache>(provider => provider.GetRequiredService<FeatureFlagCache>());
-        services.AddHostedService(provider => provider.GetRequiredService<FeatureFlagCache>());
+        services.AddSingleton<IFeatureFlagCache, StudioFeatureFlagCache>();
         return services;
     }
 

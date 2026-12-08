@@ -196,7 +196,7 @@ public partial class Program
         builder.Services.AddDeckFlowHttpClients();
         builder.Services.AddDeckFlowResiliencePipelines();
         builder.Services.AddDeckFlowScryfallServices();
-        builder.Services.AddStudioFeatureFlags(studioDataDirectory);
+        builder.Services.AddStudioFeatureFlags();
         builder.Services.AddDeckFlowDeckImporters();
         builder.Services.AddStudioCreatorTools(studioDataDirectory, ResolveCategoryKnowledgePath(builder.Environment.ContentRootPath), contentKbDatabasePath);
         // Why: run the local content database backfill at startup.

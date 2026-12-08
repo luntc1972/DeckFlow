@@ -34,7 +34,8 @@ Before changing `MTG_DATA_DIR`, stop Studio and move the existing data directory
 Inside that folder:
 - `content-kb.db` — SQLite store (sources, videos, site index, blocked videos, harvest runs, spend ledger)
 - `content-kb\` — artifact root (distilled prompt files copied here)
-- `feedback.db` — Studio’s own feature-flag store, separate from Web.
+
+Studio uses built-in feature flag defaults and keeps no flag database (`feedback.db` is no longer used).
 
 For the P45 re-distill smoke you need **at least one enabled YouTube source and one
 already-distilled video** in that DB. If empty, browse a channel + distill one video first
