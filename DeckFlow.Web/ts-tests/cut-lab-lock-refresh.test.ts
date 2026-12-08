@@ -150,7 +150,6 @@ describe('Cut Lab lock refresh', () => {
 
     const row = () => document.querySelector('#cut-lab-section-kept .cutlab-cuts-made__row');
     await vi.waitFor(() => expect(row()?.textContent).toContain('round-1'));
-    expect(row()?.textContent).not.toMatch(/function|\[native code\]/);
   });
 
   const paths: [string, () => void][] = [

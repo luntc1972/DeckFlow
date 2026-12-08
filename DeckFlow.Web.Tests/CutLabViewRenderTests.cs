@@ -43,15 +43,8 @@ public sealed class CutLabViewRenderTests
 
         Assert.DoesNotContain("</script><script>", html, StringComparison.Ordinal);
         Assert.True(script.Success);
-        Assert.Single(Regex.Matches(script.Value, "</script>"));
-        Assert.EndsWith("</script>", script.Value, StringComparison.Ordinal);
-        var roundTripped = JsonSerializer.Deserialize<Dictionary<string, string>>(script.Groups[1].Value);
-        Assert.NotNull(roundTripped);
-        Assert.Single(roundTripped);
-        foreach (var label in labels)
-        {
-            Assert.Equal(label.Value, roundTripped[label.Key]);
-        }
+        // Why: the lazy group stops at the first </script>, so a breakout truncates the JSON and fails the round-trip.
+        Assert.Equal(labels, JsonSerializer.Deserialize<Dictionary<string, string>>(script.Groups[1].Value));
     }
 
     [Fact]
