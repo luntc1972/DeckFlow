@@ -5481,7 +5481,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       if (lockedCards.has(normalizeAsciiCase(decision.cardName))) {
         continue;
       }
-      const roundLabel = softKeepRoundLabels[decision.cardName] ?? decision.round;
+      const roundLabel = Object.prototype.hasOwnProperty.call(softKeepRoundLabels, decision.cardName)
+        ? softKeepRoundLabels[decision.cardName] ?? decision.round
+        : decision.round;
       const row = { cardName: decision.cardName, roundKey: decision.round, roundLabel, ordinal: decision.ordinal };
       const softKeepKind = softKeepKindOf(decision.kind);
       if (softKeepKind === 'kept') {

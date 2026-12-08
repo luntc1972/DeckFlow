@@ -139,6 +139,20 @@ afterEach(() => {
 });
 
 describe('Cut Lab lock refresh', () => {
+  it('RefreshSoftKeeps_PrototypeCardName_UsesRoundFallback', async () => {
+    mountSoftKeepFixture({ sectionKind: 'kept', kind: 'Rejected', initiallyLocked: false, proposalPanel: true });
+    setSoftKeepDecisions([
+      { cardName: 'constructor', kind: 'Rejected', round: 'round-1', ordinal: 1 },
+    ]);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network failed')));
+
+    changeLock(poolLock('Counterspell'), true);
+
+    const row = () => document.querySelector('#cut-lab-section-kept .cutlab-cuts-made__row');
+    await vi.waitFor(() => expect(row()?.textContent).toContain('round-1'));
+    expect(row()?.textContent).not.toMatch(/function|\[native code\]/);
+  });
+
   const paths: [string, () => void][] = [
     ['pool checkbox', () => changeLock(poolLock('Counterspell'), true)],
     ['package lock', () => changeLock(document.querySelector<HTMLInputElement>('#package-toggle')!, true)],
