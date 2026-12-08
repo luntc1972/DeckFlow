@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using DeckFlow.Web.Services;
 using Microsoft.AspNetCore.Http;
@@ -104,7 +103,7 @@ public sealed class BasicAuthMiddleware
         var suppliedUser = decoded.Substring(0, separator);
         var suppliedPass = decoded.Substring(separator + 1);
 
-        if (!FixedTimeEquals(suppliedUser, user) || !FixedTimeEquals(suppliedPass, password))
+        if (!ConstantTimeText.Equals(suppliedUser, user) || !ConstantTimeText.Equals(suppliedPass, password))
         {
             await ChallengeAsync(context, partitionKey, "invalid credentials");
             return;
@@ -125,18 +124,5 @@ public sealed class BasicAuthMiddleware
         // BUG-02 / Phase 5 — count only Challenge-emitted 401s. Env-var-503 path bypasses
         // RecordFailureAsync above; successful-auth fall-through never reaches here.
         await _store.RecordFailureAsync(partitionKey, DateTimeOffset.UtcNow, context.RequestAborted);
-    }
-
-    private static bool FixedTimeEquals(string a, string b)
-    {
-        var ba = Encoding.UTF8.GetBytes(a);
-        var bb = Encoding.UTF8.GetBytes(b);
-        if (ba.Length != bb.Length)
-        {
-            var sink = new byte[ba.Length];
-            CryptographicOperations.FixedTimeEquals(ba, sink);
-            return false;
-        }
-        return CryptographicOperations.FixedTimeEquals(ba, bb);
     }
 }
