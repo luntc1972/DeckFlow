@@ -377,6 +377,48 @@ public sealed class PublishCoordinatorTests
         }
     }
 
+    [Fact]
+    public async Task PrivateRootExport_ApprovedArtifactDiffersOnlyInCase_DoesNotPruneBody()
+    {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
+        {
+            // Why: Linux intentionally uses Ordinal path comparison; xUnit v2 cannot dynamically skip.
+            return;
+        }
+
+        var root = CreatePrivateRoot();
+        try
+        {
+            var exported = ApprovedYoutube(1, "abc123");
+            var body = Path.Combine(root, "content-kb", "test-channel", "ABC123.md");
+            var stale = Path.Combine(root, "content-kb", "test-channel", "stale.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(body)!);
+            File.WriteAllText(body, "approved body");
+            File.WriteAllText(stale, "stale body");
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                CannedExportResult = new ContentIndexExportResult
+                {
+                    Success = true,
+                    Rows = [ContentIndexExportRow.From(exported)],
+                },
+            };
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator);
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.Equal(1, result.PrunedCount);
+            Assert.False(File.Exists(stale));
+            Assert.True(File.Exists(body));
+            Assert.Equal("approved body", File.ReadAllText(body));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
