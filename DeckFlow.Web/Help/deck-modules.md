@@ -71,7 +71,7 @@ beyond the existing 100-card count, or printing or set legality.
 
 The "could not be verified" line means that card data was unavailable, not that there is a finding
 about the deck. It appears when Scryfall is slow, down, or does not know a card name. It names up to
-ten cards, with the rest behind "Show the other N cards", which opens the hidden names as a list.
+ten cards, with the rest behind "Show the other N card(s)", which opens the hidden names as a list.
 Download, Copy and Export still work.
 
 When the commander cannot be verified, the color identity check does not run and the report says
