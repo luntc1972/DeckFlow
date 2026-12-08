@@ -50,6 +50,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  // Why: a prototype-key regression writes role fields onto the global Object; undo it so one failure cannot leak into later tests.
   delete (Object as any).roles;
   delete (Object as any).roleKeys;
   delete (Object as any).roleEdited;
@@ -519,8 +520,9 @@ describe('JSON role edits', () => {
     }) });
     submit(form);
     await flushAdjustSubmit();
-    expect(Object.prototype.hasOwnProperty.call(Object, 'roles')).toBe(false);
-    expect(Object.prototype.hasOwnProperty.call(Object, 'roleKeys')).toBe(false);
+    for (const key of ['roles', 'roleKeys', 'roleEdited']) {
+      expect(Object).not.toHaveProperty(key);
+    }
     openRoleCard('constructor');
     expect(document.querySelector('[data-cut-lab-role-chips]')?.textContent).toContain('Card draw');
   });
