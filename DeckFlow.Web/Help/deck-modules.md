@@ -63,15 +63,24 @@ The report covers three Commander checks:
   more. If the text allows up to N copies, the count is checked against N.
 - Color identity against the combined color identity of the command zone.
 
+The report puts problems under a "Findings" heading. Information that is not a finding about the
+deck, such as cards that could not be verified or a skipped check, appears under "Notices".
+
 Compile does not check commander eligibility, partner or Background pairing, companion, deck size
 beyond the existing 100-card count, or printing or set legality.
 
 The "could not be verified" line means that card data was unavailable, not that there is a finding
 about the deck. It appears when Scryfall is slow, down, or does not know a card name. It names up to
-ten cards, with the rest behind "Show the other N". Download, Copy and Export still work.
+ten cards, with the rest behind "Show the other N cards", which opens the hidden names as a list.
+Download, Copy and Export still work.
 
 When the commander cannot be verified, the color identity check does not run and the report says
-so. The report shows "Checked with Scryfall card data" only when every check passed for every card.
+so. When every check passed for every card, the report shows **No legality findings.** followed by
+the "Checked with Scryfall card data" sentence.
+
+While a compile runs, the Compile button reads "Compiling…", and the previous report stays on
+screen until the new one replaces it, unless the configuration was edited in the meantime or the
+compile fails.
 
 Compile also reports:
 - The exact **swap checklist** for moving from the imported baseline to this configuration: what to
