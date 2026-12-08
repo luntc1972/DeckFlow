@@ -2,35 +2,9 @@ import { type Locator, type Page, type Route } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
 import { expandCutLabSection, expandMobileCollapsibles } from './support/cut-lab-mobile-collapse';
 import { importPool } from './support/cut-lab-import';
+import { oversizedPool, getMainStateInput, acceptCurrentProposal, chooseCardOut } from './support/cut-lab-whatif';
 
-const oversizedPool = [
-  'Commander',
-  '1 Zur the Enchanter',
-  '',
-  'Deck',
-  '36 Plains',
-  '36 Island',
-  '20 Swamp',
-  '1 Sol Ring',
-  '1 Arcane Signet',
-  '1 Fellwar Stone',
-  '1 Mystic Remora',
-  '1 Rhystic Study',
-  '1 Swords to Plowshares',
-  '1 Path to Exile',
-  '1 Counterspell',
-  '1 Dovin\'s Veto',
-  '1 Demonic Tutor',
-  '1 Enlightened Tutor',
-  '1 Command Tower',
-  '1 Exotic Orchard',
-].join('\n');
-
-test.describe.configure({ mode: 'serial' });
 test.use({ enabledTools: ['Cut Lab'] });
-
-const getMainStateInput = (page: Page): Locator =>
-  page.locator('form[data-cache-key="cut-lab"] input[name="CutLabStateJson"]');
 
 const getPlainsLock = (page: Page): Locator =>
   page.locator('tr[data-cut-lab-card="Plains"] input[data-cut-lab-lock-card]');
@@ -49,9 +23,7 @@ test('lock toggle during an in-flight what-if preview reverts and does not refre
   await expandMobileCollapsibles(page);
 
   // A what-if needs a card in the cut pile to restore.
-  const proposalHeading = await page.locator('.cutlab-proposal__heading').textContent();
-  const cutPileCard = proposalHeading?.replace(/^Proposed cut:\s*/, '').trim() ?? '';
-  await page.locator('.cutlab-proposal .cutlab-decision-btn--accept').click();
+  const cutPileCard = await acceptCurrentProposal(page);
   await expect(page.locator('[data-cut-lab-sticky-accepted]')).toContainText('1 cut so far', { timeout: 30_000 });
 
   const refreshRequests: string[] = [];
@@ -62,7 +34,7 @@ test('lock toggle during an in-flight what-if preview reverts and does not refre
   });
 
   // Why: hold the preview POST open so the lock toggle lands while whatifSubmitInFlight is true.
-  let releaseWhatif: (() => Promise<void>) | null = null;
+  let releaseWhatif!: () => Promise<void>;
   const whatifHeld = new Promise<void>((resolve) => {
     void page.route('**/api/cut-lab/whatif', async (route: Route) => {
       releaseWhatif = () => route.continue();
@@ -71,11 +43,8 @@ test('lock toggle during an in-flight what-if preview reverts and does not refre
   });
 
   await page.getByRole('tab', { name: 'Check goals' }).click();
-  const cardOutOptions = await page.locator('select[data-cut-lab-whatif-card-out] option').evaluateAll((options) =>
-    options.map((option) => (option as HTMLOptionElement).value));
-  const cardOut = cardOutOptions.find((value) => value !== '' && value !== cutPileCard && value !== 'Plains');
-  expect(cardOut, 'expected an eligible what-if card-out option').toBeTruthy();
-  await page.locator('select[data-cut-lab-whatif-card-out]').selectOption(cardOut!);
+  const cardOut = await chooseCardOut(page, new Set([cutPileCard, 'Plains']));
+  await page.locator('select[data-cut-lab-whatif-card-out]').selectOption(cardOut);
   await page.locator('select[data-cut-lab-whatif-card-in]').selectOption(cutPileCard);
   await page.locator('[data-cut-lab-whatif-preview-submit]').click();
   await whatifHeld;
@@ -90,7 +59,7 @@ test('lock toggle during an in-flight what-if preview reverts and does not refre
   await expect(getMainStateInput(page)).toHaveValue(stateDuringFlight);
   expect(refreshRequests).toEqual([]);
 
-  await releaseWhatif!();
+  await releaseWhatif();
   await page.unroute('**/api/cut-lab/whatif');
   await page.getByRole('tab', { name: 'Check goals' }).click();
   await expect(page.locator('[data-cut-lab-whatif-delta-body] tr').first()).toBeVisible({ timeout: 30_000 });
