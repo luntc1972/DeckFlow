@@ -619,3 +619,100 @@ describe('Cut Lab locks during an adjust request', () => {
     expect(settled.fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/refresh');
   });
 });
+
+describe('Cut Lab lock controls during mutations', () => {
+  type MutationKind = 'whatifPreview' | 'whatifCommit' | 'planApply' | 'adjust' | 'roleOverride' | 'decision' | 'restart';
+
+  const start = (kind: MutationKind): void => {
+    if (kind === 'decision' || kind === 'restart') {
+      if (kind === 'restart') vi.stubGlobal('confirm', vi.fn(() => true));
+      submit((kind === 'decision' ? proposal() : restartForm()).querySelector<HTMLButtonElement>('button[type="submit"]')!);
+      return;
+    }
+    if (kind === 'planApply') {
+      document.body.insertAdjacentHTML('beforeend', '<div data-cut-lab-plan-panel><input type="checkbox" name="PlanStrategies" value="control"></div>');
+      document.querySelector<HTMLInputElement>('[name="PlanStrategies"]')!.click();
+      return;
+    }
+    const form = document.createElement('form');
+    if (kind === 'adjust') {
+      form.setAttribute('data-cut-lab-adjust-form', '');
+      form.innerHTML = '<input name="CutLabStateJson"><input name="CardName" value="Island"><input name="Delta" value="1"><button type="submit">Adjust</button>';
+    } else if (kind === 'roleOverride') {
+      const block = document.createElement('div');
+      block.setAttribute('data-cut-lab-role-block', '');
+      document.body.append(block);
+      block.append(form);
+      form.setAttribute('data-cut-lab-role-override-form', '');
+      form.innerHTML = '<input name="CardName" value="Island"><button type="submit" value="Reset">Reset</button>';
+    } else {
+      form.setAttribute('data-cut-lab-whatif-form', '');
+      form.innerHTML = `<input name="CutLabStateJson"><select data-cut-lab-whatif-card-out><option>Island</option></select>
+        <select data-cut-lab-whatif-card-in><option>Counterspell</option></select>
+        <button type="submit" value="${kind === 'whatifPreview' ? 'preview' : 'keep'}">Swap</button>`;
+    }
+    if (!form.isConnected) document.body.append(form);
+    submit(form.querySelector<HTMLButtonElement>('button')!);
+  };
+
+  const mount = (): HTMLButtonElement => {
+    fixture();
+    const button = document.createElement('button');
+    button.setAttribute('data-cut-lab-package-delete', 'pkg');
+    document.body.append(button);
+    return button;
+  };
+
+  it.each(['whatifPreview', 'whatifCommit', 'planApply', 'adjust', 'roleOverride', 'decision', 'restart'] as const)(
+    'LockControls_%s_InFlight_DisabledThenRestored', async kind => {
+      const packageDelete = mount();
+      addFloorLock();
+      const pending = deferredResponse<unknown>();
+      const fetchMock = vi.fn().mockReturnValue(pending.promise);
+      vi.stubGlobal('fetch', fetchMock);
+      start(kind);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      try {
+        expect.soft(poolLock('Island').disabled).toBe(true);
+        expect.soft(packageDelete.disabled).toBe(true);
+      } finally {
+        pending.resolve(kind === 'roleOverride'
+          ? { ok: true, json: async () => ({ unchanged: true }) }
+          : responseWithProposal('Next card'));
+        await vi.waitFor(() => expect(poolLock('Island').disabled).toBe(false));
+      }
+      expect(packageDelete.disabled).toBe(false);
+      expect(document.querySelector<HTMLButtonElement>('[data-cut-lab-floor-lock-role]')!.disabled).toBe(true);
+    });
+
+  it('LockControls_MutationFails_ControlsRestored', async () => {
+    const packageDelete = mount();
+    let reject!: (reason: Error) => void;
+    const pending = new Promise<Response>((_, fail) => { reject = fail; });
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(pending));
+    start('adjust');
+    expect.soft(poolLock('Island').disabled).toBe(true);
+    expect.soft(packageDelete.disabled).toBe(true);
+    reject(new Error('network failure'));
+    await vi.waitFor(() => expect(poolLock('Island').disabled).toBe(false));
+    expect(packageDelete.disabled).toBe(false);
+  });
+
+  it('CardModalLockButton_MutationInFlight_Disabled', async () => {
+    mount();
+    document.body.insertAdjacentHTML('beforeend', `<dialog id="cutlab-card-modal" open>
+      <h2 id="cutlab-card-modal-title"></h2><p data-cutlab-modal-oracle></p>
+      <div class="cutlab-card-modal__actions"></div></dialog>
+      <button data-cutlab-card-open="Island">Open</button>`);
+    document.querySelector<HTMLButtonElement>('[data-cutlab-card-open="Island"]')!.click();
+    const modalLock = document.querySelector<HTMLButtonElement>('[data-cutlab-modal-lock]')!;
+    expect(modalLock.disabled).toBe(false);
+    const pending = deferredResponse<unknown>();
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(pending.promise));
+    start('adjust');
+    expect.soft(modalLock.disabled).toBe(true);
+    pending.resolve(responseWithProposal('Next card'));
+    await vi.waitFor(() => expect(modalLock.disabled).toBe(false));
+    expect(modalLock.textContent).toBe('Lock');
+  });
+});
