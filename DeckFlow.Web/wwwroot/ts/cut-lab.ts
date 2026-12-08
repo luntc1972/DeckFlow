@@ -5538,17 +5538,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       syncLockedProposalState(proposal, lockedProposalName);
     }
 
-    if (rowLock && normalizeAsciiCase(rowLock.dataset.cutLabRowLock ?? '') !== normalizeAsciiCase(lockedProposalName)) {
-      const section = rowLock.closest('#cut-lab-section-kept, #cut-lab-section-deferred');
-      rebuildSoftKeepSections(stateInput.value, antiForgeryToken, section ?? undefined);
-      if (section) {
-        renderRowLockRefreshError(section);
-      }
-    } else {
-      rebuildSoftKeepSections(stateInput.value, antiForgeryToken);
-      if (!lockedProposalName) {
-        renderDecisionError(decisionForm ?? form, 'Could not refresh Cut Lab. Try again.');
-      }
+    const rowLockRefreshFailed = rowLock && normalizeAsciiCase(rowLock.dataset.cutLabRowLock ?? '') !== normalizeAsciiCase(lockedProposalName);
+    const section = rowLockRefreshFailed ? rowLock.closest('#cut-lab-section-kept, #cut-lab-section-deferred') ?? undefined : undefined;
+    rebuildSoftKeepSections(stateInput.value, antiForgeryToken, section);
+    if (section) {
+      renderRowLockRefreshError(section);
+    } else if (!rowLockRefreshFailed && !lockedProposalName) {
+      renderDecisionError(decisionForm ?? form, 'Could not refresh Cut Lab. Try again.');
     }
   };
 
