@@ -87,3 +87,36 @@ test('verified result is a railed panel between the diagnostics and the compiled
   })).toBe(true);
   await page.unroute('**/deck-modules/compile');
 });
+
+
+test('unverifiable overflow lists every remaining name in a capped, keyboard-reachable list', async ({ page }) => {
+  await prepareDeck(page);
+  await assertPageLegalityLookupOff(page);
+  const names = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
+  await stubCompile(page, () => ({ diagnostics: [{ rule: 'UnverifiableCardFacts', affectedIdentifiers: names }], isVerifiedLegal: false, legalityLookupDisabled: false }));
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'),
+    page.locator('[data-deck-modules-compile]').click(),
+  ]);
+  const notices = page.locator('[data-deck-modules-diagnostic-group="notices"]');
+  const summary = notices.locator('summary');
+  await expect(summary).toHaveText('Show the other 90 cards');
+  await summary.click();
+  const list = notices.locator('details ul');
+  const items = list.locator('li');
+  await expect(items).toHaveCount(90);
+  await expect(items.first()).toHaveText('Unverified Card 11');
+  await expect(items.last()).toHaveText('Unverified Card 100');
+  await expect(list).toHaveAttribute('tabindex', '0');
+  await expect(list).toHaveAttribute('aria-label', 'Other cards that could not be verified');
+  expect(await list.evaluate(el => ({
+    overflow: getComputedStyle(el).overflowY,
+    scrollable: el.scrollHeight > el.clientHeight,
+    capped: el.clientHeight <= 16 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+  }))).toEqual({ overflow: 'auto', scrollable: true, capped: true });
+  await summary.focus();
+  await summary.press('Tab');
+  await expect(list).toBeFocused();
+  expect(await page.locator('.deck-modules__report').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.unroute('**/deck-modules/compile');
+});

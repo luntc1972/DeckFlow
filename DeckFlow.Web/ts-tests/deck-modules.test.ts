@@ -1650,12 +1650,12 @@ describe('DeckFlowDeckModules', () => {
         await compileDiagnosticReport();
         const item = diagnosticItem();
         expect(inlineSentence(item)).toBe(`Legality could not be verified for 100 cards (this is not a finding about your deck): ${names.slice(0, 10).join('; ')}; and 90 more.`);
-        expect(document.querySelectorAll('[data-deck-modules-diagnostics] li')).toHaveLength(1);
+        expect(tierItems('notices')).toHaveLength(1);
         const details = item.querySelector('details')!;
         expect(item.querySelectorAll('details')).toHaveLength(1);
         expect(details.open).toBe(false);
-        expect(details.querySelector('summary')!.textContent).toBe('Show the other 90');
-        expect(inlineSentence(details)).toBe(`${names.slice(10).join('; ')}.`);
+        expect(details.querySelector('summary')!.textContent).toBe('Show the other 90 cards');
+        expect(Array.from(details.querySelectorAll('ul > li'), li => li.textContent)).toEqual(names.slice(10));
         expect(verifiedLine().hidden).toBe(true);
     });
 
@@ -1679,8 +1679,8 @@ describe('DeckFlowDeckModules', () => {
         const details = item.querySelector('details')!;
         expect(item.querySelectorAll('details')).toHaveLength(1);
         expect(details.open).toBe(false);
-        expect(details.querySelector('summary')!.textContent).toBe('Show the other 90');
-        expect(inlineSentence(details)).toBe(`${names.slice(10).join('; ')}.`);
+        expect(details.querySelector('summary')!.textContent).toBe('Show the other 90 cards');
+        expect(Array.from(details.querySelectorAll('ul > li'), li => li.textContent)).toEqual(names.slice(10));
     });
 
     it('renderDiagnostic_UnverifiableCardFacts_SingleCardUsesSingularNoun', async () => {
@@ -1704,8 +1704,33 @@ describe('DeckFlowDeckModules', () => {
         await compileDiagnosticReport();
         expect(inlineSentence(diagnosticItem()), 'RED renderDiagnostic_UnverifiableCardFacts_ElevenNamesPutOneInDetails').toBe(`Legality could not be verified for 11 cards (this is not a finding about your deck): ${names.slice(0, 10).join('; ')}; and 1 more.`);
         const details = diagnosticItem().querySelector('details')!;
-        expect(details.querySelector('summary')!.textContent).toBe('Show the other 1');
-        expect(inlineSentence(details)).toBe('Card 11.');
+        expect(details.querySelector('summary')!.textContent).toBe('Show the other 1 card');
+        expect(Array.from(details.querySelectorAll('ul > li'), li => li.textContent)).toEqual(['Card 11']);
+    });
+
+    it('renderDiagnostic_UnverifiableOverflow_ListIsNamedFocusableAndUnpunctuated', async () => {
+        const names = Array.from({ length: 12 }, (_, index) => `Card ${index + 1}`);
+        await prepareDiagnosticReports(unverifiable(names));
+        await compileDiagnosticReport();
+        const details = diagnosticItem().querySelector('details')!;
+        const list = details.querySelector('ul')!;
+        expect(list).not.toBeNull();
+        expect(list.tabIndex).toBe(0);
+        expect(list.getAttribute('aria-label')).toBe('Other cards that could not be verified');
+        expect(Array.from(details.childNodes).filter(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())).toHaveLength(0);
+        for (const li of list.querySelectorAll('li')) {
+            expect(li.textContent).not.toContain('; ');
+            expect(li.textContent?.endsWith('.')).toBe(false);
+        }
+    });
+
+    it('renderDiagnostic_UnverifiableOverflow_EveryNameReachable', async () => {
+        const names = Array.from({ length: 100 }, (_, index) => `Card ${index + 1}`);
+        await prepareDiagnosticReports(unverifiable(names));
+        await compileDiagnosticReport();
+        const item = diagnosticItem();
+        expect(inlineSentence(item)).toBe(`Legality could not be verified for 100 cards (this is not a finding about your deck): ${names.slice(0, 10).join('; ')}; and 90 more.`);
+        expect(Array.from(item.querySelectorAll('details ul > li'), li => li.textContent)).toEqual(names.slice(10));
     });
 
     it('renderDiagnostic_LegalityRules_UseNewTexts', async () => {
@@ -1778,7 +1803,7 @@ describe('DeckFlowDeckModules', () => {
         await prepareDiagnosticReports(unverifiable(names));
         await compileDiagnosticReport();
         expect(inlineSentence(diagnosticItem()), 'RED renderDiagnostic_CardNameWithMarkup_RendersAsText').toContain(markup);
-        expect(inlineSentence(diagnosticItem().querySelector('details')!)).toContain(markup);
+        expect(Array.from(diagnosticItem().querySelectorAll('details li'), li => li.textContent)).toContain(markup);
         expect(document.querySelector('[data-deck-modules-diagnostics] img')).toBeNull();
     });
 

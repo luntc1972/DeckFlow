@@ -501,8 +501,12 @@ interface Window {
         const remaining = identifiers.slice(inlineDiagnosticLimit);
         if (!remaining.length) return;
         const details = document.createElement('details');
-        addText(details, 'summary', `Show the other ${remaining.length}`);
-        details.append(document.createTextNode(`${remaining.join('; ')}.`));
+        addText(details, 'summary', `Show the other ${remaining.length} ${remaining.length === 1 ? 'card' : 'cards'}`);
+        const list = document.createElement('ul');
+        list.tabIndex = 0;
+        list.setAttribute('aria-label', 'Other cards that could not be verified');
+        remaining.forEach(name => addText(list, 'li', name));
+        details.append(list);
         li.append(details);
     };
     const renderDiagnostics = (report: Record<string, unknown>) => {
