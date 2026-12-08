@@ -415,7 +415,7 @@ public sealed class ModularCardLegalityResolverTests
     [InlineData(400)]
     [InlineData(404)]
     [InlineData(302)]
-    public async Task ResolveAsync_Upstream400_DoesNotSetOutageMarker(int status)
+    public async Task ResolveAsync_NonHealthFailureStatus_DoesNotSetOutageMarker(int status)
     {
         var upstream = new FakeScryfallLegalityResolver
         {

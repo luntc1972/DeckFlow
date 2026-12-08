@@ -46,7 +46,7 @@ internal sealed class ModularCardLegalityResolver(
         }
 
         var facts = new Dictionary<string, ModularCardLegalityFacts>(StringComparer.OrdinalIgnoreCase);
-        var misses = new List<KeyValuePair<string, string>>();
+        var misses = new List<(string Key, string Name, string Face)>();
         foreach (var pair in names)
         {
             if (_cache.TryGet(pair.Key, out var cached))
@@ -56,9 +56,13 @@ internal sealed class ModularCardLegalityResolver(
                     facts.Add(pair.Key, cached);
                 }
             }
-            else if (!string.IsNullOrWhiteSpace(ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value)))
+            else
             {
-                misses.Add(pair);
+                var face = ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value);
+                if (!string.IsNullOrWhiteSpace(face))
+                {
+                    misses.Add((pair.Key, pair.Value, face));
+                }
             }
         }
 
@@ -88,7 +92,7 @@ internal sealed class ModularCardLegalityResolver(
             {
                 linked.Token.ThrowIfCancellationRequested();
                 var request = new RestRequest("cards/collection", Method.Post);
-                request.AddJsonBody(new { identifiers = chunk.Select(pair => new { name = ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value) }).ToArray() });
+                request.AddJsonBody(new { identifiers = chunk.Select(pair => new { name = pair.Face }).ToArray() });
                 var response = await scryfallCardResolver.ExecuteCollectionAsync(request, linked.Token, () => requestAdmitted = true);
                 linked.Token.ThrowIfCancellationRequested();
                 var statusCode = (int)response.StatusCode;
@@ -97,7 +101,7 @@ internal sealed class ModularCardLegalityResolver(
                     logger.LogWarning("Legality collection failed for {ChunkCount} of {NameCount} names (status {StatusCode})",
                         chunk.Count, names.Count, statusCode);
                     // Why: only upstream-health failures justify suppressing unrelated lookups.
-                    if (statusCode is 0 or 408 or 429 or >= 500 || statusCode is >= 200 and < 300)
+                    if (IsUpstreamHealthFailure(statusCode))
                     {
                         MarkOutage();
                     }
@@ -118,7 +122,7 @@ internal sealed class ModularCardLegalityResolver(
 
                 foreach (var pair in chunk)
                 {
-                    if (!chunkFacts.ContainsKey(pair.Key) && notFound.Contains(ScryfallCollectionIdentifier.ToFaceIdentifier(pair.Value)))
+                    if (!chunkFacts.ContainsKey(pair.Key) && notFound.Contains(pair.Face))
                     {
                         _cache.SetNegative(pair.Key);
                     }
@@ -152,11 +156,15 @@ internal sealed class ModularCardLegalityResolver(
         return new Snapshot(facts);
     }
 
+    // Why: a 2xx status reaches this check only when the response Data is null.
+    private static bool IsUpstreamHealthFailure(int statusCode)
+        => statusCode is 0 or 408 or 429 or >= 500 or (>= 200 and < 300);
+
     private void MarkOutage()
         => Interlocked.Exchange(ref _outageUntilUtcTicks, (_timeProvider.GetUtcNow() + OutageBackoff).UtcTicks);
 
     private static Dictionary<string, ModularCardLegalityFacts> MatchFacts(
-        IReadOnlyList<KeyValuePair<string, string>> chunk, IReadOnlyList<ScryfallCard> cards)
+        IReadOnlyList<(string Key, string Name, string Face)> chunk, IReadOnlyList<ScryfallCard> cards)
     {
         var matches = new Dictionary<string, ScryfallCard>(StringComparer.OrdinalIgnoreCase);
         foreach (var card in cards)
@@ -171,7 +179,7 @@ internal sealed class ModularCardLegalityResolver(
         var facts = new Dictionary<string, ModularCardLegalityFacts>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in chunk)
         {
-            var key = MatchKey(pair.Value);
+            var key = MatchKey(pair.Name);
             if (key is null || !matches.TryGetValue(key, out var card))
             {
                 continue;
