@@ -36,7 +36,18 @@ public sealed class ToolFlagSeedConsistencyTests : IDisposable
             ClearPool(_databasePath);
             GC.Collect();
             GC.WaitForPendingFinalizers();
-            File.Delete(_databasePath);
+            try
+            {
+                File.Delete(_databasePath);
+            }
+            catch (IOException)
+            {
+                // A pooled SQLite handle can outlive the test on Windows.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Cleanup is best-effort; do not mask the test result.
+            }
         }
     }
 

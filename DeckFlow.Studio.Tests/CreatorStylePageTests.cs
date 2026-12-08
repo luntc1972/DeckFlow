@@ -58,8 +58,48 @@ public sealed class CreatorStylePageTests : BunitContext
         var logger = new DeckFlow.Studio.Tests.ViewModels.CreatorProfileCoordinatorTests.LevelLogger<CreatorStyle>();
         Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<CreatorStyle>>(logger);
         Services.AddSingleton<ICreatorSuppressionGate>(new FakeCreatorSuppressionGate(new FakeCreatorSuppressionStore { ReadException = new OperationCanceledException() }));
-        Render<CreatorStyle>();
+        var cut = Render<CreatorStyle>();
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Working", cut.Markup));
         Assert.DoesNotContain(Microsoft.Extensions.Logging.LogLevel.Error, logger.Levels);
+    }
+
+    [Fact]
+    public void CreatorStylePage_InitialLoadFails_ShowsErrorAndLogsOnce()
+    {
+        Register(new CreatorStyleTestPackets());
+        var logger = new DeckFlow.Studio.Tests.ViewModels.CreatorProfileCoordinatorTests.LevelLogger<CreatorStyle>();
+        Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<CreatorStyle>>(logger);
+        Services.AddSingleton<ICreatorStyleProfileStore>(new CreatorStyleTestStore
+        {
+            Load = _ => throw new InvalidOperationException("Store unavailable."),
+        });
+        var cut = Render<CreatorStyle>();
+        cut.WaitForAssertion(() => Assert.Contains("Could not load creator style profiles. Try again.", cut.Markup));
+        Assert.Equal([Microsoft.Extensions.Logging.LogLevel.Error], logger.Levels);
+    }
+
+    [Fact]
+    public async Task CreatorStylePage_Dispose_CancelsInFlightLoad()
+    {
+        Register(new CreatorStyleTestPackets());
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Services.AddSingleton<ICreatorStyleProfileStore>(new CreatorStyleTestStore
+        {
+            Load = async token =>
+            {
+                started.SetResult(token);
+                using var registration = token.Register(() => canceled.TrySetResult());
+                await canceled.Task;
+                token.ThrowIfCancellationRequested();
+                return [];
+            },
+        });
+        var cut = Render<CreatorStyle>();
+        var token = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cut.InvokeAsync(() => cut.Instance.Dispose());
+        await canceled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(token.IsCancellationRequested);
     }
 
     private void Register(CreatorStyleTestPackets packets, params string[] slugs)

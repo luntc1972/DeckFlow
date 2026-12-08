@@ -25,7 +25,9 @@ public sealed class CreatorSourcesPageTests : BunitContext
         Services.AddSingleton<IContentSourceStore>(sources ?? new FakeContentSourceStore());
         Services.AddSingleton<ICreatorSuppressionStore>(suppressionStore ?? new FakeCreatorSuppressionStore());
         Services.AddSingleton<ICreatorIdentityResolver>(identityResolver ?? new FakeCreatorIdentityResolver());
-        return Render<CreatorSources>();
+        var cut = Render<CreatorSources>();
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Loading creators", cut.Markup));
+        return cut;
     }
 
     [Fact]
@@ -49,15 +51,24 @@ public sealed class CreatorSourcesPageTests : BunitContext
     }
 
     [Fact]
+    public void CreatorSources_CreatorLoadFails_ShowsSafeError()
+    {
+        var store = new FakeCreatorSourceStore { ReadException = new InvalidOperationException("Store unavailable.") };
+        var cut = RenderPage(store);
+        cut.WaitForAssertion(() => Assert.Contains("Could not load creators. Try again.", cut.Markup));
+    }
+
+    [Fact]
     public void CreatorSources_ShowsSuppressAndUnsuppressActions()
     {
         var store = new FakeCreatorSourceStore();
         store.Seed(("Creator A", "https://youtube.com/@A"));
         var suppression = new FakeCreatorSuppressionStore();
         var cut = RenderPage(store, suppressionStore: suppression);
-        cut.WaitForAssertion(() => cut.Find("button[aria-label='Suppress Creator A']"));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Suppress Creator A']").HasAttribute("disabled")));
         cut.Find("button[aria-label='Suppress Creator A']").Click();
-        cut.WaitForAssertion(() => Assert.Single(suppression.Rows));
+        cut.WaitForAssertion(() => Assert.Equal("creator-a", Assert.Single(suppression.Rows).Slug));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unsuppress Creator A']").HasAttribute("disabled")));
         cut.Find("button[aria-label='Unsuppress Creator A']").Click();
         cut.WaitForAssertion(() => Assert.Empty(suppression.Rows));
     }
@@ -135,6 +146,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Suppressed Creator");
             cut.Find("#creatorRef").Change("https://youtube.com/@suppressed");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
 
         cut.WaitForAssertion(() =>
@@ -148,6 +160,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Allowed Creator");
             cut.Find("#creatorRef").Change("https://youtube.com/@allowed");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
         cut.WaitForAssertion(() => Assert.Single(store.AddCalls));
     }
@@ -165,6 +178,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Suppressed Creator");
             cut.Find("#creatorRef").Change("https://youtube.com/@suppressed");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Suppressed creators cannot be added.", cut.Markup));
@@ -184,6 +198,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Creator A");
             cut.Find("#creatorRef").Change("https://youtube.com/@creator-a");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
 
         cut.WaitForAssertion(() =>
@@ -206,6 +221,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Creator A");
             cut.Find("#creatorRef").Change("https://youtube.com/@creator-a");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
         cut.WaitForAssertion(() => Assert.Single(store.AddCalls));
     }

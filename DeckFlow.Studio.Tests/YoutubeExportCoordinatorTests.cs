@@ -68,7 +68,10 @@ public sealed class YoutubeExportCoordinatorTests
     public async Task Export_ListerThrows_ReturnsMessage()
     {
         var lister = new YoutubeExportTestLister { Run = _ => throw new InvalidOperationException("channel not found") };
-        Assert.Equal("YouTube lookup failed: channel not found", (await Create(lister).ExportAsync("@broken")).Message);
+        var logger = new ViewModels.CreatorProfileCoordinatorTests.LevelLogger<YoutubeExportCoordinator>();
+        Assert.Equal("YouTube lookup failed: channel not found", (await new YoutubeExportCoordinator(lister, logger).ExportAsync("@broken")).Message);
+        Assert.Equal([Microsoft.Extensions.Logging.LogLevel.Error], logger.Levels);
+        Assert.Equal(["YouTube export failed for channel input."], logger.Templates);
     }
 
     [Fact]
@@ -84,6 +87,21 @@ public sealed class YoutubeExportCoordinatorTests
         using var source = new CancellationTokenSource();
         var lister = new YoutubeExportTestLister { Run = token => { source.Cancel(); token.ThrowIfCancellationRequested(); throw new InvalidOperationException(); } };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create(lister).ExportAsync("@slow", cancellationToken: source.Token));
+    }
+
+    [Fact]
+    public async Task Export_CanceledAfterListerReturns_PropagatesCancellation()
+    {
+        using var source = new CancellationTokenSource();
+        var lister = new YoutubeExportTestLister
+        {
+            Run = _ =>
+            {
+                source.Cancel();
+                return Task.FromResult<IReadOnlyList<YouTubeChannelVideo>>([]);
+            },
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create(lister).ExportAsync("@example", cancellationToken: source.Token));
     }
 
     private static YoutubeExportCoordinator Create(YoutubeExportTestLister lister) =>

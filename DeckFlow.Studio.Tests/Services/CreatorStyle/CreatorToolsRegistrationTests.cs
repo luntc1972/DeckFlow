@@ -6,16 +6,16 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Storage;
 using DeckFlow.Studio.Extensions;
-using DeckFlow.Web.Extensions;
-using DeckFlow.Web.Services.Http;
 using DeckFlow.Studio.Services.CreatorStyle;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.DependencyInjection;
-using Xunit;
 using DeckFlow.Studio.Tests.Infrastructure;
 using DeckFlow.Studio.ViewModels;
+using DeckFlow.Web.Extensions;
+using DeckFlow.Web.Services.Http;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Xunit;
 
 namespace DeckFlow.Studio.Tests.Services.CreatorStyle;
 
@@ -100,6 +100,8 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
             services.GetRequiredService<CategoryKnowledgeRepository>().DatabasePath);
         Assert.NotNull(services.GetRequiredService<ICreatorStylePacketService>());
         Assert.NotNull(services.GetRequiredService<CreatorStyleCoordinator>());
+        Assert.NotNull(services.GetRequiredService<CreatorProfileCoordinator>());
+        Assert.NotNull(services.GetRequiredService<YoutubeExportCoordinator>());
         Assert.NotNull(services.GetRequiredService<CreatorProfileDeckCrawler>());
         Assert.NotNull(services.GetRequiredService<MeasuredStyleProfileBuilder>());
     }

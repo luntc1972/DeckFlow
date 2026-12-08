@@ -7,11 +7,14 @@ namespace DeckFlow.Core.Tests;
 
 public sealed class RealCreatorNameGuardTests
 {
+    private const string CardNameSha256 = "5bd87d232d1a83e3edd2c9e6dc4a2596583c7468a64f498eb38c89a6997f401c";
+    private const string CompactCardNameSha256 = "d82a57bbce0221790d9c3f01bd3e8b523bbf503b2e8dc9ad005f1ba9562e3ec0";
+
     private static readonly string[] BannedNameSha256 =
     [
         "aee4a74c4c860f24e2a24521f8e8ba8840b2c9aa9157b7aaeb673141b1496297",
         "0b44a0643e5977e0329f914377321179e6e7e32828351e11ed957811cebdb174",
-        "5bd87d232d1a83e3edd2c9e6dc4a2596583c7468a64f498eb38c89a6997f401c",
+        CardNameSha256,
         "5ffb5f1ab7714c7b8ac5b6c9e225a66b51dafc5c80ffb00f19a5f199ef62779f",
     ];
 
@@ -19,7 +22,7 @@ public sealed class RealCreatorNameGuardTests
     [
         ("b87a8416f011ab68df7429a02d3569849802ac9942925fb1527ba7dfeae6093b", 15),
         ("4672aa9f0ad9338ef7cc27c1dbb0b94b35c9981f3ab94c5f5829a4857e4f2595", 9),
-        ("d82a57bbce0221790d9c3f01bd3e8b523bbf503b2e8dc9ad005f1ba9562e3ec0", 12),
+        (CompactCardNameSha256, 12),
         ("a2cfcd5add5e3ba3165727b1764eeb9dbac8f6e78bc6d8fd956d83390fb2f07b", 16),
     ];
 
@@ -27,7 +30,7 @@ public sealed class RealCreatorNameGuardTests
     public void TrackedFiles_ContainNoKnownRealCreatorNames()
     {
         var root = GetRepoRoot(AppContext.BaseDirectory);
-        var hits = FindHits(root, BannedNameSha256, CompactNameSha256, BannedNameSha256[2], CompactNameSha256[2].Hash);
+        var hits = FindHits(root, BannedNameSha256, CompactNameSha256, CardNameSha256, CompactCardNameSha256);
         Assert.True(hits.Count == 0, string.Join(Environment.NewLine, hits));
     }
 
@@ -87,17 +90,27 @@ public sealed class RealCreatorNameGuardTests
     }
 
     [Fact]
+    public void FindHits_SeparatedCompactNameWithAffixes_Matches()
+    {
+        WithRepo(root =>
+        {
+            WriteFile(root, "fixture.txt", "@amber_lanternchannel\ntheamber-lantern");
+            Assert.Equal(["fixture.txt:1", "fixture.txt:2"], FindHits(root, [], [(Hash("amberlantern"), 12)]));
+        });
+    }
+
+    [Fact]
     public void FindHits_CardName_OnlyMatchesTestPaths()
     {
         WithRepo(root =>
         {
             foreach (var path in new[] { "DeckFlow.Web/ts-tests/a.ts", "DeckFlow.Web/e2e/b.ts", "DeckFlow.Web/c.ts" })
             {
-                WriteFile(root, path, "amber lantern amberlanternchannel");
+                WriteFile(root, path, "amber lantern\namberlanternchannel");
             }
 
             Assert.Equal(
-                ["DeckFlow.Web/e2e/b.ts:1", "DeckFlow.Web/ts-tests/a.ts:1"],
+                ["DeckFlow.Web/e2e/b.ts:1", "DeckFlow.Web/e2e/b.ts:2", "DeckFlow.Web/ts-tests/a.ts:1", "DeckFlow.Web/ts-tests/a.ts:2"],
                 FindHits(root, [Hash("amber lantern")], [(Hash("amberlantern"), 12)], Hash("amber lantern"), Hash("amberlantern")));
         });
     }
@@ -212,14 +225,23 @@ public sealed class RealCreatorNameGuardTests
                 }
             }
 
-            foreach (var (length, candidates) in compact)
+            var joined = string.Empty;
+            for (var count = 1; count <= 4 && i + count <= words.Length; count++)
             {
-                for (var start = 0; start + length <= words[i].Length; start++)
+                var previousLength = joined.Length;
+                joined += words[i + count - 1];
+                foreach (var (length, candidates) in compact)
                 {
-                    if (candidates.Contains(Hash(words[i].Substring(start, length))))
+                    // Check only matches spanning the first and last token of this window.
+                    var firstStart = Math.Max(0, previousLength - length + 1);
+                    for (var start = firstStart; start < words[i].Length && start + length <= joined.Length; start++)
                     {
-                        yield return (tokens[i].Index, tokens[i].Index + tokens[i].Length);
-                        break;
+                        if (candidates.Contains(Hash(joined.Substring(start, length))))
+                        {
+                            var last = tokens[i + count - 1];
+                            yield return (tokens[i].Index, last.Index + last.Length);
+                            break;
+                        }
                     }
                 }
             }

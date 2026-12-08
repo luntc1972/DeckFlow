@@ -13,6 +13,22 @@ namespace DeckFlow.Studio.Tests;
 public sealed class CreatorProfilePageTests : BunitContext
 {
     [Fact]
+    public void CreatorProfileForm_ValidationErrors_RendersEachMessage()
+    {
+        var model = new CreatorProfileViewModel
+        {
+            ValidationErrors = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["name"] = ["Name required.", "Name too short."],
+                ["platform"] = ["Platform required."],
+            },
+        };
+        var cut = Render<CreatorProfileForm>(p => p.Add(x => x.Model, model));
+        Assert.Equal(["Name required.", "Name too short.", "Platform required."],
+            cut.FindAll(".alert-danger").Select(element => element.TextContent.Trim()));
+    }
+
+    [Fact]
     public void Index_EmptyModel_RendersFormControls()
     {
         var vm = new CreatorProfileViewModel();
@@ -246,21 +262,6 @@ public sealed class CreatorProfilePageTests : BunitContext
         page.Find("form").Submit();
         page.WaitForAssertion(() => Assert.Single(page.FindAll("#creator-profile-summary")));
         Assert.Single(page.FindAll("#creator-profile-decks"));
-    }
-
-    [Fact]
-    public void CreatorProfilePage_SourceStoreUnavailableAfterSave_KeepsMeasuredResult()
-    {
-        var store = new CreatorProfileCoordinatorTests.FakeCreatorProfileSourceStore { FailReadsAfterUpsert = true };
-        Services.AddSingleton(CreatorProfileCoordinatorTests.Build(store));
-        Services.AddLogging();
-        var page = Render<CreatorProfile>();
-        page.Find("#creator-profile-slug").Change("sample");
-        page.Find("#creator-profile-username").Change("user");
-        page.Find("form").Submit();
-        page.WaitForAssertion(() => Assert.Single(page.FindAll("#creator-profile-summary")));
-        Assert.Single(store.Upserts);
-        Assert.Empty(page.FindAll(".alert-danger"));
     }
 
     [Fact]

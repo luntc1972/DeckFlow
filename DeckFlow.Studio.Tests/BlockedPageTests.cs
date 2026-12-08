@@ -78,7 +78,7 @@ public sealed class BlockedPageTests : BunitContext
 
         var (cut, fake) = RenderBlockedWithFake(videos);
 
-        cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unblock abc123']").HasAttribute("disabled")));
 
         cut.Find("button[aria-label='Unblock abc123']").Click();
 
@@ -117,7 +117,7 @@ public sealed class BlockedPageTests : BunitContext
 
         var cut = Render<Blocked>();
 
-        cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unblock abc123']").HasAttribute("disabled")));
 
         cut.Find("button[aria-label='Unblock abc123']").Click();
 

@@ -1357,6 +1357,49 @@ namespace DeckFlow.Studio.Tests
             }, UiTimeout);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task HarvestPage_SuppressionAliasMatchesOnlyOneProvenancePath_SkipsCreator(bool matchCreatorRef)
+        {
+            const string alias = "https://youtube.com/@example";
+            var creators = new FakeCreatorSourceStore();
+            creators.Seed(("Invented Creator", alias));
+            var suppression = new FakeCreatorSuppressionStore();
+            var (cut, _, harv, _) = RenderHarvest(
+                new[] { Vid("example-video", "Example video", "Unrelated Channel", "UCunrelated") },
+                new MapBlockedStore(), new MapSiteIndexStore(), creators: creators, suppressionStore: suppression);
+
+            await cut.InvokeAsync(() => cut.Find("#creatorSelect").Change(alias));
+            await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
+            cut.WaitForAssertion(() => Assert.DoesNotContain("Fetching channel videos", cut.Markup), UiTimeout);
+            await cut.InvokeAsync(() =>
+            {
+                // Isolate the two independently persisted provenance fields on the browsed row.
+                var field = cut.Instance.GetType().GetField("_channelVideos", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var rows = Assert.IsAssignableFrom<IEnumerable<VideoViewModel>>(field!.GetValue(cut.Instance));
+                var row = Assert.Single(rows);
+                Assert.Equal(alias, row.CreatorRef);
+                Assert.Equal(alias, row.BrowseSource);
+                if (matchCreatorRef)
+                {
+                    row.BrowseSource = null;
+                }
+                else
+                {
+                    row.CreatorRef = null;
+                }
+                cut.Find("input[aria-label='Select Example video']").Change(true);
+            });
+            await suppression.SuppressAsync("unrelated-slug", [alias], "Test", DateTimeOffset.UtcNow, null);
+            await cut.InvokeAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains("Nothing was harvested; 1 suppressed creator group(s) were skipped.", cut.Markup);
+                Assert.Empty(harv.HarvestCalls);
+            }, UiTimeout);
+        }
+
         [Fact]
         public async Task HarvestPage_HarvestSelected_ReadablePerGroupSuppressionStore_Harvests()
         {
