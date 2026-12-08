@@ -13,9 +13,14 @@ public sealed class DeckModulesReportCssTests
     {
         var rule = Regex.Match(DeckModulesBlock(), @"\.deck-modules__report\s*\{[^}]*--deck-modules-finding-rail:[^}]*\}", RegexOptions.Singleline);
         Assert.True(rule.Success);
-        Assert.Contains("--deck-modules-finding-rail: color-mix(in srgb, var(--danger, #c53030) 60%, var(--ink))", rule.Value);
+        Assert.Contains("--deck-modules-finding-rail: var(--danger, #c53030)", rule.Value);
         Assert.Contains("--deck-modules-notice-rail: var(--muted)", rule.Value);
-        Assert.Contains("--deck-modules-success-rail: color-mix(in srgb, var(--success, #2f855a) 60%, var(--ink))", rule.Value);
+        Assert.Contains("--deck-modules-success-rail: var(--success, #2f855a)", rule.Value);
+
+        var supports = Regex.Match(DeckModulesBlock(), @"@supports\s*\(color: color-mix\(in srgb, red, blue\)\)\s*\{\s*\.deck-modules__report\s*\{([^}]+)\}", RegexOptions.Singleline);
+        Assert.True(supports.Success);
+        Assert.Contains("--deck-modules-finding-rail: color-mix(in srgb, var(--danger, #c53030) 60%, var(--ink))", supports.Groups[1].Value);
+        Assert.Contains("--deck-modules-success-rail: color-mix(in srgb, var(--success, #2f855a) 60%, var(--ink))", supports.Groups[1].Value);
     }
 
     [Fact]
