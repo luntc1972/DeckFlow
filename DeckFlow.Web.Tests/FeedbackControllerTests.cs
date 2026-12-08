@@ -57,6 +57,8 @@ public sealed class FeedbackControllerTests
     public async Task Index_Post_Valid_CallsStore_AndSetsTempData()
     {
         var controller = BuildController(out var store);
+        controller.Request.Scheme = "https";
+        controller.Request.Host = new HostString("decksync.test");
         controller.HttpContext.Request.Headers["Referer"] = "https://decksync.test/deck/99";
         controller.HttpContext.Request.Headers["User-Agent"] = "MyAgent/1.0";
         controller.HttpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("192.0.2.33");
@@ -78,6 +80,21 @@ public sealed class FeedbackControllerTests
         Assert.Equal("192.0.2.33", store.LastContext!.Ip);
         Assert.Equal("test-version", store.LastContext!.AppVersion);
         Assert.True(controller.TempData.ContainsKey("FeedbackSuccess"));
+    }
+
+    [Fact]
+    public async Task Index_CrossOrigin_ReturnsForbidden()
+    {
+        var controller = BuildController(out var store);
+        controller.Request.Scheme = "https";
+        controller.Request.Host = new HostString("decksync.test");
+        controller.Request.Headers.Origin = "https://other.test";
+
+        var result = await controller.Index(new FeedbackSubmission(), CancellationToken.None);
+
+        var status = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status403Forbidden, status.StatusCode);
+        Assert.Equal(0, store.AddCalls);
     }
 
     private static FeedbackController BuildController(out FakeFeedbackStore store)

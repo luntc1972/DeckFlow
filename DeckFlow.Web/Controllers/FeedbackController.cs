@@ -1,4 +1,5 @@
 using DeckFlow.Web.Models;
+using DeckFlow.Web.Security;
 using DeckFlow.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -49,6 +50,11 @@ public sealed class FeedbackController : Controller
     [EnableRateLimiting("feedback-submit")]
     public async Task<IActionResult> Index(FeedbackSubmission submission, CancellationToken cancellationToken)
     {
+        if (!SameOriginRequestValidator.IsValid(Request))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = SameOriginRequestValidator.GetForbiddenMessage() });
+        }
+
         ArgumentNullException.ThrowIfNull(submission);
 
         if (!string.IsNullOrEmpty(submission.Website))

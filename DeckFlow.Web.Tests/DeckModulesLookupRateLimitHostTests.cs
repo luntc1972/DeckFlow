@@ -88,6 +88,22 @@ public sealed class DeckModulesLookupRateLimitHostTests
         });
     }
 
+    [Fact]
+    public async Task FeedbackRateLimit_CrossOrigin_DoesNotConsumeClientQuota()
+    {
+        await WithHostAsync(async client =>
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                using var response = await PostAsync(client, "/Feedback", "203.0.113.10", "https://other.test");
+                Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
+            }
+
+            using var sameOrigin = await PostAsync(client, "/Feedback", "203.0.113.10", client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, sameOrigin.StatusCode);
+        });
+    }
+
     private static async Task WithHostAsync(Func<HttpClient, Task> test)
     {
         var tempDirectory = Path.Combine(Path.GetTempPath(), $"deck-modules-rate-limit-{Guid.NewGuid():N}");

@@ -327,16 +327,7 @@ public partial class Program
         var isDevelopment = builder.Environment.IsDevelopment();
         builder.Services.AddRateLimiter(options =>
         {
-            options.AddPolicy("feedback-submit", httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    DeriveFeedbackPartitionKey(httpContext),
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 5,
-                        Window = TimeSpan.FromHours(1),
-                        QueueLimit = 0,
-                        AutoReplenishment = true,
-                    }));
+            options.AddPolicy("feedback-submit", CreateFeedbackPartition);
             options.AddPolicy(DeckModulesLookupRateLimit.PolicyName, httpContext => DeckModulesLookupRateLimit.CreatePartition(httpContext, isDevelopment));
             options.OnRejected = DeckModulesLookupRateLimit.WriteRejectionAsync;
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -508,6 +499,26 @@ public partial class Program
     /// </summary>
     internal static string DeriveFeedbackPartitionKey(HttpContext context)
         => "feedback:" + ClientIpPartition.Normalize(DeriveCloudflareClientIp(context));
+
+    /// <summary>Creates the feedback-submit rate limiter partition.</summary>
+    internal static RateLimitPartition<string> CreateFeedbackPartition(HttpContext context)
+    {
+        // Why: the action rejects cross-origin submissions, so they must not consume a client's quota.
+        if (!SameOriginRequestValidator.IsValid(context.Request))
+        {
+            return RateLimitPartition.GetNoLimiter("feedback:cross-origin");
+        }
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            DeriveFeedbackPartitionKey(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromHours(1),
+                QueueLimit = 0,
+                AutoReplenishment = true,
+            });
+    }
 
     /// <summary>
     /// Partition key for the admin basic-auth brute-force throttle (BUG-02). Same CF-Connecting-IP
