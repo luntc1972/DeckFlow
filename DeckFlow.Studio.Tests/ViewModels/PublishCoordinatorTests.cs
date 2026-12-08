@@ -24,7 +24,8 @@ public sealed class PublishCoordinatorTests
         FakeContentKbOrchestrator orchestrator,
         FakeContentSiteIndexStore? store = null,
         CreatorSuppressionRowFilter? filter = null,
-        Microsoft.Extensions.Logging.ILogger<PublishCoordinator>? logger = null)
+        Microsoft.Extensions.Logging.ILogger<PublishCoordinator>? logger = null,
+        StringComparison? prunePathComparison = null)
         => new(
             provider,
             orchestrator,
@@ -33,7 +34,10 @@ public sealed class PublishCoordinatorTests
             new PublishStateDeriver(),
             filter ?? new CreatorSuppressionRowFilter(new FakeCreatorSuppressionStore(), new FakeCreatorIdentityResolver()),
             TimeProvider.System,
-            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<PublishCoordinator>.Instance);
+            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<PublishCoordinator>.Instance)
+        {
+            PrunePathComparison = prunePathComparison ?? PrivateKbRoot.PathComparison,
+        };
 
     private static ContentSiteIndexRow ApprovedYoutube(long id, string videoId, bool pushed = false, bool visible = false)
         => new()
@@ -380,12 +384,6 @@ public sealed class PublishCoordinatorTests
     [Fact]
     public async Task PrivateRootExport_ApprovedArtifactDiffersOnlyInCase_DoesNotPruneBody()
     {
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS())
-        {
-            // Why: Linux intentionally uses Ordinal path comparison; xUnit v2 cannot dynamically skip.
-            return;
-        }
-
         var root = CreatePrivateRoot();
         try
         {
@@ -403,7 +401,8 @@ public sealed class PublishCoordinatorTests
                     Rows = [ContentIndexExportRow.From(exported)],
                 },
             };
-            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator);
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator,
+                prunePathComparison: StringComparison.OrdinalIgnoreCase);
 
             var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
 

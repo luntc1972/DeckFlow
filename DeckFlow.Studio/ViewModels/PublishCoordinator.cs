@@ -19,6 +19,8 @@ public sealed class PublishCoordinator
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PublishCoordinator> _logger;
 
+    internal StringComparison PrunePathComparison { get; init; } = PrivateKbRoot.PathComparison;
+
     internal Action<string> DeleteStaleBody { get; set; } = File.Delete;
 
     /// <summary>Creates the coordinator with a lazy private-root resolver.</summary>
@@ -156,7 +158,7 @@ public sealed class PublishCoordinator
                 return (prunedCount, false);
             }
 
-            var comparer = StringComparer.FromComparison(PrivateKbRoot.PathComparison);
+            var comparer = StringComparer.FromComparison(PrunePathComparison);
             var seedFile = Path.GetFullPath(root.SeedFile);
             var prefix = contentDir + Path.DirectorySeparatorChar;
             var referenced = rows.Select(row => Path.GetFullPath(Path.Combine(root.Root, row.ArtifactPath)))
@@ -168,7 +170,7 @@ public sealed class PublishCoordinator
                 IgnoreInaccessible = false,
             })
                 .Select(Path.GetFullPath)
-                .Where(path => path.StartsWith(prefix, PrivateKbRoot.PathComparison)
+                .Where(path => path.StartsWith(prefix, PrunePathComparison)
                     && !comparer.Equals(path, seedFile)
                     && !referenced.Contains(path))
                 .ToArray();
