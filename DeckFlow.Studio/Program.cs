@@ -188,6 +188,7 @@ public partial class Program
         Directory.CreateDirectory(studioDataDirectory);
         Directory.CreateDirectory(contentKbArtifactRoot);
 
+        // Why: Read the environment variable and configuration at registration so the singleton factory does not capture the WebApplicationBuilder.
         var privateKbRootEnvironment = Environment.GetEnvironmentVariable(PrivateKbRoot.EnvironmentVariableName);
         var privateKbRootConfiguration = builder.Configuration["ContentKb:PrivateRoot"];
         builder.Services.AddSingleton<IPrivateKbRootProvider>(_ => new StudioPrivateKbRootProvider(
