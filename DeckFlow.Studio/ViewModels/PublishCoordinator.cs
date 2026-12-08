@@ -120,7 +120,7 @@ public sealed class PublishCoordinator
         var stateRecorded = true;
         try
         {
-            await _indexStore.MarkExportedAsync(exportResult.Rows.Select(row => (row.NaturalKeyType, row.NaturalKeyValue)).ToArray(),
+            await _indexStore.MarkExportedAsync(exportRows.Select(row => (row.NaturalKeyType, row.NaturalKeyValue)).ToArray(),
                 _timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
@@ -133,7 +133,7 @@ public sealed class PublishCoordinator
         var pruneFailed = false;
         if (stateRecorded && !cancellationToken.IsCancellationRequested)
         {
-            (prunedCount, pruneFailed) = PruneStaleBodies(privateKbRoot, exportResult.Rows, cancellationToken);
+            (prunedCount, pruneFailed) = PruneStaleBodies(privateKbRoot, exportRows, cancellationToken);
         }
         _logger.LogInformation("Removed {PrunedCount} stale exported content files.", prunedCount);
         return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with

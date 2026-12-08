@@ -140,7 +140,7 @@ public sealed class PublishPageTests : BunitContext
             var rows = new[] { MakeApprovedRow(1, "first") };
             var orchestrator = new FakeContentKbOrchestrator
             {
-                CannedExportResult = new ContentIndexExportResult { Success = true, Rows = [ContentIndexExportRow.From(rows[0])] },
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(rows[0])],
             };
             var cut = RenderPublish(root, rows, orchestrator);
 
@@ -182,7 +182,7 @@ public sealed class PublishPageTests : BunitContext
             var rows = new[] { MakeApprovedRow(1, "first") };
             var orchestrator = new FakeContentKbOrchestrator
             {
-                CannedExportResult = new ContentIndexExportResult { Success = true, Rows = [ContentIndexExportRow.From(rows[0])] },
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(rows[0])],
             };
             Action<string>? deleteStaleBody = pruneFails ? _ => throw new IOException("Injected prune failure") : null;
             var cut = RenderPublish(root, rows, orchestrator, deleteStaleBody: deleteStaleBody);

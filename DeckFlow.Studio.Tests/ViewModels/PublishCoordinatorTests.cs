@@ -109,7 +109,7 @@ public sealed class PublishCoordinatorTests
             var exported = ApprovedYoutube(1, "abc123");
             var orchestrator = new FakeContentKbOrchestrator
             {
-                CannedExportResult = new ContentIndexExportResult { Success = true, Rows = [ContentIndexExportRow.From(exported)] },
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
             };
             var store = new FakeContentSiteIndexStore();
             store.Rows.Add(exported);
@@ -354,10 +354,10 @@ public sealed class PublishCoordinatorTests
 
             var orchestrator = new FakeContentKbOrchestrator
             {
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
                 CannedExportResult = new ContentIndexExportResult
                 {
                     Success = outcome != "seed",
-                    Rows = [ContentIndexExportRow.From(exported)],
                 },
                 ThrowOnCopy = outcome == "copy" ? new IOException("copy failed") : null,
             };
@@ -395,11 +395,7 @@ public sealed class PublishCoordinatorTests
             File.WriteAllText(stale, "stale body");
             var orchestrator = new FakeContentKbOrchestrator
             {
-                CannedExportResult = new ContentIndexExportResult
-                {
-                    Success = true,
-                    Rows = [ContentIndexExportRow.From(exported)],
-                },
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
             };
             var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator,
                 prunePathComparison: StringComparison.OrdinalIgnoreCase);

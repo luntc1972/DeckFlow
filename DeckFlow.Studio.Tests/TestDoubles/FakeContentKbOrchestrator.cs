@@ -36,7 +36,7 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
             throw ThrowOnApprovedRowRead;
         }
 
-        return Task.FromResult(ApprovedRowsOnRead?.Invoke(ApprovedRowReadCount) ?? CannedExportResult.Rows);
+        return Task.FromResult(ApprovedRowsOnRead?.Invoke(ApprovedRowReadCount) ?? []);
     }
 
     public List<IReadOnlyList<string>> CopyArtifactsCalls { get; } = new();
