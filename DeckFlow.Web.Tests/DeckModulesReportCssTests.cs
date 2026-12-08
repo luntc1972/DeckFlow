@@ -87,5 +87,5 @@ public sealed class DeckModulesReportCssTests
     }
 
     private static string ReadSiteCommonCss()
-        => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "DeckFlow.Web", "wwwroot", "css", "site-common.css"));
+        => File.ReadAllText(Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "wwwroot", "css", "site-common.css"));
 }
