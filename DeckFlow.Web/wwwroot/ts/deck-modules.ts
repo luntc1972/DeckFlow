@@ -440,8 +440,8 @@ interface Window {
             const report = await response.json() as Record<string, unknown>;
             if (!isCurrent()) return;
             compilation = report;
-            renderReport(report);
-            announce(legalityAnnouncement(report), 'actions');
+            const summary = renderReport(report);
+            announce(announceDiagnostics(summary), 'actions');
         } catch (exception) {
             if (!isCurrent()) return;
             const message = exception instanceof Error ? exception.message : 'Deck Modules compilation failed.';
@@ -497,17 +497,24 @@ interface Window {
     // Keep the rendered all-clear and its announcement on the same condition.
     const verifiedLegalShown = (report: Record<string, unknown>): boolean =>
         report.legalityLookupDisabled !== true && Array.isArray(report.diagnostics) && report.diagnostics.length === 0 && report.isVerifiedLegal === true;
-    const legalityAnnouncement = (value: unknown): string => {
-        const report = value && typeof value === 'object' ? value as Record<string, unknown> : {};
-        const diagnostics = visibleDiagnostics(report);
-        const findings = diagnostics.filter(item => diagnosticTier(item) === 'finding').length;
-        const notices = diagnostics.filter(item => diagnosticTier(item) === 'notice').length;
+    const partitionDiagnostics = (report: Record<string, unknown>) => {
+        const findings: unknown[] = [];
+        const notices: unknown[] = [];
+        for (const item of visibleDiagnostics(report)) {
+            (diagnosticTier(item) === 'finding' ? findings : notices).push(item);
+        }
+        return { findings, notices, verified: verifiedLegalShown(report), lookupDisabled: report.legalityLookupDisabled === true };
+    };
+    const announceDiagnostics = (summary: ReturnType<typeof partitionDiagnostics>): string => {
+        const { findings: { length: findings }, notices: { length: notices }, verified, lookupDisabled } = summary;
         const findingText = (count: number) => `${count} legality finding${count === 1 ? '' : 's'}`;
         const noticeText = (count: number) => `${count} notice${count === 1 ? '' : 's'}`;
-        if (report.legalityLookupDisabled === true) return `Compiled.${findings ? ` ${findingText(findings)}.` : ''} Legality was not checked.`;
-        if (findings === 0 && notices === 0) return verifiedLegalShown(report) ? 'Compiled. No legality findings.' : 'Compiled.';
+        if (lookupDisabled) return `Compiled.${findings ? ` ${findingText(findings)}.` : ''} Legality was not checked.`;
+        if (findings === 0 && notices === 0) return verified ? 'Compiled. No legality findings.' : 'Compiled.';
         return `Compiled. ${findings ? findingText(findings) : 'No legality findings'}${notices ? `, ${noticeText(notices)}` : ''}.`;
     };
+    const legalityAnnouncement = (value: unknown): string =>
+        announceDiagnostics(partitionDiagnostics(value && typeof value === 'object' ? value as Record<string, unknown> : {}));
     const strategyLabel = (id: string): string => draft?.alternatives.find(alternative => alternative.id === id)?.name.trim() || 'Unnamed strategy';
     const genericDiagnosticSentence = (identifiers: string[]): string => {
         const cards = identifiers.length ? `: ${identifiers.join('; ')}` : '';
@@ -533,13 +540,13 @@ interface Window {
         li.append(details);
     };
     const renderDiagnostics = (report: Record<string, unknown>) => {
-        const lookupDisabled = report.legalityLookupDisabled === true;
+        const summary = partitionDiagnostics(report);
+        const { lookupDisabled } = summary;
         const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]');
         if (diagnostics) {
             diagnostics.replaceChildren();
-            const visible = visibleDiagnostics(report);
             for (const tier of ['finding', 'notice'] as const) {
-                const grouped = visible.filter(item => diagnosticTier(item) === tier);
+                const grouped = tier === 'finding' ? summary.findings : summary.notices;
                 const notChecked = tier === 'notice' && lookupDisabled;
                 if (!grouped.length && !notChecked) continue;
                 const group = document.createElement('div');
@@ -555,7 +562,7 @@ interface Window {
         }
         const verified = query<HTMLElement>('[data-deck-modules-verified]');
         if (verified) {
-            const show = verifiedLegalShown(report);
+            const show = summary.verified;
             verified.hidden = !show;
             if (show) {
                 const strong = document.createElement('strong');
@@ -565,8 +572,9 @@ interface Window {
                 verified.replaceChildren();
             }
         }
+        return summary;
     };
-    const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); renderDiagnostics(report); const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); };
+    const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); const summary = renderDiagnostics(report); const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); return summary; };
     const seedDraft = (baseline: Pick<Draft, 'baselineToken' | 'commandZone' | 'baselineMainboardEntries'>, swapPoolEntries: Entry[] = []): Draft => ({
         ...baseline,
         version,
