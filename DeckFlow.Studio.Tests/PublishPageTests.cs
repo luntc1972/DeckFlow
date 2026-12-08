@@ -359,7 +359,7 @@ public sealed class PublishPageTests : BunitContext
     [Theory]
     [InlineData(true, "Could not copy approved content body 'content-kb/test-creator/missing.md' to the private KB root.")]
     [InlineData(false, "Could not copy approved content bodies to the private KB root.")]
-    public async Task ExportToPrivateRoot_MissingBody_ShowsRelativeArtifactPath(bool hasArtifactPath, string expectedMessage)
+    public async Task ExportToPrivateRoot_MissingBody_ShowsCopyFailureMessage(bool hasArtifactPath, string expectedMessage)
     {
         var root = Path.Combine(Path.GetTempPath(), "publish-page-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);

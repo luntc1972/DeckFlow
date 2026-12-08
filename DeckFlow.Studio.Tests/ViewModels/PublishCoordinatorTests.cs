@@ -60,8 +60,7 @@ public sealed class PublishCoordinatorTests
     [Fact]
     public async Task PrivateRootExport_ApprovalChangesDuringPublish_CopiesAndSeedsOneSnapshot()
     {
-        var root = Path.Combine(Path.GetTempPath(), "deckflow-snapshot-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = CreatePrivateRoot();
         try
         {
             var first = ContentIndexExportRow.From(ApprovedYoutube(1, "first"));
