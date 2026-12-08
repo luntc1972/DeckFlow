@@ -56,3 +56,26 @@ export async function compileGuarded(page: Page, trigger: Locator): Promise<Deck
     assertLegalityLookupOff(report);
     return report as DeckModulesCompileReport;
 }
+
+export async function stubCompile(page: Page, overrideFor: (callIndex: number) => Record<string, unknown>, options?: { delayMsFor?: (callIndex: number) => number }): Promise<() => Promise<void>> {
+  let callIndex = 0;
+  let cached: Record<string, unknown> = {};
+  await page.route('**/deck-modules/compile', async route => {
+    const index = callIndex++;
+    const delayMs = options?.delayMsFor?.(index) ?? 0;
+    if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+    if (index === 0) {
+      const response = await route.fetch();
+      cached = await response.json();
+      assertLegalityLookupOff(cached);
+      await route.fulfill({ response, json: { ...cached, ...overrideFor(index) } });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json', json: { ...cached, ...overrideFor(index) } });
+    }
+  });
+  return () => page.unroute('**/deck-modules/compile');
+}
+
+export function clickCompile(page: Page): Promise<void> {
+    return page.locator('[data-deck-modules-compile]').click();
+}

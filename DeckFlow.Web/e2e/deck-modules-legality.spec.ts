@@ -1,23 +1,10 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
-import { addAlternative, pasteImport } from './support/deck-modules-import';
+import { prepareDeck } from './support/deck-modules-import';
 import { assertLegalityLookupOff, assertPageLegalityLookupOff, compileGuarded, type DeckModulesCompileReport } from './support/legality-lookup-guard';
 
 test.setTimeout(120_000);
 test.use({ enabledTools: ['Deck Modules'] });
-
-async function prepareDeck(page: Page) {
-  await page.goto('/deck-modules');
-  const response = await pasteImport(page, 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Sol Ring\n1 Lightning Bolt');
-  expect(response.status()).toBe(200);
-  await expect(page.locator('[data-deck-modules-entries="unassigned"] tr')).toHaveCount(2);
-  for (const name of ['Alpha Plan', 'Beta Plan']) {
-    await addAlternative(page, name, 'Casual', `Build around ${name}.`);
-  }
-  await page.locator('[data-deck-modules-select-all="unassigned"]').check();
-  await page.locator('[data-deck-modules-move="unassigned:core"]').click();
-  await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(2);
-}
 
 async function compile(page: Page): Promise<DeckModulesCompileReport> {
   const report = await compileGuarded(page, page.locator('[data-deck-modules-compile]'));
@@ -26,7 +13,7 @@ async function compile(page: Page): Promise<DeckModulesCompileReport> {
 }
 
 test('lookup off states once that legality was not checked', async ({ page }) => {
-  await prepareDeck(page);
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   const report = await compile(page);
   expect(report.diagnostics).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: 'UnverifiableCardFacts', affectedIdentifiers: expect.arrayContaining(['Sol Ring']) }),
@@ -44,7 +31,7 @@ test('lookup off states once that legality was not checked', async ({ page }) =>
 });
 
 test('verified line follows the compile response', async ({ page }) => {
-  await prepareDeck(page);
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   await assertPageLegalityLookupOff(page);
   await page.route('**/deck-modules/compile', async route => {
     const response = await route.fetch();

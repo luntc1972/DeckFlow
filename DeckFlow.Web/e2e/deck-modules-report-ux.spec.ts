@@ -1,33 +1,58 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
 import { parseCssColor, contrastRatio, effectiveBackgroundColor } from './support/contrast';
 import { deckModulesThemes } from './support/deck-modules-themes';
 import { resolveE2EPort } from './support/e2e-port';
-import { addAlternative, pasteImport } from './support/deck-modules-import';
-import { assertLegalityLookupOff, assertPageLegalityLookupOff } from './support/legality-lookup-guard';
+import { addAlternative, pasteImport, prepareDeck } from './support/deck-modules-import';
+import { assertPageLegalityLookupOff, clickCompile, stubCompile, type DeckModulesCompileReport } from './support/legality-lookup-guard';
 
 const baseUrl = `http://localhost:${resolveE2EPort()}`;
 
-test('report rails keep 3:1 contrast against their panel in every theme', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium-desktop', 'Measures report rails across desktop themes');
+async function railRatio(locator: Locator, theme: string, failures: string[]) {
+  const rails = await locator.evaluateAll(elements => elements.map(element => {
+    const style = getComputedStyle(element);
+    return { color: style.borderInlineStartColor, width: style.borderInlineStartWidth, style: style.borderInlineStartStyle };
+  }));
+  return Promise.all(rails.map(async (rail, index) => {
+    const background = await effectiveBackgroundColor(locator.nth(index));
+    const ratio = contrastRatio(parseCssColor(rail.color), background);
+    expect(parseFloat(rail.width), `${theme}: rail ${index} width`).toBeGreaterThan(0);
+    expect(rail.style, `${theme}: rail ${index} style`).not.toBe('none');
+    if (ratio < 3) failures.push(`${theme}: rail ${index} ratio ${ratio.toFixed(2)}, ${rail.color} against ${JSON.stringify(background)}`);
+    return rail.color;
+  }));
+}
+
+function reportEnvelope(diagnostics: DeckModulesCompileReport['diagnostics'], isVerifiedLegal = false): DeckModulesCompileReport {
+  return { diagnostics, isVerifiedLegal, legalityLookupDisabled: false };
+}
+
+test.describe('report UX', () => {
+test.setTimeout(120_000);
+test.use({ enabledTools: ['Deck Modules'] });
+
+test.describe('desktop measurements', () => {
+test.skip(() => test.info().project.name !== 'chromium-desktop', 'Desktop-only report UX measurements');
+
+test('report rails keep 3:1 contrast against their panel in every theme', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await prepareDeck(page);
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   await assertPageLegalityLookupOff(page);
-  await stubCompile(page, index => index % 2 === 0
-    ? { diagnostics: [
+  const dispose = await stubCompile(page, index => index % 2 === 0
+    ? reportEnvelope([
       { rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] },
       { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Lightning Bolt'] },
-    ], isVerifiedLegal: false, legalityLookupDisabled: false }
-    : { diagnostics: [], isVerifiedLegal: true, legalityLookupDisabled: false });
+    ])
+    : reportEnvelope([], true));
 
   const failures: string[] = [];
   const loadedThemes = new Set<string>();
   const button = page.locator('[data-deck-modules-compile]');
   const compile = async () => {
     const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/deck-modules/compile');
-    await button.click();
+    await clickCompile(page);
     await response;
     await expect(button).toHaveText('Compile modules');
   };
@@ -43,34 +68,26 @@ test('report rails keep 3:1 contrast against their panel in every theme', async 
     loadedThemes.add(stylesheetPath!);
 
     await compile();
-    const railColors: string[] = [];
     for (const groupName of ['findings', 'notices']) {
       const group = page.locator(`[data-deck-modules-diagnostic-group="${groupName}"]`);
       await expect(group.locator('h3')).toBeVisible();
       await expect(group.locator('h3')).toHaveText(groupName === 'findings' ? 'Findings' : 'Notices');
-      const rail = await group.evaluate(el => getComputedStyle(el).borderInlineStartColor);
-      const background = await effectiveBackgroundColor(group);
-      const ratio = contrastRatio(parseCssColor(rail), background);
-      railColors.push(rail);
-      if (ratio < 3) failures.push(`${theme.name}: ${groupName} rail ratio ${ratio.toFixed(2)}, ${rail} against ${JSON.stringify(background)}`);
     }
+    const railColors = await railRatio(page.locator('[data-deck-modules-diagnostic-group="findings"], [data-deck-modules-diagnostic-group="notices"]'), theme.name, failures);
+    expect(railColors).toHaveLength(2);
     if (railColors[0] === railColors[1]) failures.push(`${theme.name}: findings and notices rails are equal (${railColors[0]})`);
 
     await compile();
     const verified = page.locator('[data-deck-modules-verified]');
     await expect(verified).toBeVisible();
-    const rail = await verified.evaluate(el => getComputedStyle(el).borderInlineStartColor);
-    const background = await effectiveBackgroundColor(verified);
-    const ratio = contrastRatio(parseCssColor(rail), background);
-    if (ratio < 3) failures.push(`${theme.name}: verified rail ratio ${ratio.toFixed(2)}, ${rail} against ${JSON.stringify(background)}`);
+    expect(await railRatio(verified, theme.name, failures)).toHaveLength(1);
   }
   expect(failures).toEqual([]);
   expect(loadedThemes.size).toBe(24);
-  await page.unroute('**/deck-modules/compile');
+  await dispose();
 });
 
-test('long strategy and card names wrap without horizontal scroll at 360px', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium-desktop', 'Measures report wrapping at a narrow viewport');
+test('long strategy and card names wrap without horizontal scroll at 360px', async ({ page }) => {
   const strategyName = 'Q'.repeat(60);
   const cardName = 'X'.repeat(60);
   await page.goto('/deck-modules');
@@ -86,12 +103,12 @@ test('long strategy and card names wrap without horizontal scroll at 360px', asy
   expect(ids).toHaveLength(2);
   await assertPageLegalityLookupOff(page);
   await page.setViewportSize({ width: 360, height: 800 });
-  await stubCompile(page, () => ({ diagnostics: [
+  const dispose = await stubCompile(page, () => reportEnvelope([
     { rule: 'StrategyCount', affectedIdentifiers: ids },
     { rule: 'BannedCard', affectedIdentifiers: [cardName] },
-  ], isVerifiedLegal: false, legalityLookupDisabled: false }));
+  ]));
   const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/deck-modules/compile');
-  await page.locator('[data-deck-modules-compile]').click();
+  await clickCompile(page);
   await response;
   const findings = page.locator('[data-deck-modules-diagnostic-group="findings"]');
   await expect(findings.locator('li').filter({ hasText: strategyName })).toHaveCount(1);
@@ -103,21 +120,20 @@ test('long strategy and card names wrap without horizontal scroll at 360px', asy
     document.documentElement,
   ].map(el => ({ element: el.className, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })));
   for (const width of widths) expect(width.scrollWidth, JSON.stringify(width)).toBeLessThanOrEqual(width.clientWidth);
-  await page.unroute('**/deck-modules/compile');
+  await dispose();
 });
 
-test('progress and rails survive reduced motion and forced colors', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium-desktop', 'Measures browser motion and forced-colors styles');
+test('progress and rails survive reduced motion and forced colors', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await prepareDeck(page);
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   await assertPageLegalityLookupOff(page);
-  await stubCompile(page, () => ({ diagnostics: [
+  const dispose = await stubCompile(page, () => reportEnvelope([
     { rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] },
     { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Lightning Bolt'] },
-  ], isVerifiedLegal: false, legalityLookupDisabled: false }), { delayMsFor: () => 3000 });
+  ]), { delayMsFor: () => 3000 });
   const response = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/deck-modules/compile');
   const button = page.locator('[data-deck-modules-compile]');
-  await button.click();
+  await clickCompile(page);
   await expect(button).toHaveText('Compiling…');
   const spinner = button.locator('.cutlab-busy-spinner');
   await expect(spinner).toBeVisible();
@@ -131,54 +147,19 @@ test('progress and rails survive reduced motion and forced colors', async ({ pag
     await expect(group).toHaveCSS('border-inline-start-style', 'solid');
     await expect(group).toHaveCSS('border-inline-start-width', '4px');
   }
-  await page.unroute('**/deck-modules/compile');
+  await dispose();
 });
 
-test.setTimeout(120_000);
-test.use({ enabledTools: ['Deck Modules'] });
-
-async function prepareDeck(page: Page) {
-  await page.goto('/deck-modules');
-  const response = await pasteImport(page, 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Sol Ring\n1 Lightning Bolt');
-  expect(response.status()).toBe(200);
-  await expect(page.locator('[data-deck-modules-entries="unassigned"] tr')).toHaveCount(2);
-  for (const name of ['Alpha Plan', 'Beta Plan']) {
-    await addAlternative(page, name, 'Casual', `Build around ${name}.`);
-  }
-  await page.locator('[data-deck-modules-select-all="unassigned"]').check();
-  await page.locator('[data-deck-modules-move="unassigned:core"]').click();
-  await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(2);
-}
-
-async function stubCompile(page: Page, overrideFor: (callIndex: number) => Record<string, unknown>, options?: { delayMsFor?: (callIndex: number) => number }): Promise<void> {
-  let callIndex = 0;
-  let cached: Record<string, unknown> = {};
-  await page.route('**/deck-modules/compile', async route => {
-    const index = callIndex++;
-    const delayMs = options?.delayMsFor?.(index) ?? 0;
-    if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
-    if (index === 0) {
-      const response = await route.fetch();
-      cached = await response.json();
-      assertLegalityLookupOff(cached);
-      await route.fulfill({ response, json: { ...cached, ...overrideFor(index) } });
-    } else {
-      await route.fulfill({ status: 200, contentType: 'application/json', json: { ...cached, ...overrideFor(index) } });
-    }
-  });
-}
-
-test('findings and notices render as two headed groups with distinct rails', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium-desktop', 'Report UX checks run once, on desktop Chromium');
-  await prepareDeck(page);
+test('findings and notices render as two headed groups with distinct rails', async ({ page }) => {
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   await assertPageLegalityLookupOff(page);
-  await stubCompile(page, () => ({ diagnostics: [
+  const dispose = await stubCompile(page, () => reportEnvelope([
     { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Lightning Bolt'] },
     { rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] },
-  ], isVerifiedLegal: false, legalityLookupDisabled: false }));
+  ]));
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'),
-    page.locator('[data-deck-modules-compile]').click(),
+    clickCompile(page),
   ]);
   const groups = page.locator('[data-deck-modules-diagnostic-group]');
   await expect(groups).toHaveCount(2);
@@ -194,17 +175,18 @@ test('findings and notices render as two headed groups with distinct rails', asy
   expect(rails[0].color).not.toBe(rails[1].color);
   await expect(page.locator('.deck-modules__report').getByRole('heading', { name: 'Diagnostics', exact: true })).toHaveCount(0);
   await expect(page.locator('[data-deck-modules-verified]')).toBeHidden();
-  await page.unroute('**/deck-modules/compile');
+  await dispose();
 });
 
+});
 
 test('verified result is a railed panel between the diagnostics and the compiled deck', async ({ page }) => {
-  await prepareDeck(page);
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   await assertPageLegalityLookupOff(page);
-  await stubCompile(page, () => ({ diagnostics: [], isVerifiedLegal: true, legalityLookupDisabled: false }));
+  const dispose = await stubCompile(page, () => reportEnvelope([], true));
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'),
-    page.locator('[data-deck-modules-compile]').click(),
+    clickCompile(page),
   ]);
   const verified = page.locator('[data-deck-modules-verified]');
   await expect(verified).toBeVisible();
@@ -218,18 +200,17 @@ test('verified result is a railed panel between the diagnostics and the compiled
     return Boolean(diagnostics.compareDocumentPosition(verified) & Node.DOCUMENT_POSITION_FOLLOWING)
       && Boolean(verified.compareDocumentPosition(compiled) & Node.DOCUMENT_POSITION_FOLLOWING);
   })).toBe(true);
-  await page.unroute('**/deck-modules/compile');
+  await dispose();
 });
 
-
 test('unverifiable overflow lists every remaining name in a capped, keyboard-reachable list', async ({ page }) => {
-  await prepareDeck(page);
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   await assertPageLegalityLookupOff(page);
   const names = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
-  await stubCompile(page, () => ({ diagnostics: [{ rule: 'UnverifiableCardFacts', affectedIdentifiers: names }], isVerifiedLegal: false, legalityLookupDisabled: false }));
+  const dispose = await stubCompile(page, () => reportEnvelope([{ rule: 'UnverifiableCardFacts', affectedIdentifiers: names }]));
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'),
-    page.locator('[data-deck-modules-compile]').click(),
+    clickCompile(page),
   ]);
   const notices = page.locator('[data-deck-modules-diagnostic-group="notices"]');
   const summary = notices.locator('summary');
@@ -251,31 +232,31 @@ test('unverifiable overflow lists every remaining name in a capped, keyboard-rea
   await summary.press('Tab');
   await expect(list).toBeFocused();
   expect(await page.locator('.deck-modules__report').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await page.unroute('**/deck-modules/compile');
+  await dispose();
 });
 
 test('compile announces finding and notice counts in the status line', async ({ page }) => {
-  await prepareDeck(page);
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   await assertPageLegalityLookupOff(page);
-  await stubCompile(page, () => ({ diagnostics: [
+  const dispose = await stubCompile(page, () => reportEnvelope([
     { rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] },
     { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Lightning Bolt'] },
-  ], isVerifiedLegal: false, legalityLookupDisabled: false }));
-  await page.locator('[data-deck-modules-compile]').click();
+  ]));
+  await clickCompile(page);
   const live = page.locator('[data-deck-modules-feedback="actions"] [data-deck-modules-live]');
   await expect(live).toHaveText('Compiled. 1 legality finding, 1 notice.');
   await expect(live).toHaveAttribute('role', 'status');
-  await page.unroute('**/deck-modules/compile');
+  await dispose();
 });
 
 test('slow compile shows progress, keeps the previous report and focus, then restores', async ({ page }) => {
-  await prepareDeck(page);
+  await prepareDeck(page, ['Sol Ring', 'Lightning Bolt']);
   await assertPageLegalityLookupOff(page);
-  await stubCompile(page, () => ({ diagnostics: [{ rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] }], isVerifiedLegal: false, legalityLookupDisabled: false }), { delayMsFor: index => index === 0 ? 0 : 3000 });
+  const dispose = await stubCompile(page, () => reportEnvelope([{ rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] }]), { delayMsFor: index => index === 0 ? 0 : 3000 });
   const button = page.locator('[data-deck-modules-compile]');
   const report = page.locator('.deck-modules__report');
   const finding = report.locator('[data-deck-modules-diagnostic-group="findings"] li');
-  await Promise.all([page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'), button.click()]);
+  await Promise.all([page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'), clickCompile(page)]);
   await expect(finding).toHaveText('Banned or not legal in Commander: Sol Ring.');
   await button.focus();
   const response = page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile');
@@ -295,5 +276,6 @@ test('slow compile shows progress, keeps the previous report and focus, then res
   await expect(report).not.toHaveAttribute('aria-busy');
   await expect(page.locator('[data-deck-modules-feedback="actions"] [data-deck-modules-live]')).toHaveText('Compiled. 1 legality finding.');
   await expect(button).toBeFocused();
-  await page.unroute('**/deck-modules/compile');
+  await dispose();
+});
 });

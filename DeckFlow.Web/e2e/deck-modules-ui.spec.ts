@@ -1,15 +1,8 @@
 import { expect, test } from './support/admin-fixtures';
-import { compileGuarded, type DeckModulesCompileReport } from './support/legality-lookup-guard';
-
+import { compileGuarded } from './support/legality-lookup-guard';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
 import type { Locator } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-
-function expectedLookupOffAnnouncement(report: DeckModulesCompileReport): string {
-  if (report.legalityLookupDisabled !== true) throw new Error('Legality lookup must be off.');
-  const findings = (report.diagnostics ?? []).filter(item => item.rule !== 'UnverifiableCardFacts' && item.rule !== 'ColorIdentityUnchecked').length;
-  return findings === 0 ? 'Compiled. Legality was not checked.' : `Compiled. ${findings} legality finding${findings === 1 ? '' : 's'}. Legality was not checked.`;
-}
 import { join } from 'node:path';
 import { assignWithKeyboard } from './support/deck-modules-assign';
 
@@ -271,6 +264,7 @@ test('places feedback next to the control that caused it', async ({ page }) => {
   const compileButton = page.locator('[data-deck-modules-compile]');
   await expect(compileButton).toBeEnabled();
   const report = await compileGuarded(page, compileButton);
-  await expect(feedback('actions').locator('[data-deck-modules-live]')).toHaveText(expectedLookupOffAnnouncement(report));
+  expect(report.legalityLookupDisabled).toBe(true);
+  await expect(feedback('actions').locator('[data-deck-modules-live]')).toHaveText('Compiled. 2 legality findings. Legality was not checked.');
   await expectBelow(feedback('actions'), compileButton);
 });
