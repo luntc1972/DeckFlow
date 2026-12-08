@@ -6,6 +6,11 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### 2026.12.4 — Cut Lab lock and lookup fixes (2026-12-08)
+
+- **Locks during pending requests:** A lock change made while a what-if, adjustment, plan, or role-override request is still pending is ignored, and lock checkboxes return to their saved state. Previously the change could be silently lost when the request finished. Deleting a package is also ignored until the request completes.
+- **Card-name lookups:** Card text, combo badges, and soft-keep round labels no longer read built-in JavaScript object properties when a card name matches one, so those labels and badges stay correct.
+
 ### 2026.12.3 — Cut Lab kept and deferred lists (2026-12-07)
 
 - **Kept and Deferred lists:** Reject keeps a card permanently in the session's deck unless you undo or explicitly reconsider the decision. Defer sets a card aside for later review. The lists show unlocked cards whose latest decision is Reject or Defer, with Undo to remove that decision and Lock to protect the card.
