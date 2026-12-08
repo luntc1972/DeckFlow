@@ -103,7 +103,7 @@ public sealed class PublishCoordinator
         {
             var artifactPath = exception is ContentArtifactCopyException copyException
                 ? copyException.RelativeArtifactPath
-                : string.Empty;
+                : null;
             _logger.LogError(exception, "Could not copy approved content artifact {ArtifactPath} to the private KB root.", artifactPath);
             return PublishExportResult.ArtifactCopyFailure(artifactPath);
         }
@@ -230,7 +230,7 @@ public sealed record PublishExportResult(
     string SeedExportMessage,
     IReadOnlyList<string> WrittenPaths)
 {
-    /// <summary>Relative artifact path when a body copy fails; otherwise null.</summary>
+    /// <summary>Relative failed artifact path; null when unknown or not a copy failure.</summary>
     public string? FailedArtifactPath { get; init; }
 
     /// <summary>Whether the local publish state was recorded after export.</summary>
@@ -249,7 +249,7 @@ public sealed record PublishExportResult(
         Array.Empty<string>());
 
     /// <summary>Builds an artifact-copy-failure result.</summary>
-    public static PublishExportResult ArtifactCopyFailure(string artifactPath) => new(
+    public static PublishExportResult ArtifactCopyFailure(string? artifactPath = null) => new(
         PublishExportStatus.ArtifactCopyFailed,
         string.Empty,
         Array.Empty<string>())

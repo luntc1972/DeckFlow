@@ -190,7 +190,7 @@ public sealed class PublishCoordinatorTests
             var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
 
             Assert.Equal(PublishExportStatus.ArtifactCopyFailed, result.Status);
-            Assert.Equal(string.Empty, result.FailedArtifactPath);
+            Assert.Null(result.FailedArtifactPath);
             Assert.Equal(1, orchestrator.ApprovedRowReadCount);
             Assert.Empty(orchestrator.ExportToFilePaths);
             Assert.Empty(orchestrator.CopyArtifactsCalls);
