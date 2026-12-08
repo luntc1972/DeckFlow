@@ -47,6 +47,67 @@ const stateInput = (): HTMLInputElement =>
 
 const proposal = (): HTMLElement => document.querySelector<HTMLElement>('.cutlab-proposal')!;
 
+const addFloorLock = (): void => {
+  const floorLock = document.createElement('button');
+  floorLock.setAttribute('data-cut-lab-floor-lock-role', 'mana');
+  floorLock.setAttribute('data-cut-lab-lock-control', '');
+  floorLock.disabled = true;
+  document.body.append(floorLock);
+};
+
+const restartForm = (): HTMLFormElement => {
+  const form = document.createElement('form');
+  form.setAttribute('data-cut-lab-restart-rounds-form', '');
+  form.innerHTML = '<input name="CutLabStateJson" type="hidden"><button type="submit">Re-run rounds</button>';
+  document.body.append(form);
+  return form;
+};
+
+const submit = (button: HTMLButtonElement): void => {
+  button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+};
+
+const wrapSoftKeepSection = (sectionKind?: 'kept' | 'deferred') => {
+  const details = document.querySelector<HTMLElement>('#cut-lab-section-kept')!;
+  if (sectionKind !== undefined) details.id = `cut-lab-section-${sectionKind}`;
+  const section = document.createElement('section');
+  section.className = 'result-panel';
+  details.before(section);
+  section.append(details);
+  return { details, section };
+};
+
+const setSoftKeepDecisions = (
+  decisions: { cardName: string; kind: string | number; round: string; ordinal: number }[],
+  initiallyLocked?: boolean,
+): void => {
+  const state = JSON.parse(stateInput().value);
+  if (initiallyLocked !== undefined) {
+    state.pool.find((card: { name: string }) => card.name === 'Island').isLocked = initiallyLocked;
+  }
+  state.decisions = decisions;
+  stateInput().value = JSON.stringify(state);
+};
+
+const mountSoftKeepFixture = (options: {
+  sectionKind: 'kept' | 'deferred';
+  kind: string | number;
+  initiallyLocked: boolean;
+  proposalPanel?: boolean;
+}): void => {
+  const { sectionKind, kind, initiallyLocked, proposalPanel = false } = options;
+  fixture({ rowCard: 'Island' });
+  const { section } = wrapSoftKeepSection(sectionKind);
+  proposal().id = 'cut-lab-section-cut-rounds';
+  if (proposalPanel) proposal().classList.add('result-panel');
+  poolLock('Island').checked = initiallyLocked;
+  setSoftKeepDecisions([
+    { cardName: 'island', kind, round: 'round-1', ordinal: 2 },
+    { cardName: 'Island', kind: 'Accepted', round: 'round-1', ordinal: 1 },
+  ], initiallyLocked);
+  if (initiallyLocked) section.remove();
+};
+
 const responseWithProposal = (cardName: string, state = { proposal: cardName }) => ({
   ok: true,
   json: async () => ({
@@ -111,11 +172,7 @@ describe('Cut Lab lock refresh', () => {
     modalLock.setAttribute('data-cutlab-modal-lock', '');
     modalLock.setAttribute('data-cut-lab-lock-control', '');
     document.body.append(modalLock);
-    const floorLock = document.createElement('button');
-    floorLock.setAttribute('data-cut-lab-floor-lock-role', 'mana');
-    floorLock.setAttribute('data-cut-lab-lock-control', '');
-    floorLock.disabled = true;
-    document.body.append(floorLock);
+    addFloorLock();
     expect(lockControlSelector).toBe('[data-cut-lab-lock-control]');
     const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(lockControlSelector));
     expect(controls).toHaveLength(8);
@@ -127,7 +184,7 @@ describe('Cut Lab lock refresh', () => {
     vi.stubGlobal('fetch', fetchMock);
     const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
     button.form!.querySelector<HTMLInputElement>('input[name="Decision"]')!.value = action;
-    button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    submit(button);
     expect(fetchMock.mock.calls[0][0]).toBe('/api/cut-lab/decide');
     expect(controls.map(control => control.disabled)).toEqual(controls.map(() => true));
     pending.resolve(responseWithProposal('Next card', { ...state, proposal: 'Next card' }));
@@ -136,7 +193,7 @@ describe('Cut Lab lock refresh', () => {
     changeLock(poolLock('Island'), true);
     expect(JSON.parse(stateInput().value).pool).toContainEqual(expect.objectContaining({ name: 'Island', isLocked: true }));
     const next = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    next.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: next }));
+    submit(next);
     expect(JSON.parse(JSON.parse(fetchMock.mock.calls[1][1].body).cutLabStateJson).pool)
       .toContainEqual(expect.objectContaining({ name: 'Island', isLocked: true }));
     await vi.waitFor(() => expect(next.disabled).toBe(false));
@@ -148,7 +205,7 @@ describe('Cut Lab lock refresh', () => {
     const pending = deferredResponse();
     vi.stubGlobal('fetch', vi.fn().mockReturnValue(pending.promise));
     const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    submit(button);
     expect(lock.disabled).toBe(true);
     pending.resolve({ ...responseWithProposal('Counterspell'), ok: false });
     await vi.waitFor(() => expect(lock.disabled).toBe(false));
@@ -163,7 +220,7 @@ describe('Cut Lab lock refresh', () => {
     const fetchMock = vi.fn().mockReturnValueOnce(decision.promise).mockReturnValueOnce(refresh.promise).mockResolvedValue(responseWithProposal('Next card'));
     vi.stubGlobal('fetch', fetchMock);
     const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    submit(button);
     expect(fetchMock.mock.calls[0][0]).toBe('/api/cut-lab/decide');
     changeLock(poolLock('Counterspell'), true);
     expect(fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/refresh');
@@ -181,18 +238,14 @@ describe('Cut Lab lock refresh', () => {
     expect(proposal().dataset.cutLabCard).toBe('Decision card');
     expect(JSON.parse(stateInput().value)).toEqual(decisionState);
     const next = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    next.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: next }));
+    submit(next);
     expect(JSON.parse(JSON.parse(fetchMock.mock.calls[2][1].body).cutLabStateJson)).toEqual(decisionState);
     await vi.waitFor(() => expect(next.disabled).toBe(false));
   });
 
   it.each([true, false])('disables card locks during restart rounds and restores them afterwards (ok: %s)', async ok => {
     fixture();
-    const floorLock = document.createElement('button');
-    floorLock.setAttribute('data-cut-lab-floor-lock-role', 'mana');
-    floorLock.setAttribute('data-cut-lab-lock-control', '');
-    floorLock.disabled = true;
-    document.body.append(floorLock);
+    addFloorLock();
     expect(lockControlSelector).toBe('[data-cut-lab-lock-control]');
     const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(lockControlSelector));
     expect(controls).toHaveLength(7);
@@ -202,11 +255,8 @@ describe('Cut Lab lock refresh', () => {
     const fetchMock = vi.fn().mockReturnValueOnce(restart.promise).mockResolvedValue(responseWithProposal('Next card'));
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('confirm', vi.fn(() => true));
-    const form = document.createElement('form');
-    form.setAttribute('data-cut-lab-restart-rounds-form', '');
-    form.innerHTML = '<input name="CutLabStateJson" type="hidden"><button type="submit">Re-run rounds</button>';
-    document.body.append(form);
-    form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: form.querySelector('button') }));
+    const form = restartForm();
+    submit(form.querySelector('button')!);
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(controls.map(control => control.disabled)).toEqual(controls.map(() => true));
     restart.resolve(ok
@@ -223,12 +273,9 @@ describe('Cut Lab lock refresh', () => {
     const fetchMock = vi.fn().mockReturnValue(refresh.promise);
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('confirm', vi.fn(() => true));
-    const form = document.createElement('form');
-    form.setAttribute('data-cut-lab-restart-rounds-form', '');
-    form.innerHTML = '<input name="CutLabStateJson" type="hidden"><button type="submit">Re-run rounds</button>';
-    document.body.append(form);
+    const form = restartForm();
     changeLock(poolLock('Counterspell'), true);
-    form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: form.querySelector('button') }));
+    submit(form.querySelector('button')!);
     expect(fetchMock).toHaveBeenCalledOnce();
     refresh.resolve(responseWithProposal('Next card'));
     await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Next card'));
@@ -252,23 +299,7 @@ describe('Cut Lab lock refresh', () => {
     ['deferred', 2, false],
     ['deferred', 2, true],
   ] as const)('refreshes %s list for a pool lock change (initially locked: %s %s)', async (sectionKind, kind, initiallyLocked) => {
-    fixture({ rowCard: 'Island' });
-    const details = document.querySelector<HTMLElement>('#cut-lab-section-kept')!;
-    details.id = `cut-lab-section-${sectionKind}`;
-    const section = document.createElement('section');
-    section.className = 'result-panel';
-    details.before(section);
-    section.append(details);
-    proposal().id = 'cut-lab-section-cut-rounds';
-    poolLock('Island').checked = initiallyLocked;
-    const state = JSON.parse(stateInput().value);
-    state.pool.find((card: { name: string }) => card.name === 'Island').isLocked = initiallyLocked;
-    state.decisions = [
-      { cardName: 'island', kind, round: 'round-1', ordinal: 2 },
-      { cardName: 'Island', kind: 'Accepted', round: 'round-1', ordinal: 1 },
-    ];
-    stateInput().value = JSON.stringify(state);
-    if (initiallyLocked) section.remove();
+    mountSoftKeepFixture({ sectionKind, kind, initiallyLocked });
     const row = () => document.querySelector(`#cut-lab-section-${sectionKind} .cutlab-cuts-made__row`);
     const fetchMock = vi.fn(async (_url: string, request: RequestInit) => {
       const serializedState = JSON.parse(request.body as string).cutLabStateJson;
@@ -304,24 +335,7 @@ describe('Cut Lab lock refresh', () => {
     ['deferred', 2, false],
     ['deferred', 2, true],
   ] as const)('rebuilds %s list after a failed pool lock refresh (%s, initially locked: %s)', async (sectionKind, kind, initiallyLocked) => {
-    fixture({ rowCard: 'Island' });
-    const details = document.querySelector<HTMLElement>('#cut-lab-section-kept')!;
-    details.id = `cut-lab-section-${sectionKind}`;
-    const section = document.createElement('section');
-    section.className = 'result-panel';
-    details.before(section);
-    section.append(details);
-    proposal().id = 'cut-lab-section-cut-rounds';
-    proposal().classList.add('result-panel');
-    poolLock('Island').checked = initiallyLocked;
-    const state = JSON.parse(stateInput().value);
-    state.pool.find((card: { name: string }) => card.name === 'Island').isLocked = initiallyLocked;
-    state.decisions = [
-      { cardName: 'island', kind, round: 'round-1', ordinal: 2 },
-      { cardName: 'Island', kind: 'Accepted', round: 'round-1', ordinal: 1 },
-    ];
-    stateInput().value = JSON.stringify(state);
-    if (initiallyLocked) section.remove();
+    mountSoftKeepFixture({ sectionKind, kind, initiallyLocked, proposalPanel: true });
     const row = () => document.querySelector(`#cut-lab-section-${sectionKind} .cutlab-cuts-made__row`);
     const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
     vi.stubGlobal('fetch', fetchMock);
@@ -338,18 +352,12 @@ describe('Cut Lab lock refresh', () => {
   it.each(paths.filter(([path]) => path === 'package lock' || path === 'role Lock all'))(
     'rebuilds kept list after a failed %s refresh', async (_path, lock) => {
       fixture();
-      const details = document.querySelector<HTMLElement>('#cut-lab-section-kept')!;
-      const section = document.createElement('section');
-      section.className = 'result-panel';
-      details.before(section);
-      section.append(details);
+      wrapSoftKeepSection();
       proposal().id = 'cut-lab-section-cut-rounds';
       proposal().classList.add('result-panel');
-      const state = JSON.parse(stateInput().value);
-      state.decisions = [
+      setSoftKeepDecisions([
         { cardName: 'Counterspell', kind: 'Rejected', round: 'round-1', ordinal: 1 },
-      ];
-      stateInput().value = JSON.stringify(state);
+      ]);
       const row = () => document.querySelector('#cut-lab-section-kept .cutlab-cuts-made__row');
       const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
       vi.stubGlobal('fetch', fetchMock);
@@ -435,20 +443,14 @@ describe('Cut Lab lock refresh', () => {
   it('rebuilds kept rows after the latest overlapping row lock refresh fails', async () => {
     fixture({ rowCard: 'Island' });
     proposal().dataset.cutLabCard = 'Next card';
-    const details = document.querySelector<HTMLElement>('#cut-lab-section-kept')!;
-    const section = document.createElement('section');
-    section.className = 'result-panel';
-    details.before(section);
-    section.append(details);
+    const { details } = wrapSoftKeepSection();
     const firstRow = details.querySelector('.cutlab-cuts-made__row')!.cloneNode(true) as HTMLElement;
     firstRow.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock]')!.dataset.cutLabRowLock = 'Counterspell';
     details.append(firstRow);
-    const state = JSON.parse(stateInput().value);
-    state.decisions = [
+    setSoftKeepDecisions([
       { cardName: 'Counterspell', kind: 'Rejected', round: 'round-1', ordinal: 1 },
       { cardName: 'Island', kind: 'Rejected', round: 'round-1', ordinal: 2 },
-    ];
-    stateInput().value = JSON.stringify(state);
+    ]);
     const pending = deferredResponse();
     const fetchMock = vi.fn().mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error('network failed'));
     vi.stubGlobal('fetch', fetchMock);
