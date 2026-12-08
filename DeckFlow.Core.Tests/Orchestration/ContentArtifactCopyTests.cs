@@ -61,7 +61,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
         var orchestrator = CreateOrchestrator(_indexStore);
 
         // Act
-        var result = await CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot);
+        var result = await OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot);
 
         // Assert
         Assert.Single(result);
@@ -95,7 +95,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
 
         // Act + Assert
         await Assert.ThrowsAnyAsync<Exception>(
-            () => CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot));
+            () => OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot));
     }
 
     [Fact]
@@ -118,19 +118,12 @@ public sealed class ContentArtifactCopyTests : IDisposable
 
         // Act + Assert: containment guard should throw
         await Assert.ThrowsAnyAsync<Exception>(
-            () => CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot));
+            () => OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot));
     }
 
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
-
-    private static async Task<IReadOnlyList<string>> CopyApprovedArtifactsAsync(
-        ContentKbOrchestrator orchestrator, string dataRoot, string targetRoot)
-    {
-        var rows = await orchestrator.GetApprovedExportRowsAsync();
-        return await orchestrator.CopyArtifactsToRepoAsync(dataRoot, targetRoot, rows.Select(row => row.ArtifactPath).ToArray());
-    }
 
     private static ContentKbOrchestrator CreateOrchestrator(IContentSiteIndexStore indexStore)
         => new(

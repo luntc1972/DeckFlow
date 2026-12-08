@@ -75,7 +75,7 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
         var destination = Path.Combine(_tempDirectory, "destination");
         var orchestrator = ContentKbOrchestratorFactory.Create(connection, _tempDirectory, new ThrowingLlmDistillationService(), new ThrowingYouTubeChannelVideoLister(), new ThrowingTranscriptSource(), new ThrowingFfmpegAudioChunker());
 
-        var copied = await CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, destination);
+        var copied = await OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, destination);
 
         Assert.Single(copied);
         Assert.True(File.Exists(Path.Combine(destination, "content-kb", "control", "control-copy.md")));
@@ -117,12 +117,12 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
         var orchestrator = CreateOrchestrator(connection);
         var readableDestination = Path.Combine(_tempDirectory, "readable-destination");
 
-        Assert.Single(await CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, readableDestination));
+        Assert.Single(await OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, readableDestination));
         await CreateUnreadableSuppressionStoreAsync();
         var unreadableDestination = Path.Combine(_tempDirectory, "unreadable-destination");
 
         // SqliteException is propagated because this consumer must fail closed.
-        await Assert.ThrowsAsync<SqliteException>(() => CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, unreadableDestination));
+        await Assert.ThrowsAsync<SqliteException>(() => OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, unreadableDestination));
         Assert.False(Directory.Exists(unreadableDestination));
     }
 
@@ -158,13 +158,6 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
         CardCategoryTags = [],
         ApprovalStatus = "approved",
     };
-
-    private static async Task<IReadOnlyList<string>> CopyApprovedArtifactsAsync(
-        ContentKbOrchestrator orchestrator, string dataRoot, string targetRoot)
-    {
-        var rows = await orchestrator.GetApprovedExportRowsAsync();
-        return await orchestrator.CopyArtifactsToRepoAsync(dataRoot, targetRoot, rows.Select(row => row.ArtifactPath).ToArray());
-    }
 
     private ContentKbOrchestrator CreateOrchestrator(RelationalDatabaseConnection connection)
         => ContentKbOrchestratorFactory.Create(
