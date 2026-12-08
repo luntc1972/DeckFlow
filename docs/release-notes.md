@@ -6,7 +6,7 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
-### Unreleased — Local-only Knowledge Base and creator tools (2026-12-07)
+### 2026.12.5 — Local-only Knowledge Base and creator tools (2026-12-08)
 
 - **Local-only corpus:** The public site no longer serves the content knowledge base or creator admin pages. Creator Style, Creator Profile and YouTube Export now run in Studio.
 - **Studio:** Production sync and coverage pages are removed. The Creators page (`/creators`) supports local Suppress and Unsuppress actions; Harvest and Review honor them without purging content. Unsuppress removes only the creator’s own entry, and entries belonging to another creator are identified separately. Harvest matches current Creators display names.
