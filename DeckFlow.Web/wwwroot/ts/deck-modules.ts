@@ -456,9 +456,10 @@ interface Window {
     const inlineDiagnosticLimit = 10;
     const legalityNotCheckedSentence = 'Legality was not checked: card lookup is turned off. This is not a finding about your deck.';
     const verifiedLegalSentence = 'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.';
+    const plural = (n: number, word: string) => n === 1 ? word : word + 's';
     const unverifiableSentence = (identifiers: string[], limit = inlineDiagnosticLimit) => {
         const n = identifiers.length;
-        const noun = n === 1 ? 'card' : 'cards';
+        const noun = plural(n, 'card');
         const shown = identifiers.slice(0, limit).join('; ');
         const rest = n - limit;
         const more = rest > 0 ? `; and ${rest} more` : '';
@@ -507,8 +508,8 @@ interface Window {
     };
     const announceDiagnostics = (summary: ReturnType<typeof partitionDiagnostics>): string => {
         const { findings: { length: findings }, notices: { length: notices }, verified, lookupDisabled } = summary;
-        const findingText = (count: number) => `${count} legality finding${count === 1 ? '' : 's'}`;
-        const noticeText = (count: number) => `${count} notice${count === 1 ? '' : 's'}`;
+        const findingText = (count: number) => `${count} ${plural(count, 'legality finding')}`;
+        const noticeText = (count: number) => `${count} ${plural(count, 'notice')}`;
         if (lookupDisabled) return `Compiled.${findings ? ` ${findingText(findings)}.` : ''} Legality was not checked.`;
         if (findings === 0 && notices === 0) return verified ? 'Compiled. No legality findings.' : 'Compiled.';
         return `Compiled. ${findings ? findingText(findings) : 'No legality findings'}${notices ? `, ${noticeText(notices)}` : ''}.`;
@@ -531,7 +532,7 @@ interface Window {
         const remaining = identifiers.slice(inlineDiagnosticLimit);
         if (!remaining.length) return;
         const details = document.createElement('details');
-        addText(details, 'summary', `Show the other ${remaining.length} ${remaining.length === 1 ? 'card' : 'cards'}`);
+        addText(details, 'summary', `Show the other ${remaining.length} ${plural(remaining.length, 'card')}`);
         const list = document.createElement('ul');
         list.tabIndex = 0;
         list.setAttribute('aria-label', 'Other cards that could not be verified');
@@ -545,14 +546,17 @@ interface Window {
         const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]');
         if (diagnostics) {
             diagnostics.replaceChildren();
-            for (const tier of ['finding', 'notice'] as const) {
-                const grouped = tier === 'finding' ? summary.findings : summary.notices;
+            for (const { tier, key, title } of [
+                { tier: 'finding', key: 'findings', title: 'Findings' },
+                { tier: 'notice', key: 'notices', title: 'Notices' },
+            ] as const) {
+                const grouped = summary[key];
                 const notChecked = tier === 'notice' && lookupDisabled;
                 if (!grouped.length && !notChecked) continue;
                 const group = document.createElement('div');
                 group.className = `deck-modules__diagnostic-group deck-modules__diagnostic-group--${tier}`;
-                group.setAttribute('data-deck-modules-diagnostic-group', tier === 'finding' ? 'findings' : 'notices');
-                addText(group, 'h3', tier === 'finding' ? 'Findings' : 'Notices');
+                group.setAttribute('data-deck-modules-diagnostic-group', key);
+                addText(group, 'h3', title);
                 const list = document.createElement('ul');
                 grouped.forEach(item => appendDiagnostic(list, item));
                 if (notChecked) addText(list, 'li', legalityNotCheckedSentence);
