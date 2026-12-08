@@ -781,6 +781,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(seedPath);
+        ArgumentNullException.ThrowIfNull(exportRows);
         try
         {
             var json = JsonSerializer.Serialize(

@@ -31,6 +31,11 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
     public Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(CancellationToken cancellationToken = default)
     {
         ApprovedRowReadCount++;
+        if (ThrowOnApprovedRowRead is not null)
+        {
+            throw ThrowOnApprovedRowRead;
+        }
+
         return Task.FromResult(ApprovedRowsOnRead?.Invoke(ApprovedRowReadCount) ?? CannedExportResult.Rows);
     }
 
@@ -39,6 +44,8 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
     public List<string> BlockCalls { get; } = new();
 
     // ── Fault injection ─────────────────────────────────────────────────────
+    public Exception? ThrowOnApprovedRowRead { get; set; }
+
     public Exception? ThrowOnCopy { get; set; }
 
     public Exception? ThrowOnExport { get; set; }

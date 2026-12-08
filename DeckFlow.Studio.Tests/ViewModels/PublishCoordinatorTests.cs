@@ -171,6 +171,34 @@ public sealed class PublishCoordinatorTests
     }
 
     [Fact]
+    public async Task PrivateRootExport_ApprovedRowReadThrows_ReturnsArtifactCopyFailureWithoutExportingSeed()
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ThrowOnApprovedRowRead = new IOException("index read failed"),
+            };
+            var store = new FakeContentSiteIndexStore();
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+
+            Assert.Equal(PublishExportStatus.ArtifactCopyFailed, result.Status);
+            Assert.Equal(string.Empty, result.FailedArtifactPath);
+            Assert.Equal(1, orchestrator.ApprovedRowReadCount);
+            Assert.Empty(orchestrator.ExportToFilePaths);
+            Assert.Empty(orchestrator.CopyArtifactsCalls);
+            Assert.Empty(store.StampCalls);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PrivateRootExport_ArtifactCopyThrows_ReturnsArtifactCopyFailure()
     {
         var root = CreatePrivateRoot();

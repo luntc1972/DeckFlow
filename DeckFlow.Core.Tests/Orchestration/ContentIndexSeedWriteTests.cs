@@ -37,6 +37,21 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
     }
 
     [Fact]
+    public async Task ExportIndexToFileAsync_NullRows_ThrowsAndPreservesPreviousSeed()
+    {
+        var orchestrator = CreateOrchestrator(_indexStore);
+        var seedPath = Path.Combine(_tempDir, "index-seed.json");
+        var previous = System.Text.Encoding.UTF8.GetBytes("previous seed\r\n");
+        await File.WriteAllBytesAsync(seedPath, previous);
+
+        var exception = await Record.ExceptionAsync(() => orchestrator.ExportIndexToFileAsync(seedPath, null!));
+
+        Assert.Equal(previous, await File.ReadAllBytesAsync(seedPath));
+        var argumentException = Assert.IsType<ArgumentNullException>(exception);
+        Assert.Equal("exportRows", argumentException.ParamName);
+    }
+
+    [Fact]
     public async Task ExportIndexToFileAsync_WritesExactlySuppliedRows()
     {
         var orchestrator = CreateOrchestrator(_indexStore);
