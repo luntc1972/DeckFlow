@@ -28,7 +28,7 @@ interface Window {
     type ImportSubmitRecord = { revision: number };
     const pendingImportSubmits: ImportSubmitRecord[] = [];
     const importSubmitRecords = new WeakMap<Event, ImportSubmitRecord>();
-    const markDraftChanged = (): void => { draftRevision++; };
+    const markDraftChanged = (): void => { draftRevision++; reportRetained = false; };
     let importNotice: string | undefined;
     let compilation: Record<string, unknown> | null = null;
     let editingAlternative = false;
@@ -39,8 +39,7 @@ interface Window {
     // responses cannot land out of order and overwrite a newer result.
     let analyzing = false;
     let compiling = false;
-    let reportKeptForRevision: number | null = null;
-    let compileIdleLabel: string | null = null;
+    let reportRetained = false;
     let comparing = false;
     // WR-11: re-initializing against the same page element previously double-registered every
     // listener and leaked a MutationObserver (observeHandoff() existed only because renderHandoff()
@@ -272,22 +271,10 @@ interface Window {
         const status = query<HTMLElement>('[data-deck-modules-balance]'); const okay = balanced(); const current = active();
         const report = query<HTMLElement>('.deck-modules__report, [data-deck-modules-report]');
         if (report) {
-            report.hidden = compilation === null && !(compiling && reportKeptForRevision === draftRevision);
-            if (compiling) report.setAttribute('aria-busy', 'true');
-            else report.removeAttribute('aria-busy');
-        }
-        const compileButton = query<HTMLButtonElement>('[data-deck-modules-compile]');
-        if (compileButton) {
-            const spinner = compileButton.querySelector('.cutlab-busy-spinner');
-            if (compiling && !spinner) {
-                compileIdleLabel ??= compileButton.textContent ?? '';
-                const progress = document.createElement('span');
-                progress.className = 'cutlab-busy-spinner';
-                progress.setAttribute('aria-hidden', 'true');
-                compileButton.replaceChildren(progress, document.createTextNode('Compiling…'));
-            } else if (!compiling && spinner) {
-                compileButton.replaceChildren(document.createTextNode(compileIdleLabel ?? ''));
-            }
+            const hidden = compilation === null && !(compiling && reportRetained);
+            if (report.hidden !== hidden) report.hidden = hidden;
+            if (compiling && report.getAttribute('aria-busy') !== 'true') report.setAttribute('aria-busy', 'true');
+            else if (!compiling && report.hasAttribute('aria-busy')) report.removeAttribute('aria-busy');
         }
         const balanceMessage = okay ? 'Alternatives are balanced.' : draft && current ? draft.alternatives.filter(item => total(item.mainboardEntries) !== total(current.mainboardEntries)).map(item => `${item.name}: unbalanced — ${total(item.mainboardEntries)} cards, expected ${total(current.mainboardEntries)}`).join('; ') || 'Add at least two alternatives.' : '';
         if (status) status.textContent = balanceMessage;
@@ -301,7 +288,23 @@ interface Window {
         actions.forEach(({ action, disabled }) => {
             const button = query<HTMLButtonElement>(`[data-deck-modules-${action}]`); const reason = blockedReason(action, okay, balanceMessage); const description = query<HTMLElement>(`[data-deck-modules-blocked="${action}"]`);
             if (!summaryReason && disabled && reason) summaryReason = reason;
-            if (button) setAriaDisabled(button, disabled, reason && description ? description.id : null);
+            if (button) {
+                if (action === 'compile') {
+                    const idleLabel = button.dataset.deckModulesCompileLabel ??= button.textContent ?? '';
+                    const label = compiling ? 'Compiling…' : idleLabel;
+                    if (button.textContent !== label) {
+                        if (compiling) {
+                            const progress = document.createElement('span');
+                            progress.className = 'cutlab-busy-spinner';
+                            progress.setAttribute('aria-hidden', 'true');
+                            button.replaceChildren(progress, document.createTextNode(label));
+                        } else {
+                            button.replaceChildren(document.createTextNode(label));
+                        }
+                    }
+                }
+                setAriaDisabled(button, disabled, reason && description ? description.id : null);
+            }
             if (description) description.textContent = disabled ? reason : '';
         });
         setTextIfChanged('[data-deck-modules-blocked-summary]', summaryReason);
@@ -431,7 +434,7 @@ interface Window {
         const startRevision = draftRevision;
         const isCurrent = () => startRevision === draftRevision;
         compiling = true;
-        reportKeptForRevision = compilation !== null ? draftRevision : null;
+        reportRetained = compilation !== null;
         // Discard the compilation so Export and Copy cannot use the report being replaced.
         compilation = null;
         renderBalance();
@@ -448,7 +451,7 @@ interface Window {
             error(message.includes('expired') ? `${message} Import again to continue.` : message, 'actions');
         } finally {
             compiling = false;
-            reportKeptForRevision = null;
+            reportRetained = false;
             renderBalance();
         }
     };
