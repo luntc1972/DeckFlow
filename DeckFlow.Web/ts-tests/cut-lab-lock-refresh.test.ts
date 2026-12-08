@@ -182,6 +182,37 @@ describe('Cut Lab lock refresh', () => {
     await vi.waitFor(() => expect(next.disabled).toBe(false));
   });
 
+  it.each([true, false])('disables card locks during restart rounds and restores them afterwards (ok: %s)', async ok => {
+    fixture();
+    const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+      '[data-cut-lab-lock-card], [data-cut-lab-package-toggle], [data-cut-lab-lock-role], [data-cut-lab-proposal-lock], [data-cut-lab-row-lock]',
+    ));
+    const floorLock = document.createElement('button');
+    floorLock.setAttribute('data-cut-lab-floor-lock-role', 'mana');
+    floorLock.disabled = true;
+    document.body.append(floorLock);
+    controls.push(floorLock);
+    const before = controls.map(control => control.disabled);
+    const state = JSON.parse(stateInput().value);
+    const restart = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValueOnce(restart.promise).mockResolvedValue(responseWithProposal('Next card'));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    const form = document.createElement('form');
+    form.setAttribute('data-cut-lab-restart-rounds-form', '');
+    form.innerHTML = '<input name="CutLabStateJson" type="hidden"><button type="submit">Re-run rounds</button>';
+    document.body.append(form);
+    form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: form.querySelector('button') }));
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(controls.map(control => control.disabled)).toEqual(controls.map(() => true));
+    restart.resolve(ok
+      ? responseWithProposal('Restarted card', { ...state, proposal: 'Restarted card' })
+      : { ...responseWithProposal('Restarted card'), ok: false });
+    await vi.waitFor(() => expect(controls.map(control => control.disabled)).toEqual(before));
+    changeLock(poolLock('Island'), true);
+    expect(JSON.parse(stateInput().value).pool).toContainEqual(expect.objectContaining({ name: 'Island', isLocked: true }));
+  });
+
   it('ignores restart rounds while lock refresh is pending', async () => {
     fixture();
     const refresh = deferredResponse();

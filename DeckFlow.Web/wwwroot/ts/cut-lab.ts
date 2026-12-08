@@ -4471,6 +4471,25 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
   };
 
+  // Why: decision and Re-run responses replace the hidden state, so a lock changed while one is pending
+  // would be missing from the next request. Locks wait until the response arrives.
+  const disableLockControlsUntilRestored = (): (() => void) => {
+    const restoreLockControls = disableUntilRestored(Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+      '[data-cut-lab-lock-card], [data-cut-lab-package-toggle], [data-cut-lab-lock-role], [data-cut-lab-floor-lock-role], [data-cutlab-modal-lock], [data-cut-lab-proposal-lock], [data-cut-lab-row-lock]',
+    )));
+    let locksRestored = false;
+    return (): void => {
+      if (locksRestored) {
+        return;
+      }
+      locksRestored = true;
+      restoreLockControls();
+      if (activeModalCardName && getCardModalLockButton()) {
+        syncCardModalLockButton(activeModalCardName, false);
+      }
+    };
+  };
+
   const handleDecisionSubmit = async (form: HTMLFormElement, submitter: HTMLButtonElement | null): Promise<void> => {
     if (decisionSubmitInFlight || roleOverrideSubmitInFlight) {
       return;
@@ -4486,21 +4505,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const antiForgeryToken = getAntiForgeryToken(form);
     const restoreBusyState = setDecisionButtonsBusy(form, submitter);
-    // A decision response replaces the hidden state, so locks must wait until it arrives.
-    const restoreLockControls = disableUntilRestored(Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-      '[data-cut-lab-lock-card], [data-cut-lab-package-toggle], [data-cut-lab-lock-role], [data-cut-lab-floor-lock-role], [data-cutlab-modal-lock], [data-cut-lab-proposal-lock], [data-cut-lab-row-lock]',
-    )));
-    let locksRestored = false;
-    const restoreLocks = (): void => {
-      if (locksRestored) {
-        return;
-      }
-      locksRestored = true;
-      restoreLockControls();
-      if (activeModalCardName && getCardModalLockButton()) {
-        syncCardModalLockButton(activeModalCardName, false);
-      }
-    };
+    const restoreLocks = disableLockControlsUntilRestored();
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), cutLabDecisionTimeoutMs);
 
@@ -4571,6 +4576,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const antiForgeryToken = getAntiForgeryToken(form);
     const restoreBusyState = submitter ? setSubmitterBusyState(submitter) : () => undefined;
+    const restoreLocks = disableLockControlsUntilRestored();
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), cutLabDecisionTimeoutMs);
 
@@ -4602,6 +4608,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         return;
       }
 
+      restoreLocks();
       applyServerPatch(data.patch, antiForgeryToken);
     } catch (error) {
       renderDecisionError(form, error instanceof DOMException && error.name === 'AbortError'
@@ -4610,6 +4617,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     } finally {
       window.clearTimeout(timeoutId);
       decisionSubmitInFlight = false;
+      restoreLocks();
       restoreBusyState();
     }
   };
