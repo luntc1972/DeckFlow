@@ -5300,6 +5300,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const deletePackage = (packageId: string): void => {
+    if (isAnyCutLabMutationInFlight()) {
+      return;
+    }
+
     const packageName = getPackageName(packageId);
     const confirmed = window.confirm(
       `Delete package '${packageName}'? Cards return to the unlocked pool — this doesn't discard them.`,
@@ -5569,6 +5573,18 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const handleLockChange = (locked: boolean, rowLock?: HTMLButtonElement): void => {
+    if (isAnyCutLabMutationInFlight()) {
+      const locks = new Map(tryReadSerializedState()?.pool?.map(card => [normalizeAsciiCase(card.name), card.isLocked]));
+      getPoolRows().forEach(row => {
+        const checkbox = getLockCheckbox(row);
+        if (checkbox) {
+          checkbox.checked = locks.get(normalizeAsciiCase(row.dataset.cutLabCard ?? '')) ?? false;
+        }
+      });
+      refreshDerivedLockUi(buildPoolIndex());
+      return;
+    }
+
     const revision = ++lockRevision;
     const interruptedRefresh = activeLockRefresh !== null;
     if (activeLockRefresh) {
