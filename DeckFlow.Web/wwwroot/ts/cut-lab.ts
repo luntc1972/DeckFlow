@@ -1950,20 +1950,30 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return clamped;
   };
 
-  const tryReadSerializedState = (): Partial<CutLabStateSnapshot> | null => {
+  const tryReadSerializedState = (cache?: {
+    raw?: string;
+    state: Partial<CutLabStateSnapshot> | null;
+  }): Partial<CutLabStateSnapshot> | null => {
     const form = getForm();
     const stateInput = form ? getStateInput(form) : null;
     const raw = stateInput?.value.trim() ?? '';
-    if (raw === '') {
-      return null;
+    if (cache && cache.raw === raw) {
+      return cache.state;
     }
-
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      return parsed && typeof parsed === 'object' ? parsed as Partial<CutLabStateSnapshot> : null;
-    } catch {
-      return null;
+    let state: Partial<CutLabStateSnapshot> | null = null;
+    if (raw !== '') {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        state = parsed && typeof parsed === 'object' ? parsed as Partial<CutLabStateSnapshot> : null;
+      } catch {
+        // Invalid hidden state is treated as absent.
+      }
     }
+    if (cache) {
+      cache.raw = raw;
+      cache.state = state;
+    }
+    return state;
   };
 
   const setFloorUserSetState = (row: HTMLTableRowElement, isUserSet: boolean): void => {
@@ -2134,9 +2144,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     });
   };
 
-  const buildSnapshotFromDom = (index = buildPoolIndex()): CutLabStateSnapshot => {
+  const buildSnapshotFromDom = (index = buildPoolIndex(), readState = tryReadSerializedState): CutLabStateSnapshot => {
     const rows = index.rows;
-    const persistedState = tryReadSerializedState();
+    const persistedState = readState();
     const persistedGoals = persistedState?.goals;
     // Why: Goal edits count as customization whenever a snapshot differs from persisted goals.
     const goals = {
@@ -5389,10 +5399,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     updateConstraintsSummary(index);
   };
 
-  const refreshAndSerialize = (syncDecisionForms = true): void => {
+  const refreshAndSerialize = (syncDecisionForms = true, readState = tryReadSerializedState): void => {
     const index = buildPoolIndex();
     refreshDerivedLockUi(index);
-    const serializedState = api.buildCutLabStateJson(buildSnapshotFromDom(index));
+    const serializedState = api.buildCutLabStateJson(buildSnapshotFromDom(index, readState));
     writeStateToHiddenInput(serializedState);
     if (syncDecisionForms) {
       writeDecisionStateToHiddenInputs(serializedState);
@@ -5452,8 +5462,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return null;
   };
 
-  const rebuildSoftKeepSections = (serializedState: string, antiForgeryToken: string, errorSection?: Element): void => {
-    const state = tryReadSerializedState();
+  const rebuildSoftKeepSections = (serializedState: string, antiForgeryToken: string, readState: typeof tryReadSerializedState, errorSection?: Element): void => {
+    const state = readState();
     if (!state?.pool) {
       return;
     }
@@ -5482,6 +5492,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     revision: number,
     proposal: HTMLElement | null,
     lockedProposalName: string,
+    readState: typeof tryReadSerializedState,
     rowLock?: HTMLButtonElement,
   ): Promise<void> => {
     const form = getForm();
@@ -5540,7 +5551,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const rowLockRefreshFailed = rowLock && normalizeAsciiCase(rowLock.dataset.cutLabRowLock ?? '') !== normalizeAsciiCase(lockedProposalName);
     const section = rowLockRefreshFailed ? rowLock.closest('#cut-lab-section-kept, #cut-lab-section-deferred') ?? undefined : undefined;
-    rebuildSoftKeepSections(stateInput.value, antiForgeryToken, section);
+    rebuildSoftKeepSections(stateInput.value, antiForgeryToken, readState, section);
     if (section) {
       renderRowLockRefreshError(section);
     } else if (!rowLockRefreshFailed && !lockedProposalName) {
@@ -5556,12 +5567,15 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       activeLockRefresh.restoreButtons();
       activeLockRefresh = null;
     }
-    const previousState = tryReadSerializedState();
-    refreshAndSerialize();
+    // Only reuse a parsed snapshot while the hidden input still has the same value.
+    const stateCache: NonNullable<Parameters<typeof tryReadSerializedState>[0]> = { state: null };
+    const readState = () => tryReadSerializedState(stateCache);
+    const previousState = readState();
+    refreshAndSerialize(true, readState);
 
     const latestDecisions = getLatestDecisions(previousState);
     const previousLocks = new Map(previousState?.pool?.map(card => [normalizeAsciiCase(card.name), card.isLocked]));
-    const softKeepChanged = tryReadSerializedState()?.pool?.some(card => {
+    const softKeepChanged = readState()?.pool?.some(card => {
       const name = normalizeAsciiCase(card.name);
       const kind = latestDecisions.get(name)?.kind;
       return softKeepKindOf(kind) !== null
@@ -5572,14 +5586,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const cardName = proposal?.dataset.cutLabCard ?? '';
     const proposedRow = cardName ? getCardRowByName(cardName) : null;
     const lockedProposalName = proposedRow && getLockCheckbox(proposedRow)?.checked ? cardName : '';
-    const shouldRefresh = softKeepChanged || rowLock || (locked ? lockedProposalName : proposal && !cardName);
+    const proposalNowLocked = locked && Boolean(lockedProposalName);
+    const terminalProposalUnlocked = !locked && proposal !== null && !cardName;
+    const shouldRefresh = Boolean(softKeepChanged) || Boolean(rowLock) || proposalNowLocked || terminalProposalUnlocked;
     if (shouldRefresh || !lockedProposalName) {
       restoreLockedProposal?.();
       restoreLockedProposal = null;
     }
 
     if (shouldRefresh) {
-      void postLockRefresh(revision, proposal, lockedProposalName, rowLock);
+      void postLockRefresh(revision, proposal, lockedProposalName, readState, rowLock);
     } else if (interruptedRefresh && proposal && lockedProposalName) {
       // A local unlock can cancel the refresh while the proposal itself remains locked.
       syncLockedProposalState(proposal, lockedProposalName);
