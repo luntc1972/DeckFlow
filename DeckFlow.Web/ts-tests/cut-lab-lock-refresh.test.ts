@@ -44,11 +44,11 @@ const stateInput = (): HTMLInputElement =>
 
 const proposal = (): HTMLElement => document.querySelector<HTMLElement>('.cutlab-proposal')!;
 
-const responseWithProposal = (cardName: string) => ({
+const responseWithProposal = (cardName: string, state = { proposal: cardName }) => ({
   ok: true,
   json: async () => ({
     patch: {
-      cutLabStateJson: JSON.stringify({ proposal: cardName }),
+      cutLabStateJson: JSON.stringify(state),
       currentCount: 101,
       cardsRemaining: 1,
       canBuildExport: false,
@@ -102,11 +102,61 @@ describe('Cut Lab lock refresh', () => {
     expect(JSON.parse(stateInput().value)).toEqual({ proposal: 'Next card' });
   });
 
+  it.each(['accept', 'reject', 'defer', 'undo'])('disables card locks during %s and restores them before the next request', async action => {
+    fixture();
+    const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+      '[data-cut-lab-lock-card], [data-cut-lab-package-toggle], [data-cut-lab-lock-role], [data-cut-lab-proposal-lock], [data-cut-lab-row-lock]',
+    ));
+    const modalLock = document.createElement('button');
+    modalLock.setAttribute('data-cutlab-modal-lock', '');
+    document.body.append(modalLock);
+    const floorLock = document.createElement('button');
+    floorLock.setAttribute('data-cut-lab-floor-lock-role', 'mana');
+    floorLock.disabled = true;
+    document.body.append(floorLock);
+    controls.push(modalLock, floorLock);
+    const before = controls.map(control => control.disabled);
+    const state = JSON.parse(stateInput().value);
+    expect(state.pool).toContainEqual(expect.objectContaining({ name: 'Island', isLocked: false }));
+    const pending = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue(responseWithProposal('Next card'));
+    vi.stubGlobal('fetch', fetchMock);
+    const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    button.form!.querySelector<HTMLInputElement>('input[name="Decision"]')!.value = action;
+    button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/cut-lab/decide');
+    expect(controls.map(control => control.disabled)).toEqual(controls.map(() => true));
+    pending.resolve(responseWithProposal('Next card', { ...state, proposal: 'Next card' }));
+    await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Next card'));
+    expect(controls.map(control => control.disabled)).toEqual(before);
+    changeLock(poolLock('Island'), true);
+    expect(JSON.parse(stateInput().value).pool).toContainEqual(expect.objectContaining({ name: 'Island', isLocked: true }));
+    const next = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    next.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: next }));
+    expect(JSON.parse(JSON.parse(fetchMock.mock.calls[1][1].body).cutLabStateJson).pool)
+      .toContainEqual(expect.objectContaining({ name: 'Island', isLocked: true }));
+    await vi.waitFor(() => expect(next.disabled).toBe(false));
+  });
+
+  it('restores card locks after a failed decision', async () => {
+    fixture();
+    const lock = poolLock('Island');
+    const pending = deferredResponse();
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(pending.promise));
+    const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    expect(lock.disabled).toBe(true);
+    pending.resolve({ ...responseWithProposal('Counterspell'), ok: false });
+    await vi.waitFor(() => expect(lock.disabled).toBe(false));
+  });
+
   it.each([true, false])('preserves a pending decision when refresh resolves last: %s', async (refreshLast) => {
     fixture();
+    const state = JSON.parse(stateInput().value);
+    const decisionState = { ...state, proposal: 'Decision card' };
     const decision = deferredResponse();
     const refresh = deferredResponse();
-    const fetchMock = vi.fn().mockReturnValueOnce(decision.promise).mockReturnValueOnce(refresh.promise);
+    const fetchMock = vi.fn().mockReturnValueOnce(decision.promise).mockReturnValueOnce(refresh.promise).mockResolvedValue(responseWithProposal('Next card'));
     vi.stubGlobal('fetch', fetchMock);
     const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
     button.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
@@ -115,17 +165,21 @@ describe('Cut Lab lock refresh', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/refresh');
 
     if (refreshLast) {
-      decision.resolve(responseWithProposal('Decision card'));
+      decision.resolve(responseWithProposal('Decision card', decisionState));
       await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Decision card'));
-      refresh.resolve(responseWithProposal('Stale card'));
+      refresh.resolve(responseWithProposal('Stale card', { ...state, proposal: 'Stale card' }));
     } else {
-      refresh.resolve(responseWithProposal('Stale card'));
+      refresh.resolve(responseWithProposal('Stale card', { ...state, proposal: 'Stale card' }));
       await new Promise(resolve => setTimeout(resolve, 0));
-      decision.resolve(responseWithProposal('Decision card'));
+      decision.resolve(responseWithProposal('Decision card', decisionState));
     }
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(proposal().dataset.cutLabCard).toBe('Decision card');
-    expect(JSON.parse(stateInput().value).proposal).toBe('Decision card');
+    expect(JSON.parse(stateInput().value)).toEqual(decisionState);
+    const next = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    next.form!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: next }));
+    expect(JSON.parse(JSON.parse(fetchMock.mock.calls[2][1].body).cutLabStateJson)).toEqual(decisionState);
+    await vi.waitFor(() => expect(next.disabled).toBe(false));
   });
 
   it('ignores restart rounds while lock refresh is pending', async () => {

@@ -4485,6 +4485,21 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const antiForgeryToken = getAntiForgeryToken(form);
     const restoreBusyState = setDecisionButtonsBusy(form, submitter);
+    // A decision response replaces the hidden state, so locks must wait until it arrives.
+    const restoreLockControls = disableUntilRestored(Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+      '[data-cut-lab-lock-card], [data-cut-lab-package-toggle], [data-cut-lab-lock-role], [data-cut-lab-floor-lock-role], [data-cutlab-modal-lock], [data-cut-lab-proposal-lock], [data-cut-lab-row-lock]',
+    )));
+    let locksRestored = false;
+    const restoreLocks = (): void => {
+      if (locksRestored) {
+        return;
+      }
+      locksRestored = true;
+      restoreLockControls();
+      if (activeModalCardName && getCardModalLockButton()) {
+        syncCardModalLockButton(activeModalCardName, false);
+      }
+    };
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), cutLabDecisionTimeoutMs);
 
@@ -4515,6 +4530,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
 
       clearRestoreConfirmation();
+      restoreLocks();
       applyServerPatch(data.patch, antiForgeryToken, { preserveCutsSection: payload.decision === 'restore' });
       if (payload.decision === 'restore') {
         removeRestoredCutRow(payload.cardName);
@@ -4527,6 +4543,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     } finally {
       window.clearTimeout(timeoutId);
       decisionSubmitInFlight = false;
+      restoreLocks();
       restoreBusyState();
     }
   };
