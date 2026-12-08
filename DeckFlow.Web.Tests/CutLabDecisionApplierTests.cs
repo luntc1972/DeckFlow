@@ -197,7 +197,7 @@ public sealed class CutLabDecisionApplierTests
     }
 
     [Fact]
-    public void RestartRounds_RemovesOnlyRejectedAndDeferredRound1AndRound2Decisions()
+    public void RestartRounds_RemovesOnlyRejectedAndDeferredDecisionsFromAllFourRounds()
     {
         CutLabState state = BuildState(
             new CutLabDecision
@@ -257,18 +257,53 @@ public sealed class CutLabDecisionApplierTests
                 Ordinal = 8,
             });
 
-        CutLabState updated = CutLabDecisionApplier.RestartRounds(
-            state,
-            [CutLabCutRoundEngine.Round1Key, CutLabCutRoundEngine.Round2Key]);
+        CutLabState updated = CutLabDecisionApplier.RestartRounds(state);
 
         Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 1 Rejected");
         Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 2 Deferred");
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Round 1 Accepted" && decision.Kind == CutLabDecisionKind.Accepted);
-        Assert.Contains(updated.Decisions, decision => decision.CardName == "Round 3 Rejected" && decision.Round == CutLabCutRoundEngine.Round3Key);
+        Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 3 Rejected");
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Second Pass Deferred" && decision.Round == CutLabCutRoundEngine.SecondPassDeferredKey);
-        Assert.Contains(updated.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
+        Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Whatif Deferred" && decision.Round == CutLabCutRoundEngine.WhatifSwapKey);
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Other Accepted" && decision.Kind == CutLabDecisionKind.Accepted);
+    }
+
+    [Theory]
+    [InlineData(CutLabCutRoundEngine.Round1Key)]
+    [InlineData(CutLabCutRoundEngine.SecondPassDeferredKey)]
+    [InlineData(CutLabCutRoundEngine.SecondPassRejectedKey)]
+    public void RestartRounds_UppercaseRejectedRoundKey_ClearsDecision(string round)
+    {
+        CutLabState state = BuildState(
+            new CutLabDecision
+            {
+                CardName = "Rejected Card",
+                Kind = CutLabDecisionKind.Rejected,
+                Round = round.ToUpperInvariant(),
+                Ordinal = 1,
+            });
+
+        CutLabState updated = CutLabDecisionApplier.RestartRounds(state);
+
+        Assert.Empty(updated.Decisions);
+    }
+
+    [Fact]
+    public void RestartRounds_UppercaseDeferredRoundKey_ClearsDecision()
+    {
+        CutLabState state = BuildState(
+            new CutLabDecision
+            {
+                CardName = "Deferred Card",
+                Kind = CutLabDecisionKind.Deferred,
+                Round = CutLabCutRoundEngine.Round2Key.ToUpperInvariant(),
+                Ordinal = 1,
+            });
+
+        CutLabState updated = CutLabDecisionApplier.RestartRounds(state);
+
+        Assert.Empty(updated.Decisions);
     }
 
     private static CutLabState BuildState(params CutLabDecision[] decisions)

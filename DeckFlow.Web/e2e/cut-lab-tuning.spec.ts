@@ -112,7 +112,7 @@ const acceptUntilRemainingBySingleCopyCuts = async (page: Page, targetRemaining:
     expect(await getRowQuantity(page, cardName)).toBe(1);
 
     const heading = (await headingLocator.textContent())?.trim() ?? '';
-    await page.getByRole('tab', { name: 'Decide' }).click();
+    await page.getByRole('tab', { name: 'Cut' }).click();
     await page.locator('.cutlab-proposal .cutlab-decision-btn--accept').first().click();
     // The first decide pays cold JIT + cold sim-cache cost; allow headroom on slow CI.
     await expect(page.locator('[data-cut-lab-sticky-remaining]')).toHaveText(`${remaining - 1} to cut`, { timeout: 30_000 });
@@ -134,8 +134,10 @@ const clickStepper = async (page: Page, cardName: string, delta: -1 | 1, times: 
   for (let click = 0; click < times; click += 1) {
     const row = tunerRow(page, cardName);
     const quantityBefore = await tunerQuantity(page, cardName);
-    await row.locator(`[data-cut-lab-adjust][data-cut-lab-delta="${delta}"]`).click();
+    const stepper = row.locator(`[data-cut-lab-adjust][data-cut-lab-delta="${delta}"]`);
+    await stepper.press('Enter');
     await expect(row.locator('[data-cut-lab-quantity-value]')).toHaveText(`${quantityBefore + delta}`, { timeout: 15_000 });
+    await expect(stepper).toBeFocused();
   }
 };
 

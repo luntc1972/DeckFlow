@@ -328,7 +328,7 @@ public sealed class CutLabCutRoundEngineTests
     }
 
     [Fact]
-    public void BuildQueue_AppendsDeferredThenRejectedCardsForLoopPass()
+    public void BuildQueue_RevisitsDeferredCardsAndKeepsRejectedCardsOutOfQueue()
     {
         IReadOnlyList<CutLabRoundInputCard> workingList =
         [
@@ -367,14 +367,12 @@ public sealed class CutLabCutRoundEngineTests
                 "Structural Choice",
                 "Preference Call",
                 "Deferred Card",
-                "Rejected Card",
             ],
             plan.Queue.Select(item => item.CardName).ToArray());
 
         Assert.Equal(CutLabCutRoundEngine.Round2Label, plan.Queue[0].RoundLabel);
         Assert.Equal(CutLabCutRoundEngine.Round3Label, plan.Queue[1].RoundLabel);
         Assert.Equal(CutLabCutRoundEngine.SecondPassDeferredLabel, plan.Queue[2].RoundLabel);
-        Assert.Equal(CutLabCutRoundEngine.SecondPassRejectedLabel, plan.Queue[3].RoundLabel);
     }
 
     [Fact]
@@ -656,12 +654,40 @@ public sealed class CutLabCutRoundEngineTests
         Assert.Null(plan.LockedOvershootAdvisory);
     }
 
+    [Fact]
+    public void BuildQueue_InfrastructureCards_ExplainTheirSpecificRoundPlacement()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Land", 0, isLand: true), Card("Ramp Rock", 2, roles: ["ramp"]), Card("Staple", 3)],
+            Findings(Finding(CutLabFindingKind.StrandedSubtheme, "Ramp Rock")),
+            [],
+            cardsToCutTarget: 3,
+            stapleCardNames: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Staple" });
+
+        Assert.All(plan.Queue, item => Assert.Equal(CutLabCutRoundEngine.InfrastructureKey, item.RoundKey));
+        Assert.Equal("This land is part of the mana base, so it is proposed after other cut candidates.",
+            Assert.Single(plan.Queue, item => item.CardName == "Land").FindingSummary);
+        Assert.Equal("This card provides mana ramp, so it is proposed after other cut candidates.",
+            Assert.Single(plan.Queue, item => item.CardName == "Ramp Rock").FindingSummary);
+        Assert.Equal("This card is a staple, so it is proposed after other cut candidates.",
+            Assert.Single(plan.Queue, item => item.CardName == "Staple").FindingSummary);
+    }
+
+    [Fact]
+    public void FindingSummary_InfrastructureWithoutCardSignal_UsesGenericReason()
+    {
+        CutLabRoundQueueItem item = new("Unknown", CutLabCutRoundEngine.InfrastructureKey,
+            CutLabCutRoundEngine.InfrastructureLabel, 0, []);
+
+        Assert.Equal("Consider mana base and staples after other cut candidates.", item.FindingSummary);
+    }
+
     [Theory]
     [InlineData(CutLabCutRoundEngine.Round1Key, CutLabCutRoundEngine.Round1FallbackLabel, "Cards in a stranded subtheme that are also off your plan.")]
     [InlineData(CutLabCutRoundEngine.Round2Key, CutLabCutRoundEngine.Round2Label, "Cards with one reason to cut: a stranded subtheme, or off your plan.")]
     [InlineData(CutLabCutRoundEngine.Round3Key, CutLabCutRoundEngine.Round3Label, "Everything else, ordered by smallest measurable tradeoff first.")]
-    [InlineData(CutLabCutRoundEngine.InfrastructureKey, CutLabCutRoundEngine.InfrastructureLabel, "Mana base & staples — proposed only after everything else.")]
-    [InlineData(CutLabCutRoundEngine.SecondPassDeferredKey, CutLabCutRoundEngine.SecondPassDeferredLabel, "Still over 100 cards. These were deferred or kept earlier; take another look.")]
+    [InlineData(CutLabCutRoundEngine.InfrastructureKey, "Round 4 · Mana base & staples", "Mana base & staples — proposed only after everything else.")]
+    [InlineData(CutLabCutRoundEngine.SecondPassDeferredKey, CutLabCutRoundEngine.SecondPassDeferredLabel, "Still over 100 cards. These were deferred earlier; take another look.")]
     [InlineData(CutLabCutRoundEngine.SecondPassRejectedKey, CutLabCutRoundEngine.SecondPassRejectedLabel, "Still over 100 cards. These were deferred or kept earlier; take another look.")]
     public void RoundHelpers_KnownRoundKeys_ReturnExpectedLabelAndBannerBody(string roundKey, string expectedLabel, string expectedBannerBody)
     {
@@ -929,6 +955,7 @@ public sealed class CutLabCutRoundEngineTests
 
         CutLabRoundQueueItem staple = Assert.Single(plan.Queue, item => item.CardName == "Esper Sentinel");
         Assert.Equal(CutLabCutRoundEngine.InfrastructureKey, staple.RoundKey);
+        Assert.Equal("This card is a staple, so it is proposed after other cut candidates.", staple.FindingSummary);
     }
 
     [Fact]
@@ -1050,43 +1077,6 @@ public sealed class CutLabCutRoundEngineTests
     /// pieces must likewise stay available without leading the retry sequence.
     /// </summary>
     [Fact]
-    public void BuildQueue_ComboProtectedCardSortsLastInRejectedSecondPassDespiteEarlierOrdinal()
-    {
-        IReadOnlyList<CutLabRoundInputCard> workingList =
-        [
-            Card("Combo Piece", 1),
-            Card("Plain Rejected Card", 6),
-        ];
-        IReadOnlyList<CutLabDecision> decisions =
-        [
-            new CutLabDecision { CardName = "Combo Piece", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round3Key, Ordinal = 1 },
-            new CutLabDecision { CardName = "Plain Rejected Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round3Key, Ordinal = 2 },
-        ];
-
-        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
-            workingList,
-            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo Piece")),
-            decisions,
-            cardsToCutTarget: 2);
-
-        Assert.Equal("Plain Rejected Card", plan.NextProposal!.CardName);
-        Assert.Equal(CutLabCutRoundEngine.SecondPassRejectedKey, plan.NextProposal.RoundKey);
-        CutLabRoundQueueItem comboPiece = Assert.Single(plan.Queue, item => item.CardName == "Combo Piece");
-        Assert.True(plan.Queue.ToList().IndexOf(comboPiece) > 0, "combo-protected card must not be the first rejected second-pass proposal");
-
-        CutLabRoundPlan revisitedPlan = CutLabCutRoundEngine.BuildQueue(
-            workingList,
-            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo Piece")),
-            [
-                new CutLabDecision { CardName = "Combo Piece", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round3Key, Ordinal = 1 },
-                new CutLabDecision { CardName = "Plain Rejected Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.SecondPassRejectedKey, Ordinal = 5 },
-            ],
-            cardsToCutTarget: 2);
-
-        Assert.Equal("Combo Piece", revisitedPlan.NextProposal!.CardName);
-    }
-
-    [Fact]
     public void BuildQueue_SecondPassComboPieceSurfacesAfterOrdinaryCardIsRevisited()
     {
         IReadOnlyList<CutLabRoundInputCard> workingList =
@@ -1114,40 +1104,6 @@ public sealed class CutLabCutRoundEngineTests
             [
                 new CutLabDecision { CardName = "Plain Deferred Card", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.SecondPassDeferredKey, Ordinal = 5 },
                 new CutLabDecision { CardName = "Combo Piece", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 2 },
-            ],
-            cardsToCutTarget: 2);
-
-        Assert.Equal("Combo Piece", revisitedPlan.NextProposal!.CardName);
-    }
-
-    [Fact]
-    public void BuildQueue_SecondPassRejectedComboPieceSurfacesAfterOrdinaryCardIsRevisited()
-    {
-        IReadOnlyList<CutLabRoundInputCard> workingList =
-        [
-            Card("Plain Rejected Card", 6),
-            Card("Combo Piece", 1),
-        ];
-        CutLabStructuralFindingsResult findings = Findings(
-            Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo Piece"));
-
-        CutLabRoundPlan firstAppearancePlan = CutLabCutRoundEngine.BuildQueue(
-            workingList,
-            findings,
-            [
-                new CutLabDecision { CardName = "Plain Rejected Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 2 },
-                new CutLabDecision { CardName = "Combo Piece", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 1 },
-            ],
-            cardsToCutTarget: 2);
-
-        Assert.Equal("Plain Rejected Card", firstAppearancePlan.NextProposal!.CardName);
-
-        CutLabRoundPlan revisitedPlan = CutLabCutRoundEngine.BuildQueue(
-            workingList,
-            findings,
-            [
-                new CutLabDecision { CardName = "Plain Rejected Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.SecondPassRejectedKey, Ordinal = 5 },
-                new CutLabDecision { CardName = "Combo Piece", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 2 },
             ],
             cardsToCutTarget: 2);
 
@@ -1197,7 +1153,7 @@ public sealed class CutLabCutRoundEngineTests
     }
 
     [Fact]
-    public void BuildQueue_SecondPassRevisitedRejectedComboPieceRotatesByOrdinal()
+    public void BuildQueue_ExcludesLegacySecondPassRejectionsWhenQueueIsExhausted()
     {
         IReadOnlyList<CutLabRoundInputCard> workingList =
         [
@@ -1214,7 +1170,8 @@ public sealed class CutLabCutRoundEngineTests
             ],
             cardsToCutTarget: 2);
 
-        Assert.Equal("Z Combo Piece", plan.NextProposal!.CardName);
+        Assert.Empty(plan.Queue);
+        Assert.Null(plan.NextProposal);
     }
 
     [Fact]
@@ -1589,7 +1546,6 @@ public sealed class CutLabCutRoundEngineTests
 
     [Theory]
     [InlineData(CutLabDecisionKind.Deferred, CutLabCutRoundEngine.SecondPassDeferredKey)]
-    [InlineData(CutLabDecisionKind.Rejected, CutLabCutRoundEngine.SecondPassRejectedKey)]
     public void BuildQueue_RemainderUnsafeSecondPassCard_PreservesReachableCutAcrossAcceptedRebuild(
         CutLabDecisionKind priorDecisionKind,
         string priorRound)

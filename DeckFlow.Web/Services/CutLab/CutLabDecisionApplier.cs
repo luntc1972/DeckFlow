@@ -99,22 +99,30 @@ public static class CutLabDecisionApplier
             : CutLabCutRoundEngine.Round1Key;
     }
 
-    /// <summary>Removes rejected or deferred decisions recorded under the supplied rounds while keeping accepted cuts intact.</summary>
+    /// <summary>Removes rejected or deferred decisions in rounds 1 through 4 and second-pass rejections while keeping accepted cuts intact.</summary>
     /// <param name="state">Current working-session state.</param>
-    /// <param name="roundKeys">Stable round keys eligible for restart.</param>
     /// <returns>A new state with only restartable non-cut decisions removed.</returns>
-    public static CutLabState RestartRounds(CutLabState state, IReadOnlyList<string> roundKeys)
+    public static CutLabState RestartRounds(CutLabState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(roundKeys);
 
-        HashSet<string> restartableRounds = roundKeys
-            .Where(roundKey => !string.IsNullOrWhiteSpace(roundKey))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string[] restartableRounds =
+        [
+            CutLabCutRoundEngine.Round1Key,
+            CutLabCutRoundEngine.Round2Key,
+            CutLabCutRoundEngine.Round3Key,
+            CutLabCutRoundEngine.InfrastructureKey,
+        ];
+
+        bool IsRestartable(CutLabDecision decision)
+            => (restartableRounds.Contains(decision.Round, StringComparer.OrdinalIgnoreCase)
+                && (decision.Kind == CutLabDecisionKind.Rejected || decision.Kind == CutLabDecisionKind.Deferred))
+                || (decision.Kind == CutLabDecisionKind.Rejected
+                    && (string.Equals(decision.Round, CutLabCutRoundEngine.SecondPassDeferredKey, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(decision.Round, CutLabCutRoundEngine.SecondPassRejectedKey, StringComparison.OrdinalIgnoreCase)));
 
         IReadOnlyList<CutLabDecision> remainingDecisions = state.Decisions
-            .Where(decision => !restartableRounds.Contains(decision.Round)
-                || (decision.Kind != CutLabDecisionKind.Rejected && decision.Kind != CutLabDecisionKind.Deferred))
+            .Where(decision => !IsRestartable(decision))
             .ToArray();
 
         return CutLabLockRules.EnforceCommanderLock(state with

@@ -119,6 +119,9 @@ public sealed record CutLabViewModel
     /// <summary>True when a resolved state is available to render.</summary>
     public bool HasResult { get; init; }
 
+    /// <summary>Imported deck name, when available.</summary>
+    public string? DeckName { get; init; }
+
     /// <summary>Whether checked commander theme data is available for the current round plan.</summary>
     public bool? CheckedCommanderThemesAvailable { get; init; }
 
@@ -160,6 +163,19 @@ public sealed record CutLabViewModel
 
     /// <summary>The plan-panel checkbox view: generic strategies, commander themes, and their checked state.</summary>
     public CutLabPlanPanelView PlanPanel { get; init; } = new();
+
+    /// <summary>Whether an archetype is selected or the user has locked a non-commander card.</summary>
+    public bool IsPlanComplete => PlanPanel.ArchetypeRows.Any(row => row.IsChecked && row.Slug.Length > 0)
+        || Pool.Any(card => card.IsLocked && !card.IsCommander);
+
+    /// <summary>Whether the workflow step has recorded progress eligible for a checkmark.</summary>
+    public bool IsStepComplete(int step) => step switch
+    {
+        CutLabSteps.Plan => IsPlanComplete,
+        CutLabSteps.Decide => StickyBar.CardsRemainingToCut == 0,
+        CutLabSteps.Export => Export.HasExport,
+        _ => false,
+    };
 
     /// <summary>Aggregate floor feasibility advisory, or null when the resolved floor set fits a 100-card deck.</summary>
     public CutLabFloorFeasibilityResult? FloorFeasibility { get; init; }
@@ -394,6 +410,7 @@ public sealed record CutLabViewModel
             CommanderChoices = result.CommanderChoices,
             Warnings = result.Warnings,
             HasResult = result.HasResult,
+            DeckName = result.DeckName,
             CurrentStepOverride = currentStepOverride,
             CutLabStateJson = result.SerializedStateJson ?? request.CutLabStateJson,
             Pool = pool,
@@ -433,6 +450,13 @@ public sealed record CutLabViewModel
 
     internal static string FormatCutsMadeCount(int count)
         => $"{count} {ManabaseWording.Pluralize("card", count)}";
+
+    internal static string FormatLandsSummary(int actualLands, double targetLands, int currentCount)
+    {
+        double roundedTarget = Math.Round(targetLands);
+        int percent = targetLands <= 0 ? 0 : CutLabPercent.Round(actualLands / targetLands);
+        return $"Lands: {actualLands}/{roundedTarget} ({percent}%) as your pool stands now ({currentCount} {ManabaseWording.Pluralize("card", currentCount)}).";
+    }
 
     internal static string FormatCutsAcceptedSoFar(int count)
         => $"{count} {ManabaseWording.Pluralize("cut", count)} so far";
@@ -1080,6 +1104,17 @@ public sealed record CutLabViewModel
     {
         currentByKind.TryGetValue(kind, out CutLabMetricValue? currentMetric);
         baselineByKind.TryGetValue(kind, out CutLabMetricValue? baselineMetric);
+        string label = CutLabGoalRules.FormatGoalLabel(kind, turnValue);
+        if (currentMetric?.Label != label)
+        {
+            currentMetric = null;
+        }
+
+        if (baselineMetric?.Label != label)
+        {
+            baselineMetric = null;
+        }
+
         CutLabMetricDelta? delta = currentMetric is not null && baselineMetric is not null
             ? CutLabMetricDelta.Between(baselineMetric, currentMetric)
             : null;
@@ -1089,7 +1124,7 @@ public sealed record CutLabViewModel
             Kind = kind,
             GoalKey = goalKey,
             FieldName = fieldName,
-            Label = BuildGoalLabel(kind, turnValue),
+            Label = label,
             TurnValue = turnValue,
             CurrentProbability = currentMetric is null ? string.Empty : FormatMetricValue(currentMetric.Value, currentMetric.Unit),
             BaselineProbability = baselineMetric is null ? string.Empty : FormatMetricValue(baselineMetric.Value, baselineMetric.Unit),
@@ -1130,15 +1165,6 @@ public sealed record CutLabViewModel
 
     private static string DisplayLabelFor(string roleKey)
         => CutLabRoleAssigner.DisplayLabelFor(roleKey);
-
-    private static string BuildGoalLabel(CutLabMetricKind kind, int turnValue)
-        => kind switch
-        {
-            CutLabMetricKind.CommanderByTurn => $"Commander by turn {turnValue}",
-            CutLabMetricKind.EngineByTurn => $"Engine by turn {turnValue}",
-            CutLabMetricKind.RepresentativeLineByTurn => $"Representative line by turn {turnValue}",
-            _ => kind.ToString(),
-        };
 
     private static string FormatMetricValue(double value, CutLabMetricUnit unit)
         => unit == CutLabMetricUnit.Cards

@@ -249,7 +249,7 @@ const buildFixture = (options: { includePlainsRow?: boolean; addableBasics?: str
     </section>
     <section class="result-panel" data-cut-lab-cuts-made-section="true">
       <details class="cutlab-cuts-made" open>
-        <summary>Cuts made · 1 card</summary>
+        <summary>1 card</summary>
         <div class="cutlab-cuts-made__row">
           <span>Old Cut</span>
           <span class="prompt-size-note">cut in Round 1</span>
@@ -356,17 +356,24 @@ const adjust = async (newBasic: boolean): Promise<void> => {
 describe('role overrides', () => {
   const suggestedRoles = (): Array<string | undefined> => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cut-lab-role-suggest]'), button => button.dataset.cutLabRoleSuggest);
 
-  it.each(['Process', 'Plan', 'Decide', 'Goals', 'Export'])('records %s as dialog origin on every open', (step) => {
+  it.each([
+    [1, 'Review pool', 'Process'],
+    [2, 'Plan and lock', 'Plan'],
+    [3, 'Cut', 'Decide'],
+    [4, 'Check goals', 'Goals'],
+    [5, 'Export', 'Export'],
+  ])('records the wire origin for step %i (%s) on every open', (step, label, origin) => {
     buildFixture(); editor();
     const tab = document.createElement('button');
     tab.setAttribute('role', 'tab');
-    tab.setAttribute('data-cut-lab-step', String(['Process', 'Plan', 'Decide', 'Goals', 'Export'].indexOf(step) + 1));
+    tab.setAttribute('data-cut-lab-step', String(step));
     tab.setAttribute('aria-selected', 'true');
-    tab.setAttribute('aria-label', step);
+    tab.setAttribute('aria-label', label);
     document.body.append(tab);
     openRoleCard('Plains');
-    expect(document.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]')?.value).toBe(step);
-    tab.setAttribute('aria-label', 'Decide');
+    expect(document.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]')?.value).toBe(origin);
+    tab.setAttribute('data-cut-lab-step', '3');
+    tab.setAttribute('aria-label', 'Cut');
     openRoleCard('Plains');
     expect(document.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]')?.value).toBe('Decide');
   });
@@ -628,9 +635,9 @@ describe('JSON role edits', () => {
     finish({ ok: true, json: async () => ({ patch: buildPatch(buildStateJson(98)) }) });
     await flushAdjustSubmit();
   });
-  it('re-posts the edit through a native form on a formFallback 400', async () => {
+  it('re-posts the canonical origin for the renamed Cut tab on a formFallback 400', async () => {
     const form = setup();
-    document.body.insertAdjacentHTML('beforeend', '<button role="tab" data-cut-lab-step="3" aria-selected="true" aria-label="Decide"></button>');
+    document.body.insertAdjacentHTML('beforeend', '<button role="tab" data-cut-lab-step="3" aria-selected="true" aria-label="Cut"></button>');
     openRoleCard('Relentless Rats');
     const native = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ formFallback: true }) });

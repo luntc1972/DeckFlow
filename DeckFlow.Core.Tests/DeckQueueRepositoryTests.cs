@@ -10,6 +10,7 @@ namespace DeckFlow.Core.Tests;
 /// </summary>
 public sealed class DeckQueueRepositoryTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"deck-queue-{Guid.NewGuid():N}.db");
 
     [Fact]
@@ -89,7 +90,7 @@ public sealed class DeckQueueRepositoryTests : IDisposable
     {
         if (File.Exists(_databasePath))
         {
-            SqliteConnection.ClearAllPools();
+            ClearPool(_databasePath);
             GC.Collect();
             GC.WaitForPendingFinalizers();
             File.Delete(_databasePath);

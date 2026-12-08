@@ -640,7 +640,7 @@ public sealed class CutLabApiControllerTests
     }
 
     [Fact]
-    public async Task PostRestartRoundsAsync_RemovesOnlyRound1AndRound2RejectedOrDeferredDecisions()
+    public async Task PostRestartRoundsAsync_RemovesRejectedOrDeferredDecisionsFromAllFourRounds()
     {
         CutLabState state = CreateState(
             decisions:
@@ -672,6 +672,13 @@ public sealed class CutLabApiControllerTests
                     Kind = CutLabDecisionKind.Rejected,
                     Round = CutLabCutRoundEngine.Round3Key,
                     Ordinal = 4,
+                },
+                new CutLabDecision
+                {
+                    CardName = "Round 4 Rejected",
+                    Kind = CutLabDecisionKind.Rejected,
+                    Round = CutLabCutRoundEngine.InfrastructureKey,
+                    Ordinal = 9,
                 },
                 new CutLabDecision
                 {
@@ -712,10 +719,48 @@ public sealed class CutLabApiControllerTests
         Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 1 Rejected");
         Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 2 Deferred");
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Round 1 Accepted" && decision.Kind == CutLabDecisionKind.Accepted);
-        Assert.Contains(updated.Decisions, decision => decision.CardName == "Round 3 Rejected" && decision.Round == CutLabCutRoundEngine.Round3Key);
+        Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 3 Rejected");
+        Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Round 4 Rejected");
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Second Pass Deferred" && decision.Round == CutLabCutRoundEngine.SecondPassDeferredKey);
-        Assert.Contains(updated.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
+        Assert.DoesNotContain(updated.Decisions, decision => decision.CardName == "Second Pass Rejected" && decision.Round == CutLabCutRoundEngine.SecondPassRejectedKey);
         Assert.Contains(updated.Decisions, decision => decision.CardName == "Whatif Deferred" && decision.Round == CutLabCutRoundEngine.WhatifSwapKey);
+    }
+
+    [Theory]
+    [InlineData(CutLabCutRoundEngine.SecondPassDeferredKey)]
+    [InlineData(CutLabCutRoundEngine.SecondPassRejectedKey)]
+    public async Task PostRestartRoundsAsync_SecondPassRejectedCard_IsProposedAgain(string roundKey)
+    {
+        CutLabState state = CreateState(
+            pool:
+            [
+                Card("Commander", quantity: 1, isCommander: true, isLocked: true),
+                Card("Basic Filler", quantity: 99, isLocked: true),
+                Card("Rejected Card", quantity: 1),
+            ],
+            decisions:
+            [
+                new CutLabDecision
+                {
+                    CardName = "Rejected Card",
+                    Kind = CutLabDecisionKind.Rejected,
+                    Round = roundKey,
+                    Ordinal = 1,
+                },
+            ]);
+        FakeAnalysisContextBuilder builder = new(workingList => CreateAnalysisContext(workingList));
+        CutLabApiController controller = CreateController(builder, new FakeSimulationService());
+
+        ActionResult<CutLabDecideApiResponse> response = await controller.PostRestartRoundsAsync(
+            new CutLabRestartRoundsApiRequest
+            {
+                CutLabStateJson = CutLabStateSerializer.Serialize(state),
+            },
+            CancellationToken.None);
+
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(response.Result);
+        CutLabDecideApiResponse payload = Assert.IsType<CutLabDecideApiResponse>(ok.Value);
+        Assert.Equal("Rejected Card", payload.NextProposal.CardName);
     }
 
     [Fact]
@@ -797,7 +842,8 @@ public sealed class CutLabApiControllerTests
                 Card("Arcane Signet", quantity: 1),
                 Card("Counterspell", quantity: 96, isLocked: true),
             ]);
-        CutLabApiController controller = CreateController(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)), new FakeSimulationService());
+        var simulation = new FakeSimulationService { LandCounts = (2, 36) };
+        CutLabApiController controller = CreateController(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)), simulation);
 
         ActionResult<CutLabAdjustApiResponse> response = await controller.PostAdjustAsync(
             new CutLabAdjustApiRequest
@@ -820,6 +866,7 @@ public sealed class CutLabApiControllerTests
         Assert.Equal(0, payload.CardsRemaining);
         Assert.Equal(payload.Patch.CardsRemaining, payload.CardsRemaining);
         Assert.Equal(100, payload.Patch.CurrentCount);
+        Assert.Equal("Lands: 2/36 (6%) as your pool stands now (100 cards).", payload.Patch.LandsSummary);
         Assert.True(payload.Patch.CanBuildExport);
         CutLabQuantityTunerRowDto islandRow = Assert.Single(payload.Patch.QuantityTuners, row => row.CardName == "Island");
         Assert.Equal(2, islandRow.CurrentQuantity);
@@ -827,6 +874,42 @@ public sealed class CutLabApiControllerTests
         Assert.False(islandRow.RemoveDisabled);
         Assert.False(islandRow.AddDisabled);
         Assert.True(islandRow.IsAddedBasic);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PostAdjustAsync_CardResolutionFails_AppliesAdjustmentWithUnavailableLandsSummary(bool throws)
+    {
+        CutLabState state = CreateState(pool: [Card("Commander", quantity: 1, isCommander: true, isLocked: true)]);
+        var resolver = new CutLabSimulationServiceTests.FakeResolver([])
+        {
+            LookupFailure = throws ? new HttpRequestException("Scryfall unavailable") : null,
+        };
+        var simulation = new CutLabSimulationService(
+            new CutLabResolvedCardCache(),
+            new CutLabDeltaCache(),
+            resolver,
+            NullLogger<CutLabSimulationService>.Instance);
+        var builder = new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList));
+        CutLabApiController controller = CreateController(builder, simulation);
+
+        ActionResult<CutLabAdjustApiResponse> response = await controller.PostAdjustAsync(
+            new CutLabAdjustApiRequest
+            {
+                CutLabStateJson = CutLabStateSerializer.Serialize(state),
+                CardName = "Island",
+                Delta = 1,
+                IsAddedBasic = true,
+            },
+            CancellationToken.None);
+
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(response.Result);
+        CutLabAdjustApiResponse payload = Assert.IsType<CutLabAdjustApiResponse>(ok.Value);
+        CutLabState updated = CutLabStateSerializer.Deserialize(payload.CutLabStateJson);
+        Assert.Equal(1, Assert.Single(updated.QuantityAdjustments).Delta);
+        Assert.Equal("Lands summary unavailable.", payload.Patch.LandsSummary);
+        Assert.True(resolver.CollectionCalls + resolver.ResolveSingleCalls > 0);
     }
 
     [Fact]
@@ -1832,7 +1915,7 @@ public sealed class CutLabApiControllerTests
 
     private static CutLabApiController CreateController(
         FakeAnalysisContextBuilder builder,
-        FakeSimulationService simulation,
+        ICutLabSimulationService simulation,
         ICutLabUiPatchBuilder? patchBuilder = null,
         bool sameOrigin = true,
         ICutLabWhatifService? whatifService = null,
@@ -2097,6 +2180,8 @@ public sealed class CutLabApiControllerTests
 
         public bool ThrowOnBaseline { get; init; }
 
+        public (int Actual, double Target) LandCounts { get; init; }
+
         public int DeltaCalls { get; private set; }
 
         public Task<CutLabSimulationResult> BuildSnapshotResult(
@@ -2115,7 +2200,11 @@ public sealed class CutLabApiControllerTests
                 throw new InvalidOperationException("Baseline rebuild failed.");
             }
 
-            return Task.FromResult(new CutLabSimulationResult());
+            return Task.FromResult(new CutLabSimulationResult
+            {
+                ActualLands = LandCounts.Actual,
+                TargetLands = LandCounts.Target,
+            });
         }
 
         public Task<CutLabMetricSnapshot> BuildSnapshot(
@@ -2207,10 +2296,10 @@ public sealed class CutLabApiControllerTests
 
     private sealed class TrackingPatchBuilder : ICutLabUiPatchBuilder
     {
-        public CutLabUiPatchDto BuildAdjustPatch(CutLabState state, IReadOnlyList<string> commanderNames)
+        public Task<CutLabUiPatchDto> BuildAdjustPatchAsync(CutLabState state, IReadOnlyList<string> commanderNames, CancellationToken cancellationToken = default)
         {
             LastState = state;
-            return CreatePatch(state);
+            return Task.FromResult(CreatePatch(state));
         }
 
         public CutLabState? LastState { get; private set; }
@@ -2259,7 +2348,7 @@ public sealed class CutLabApiControllerTests
 
     private sealed class ThrowingPatchBuilder : ICutLabUiPatchBuilder
     {
-        public CutLabUiPatchDto BuildAdjustPatch(CutLabState state, IReadOnlyList<string> commanderNames)
+        public Task<CutLabUiPatchDto> BuildAdjustPatchAsync(CutLabState state, IReadOnlyList<string> commanderNames, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("boom");
 
         public Task<CutLabUiPatchDto> BuildAsync(

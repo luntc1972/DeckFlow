@@ -6,6 +6,15 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### 2026.12.2 — Cut Lab navigation and workflow (2026-12-07)
+
+- **Step navigation:** Cut Lab opens on Review pool after import. The five steps are Review pool, Plan and lock, Cut, Check goals, and Export. Sticky tabs show your progress and remaining cuts, with section links on wider screens and a Sections dialog on smaller screens. Collapsible sections remember their state, and Back to top returns you to the page heading.
+- **Cut workflow:** The current proposal and decision controls stay within reach while you review evidence. Lands right now shows the current land count and target, with shortcuts to the role floors, structural findings, constraints, and quantity tuning. Re-run all rounds to reconsider earlier decisions without losing accepted cuts.
+- **Plan and goals:** Plan profile and Lock your pool open one at a time; strategy and theme changes apply in place, and more commander themes can be expanded on demand. Check goals includes scenarios and what-if swaps, with a shortcut from accepted cuts. Recalculating goals returns you to the goals table.
+- **Portable sessions:** Download session is available just below the step tabs, as well as in Scenarios, with filenames based on the deck name when available, so you can save your work at any stage and resume on another device.
+- **Land handling:** Modal double-faced cards with land back faces are now excluded from the nonland mana curve, matching how they already count toward your land total and the Lands role. Transforming cards with land back faces are not counted as lands solely because of that back face.
+- **Moxfield full-list exports:** Commanders stay in a separate Commander section from the main Deck section, and board names are handled consistently regardless of capitalization.
+
 ### 2026.12.1 — Deck Modules legality checking (2026-12-06)
 
 - **Compile checks:** Scryfall card data identifies cards that are banned or not legal in Commander, cards exceeding their copy limits, and cards outside the command zone's combined color identity.

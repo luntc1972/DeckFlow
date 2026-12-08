@@ -34,7 +34,7 @@ public interface ICutLabUiPatchBuilder
         CancellationToken cancellationToken = default);
 
     /// <summary>Projects a quantity adjustment into the live UI patch contract.</summary>
-    CutLabUiPatchDto BuildAdjustPatch(CutLabState state, IReadOnlyList<string> commanderNames);
+    Task<CutLabUiPatchDto> BuildAdjustPatchAsync(CutLabState state, IReadOnlyList<string> commanderNames, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Builds shared role warnings, labels, and EDHREC theme results for Cut Lab UI patches.</summary>
@@ -90,7 +90,7 @@ internal static class CutLabSharedHelpers
 
         if (membership.NearCombos.Count > 0)
         {
-            return (ComboBadgeState.NeedsPartner, $"Needs {CutLabCardNames.JoinCardNames(membership.NearCombos.Select(combo => combo.MissingCard).DistinctAndOrderNames().ToArray())}");
+            return (ComboBadgeState.NeedsPartner, $"Combo option: add {CutLabCardNames.JoinCardNames(membership.NearCombos.Select(combo => combo.MissingCard).DistinctAndOrderNames().ToArray())}");
         }
 
         return null;
@@ -282,6 +282,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CardsRemaining = projection.CardsRemaining,
             ActualLands = snapshotResult.ActualLands,
             TargetLands = snapshotResult.TargetLands,
+            LandsSummary = CutLabViewModel.FormatLandsSummary(snapshotResult.ActualLands, snapshotResult.TargetLands, projection.CurrentCount),
             CanBuildExport = projection.CanBuildExport,
             CardTextByCardName = BuildPopupCardTextPatch(state.Pool),
             NextProposal = AddProposalGlance(BuildNextProposal(roundPlan, findings), proposalDeltas),
@@ -305,13 +306,30 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
     /// <summary>Builds a light UI patch for quantity nudges without re-running analysis or simulation.</summary>
     /// <param name="state">Current authoritative Cut Lab state.</param>
     /// <param name="commanderNames">Resolved commander names for the current state.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The server-authored live UI patch for the provided adjustment.</returns>
-    public CutLabUiPatchDto BuildAdjustPatch(CutLabState state, IReadOnlyList<string> commanderNames)
+    public async Task<CutLabUiPatchDto> BuildAdjustPatchAsync(
+        CutLabState state,
+        IReadOnlyList<string> commanderNames,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(commanderNames);
 
         WorkingListProjection projection = BuildWorkingListProjection(state);
+        string landsSummary;
+        try
+        {
+            (int actualLands, double targetLands) = await _simulationService.GetLandCountsAsync(
+                projection.WorkingList, state.Intent.PlayExperience, cancellationToken).ConfigureAwait(false);
+            landsSummary = CutLabViewModel.FormatLandsSummary(actualLands, targetLands, projection.CurrentCount);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or Polly.Timeout.TimeoutRejectedException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The adjustment is valid even when the optional estimate cannot be refreshed.
+            landsSummary = "Lands summary unavailable.";
+        }
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName = BuildAdjustRoleAssignments(projection.WorkingList, state.RoleOverrides);
 
         return new CutLabUiPatchDto
@@ -320,6 +338,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CurrentCount = projection.CurrentCount,
             CardsRemaining = projection.CardsRemaining,
             CanBuildExport = projection.CanBuildExport,
+            LandsSummary = landsSummary,
             CardTextByCardName = BuildPopupCardTextPatch(state.Pool),
             NextProposal = AddProposalGlance(projection.CanBuildExport
                 ? new CutLabDecideNextProposalDto

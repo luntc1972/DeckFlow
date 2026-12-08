@@ -219,7 +219,7 @@ public sealed class CutLabController : Controller
 
         return await RunStateMutationAsync(request, "Cut Lab restart rounds fallback failed.", state =>
         {
-            state = CutLabDecisionApplier.RestartRounds(state, [CutLabCutRoundEngine.Round1Key, CutLabCutRoundEngine.Round2Key]);
+            state = CutLabDecisionApplier.RestartRounds(state);
             return (state, null);
         }, step: CutLabSteps.Decide);
     }

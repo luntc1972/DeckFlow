@@ -47,6 +47,18 @@ public sealed class CutLabPageServiceTests
     }
 
     [Fact]
+    public async Task ProcessAsync_ImportedDeckName_ReachesViewModel()
+    {
+        var entries = new List<DeckEntry> { Entry("Atraxa, Praetors' Voice", "commander") };
+        entries.AddRange(BuildBasicMainboard(start: 1, count: 120));
+        var service = new CutLabPageService(new FakeLoader(entries, deckName: "My Deck"),
+            new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+        var request = new CutLabRequest { DeckInputSource = DeckInputSource.PublicUrl, DeckUrl = "https://archidekt.com/decks/123" };
+        var model = CutLabViewModel.From(request, await service.ProcessAsync(request));
+        Assert.Equal("My Deck", model.DeckName);
+    }
+
+    [Fact]
     public async Task ProcessAsync_RoleOverride_ForwardsToSimulation()
     {
         var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
@@ -534,7 +546,7 @@ public sealed class CutLabPageServiceTests
     /// <summary>
     /// SC-3, W-1 (round-1 review): a per-card fallback 429 during pool resolution must never reach
     /// <see cref="CutLabProcessResult.ErrorMessage"/> -- the fixture is 101 non-commander cards
-    /// (inside <see cref="CutLabPoolValidator"/>'s 101-150 window) so validation cannot manufacture
+    /// (inside <see cref="CutLabPoolValidator"/>'s supported range) so validation cannot manufacture
     /// a false failure (round-1 review B-2). Also locks W-1: the degraded import still surfaces a
     /// user-visible warning naming the affected cards.
     /// </summary>
@@ -957,6 +969,68 @@ public sealed class CutLabPageServiceTests
         Assert.Equal(101, result.BoardCounts.MainboardCount);
         Assert.Equal(2, result.BoardCounts.SideboardCount);
         Assert.Equal(1, result.BoardCounts.MaybeboardCount);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_SideboardDuplicatesRejectPoolOfOneHundred()
+    {
+        const string commander = "Atraxa, Praetors' Voice";
+        var entries = BuildPoolEntries(nonCommanderCount: 99, commanderName: commander);
+        foreach (DeckEntry entry in entries.Where(entry => entry.Board == "mainboard").Take(2).ToArray())
+        {
+            entries.Add(entry with { Board = "sideboard" });
+        }
+
+        entries.Add(Entry("Sideboard Card", "sideboard"));
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries.DistinctBy(entry => entry.Name))),
+            new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = true,
+        });
+
+        Assert.Contains("100 cards or fewer", result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_IncludedBoardsDeduplicateNamesAndKeepPreferredQuantities()
+    {
+        const string commander = "Atraxa, Praetors' Voice";
+        var entries = BuildPoolEntries(nonCommanderCount: 101, commanderName: commander);
+        entries.InsertRange(0,
+        [
+            Entry(commander, "sideboard"),
+            Entry("Island", "sideboard") with { Quantity = 8 },
+            Entry("island", "mainboard") with { Quantity = 3 },
+            Entry("Shared Extra", "maybeboard") with { Quantity = 4 },
+            Entry("Shared Extra", "sideboard"),
+            Entry("Maybe Extra", "maybeboard"),
+        ]);
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries.DistinctBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase))),
+            new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = true,
+            IncludeMaybeboard = true,
+        });
+
+        Assert.True(result.HasResult, result.ErrorMessage);
+        Assert.Equal(106, result.CardCount);
+        Assert.Equal(104, result.BoardCounts.MainboardCount);
+        Assert.Equal(1, result.BoardCounts.SideboardCount);
+        Assert.Equal(1, result.BoardCounts.MaybeboardCount);
+        Assert.Equal(3, Assert.Single(result.State!.Pool, card => card.Name.Equals("Island", StringComparison.OrdinalIgnoreCase)).Quantity);
+        Assert.Equal(1, Assert.Single(result.State.Pool, card => card.Name == "Shared Extra").Quantity);
     }
 
     [Fact]
@@ -2257,6 +2331,51 @@ public sealed class CutLabPageServiceTests
         Assert.Equal(expectedTargetLands, result.CurrentTargetLands);
     }
 
+    [Theory]
+    [InlineData(102)]
+    [InlineData(101)]
+    public async Task ProcessAsync_ChangedGoalWithoutDecisions_RecalculatesCurrentProbability(int nonCommanderCount)
+    {
+        var entries = BuildPoolEntries(nonCommanderCount, "Atraxa, Praetors' Voice");
+        var simulationService = new FakeSimulationService
+        {
+            SnapshotFactory = (_, _, _, goals) => new CutLabMetricSnapshot
+            {
+                Metrics =
+                [
+                    Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, goals!.CommanderByTurn * 10)
+                        with { Label = $"Commander by turn {goals.CommanderByTurn}" },
+                ],
+            },
+        };
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries)),
+            new FakeBanListService([]),
+            analysisContextBuilder: new FakeAnalysisContextBuilder((pool, _, commanders) => BuildAnalysisContext(pool, commanders)),
+            simulationService: simulationService);
+        var request = new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" };
+        var initial = await service.ProcessAsync(request);
+        Assert.True(initial.HasResult, initial.ErrorMessage);
+        Assert.Equal(nonCommanderCount + 1, initial.State!.Pool.Sum(card => card.Quantity));
+        var updated = initial.State with
+        {
+            Goals = initial.State!.Goals with { CommanderByTurn = 6 },
+            GoalsCustomized = true,
+        };
+        request.CutLabStateJson = CutLabStateSerializer.Serialize(updated);
+
+        var result = await service.ProcessAsync(request);
+        var row = Assert.Single(CutLabViewModel.From(request, result).GoalRows, row => row.Kind == CutLabMetricKind.CommanderByTurn);
+
+        Assert.Empty(result.State!.Decisions);
+        Assert.Equal("Commander by turn 6", row.Label);
+        Assert.Equal("60.0%", row.CurrentProbability);
+        Assert.Empty(row.BaselineProbability);
+        Assert.Empty(row.DeltaValueToken);
+        Assert.Equal(initial.State.BaselineSnapshot!.Metrics, result.State.BaselineSnapshot!.Metrics);
+    }
+
     [Fact]
     public async Task ProcessAsync_BaselineFailure_FailsOpenAndKeepsResult()
     {
@@ -2776,7 +2895,7 @@ public sealed class CutLabPageServiceTests
     [InlineData("round-3", false, true, 0, "No structural finding flags this card — it's a preference call.")]
     [InlineData("round-2", false, false, 0, "No structural finding flags this card — it's a preference call.")]
     [InlineData("round-2", true, true, 0, "No structural finding flags this card — it's a preference call.")]
-    [InlineData("infrastructure", false, true, 0, "No structural finding flags this card — it's a preference call.")]
+    [InlineData("infrastructure", false, true, 0, "Consider mana base and staples after other cut candidates.")]
     [InlineData("second-pass-deferred", false, true, 0, "No structural finding flags this card — it's a preference call.")]
     [InlineData("second-pass-rejected", false, true, 0, "No structural finding flags this card — it's a preference call.")]
     [InlineData("round-2", false, true, 1, "Flagged by 1 finding kind(s):")]
@@ -3640,7 +3759,8 @@ public sealed class CutLabPageServiceTests
                 Metric(CutLabMetricKind.ManaColorReliability, CutLabMetricFamily.ManaColorReliability, seed + 3),
                 Metric(CutLabMetricKind.EarlyInteraction, CutLabMetricFamily.EarlyInteraction, seed + 4),
                 Metric(CutLabMetricKind.PlanPresence, CutLabMetricFamily.PlanPresence, seed + 5),
-                Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, seed + 6),
+                Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, seed + 6)
+                    with { Label = $"Commander by turn {CutLabGoalDefaults.CommanderByTurn}" },
                 Metric(CutLabMetricKind.Flood, CutLabMetricFamily.FloodScrewCurveRisk, seed + 7, CutLabMetricUnit.Cards),
             ],
         };
@@ -3681,7 +3801,7 @@ public sealed class CutLabPageServiceTests
             ],
         };
 
-    private sealed class FakeLoader(List<DeckEntry> entries, bool includedBoardsUnavailable = false) : IDeckEntryLoader
+    private sealed class FakeLoader(List<DeckEntry> entries, bool includedBoardsUnavailable = false, string? deckName = null) : IDeckEntryLoader
     {
         public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
@@ -3690,7 +3810,7 @@ public sealed class CutLabPageServiceTests
             string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new DeckSourceLoadResult(entries, null, IncludedBoardsUnavailable: includedBoardsUnavailable));
+            => Task.FromResult(new DeckSourceLoadResult(entries, null, IncludedBoardsUnavailable: includedBoardsUnavailable) { DeckName = deckName });
 
         public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
             => throw new NotSupportedException();

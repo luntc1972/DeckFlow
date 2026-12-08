@@ -20,7 +20,11 @@ public sealed record MoxfieldImportResult(
     List<DeckEntry> Entries,
     MoxfieldImportSource Source,
     string? FallbackNotice = null,
-    string? DetectedCompanionName = null);
+    string? DetectedCompanionName = null)
+{
+    /// <summary>Imported deck name, when available.</summary>
+    public string? DeckName { get; init; }
+}
 
 /// <summary>
 /// Imports a Moxfield deck by URL or deck identifier.
@@ -71,7 +75,11 @@ public sealed record ArchidektDeckMetadata(
 /// null when the payload was not recognizable as an Archidekt deck payload — that is how
 /// "nothing was captured" is distinguished from "captured, but all curated fields absent".
 /// </summary>
-public sealed record ArchidektDeckImportResult(List<DeckEntry> Entries, ArchidektDeckMetadata? Metadata);
+public sealed record ArchidektDeckImportResult(List<DeckEntry> Entries, ArchidektDeckMetadata? Metadata)
+{
+    /// <summary>Imported deck name, when available.</summary>
+    public string? DeckName { get; init; }
+}
 
 /// <summary>
 /// Imports an Archidekt deck by URL or deck identifier.
@@ -96,4 +104,11 @@ public interface IArchidektDeckImporter
     /// </summary>
     Task<ArchidektDeckImportResult> ImportWithMetadataAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
         => throw new NotSupportedException($"{GetType().Name} does not support {nameof(ImportWithMetadataAsync)}.");
+
+    /// <summary>Imports entries and the optional deck name without requiring metadata support.</summary>
+    async Task<ArchidektDeckImportResult> ImportWithNameAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
+    {
+        var entries = await ImportAsync(urlOrDeckId, cancellationToken).ConfigureAwait(false);
+        return new ArchidektDeckImportResult(entries, null);
+    }
 }

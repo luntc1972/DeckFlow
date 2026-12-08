@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Services.Harvest;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -6,6 +7,7 @@ namespace DeckFlow.Web.Tests;
 
 public sealed class HarvestMaintenanceRunStoreTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _path = Path.Combine(Path.GetTempPath(), $"maintenance-{Guid.NewGuid():N}.db");
     internal static readonly DateTimeOffset Now = new(2026, 11, 11, 8, 0, 0, TimeSpan.Zero);
     private HarvestMaintenanceRunStore Store() => new(_path, NullLogger<HarvestMaintenanceRunStore>.Instance);
@@ -25,7 +27,7 @@ public sealed class HarvestMaintenanceRunStoreTests : IDisposable
         PreviewAtStart = new(3, 4, 5),
         PreviewAsOfUtc = Now
     };
-    public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); if (File.Exists(_path)) File.Delete(_path); }
+    public void Dispose() { ClearPool(_path); if (File.Exists(_path)) File.Delete(_path); }
     [Fact]
     public async Task EnsureSchemaAsync_FreshDatabase_CreatesTableAndIsIdempotent()
     {

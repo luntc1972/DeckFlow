@@ -221,8 +221,7 @@ interface CutLabUiPatch {
   cutLabStateJson: string;
   currentCount: number;
   cardsRemaining: number;
-  actualLands?: number;
-  targetLands?: number;
+  landsSummary?: string;
   resolvedFloors?: CutLabFloorRow[];
   canBuildExport: boolean;
   cardTextByCardName?: Record<string, CutLabCardTextEntry>;
@@ -257,6 +256,19 @@ interface CutLabPatchResponse {
   appliedGoals?: { commanderByTurn?: number; engineByTurn?: number; representativeLineByTurn?: number } | null;
   archetypeDefaultGoals?: { commanderByTurn?: number; engineByTurn?: number; representativeLineByTurn?: number } | null;
   goalOutcome?: 'Unchanged' | 'Replaced' | 'Kept' | null;
+}
+
+function afterLayout(fn: () => void): void {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(fn));
+}
+
+function toSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/g, '');
 }
 
 function goalsEqual(a: NonNullable<CutLabPatchResponse['appliedGoals']>, b: CutLabPatchResponse['appliedGoals']): boolean {
@@ -346,7 +358,7 @@ const cutLabWhatifCommitApiEndpoint = '/api/cut-lab/whatif/commit';
 const cutLabPlanApplyApiEndpoint = '/api/cut-lab/plan-apply';
 const cutLabRoleOverrideApiEndpoint = '/api/cut-lab/role-override';
 const cutLabDecisionTimeoutMs = 20000;
-const cutLabNothingToCutCopy = 'Every remaining card is either locked or your working list is already at 100 cards. Review your locks and packages above, or adjust a role floor if you want to reconsider.';
+const cutLabNothingToCutCopy = 'No more cards are queued. Use Re-run all rounds to reconsider rejected cards. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.';
 const cutLabDecisionBusyCopy = 'Recalculating…';
 const cutLabDecisionErrorCopy = "Couldn't recalculate this cut — nothing changed. Try again.";
 const cutLabArchetypeApplyErrorCopy = "Couldn't apply the archetype. Your previous choice is restored — try again.";
@@ -356,7 +368,8 @@ const cutLabWhatifKeepErrorCopy = "Couldn't keep this swap — nothing changed. 
 const cutLabWhatifPreviewSummaryCopy = 'deck numbers moved.';
 const SCENARIO_INDEX_KEY = 'deckflow.cutlab.scenario-index';
 const SCENARIO_SLOT_PREFIX = 'deckflow.cutlab.scenario.';
-const CUT_LAB_SECTION_STORAGE_KEY = 'deckflow.cutlab.sections';
+const CUT_LAB_SECTION_STORAGE_KEY = 'deckflow.cutlab.sections.v2';
+const LEGACY_CUT_LAB_SECTION_STORAGE_KEY = 'deckflow.cutlab.sections';
 const MAX_SCENARIO_SLOTS = 20;
 
 const formatCountLabel = (count: number, singular: string, plural: string): string =>
@@ -386,12 +399,26 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     typeLine.split('//')[0]?.trim() ?? '';
 
   const getScenarioSlotKey = (id: string): string => `${SCENARIO_SLOT_PREFIX}${id}`;
+  const planProfileId = 'cut-lab-section-plan-panel';
+  const lockPoolId = 'cut-lab-section-lock-pool';
+  const planAccordionPeerIds = new Map([
+    [planProfileId, lockPoolId],
+    [lockPoolId, planProfileId],
+  ]);
   const primarySectionIdsByStep = new Map<number, string>([
     [1, 'cut-lab-section-competes'],
-    [2, 'cut-lab-section-plan-panel'],
+    [2, planProfileId],
     [3, 'cut-lab-section-cut-rounds'],
     [4, 'cut-lab-section-goals'],
     [5, 'cut-lab-section-export'],
+  ]);
+  // These values match the role override POST contract in CutLabSteps.FromOrigin.
+  const roleOriginByStep = new Map<number, string>([
+    [1, 'Process'],
+    [2, 'Plan'],
+    [3, 'Decide'],
+    [4, 'Goals'],
+    [5, 'Export'],
   ]);
   const legacyAuxiliarySectionIds = new Set<string>([
     'cut-lab-section-packages',
@@ -447,127 +474,141 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return ordered;
   };
 
-  const getSectionCollapsibles = (): HTMLDetailsElement[] =>
-    Array.from(document.querySelectorAll<HTMLDetailsElement>('details[data-cutlab-mobile-collapse]'))
+  const getSectionCollapsibles = (root: ParentNode = document): HTMLDetailsElement[] =>
+    Array.from(root.querySelectorAll<HTMLDetailsElement>('details[data-cutlab-mobile-collapse]'))
       .filter(details => details.id.trim().length > 0);
 
-  const applyDefaultSectionCollapseState = (step: number): void => {
-    const primarySectionId = primarySectionIdsByStep.get(step);
-    if (primarySectionId) {
-      getSectionCollapsibles().forEach(details => {
-        details.toggleAttribute('open', details.id === primarySectionId);
-      });
-      return;
-    }
-
-    // Test-only partial documents from the pre-wizard suite have no tabs. Retain
-    // their prior mobile fallback while production pages use the map above.
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches) {
-      getSectionCollapsibles().forEach(details => {
-        if (legacyAuxiliarySectionIds.has(details.id)) {
-          details.removeAttribute('open');
-        }
-      });
-    }
-  };
-
-  type CollapsedSectionStorageRead =
-    | { kind: 'absent' }
-    | { kind: 'unreadable' }
-    | { kind: 'ids'; ids: string[] };
-
-  const readCollapsedSectionStorage = (): CollapsedSectionStorageRead => {
-    try {
-      const storage = getLocalStorage();
-      if (!storage) {
-        return { kind: 'unreadable' };
-      }
-
-      const raw = storage.getItem(CUT_LAB_SECTION_STORAGE_KEY);
-      if (raw === null) {
-        return { kind: 'absent' };
-      }
-
-      const parsedIds = parseJsonStringArray(raw);
-      if (parsedIds === null) {
-        return { kind: 'unreadable' };
-      }
-
-      return { kind: 'ids', ids: dedupeIds(parsedIds) };
-    } catch {
-      // Any storage/parse failure falls open to defaults.
-      return { kind: 'unreadable' };
-    }
-  };
-
   const readCollapsedSectionIds = (): string[] | null => {
-    const result = readCollapsedSectionStorage();
-    return result.kind === 'ids' ? result.ids : null;
-  };
-
-  const writeCollapsedSectionIds = (collapsedIds: string[]): void => {
     const storage = getLocalStorage();
-    if (!storage) {
-      return;
+    try {
+      if (storage && storage.getItem(LEGACY_CUT_LAB_SECTION_STORAGE_KEY) !== null) {
+        storage.removeItem(LEGACY_CUT_LAB_SECTION_STORAGE_KEY);
+      }
+    } catch {
+      // A failed legacy cleanup should not prevent reading the current key.
     }
 
     try {
-      storage.setItem(CUT_LAB_SECTION_STORAGE_KEY, JSON.stringify(dedupeIds(collapsedIds)));
+      const raw = storage?.getItem(CUT_LAB_SECTION_STORAGE_KEY);
+      return raw == null ? null : parseJsonStringArray(raw);
     } catch {
-      // localStorage unavailable/quota-exceeded — persistence is best-effort, non-fatal.
+      return null;
     }
   };
 
-  const restoreSectionCollapseState = (collapsedIds: string[]): void => {
-    const collapsedIdSet = new Set(collapsedIds);
-    getSectionCollapsibles().forEach(details => {
-      if (collapsedIdSet.has(details.id)) {
-        details.removeAttribute('open');
-        return;
-      }
-
-      details.setAttribute('open', 'open');
-    });
-  };
-
-  // Why: F-5-SIDE-EFFECT distinguishes genuine absence from malformed JSON and unavailable localStorage; only absence is a no-op.
-  const applyInitialSectionCollapseState = (): void => {
-    const storage = readCollapsedSectionStorage();
-    if (storage.kind === 'ids') {
-      restoreSectionCollapseState(storage.ids);
-      return;
-    }
-
-    const selectedStep = getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true');
-    if (selectedStep && storage.kind === 'absent') {
-      return;
-    }
-    applyDefaultSectionCollapseState(Number(selectedStep?.dataset.cutLabStep));
-  };
+  const collapsedSectionIds = new Set<string>();
+  const observedSectionState = new WeakMap<HTMLDetailsElement, boolean>();
 
   const persistSectionCollapseState = (): void => {
-    const collapsedIds = getSectionCollapsibles()
-      .filter(details => !details.open)
-      .map(details => details.id);
-    writeCollapsedSectionIds(collapsedIds);
+    try {
+      getLocalStorage()?.setItem(CUT_LAB_SECTION_STORAGE_KEY, JSON.stringify(dedupeIds([...collapsedSectionIds])));
+    } catch {
+      // Storage is best-effort and must not block navigation.
+    }
   };
 
-  const attachSectionCollapsePersistence = (): void => {
-    getSectionCollapsibles().forEach(details => {
-      details.addEventListener('toggle', persistSectionCollapseState);
-    });
+  const rememberSectionState = (details: HTMLDetailsElement): void => {
+    if (observedSectionState.get(details) === details.open) {
+      return;
+    }
+    observedSectionState.set(details, details.open);
+    if (details.open) {
+      collapsedSectionIds.delete(details.id);
+    } else {
+      collapsedSectionIds.add(details.id);
+    }
+    persistSectionCollapseState();
   };
 
-  const expandJumpTarget = (target: HTMLElement): void => {
-    for (let node: HTMLElement | null = target; node; node = node.parentElement) {
-      if (node instanceof HTMLDetailsElement) {
-        node.open = true;
+  const closePlanAccordionPeer = (details: HTMLDetailsElement): void => {
+    const peerId = planAccordionPeerIds.get(details.id);
+    const peer = peerId && document.getElementById(peerId);
+    if (peer instanceof HTMLDetailsElement && peer.open) {
+      peer.open = false;
+      rememberSectionState(peer);
+    }
+  };
+
+  const handleSectionToggle = (details: HTMLDetailsElement): void => {
+    if (details.open && !observedSectionState.get(details)) {
+      closePlanAccordionPeer(details);
+      if (details.id === 'cut-lab-section-packages' && details.closest(`#${lockPoolId}`)) {
+        openDisclosurePath(details, true);
       }
     }
-    // Persist explicitly: the details 'toggle' event is not reliably dispatched
-    // synchronously across environments, so do not rely on the toggle listener
-    // to capture a jump-driven expand.
-    persistSectionCollapseState();
+    rememberSectionState(details);
+  };
+
+  const initializeSectionCollapseState = (): void => {
+    const savedIds = readCollapsedSectionIds();
+    const savedClosed = savedIds && new Set(dedupeIds(savedIds));
+    const useLegacyMobileDefaults = !savedClosed && getStepTabs().length === 0
+      && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767px)').matches;
+
+    collapsedSectionIds.clear();
+    getSectionCollapsibles().forEach(details => {
+      if (details.hasAttribute('data-scroll-on-load')) {
+        details.open = true;
+      } else if (savedClosed) {
+        details.open = !savedClosed.has(details.id);
+      } else if (useLegacyMobileDefaults && legacyAuxiliarySectionIds.has(details.id)) {
+        details.open = false;
+      }
+
+      observedSectionState.set(details, details.open);
+      if (!details.open) {
+        collapsedSectionIds.add(details.id);
+      }
+      details.addEventListener('toggle', () => handleSectionToggle(details));
+      if (planAccordionPeerIds.has(details.id)) {
+        details.querySelector(':scope > summary')?.addEventListener('click', event => {
+          event.preventDefault();
+          if (details.open) {
+            details.open = false;
+            rememberSectionState(details);
+          } else {
+            openDisclosurePath(details, true);
+          }
+        });
+      }
+    });
+
+    // Older saves could open both. Keep the primary Plan section and record the peer's close.
+    const profile = document.getElementById(planProfileId);
+    if (profile instanceof HTMLDetailsElement && profile.open) {
+      closePlanAccordionPeer(profile);
+    }
+  };
+
+  const openDisclosurePath = (target: HTMLElement, remember: boolean): void => {
+    for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+      if (!(node instanceof HTMLDetailsElement) || node.open) {
+        continue;
+      }
+      const isSection = observedSectionState.has(node);
+      if (isSection && !remember) {
+        // Capture a pending user close before opening the section for this visit.
+        rememberSectionState(node);
+        observedSectionState.set(node, true);
+      }
+      closePlanAccordionPeer(node);
+      node.open = true;
+      if (isSection && remember) {
+        rememberSectionState(node);
+      }
+    }
+  };
+
+  const ensureStepHasOpenSection = (step: number, panel: HTMLElement): void => {
+    const sections = getSectionCollapsibles(panel);
+    if (sections.some(details => !details.closest('details:not([open])'))) {
+      return;
+    }
+
+    const primary = sections.find(details => details.id === primarySectionIdsByStep.get(step));
+    if (primary) {
+      openDisclosurePath(primary, false);
+    }
   };
 
   const focusJumpTarget = (target: HTMLElement): void => {
@@ -575,19 +616,142 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     target.focus({ preventScroll: true });
   };
 
-  const scrollJumpTargetIntoView = (target: HTMLElement): void => {
+  const getStickyBarHeight = (bar: HTMLElement | null): number => {
+    if (!bar) {
+      return 0;
+    }
+
+    const position = window.getComputedStyle(bar).position;
+    return position === 'sticky' || position === 'fixed' ? bar.getBoundingClientRect().height : 0;
+  };
+
+  const sectionJumpTop = (target: HTMLElement, results: HTMLElement | null, panel: Element | null): number => {
+    const heading = target.getBoundingClientRect();
+    const gap = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 0;
+    const candidates: { element: Element; inset: number }[] = [];
+    for (const element of [results?.querySelector('.cutlab-step-rail'), panel?.querySelector('.cutlab-sticky-bar')]) {
+      if (!element) continue;
+      const style = getComputedStyle(element);
+      const inset = Number.parseFloat(style.top);
+      if (style.position === 'sticky' && Number.isFinite(inset)) {
+        candidates.push({ element, inset });
+      }
+    }
+
+    // Measure normal-flow positions even if a bar is currently pinned at the old scroll position.
+    candidates.forEach(({ element }) => element.classList.add('cutlab-measure-sticky'));
+    let offset = gap;
+    for (const { element, inset } of candidates) {
+      const rect = element.getBoundingClientRect();
+      const parentBottom = element.parentElement?.getBoundingClientRect().bottom ?? 0;
+      const pinnedBottom = inset + rect.height;
+      const landing = heading.top - gap - pinnedBottom;
+      if (rect.height > 0 && rect.left < heading.right && rect.right > heading.left
+        && rect.top <= landing + inset && parentBottom >= landing + pinnedBottom) {
+        offset = Math.max(offset, gap + pinnedBottom);
+      }
+    }
+    candidates.forEach(({ element }) => element.classList.remove('cutlab-measure-sticky'));
+
+    return Math.max(0, window.scrollY + heading.top - offset);
+  };
+
+  let sectionJumpVersion = 0;
+  let stopWatchingJumpSpace: (() => void) | undefined;
+  const jumpSpaceProperty = '--cutlab-section-jump-space';
+
+  const watchJumpSpace = (results: HTMLElement, scroller: Element, space: number): void => {
+    let timer = 0;
+    const releaseWhenInRange = (): void => {
+      window.clearTimeout(timer);
+      // Wait for the scroll to settle before testing the range, including during smooth jumps.
+      timer = window.setTimeout(() => {
+        const naturalMax = scroller.scrollHeight - scroller.clientHeight - space;
+        if (window.scrollY <= Math.max(0, naturalMax)) {
+          results.style.removeProperty(jumpSpaceProperty);
+          stopWatchingJumpSpace?.();
+        }
+      }, 150);
+    };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(releaseWhenInRange) : null;
+    observer?.observe(results);
+    window.addEventListener('scroll', releaseWhenInRange, { passive: true });
+    window.addEventListener('resize', releaseWhenInRange);
+    stopWatchingJumpSpace = () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+      window.removeEventListener('scroll', releaseWhenInRange);
+      window.removeEventListener('resize', releaseWhenInRange);
+      stopWatchingJumpSpace = undefined;
+    };
+    releaseWhenInRange();
+  };
+
+  const scrollJumpTargetIntoView = (target: HTMLElement, alignSection = false): void => {
     if (typeof target.scrollIntoView !== 'function') {
       return;
     }
 
+    const panel = target.parentElement?.closest('[role="tabpanel"]') ?? null;
     const prefersReduced = typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (alignSection) {
+      const results = target.closest<HTMLElement>('.deck-history-results');
+      const version = ++sectionJumpVersion;
+      stopWatchingJumpSpace?.();
+
+      // Wait for the expanded section to reach layout before measuring the needed scroll range.
+      afterLayout(() => {
+        if (version !== sectionJumpVersion) return;
+
+        const scroller = document.scrollingElement;
+        const behavior = prefersReduced ? 'instant' : 'smooth';
+        const top = sectionJumpTop(target, results, panel);
+        if (results && scroller) {
+          const previousSpace = Number.parseFloat(results.style.getPropertyValue(jumpSpaceProperty)) || 0;
+          const naturalMax = scroller.scrollHeight - scroller.clientHeight - previousSpace;
+          // A second jump may start while the viewport still depends on the previous jump's space.
+          const desiredTop = Math.max(top, window.scrollY);
+          if (desiredTop > Math.max(0, naturalMax)) {
+            // Overflow can extend the scroll range beyond the normal-flow body. Padding must
+            // reach past that overflow before it can extend the document's scroll range.
+            const naturalBodyBottom = document.body.getBoundingClientRect().bottom + window.scrollY - previousSpace;
+            const space = Math.ceil(desiredTop - Math.max(0, Math.min(naturalMax, naturalBodyBottom - scroller.clientHeight)));
+            results.style.setProperty(jumpSpaceProperty, `${space}px`);
+            // Padding can change which bars remain pinned at the landing position.
+            window.requestAnimationFrame(() => {
+              if (version !== sectionJumpVersion) return;
+
+              window.scrollTo({ top: sectionJumpTop(target, results, panel), behavior });
+              watchJumpSpace(results, scroller, space);
+            });
+            return;
+          }
+          results.style.removeProperty(jumpSpaceProperty);
+        }
+        window.scrollTo({ top, behavior });
+      });
+      return;
+    }
+
+    if (panel) {
+      const barHeight = getStickyBarHeight(panel.querySelector<HTMLElement>('.cutlab-sticky-bar'));
+      target.style.setProperty('--cutlab-jump-bar-height', `${barHeight}px`);
+    }
+
     target.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'start' });
   };
 
   const getStepTabs = (): HTMLButtonElement[] => Array.from(
     document.querySelectorAll<HTMLButtonElement>('[role="tab"][data-cut-lab-step]')
   );
+
+  const getSelectedStepTab = (): HTMLButtonElement | undefined =>
+    getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true');
+
+  const getStepTabById = (step: number): HTMLButtonElement | null =>
+    (document.getElementById(`cut-lab-step-tab-${step}`) as HTMLButtonElement | null)
+    ?? document.querySelector<HTMLButtonElement>(`[data-cut-lab-step="${step}"]`);
 
   const getStepTabForPanel = (panel: HTMLElement | null): HTMLButtonElement | undefined =>
     getStepTabs().find(button => `cut-lab-step-panel-${button.dataset.cutLabStep}` === panel?.id);
@@ -602,6 +766,123 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const insertionPoint = constraintsPanel ?? document.querySelector<HTMLElement>('[role="tabpanel"]');
     // Why: Scenarios precedes Constraints while leaving the step rail first; older layouts fall back to the first panel.
     insertionPoint?.parentElement?.insertBefore(scenarios, insertionPoint);
+  };
+
+  const sectionIndex = new Map<number | null, HTMLDetailsElement[]>();
+  const alwaysAvailableSectionIds = new Set(['cut-lab-section-scenarios', 'cut-lab-section-constraints']);
+
+  const indexSections = (): void => {
+    sectionIndex.clear();
+    const sections = document.querySelectorAll<HTMLDetailsElement>(
+      'details[data-cutlab-mobile-collapse][id], details[data-cut-lab-lands-disclosure][id]'
+    );
+    sections.forEach(section => {
+      const panel = section.closest<HTMLElement>('[role="tabpanel"]');
+      const tab = getStepTabForPanel(panel);
+      if (!tab && !alwaysAvailableSectionIds.has(section.id)) {
+        return;
+      }
+      const step = tab ? Number(tab.dataset.cutLabStep) : null;
+      const group = sectionIndex.get(step) ?? [];
+      group.push(section);
+      sectionIndex.set(step, group);
+    });
+  };
+
+  const renderSectionGroups = (
+    container: HTMLElement,
+    tabs: HTMLButtonElement[],
+    showStepHeadings: boolean,
+    beforeJump?: () => void,
+  ): void => {
+    container.replaceChildren();
+    for (const tab of [...tabs, null]) {
+      const step = tab ? Number(tab.dataset.cutLabStep) : null;
+      const sections = sectionIndex.get(step);
+      if (!sections?.length) {
+        continue;
+      }
+
+      const label = tab ? tab.getAttribute('aria-label') ?? tab.textContent?.trim() ?? '' : 'Always available';
+      if (showStepHeadings || !tab) {
+        const heading = document.createElement('p');
+        heading.textContent = label;
+        container.append(heading);
+      }
+      const list = document.createElement('ul');
+      list.setAttribute('aria-label', label);
+      for (const section of sections) {
+        const item = document.createElement('li');
+        const entry = document.createElement('button');
+        entry.type = 'button';
+        entry.textContent = section.querySelector(':scope > summary')?.textContent?.trim() ?? '';
+        entry.setAttribute('aria-controls', section.id);
+        if (tab) {
+          entry.dataset.cutLabSectionStep = tab.dataset.cutLabStep;
+          entry.disabled = tab.getAttribute('aria-disabled') === 'true';
+        }
+        entry.addEventListener('pointerdown', event => {
+          // Native disabled buttons can still blur the focused element on pointer activation.
+          if (entry.disabled) {
+            event.preventDefault();
+          }
+        });
+        entry.addEventListener('click', () => switchTabAndOpen(section.id, beforeJump));
+        item.append(entry);
+        list.append(item);
+      }
+      container.append(list);
+    }
+  };
+
+  const renderSectionNavigation = (tab: HTMLButtonElement): void => {
+    const navigation = document.querySelector<HTMLElement>('.cutlab-section-nav');
+    if (navigation) {
+      renderSectionGroups(navigation, [tab], false);
+      navigation.hidden = navigation.childElementCount === 0;
+    }
+  };
+
+  const attachSectionsSheet = (): void => {
+    const opener = document.querySelector<HTMLButtonElement>('[data-cut-lab-sections-open]');
+    const sheet = document.querySelector<HTMLDialogElement>('#cut-lab-sections');
+    const close = sheet?.querySelector<HTMLButtonElement>('[data-cut-lab-sections-close]');
+    const list = sheet?.querySelector<HTMLElement>('[data-cut-lab-sections-list]');
+    if (!opener || !sheet || !close || !list) {
+      return;
+    }
+
+    renderSectionGroups(list, getStepTabs(), true, () => sheet.close());
+    opener.hidden = false;
+    opener.addEventListener('click', () => {
+      const activeStep = getSelectedStepTab()?.dataset.cutLabStep;
+      const firstEntry = list.querySelector<HTMLButtonElement>(
+        `[data-cut-lab-section-step="${activeStep}"]:enabled`
+      );
+      sheet.showModal();
+      (firstEntry ?? close).focus();
+    });
+
+    const dismiss = (): void => {
+      sheet.close();
+      opener.focus({ preventScroll: true });
+    };
+    close.addEventListener('click', dismiss);
+    sheet.addEventListener('cancel', event => {
+      event.preventDefault();
+      dismiss();
+    });
+    sheet.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') {
+        return;
+      }
+      const entries = list.querySelectorAll<HTMLButtonElement>('button:enabled');
+      const last = entries[entries.length - 1] ?? close;
+      if (event.shiftKey ? document.activeElement === close : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : close).focus();
+      }
+    });
   };
 
   // Why: This is the single writer of step-panel hidden state, without collapse, ARIA or focus behavior.
@@ -633,9 +914,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
     const targetPanel = document.getElementById(`cut-lab-step-panel-${step}`) as HTMLElement;
 
-    if (readCollapsedSectionIds() === null) {
-      applyDefaultSectionCollapseState(step);
-    }
+    ensureStepHasOpenSection(step, targetPanel);
 
     getStepTabs().forEach(tab => {
       const isActive = tab === button;
@@ -643,8 +922,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       tab.setAttribute('tabindex', isActive ? '0' : '-1');
       tab.classList.toggle('is-active', isActive);
     });
+    renderSectionNavigation(button);
+    updateStickyOffsets();
 
     if (focusPanel) {
+      sectionJumpVersion++;
+      stopWatchingJumpSpace?.();
+      targetPanel.closest<HTMLElement>('.deck-history-results')?.style.removeProperty(jumpSpaceProperty);
       focusJumpTarget(targetPanel);
       scrollJumpTargetIntoView(targetPanel);
     }
@@ -656,7 +940,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    const selectedTab = getStepTabs().find(tab => tab.getAttribute('aria-selected') === 'true');
+    const selectedTab = getSelectedStepTab();
     if (!selectedTab) {
       return;
     }
@@ -665,9 +949,22 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       tab.classList.toggle('is-active', tab === selectedTab);
     });
     const selectedStep = Number(selectedTab.dataset.cutLabStep);
-    if (Number.isInteger(selectedStep)) {
-      // Why: F-5 must not route initialization through activation, which applies collapse defaults on load.
-      setVisibleStepPanel(selectedStep);
+    if (Number.isInteger(selectedStep) && setVisibleStepPanel(selectedStep)) {
+      const selectedPanel = document.getElementById(`cut-lab-step-panel-${selectedStep}`) as HTMLElement;
+      ensureStepHasOpenSection(selectedStep, selectedPanel);
+      renderSectionNavigation(selectedTab);
+      const landing = selectedPanel.hasAttribute('data-scroll-on-load')
+        ? selectedPanel
+        : selectedPanel.querySelector<HTMLElement>('[data-scroll-on-load]');
+      if (landing) {
+        // Wait for the selected panel to be laid out after the full-page POST.
+        afterLayout(() => {
+          if (getSelectedStepTab() === selectedTab) {
+            focusJumpTarget(landing);
+            landing.scrollIntoView({ behavior: 'instant', block: 'start' });
+          }
+        });
+      }
     }
     tablist.addEventListener('click', event => {
       const target = event.target;
@@ -723,6 +1020,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       // Why: Links inside a reference may open another section; keep the original visible opener.
       opener = activeReference.opener;
       returnReferenceSection();
+    }
+    // Apply the Plan accordion while the section can still reach its disclosure ancestors.
+    if (section.closest(`#${planProfileId}, #${lockPoolId}`)) {
+      openDisclosurePath(section, true);
     }
     const heading = section.querySelector<HTMLElement>('h2') ?? section.querySelector<HTMLElement>('summary');
     // Why: Keep the visible reference's footprint so browser scroll anchoring cannot move the page.
@@ -804,7 +1105,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
     } catch { return; }
     // Why: deck-sync scrolls after two frames; two further frames make our restoration last.
-    requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+    afterLayout(() => afterLayout(() => {
       window.scrollTo({ top: saved.scrollY, behavior: 'instant' });
       const section = saved.reference ? document.getElementById(saved.reference) : null;
       const opener = Array.from(document.querySelectorAll<HTMLElement>('[data-cut-lab-reference-open]'))
@@ -813,7 +1114,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
           .find(link => link.getAttribute('href') === `#${saved.reference}`);
       if (section && opener) openReference(section, opener);
       try { sessionStorage.removeItem(referenceRestoreKey); } catch { /* Storage is optional. */ }
-    }))));
+    }));
   };
 
   const updateStepOrientation = (): void => {
@@ -841,7 +1142,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       openReference(target, link);
       return;
     }
-    expandJumpTarget(target);
+    openDisclosurePath(target, true);
     scrollJumpTargetIntoView(target);
     focusJumpTarget(target);
     if (window.location.hash !== hash) {
@@ -849,20 +1150,24 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
   };
 
-  const switchTabAndOpen = (targetId: string): void => {
+  const switchTabAndOpen = (targetId: string, beforeJump?: () => void): void => {
     const target = document.getElementById(targetId);
     if (!(target instanceof HTMLElement)) {
       return;
     }
     const panel = target.closest<HTMLElement>('[role="tabpanel"]');
     const tab = getStepTabForPanel(panel);
-    if (tab) {
+    if (tab?.getAttribute('aria-disabled') === 'true') {
+      return;
+    }
+    beforeJump?.();
+    if (tab && tab.getAttribute('aria-selected') !== 'true') {
       activateStepTab(tab, false);
     }
-    // Tab activation can reset collapse state, so expand the entire path afterwards.
-    expandJumpTarget(target);
-    scrollJumpTargetIntoView(target);
+    openDisclosurePath(target, true);
+    updateStickyOffsets();
     focusJumpTarget(target);
+    scrollJumpTargetIntoView(target, true);
   };
 
   const attachAnchorNavHandler = (): void => {
@@ -1118,6 +1423,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const isAnyCutLabMutationInFlight = (): boolean => decisionSubmitInFlight || adjustSubmitInFlight || whatifSubmitInFlight || planApplySubmitInFlight || roleOverrideSubmitInFlight;
   let planApplyPendingChange = false;
   let hasPickedArchetype = false;
+  let appliedArchetype: string | null = null;
   let planApplyChainStart: {
     archetype: string | null;
     goals: NonNullable<CutLabPatchResponse['appliedGoals']>;
@@ -1223,7 +1529,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const getExportStepTab = (): HTMLButtonElement | null =>
-    document.getElementById('cut-lab-step-tab-5') as HTMLButtonElement | null;
+    getStepTabById(5);
 
   const getBuildExportSubmit = (): HTMLButtonElement | null =>
     document.querySelector<HTMLButtonElement>('#cut-lab-export-form button[type="submit"]');
@@ -1237,26 +1543,27 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const getProposalCard = (): HTMLDivElement | null =>
     document.querySelector<HTMLDivElement>('.cutlab-proposal');
 
-  const updatePinnedProposalOffset = (): void => {
-    const pinnedProposal = document.querySelector<HTMLElement>('.cutlab-proposal[data-cut-lab-card] .cutlab-proposal--pinned');
-    if (!pinnedProposal) {
-      return;
+  let lastRailOffset: number | undefined;
+  let lastPinnedOffset: number | undefined;
+
+  const updateStickyOffsets = (): void => {
+    const rail = document.querySelector<HTMLElement>('.cutlab-workspace .cutlab-step-rail');
+    const railStyle = rail ? window.getComputedStyle(rail) : null;
+    // Why: The desktop rail is also sticky, but sits beside the content with a top inset.
+    const railSticksAboveContent = railStyle?.position === 'sticky' && railStyle.top === '0px';
+    const railOffset = rail && railSticksAboveContent ? Math.ceil(rail.getBoundingClientRect().height) : 0;
+    const root = document.documentElement;
+    const cutBar = document.querySelector<HTMLElement>('.cutlab-sticky-bar[data-cut-lab-sticky-target]');
+    const pinnedOffset = railOffset + Math.floor(getStickyBarHeight(cutBar));
+
+    if (railOffset !== lastRailOffset) {
+      root.style.setProperty('--cutlab-rail-offset', `${railOffset}px`);
+      lastRailOffset = railOffset;
     }
-
-    const stickyCandidates = [
-      document.querySelector<HTMLElement>('.cutlab-sticky-bar[data-cut-lab-sticky-target]'),
-    ];
-    const offset = stickyCandidates.reduce((total, candidate) => {
-      if (!candidate) {
-        return total;
-      }
-
-      const position = window.getComputedStyle(candidate).position;
-      return position === 'sticky' || position === 'fixed'
-        ? total + candidate.getBoundingClientRect().height
-        : total;
-    }, 0);
-    document.documentElement.style.setProperty('--cutlab-pinned-offset', `${Math.floor(offset)}px`);
+    if (pinnedOffset !== lastPinnedOffset) {
+      root.style.setProperty('--cutlab-pinned-offset', `${pinnedOffset}px`);
+      lastPinnedOffset = pinnedOffset;
+    }
   };
 
   const getLockedOvershootAdvisory = (): HTMLDivElement | null =>
@@ -1343,6 +1650,19 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
   const getGoalInput = (goalKey: string): HTMLInputElement | null =>
     document.querySelector<HTMLInputElement>(`input[data-cut-lab-goal="${cssEscape(goalKey)}"]`);
+
+  const syncGoalRow = (input: HTMLInputElement): void => {
+    const row = input.closest('.cutlab-goal-row');
+    const label = row?.querySelector<HTMLElement>('[data-cut-lab-goal-turn]');
+    if (!row || !label) return;
+
+    const turn = input.value;
+    label.textContent = label.textContent?.replace(/\S+$/u, turn || '—') ?? '';
+    const turnChanged = label.dataset.cutLabGoalTurn !== turn;
+    row.querySelectorAll<HTMLElement>('[data-cut-lab-goal-metric]').forEach(metric => {
+      metric.hidden = turnChanged;
+    });
+  };
 
   const getScenarioNameInput = (): HTMLInputElement | null =>
     document.querySelector<HTMLInputElement>('input[data-cut-lab-scenario-name]');
@@ -1512,6 +1832,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
       return checkbox?.checked ? total + index.entries.get(row)!.quantity : total;
     }, 0);
+    getStepTabById(2)
+      ?.classList.toggle('is-complete', appliedArchetype !== null || hasNonCommanderLock);
     const lockCallout = document.querySelector<HTMLElement>('[data-cut-lab-lock-callout]');
     if (lockCallout) {
       lockCallout.hidden = hasNonCommanderLock;
@@ -2345,7 +2667,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const originInput = dialog.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]');
     if (originInput) {
-      originInput.value = document.querySelector<HTMLElement>('[data-cut-lab-step][aria-selected="true"]')?.getAttribute('aria-label') ?? 'Plan';
+      const selectedTab = getSelectedStepTab();
+      originInput.value = roleOriginByStep.get(Number(selectedTab?.dataset.cutLabStep)) ?? 'Plan';
     }
     const roleBlock = dialog.querySelector<HTMLElement>('[data-cut-lab-role-block]');
     roleSuggestionsExpanded = false;
@@ -2597,6 +2920,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
+    const slug = toSlug(getForm()?.dataset.cutLabDeckName ?? '') || toSlug(snapshot.pool
+      .filter(card => card.isCommander)
+      .map(card => card.name)
+      .join(' '));
     const stateJson = api.buildCutLabStateJson(snapshot);
     const stamp = new Date();
     const timestamp = [
@@ -2614,7 +2941,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = objectUrl;
-    anchor.download = `cutlab-session-${timestamp}.json`;
+    anchor.download = `cutlab-${slug || 'session'}-${timestamp}.json`;
     anchor.style.display = 'none';
     document.body.appendChild(anchor);
     anchor.click();
@@ -2965,7 +3292,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     details.open = cutsMade.length <= 5;
 
     const summary = details.querySelector('summary') ?? document.createElement('summary');
-    summary.textContent = `Cuts made · ${formatCutsMadeCount(cutsMade.length)}`;
+    summary.textContent = formatCutsMadeCount(cutsMade.length);
     if (!summary.parentElement) {
       details.appendChild(summary);
     }
@@ -3023,7 +3350,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const summary = details.querySelector('summary');
     if (summary) {
-      summary.textContent = `Cuts made · ${formatCutsMadeCount(remainingCount)}`;
+      summary.textContent = formatCutsMadeCount(remainingCount);
     }
   };
 
@@ -3229,8 +3556,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const actions = document.createElement('div');
     actions.className = 'cutlab-proposal__pinned-actions';
-    actions.appendChild(createDecisionForm('accept', 'Accept cut', 'cutlab-decision-btn--accept', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
-    actions.appendChild(createDecisionForm('reject', 'Reject cut', 'cutlab-decision-btn--reject', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
+    const decisionStrip = document.createElement('div');
+    decisionStrip.className = 'cutlab-proposal__decision-strip';
+    decisionStrip.appendChild(createTextElement('span', 'cutlab-proposal__decision-card', toDisplayCardName(nextProposal.cardName)));
+    decisionStrip.appendChild(createDecisionForm('accept', 'Accept cut', 'cutlab-decision-btn--accept', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
+    decisionStrip.appendChild(createDecisionForm('reject', 'Reject cut', 'cutlab-decision-btn--reject', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
+    actions.appendChild(decisionStrip);
     actions.appendChild(createDecisionForm('defer', 'Defer decision', 'cutlab-decision-btn--defer', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
     pinnedHeader.appendChild(actions);
     proposal.appendChild(pinnedHeader);
@@ -3243,9 +3574,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     evidence.appendChild(createTextElement(
       'p',
       '',
-      nextProposal.findingCount > 0
-        ? `Flagged by ${nextProposal.findingCount} findings:`
-        : nextProposal.findingSummary,
+      nextProposal.findingSummary,
     ));
 
     if (nextProposal.findingChips.length > 0) {
@@ -3288,19 +3617,15 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     renderFloorWarnings(body, patch.floorWarnings);
     proposal.appendChild(body);
-    updatePinnedProposalOffset();
+    updateStickyOffsets();
   };
 
   const renderLandDisclosure = (patch: CutLabUiPatch): void => {
     const disclosure = getLandDisclosure();
     const text = getLandDisclosureText();
-    if (!disclosure || !text || typeof patch.actualLands !== 'number' || typeof patch.targetLands !== 'number') {
-      return;
+    if (disclosure && text && typeof patch.landsSummary === 'string') {
+      text.textContent = patch.landsSummary;
     }
-
-    const roundedTarget = Math.round(patch.targetLands);
-    const percent = patch.targetLands <= 0 ? 0 : Math.round((patch.actualLands / patch.targetLands) * 100);
-    text.textContent = `Lands: ${patch.actualLands}/${roundedTarget} (${percent}%) as your pool stands now (${patch.currentCount} cards).`;
   };
 
   const renderDecisionError = (form: HTMLFormElement, message: string): void => {
@@ -3351,16 +3676,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const isWhatifForm = (form: HTMLFormElement): boolean =>
     form.hasAttribute('data-cut-lab-whatif-form');
 
-  const syncWhatifStateInputFromMainForm = (form: HTMLFormElement): string => {
+  const syncStateInputFromMainForm = (form: HTMLFormElement): string => {
     writeStateToHiddenInput();
 
     const mainForm = getForm();
     const mainStateInput = mainForm ? getStateInput(mainForm) : null;
     const serializedState = mainStateInput?.value ?? '';
-    const whatifStateInput = getStateInput(form);
-    if (whatifStateInput) {
-      whatifStateInput.value = serializedState;
-      return whatifStateInput.value;
+    const stateInput = getStateInput(form);
+    if (stateInput) {
+      stateInput.value = serializedState;
+      return stateInput.value;
     }
 
     return serializedState;
@@ -3369,7 +3694,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const extractWhatifPayload = (form: HTMLFormElement): { cutLabStateJson: string; cardOut: string; cardIn: string } | null => {
     const cardOut = getWhatifCardOutSelect()?.value.trim() ?? '';
     const cardIn = getWhatifCardInSelect()?.value.trim() ?? '';
-    const cutLabStateJson = syncWhatifStateInputFromMainForm(form);
+    const cutLabStateJson = syncStateInputFromMainForm(form);
     if (cutLabStateJson === '' || cardOut === '' || cardIn === '') {
       return null;
     }
@@ -3531,6 +3856,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const exportTab = getExportStepTab();
     if (exportTab) {
       exportTab.setAttribute('aria-disabled', atTarget ? 'false' : 'true');
+      document.querySelectorAll<HTMLButtonElement>(
+        `[data-cut-lab-section-step="${exportTab.dataset.cutLabStep}"]`
+      ).forEach(entry => { entry.disabled = !atTarget; });
     }
 
     const buildExportSubmit = getBuildExportSubmit();
@@ -3790,22 +4118,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     fallbackNote?.classList.add('hidden');
   };
 
-  const patchStickyBar = (
-    patch: CutLabUiPatch,
-    options: { preserveProposal?: boolean; preserveCutsSection?: boolean } = {},
-  ): void => {
+  const patchStickyBar = (patch: CutLabUiPatch, proposal: CutLabDecisionNextProposal | null): void => {
     const setStickyField = (element: HTMLElement | null, text: string | null): void => {
       if (!element) {
         return;
       }
 
-      if (text === null) {
-        element.setAttribute('hidden', '');
-        return;
-      }
-
-      element.textContent = text;
-      element.removeAttribute('hidden');
+      element.textContent = text ?? '';
+      element.hidden = text === null;
     };
 
     setExportEnabled(patch.canBuildExport);
@@ -3815,27 +4135,28 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const stickyAccepted = getStickyAccepted();
     const stickyCurrent = getStickyCurrent();
     const stickyTargetDeckSize = getStickyTargetDeckSize();
-    const shouldHideRoundFields = !options.preserveProposal
-      && patch.nextProposal !== null
-      && (patch.nextProposal.isTerminal || patch.nextProposal.roundLabel.trim() === '');
+    const shouldHideRoundFields = proposal
+      ? proposal.isTerminal || proposal.roundLabel.trim() === ''
+      : stickyRound?.hidden === true;
 
     if (stickyCurrent) {
       stickyCurrent.textContent = `${patch.currentCount}/${stickyTargetDeckSize} cards`;
       updateProgressFill(patch.currentCount, stickyTargetDeckSize);
     }
 
+    // Why: The remaining count tracks deck size, so it stays visible when the round label and accepted-cut summary are hidden.
+    setStickyField(stickyRemaining, `${patch.cardsRemaining} to cut`);
+
     if (shouldHideRoundFields) {
       setStickyField(stickyRound, null);
-      setStickyField(stickyRemaining, null);
       setStickyField(stickyAccepted, null);
       return;
     }
 
-    if (!options.preserveProposal && patch.nextProposal) {
-      setStickyField(stickyRound, patch.nextProposal.roundLabel);
+    if (proposal) {
+      setStickyField(stickyRound, proposal.roundLabel);
     }
 
-    setStickyField(stickyRemaining, `${patch.cardsRemaining} to cut`);
     setStickyField(stickyAccepted, formatCutsAcceptedSoFar(patch.cutsMade.length));
   };
 
@@ -3849,7 +4170,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     setExportEnabled(patch.canBuildExport);
     patchExportCountStatus(patch.currentCount);
     renderWhatifSelectOptions(patch.whatifCardOutOptions, patch.whatifCardInOptions);
-    patchStickyBar(patch, options);
+    patchStickyBar(patch, shouldRenderProposal ? patch.nextProposal : null);
+    const cutTab = getStepTabById(3);
+    cutTab?.classList.toggle('is-complete', patch.cardsRemaining === 0);
+    const cutDescription = cutTab?.querySelector<HTMLElement>('.prompt-step-tab__description');
+    if (cutDescription) {
+      cutDescription.hidden = patch.cardsRemaining <= 0;
+      cutDescription.textContent = patch.cardsRemaining > 0 ? `${patch.cardsRemaining} left` : '';
+    }
     renderLandDisclosure(patch);
     const nextProposal = patch.nextProposal;
     if (shouldRenderProposal && nextProposal !== null) {
@@ -3994,13 +4322,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
   };
 
-  const extractDecisionPayload = (form: HTMLFormElement): { cutLabStateJson: string; cardName: string; decision: CutLabDecisionAction } | null => {
+  const extractDecisionPayload = (form: HTMLFormElement, submitter: HTMLButtonElement | null): { cutLabStateJson: string; cardName: string; decision: CutLabDecisionAction } | null => {
     const stateInput = getStateInput(form);
-    const cardNameInput = getCardNameInput(form);
+    const cardName = submitter?.name === 'CardName' ? submitter.value : getCardNameInput(form)?.value;
     const decisionInput = getDecisionInput(form);
     const decision = decisionInput?.value.trim().toLowerCase();
 
-    if (!stateInput || !cardNameInput || !decisionInput) {
+    if (!stateInput || !cardName || !decisionInput) {
       return null;
     }
 
@@ -4010,7 +4338,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     return {
       cutLabStateJson: stateInput.value,
-      cardName: cardNameInput.value,
+      cardName,
       decision,
     };
   };
@@ -4041,7 +4369,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       .forEach(candidate => {
         candidate.dataset.cutLabDecideForm = 'true';
       });
-    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('form[data-cut-lab-decide-form] button[type="submit"]'));
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('form[data-cut-lab-decide-form] button[type="submit"], button[form="cut-lab-restore-form"]'));
     const restoreControls = disableUntilRestored(buttons);
 
     if (proposal) {
@@ -4071,7 +4399,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    const payload = extractDecisionPayload(form);
+    const payload = extractDecisionPayload(form, submitter);
     if (!payload) {
       return;
     }
@@ -4138,7 +4466,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     const confirmed = window.confirm(
-      "Re-run rounds 1 & 2? Your accepted cuts are kept — only the rejected and deferred cards get re-scored against today's findings.",
+      "Re-run all rounds? Your accepted cuts are kept — only the rejected and deferred cards get re-scored against today's findings.",
     );
     if (!confirmed) {
       return;
@@ -4263,12 +4591,17 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   ): void => {
     const notice = document.querySelector<HTMLElement>('[data-cut-lab-archetype-notice]');
     if (shouldSyncGoals && appliedGoals) {
-      const commanderInput = getGoalInput('commander');
-      const engineInput = getGoalInput('engine');
-      const representativeLineInput = getGoalInput('representative-line');
-      if (commanderInput) commanderInput.value = String(appliedGoals.commanderByTurn ?? '');
-      if (engineInput) engineInput.value = String(appliedGoals.engineByTurn ?? '');
-      if (representativeLineInput) representativeLineInput.value = String(appliedGoals.representativeLineByTurn ?? '');
+      const turnsByGoal = {
+        commander: appliedGoals.commanderByTurn,
+        engine: appliedGoals.engineByTurn,
+        'representative-line': appliedGoals.representativeLineByTurn,
+      };
+      for (const [goal, turn] of Object.entries(turnsByGoal)) {
+        const input = getGoalInput(goal);
+        if (!input) continue;
+        input.value = String(turn ?? '');
+        syncGoalRow(input);
+      }
     }
     if (suppressNotice) return;
     if (!notice) return;
@@ -4301,6 +4634,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const setPlanPanelBusyState = (root: HTMLElement, archetype: HTMLInputElement | null): (() => void) => {
     root.setAttribute('aria-busy', 'true');
     const checkboxes = [...getPlanPanelCheckboxes('PlanStrategies'), ...getPlanPanelCheckboxes('PlanThemes')];
+    const active = document.activeElement;
+    const focusedCheckbox = checkboxes.find(checkbox => checkbox === active);
     const restoreCheckboxes = disableUntilRestored(checkboxes);
     const restoreArchetype = disableUntilRestored(archetype ? [archetype] : []);
     const applying = archetype ? document.createElement('span') : null;
@@ -4317,6 +4652,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       root.removeAttribute('aria-busy');
       restoreCheckboxes();
       restoreArchetype();
+      // Disabling a focused checkbox can blur it; do not override a user's new focus target.
+      if (focusedCheckbox && (!document.activeElement || document.activeElement === document.body)) {
+        const target = focusedCheckbox.isConnected
+          ? focusedCheckbox
+          : getPlanPanelCheckboxes(focusedCheckbox.name as 'PlanStrategies' | 'PlanThemes')
+            .find(checkbox => checkbox.value === focusedCheckbox.value);
+        target?.focus({ preventScroll: true });
+      }
       applying?.previousSibling?.remove();
       applying?.remove();
     };
@@ -4435,6 +4778,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         displayName: getArchetypeDisplayName(findArchetypeInput(data.appliedArchetype ?? null), 'this archetype'),
       };
       // Why: the patch's state JSON already carries the applied archetype (the server rebuilds the profile before serializing).
+      appliedArchetype = archetypeNotice.appliedArchetype;
       applyServerPatch(data.patch, antiForgeryToken);
       syncArchetypePanel(archetypeNotice, planApplyPendingChange);
       if (planApplyPendingChange) {
@@ -4511,6 +4855,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     clearDecisionError();
 
     const antiForgeryToken = getAntiForgeryToken(form);
+    const restoreFocus = submitter !== null && submitter === document.activeElement;
+    const tunerRow = submitter?.closest<HTMLElement>('[data-cut-lab-tuner-row]');
     const restoreBusyState = setAdjustBusyState(form, submitter);
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), cutLabDecisionTimeoutMs);
@@ -4554,6 +4900,25 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       window.clearTimeout(timeoutId);
       adjustSubmitInFlight = false;
       restoreBusyState();
+      if (restoreFocus && document.activeElement === document.body) {
+        if (submitter?.isConnected && !submitter.disabled && !submitter.closest('.hidden')) {
+          submitter.focus({ preventScroll: true });
+        } else {
+          const replacement = Array.from(getQuantityTunerBody()?.rows ?? []).find(
+            row => row.dataset.cutLabTunerRow === (tunerRow?.dataset.cutLabTunerRow ?? payload.cardName),
+          );
+          const controls = Array.from(replacement?.querySelectorAll<HTMLButtonElement>('[data-cut-lab-adjust]:enabled') ?? []);
+          const control = controls.find(button => button.dataset.cutLabDelta === submitter?.dataset.cutLabDelta) ?? controls[0];
+          if (control) {
+            control.focus({ preventScroll: true });
+          } else {
+            const section = getQuantityTunerSection();
+            if (section) {
+              focusJumpTarget(section);
+            }
+          }
+        }
+      }
     }
   };
 
@@ -4712,7 +5077,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     row.classList.remove('hidden');
     input.value = '';
+    for (let ancestor = row.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+    }
     input.focus();
+    input.scrollIntoView?.({ block: 'center' });
   };
 
   const buildPackageId = (name: string): string => {
@@ -4787,6 +5156,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const packageId = buildPackageId(packageName);
     addPackageOptionToSelects(packageId, packageName);
     pendingNewPackageTarget.select.value = packageId;
+    window.DeckFlow?.refreshDfSelect?.(pendingNewPackageTarget.select);
     createPackageContainer(packageId, packageName);
     clearPendingNewPackageUi();
 
@@ -5040,8 +5410,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const form = document.createElement('form'); form.method = 'post'; form.action = source.action;
     const token = main.querySelector<HTMLInputElement>(`input[name="${cutLabAntiForgeryFieldName}"]`);
     const fields: Record<string, string> = { CutLabStateJson: stateJson, CardName: edit.cardName, Operation: edit.operation };
-    const originStep = source.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]');
-    if (originStep) fields.originStep = originStep.value;
+    // Preserve the wire origin captured when the dialog opened.
+    const originStep = source.querySelector<HTMLInputElement>('[data-cut-lab-role-origin-step]')?.value;
+    if (originStep !== undefined) fields.originStep = originStep;
     if (edit.role) fields.Role = edit.role;
     if (token) fields[token.name] = token.value;
     Object.entries(fields).forEach(([name, value]) => { const input = document.createElement('input'); input.type = 'hidden'; input.name = name; input.value = value; form.append(input); });
@@ -5522,17 +5893,21 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     visibleControl?.focus();
   });
 
-  const attachGoalSubmitHandler = (): void => {
+  const attachGoalHandlers = (): void => {
+    document.addEventListener('input', event => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.hasAttribute('data-cut-lab-goal')) {
+        syncGoalRow(target);
+      }
+    });
+
     document.addEventListener('submit', event => {
       const target = event.target;
       if (!(target instanceof HTMLFormElement) || !target.hasAttribute('data-cut-lab-goals-form')) {
         return;
       }
 
-      event.preventDefault();
-      writeStateToHiddenInput();
-      saveReferencePosition();
-      getForm()?.requestSubmit();
+      syncStateInputFromMainForm(target);
     });
   };
 
@@ -5603,19 +5978,46 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     });
   };
 
+  const initializeThemeFold = (): void => {
+    const fieldset = document.querySelector<HTMLElement>('[data-cut-lab-theme-fold]');
+    const button = fieldset?.querySelector<HTMLButtonElement>('[data-cut-lab-theme-toggle]');
+    if (!fieldset || !button || !button.hidden) return;
+
+    const extras = [...fieldset.querySelectorAll<HTMLElement>('[data-cut-lab-theme-extra="true"]')];
+    const count = fieldset.querySelectorAll('input[type="checkbox"]').length;
+    const update = (expanded: boolean): void => {
+      extras.forEach(row => {
+        row.hidden = !expanded && !row.querySelector<HTMLInputElement>('input')?.checked;
+      });
+      button.setAttribute('aria-expanded', String(expanded));
+      button.textContent = expanded ? 'Show fewer themes' : `Show all ${count} themes`;
+    };
+    button.hidden = false;
+    update(false);
+    button.addEventListener('click', () => update(button.getAttribute('aria-expanded') !== 'true'));
+  };
+
   const initializeCutLab = (): void => {
-    applyInitialSectionCollapseState();
-    attachSectionCollapsePersistence();
+    initializeThemeFold();
+    initializeSectionCollapseState();
     relocateScenarioSection();
+    indexSections();
     attachStepTabHandler();
+    attachSectionsSheet();
     attachReferenceHandler();
     attachAnchorNavHandler();
     updateStepOrientation();
     window.addEventListener('resize', updateStepOrientation);
     restoreReferencePosition();
-    updatePinnedProposalOffset();
-    window.addEventListener('resize', updatePinnedProposalOffset);
-    window.addEventListener('orientationchange', updatePinnedProposalOffset);
+    updateStickyOffsets();
+    window.addEventListener('resize', updateStickyOffsets);
+    window.addEventListener('orientationchange', updateStickyOffsets);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const stickyObserver = new ResizeObserver(updateStickyOffsets);
+      document.querySelectorAll('.cutlab-workspace .cutlab-step-rail, .cutlab-sticky-bar')
+        .forEach(element => stickyObserver.observe(element, { box: 'border-box' }));
+    }
     cardTextByCardNameCache = null;
     activeModalCardName = null;
 
@@ -5625,6 +6027,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     hasPickedArchetype = false;
+    appliedArchetype = buildCheckedPlanProfileSnapshot().archetype ?? null;
     const planApplySubmitButton = getPlanApplySubmitButton();
     if (planApplySubmitButton) {
       planApplySubmitButton.hidden = true;
@@ -5638,7 +6041,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     attachDecisionSubmitHandler();
     attachAdjustSubmitHandler();
     attachRestartRoundsSubmitHandler();
-    attachGoalSubmitHandler();
+    attachGoalHandlers();
     attachScenarioHandlers();
     attachWhatifSubmitHandler();
     attachPlanPanelChangeHandler();

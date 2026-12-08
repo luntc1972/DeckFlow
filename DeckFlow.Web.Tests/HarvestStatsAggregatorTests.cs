@@ -18,6 +18,7 @@ namespace DeckFlow.Web.Tests;
 /// </summary>
 public sealed class HarvestStatsAggregatorTests
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     [Fact]
     public async Task GetAsync_StartsIndependentQueriesBeforeAwaitingResults()
     {
@@ -174,7 +175,7 @@ public sealed class HarvestStatsAggregatorTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
+            ClearPool(path);
             File.Delete(path);
         }
     }

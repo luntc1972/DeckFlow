@@ -8,6 +8,95 @@ namespace DeckFlow.Web.Tests;
 /// <summary>Coverage for direct Cut Lab floor-row view-model projection.</summary>
 public sealed class CutLabViewModelTests
 {
+    [Theory]
+    [InlineData(0, 0, 0, "Lands: 0/0 (0%) as your pool stands now (0 cards).")]
+    [InlineData(1, 8, 1, "Lands: 1/8 (13%) as your pool stands now (1 card).")]
+    [InlineData(0, 8, 1, "Lands: 0/8 (0%) as your pool stands now (1 card).")]
+    [InlineData(19, 32.5, 86, "Lands: 19/32 (58%) as your pool stands now (86 cards).")]
+    public void FormatLandsSummary_VaryingLandCounts_FormatsCountTargetPercentageAndPoolSize(
+        int actualLands, double targetLands, int currentCount, string expected)
+    {
+        Assert.Equal(expected, CutLabViewModel.FormatLandsSummary(actualLands, targetLands, currentCount));
+    }
+
+    [Theory]
+    [InlineData("", false, false)]
+    [InlineData("", true, true)]
+    [InlineData("stax", false, true)]
+    public void IsStepComplete_Plan_RequiresAnArchetypeOrNonCommanderLock(
+        string archetype, bool userLocked, bool expected)
+    {
+        var model = new CutLabViewModel
+        {
+            PlanPanel = new CutLabPlanPanelView
+            {
+                ArchetypeRows = [new CutLabPlanArchetypeRowView { Slug = archetype, IsChecked = true }],
+            },
+            Pool =
+            [
+                new CutLabPoolCard { Name = "Commander", IsCommander = true, IsLocked = true },
+                new CutLabPoolCard { Name = "Sol Ring", IsLocked = userLocked },
+            ],
+        };
+
+        Assert.Equal(expected, model.IsStepComplete(CutLabSteps.Plan));
+    }
+
+    [Theory]
+    [InlineData(103, 3, false)]
+    [InlineData(100, 0, true)]
+    [InlineData(99, 0, true)]
+    public void IsStepComplete_Cut_UsesRemainingCuts(int currentCount, int remaining, bool expected)
+    {
+        var model = new CutLabViewModel
+        {
+            CurrentCount = currentCount,
+            StickyBar = new CutLabStickyBarView { CardsRemainingToCut = remaining },
+        };
+
+        Assert.Equal(expected, model.IsStepComplete(CutLabSteps.Decide));
+    }
+
+    [Theory]
+    [InlineData(99, 0)]
+    [InlineData(103, null)]
+    public void From_NoRemainingCuts_CompletesCut(int currentCount, int? remaining)
+    {
+        var state = new CutLabState
+        {
+            Pool = [new() { Name = "Island", Quantity = currentCount }],
+        };
+        var result = new CutLabProcessResult
+        {
+            State = state,
+            RoundPlan = remaining is int count
+                ? new CutLabRoundPlan { Queue = [], CardsRemainingToTarget = count }
+                : null,
+        };
+
+        var model = CutLabViewModel.From(new CutLabRequest(), result);
+
+        Assert.Equal(currentCount, model.CurrentCount);
+        Assert.Equal(0, model.StickyBar.CardsRemainingToCut);
+        Assert.True(model.IsStepComplete(CutLabSteps.Decide));
+    }
+
+    [Theory]
+    [InlineData(CutLabSteps.Process, true, false)]
+    [InlineData(CutLabSteps.Goals, true, false)]
+    [InlineData(CutLabSteps.Export, false, false)]
+    [InlineData(CutLabSteps.Export, true, true)]
+    public void IsStepComplete_Result_OnlyMarksExportAfterExport(int step, bool hasExport, bool expected)
+    {
+        var model = new CutLabViewModel
+        {
+            HasResult = true,
+            Export = new CutLabExportView { HasExport = hasExport },
+        };
+
+        Assert.Equal(expected, model.IsStepComplete(step));
+    }
+
     [Fact]
     public void From_UnsortedPool_SortsAllDisplayListsWithCommanderPinnedOnlyInLockPool()
     {

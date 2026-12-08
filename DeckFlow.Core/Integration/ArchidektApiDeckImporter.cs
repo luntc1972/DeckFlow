@@ -41,6 +41,10 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
         return result.Entries;
     }
 
+    /// <inheritdoc />
+    public Task<ArchidektDeckImportResult> ImportWithNameAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
+        => ImportWithMetadataAsync(urlOrDeckId, cancellationToken);
+
     /// <summary>
     /// Imports deck entries from an Archidekt deck, preserving categories and boards, and
     /// captures curated deck-level metadata from the same payload request (no second request).
@@ -78,10 +82,11 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
         var entries = new List<DeckEntry>();
         var excludedCategoryNames = ReadExcludedCategoryNames(root);
         var metadata = TryExtractMetadata(root);
+        var deckName = DeckNameReader.Read(root);
 
         if (!root.TryGetProperty("cards", out var cardsElement) || cardsElement.ValueKind != JsonValueKind.Array)
         {
-            return new ArchidektDeckImportResult(entries, metadata);
+            return new ArchidektDeckImportResult(entries, metadata) { DeckName = deckName };
         }
 
         foreach (var item in cardsElement.EnumerateArray())
@@ -124,7 +129,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
             });
         }
 
-        return new ArchidektDeckImportResult(entries, metadata);
+        return new ArchidektDeckImportResult(entries, metadata) { DeckName = deckName };
     }
 
     /// <summary>

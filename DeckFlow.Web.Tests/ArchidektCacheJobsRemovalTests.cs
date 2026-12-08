@@ -14,6 +14,7 @@ namespace DeckFlow.Web.Tests;
 [Collection("AdminEnvSerial")]
 public sealed class ArchidektCacheJobsRemovalTests
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private const string RemovedPrefix = "/api/archidekt-cache-jobs";
 
     // Why (D-14, HARV-12): anonymous script callers could start a harvest through this public API.
@@ -82,7 +83,13 @@ public sealed class ArchidektCacheJobsRemovalTests
         {
             await app.StopAsync(CancellationToken.None);
             await app.DisposeAsync();
-            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempDirectory))
+            {
+                foreach (var db in Directory.EnumerateFiles(tempDirectory, "*.db", SearchOption.AllDirectories))
+                {
+                    ClearPool(db);
+                }
+            }
 
             // Why: SQLite file handles on Windows can outlive the pool clear, and a leftover temp directory is harmless.
             try

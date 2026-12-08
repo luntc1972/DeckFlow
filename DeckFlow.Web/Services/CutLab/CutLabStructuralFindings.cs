@@ -87,7 +87,7 @@ public sealed record CutLabStructuralFindingsResult(
 /// <summary>A Cut Lab pool card with the role and category data the detectors consume.</summary>
 /// <param name="Name">Display card name.</param>
 /// <param name="ManaValue">Front-face mana value used for curve bucketing.</param>
-/// <param name="IsLand">Whether the front face is a land.</param>
+/// <param name="IsLand">Whether the card counts as a land: a land front face or a modal DFC land back face.</param>
 /// <param name="Roles">Assigned structural role keys for the card.</param>
 /// <param name="Categories">Crowd-sourced category tags for the card.</param>
 public sealed record CutLabAnalyzedCard(
@@ -338,7 +338,7 @@ public static class CutLabStructuralFindings
             yield return new CutLabFinding(
                 CutLabFindingKind.CurveCongestion,
                 "Curve congestion",
-                $"{count} nonland cards sit at mana value {bucket.Key} — {FormatPercent(share)}% of your nonland pool.",
+                $"{count} nonland cards sit at mana value {bucket.Key} — {CutLabPercent.Round(share)}% of your nonland pool.",
                 bucket.Select(card => new CutLabFindingEvidence(card.Name, card.ManaValue)).ToArray());
         }
     }
@@ -718,7 +718,7 @@ public static class CutLabStructuralFindings
             yield return new CutLabFinding(
                 CutLabFindingKind.ComboProtected,
                 "Combo-protected cards",
-                $"{CutLabCardNames.JoinCardNames(cardsInDeck)} are Needs {CutLabCardNames.JoinCardNames(missingCards)} combo cards for {CutLabCardNames.JoinCardNames(results)}.",
+                $"{CutLabCardNames.JoinCardNames(cardsInDeck)} {(cardsInDeck.Length == 1 ? "is a combo option" : "are combo options")}: add {CutLabCardNames.JoinCardNames(missingCards)} for {CutLabCardNames.JoinCardNames(results)}.",
                 cardsInDeck
                     .Select(cardName =>
                     {
@@ -774,9 +774,6 @@ public static class CutLabStructuralFindings
             "5+" => 4,
             _ => int.MaxValue,
         };
-
-    private static int FormatPercent(double share)
-        => (int)Math.Round(share * 100, MidpointRounding.AwayFromZero);
 
     private static string RoleDisplayName(string roleKey)
         => roleKey switch

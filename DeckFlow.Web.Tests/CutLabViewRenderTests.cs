@@ -57,7 +57,7 @@ public sealed class CutLabViewRenderTests
             ("Not yet protected:", "Not yet locked:"),
             ("Protect a role with its", "Lock every card in a role with Lock all"),
             ("then protect the cards that must survive", "then lock the cards that must survive"),
-            ("tick a card to protect it", "tick a card to lock it"),
+            ("tick a card to protect it", "set the deck's direction and lock key cards"),
             ("rebuilding your protected pool", "rebuilding your locked pool"),
         })
         {
@@ -71,19 +71,18 @@ public sealed class CutLabViewRenderTests
     }
 
     [Fact]
-    public async Task ResultView_ReorderedWorkflow_KeepsPoolInsidePlanAndSelectsPlan()
+    public async Task ResultView_ReorderedWorkflow_KeepsPoolInsidePlanAndSelectsReviewPool()
     {
         string html = await RenderAsync(BuildTwinBadgeModel());
-        string[] names = ["Process", "Plan", "Decide", "Goals", "Export"];
+        string[] names = ["Review pool", "Plan and lock", "Cut", "Check goals", "Export"];
         for (int step = 1; step <= names.Length; step++)
         {
             string tab = Regex.Match(html, $"<button[^>]*id=\"cut-lab-step-tab-{step}\"[^>]*>").Value;
             Assert.Contains($"aria-label=\"{names[step - 1]}\"", tab);
-            if (step == CutLabSteps.Plan)
-            {
-                Assert.Contains("aria-selected=\"true\"", tab);
-            }
+            string selected = step == CutLabSteps.Process ? "true" : "false";
+            Assert.Contains($"aria-selected=\"{selected}\"", tab);
         }
+        Assert.Equal(5, Regex.Matches(html, "<span class=\"prompt-step-tab__short-label\">").Count);
         int process = html.IndexOf("id=\"cut-lab-step-panel-1\"", StringComparison.Ordinal);
         int plan = html.IndexOf("id=\"cut-lab-step-panel-2\"", StringComparison.Ordinal);
         int decide = html.IndexOf("id=\"cut-lab-step-panel-3\"", StringComparison.Ordinal);
@@ -94,6 +93,87 @@ public sealed class CutLabViewRenderTests
         Assert.True(process < plan && plan < planSection && planSection < pool && pool < decide && decide < rounds && rounds < goals);
         Assert.Contains("id=\"cut-lab-section-competes\"", html[process..plan]);
         Assert.DoesNotContain("<form", html[pool..decide]);
+    }
+
+    [Fact]
+    public async Task ResultView_FreshImport_HasNoCompletedSteps()
+    {
+        var model = BuildTwinBadgeModel() with
+        {
+            CurrentCount = 103,
+            StickyBar = new CutLabStickyBarView { CardsRemainingToCut = 3 },
+        };
+        string html = await RenderAsync(model);
+        MatchCollection tabs = Regex.Matches(html, "<button[^>]*id=\"cut-lab-step-tab-[1-5]\"[^>]*>");
+        Assert.Equal(5, tabs.Count);
+        Assert.All(tabs, tab => Assert.DoesNotContain("is-complete", tab.Value));
+    }
+
+    [Fact]
+    public async Task ResultView_AboveTarget_DescribesCutCountWithoutRenamingTab()
+    {
+        string html = await RenderAsync(BuildTwinBadgeModel() with
+        {
+            CurrentCount = 103,
+            StickyBar = new CutLabStickyBarView { CardsRemainingToCut = 3 },
+        });
+        string cut = Regex.Match(html, "<button[^>]*id=\"cut-lab-step-tab-3\"[^>]*>").Value;
+        Assert.Contains("aria-label=\"Cut\"", cut);
+        Assert.Contains("aria-describedby=\"cut-lab-step-tab-3-description\"", cut);
+        Assert.Matches("<span[^>]*id=\"cut-lab-step-tab-3-description\"[^>]*>3 left</span>", html);
+    }
+
+    [Fact]
+    public async Task ResultView_WithStepOverride_SelectsOverrideAndRendersFullLabels()
+    {
+        string html = await RenderAsync(BuildTwinBadgeModel() with { CurrentStepOverride = CutLabSteps.Goals });
+        string[] names = ["Review pool", "Plan and lock", "Cut", "Check goals", "Export"];
+        for (int step = 1; step <= names.Length; step++)
+        {
+            string tab = Regex.Match(html, $"<button[^>]*id=\"cut-lab-step-tab-{step}\"[^>]*>.*?</button>", RegexOptions.Singleline).Value;
+            Assert.Contains($"aria-selected=\"{(step == CutLabSteps.Goals ? "true" : "false")}\"", tab);
+            Assert.Contains($"class=\"prompt-step-tab__label\">{names[step - 1]}</span>", tab);
+        }
+    }
+
+    [Fact]
+    public async Task ResultView_ExhaustedProposals_RendersNothingToCutGuidance()
+    {
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            CurrentCount = 106,
+            Proposal = new CutLabProposalView { IsNothingToCut = true },
+            StickyBar = new CutLabStickyBarView
+            {
+                HasStickyBar = true,
+                CurrentCount = 106,
+                RoundLabel = CutLabCutRoundEngine.SecondPassDeferredLabel,
+                CardsRemainingToCut = 6,
+            },
+        };
+
+        string html = await RenderAsync(model);
+
+        Assert.Contains(">Nothing to cut</p>", html);
+        Assert.Matches("""<span[^>]*data-cut-lab-sticky-round[^>]*hidden[^>]*></span>""", html);
+        Assert.Matches("""<span[^>]*data-cut-lab-sticky-remaining[^>]*>6 to cut</span>""", html);
+        Assert.DoesNotMatch("""<span[^>]*data-cut-lab-sticky-remaining[^>]*hidden""", html);
+        Assert.Matches("""<span[^>]*data-cut-lab-sticky-accepted[^>]*hidden[^>]*></span>""", html);
+        Assert.Contains(">106/100 cards</span>", html);
+        Assert.Contains("No more cards are queued. Use Re-run all rounds to reconsider rejected cards. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.", html);
+    }
+
+    [Fact]
+    public async Task ResultView_InformationalGoal_RendersModeNeutralNote()
+    {
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            GoalRows = [new CutLabGoalRowView { IsUncappedInCasual = true }],
+        };
+
+        string html = await RenderAsync(model);
+
+        Assert.Contains(">This goal is informational in this play mode.</div>", html);
     }
 
     [Fact]
@@ -164,8 +244,8 @@ public sealed class CutLabViewRenderTests
         // a profile that is legitimately all-unchecked.
         string html = await RenderAsync(BuildTwinBadgeModel());
 
-        int planTabEnd = html.IndexOf("aria-label=\"Plan\"", StringComparison.Ordinal);
-        Assert.True(planTabEnd >= 0, "The Plan workflow tab should render.");
+        int planTabEnd = html.IndexOf("aria-label=\"Plan and lock\"", StringComparison.Ordinal);
+        Assert.True(planTabEnd >= 0, "The Plan and lock workflow tab should render.");
         string planTab = html.Substring(Math.Max(0, planTabEnd - 300), 300);
 
         Assert.Contains("aria-disabled=\"false\"", planTab, StringComparison.Ordinal);
@@ -296,7 +376,7 @@ public sealed class CutLabViewRenderTests
         Assert.Contains("data-cut-lab-lock-count", html, StringComparison.Ordinal);
         Assert.Contains("Lock a card to protect it from future cuts.", html, StringComparison.Ordinal);
         Assert.Contains("Current (as of your last recalculation)", html, StringComparison.Ordinal);
-        Assert.Contains("Re-run rounds 1 &amp; 2 — your accepted cuts are kept", html, StringComparison.Ordinal);
+        Assert.Contains("Re-run all rounds — your accepted cuts are kept", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -687,6 +767,34 @@ public sealed class CutLabViewRenderTests
     }
 
     [Fact]
+    public async Task RenderAsync_WithFiftyRestores_SharesRestoreStateWithinPayloadBudget()
+    {
+        const string stateMarker = "CutLabPayloadSizeFixture";
+        string stateJson = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            fixture = stateMarker,
+            cards = Enumerable.Range(1, 100).Select(index => new { name = $"Card {index}", text = new string('x', 512) }),
+        });
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            CutsMade = Enumerable.Range(1, 50)
+                .Select(index => new CutLabCutMadeRowView { CardName = $"Cut {index}", RoundKey = "test-round" })
+                .ToArray(),
+        };
+
+        string baseline = await RenderAsync(model);
+        string html = await RenderAsync(model with { CutLabStateJson = stateJson });
+
+        Assert.Equal(50, Regex.Matches(html, "form=\"cut-lab-restore-form\" name=\"CardName\"").Count);
+        string restoreForm = Regex.Match(html, "<form[^>]*id=\"cut-lab-restore-form\"[\\s\\S]*?</form>").Value;
+        Assert.Contains(stateMarker, restoreForm, StringComparison.Ordinal);
+        Assert.Contains("name=\"Decision\" value=\"restore\"", restoreForm, StringComparison.Ordinal);
+        int stateBytes = System.Text.Encoding.UTF8.GetByteCount(html)
+            - System.Text.Encoding.UTF8.GetByteCount(baseline);
+        Assert.InRange(stateBytes, stateJson.Length, 640_000);
+    }
+
+    [Fact]
     public async Task RenderAsync_MdfcProposalCutsMadeAndWhatif_RendersSlashTextAndCanonicalValues()
     {
         const string name = "Witch Enchanter // Witch-Blessed Meadow";
@@ -851,7 +959,7 @@ public sealed class CutLabViewRenderTests
         var callout = Regex.Match(html, "<p[^>]*data-cut-lab-lock-callout[^>]*>").Value;
         Assert.NotEmpty(callout);
         Assert.Equal(locked, callout.Contains("hidden", StringComparison.Ordinal));
-        Assert.Contains("No cards locked yet. Locking a card protects it from cuts.", html);
+        Assert.Contains("Only your commander is locked.", html);
     }
 
     [Fact]

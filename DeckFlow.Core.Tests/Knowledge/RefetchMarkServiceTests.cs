@@ -8,6 +8,7 @@ namespace DeckFlow.Core.Tests.Knowledge;
 
 public sealed class RefetchMarkServiceTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "refetch-mark-service-" + Guid.NewGuid().ToString("N"));
     private string DatabasePath => Path.Combine(_directory, "knowledge.db");
 
@@ -174,7 +175,7 @@ public sealed class RefetchMarkServiceTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
+        ClearPool(DatabasePath);
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
 

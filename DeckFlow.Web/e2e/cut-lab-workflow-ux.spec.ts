@@ -13,7 +13,7 @@ const importPoolToDecide = async (page: Page): Promise<void> => {
   await expandCutLabSection(page, 'cut-lab-section-competes');
   await openRoleGroup(page, 'Lands');
   await expect(page.locator('[data-cut-lab-lock-role="lands"]')).toBeVisible();
-  const decideStep = page.locator('[role="tab"][aria-label="Decide"]');
+  const decideStep = page.locator('[role="tab"][aria-label="Cut"]');
   await decideStep.click();
   await expect(decideStep).toHaveAttribute('aria-selected', 'true');
 };
@@ -56,10 +56,36 @@ test('G-2 activates exactly one panel through native tab dispatch', async ({ pag
   }
 });
 
+test('shows an open section on the first and second visit to Process, Plan, Decide, and Goals', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter', landing: 'none' });
+
+  const openSectionSummary = 'details[data-cutlab-mobile-collapse][open]:not(details:not([open]) *) > summary:visible';
+  const initialPanel = page.locator('[role="tabpanel"]:visible');
+  await expect(initialPanel.locator(openSectionSummary).first()).toBeVisible();
+
+  for (const visit of [1, 2]) {
+    for (const step of [1, 2, 3, 4]) {
+      const tab = page.locator(`#cut-lab-step-tab-${step}`);
+      const panel = page.locator(`#cut-lab-step-panel-${step}`);
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expect(panel.locator(openSectionSummary).first(), `step ${step}, visit ${visit}`).toBeVisible();
+
+      if (visit === 1) {
+        await panel.locator('details[data-cutlab-mobile-collapse][open]').evaluateAll(sections => {
+          for (const section of sections as HTMLDetailsElement[]) {
+            section.open = false;
+          }
+        });
+      }
+    }
+  }
+});
+
 test('G-3 keeps Decide page bulk below the desktop and mobile headroom thresholds', async ({ page }) => {
   await importPoolToDecide(page);
 
-  const decideTab = page.locator('[role="tab"][aria-label="Decide"]');
+  const decideTab = page.locator('[role="tab"][aria-label="Cut"]');
   await expect(decideTab).toBeVisible();
   await expect(decideTab).toHaveAttribute('aria-disabled', 'false');
   await decideTab.click();
@@ -91,10 +117,10 @@ test('G-4 collapses intake after import and exposes the commander summary', asyn
   await expect(commanderSummary).toBeInViewport();
 });
 
-test('G-5 keeps the complete Accept button visible and hit-testable while Decide evidence scrolls', async ({ page }) => {
+const openScrollableCutProposal = async (page: Page): Promise<void> => {
   await importPoolToDecide(page);
 
-  const decideTab = page.locator('[role="tab"][aria-label="Decide"]');
+  const decideTab = page.locator('[role="tab"][aria-label="Cut"]');
   await decideTab.click();
   await expect(decideTab).toHaveAttribute('aria-selected', 'true');
   // The Decide step no longer guarantees cut rounds is expanded; expand it through the UI before controls enter the accessibility tree.
@@ -107,55 +133,177 @@ test('G-5 keeps the complete Accept button visible and hit-testable while Decide
     scrollDepth.setAttribute('aria-hidden', 'true');
     body.appendChild(scrollDepth);
   });
-  await page.locator(`#${panelId!}`).evaluate((panel) => panel.scrollIntoView({ block: 'end' }));
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+};
+
+const scrollThroughProposalEvidence = async (page: Page, selector = '.cutlab-proposal--pinned'): Promise<void> => {
+  await page.locator(selector).evaluate((proposal) => {
+    const start = window.scrollY + proposal.getBoundingClientRect().top;
+    window.scrollTo({ top: start + 500, behavior: 'instant' });
+  });
+};
+
+const expectHeadingBelowStickyBars = async (page: Page): Promise<void> => {
+  const heading = page.locator('.cutlab-proposal--pinned .cutlab-proposal__heading');
+  await expect.poll(() => heading.evaluate((element) => {
+    const headingRect = element.getBoundingClientRect();
+    const bars = document.querySelectorAll('.cutlab-step-rail, .cutlab-progress.cutlab-sticky-bar');
+    const bottoms = Array.from(bars)
+      .filter((bar) => getComputedStyle(bar).position === 'sticky')
+      .map((bar) => bar.getBoundingClientRect())
+      .filter((rect) => rect.height > 0 && rect.left < headingRect.right && rect.right > headingRect.left)
+      .map((rect) => rect.bottom);
+    return headingRect.top - Math.max(0, ...bottoms);
+  }), 'proposal heading starts below the stacked sticky bars').toBeGreaterThanOrEqual(0);
+};
+
+const expectPinnedAcceptButton = async (page: Page): Promise<void> => {
+  await openScrollableCutProposal(page);
+  await scrollThroughProposalEvidence(page);
+  await expectHeadingBelowStickyBars(page);
 
   const acceptButton = page.getByRole('button', { name: 'Accept cut' });
   await expect(acceptButton).toBeVisible();
-  if (page.viewportSize()?.width === 390) {
-    const headingLineCount = await page.locator('.cutlab-proposal__pinned-row .cutlab-proposal__heading').evaluate((heading) => {
-      const cardButton = heading.querySelector('button');
-      if (cardButton) cardButton.textContent = 'Sword of Feast and Famine';
-      const textLineTops = new Set<number>();
-      const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
-      let textNode = walker.nextNode();
-      while (textNode) {
-        if (textNode.textContent?.trim()) {
-          const textRange = document.createRange();
-          textRange.selectNodeContents(textNode);
-          for (const rect of textRange.getClientRects()) {
-            textLineTops.add(Math.round(rect.top));
-          }
-        }
-        textNode = walker.nextNode();
-      }
-      return textLineTops.size;
-    });
-    expect(headingLineCount, 'long proposed card name wraps within two heading lines').toBeLessThanOrEqual(2);
-  }
   const result = await acceptButton.evaluate((button) => {
     const rect = button.getBoundingClientRect();
-    const offset = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cutlab-pinned-offset')) || 0;
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
     return {
       y: rect.y,
       bottom: rect.y + rect.height,
       innerHeight: window.innerHeight,
-      stickyOffset: offset,
       isHit: hit === button || Boolean(hit && button.contains(hit)),
     };
   });
 
-  expect(result.y, 'Accept button starts below the stacked sticky offset').toBeGreaterThanOrEqual(result.stickyOffset);
+  expect(result.y, 'Accept button starts inside the viewport').toBeGreaterThanOrEqual(0);
   expect(result.bottom, 'Accept button is fully inside the viewport').toBeLessThanOrEqual(result.innerHeight);
-  expect(result.isHit, 'Accept button centre is not covered by another sticky layer').toBe(true);
+  expect.soft(result.isHit, 'Accept button centre is not covered by another sticky layer').toBe(true);
+};
+
+test('G-5 keeps the complete Accept button visible and hit-testable while Decide evidence scrolls', async ({ page }) => {
+  if ((page.viewportSize()?.width ?? 0) > 640) {
+    await expectPinnedAcceptButton(page);
+    return;
+  }
+
+  await openScrollableCutProposal(page);
+  const proposal = page.locator('.cutlab-proposal');
+  const heading = proposal.locator('.cutlab-proposal__heading');
+  const accept = proposal.getByRole('button', { name: /^Accept cut for / });
+  await expect(accept).toHaveCount(1);
+  const cardName = await heading.locator('.cutlab-card-link').innerText();
+  await scrollThroughProposalEvidence(page, '.cutlab-proposal');
+
+  const acceptBounds = await accept.evaluate(button => {
+    const rect = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      left: rect.left,
+      right: rect.right,
+      height: innerHeight,
+      width: innerWidth,
+      hit: button.contains(hit),
+    };
+  });
+  expect(acceptBounds.top, 'the full Accept button starts inside the viewport').toBeGreaterThanOrEqual(0);
+  expect(acceptBounds.bottom, 'the full Accept button ends inside the viewport').toBeLessThanOrEqual(acceptBounds.height);
+  expect(acceptBounds.left, 'the Accept button fits within the left viewport edge').toBeGreaterThanOrEqual(0);
+  expect(acceptBounds.right, 'the Accept button fits within the right viewport edge').toBeLessThanOrEqual(acceptBounds.width);
+  expect(acceptBounds.hit, 'the Accept button receives pointer input').toBe(true);
+
+  const strip = proposal.locator('.cutlab-proposal__decision-strip');
+  await expect(strip.locator('.cutlab-proposal__decision-card')).toHaveText(cardName);
+  const reject = strip.getByRole('button', { name: /^Reject cut for / });
+  await expect(reject).toHaveCount(1);
+  for (const button of [accept, reject]) {
+    await expect(button).toHaveAttribute('type', 'submit');
+    await button.click({ trial: true });
+  }
+
+  await expect.poll(() => strip.evaluate(element => {
+    const bars = document.querySelectorAll('.cutlab-step-rail, .cutlab-progress.cutlab-sticky-bar');
+    const bottom = Math.max(0, ...Array.from(bars)
+      .filter(bar => getComputedStyle(bar).position === 'sticky')
+      .map(bar => bar.getBoundingClientRect().bottom));
+    return Math.abs(element.getBoundingClientRect().top - bottom);
+  }), 'the decision strip sits directly below the stacked sticky bars').toBeLessThanOrEqual(4);
+  expect(await heading.evaluate(element => element.getBoundingClientRect().bottom),
+    'the full proposal heading scrolls away').toBeLessThanOrEqual(0);
 });
+
+for (const [width, height] of [[800, 900], [800, 700], [700, 700], [641, 600], [1023, 600]]) {
+  test(`G-5 keeps the proposal controls and count bar hit-testable at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openScrollableCutProposal(page);
+
+    await scrollThroughProposalEvidence(page);
+    await expectHeadingBelowStickyBars(page);
+    const proposal = page.locator('.cutlab-proposal--pinned');
+    const heading = proposal.locator('.cutlab-proposal__heading');
+    const labelHit = await heading.evaluate((element) => {
+      const label = element.firstChild;
+      if (!(label instanceof Text) || !label.data.startsWith('Proposed cut:')) {
+        throw new Error('Expected the proposal heading to start with the Proposed cut: text node');
+      }
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const rect = range.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return { insideHeading: element.contains(hit), hitClass: hit?.className };
+    });
+    expect.soft(labelHit.insideHeading, `while pinned: Proposed cut: label (hit ${labelHit.hitClass})`).toBe(true);
+    for (const target of [
+      heading,
+      heading.locator('button'),
+      proposal.getByRole('button', { name: 'Accept cut' }),
+    ]) {
+      const result = await target.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return {
+          visible: rect.top >= 0 && rect.bottom <= window.innerHeight,
+          hit: element.contains(hit),
+          target: element.textContent?.trim(),
+          hitClass: hit?.className,
+        };
+      });
+      expect.soft(result, `while pinned: ${result.target} (hit ${result.hitClass})`).toMatchObject({ visible: true, hit: true });
+    }
+    await expectStickyBarBelowRail(page, '.cutlab-progress.cutlab-sticky-bar');
+  });
+}
+
+test('keeps the Review pool count bar hit-testable below the rail at 800px', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await importPoolToDecide(page);
+  await page.getByRole('tab', { name: 'Plan and lock' }).click();
+  await expandCutLabSection(page, 'cut-lab-section-lock-pool');
+  await page.locator('.cutlab-sticky-bar--pool').evaluate((bar) => {
+    window.scrollTo(0, bar.getBoundingClientRect().top + window.scrollY + 150);
+  });
+  await expectStickyBarBelowRail(page, '.cutlab-sticky-bar--pool');
+});
+
+const expectStickyBarBelowRail = async (page: Page, selector: string): Promise<void> => {
+  await expect.poll(() => page.locator(selector).evaluate((bar) => {
+    const rail = document.querySelector('.cutlab-step-rail')!;
+    const railRect = rail.getBoundingClientRect();
+    const rect = bar.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return { railIsStuck: railRect.top === 0, belowRail: rect.top >= railRect.bottom, hit: bar.contains(hit) };
+  }), 'count bar is below the stuck rail and receives pointer hits').toEqual({
+    railIsStuck: true,
+    belowRail: true,
+    hit: true,
+  });
+};
 
 // R2-2/F-1: guard production-rendered markup; overlap precondition prevents a vacuous hit test.
 test('G-6 lets a workflow control beneath the pinned proposal receive a click', async ({ page }) => {
   await importPoolToDecide(page);
 
-  const decideTab = page.locator('[role="tab"][aria-label="Decide"]');
+  const decideTab = page.locator('[role="tab"][aria-label="Cut"]');
   await decideTab.click();
   await expect(decideTab).toHaveAttribute('aria-selected', 'true');
   // The Decide step no longer guarantees cut rounds is expanded; expand it through the UI before controls enter the accessibility tree.
@@ -169,7 +317,10 @@ test('G-6 lets a workflow control beneath the pinned proposal receive a click', 
   const wasOpen = await details.evaluate((element) => (element as HTMLDetailsElement).open);
 
   const measure = () => page.evaluate(() => {
-    const pinned = document.querySelector<HTMLElement>('.cutlab-proposal--pinned');
+    const pinnedSelector = matchMedia('(max-width: 640px)').matches
+      ? '.cutlab-proposal__decision-strip'
+      : '.cutlab-proposal--pinned';
+    const pinned = document.querySelector<HTMLElement>(pinnedSelector);
     const summary = document.querySelector<HTMLElement>('details[data-cut-lab-delta-expander] > summary');
     if (!pinned || !summary) throw new Error('Pinned proposal or delta-expander summary was not rendered.');
 
@@ -247,8 +398,9 @@ test('Decide callout opens Plan and follows non-commander locks without reload',
   await expect(page.locator('tr[data-cut-lab-commander="true"] input[data-cut-lab-lock-card]')).toBeChecked();
   await expect(page.locator('tr[data-cut-lab-commander="false"] input[data-cut-lab-lock-card]:checked')).toHaveCount(0);
   await expect(callout).toBeVisible();
+  await expect(callout).toContainText('Only your commander is locked.');
   await callout.getByRole('link', { name: 'Lock your pool', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Plan', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Plan and lock', exact: true })).toHaveAttribute('aria-selected', 'true');
   const lockPool = page.locator('#cut-lab-section-lock-pool');
   await expect(lockPool).toHaveAttribute('open', '');
   await expect(lockPool).toBeInViewport();
@@ -256,13 +408,13 @@ test('Decide callout opens Plan and follows non-commander locks without reload',
   const lock = lockPool.locator('tr[data-cut-lab-card="Plains"] input[data-cut-lab-lock-card]');
   await lock.check();
   await expect(callout).toHaveAttribute('hidden', '');
-  await page.getByRole('tab', { name: 'Decide', exact: true }).click();
+  await page.getByRole('tab', { name: 'Cut', exact: true }).click();
   await expect(callout).toBeHidden();
-  await page.getByRole('tab', { name: 'Plan', exact: true }).click();
+  await page.getByRole('tab', { name: 'Plan and lock', exact: true }).click();
   await expandCutLabSection(page, 'cut-lab-section-lock-pool');
   await lock.uncheck();
   await expect(callout).not.toHaveAttribute('hidden', '');
-  await page.getByRole('tab', { name: 'Decide', exact: true }).click();
+  await page.getByRole('tab', { name: 'Cut', exact: true }).click();
   await expect(callout).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-t2c-document', 'original');
 });
@@ -270,7 +422,7 @@ test('Decide callout opens Plan and follows non-commander locks without reload',
 test('Manage packages opens Plan with Lock your pool and Packages in viewport', async ({ page }) => {
   await importPoolToDecide(page);
   await page.getByRole('link', { name: 'Manage packages', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Plan', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Plan and lock', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#cut-lab-section-lock-pool')).toHaveAttribute('open', '');
   const packages = page.locator('#cut-lab-section-packages');
   await expect(packages).toHaveAttribute('open', '');
@@ -300,4 +452,128 @@ test('restart rounds wraps inside its Decide card at 390px', async ({ page }) =>
   expect(bounds.right).toBeLessThanOrEqual(bounds.cardRight);
   expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.clientWidth);
   expect(bounds.whiteSpace).not.toBe('nowrap');
+});
+
+test('lands on Review pool after importing and labels disclosures once', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter', landing: 'none' });
+
+  await expect.soft(page.getByRole('tab', { name: 'Review pool' })).toHaveAttribute('aria-selected', 'true');
+  const titles = [
+    ['constraints', 'Constraints'],
+    ['competes', 'How your pool competes'],
+    ['by-type', 'By type'],
+    ['by-subtype', 'By subtype'],
+    ['structural', 'Structural findings'],
+    ['role-floors', 'Role floors'],
+    ['plan-panel', 'Plan profile'],
+    ['lock-pool', 'Lock your pool'],
+    ['packages', 'Packages'],
+    ['cut-rounds', 'Cut rounds'],
+    ['tune', 'Tune quantities'],
+    ['goals', 'Goals'],
+    ['export', 'Export'],
+  ];
+  for (const [id, title] of titles) {
+    const details = page.locator(`#cut-lab-section-${id}`);
+    const summary = details.locator(':scope > summary');
+    await expect.soft(summary).toHaveText(title);
+    await expect.soft(summary.getByRole('heading', { name: title, exact: true, includeHidden: true })).toHaveCount(1, { timeout: 700 });
+    await expect.soft(details.getByRole('heading', { name: title, exact: true, includeHidden: true })).toHaveCount(1, { timeout: 700 });
+  }
+});
+
+test('returns to the goals table after recalculating', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter', landing: 'none' });
+  const goalsTab = page.getByRole('tab', { name: 'Check goals' });
+  await goalsTab.click();
+  const goals = page.locator('#cut-lab-section-goals');
+  if (await goals.getAttribute('open') === null) {
+    await goals.locator('summary').click();
+  }
+  const target = goals.getByRole('spinbutton').first();
+  const nextTurn = await target.inputValue() === '7' ? '8' : '7';
+  await target.fill(nextTurn);
+  await goals.getByRole('button', { name: 'Recalculate goals' }).click();
+  await expect.soft(page).toHaveURL(/\/cut-lab\/goals$/);
+  await expect.soft(target).toHaveValue(nextTurn);
+  await expect.soft(goalsTab).toHaveAttribute('aria-selected', 'true');
+  await expect.soft(goals.locator('summary')).toBeInViewport({ ratio: 1 });
+  await expect(goals).toBeFocused();
+});
+
+test('wraps long Structural findings combo badges on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/cut-lab');
+  await page.locator('.cutlab-workspace').evaluate(workspace => {
+    const finding = document.createElement('div');
+    finding.className = 'cutlab-finding__item';
+    finding.innerHTML = `<div class="kb-chip-area__chips">
+      <button class="kb-chip cutlab-role-chip" type="button">
+        <span>Underworld Breach</span>
+        <span class="cutlab-combo-badge cutlab-combo-badge--near">Combo option: add Chandra, Hope's Beacon and The One Ring</span>
+      </button>
+    </div>`;
+    // Model the narrow content column inside the mobile Structural findings card.
+    finding.style.maxWidth = '14rem';
+    workspace.append(finding);
+  });
+  const badge = page.getByText("Combo option: add Chandra, Hope's Beacon and The One Ring");
+  await expect(badge).toBeVisible();
+  expect(await badge.evaluate(element => {
+    const text = document.createRange();
+    text.selectNodeContents(element);
+    return text.getClientRects().length;
+  })).toBeGreaterThan(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test('moves focus to Cut Lab heading after Back to top', async ({ page }) => {
+  await page.goto('/cut-lab');
+  await page.evaluate(() => {
+    document.body.style.minHeight = '200vh';
+    window.scrollTo(0, 500);
+  });
+  const backToTop = page.getByRole('button', { name: 'Back to top' });
+  await backToTop.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Cut Lab', exact: true })).toBeFocused();
+});
+
+test('new package opens its editor and updates the row label', async ({ page }) => {
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
+  await page.getByRole('tab', { name: 'Plan and lock' }).click();
+  await expandCutLabSection(page, 'cut-lab-section-lock-pool');
+  const select = page.locator('select[data-cut-lab-package-card]').first();
+  await select.selectOption('__new__');
+  const input = page.locator('[data-cut-lab-new-package-input]');
+  await expect(input).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport();
+  await input.fill('Test package');
+  await page.locator('[data-cut-lab-new-package-save]').click();
+  await expect(select.locator('option:checked')).toHaveText('Test package');
+  await expect(select.locator('..').locator('.df-select__trigger')).toHaveText('Test package');
+});
+
+test('desktop pool scroll keeps the count and focused row unobscured', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop geometry only');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
+  await page.getByRole('tab', { name: 'Plan and lock' }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Lock your pool', exact: true }).click();
+  const section = page.locator('#cut-lab-section-lock-pool');
+  await expect(section.locator('summary').first()).toBeInViewport({ ratio: 1 });
+  const region = section.locator('.history-timeline__wrap');
+  const count = section.locator('.cutlab-sticky-bar--pool');
+  await expect.poll(() => region.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  const lock = region.locator('tbody input[type="checkbox"]:enabled').last();
+  await lock.focus();
+  await expect(lock).toBeFocused();
+  await expect.poll(async () => {
+    const bar = await count.boundingBox();
+    const row = await lock.locator('xpath=ancestor::tr').boundingBox();
+    const scroll = await region.boundingBox();
+    return !!bar && !!row && !!scroll && bar.y >= 0 && row.y >= bar.y + bar.height - 1
+      && row.y + row.height <= Math.min(900, scroll.y + scroll.height) + 1;
+  }).toBe(true);
+  await expect.poll(() => region.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
 });

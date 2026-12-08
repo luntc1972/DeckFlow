@@ -6,7 +6,9 @@ namespace DeckFlow.Web.Models;
 /// <param name="IsComplete">Whether the workflow step has been completed.</param>
 /// <param name="IsEnabled">Whether the workflow step can be activated.</param>
 /// <param name="SubmitFormId">Optional form id to bind as a submit activator instead of a client-side button.</param>
-public sealed record WorkflowStepTab(int Step, string Label, bool IsComplete, bool IsEnabled = true, string? SubmitFormId = null);
+/// <param name="ShortLabel">Optional visible label for narrow screens.</param>
+/// <param name="Description">Optional visible and accessible description. An empty string reserves a hidden description for client updates.</param>
+public sealed record WorkflowStepTab(int Step, string Label, bool IsComplete, bool IsEnabled = true, string? SubmitFormId = null, string? ShortLabel = null, string? Description = null);
 
 /// <summary>Configuration for rendering shared workflow step tabs.</summary>
 /// <param name="AriaLabel">Accessible label for the tab list.</param>
