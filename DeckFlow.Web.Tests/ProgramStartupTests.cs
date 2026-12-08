@@ -1,5 +1,8 @@
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Loading;
+using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Tests.Infrastructure;
@@ -21,6 +24,20 @@ namespace DeckFlow.Web.Tests;
 [Collection("AdminEnvSerial")]
 public sealed class ProgramStartupTests
 {
+    [Fact]
+    public async Task BuildApp_ResolvesDeckImportersInRequestScope()
+    {
+        using var dataDirectory = new RealHostDataDirectory();
+        await using var app = Program.BuildApp(Array.Empty<string>());
+        using var scope = app.Services.CreateScope();
+
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IDeckEntryLoader>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IMoxfieldDeckImporter>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IArchidektDeckImporter>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<MoxfieldParser>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<ArchidektParser>());
+    }
+
     [Fact]
     public void CategoryKnowledgeRepository_ResolvesWithoutCreatorStyleRegistration()
     {
