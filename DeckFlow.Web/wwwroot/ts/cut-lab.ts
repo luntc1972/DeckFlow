@@ -1433,6 +1433,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   let restoreInvalidatedPreview: (() => void) | null = null;
   let planApplySubmitInFlight = false;
   let roleOverrideSubmitInFlight = false;
+  let activeMutationCount = 0;
+  let restoreMutationLockControls: (() => void) | null = null;
   const isAnyCutLabMutationInFlight = (): boolean => activeMutationCount > 0;
   const isExclusiveMutationInFlight = (): boolean => roleOverrideSubmitInFlight || activeLockRefresh;
   let planApplyPendingChange = false;
@@ -4507,8 +4509,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     };
   };
 
-  let activeMutationCount = 0;
-  let restoreMutationLockControls: (() => void) | null = null;
   const beginMutation = (setInFlight: (inFlight: boolean) => void): (() => void) => {
     setInFlight(true);
     if (++activeMutationCount === 1) {
