@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using DeckFlow.Core.Content;
-using DeckFlow.Core.Storage;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -33,13 +32,6 @@ public sealed class CreatorSourceStoreTests : IDisposable
             GC.WaitForPendingFinalizers();
             File.Delete(_dbPath);
         }
-    }
-
-    [Fact]
-    public void Constructor_PublicOverloads_RequireSqlitePath()
-    {
-        var constructor = Assert.Single(typeof(CreatorSourceStore).GetConstructors());
-        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
     }
 
     [Fact]

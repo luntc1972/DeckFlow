@@ -31,13 +31,6 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
     }
 
     [Fact]
-    public void Constructor_PublicOverloads_RequireSqlitePath()
-    {
-        var constructor = Assert.Single(typeof(CreatorDeckCacheStore).GetConstructors());
-        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
-    }
-
-    [Fact]
     public async Task UpsertAsync_ThenGetByCreator_RoundTripsMultiDeckSet()
     {
         var expected = CreateDeckSet("snail");

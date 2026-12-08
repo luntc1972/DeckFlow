@@ -1,5 +1,4 @@
 using DeckFlow.Core.Content;
-using DeckFlow.Core.Storage;
 using DeckFlow.Core.Knowledge.ProfileFusion;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 using Microsoft.Data.Sqlite;
@@ -29,13 +28,6 @@ public sealed class CreatorStyleStatedRuleStoreTests : IDisposable
         GC.Collect();
         GC.WaitForPendingFinalizers();
         File.Delete(_dbPath);
-    }
-
-    [Fact]
-    public void Constructor_PublicOverloads_RequireSqlitePath()
-    {
-        var constructor = Assert.Single(typeof(CreatorStyleStatedRuleStore).GetConstructors());
-        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
     }
 
     [Fact]

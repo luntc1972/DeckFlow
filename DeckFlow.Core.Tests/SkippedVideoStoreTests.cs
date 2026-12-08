@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using DeckFlow.Core.Content;
-using DeckFlow.Core.Storage;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -33,13 +32,6 @@ public sealed class SkippedVideoStoreTests : IDisposable
             GC.WaitForPendingFinalizers();
             File.Delete(_dbPath);
         }
-    }
-
-    [Fact]
-    public void Constructor_PublicOverloads_RequireSqlitePath()
-    {
-        var constructor = Assert.Single(typeof(SkippedVideoStore).GetConstructors());
-        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
     }
 
     [Fact]

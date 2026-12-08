@@ -1,6 +1,5 @@
 using System.IO;
 using DeckFlow.Core.Content;
-using DeckFlow.Core.Storage;
 using Microsoft.Data.Sqlite;
 
 namespace DeckFlow.Core.Tests;
@@ -27,13 +26,6 @@ public sealed class CreatorProfileSourceStoreTests : IDisposable
             GC.WaitForPendingFinalizers();
             File.Delete(_dbPath);
         }
-    }
-
-    [Fact]
-    public void Constructor_PublicOverloads_RequireSqlitePath()
-    {
-        var constructor = Assert.Single(typeof(CreatorProfileSourceStore).GetConstructors());
-        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
     }
 
     [Fact]

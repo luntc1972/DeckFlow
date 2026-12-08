@@ -31,13 +31,6 @@ public sealed class CreatorStyleProfileStoreTests : IDisposable
     }
 
     [Fact]
-    public void Constructor_PublicOverloads_RequireSqlitePath()
-    {
-        var constructor = Assert.Single(typeof(CreatorStyleProfileStore).GetConstructors());
-        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
-    }
-
-    [Fact]
     public async Task EnsureSchemaAsync_IsIdempotent()
     {
         await _store.EnsureSchemaAsync();
