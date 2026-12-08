@@ -322,6 +322,37 @@ describe('Cut Lab lock refresh', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it.each(paths.filter(([path]) => path === 'package lock' || path === 'role Lock all'))(
+    'rebuilds kept list after a failed %s refresh', async (_path, lock) => {
+      fixture();
+      const details = document.querySelector<HTMLElement>('#cut-lab-section-kept')!;
+      const section = document.createElement('section');
+      section.className = 'result-panel';
+      details.before(section);
+      section.append(details);
+      proposal().id = 'cut-lab-section-cut-rounds';
+      proposal().classList.add('result-panel');
+      const state = JSON.parse(stateInput().value);
+      state.decisions = [
+        { cardName: 'Counterspell', kind: 'Rejected', round: 'round-1', ordinal: 1 },
+      ];
+      stateInput().value = JSON.stringify(state);
+      const row = () => document.querySelector('#cut-lab-section-kept .cutlab-cuts-made__row');
+      const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
+      vi.stubGlobal('fetch', fetchMock);
+
+      expect(row()).not.toBeNull();
+      expect(poolLock('Counterspell').checked).toBe(false);
+      lock();
+
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledWith('/api/cut-lab/refresh', expect.anything());
+      expect(poolLock('Counterspell').checked).toBe(true);
+      expect(JSON.parse(stateInput().value).pool).toContainEqual(expect.objectContaining({ name: 'Counterspell', isLocked: true }));
+      await vi.waitFor(() => expect(row()).toBeNull());
+    },
+  );
+
   it('keeps non-proposal pool locks and non-terminal unlocks local', () => {
     fixture();
     const fetchMock = vi.fn();
