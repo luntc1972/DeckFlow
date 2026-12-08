@@ -5572,16 +5572,23 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
   };
 
+  const readLockMap = (state: Partial<CutLabStateSnapshot> | null): Map<string, boolean> =>
+    new Map(state?.pool?.map(card => [normalizeAsciiCase(card.name), card.isLocked]));
+
+  const restoreLockCheckboxesFromState = (): void => {
+    const locks = readLockMap(tryReadSerializedState());
+    getPoolRows().forEach(row => {
+      const checkbox = getLockCheckbox(row);
+      if (checkbox) {
+        checkbox.checked = locks.get(normalizeAsciiCase(row.dataset.cutLabCard ?? '')) ?? false;
+      }
+    });
+    refreshDerivedLockUi(buildPoolIndex());
+  };
+
   const handleLockChange = (locked: boolean, rowLock?: HTMLButtonElement): void => {
     if (isAnyCutLabMutationInFlight()) {
-      const locks = new Map(tryReadSerializedState()?.pool?.map(card => [normalizeAsciiCase(card.name), card.isLocked]));
-      getPoolRows().forEach(row => {
-        const checkbox = getLockCheckbox(row);
-        if (checkbox) {
-          checkbox.checked = locks.get(normalizeAsciiCase(row.dataset.cutLabCard ?? '')) ?? false;
-        }
-      });
-      refreshDerivedLockUi(buildPoolIndex());
+      restoreLockCheckboxesFromState();
       return;
     }
 
@@ -5599,7 +5606,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     refreshAndSerialize(true, readState);
 
     const latestDecisions = getLatestDecisions(previousState);
-    const previousLocks = new Map(previousState?.pool?.map(card => [normalizeAsciiCase(card.name), card.isLocked]));
+    const previousLocks = readLockMap(previousState);
     const softKeepChanged = readState()?.pool?.some(card => {
       const name = normalizeAsciiCase(card.name);
       const kind = latestDecisions.get(name)?.kind;
