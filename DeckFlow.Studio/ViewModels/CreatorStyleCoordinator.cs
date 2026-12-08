@@ -19,7 +19,7 @@ public sealed class CreatorStyleCoordinator(
     /// <summary>Loads only creator summaries that are not suppressed.</summary>
     public async Task<IReadOnlyList<CreatorStyleProfileSummary>> GetAvailableCreatorsAsync(CancellationToken cancellationToken = default)
     {
-        var (_, visible, _) = await LoadVisibleAsync(null, cancellationToken).ConfigureAwait(false);
+        var (visible, _) = await LoadVisibleAsync(null, cancellationToken).ConfigureAwait(false);
         return visible;
     }
 
@@ -30,7 +30,7 @@ public sealed class CreatorStyleCoordinator(
         IReadOnlyList<CreatorStyleProfileSummary>? summaries = null;
         try
         {
-            var (_, visible, unsuppressed) = await LoadVisibleAsync(request.CreatorSlug, cancellationToken).ConfigureAwait(false);
+            var (visible, unsuppressed) = await LoadVisibleAsync(request.CreatorSlug, cancellationToken).ConfigureAwait(false);
             summaries = visible;
             if (string.IsNullOrWhiteSpace(request.CreatorSlug))
             {
@@ -67,9 +67,9 @@ public sealed class CreatorStyleCoordinator(
         }
     }
 
-    private async Task<(IReadOnlyList<CreatorStyleProfileSummary> All, IReadOnlyList<CreatorStyleProfileSummary> Visible, IReadOnlySet<string> Unsuppressed)> LoadVisibleAsync(string? extraSlug, CancellationToken ct)
+    private async Task<(IReadOnlyList<CreatorStyleProfileSummary> Visible, IReadOnlySet<string> Unsuppressed)> LoadVisibleAsync(string? extraSlug, CancellationToken ct)
     {
-        var loaded = await LoadSummariesAsync(ct).ConfigureAwait(false);
+        var loaded = await profileStore.GetAllAsync(ct).ConfigureAwait(false);
         var slugs = loaded.Select(summary => summary.Slug);
         if (!string.IsNullOrWhiteSpace(extraSlug))
         {
@@ -78,18 +78,6 @@ public sealed class CreatorStyleCoordinator(
 
         var unsuppressed = await suppressionGate.GetUnsuppressedAsync(slugs, ct).ConfigureAwait(false);
         var visible = loaded.Where(summary => unsuppressed.Contains(summary.Slug)).ToArray();
-        return (loaded, visible, unsuppressed);
-    }
-
-    private async Task<IReadOnlyList<CreatorStyleProfileSummary>> LoadSummariesAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await profileStore.GetAllAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (NotSupportedException)
-        {
-            return Array.Empty<CreatorStyleProfileSummary>();
-        }
+        return (visible, unsuppressed);
     }
 }

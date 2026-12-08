@@ -10,6 +10,8 @@ internal sealed class CountingCreatorStyleProfileStore : ICreatorStyleProfileSto
 {
     public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
     public int ReadCount { get; private set; }
+    public Task<IReadOnlyList<CreatorStyleProfileSummary>> GetAllAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<CreatorStyleProfileSummary>>(Array.Empty<CreatorStyleProfileSummary>());
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task UpsertAsync(CreatorStyleProfile profile, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task<CreatorStyleProfile?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default)

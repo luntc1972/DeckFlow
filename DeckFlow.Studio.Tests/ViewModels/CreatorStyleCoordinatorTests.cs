@@ -86,6 +86,24 @@ public sealed class CreatorStyleCoordinatorTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildAsync_ProfileListingThrows_ReturnsGenericFailureNotice(bool notSupported)
+    {
+        var store = new CreatorStyleTestStore("control")
+        {
+            Load = _ => throw (notSupported ? new NotSupportedException() : new InvalidOperationException())
+        };
+        var packets = new CreatorStyleTestPackets();
+        var coordinator = Create(store, packets);
+        var (result, summaries) = await coordinator.BuildAsync(new CreatorStyleRequest { CreatorSlug = "control", DeckText = "deck" });
+        Assert.Equal("Something went wrong building the critique packet. Try again in a few minutes.", result.Notice);
+        Assert.Empty(result.ArtifactText);
+        Assert.Null(summaries);
+        Assert.Empty(packets.Requests);
+    }
+
+    [Theory]
     [InlineData(false, "Something went wrong building the critique packet. Try again in a few minutes.")]
     [InlineData(true, "The request was canceled before a critique could be generated. Try again.")]
     public async Task BuildAsync_PacketServiceThrows_ReturnsOperatorNotice(bool canceled, string notice)
