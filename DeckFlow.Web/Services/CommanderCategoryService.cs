@@ -51,8 +51,7 @@ public sealed class CommanderCategoryService : ICommanderCategoryService
         ArgumentException.ThrowIfNullOrWhiteSpace(commanderName);
 
         var trimmed = commanderName.Trim();
-        var rows = await _knowledgeStore.GetCategoryRowsForCommanderAsync(trimmed, cancellationToken);
-        var deckCountByCanonicalKey = await _knowledgeStore.GetCategoryDeckCountsForCommanderAsync(trimmed, cancellationToken);
+        var (rows, deckCountByCanonicalKey) = await _knowledgeStore.GetCommanderCategoryKnowledgeAsync(trimmed, cancellationToken);
 
         var deckCount = includeProcessedDeckCount
             ? await _knowledgeStore.GetProcessedDeckCountAsync(cancellationToken)

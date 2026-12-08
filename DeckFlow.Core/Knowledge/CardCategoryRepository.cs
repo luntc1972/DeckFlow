@@ -421,8 +421,21 @@ internal sealed class CardCategoryRepository
 
     internal async Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(
         string commanderName, CancellationToken cancellationToken = default)
+        => (await GetCommanderCategoryKnowledgeAsync(commanderName, cancellationToken)).DeckCountsByCanonicalKey;
+
+    internal async Task<CommanderCategoryKnowledge> GetCommanderCategoryKnowledgeAsync(
+        string commanderName, CancellationToken cancellationToken = default)
     {
+        // Why: deck counts only count (card, category) pairs that survive the row filter, so loading the rows once
+        // serves both results; the commander page needs both and used to run the aggregate query twice.
         var rows = await GetCategoryRowsForCommanderAsync(commanderName, cancellationToken);
+        var counts = await CountCategoryDecksForCommanderAsync(commanderName, rows, cancellationToken);
+        return new CommanderCategoryKnowledge(rows, counts);
+    }
+
+    private async Task<IReadOnlyDictionary<string, int>> CountCategoryDecksForCommanderAsync(
+        string commanderName, IReadOnlyList<CategoryKnowledgeRow> rows, CancellationToken cancellationToken)
+    {
         var eligible = rows.Select(row => (row.CardName, row.Category)).ToHashSet();
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var deckKeys = new HashSet<string>(StringComparer.Ordinal);

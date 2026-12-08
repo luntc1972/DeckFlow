@@ -10,6 +10,24 @@ namespace DeckFlow.Web.Tests;
 public sealed class CommanderCategoryServiceTests
 {
     [Fact]
+    public async Task LookupAsync_CommanderRowsAndDeckCounts_LoadedInOneCombinedRead()
+    {
+        var store = new FakeCategoryKnowledgeStore
+        {
+            CategoryRowsResult = [new CategoryKnowledgeRow("Ramp", "Birds of Paradise", 2, 1)],
+            CommanderDeckCount = 20
+        };
+        store.Memberships.Add(new CategoryDeckMembership("Ramp", "Birds of Paradise", 1));
+        var service = new CommanderCategoryService(store);
+
+        var result = await service.LookupAsync("Atraxa, Praetors' Voice", CancellationToken.None);
+
+        Assert.Equal(1, store.GetCommanderCategoryKnowledgeCalls);
+        Assert.Equal(0, store.GetCategoryDeckCountsForCommanderCalls);
+        Assert.Single(result.Summaries);
+    }
+
+    [Fact]
     public async Task LookupAsync_ReadsCachedDataWithoutRunningCacheSweep()
     {
         var store = new FakeCategoryKnowledgeStore

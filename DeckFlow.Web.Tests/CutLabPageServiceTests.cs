@@ -4184,9 +4184,6 @@ public sealed class CutLabPageServiceTests
         public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<CategoryDeckMembership>> GetCategoryDeckMembershipForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
         public Task<int> GetCommanderDeckCountAsync(string commanderName, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
     }

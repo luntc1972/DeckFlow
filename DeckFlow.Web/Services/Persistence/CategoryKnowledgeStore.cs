@@ -559,11 +559,11 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<CategoryDeckMembership>> GetCategoryDeckMembershipForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
+    public async Task<CommanderCategoryKnowledge> GetCommanderCategoryKnowledgeAsync(string commanderName, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(commanderName);
         await EnsureSchemaReadyAsync(cancellationToken);
-        return await _repository.GetCategoryDeckMembershipForCommanderAsync(commanderName, cancellationToken: cancellationToken); // Why: production deliberately stays unfiltered so CommanderCategoryService behavior does not change.
+        return await _repository.GetCommanderCategoryKnowledgeAsync(commanderName, cancellationToken);
     }
 
     /// <summary>

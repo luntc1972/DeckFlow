@@ -142,6 +142,10 @@ public sealed class CategoryKnowledgeRepository
     public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
         => _cardCategory.GetCategoryDeckCountsForCommanderAsync(commanderName, cancellationToken);
 
+    /// <summary>Returns filtered commander rows and the deck counts derived from them in one row load.</summary>
+    public Task<CommanderCategoryKnowledge> GetCommanderCategoryKnowledgeAsync(string commanderName, CancellationToken cancellationToken = default)
+        => _cardCategory.GetCommanderCategoryKnowledgeAsync(commanderName, cancellationToken);
+
     /// <summary>
     /// Returns the processed-deck-only global baseline used for category lift calculations.
     /// </summary>

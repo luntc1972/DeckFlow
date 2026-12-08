@@ -20,9 +20,11 @@ public sealed class CategoryKnowledgeApiContractTests
     };
 
     [Fact]
-    public void EveryReaderMethod_HasRouteExceptGetCategoryRows()
+    public void EveryAbstractReaderMethod_HasRouteExceptGetCategoryRows()
     {
+        // Why: default-implemented members compose routed reads, so only abstract members need their own route.
         var readerMethods = typeof(ICategoryKnowledgeReader).GetMethods()
+            .Where(method => method.IsAbstract)
             .Select(method => method.Name)
             .Where(name => name != nameof(ICategoryKnowledgeReader.GetCategoryRowsAsync))
             .ToHashSet(StringComparer.Ordinal);

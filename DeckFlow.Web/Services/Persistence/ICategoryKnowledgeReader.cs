@@ -23,6 +23,14 @@ public interface ICategoryKnowledgeReader
     /// <summary>Returns distinct deck counts grouped by canonical category, excluding blank categories.</summary>
     Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default);
     /// <summary>
+    /// Returns filtered commander rows plus the deck counts derived from them. The default runs the two reads above;
+    /// a store backed by one database overrides it to load the rows only once.
+    /// </summary>
+    async Task<CommanderCategoryKnowledge> GetCommanderCategoryKnowledgeAsync(string commanderName, CancellationToken cancellationToken = default)
+        => new(
+            await GetCategoryRowsForCommanderAsync(commanderName, cancellationToken),
+            await GetCategoryDeckCountsForCommanderAsync(commanderName, cancellationToken));
+    /// <summary>
     /// Returns the number of decks already processed by the category cache.
     /// </summary>
     Task<int> GetProcessedDeckCountAsync(CancellationToken cancellationToken = default);

@@ -857,7 +857,7 @@ public sealed class CategoryKnowledgeStoreTests
     }
 
     [Fact]
-    public async Task GetCategoryDeckCountsForCommanderAsync_CanonicalSpellingsAndBlank_MatchesMembershipReduction()
+    public async Task GetCategoryDeckCountsForCommanderAsync_CanonicalSpellingsAndBlank_MatchesMembershipReductionAndCombinedRead()
     {
         await WithTemporaryUrlStoreAsync(async (store, repository) =>
         {
@@ -867,7 +867,7 @@ public sealed class CategoryKnowledgeStoreTests
             await store.PersistObservedCategoriesAsync("archidekt_live:first", "Sol Ring", ["Draw", "Card Draw"]);
             await store.PersistObservedCategoriesAsync("archidekt_live:second", "Sol Ring", ["Card Draw", " "]);
 
-            var memberships = await store.GetCategoryDeckMembershipForCommanderAsync("Krenko");
+            var memberships = await repository.GetCategoryDeckMembershipForCommanderAsync("Krenko");
             var expected = memberships
                 .Where(m => !string.IsNullOrWhiteSpace(m.Category))
                 .GroupBy(m => CategoryCanonicalizer.CanonicalKey(m.Category), StringComparer.Ordinal)
@@ -880,6 +880,10 @@ public sealed class CategoryKnowledgeStoreTests
 
             var rows = await reader.GetCategoryRowsForCommanderAsync("Krenko");
             Assert.Equal(rows.Take(1), await reader.GetCategoryRowsForCommanderAsync("Krenko", 0));
+
+            var combined = await reader.GetCommanderCategoryKnowledgeAsync("Krenko");
+            Assert.Equal(rows, combined.Rows);
+            Assert.Equal(actual.OrderBy(p => p.Key), combined.DeckCountsByCanonicalKey.OrderBy(p => p.Key));
         });
     }
 

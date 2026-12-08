@@ -695,6 +695,10 @@ public sealed class CategoryKnowledgeRepositoryTests : IDisposable
             .ToDictionary(g => g.Key, g => g.Select(m => m.DeckId).Distinct().Count(), StringComparer.Ordinal);
         var actual = await repository.GetCategoryDeckCountsForCommanderAsync("krenko");
         Assert.Equal(expected.OrderBy(p => p.Key), actual.OrderBy(p => p.Key));
+
+        var combined = await repository.GetCommanderCategoryKnowledgeAsync("krenko");
+        Assert.Equal(await repository.GetCategoryRowsForCommanderAsync("krenko"), combined.Rows);
+        Assert.Equal(actual.OrderBy(p => p.Key), combined.DeckCountsByCanonicalKey.OrderBy(p => p.Key));
         return actual;
     }
 
