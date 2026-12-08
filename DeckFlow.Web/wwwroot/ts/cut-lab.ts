@@ -1425,9 +1425,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   let whatifHandlersAttached = false;
   let planPanelHandlersAttached = false;
   let decisionSubmitInFlight = false;
-  let lockRevision = 0;
   let serverPatchRevision = 0;
-  let activeLockRefresh: { controller: AbortController; restoreButtons: () => void } | null = null;
+  let activeLockRefresh: { controller: AbortController; restoreButtons: () => void; release: () => void } | null = null;
   let restoreLockedProposal: (() => void) | null = null;
   let adjustSubmitInFlight = false;
   let whatifSubmitInFlight = false;
@@ -1435,7 +1434,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   let restoreInvalidatedPreview: (() => void) | null = null;
   let planApplySubmitInFlight = false;
   let roleOverrideSubmitInFlight = false;
-  const isAnyCutLabMutationInFlight = (): boolean => decisionSubmitInFlight || adjustSubmitInFlight || whatifSubmitInFlight || planApplySubmitInFlight || roleOverrideSubmitInFlight;
+  const isAnyCutLabMutationInFlight = (): boolean => decisionSubmitInFlight || adjustSubmitInFlight || whatifSubmitInFlight || planApplySubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh !== null;
   let planApplyPendingChange = false;
   let hasPickedArchetype = false;
   let appliedArchetype: string | null = null;
@@ -4300,7 +4299,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const handleWhatifPreview = async (form: HTMLFormElement, submitter: HTMLButtonElement | null): Promise<void> => {
-    if (whatifSubmitInFlight || roleOverrideSubmitInFlight) {
+    if (whatifSubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh) {
       return;
     }
 
@@ -4370,7 +4369,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const handleWhatifKeep = async (form: HTMLFormElement, submitter: HTMLButtonElement | null): Promise<void> => {
-    if (whatifSubmitInFlight || roleOverrideSubmitInFlight) {
+    if (whatifSubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh) {
       return;
     }
 
@@ -4855,6 +4854,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
       syncPlanPanel(persistedStrategySlugs, persistedThemeSlugs, persistedArchetype);
     };
+    if (activeLockRefresh) {
+      restorePersistedPlanPanel();
+      return;
+    }
     const nextState: Partial<CutLabStateSnapshot> = {
       ...persistedState,
       intent: {
@@ -4979,7 +4982,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const handleAdjustSubmit = async (form: HTMLFormElement, submitter: HTMLButtonElement | null): Promise<void> => {
-    if (adjustSubmitInFlight || roleOverrideSubmitInFlight) {
+    if (adjustSubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh) {
       return;
     }
 
@@ -5160,21 +5163,21 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return changed.length > 0;
   };
 
-  const applyPackageToggle = (packageId: string, locked: boolean): void => {
+  const applyPackageToggle = (packageId: string, locked: boolean, trigger: HTMLElement): void => {
     if (isAnyCutLabMutationInFlight()) {
-      handleLockChange(locked);
+      handleLockChange(locked, undefined, trigger);
       return;
     }
     if (setGroupLocks(getPackageMemberRows(packageId).map(getLockCheckbox), locked)) {
-      handleLockChange(locked);
+      handleLockChange(locked, undefined, trigger);
     }
   };
 
-  const toggleRoleLock = (roleKey: string): void => {
+  const toggleRoleLock = (roleKey: string, trigger: HTMLElement): void => {
     const lockableMembers = getLockableRoleCheckboxes(roleKey);
     const nextLockedState = !areAllLocked(lockableMembers);
     if (setGroupLocks(lockableMembers, nextLockedState)) {
-      handleLockChange(nextLockedState);
+      handleLockChange(nextLockedState, undefined, trigger);
     }
   };
 
@@ -5517,11 +5520,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const postLockRefresh = async (
-    revision: number,
     proposal: HTMLElement | null,
     lockedProposalName: string,
     readState: typeof tryReadSerializedState,
     rowLock?: HTMLButtonElement,
+    trigger?: HTMLElement,
   ): Promise<void> => {
     const form = getForm();
     const stateInput = form ? getStateInput(form) : null;
@@ -5539,7 +5542,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const patchRevision = serverPatchRevision;
     const decisionForm = proposal?.querySelector<HTMLFormElement>('form[data-cut-lab-decide-form]');
     const restoreButtons = setDecisionButtonsBusy(decisionForm ?? form, null);
-    activeLockRefresh = { controller, restoreButtons };
+    trigger?.setAttribute('aria-busy', 'true');
+    const release = beginMutation(inFlight => {
+      activeLockRefresh = inFlight ? { controller, restoreButtons, release: () => release() } : null;
+    });
     const timeout = window.setTimeout(() => controller.abort(), cutLabDecisionTimeoutMs);
     let patch: CutLabUiPatch | undefined;
     try {
@@ -5549,7 +5555,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         body: JSON.stringify({ cutLabStateJson: stateInput.value }),
         signal: controller.signal,
       });
-      if (response.ok && revision === lockRevision) {
+      if (response.ok) {
         const data = await response.json() as CutLabPatchResponse;
         patch = data.patch ?? undefined;
       }
@@ -5557,14 +5563,13 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       // Keep the local lock change and use the fallback below.
     } finally {
       window.clearTimeout(timeout);
-      if (revision === lockRevision) {
-        restoreButtons();
-        activeLockRefresh = null;
-      }
+      restoreButtons();
+      trigger?.removeAttribute('aria-busy');
+      release();
     }
 
     // A refresh must not replace a mutation already applied or still awaiting its response.
-    if (revision !== lockRevision || patchRevision !== serverPatchRevision || isAnyCutLabMutationInFlight()) {
+    if (patchRevision !== serverPatchRevision || isAnyCutLabMutationInFlight()) {
       return;
     }
 
@@ -5601,19 +5606,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     refreshDerivedLockUi(buildPoolIndex());
   };
 
-  const handleLockChange = (locked: boolean, rowLock?: HTMLButtonElement): void => {
+  const handleLockChange = (locked: boolean, rowLock?: HTMLButtonElement, trigger?: HTMLElement): void => {
     if (isAnyCutLabMutationInFlight()) {
       restoreLockCheckboxesFromState();
       return;
     }
 
-    const revision = ++lockRevision;
-    const interruptedRefresh = activeLockRefresh !== null;
-    if (activeLockRefresh) {
-      activeLockRefresh.controller.abort();
-      activeLockRefresh.restoreButtons();
-      activeLockRefresh = null;
-    }
     // Only reuse a parsed snapshot while the hidden input still has the same value.
     const stateCache: NonNullable<Parameters<typeof tryReadSerializedState>[0]> = { state: null };
     const readState = () => tryReadSerializedState(stateCache);
@@ -5642,10 +5640,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     if (shouldRefresh) {
-      void postLockRefresh(revision, proposal, lockedProposalName, readState, rowLock);
-    } else if (interruptedRefresh && proposal && lockedProposalName) {
-      // A local unlock can cancel the refresh while the proposal itself remains locked.
-      syncLockedProposalState(proposal, lockedProposalName);
+      void postLockRefresh(proposal, lockedProposalName, readState, rowLock, trigger);
     }
   };
 
@@ -5654,7 +5649,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       const checkbox = getLockCheckbox(row);
       if (checkbox) {
         checkbox.addEventListener('change', () => {
-          handleLockChange(checkbox.checked);
+          handleLockChange(checkbox.checked, undefined, checkbox);
         });
       }
 
@@ -5864,7 +5859,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         return;
       }
 
-      applyPackageToggle(packageId, target.checked);
+      applyPackageToggle(packageId, target.checked, target);
     });
 
     document.addEventListener('click', event => {
@@ -5881,7 +5876,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         const checkbox = row ? getLockCheckbox(row) : null;
         if (checkbox && !checkbox.disabled && !checkbox.checked) {
           checkbox.checked = true;
-          handleLockChange(true, rowCardName === undefined ? undefined : lockButton);
+          handleLockChange(true, rowCardName === undefined ? undefined : lockButton, lockButton);
         }
         return;
       }
@@ -5889,7 +5884,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       const lockRoleButton = target.closest<HTMLElement>('[data-cut-lab-lock-role], [data-cut-lab-floor-lock-role]');
       const lockRoleKey = lockRoleButton ? roleKeyOf(lockRoleButton) : '';
       if (lockRoleKey) {
-        toggleRoleLock(lockRoleKey);
+        toggleRoleLock(lockRoleKey, lockRoleButton!);
         return;
       }
 
@@ -5982,7 +5977,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
 
       event.preventDefault();
-      if (adjustSubmitInFlight || roleOverrideSubmitInFlight) {
+      if (adjustSubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh) {
         return;
       }
 
@@ -6139,7 +6134,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         }
 
         checkbox.checked = !checkbox.checked;
-        handleLockChange(checkbox.checked);
+        handleLockChange(checkbox.checked, undefined, target.closest<HTMLElement>('[data-cutlab-modal-lock]') ?? checkbox);
         syncCardModalLockButton(cardName, false);
       });
     }

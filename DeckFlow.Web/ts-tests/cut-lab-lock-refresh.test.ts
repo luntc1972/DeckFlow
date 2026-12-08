@@ -252,53 +252,6 @@ describe('Cut Lab lock refresh', () => {
     await vi.waitFor(() => expect(next.disabled).toBe(false));
   });
 
-  it('drops a pending lock refresh while plan-apply is in flight', async () => {
-    fixture({ endpoint: '/custom/refresh' });
-    const panel = document.createElement('div');
-    panel.setAttribute('data-cut-lab-plan-panel', '');
-    panel.innerHTML = '<label><input type="checkbox" name="PlanStrategies" value="control">Control</label>';
-    document.body.append(panel);
-    const strategy = panel.querySelector<HTMLInputElement>('input')!;
-    const refresh = deferredResponse();
-    const pending = deferredResponse();
-    const fetchMock = vi.fn()
-      .mockReturnValueOnce(refresh.promise)
-      .mockReturnValueOnce(pending.promise)
-      .mockResolvedValue(responseWithProposal('Next card'));
-    vi.stubGlobal('fetch', fetchMock);
-
-    changeLock(poolLock('Counterspell'), true);
-    expect(fetchMock.mock.calls[0][0]).toBe('/custom/refresh');
-    const before = stateInput().value;
-    const beforeProposal = proposal().dataset.cutLabCard;
-    const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    expect(button.disabled).toBe(true);
-
-    expect(strategy.disabled).toBe(false);
-    strategy.click();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/plan-apply');
-    const mutationState = {
-      ...JSON.parse(JSON.parse(fetchMock.mock.calls[1][1].body).cutLabStateJson),
-      proposal: 'Mutation card',
-    };
-
-    try {
-      refresh.resolve(responseWithProposal('Stale card'));
-      await new Promise(resolve => setTimeout(resolve, 0));
-      expect(proposal().dataset.cutLabCard).toBe(beforeProposal);
-      expect(stateInput().value).toBe(before);
-    } finally {
-      pending.resolve(responseWithProposal('Mutation card', mutationState));
-      await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Mutation card'));
-    }
-    expect(JSON.parse(stateInput().value)).toEqual(mutationState);
-    const next = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    submit(next);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(JSON.parse(JSON.parse(fetchMock.mock.calls[2][1].body).cutLabStateJson)).toEqual(mutationState);
-    await vi.waitFor(() => expect(next.disabled).toBe(false));
-  });
 
   it.each([true, false])('disables card locks during restart rounds and restores them afterwards (ok: %s)', async ok => {
     fixture();
@@ -454,50 +407,9 @@ describe('Cut Lab lock refresh', () => {
     await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Counterspell'));
   });
 
-  it('drops a lock response after a local unlock even when fetch ignores abort', async () => {
-    fixture();
-    const pending = deferredResponse();
-    const fetchMock = vi.fn().mockReturnValue(pending.promise);
-    vi.stubGlobal('fetch', fetchMock);
 
-    changeLock(poolLock('Counterspell'), true);
-    expect(fetchMock).toHaveBeenCalledOnce();
-    changeLock(poolLock('Counterspell'), false);
-    expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
-    pending.resolve(responseWithProposal('Stale proposal'));
-    await pending.promise;
-    await Promise.resolve();
 
-    expect(proposal().dataset.cutLabCard).toBe('Counterspell');
-    expect(proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
-    expect(JSON.parse(stateInput().value).pool).toContainEqual(expect.objectContaining({ name: 'Counterspell', isLocked: false }));
-  });
-
-  it('applies only the latest of overlapping package and role locks', async () => {
-    fixture();
-    const first = deferredResponse();
-    const latest = deferredResponse();
-    const fetchMock = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(latest.promise);
-    vi.stubGlobal('fetch', fetchMock);
-
-    changeLock(document.querySelector<HTMLInputElement>('#package-toggle')!, true);
-    document.querySelector<HTMLButtonElement>('[data-cut-lab-lock-role]')!.dataset.cutLabLockRole = 'mana';
-    document.querySelector<HTMLButtonElement>('[data-cut-lab-lock-role]')!.click();
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
-    latest.resolve(responseWithProposal('Latest proposal'));
-    await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Latest proposal'));
-    first.resolve(responseWithProposal('Stale proposal'));
-    await first.promise;
-    await Promise.resolve();
-
-    expect(proposal().dataset.cutLabCard).toBe('Latest proposal');
-    expect(JSON.parse(stateInput().value)).toEqual({ proposal: 'Latest proposal' });
-  });
-
-  it('rebuilds kept rows after the latest overlapping row lock refresh fails', async () => {
+  it('rebuilds kept rows after a row lock refresh fails and blocks a second lock', async () => {
     fixture({ rowCard: 'Island' });
     proposal().dataset.cutLabCard = 'Next card';
     const { details } = wrapSoftKeepSection();
@@ -509,21 +421,23 @@ describe('Cut Lab lock refresh', () => {
       { cardName: 'Island', kind: 'Rejected', round: 'round-1', ordinal: 2 },
     ]);
     const pending = deferredResponse();
-    const fetchMock = vi.fn().mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error('network failed'));
+    const fetchMock = vi.fn().mockReturnValueOnce(pending.promise);
     vi.stubGlobal('fetch', fetchMock);
 
-    changeLock(poolLock('Counterspell'), true);
-    details.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock="Island"]:not([hidden])')!.click();
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    details.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock="Counterspell"]:not([hidden])')!.click();
+    try {
+      details.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock="Island"]:not([hidden])')!.click();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+      expect(poolLock('Island').checked).toBe(false);
+    } finally {
+      pending.resolve({ ...responseWithProposal('Ignored'), ok: false });
+    }
     await vi.waitFor(() => expect(document.querySelector('#cut-lab-section-kept [data-cut-lab-row-lock-error][role="alert"]')?.textContent)
       .toContain('Card locked. Could not refresh Cut Lab.'));
-    expect(document.querySelectorAll('#cut-lab-section-kept .cutlab-cuts-made__row')).toHaveLength(0);
+    expect(document.querySelectorAll('#cut-lab-section-kept .cutlab-cuts-made__row')).toHaveLength(1);
     expect(poolLock('Counterspell').checked).toBe(true);
-    expect(poolLock('Island').checked).toBe(true);
-    pending.resolve(responseWithProposal('Stale proposal'));
-    await pending.promise;
+    expect(poolLock('Island').checked).toBe(false);
   });
 
   it('removes a locked non-proposal row and shows a dismissible error in its section on failure', async () => {
@@ -662,6 +576,100 @@ describe('Cut Lab lock controls during mutations', () => {
     document.body.append(button);
     return button;
   };
+
+  it.each(paths)('LockRefresh_%s_TriggerBusyUntilSettled', async (path, lock) => {
+    mount();
+    const selectors: Record<string, string> = {
+      'pool checkbox': '[data-cut-lab-lock-card="Counterspell"]',
+      'package lock': '#package-toggle',
+      'role Lock all': '[data-cut-lab-lock-role]',
+      'proposal Lock': '[data-cut-lab-proposal-lock]',
+      'Kept/Deferred row Lock': '[data-cut-lab-row-lock]',
+    };
+    const trigger = document.querySelector<HTMLElement>(selectors[path])!;
+    const pending = deferredResponse();
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(pending.promise));
+    lock();
+    try {
+      expect(trigger.getAttribute('aria-busy')).toBe('true');
+    } finally {
+      pending.resolve(responseWithProposal('Next card'));
+      await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Next card'));
+    }
+    expect(trigger.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('LockRefresh_Pending_LockControlsAndPackageDeleteDisabled', async () => {
+    const packageDelete = mount();
+    const trigger = poolLock('Counterspell');
+    const pending = deferredResponse();
+    vi.stubGlobal('fetch', vi.fn().mockReturnValue(pending.promise));
+    changeLock(trigger, true);
+    try {
+      expect.soft(poolLock('Island').disabled).toBe(true);
+      expect.soft(packageDelete.disabled).toBe(true);
+      expect.soft(trigger.getAttribute('aria-busy')).toBe('true');
+    } finally {
+      pending.resolve(responseWithProposal('Next card'));
+      await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Next card'));
+    }
+    expect(poolLock('Island').disabled).toBe(false);
+    expect(packageDelete.disabled).toBe(false);
+    expect(trigger.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it.each(['whatifPreview', 'whatifCommit', 'planApply', 'adjust', 'roleOverride'] as const)(
+    '%s_DuringLockRefresh_DoesNotStart', async kind => {
+      mount();
+      const pending = deferredResponse();
+      const fetchMock = vi.fn().mockReturnValue(pending.promise);
+      vi.stubGlobal('fetch', fetchMock);
+      changeLock(poolLock('Counterspell'), true);
+      try {
+        start(kind);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      } finally {
+        pending.resolve(responseWithProposal('Next card'));
+        await vi.waitFor(() => expect(poolLock('Counterspell').disabled).toBe(false));
+      }
+    });
+
+  it('PlanApply_DuringLockRefresh_PanelRestoredNoRequest', async () => {
+    mount();
+    const pending = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValue(pending.promise);
+    vi.stubGlobal('fetch', fetchMock);
+    changeLock(poolLock('Counterspell'), true);
+    try {
+      start('planApply');
+      expect.soft(document.querySelector<HTMLInputElement>('[name="PlanStrategies"]')!.checked).toBe(false);
+      expect.soft(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      pending.resolve(responseWithProposal('Next card'));
+      await vi.waitFor(() => expect(poolLock('Counterspell').disabled).toBe(false));
+    }
+  });
+
+  it('LockRefresh_SecondLockClickWhilePending_RevertedAndSingleRequest', async () => {
+    mount();
+    const pending = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValue(pending.promise);
+    vi.stubGlobal('fetch', fetchMock);
+    changeLock(poolLock('Counterspell'), true);
+    const firstSignal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+    const before = stateInput().value;
+    try {
+      poolLock('Island').disabled = false;
+      changeLock(poolLock('Island'), true);
+      expect.soft(poolLock('Island').checked).toBe(false);
+      expect.soft(stateInput().value).toBe(before);
+      expect.soft(fetchMock).toHaveBeenCalledTimes(1);
+      expect.soft(firstSignal.aborted).toBe(false);
+    } finally {
+      pending.resolve(responseWithProposal('Next card'));
+    }
+    await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Next card'));
+  });
 
   it.each(['whatifPreview', 'whatifCommit', 'planApply', 'adjust', 'roleOverride', 'decision', 'restart'] as const)(
     'LockControls_%s_InFlight_DisabledThenRestored', async kind => {
