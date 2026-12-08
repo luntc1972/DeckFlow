@@ -116,14 +116,14 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-heal-drift",
             title: "Updated",
-            artifactPath: "content-kb/command-zone/yt-heal-drift-v2.md",
+            artifactPath: "content-kb/example-channel/yt-heal-drift-v2.md",
             approvalStatus: "approved"));
 
         var healed = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-heal-drift");
         Assert.NotNull(healed);
         Assert.Equal("approved", healed!.ApprovalStatus);
         Assert.Equal("Updated", healed.Title);
-        Assert.Equal("content-kb/command-zone/yt-heal-drift-v2.md", healed.ArtifactPath);
+        Assert.Equal("content-kb/example-channel/yt-heal-drift-v2.md", healed.ArtifactPath);
 
         // Reverse: a re-push from a pending source mirrors back to pending (value is mirrored, not forced approved).
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-heal-drift", approvalStatus: "pending"));
@@ -146,7 +146,7 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-preserve-admin-visible",
             title: "Updated admin title",
-            artifactPath: "content-kb/command-zone/yt-preserve-admin-visible-v2.md",
+            artifactPath: "content-kb/example-channel/yt-preserve-admin-visible-v2.md",
             approvalStatus: "approved"));
 
         var row = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserve-admin-visible");
@@ -171,7 +171,7 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-preserve-hidden",
             title: "Updated hidden title",
-            artifactPath: "content-kb/command-zone/yt-preserve-hidden-v2.md",
+            artifactPath: "content-kb/example-channel/yt-preserve-hidden-v2.md",
             approvalStatus: "approved"));
 
         var row = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserve-hidden");
@@ -519,7 +519,7 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         RelationalDatabaseConnection.AddParameter(command, "@source", "Default Source");
         RelationalDatabaseConnection.AddParameter(command, "@title", $"Video {youtubeVideoId}");
         RelationalDatabaseConnection.AddParameter(command, "@videoUrl", $"https://www.youtube.com/watch?v={youtubeVideoId}");
-        RelationalDatabaseConnection.AddParameter(command, "@artifactPath", $"content-kb/command-zone/{youtubeVideoId}.md");
+        RelationalDatabaseConnection.AddParameter(command, "@artifactPath", $"content-kb/example-channel/{youtubeVideoId}.md");
         RelationalDatabaseConnection.AddParameter(command, "@publishedUtc", "2026-05-26T12:00:00.0000000Z");
         RelationalDatabaseConnection.AddParameter(command, "@indexedUtc", "2026-05-26T13:00:00.0000000Z");
         RelationalDatabaseConnection.AddParameter(command, "@archetypeTags", "[\"combo\"]");
@@ -599,10 +599,10 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         => new()
         {
             Id = 0,
-            Source = source ?? "The Command Zone",
+            Source = source ?? "Example Channel",
             Title = title ?? $"Video {youtubeVideoId}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId}",
-            ArtifactPath = artifactPath ?? $"content-kb/command-zone/{youtubeVideoId}.md",
+            ArtifactPath = artifactPath ?? $"content-kb/example-channel/{youtubeVideoId}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = archetypeTags ?? new[] { "combo", "control" },

@@ -245,10 +245,10 @@ public sealed class SeedManagedBackfillTests
         => new()
         {
             Id = id,
-            Source = "The Command Zone",
+            Source = "Example Channel",
             Title = $"Video {id}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId ?? "none"}",
-            ArtifactPath = $"content-kb/command-zone/{id}.md",
+            ArtifactPath = $"content-kb/example-channel/{id}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = ["combo"],

@@ -218,10 +218,10 @@ public sealed class ContentSiteIndexStoreVisibilityTests : IDisposable
         => new()
         {
             Id = 0,
-            Source = source ?? "The Command Zone",
+            Source = source ?? "Example Channel",
             Title = title ?? $"Video {youtubeVideoId}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId}",
-            ArtifactPath = artifactPath ?? $"content-kb/command-zone/{youtubeVideoId}.md",
+            ArtifactPath = artifactPath ?? $"content-kb/example-channel/{youtubeVideoId}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = archetypeTags ?? new[] { "combo", "control" },

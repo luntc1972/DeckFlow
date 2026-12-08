@@ -63,10 +63,10 @@ public sealed class ContentSiteIndexStoreAwaitingConfirmSetClearTests : IDisposa
         => new()
         {
             Id = 0,
-            Source = "The Command Zone",
+            Source = "Example Channel",
             Title = title ?? $"Video {youtubeVideoId}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId}",
-            ArtifactPath = $"content-kb/command-zone/{youtubeVideoId}.md",
+            ArtifactPath = $"content-kb/example-channel/{youtubeVideoId}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = new[] { "combo" },

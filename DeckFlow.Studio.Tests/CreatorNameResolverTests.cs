@@ -22,8 +22,8 @@ public sealed class CreatorNameResolverTests
     public void FromArtifactPath_BackslashPath_ReturnsCreatorSlug()
     {
         // Windows-style separator still parsed correctly.
-        var result = CreatorNameResolver.FromArtifactPath("content-kb\\the-command-zone\\xyz.md");
-        Assert.Equal("the-command-zone", result);
+        var result = CreatorNameResolver.FromArtifactPath("content-kb\\example-channel\\xyz.md");
+        Assert.Equal("example-channel", result);
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class CreatorNameResolverTests
     [Fact]
     public void FromChannelTitle_Normal_ReturnsTrimmedTitle()
     {
-        Assert.Equal("The Command Zone", CreatorNameResolver.FromChannelTitle("  The Command Zone  "));
+        Assert.Equal("Example Channel", CreatorNameResolver.FromChannelTitle("  Example Channel  "));
         Assert.Equal("Bramble", CreatorNameResolver.FromChannelTitle("Bramble"));
     }
 

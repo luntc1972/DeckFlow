@@ -109,13 +109,13 @@ public sealed class ContentSiteIndexStoreExportTests : IDisposable
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-preserve-pushed",
             title: "Updated after distill",
-            artifactPath: "content-kb/command-zone/yt-preserve-pushed-v2.md"));
+            artifactPath: "content-kb/example-channel/yt-preserve-pushed-v2.md"));
 
         var row = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserve-pushed");
 
         Assert.NotNull(row);
         Assert.Equal("Updated after distill", row!.Title);
-        Assert.Equal("content-kb/command-zone/yt-preserve-pushed-v2.md", row.ArtifactPath);
+        Assert.Equal("content-kb/example-channel/yt-preserve-pushed-v2.md", row.ArtifactPath);
         Assert.Equal(exportedUtc, row.PushedToProdUtc);
     }
 
@@ -231,10 +231,10 @@ public sealed class ContentSiteIndexStoreExportTests : IDisposable
         => new()
         {
             Id = 0,
-            Source = "The Command Zone",
+            Source = "Example Channel",
             Title = title ?? $"Video {youtubeVideoId}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId}",
-            ArtifactPath = artifactPath ?? $"content-kb/command-zone/{youtubeVideoId}.md",
+            ArtifactPath = artifactPath ?? $"content-kb/example-channel/{youtubeVideoId}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = new[] { "combo", "control" },

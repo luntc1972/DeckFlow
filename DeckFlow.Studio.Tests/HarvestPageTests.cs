@@ -1480,7 +1480,7 @@ namespace DeckFlow.Studio.Tests
         public void HarvestPage_WithSavedCreators_ShowsDropdownAndKeepsUrlFallback()
         {
             var creators = new FakeCreatorSourceStore();
-            creators.Seed(("The Command Zone", "https://youtube.com/@TheCommandZone"));
+            creators.Seed(("Example Channel", "https://youtube.com/@ExampleChannel"));
 
             var (cut, _, _, _) = RenderHarvest(
                 Array.Empty<YouTubeChannelVideo>(),
@@ -1492,7 +1492,7 @@ namespace DeckFlow.Studio.Tests
             {
                 // SRC-02: dropdown with the saved creator + the paste-URL fallback option.
                 cut.Find("#creatorSelect");
-                Assert.Contains("The Command Zone", cut.Markup);
+                Assert.Contains("Example Channel", cut.Markup);
                 Assert.Contains("paste a URL instead", cut.Markup);
                 // The URL/handle input remains available as the one-off fallback.
                 cut.Find("#channelInput");

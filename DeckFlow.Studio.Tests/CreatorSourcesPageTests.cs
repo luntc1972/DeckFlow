@@ -120,13 +120,13 @@ public sealed class CreatorSourcesPageTests : BunitContext
     public void CreatorSources_WithCreators_RendersRows()
     {
         var store = new FakeCreatorSourceStore();
-        store.Seed(("The Command Zone", "https://youtube.com/@TheCommandZone"));
+        store.Seed(("Example Channel", "https://youtube.com/@ExampleChannel"));
 
         var cut = RenderPage(store);
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains("The Command Zone", cut.Markup);
+            Assert.Contains("Example Channel", cut.Markup);
             Assert.Contains("Remove", cut.Markup);
         });
     }
