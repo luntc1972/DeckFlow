@@ -886,7 +886,6 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
                 Directory.CreateDirectory(Path.GetDirectoryName(destFull)!);
                 File.Copy(sourceFull, destFull, overwrite: true);
-
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

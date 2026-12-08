@@ -37,14 +37,14 @@ public sealed class PublishCoordinator
         ArgumentNullException.ThrowIfNull(indexStore);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(deriver);
+        ArgumentNullException.ThrowIfNull(suppressionFilter);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(logger);
         _privateKbRootProvider = privateKbRootProvider;
         _orchestrator = orchestrator;
         _indexStore = indexStore;
         _options = options;
         _deriver = deriver;
-        ArgumentNullException.ThrowIfNull(suppressionFilter);
-        ArgumentNullException.ThrowIfNull(timeProvider);
-        ArgumentNullException.ThrowIfNull(logger);
         _suppressionFilter = suppressionFilter;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -129,15 +129,7 @@ public sealed class PublishCoordinator
         var pruneFailed = false;
         if (stateRecorded && !cancellationToken.IsCancellationRequested)
         {
-            try
-            {
-                PruneStaleBodies(privateKbRoot, exportResult.Rows, cancellationToken, ref prunedCount);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
-            {
-                pruneFailed = true;
-                _logger.LogWarning(exception, "Could not finish pruning stale exported content files after removing {PrunedCount} files.", prunedCount);
-            }
+            (prunedCount, pruneFailed) = PruneStaleBodies(privateKbRoot, exportResult.Rows, cancellationToken);
         }
         _logger.LogInformation("Removed {PrunedCount} stale exported content files.", prunedCount);
         return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with
@@ -148,49 +140,55 @@ public sealed class PublishCoordinator
         };
     }
 
-    private void PruneStaleBodies(
+    private (int Pruned, bool Failed) PruneStaleBodies(
         PrivateKbRoot root,
         IReadOnlyList<ContentIndexExportRow> rows,
-        CancellationToken cancellationToken,
-        ref int prunedCount)
+        CancellationToken cancellationToken)
     {
-        var contentDir = Path.GetFullPath(root.ContentKbDir);
-        if (!Directory.Exists(contentDir) || (File.GetAttributes(contentDir) & FileAttributes.ReparsePoint) != 0)
+        var prunedCount = 0;
+        try
         {
-            return;
-        }
-
-        var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparer.OrdinalIgnoreCase
-            : StringComparer.Ordinal;
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        var prefix = contentDir + Path.DirectorySeparatorChar;
-        var referenced = rows.Select(row => Path.GetFullPath(Path.Combine(root.Root, row.ArtifactPath)))
-            .ToHashSet(comparer);
-        var candidates = Directory.EnumerateFiles(contentDir, "*.md", new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            AttributesToSkip = FileAttributes.ReparsePoint,
-            IgnoreInaccessible = false,
-        })
-            .Select(Path.GetFullPath)
-            .Where(path => path.StartsWith(prefix, comparison)
-                && !comparer.Equals(path, Path.GetFullPath(root.SeedFile))
-                && !referenced.Contains(path))
-            .ToArray();
-
-        // The export is already committed; cancellation stops optional cleanup without changing its outcome.
-        foreach (var path in candidates)
-        {
-            if (cancellationToken.IsCancellationRequested)
+            var contentDir = Path.GetFullPath(root.ContentKbDir);
+            if (!Directory.Exists(contentDir) || (File.GetAttributes(contentDir) & FileAttributes.ReparsePoint) != 0)
             {
-                return;
+                return (prunedCount, false);
             }
 
-            DeleteStaleBody(path);
-            prunedCount++;
+            var comparer = StringComparer.FromComparison(PrivateKbRoot.PathComparison);
+            var seedFile = Path.GetFullPath(root.SeedFile);
+            var prefix = contentDir + Path.DirectorySeparatorChar;
+            var referenced = rows.Select(row => Path.GetFullPath(Path.Combine(root.Root, row.ArtifactPath)))
+                .ToHashSet(comparer);
+            var candidates = Directory.EnumerateFiles(contentDir, "*.md", new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = false,
+            })
+                .Select(Path.GetFullPath)
+                .Where(path => path.StartsWith(prefix, PrivateKbRoot.PathComparison)
+                    && !comparer.Equals(path, seedFile)
+                    && !referenced.Contains(path))
+                .ToArray();
+
+            // The export is already committed; cancellation stops optional cleanup without changing its outcome.
+            foreach (var path in candidates)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return (prunedCount, false);
+                }
+
+                DeleteStaleBody(path);
+                prunedCount++;
+            }
+
+            return (prunedCount, false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
+        {
+            _logger.LogWarning(exception, "Could not finish pruning stale exported content files after removing {PrunedCount} files.", prunedCount);
+            return (prunedCount, true);
         }
     }
 }
