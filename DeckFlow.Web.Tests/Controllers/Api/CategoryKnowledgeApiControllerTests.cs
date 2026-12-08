@@ -135,6 +135,34 @@ public sealed class CategoryKnowledgeApiControllerTests
         Assert.Equal(0, reader.NamesLookupCalls);
     }
 
+    [Theory]
+    [InlineData(1.5, 3)]
+    [InlineData(-0.1, 3)]
+    [InlineData(double.NaN, 3)]
+    [InlineData(0.15, 0)]
+    public async Task PostCategoriesForNamesAsync_OptionOutOfRange_Returns400(double share, int maxPerCard)
+    {
+        var reader = new FakeCategoryKnowledgeReader();
+
+        var result = await CreateController(reader).PostCategoriesForNamesAsync(new CategoriesForNamesRequest(new[] { "Sol Ring" }, share, maxPerCard));
+
+        AssertValidationProblem(result.Result);
+        Assert.Equal(0, reader.NamesLookupCalls);
+    }
+
+    [Fact]
+    public async Task CommanderEndpoints_ReaderThrows_ReleasesSlot()
+    {
+        var reader = new FakeCategoryKnowledgeReader { CommanderQueryException = new InvalidOperationException("store down") };
+        var throttle = new CommanderQueryThrottle(1, TimeSpan.FromMilliseconds(100));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateController(reader, throttle).GetCommanderRowsAsync("Atraxa, Praetors' Voice"));
+        reader.CommanderQueryException = null;
+        var afterFailure = await CreateController(reader, throttle).GetCommanderCategoryDeckCountsAsync("Atraxa, Praetors' Voice");
+
+        OkBody<IReadOnlyDictionary<string, int>>(afterFailure.Result);
+    }
+
     [Fact]
     public async Task PostCategoriesForNamesAsync_BothOptions_UsesOptionsOverload()
     {

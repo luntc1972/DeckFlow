@@ -24,6 +24,9 @@ internal sealed class FakeCategoryKnowledgeReader : ICategoryKnowledgeReader
     /// <summary>When set, commander queries wait on this task before returning.</summary>
     public Task? CommanderQueryBlocker { get; set; }
 
+    /// <summary>When set, commander queries throw this after entering.</summary>
+    public Exception? CommanderQueryException { get; set; }
+
     public int CommanderQueriesEntered => Volatile.Read(ref _commanderQueriesEntered);
 
     public int? LastMaxRows { get; private set; }
@@ -94,6 +97,11 @@ internal sealed class FakeCategoryKnowledgeReader : ICategoryKnowledgeReader
         if (CommanderQueryBlocker is not null)
         {
             await CommanderQueryBlocker;
+        }
+
+        if (CommanderQueryException is not null)
+        {
+            throw CommanderQueryException;
         }
     }
 

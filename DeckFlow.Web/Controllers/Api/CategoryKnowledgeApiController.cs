@@ -88,8 +88,8 @@ public sealed class CategoryKnowledgeApiController : ControllerBase
             var started = Stopwatch.GetTimestamp();
             var max = CategoryKnowledgeApiLimits.MaxCommanderRows;
 
-            // Why: the bounded overload returns up to max + 1 rows, so one extra row signals truncation
-            // without loading the whole result into memory.
+            // Why: the bounded overload returns up to max + 1 rows, so one extra row signals truncation.
+            // It bounds the response, not the store's peak read; the commander throttle bounds that.
             var rows = await _reader.GetCategoryRowsForCommanderAsync(commander!, max, cancellationToken);
             var truncated = rows.Count > max;
             IReadOnlyList<CategoryKnowledgeRow> capped = truncated ? rows.Take(max).ToArray() : rows;
