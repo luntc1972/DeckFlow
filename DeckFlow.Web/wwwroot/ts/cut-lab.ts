@@ -370,6 +370,7 @@ const cutLabRoleOverrideApiEndpoint = '/api/cut-lab/role-override';
 const cutLabDecisionTimeoutMs = 20000;
 const cutLabNothingToCutCopy = 'No more cards are queued. Use Re-run all rounds to reconsider rejected cards. Use Tune quantities to remove basic land copies, or review your locks and packages to make more cuts available.';
 const cutLabDecisionBusyCopy = 'Recalculating…';
+const cutLabLockRefreshErrorCopy = "Couldn't apply lock — try again.";
 const cutLabDecisionErrorCopy = "Couldn't recalculate this cut — nothing changed. Try again.";
 const cutLabArchetypeApplyErrorCopy = "Couldn't apply the archetype. Your previous choice is restored — try again.";
 const cutLabDecisionTimeoutCopy = 'This is taking longer than expected. Try again in a moment.';
@@ -1426,15 +1427,14 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   let planPanelHandlersAttached = false;
   let decisionSubmitInFlight = false;
   let serverPatchRevision = 0;
-  let activeLockRefresh: { controller: AbortController; restoreButtons: () => void; release: () => void } | null = null;
-  let restoreLockedProposal: (() => void) | null = null;
+  let activeLockRefresh = false;
   let adjustSubmitInFlight = false;
   let whatifSubmitInFlight = false;
   let whatifPreviewGeneration = 0;
   let restoreInvalidatedPreview: (() => void) | null = null;
   let planApplySubmitInFlight = false;
   let roleOverrideSubmitInFlight = false;
-  const isAnyCutLabMutationInFlight = (): boolean => decisionSubmitInFlight || adjustSubmitInFlight || whatifSubmitInFlight || planApplySubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh !== null;
+  const isAnyCutLabMutationInFlight = (): boolean => decisionSubmitInFlight || adjustSubmitInFlight || whatifSubmitInFlight || planApplySubmitInFlight || roleOverrideSubmitInFlight || activeLockRefresh;
   let planApplyPendingChange = false;
   let hasPickedArchetype = false;
   let appliedArchetype: string | null = null;
@@ -3366,12 +3366,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     rows: CutLabDecisionCutRecord[],
     serializedState: string,
     antiForgeryToken: string,
-    errorSection?: Element,
   ): void => {
     const { title, undoAction, neighborId, insertBeforeNeighbor } = softKeepSections[kind];
     const id = `cut-lab-section-${kind}`;
     const existing = document.getElementById(id);
-    if (rows.length === 0 && (!existing || existing !== errorSection)) {
+    if (rows.length === 0) {
       existing?.closest('section.result-panel')?.remove();
       return;
     }
@@ -4254,15 +4253,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     setStickyField(stickyAccepted, formatCutsAcceptedSoFar(patch.cutsMade.length));
   };
 
-  let softKeepRoundLabels = toLookup<string>(null);
-
   const applyServerPatch = (
     patch: CutLabUiPatch,
     antiForgeryToken: string,
     options: { preserveCutsSection?: boolean; preserveProposal?: boolean; preserveFindings?: boolean; adjustedCardName?: string } = {},
   ): void => {
     ++serverPatchRevision;
-    softKeepRoundLabels = toLookup(patch.softKeepRoundLabels);
     const shouldRenderProposal = patch.nextProposal !== null && (!options.preserveProposal || patch.nextProposal.isTerminal);
     writeDecisionStateToHiddenInputs(patch.cutLabStateJson);
     setExportEnabled(patch.canBuildExport);
@@ -5440,28 +5436,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
   };
 
-  const syncLockedProposalState = (proposal: HTMLElement, cardName: string): void => {
-    const decisionForm = proposal.querySelector<HTMLFormElement>('form[data-cut-lab-decide-form]');
-    if (!decisionForm) {
-      return;
-    }
-
-    // A failed refresh leaves the locked proposal on screen. Match the server's locked-decision message.
-    const restoreButtons = disableUntilRestored(Array.from(
-      proposal.querySelectorAll<HTMLButtonElement>('form[data-cut-lab-decide-form] button[type="submit"]'),
-    ));
-    // Keep this message in sync with CutLabDecisionApplier.GetLockedDecisionMessage.
-    renderDecisionError(decisionForm, `${cardName} is locked. Unlock it before deciding.`);
-    const error = proposal.querySelector('[data-cut-lab-decision-error]');
-    restoreLockedProposal = () => {
-      restoreButtons();
-      error?.remove();
-    };
-  };
-
   const renderRowLockRefreshError = (section: Element): void => {
     section.querySelector('[data-cut-lab-row-lock-error]')?.remove();
-    const alert = createTextElement('p', 'cutlab-degradation-note', 'Card locked. Could not refresh Cut Lab. ');
+    const alert = createTextElement('p', 'cutlab-degradation-note', cutLabLockRefreshErrorCopy);
     alert.dataset.cutLabRowLockError = '';
     alert.setAttribute('role', 'alert');
     const dismiss = createTextElement('button', 'cutlab-decision-btn', 'Dismiss');
@@ -5493,36 +5470,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return null;
   };
 
-  const rebuildSoftKeepSections = (serializedState: string, antiForgeryToken: string, readState: typeof tryReadSerializedState, errorSection?: Element): void => {
-    const state = readState();
-    if (!state?.pool) {
-      return;
-    }
-
-    const lockedCards = new Set(state.pool.filter(card => card.isLocked).map(card => normalizeAsciiCase(card.name)));
-    const kept: CutLabDecisionCutRecord[] = [];
-    const deferred: CutLabDecisionCutRecord[] = [];
-    for (const decision of [...getLatestDecisions(state).values()].sort((a, b) => b.ordinal - a.ordinal)) {
-      if (lockedCards.has(normalizeAsciiCase(decision.cardName))) {
-        continue;
-      }
-      const roundLabel = softKeepRoundLabels[decision.cardName] ?? decision.round;
-      const row = { cardName: decision.cardName, roundKey: decision.round, roundLabel, ordinal: decision.ordinal };
-      const softKeepKind = softKeepKindOf(decision.kind);
-      if (softKeepKind === 'kept') {
-        kept.push(row);
-      } else if (softKeepKind === 'deferred') {
-        deferred.push(row);
-      }
-    }
-    renderSoftKeepSection('kept', kept, serializedState, antiForgeryToken, errorSection);
-    renderSoftKeepSection('deferred', deferred, serializedState, antiForgeryToken, errorSection);
-  };
-
   const postLockRefresh = async (
     proposal: HTMLElement | null,
-    lockedProposalName: string,
-    readState: typeof tryReadSerializedState,
+    previousStateJson: string,
     rowLock?: HTMLButtonElement,
     trigger?: HTMLElement,
   ): Promise<void> => {
@@ -5544,7 +5494,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const restoreButtons = setDecisionButtonsBusy(decisionForm ?? form, null);
     trigger?.setAttribute('aria-busy', 'true');
     const release = beginMutation(inFlight => {
-      activeLockRefresh = inFlight ? { controller, restoreButtons, release: () => release() } : null;
+      activeLockRefresh = inFlight;
     });
     const timeout = window.setTimeout(() => controller.abort(), cutLabDecisionTimeoutMs);
     let patch: CutLabUiPatch | undefined;
@@ -5560,7 +5510,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         patch = data.patch ?? undefined;
       }
     } catch {
-      // Keep the local lock change and use the fallback below.
+      // Restore the pre-click state below unless superseded.
     } finally {
       window.clearTimeout(timeout);
       restoreButtons();
@@ -5578,17 +5528,15 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       return;
     }
 
-    if (proposal && lockedProposalName) {
-      syncLockedProposalState(proposal, lockedProposalName);
-    }
+    writeStateToHiddenInput(previousStateJson);
+    writeDecisionStateToHiddenInputs(previousStateJson);
+    restoreLockCheckboxesFromState();
 
-    const rowLockRefreshFailed = rowLock && normalizeAsciiCase(rowLock.dataset.cutLabRowLock ?? '') !== normalizeAsciiCase(lockedProposalName);
-    const section = rowLockRefreshFailed ? rowLock.closest('#cut-lab-section-kept, #cut-lab-section-deferred') ?? undefined : undefined;
-    rebuildSoftKeepSections(stateInput.value, antiForgeryToken, readState, section);
+    const section = rowLock?.closest('#cut-lab-section-kept, #cut-lab-section-deferred');
     if (section) {
       renderRowLockRefreshError(section);
-    } else if (!rowLockRefreshFailed && !lockedProposalName) {
-      renderDecisionError(decisionForm ?? form, 'Could not refresh Cut Lab. Try again.');
+    } else {
+      renderDecisionError(decisionForm ?? form, cutLabLockRefreshErrorCopy);
     }
   };
 
@@ -5615,6 +5563,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     // Only reuse a parsed snapshot while the hidden input still has the same value.
     const stateCache: NonNullable<Parameters<typeof tryReadSerializedState>[0]> = { state: null };
     const readState = () => tryReadSerializedState(stateCache);
+    const form = getForm();
+    const previousStateJson = form ? getStateInput(form)?.value ?? '' : '';
     const previousState = readState();
     refreshAndSerialize(true, readState);
 
@@ -5634,13 +5584,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const proposalNowLocked = locked && Boolean(lockedProposalName);
     const terminalProposalUnlocked = !locked && proposal !== null && !cardName;
     const shouldRefresh = Boolean(softKeepChanged) || Boolean(rowLock) || proposalNowLocked || terminalProposalUnlocked;
-    if (shouldRefresh || !lockedProposalName) {
-      restoreLockedProposal?.();
-      restoreLockedProposal = null;
-    }
-
     if (shouldRefresh) {
-      void postLockRefresh(proposal, lockedProposalName, readState, rowLock, trigger);
+      void postLockRefresh(proposal, previousStateJson, rowLock, trigger);
     }
   };
 
@@ -6327,7 +6272,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const initializeCutLab = (): void => {
-    softKeepRoundLabels = toLookup(JSON.parse(document.querySelector('[data-cut-lab-soft-keep-round-labels]')?.textContent ?? '{}') as Record<string, string>);
     initializeThemeFold();
     initializeSectionCollapseState();
     relocateScenarioSection();

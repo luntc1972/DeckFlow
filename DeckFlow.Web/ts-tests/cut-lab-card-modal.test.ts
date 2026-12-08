@@ -149,7 +149,7 @@ describe('cut-lab card modal', () => {
     await vi.waitFor(() => expect(document.querySelector('.cutlab-proposal')?.getAttribute('data-cut-lab-card')).toBe('Next card'));
   });
 
-  it('disables proposal decisions and shows the lock message when dialog refresh fails, then restores decisions on unlock', async () => {
+  it('restores proposal decisions and shows the lock error when dialog refresh fails', async () => {
     buildFixture(true);
     const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
     vi.stubGlobal('fetch', fetchMock);
@@ -163,18 +163,12 @@ describe('cut-lab card modal', () => {
 
     expect(fetchMock).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(proposal.querySelector('[data-cut-lab-decision-error]')).not.toBeNull());
-    buttons.forEach(button => expect(button.disabled).toBe(true));
+    buttons.forEach(button => expect(button.disabled).toBe(false));
     const message = proposal.querySelector<HTMLElement>('[data-cut-lab-decision-error]')!;
-    expect(message).not.toBeNull();
-    expect(message.textContent).toBe('Counterspell is locked. Unlock it before deciding.');
+    expect(message.textContent).toBe("Couldn't apply lock — try again.");
     expect(message.hidden).toBe(false);
     expect(message.classList.contains('hidden')).toBe(false);
-
-    lockButton.click();
-
-    expect(fetchMock).toHaveBeenCalledOnce();
-    buttons.forEach(button => expect(button.disabled).toBe(false));
-    expect(proposal.querySelector('[data-cut-lab-decision-error]')).toBeNull();
+    expect(document.querySelector<HTMLInputElement>('[data-cut-lab-lock-card="Counterspell"]')!.checked).toBe(false);
   });
 
   it('places the lock alert immediately after decisions and before evidence on refresh failure', async () => {

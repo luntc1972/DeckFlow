@@ -149,17 +149,76 @@ const paths: [string, () => void][] = [
 ];
 
 describe('Cut Lab lock refresh', () => {
-  it('RefreshSoftKeeps_PrototypeCardName_UsesRoundFallback', async () => {
-    mountSoftKeepFixture({ sectionKind: 'kept', kind: 'Rejected', initiallyLocked: false, proposalPanel: true });
-    setSoftKeepDecisions([
-      { cardName: 'constructor', kind: 'Rejected', round: 'round-1', ordinal: 1 },
-    ]);
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network failed')));
+  const errorCopy = "Couldn't apply lock — try again.";
+  const assertReverted = (before: string): void => {
+    expect(stateInput().value).toBe(before);
+    expect(proposal().querySelector<HTMLInputElement>('input[name="CutLabStateJson"]')!.value).toBe(before);
+    expect(poolLock('Counterspell').checked).toBe(false);
+    expect(proposal().querySelector('[role="alert"]')?.textContent).toBe(errorCopy);
+  };
 
+  it.each([
+    ['NetworkError_RevertsStateCheckboxAndShowsError', () => Promise.reject(new Error('network failed'))],
+    ['Non200_Reverts', () => Promise.resolve({ ok: false })],
+    ['MissingState_Reverts', () => Promise.resolve({ ok: true, json: async () => ({ patch: {} }) })],
+  ])('LockRefresh_%s', async (_name, fetchResponse) => {
+    fixture();
+    const before = stateInput().value;
+    vi.stubGlobal('fetch', vi.fn(fetchResponse));
     changeLock(poolLock('Counterspell'), true);
+    await vi.waitFor(() => assertReverted(before));
+  });
 
-    const row = () => document.querySelector('#cut-lab-section-kept .cutlab-cuts-made__row');
-    await vi.waitFor(() => expect(row()?.textContent).toContain('round-1'));
+  it('LockRefresh_Timeout_Reverts', async () => {
+    fixture();
+    const before = stateInput().value;
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+        init.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+      })));
+      changeLock(poolLock('Counterspell'), true);
+      await vi.advanceTimersByTimeAsync(20001);
+      assertReverted(before);
+      expect(poolLock('Counterspell').disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('LockRefresh_PackageToggleFails_AllMembersAndPackageStateRestored', async () => {
+    fixture({ packageContainer: true });
+    const island = poolLock('Island');
+    const select = document.querySelector<HTMLSelectElement>('[data-cut-lab-package-card="Island"]')!;
+    select.innerHTML = '<option value="pkg">Package</option>';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    changeLock(island, true);
+    const toggle = document.querySelector<HTMLInputElement>('#package-toggle')!;
+    const before = stateInput().value;
+    const members = [poolLock('Counterspell'), island];
+    const memberStates = members.map(member => member.checked);
+    const packageState = [toggle.checked, toggle.indeterminate];
+    expect(memberStates).toEqual([false, true]);
+    expect(packageState).toEqual([false, true]);
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network failed')));
+    changeLock(toggle, true);
+    await vi.waitFor(() => expect(stateInput().value).toBe(before));
+    expect(members.map(member => member.checked)).toEqual(memberStates);
+    expect([toggle.checked, toggle.indeterminate]).toEqual(packageState);
+  });
+
+  it('LockRefresh_RoleLockAllFails_AriaPressedRestored', async () => {
+    fixture();
+    const button = document.querySelector<HTMLButtonElement>('[data-cut-lab-lock-role]')!;
+    const before = stateInput().value;
+    poolLock('Island').closest('tr')!.dataset.cutLabRole = 'interaction-targeted';
+    const pressed = button.getAttribute('aria-pressed');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network failed')));
+    button.click();
+    expect(poolLock('Island').checked).toBe(true);
+    await vi.waitFor(() => assertReverted(before));
+    expect(poolLock('Island').checked).toBe(false);
+    expect(button.getAttribute('aria-pressed')).toBe(pressed);
   });
 
   it.each(paths)('refreshes from %s with the canonical lock and applies the patch', async (_path, lock) => {
@@ -330,13 +389,7 @@ describe('Cut Lab lock refresh', () => {
       await vi.waitFor(() => expect(Boolean(row())).toBe(!locked));
     }
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    fetchMock.mockRejectedValue(new Error('network failed'));
-    if (!initiallyLocked) {
-      changeLock(poolLock('Island'), true);
-      await vi.waitFor(() => expect(row()).toBeNull());
-    }
-    changeLock(poolLock('Island'), false);
-    await vi.waitFor(() => expect(row()?.textContent).toContain('Patched server label'));
+
   });
 
   it.each([
@@ -344,45 +397,21 @@ describe('Cut Lab lock refresh', () => {
     ['kept', 'Rejected', true],
     ['deferred', 2, false],
     ['deferred', 2, true],
-  ] as const)('rebuilds %s list after a failed pool lock refresh (%s, initially locked: %s)', async (sectionKind, kind, initiallyLocked) => {
+  ] as const)('preserves %s list after a failed pool lock refresh (%s, initially locked: %s)', async (sectionKind, kind, initiallyLocked) => {
     mountSoftKeepFixture({ sectionKind, kind, initiallyLocked, proposalPanel: true });
     const row = () => document.querySelector(`#cut-lab-section-${sectionKind} .cutlab-cuts-made__row`);
     const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
     vi.stubGlobal('fetch', fetchMock);
 
-    for (const locked of [!initiallyLocked, initiallyLocked]) {
-      changeLock(poolLock('Island'), locked);
-      expect(fetchMock).toHaveBeenLastCalledWith('/api/cut-lab/refresh', expect.anything());
-      await vi.waitFor(() => expect(Boolean(row())).toBe(!locked));
-      if (!locked) expect(row()?.textContent).toContain("Server round label");
-    }
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const before = stateInput().value;
+    const previousRow = row();
+    changeLock(poolLock('Island'), !initiallyLocked);
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/cut-lab/refresh', expect.anything());
+    await vi.waitFor(() => expect(stateInput().value).toBe(before));
+    expect(poolLock('Island').checked).toBe(initiallyLocked);
+    expect(row()).toBe(previousRow);
+    expect(proposal().querySelector('[role="alert"]')?.textContent).toBe(errorCopy);
   });
-
-  it.each(paths.filter(([path]) => path === 'package lock' || path === 'role Lock all'))(
-    'rebuilds kept list after a failed %s refresh', async (_path, lock) => {
-      fixture();
-      wrapSoftKeepSection();
-      proposal().id = 'cut-lab-section-cut-rounds';
-      proposal().classList.add('result-panel');
-      setSoftKeepDecisions([
-        { cardName: 'Counterspell', kind: 'Rejected', round: 'round-1', ordinal: 1 },
-      ]);
-      const row = () => document.querySelector('#cut-lab-section-kept .cutlab-cuts-made__row');
-      const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
-      vi.stubGlobal('fetch', fetchMock);
-
-      expect(row()).not.toBeNull();
-      expect(poolLock('Counterspell').checked).toBe(false);
-      lock();
-
-      expect(fetchMock).toHaveBeenCalledOnce();
-      expect(fetchMock).toHaveBeenCalledWith('/api/cut-lab/refresh', expect.anything());
-      expect(poolLock('Counterspell').checked).toBe(true);
-      expect(JSON.parse(stateInput().value).pool).toContainEqual(expect.objectContaining({ name: 'Counterspell', isLocked: true }));
-      await vi.waitFor(() => expect(row()).toBeNull());
-    },
-  );
 
   it('keeps non-proposal pool locks and non-terminal unlocks local', () => {
     fixture();
@@ -409,38 +438,7 @@ describe('Cut Lab lock refresh', () => {
 
 
 
-  it('rebuilds kept rows after a row lock refresh fails and blocks a second lock', async () => {
-    fixture({ rowCard: 'Island' });
-    proposal().dataset.cutLabCard = 'Next card';
-    const { details } = wrapSoftKeepSection();
-    const firstRow = details.querySelector('.cutlab-cuts-made__row')!.cloneNode(true) as HTMLElement;
-    firstRow.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock]')!.dataset.cutLabRowLock = 'Counterspell';
-    details.append(firstRow);
-    setSoftKeepDecisions([
-      { cardName: 'Counterspell', kind: 'Rejected', round: 'round-1', ordinal: 1 },
-      { cardName: 'Island', kind: 'Rejected', round: 'round-1', ordinal: 2 },
-    ]);
-    const pending = deferredResponse();
-    const fetchMock = vi.fn().mockReturnValueOnce(pending.promise);
-    vi.stubGlobal('fetch', fetchMock);
-
-    details.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock="Counterspell"]:not([hidden])')!.click();
-    try {
-      details.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock="Island"]:not([hidden])')!.click();
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
-      expect(poolLock('Island').checked).toBe(false);
-    } finally {
-      pending.resolve({ ...responseWithProposal('Ignored'), ok: false });
-    }
-    await vi.waitFor(() => expect(document.querySelector('#cut-lab-section-kept [data-cut-lab-row-lock-error][role="alert"]')?.textContent)
-      .toContain('Card locked. Could not refresh Cut Lab.'));
-    expect(document.querySelectorAll('#cut-lab-section-kept .cutlab-cuts-made__row')).toHaveLength(1);
-    expect(poolLock('Counterspell').checked).toBe(true);
-    expect(poolLock('Island').checked).toBe(false);
-  });
-
-  it('removes a locked non-proposal row and shows a dismissible error in its section on failure', async () => {
+  it('RowLock_RefreshFails_RowStaysUnlockedWithDismissibleError', async () => {
     fixture({ rowCard: 'Island' });
     const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
     vi.stubGlobal('fetch', fetchMock);
@@ -450,10 +448,10 @@ describe('Cut Lab lock refresh', () => {
 
     expect(fetchMock).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(section.querySelector('[role="alert"]')).not.toBeNull());
-    expect(section.querySelector('[data-cut-lab-row-lock]')).toBeNull();
-    expect(poolLock('Island').checked).toBe(true);
+    expect(section.querySelector('[data-cut-lab-row-lock]')).not.toBeNull();
+    expect(poolLock('Island').checked).toBe(false);
     const alert = section.querySelector('[role="alert"]')!;
-    expect(alert.textContent).toMatch(/refresh/i);
+    expect(alert.firstChild?.textContent).toBe(errorCopy);
     alert.querySelector<HTMLButtonElement>('button')!.click();
     expect(section.querySelector('[role="alert"]')).toBeNull();
   });
