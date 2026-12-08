@@ -43,12 +43,31 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
         await SeedApprovedAndPendingRows(_indexStore, 2, 1);
 
         var seedPath = Path.Combine(_tempDir, "seed", "index-seed.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(seedPath)!);
+        await File.WriteAllTextAsync(seedPath, "previous seed");
         var result = await orchestrator.ExportIndexToFileAsync(seedPath);
 
         Assert.True(result.Success, result.Message ?? "export failed");
         var bytes = await File.ReadAllBytesAsync(seedPath);
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(seedPath)!));
+        Assert.DoesNotContain("previous seed", await File.ReadAllTextAsync(seedPath));
         Assert.DoesNotContain((byte)0x0D, bytes); // no CR byte anywhere
         Assert.Equal((byte)0x0A, bytes[^1]);       // ends with exactly one LF
+    }
+
+    [Fact]
+    public async Task ExportIndexToFileAsync_ReplacementFails_RemovesTemporarySeed()
+    {
+        var orchestrator = CreateOrchestrator(_indexStore);
+        var folder = Path.Combine(_tempDir, "replacement-failure");
+        var seedPath = Path.Combine(folder, "index-seed.json");
+        Directory.CreateDirectory(seedPath);
+
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
+
+        Assert.False(result.Success);
+        Assert.True(Directory.Exists(seedPath));
+        Assert.Empty(Directory.GetFiles(folder));
     }
 
     [Fact]

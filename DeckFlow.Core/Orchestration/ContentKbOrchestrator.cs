@@ -778,7 +778,18 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 Directory.CreateDirectory(dir);
             }
 
-            await File.WriteAllTextAsync(seedPath, body, cancellationToken).ConfigureAwait(false);
+            var temporaryPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(seedPath))!,
+                "." + Path.GetFileName(seedPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                await File.WriteAllTextAsync(temporaryPath, body, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporaryPath, seedPath, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporaryPath);
+            }
 
             return new ContentIndexExportResult
             {
@@ -836,19 +847,27 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
             // Why: containment-guard both source (under dataRoot) and dest (under targetRoot)
             // to prevent path traversal out of the data dir or the configured private KB root (T-46-02-06).
-            var sourceFull = ResolveContainedPath(dataRootFull, artifactPath);
-            var destFull = ResolveContainedPath(targetRootFull, artifactPath);
-
-            // Why: missing/unreadable source is a publish-blocking error (D-10); never
-            // silently skip — callers must not commit a seed referencing absent files.
-            if (!File.Exists(sourceFull))
+            try
             {
-                throw new InvalidOperationException(
-                    $"Approved artifact source missing: {artifactPath}");
-            }
+                var sourceFull = ResolveContainedPath(dataRootFull, artifactPath);
+                var destFull = ResolveContainedPath(targetRootFull, artifactPath);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(destFull)!);
-            File.Copy(sourceFull, destFull, overwrite: true);
+                // Why: missing/unreadable source is a publish-blocking error (D-10); never
+                // silently skip — callers must not commit a seed referencing absent files.
+                if (!File.Exists(sourceFull))
+                {
+                    throw new InvalidOperationException(
+                        $"Approved artifact source missing: {artifactPath}");
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(destFull)!);
+                File.Copy(sourceFull, destFull, overwrite: true);
+
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new ContentArtifactCopyException(artifactPath, exception);
+            }
 
             copiedPaths.Add(artifactPath);
         }

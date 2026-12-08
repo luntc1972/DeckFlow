@@ -66,7 +66,7 @@ public sealed class PublishCoordinator
     }
 
     /// <summary>
-    /// Writes the approved-only seed and copies approved artifacts into the private KB root. Returns
+    /// Copies approved artifacts before replacing the approved-only seed in the private KB root. Returns
     /// a status discriminating seed-export failure and artifact-copy failure from success so the page
     /// can surface the matching operator copy. Throws
     /// <see cref="OperationCanceledException"/> on cancellation; other exceptions propagate to the
@@ -80,14 +80,7 @@ public sealed class PublishCoordinator
         var privateKbRoot = _privateKbRootProvider.GetRoot();
         var seedAbsPath = privateKbRoot.SeedFile;
 
-        // Step 1: Write the approved-only LF seed into the private root.
-        var exportResult = await _orchestrator.ExportIndexToFileAsync(seedAbsPath, progress, cancellationToken).ConfigureAwait(false);
-        if (!exportResult.Success)
-        {
-            return PublishExportResult.SeedExportFailure(exportResult.Message ?? string.Empty);
-        }
-
-        // Step 2: Copy approved artifacts from the Studio data root into the private root.
+        // Step 1: Copy approved artifacts from the Studio data root into the private root.
         // CopyApprovedArtifactsToRepoAsync containment-guards both ends and throws (publish-blocking)
         // on a missing source (D-01/D-03/D-10).
         IReadOnlyList<string> copiedArtifactPaths;
@@ -100,9 +93,20 @@ public sealed class PublishCoordinator
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            return PublishExportResult.ArtifactCopyFailure();
+            var artifactPath = exception is ContentArtifactCopyException copyException
+                ? copyException.RelativeArtifactPath
+                : string.Empty;
+            _logger.LogError(exception, "Could not copy approved content artifact {ArtifactPath} to the private KB root.", artifactPath);
+            return PublishExportResult.ArtifactCopyFailure(artifactPath);
+        }
+
+        // Step 2: Write the approved-only LF seed into the private root.
+        var exportResult = await _orchestrator.ExportIndexToFileAsync(seedAbsPath, progress, cancellationToken).ConfigureAwait(false);
+        if (!exportResult.Success)
+        {
+            return PublishExportResult.SeedExportFailure(exportResult.Message ?? string.Empty);
         }
 
         var writtenPaths = new List<string> { Path.GetRelativePath(privateKbRoot.Root, privateKbRoot.SeedFile) };
@@ -150,7 +154,7 @@ public enum PublishExportStatus
 /// Result of <see cref="PublishCoordinator.ExportToPrivateRootAsync"/>.
 /// </summary>
 /// <param name="Status">Outcome discriminator.</param>
-/// <param name="SeedExportMessage">Orchestrator message when <see cref="PublishExportStatus.SeedExportFailed"/>.</param>
+/// <param name="SeedExportMessage">Seed failure message, or the relative artifact path when a body copy fails.</param>
 /// <param name="WrittenPaths">Private-root-relative paths written on success.</param>
 public sealed record PublishExportResult(
     PublishExportStatus Status,
@@ -167,9 +171,9 @@ public sealed record PublishExportResult(
         Array.Empty<string>());
 
     /// <summary>Builds an artifact-copy-failure result.</summary>
-    public static PublishExportResult ArtifactCopyFailure() => new(
+    public static PublishExportResult ArtifactCopyFailure(string artifactPath = "") => new(
         PublishExportStatus.ArtifactCopyFailed,
-        string.Empty,
+        artifactPath,
         Array.Empty<string>());
 
     /// <summary>Builds a success result listing every private-root-relative output.</summary>

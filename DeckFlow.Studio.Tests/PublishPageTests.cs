@@ -290,6 +290,34 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
+    public async Task ExportToPrivateRoot_MissingBody_ShowsRelativeArtifactPath()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "publish-page-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            const string artifactPath = "content-kb/test-creator/missing.md";
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ThrowOnCopy = new ContentArtifactCopyException(artifactPath, new FileNotFoundException("Missing approved body")),
+            };
+            var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "test-video") }, orchestrator);
+            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            await cut.ClickAsync("button.btn-primary");
+            cut.WaitForAssertion(() =>
+            {
+                var message = cut.Find(".alert-danger").TextContent;
+                Assert.Contains(artifactPath, message);
+                Assert.DoesNotContain(root, message);
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExportToPrivateRoot_UnexpectedException_ShowsSanitizedErrorAndLogsException()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
