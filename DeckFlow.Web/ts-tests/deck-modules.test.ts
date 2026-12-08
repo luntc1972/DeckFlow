@@ -4,6 +4,8 @@ import '../wwwroot/ts/deck-modules';
 
 interface DeckModulesApi { initialize(): void; buildExportText(report: unknown): string; legalityAnnouncement(report: unknown): string; }
 
+const deckModulesApi = () => globalThis.DeckFlowDeckModules as DeckModulesApi;
+
 const feedbackMarkup = (zone: string) =>
     `<div data-deck-modules-feedback="${zone}"><p data-deck-modules-live></p><p data-deck-modules-error></p></div>`;
 
@@ -62,7 +64,7 @@ const addTwoAlternatives = () => {
 };
 
 const prepareComparison = async () => {
-    (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+    deckModulesApi().initialize(); await importDraft();
     addTwoAlternatives();
     const stored = JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!); const ids = stored.alternatives.map((alternative: { id: string }) => alternative.id);
     document.querySelector<HTMLSelectElement>('[data-deck-modules-compare-reference]')!.value = ids[0]; const other = document.querySelector<HTMLSelectElement>('[data-deck-modules-compare-other]')!; other.value = ids[1]; other.dispatchEvent(new Event('change', { bubbles: true }));
@@ -97,7 +99,7 @@ describe('DeckFlowDeckModules', () => {
             document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
 
         beforeEach(async () => {
-            (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+            deckModulesApi().initialize();
             await importDraft();
         });
 
@@ -194,7 +196,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('move_GuardWithoutAlternative_KeepsTheCard', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
 
         const storedDraft = () => JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!);
@@ -225,7 +227,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('render_NoAlternative_DisablesStrategyAndManaMovesWithHint', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
 
         const panels = ['unassigned', 'core'].map(panel => ({
@@ -259,7 +261,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('move_KeyboardOnDisabledStrategyButton_DoesNothing', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
 
         document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
@@ -319,7 +321,7 @@ describe('DeckFlowDeckModules', () => {
         expect(storedDraft()).not.toBeNull();
 
         document.body.innerHTML = markup();
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
 
         expectCommanderAlert();
         expect(commandZone().textContent).toBe('No commander detected.');
@@ -374,7 +376,7 @@ describe('DeckFlowDeckModules', () => {
         const withNotice = { ...withoutNotice, importNotice: notice };
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => withNotice });
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
 
         await importDraft();
         const banners = importBanners();
@@ -426,7 +428,7 @@ describe('DeckFlowDeckModules', () => {
         const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => response });
         vi.stubGlobal('confirm', confirm);
         vi.stubGlobal('fetch', fetch);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         importForm().querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://example.test/deck';
         submitImport();
         const quantity = response.baselineMainboardEntries.reduce((sum, entry) => sum + entry.quantity, 0);
@@ -622,7 +624,7 @@ describe('DeckFlowDeckModules', () => {
         const { confirm, fetch } = await prepareConfirmation(true);
         addConfirmationAlternative();
         // Reinitializing must remove the previous window capture listener.
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         importForm().querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://moxfield.com/decks/example';
         fetch.mockClear();
         const bridge = bridgeStandIn(true);
@@ -926,7 +928,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('importNotice_NotShownAfterReload', async () => {
-        const api = globalThis.DeckFlowDeckModules as DeckModulesApi;
+        const api = deckModulesApi();
         api.initialize();
         await importDraft();
         expect(importBanners().length, 'RED importNotice_NotShownAfterReload').toBe(1);
@@ -942,7 +944,7 @@ describe('DeckFlowDeckModules', () => {
     const importPoolDraft = async (response: typeof imported, count: string) => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => response });
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         document.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://example.test/deck';
         document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!
             .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -1036,7 +1038,7 @@ describe('DeckFlowDeckModules', () => {
             selectedAlternativeId: '',
         }));
 
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
 
         expect(unassignedCardCells().map(cell => cell.textContent)).toEqual(entries.map(entry => entry.name));
         expect(document.querySelector('.deck-modules__origin')).toBeNull();
@@ -1060,7 +1062,7 @@ describe('DeckFlowDeckModules', () => {
     it('initialize_PreventedBridgeSubmit_DoesNotImportUntilBypassResubmit', async () => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported });
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         const form = document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!;
         const interceptedSubmit = new Event('submit', { bubbles: true, cancelable: true });
         interceptedSubmit.preventDefault();
@@ -1074,7 +1076,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_EmptyDraft_SetsGuidanceStageAndNextAction', () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         expect(document.querySelector('[data-deck-modules]')!.getAttribute('data-deck-modules-stage')).toBe('empty');
         expect(document.querySelector('[data-deck-modules-next]')!.textContent).toBe('Start by importing a baseline deck below.');
     });
@@ -1086,7 +1088,7 @@ describe('DeckFlowDeckModules', () => {
     it('importDeck_PasteTextMode_PostsPasteTextPayload', async () => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported });
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         document.querySelector<HTMLSelectElement>('select[name="DeckInputSource"]')!.value = 'PasteText';
         document.querySelector<HTMLTextAreaElement>('textarea[name="DeckText"]')!.value = '  1 Sol Ring  ';
         document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -1097,7 +1099,7 @@ describe('DeckFlowDeckModules', () => {
     it('importDeck_PasteTextModeWithEmptyText_FallsBackToUrl', async () => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported });
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         document.querySelector<HTMLSelectElement>('select[name="DeckInputSource"]')!.value = 'PasteText';
         document.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = '  https://example.test/deck  ';
         document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -1106,7 +1108,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('renderBalance_EnabledCompileHasNoBlockedDescriptionAndDisabledExportHasItsOwnReason', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
         const compile = document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!;
         const exportButton = document.querySelector<HTMLButtonElement>('[data-deck-modules-export]')!;
         expect(compile.getAttribute('aria-disabled')).toBe('false');
@@ -1116,18 +1118,18 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('renderBalance_UnbalancedAlternatives_PunctuatesBlockedSummary', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
         const stored = JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!);
         stored.alternatives[0].mainboardEntries = [{ name: 'Strategy Card', quantity: 1 }];
         stored.alternatives[1].mainboardEntries = [];
         window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify(stored));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
 
         expect(document.querySelector('[data-deck-modules-blocked-summary]')!.textContent).toBe('Plan A: unbalanced — 1 cards, expected 0. Balance alternatives before compiling.');
     });
 
     it('renderBalance_DisabledActionsUseTheirOwnDescriptions', () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         const expectedReasons = {
             compile: 'Import a deck before compiling.',
             analyze: 'Import a deck before analyzing.',
@@ -1142,26 +1144,26 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('renderBalance_SummaryUsesFirstBlockedActionReason', () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         expect(document.querySelector('[data-deck-modules-blocked-summary]')!.textContent).toBe('Import a deck before compiling.');
     });
 
     it('renderBalance_SummaryUsesExportReasonWhenBalancedAndUncompiled', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
         expect(document.querySelector('[data-deck-modules-blocked-summary]')!.textContent).toBe('Compile first — there is nothing to download yet.');
     });
 
     it('renderBalance_SummaryClearsWhenCompilationExists', async () => {
         const compilation = { totalCardCount: 3, diagnostics: [] };
         vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce({ ok: true, json: async () => imported }).mockResolvedValueOnce({ ok: true, json: async () => compilation }));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
         document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
         await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-blocked-summary]')!.textContent).toBe(''));
     });
 
     it('render_OneUnassignedCardUsesSingularNextStep', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ ...imported, baselineMainboardEntries: [{ name: 'Arcane Signet', quantity: 1 }] }) }));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         document.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = 'https://example.test/deck';
         document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe('1'));
@@ -1170,7 +1172,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('render_NoUnassignedCards_KeepsOriginalReadyLine', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         addTwoAlternatives();
         document.querySelectorAll<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')
@@ -1182,7 +1184,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('render_UnbalancedWithUnassigned_ShowsBalanceLineFirst', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         addTwoAlternatives();
         document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
@@ -1231,7 +1233,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('move_WithoutSelection_WritesOnlyToSourcePanelZone', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         // Start with empty feedback so any message outside Core comes from the Move.
         feedback('import', 'live').textContent = '';
@@ -1248,7 +1250,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('move_Success_WritesToSourcePanelZone', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input[aria-label="Select Arcane Signet"]')!.checked = true;
 
@@ -1262,7 +1264,7 @@ describe('DeckFlowDeckModules', () => {
         vi.stubGlobal('matchMedia', phoneWidth === undefined
             ? undefined
             : (query: string) => ({ matches: phoneWidth && query === '(max-width: 760px)' }));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-select^="unassigned:"]')!.checked = true;
         const coreFilter = document.querySelector<HTMLInputElement>('[data-deck-modules-filter="core"]')!;
@@ -1292,8 +1294,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
 
-    it('legalityAnnouncement_EveryRow_ReturnsSpecText', () => {
-        const deckModules = globalThis.DeckFlowDeckModules as DeckModulesApi;
+    const announcementCases = (() => {
         const diagnostic = (rule: string) => ({ rule, affectedIdentifiers: ['A', 'B', 'C'] });
         const cases: [unknown, string][] = [
             [{ diagnostics: [], isVerifiedLegal: true }, 'Compiled. No legality findings.'],
@@ -1317,13 +1318,18 @@ describe('DeckFlowDeckModules', () => {
             [['TotalCardCount', 'UnverifiableCardFacts'], 'Compiled. 1 legality finding. Legality was not checked.'],
             [['BannedCard', 'Overlap'], 'Compiled. 2 legality findings. Legality was not checked.'],
         ] as [string[], string][]) cases.push([{ diagnostics: rules.map(diagnostic), legalityLookupDisabled: true, isVerifiedLegal: true }, text]);
-        for (const [report, expected] of cases) expect(deckModules.legalityAnnouncement(report), JSON.stringify(report)).toBe(expected);
+        return cases;
+    })();
+    it.each(announcementCases.map(([report, expected], index) => ({
+        scenario: `EveryRow${index + 1}`, report, expected
+    })))('legalityAnnouncement_$scenario_ReturnsSpecText', ({ report, expected }) => {
+        expect(deckModulesApi().legalityAnnouncement(report), JSON.stringify(report)).toBe(expected);
     });
     it('legalityAnnouncement_CountsItemsNotCards', () => {
-        expect((globalThis.DeckFlowDeckModules as DeckModulesApi).legalityAnnouncement({ diagnostics: [{ rule: 'BannedCard', affectedIdentifiers: ['A', 'B', 'C'] }] })).toBe('Compiled. 1 legality finding.');
+        expect(deckModulesApi().legalityAnnouncement({ diagnostics: [{ rule: 'BannedCard', affectedIdentifiers: ['A', 'B', 'C'] }] })).toBe('Compiled. 1 legality finding.');
     });
     it('legalityAnnouncement_DiagnosticsPresentButVerifiedLegal_NeverClaimsAllClear', () => {
-        expect((globalThis.DeckFlowDeckModules as DeckModulesApi).legalityAnnouncement({ diagnostics: [{ rule: 'UnverifiableCardFacts' }], isVerifiedLegal: true })).toBe('Compiled. No legality findings, 1 notice.');
+        expect(deckModulesApi().legalityAnnouncement({ diagnostics: [{ rule: 'UnverifiableCardFacts' }], isVerifiedLegal: true })).toBe('Compiled. No legality findings, 1 notice.');
     });
     it('compile_FindingAndNoticeReport_AnnouncesBothCounts', async () => {
         await prepareAlternativeForm(); addTwoAlternatives();
@@ -1333,7 +1339,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('compile_SuccessAndFailure_WriteToActionsZone', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         addTwoAlternatives();
         vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(compileResponse()).mockResolvedValueOnce(compileFailure()));
@@ -1353,7 +1359,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('restart_WritesDraftClearedToImportZone', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         submitEmptyImport();
         expect(feedback('import', 'error').textContent).toBe('Enter a deck URL or paste a decklist.');
@@ -1364,7 +1370,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('importZone_StatusAndErrorClearEachOther', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         submitEmptyImport();
         expect(feedback('import', 'error').textContent).toBe('Enter a deck URL or paste a decklist.');
         await importDraft();
@@ -1379,7 +1385,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('actionStart_ClearsItsZoneFirst', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         const importSummary = 'Baseline imported. Add two alternatives to begin assignment.';
         expect(feedback('import', 'live').textContent).toBe(importSummary);
@@ -1444,7 +1450,7 @@ describe('DeckFlowDeckModules', () => {
     it('importDeck_EmptyInputs_ShowsErrorWithoutPosting', async () => {
         const fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await vi.waitFor(() => expect(feedback('import', 'error').textContent).toBe('Enter a deck URL or paste a decklist.'));
         expect(fetchMock).not.toHaveBeenCalled();
@@ -1453,7 +1459,7 @@ describe('DeckFlowDeckModules', () => {
     it('importDeck_PublicUrlMode_PostsUrlPayload', async () => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported });
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         document.querySelector<HTMLInputElement>('input[name="DeckUrl"]')!.value = '  https://example.test/deck  ';
         document.querySelector<HTMLFormElement>('[data-deck-modules-import-form]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -1461,7 +1467,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_Filtering_HidesRowsWithoutChangingStateOrCount', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         const filter = document.querySelector<HTMLInputElement>('[data-deck-modules-filter="unassigned"]')!;
         filter.value = 'arcane'; filter.dispatchEvent(new Event('input', { bubbles: true }));
         expect(document.querySelectorAll('[data-deck-modules-entries="unassigned"] tr:not([hidden])')).toHaveLength(1);
@@ -1469,7 +1475,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_Filtering_PreservesSelectionAcrossFilterRerenders', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         const filter = document.querySelector<HTMLInputElement>('[data-deck-modules-filter="unassigned"]')!;
         const arcane = document.querySelector<HTMLInputElement>('[data-deck-modules-select="unassigned:0"]')!;
         arcane.checked = true;
@@ -1480,14 +1486,14 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_MoveSelected_DoesNotCarrySelectionToNextEntry', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-select="unassigned:0"]')!.checked = true;
         document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
         expect(document.querySelectorAll('[data-deck-modules-entries="unassigned"] [data-deck-modules-select]:checked')).toHaveLength(0);
     });
 
     it('initialize_ReportIsHiddenUntilCompilation', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         const report = document.querySelector<HTMLElement>('[data-deck-modules-report]')!;
         expect(report.hidden).toBe(true);
         await importDraft();
@@ -1498,7 +1504,7 @@ describe('DeckFlowDeckModules', () => {
         const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => imported });
         for (const report of reports) fetchMock.mockResolvedValueOnce({ ok: true, json: async () => report });
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         addTwoAlternatives();
     };
@@ -1508,47 +1514,65 @@ describe('DeckFlowDeckModules', () => {
     };
     const diagnosticGroups = () => Array.from(document.querySelectorAll<HTMLElement>('[data-deck-modules-diagnostic-group]'));
     const tierItems = (tier: string) => Array.from(document.querySelectorAll<HTMLElement>(`[data-deck-modules-diagnostic-group="${tier}"] > ul > li`));
-    it('renderDiagnostics_FindingAndNotice_RendersFindingsGroupBeforeNoticesGroup', async () => {
-        await prepareDiagnosticReports({ diagnostics: [{ rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Sol Ring'] }, { rule: 'BannedCard', affectedIdentifiers: ['Black Lotus'] }] });
+    const diagnosticRuleNames = ['MissingSelection', 'UnknownStrategy', 'InvalidQuantity', 'EmptyCommandZone', 'MissingLinkedManaSupport', 'StrategyCount', 'UnequalStrategySize', 'Overlap', 'CommandZoneMutation', 'TotalCardCount', 'BannedCard', 'Singleton', 'ColorIdentity', 'UnverifiableCardFacts', 'ColorIdentityUnchecked', 'FutureRule'];
+    it.each<{ name: string; report: Record<string, unknown>; verify: () => void }>([
+        {
+            name: 'renderDiagnostics_FindingAndNotice_RendersFindingsGroupBeforeNoticesGroup',
+            report: { diagnostics: [{ rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Sol Ring'] }, { rule: 'BannedCard', affectedIdentifiers: ['Black Lotus'] }] },
+            verify: () => {
+                expect(diagnosticGroups().map(group => group.dataset.deckModulesDiagnosticGroup)).toEqual(['findings', 'notices']);
+                expect(diagnosticGroups().map(group => group.querySelector('h3')?.textContent)).toEqual(['Findings', 'Notices']);
+                expect(diagnosticGroups()[0].classList.contains('deck-modules__diagnostic-group--finding')).toBe(true);
+                expect(diagnosticGroups()[1].classList.contains('deck-modules__diagnostic-group--notice')).toBe(true);
+                expect(tierItems('findings').map(item => item.textContent)).toEqual(['Banned or not legal in Commander: Black Lotus.']);
+                expect(tierItems('notices')[0].textContent).toMatch(/^Legality could not be verified for 1 card/);
+            }
+        },
+        {
+            name: 'renderDiagnostics_OnlyFindings_RendersNoNoticesGroup',
+            report: { diagnostics: [{ rule: 'TotalCardCount', affectedIdentifiers: ['99'] }] },
+            verify: () => {
+                expect(diagnosticGroups().map(group => group.dataset.deckModulesDiagnosticGroup)).toEqual(['findings']);
+                expect(document.querySelector('[data-deck-modules-diagnostics]')!.textContent).not.toContain('Notices');
+            }
+        },
+        {
+            name: 'renderDiagnostics_OnlyNotices_RendersNoFindingsGroup',
+            report: { diagnostics: [{ rule: 'ColorIdentityUnchecked', affectedIdentifiers: ['Commander'] }] },
+            verify: () => {
+                expect(diagnosticGroups().map(group => group.dataset.deckModulesDiagnosticGroup)).toEqual(['notices']);
+                expect(document.querySelector('[data-deck-modules-diagnostics]')!.textContent).not.toContain('Findings');
+            }
+        },
+        {
+            name: 'renderDiagnostics_NoDiagnostics_RendersNoGroup',
+            report: { diagnostics: [] },
+            verify: () => {
+                expect(document.querySelector('[data-deck-modules-diagnostics]')!.childElementCount).toBe(0);
+            }
+        },
+        {
+            name: 'renderDiagnostics_LookupDisabled_PutsNotCheckedSentenceInNotices',
+            report: { legalityLookupDisabled: true, diagnostics: [{ rule: 'TotalCardCount', affectedIdentifiers: ['99'] }, { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Sol Ring'] }] },
+            verify: () => {
+                expect(tierItems('findings').map(item => item.textContent)).toEqual(['Compiled deck has 99 cards; a Commander deck needs exactly 100.']);
+                expect(tierItems('notices').map(item => item.textContent)).toEqual(['Legality was not checked: card lookup is turned off. This is not a finding about your deck.']);
+            }
+        },
+        {
+            name: 'renderDiagnostics_EveryServerRule_LandsInItsTier',
+            report: { diagnostics: diagnosticRuleNames.map(rule => ({ rule, affectedIdentifiers: ['Card A'] })) },
+            verify: () => {
+                expect(tierItems('findings')).toHaveLength(14);
+                expect(tierItems('notices')).toHaveLength(2);
+                expect(tierItems('notices')[0].textContent).toContain('Legality could not be verified');
+                expect(tierItems('notices')[1].textContent).toContain('Color identity was not checked');
+            }
+        }
+    ])('$name', async ({ report, verify }) => {
+        await prepareDiagnosticReports(report);
         await compileDiagnosticReport();
-        expect(diagnosticGroups().map(group => group.dataset.deckModulesDiagnosticGroup)).toEqual(['findings', 'notices']);
-        expect(diagnosticGroups().map(group => group.querySelector('h3')?.textContent)).toEqual(['Findings', 'Notices']);
-        expect(diagnosticGroups()[0].classList.contains('deck-modules__diagnostic-group--finding')).toBe(true);
-        expect(diagnosticGroups()[1].classList.contains('deck-modules__diagnostic-group--notice')).toBe(true);
-        expect(tierItems('findings').map(item => item.textContent)).toEqual(['Banned or not legal in Commander: Black Lotus.']);
-        expect(tierItems('notices')[0].textContent).toMatch(/^Legality could not be verified for 1 card/);
-    });
-    it('renderDiagnostics_OnlyFindings_RendersNoNoticesGroup', async () => {
-        await prepareDiagnosticReports({ diagnostics: [{ rule: 'TotalCardCount', affectedIdentifiers: ['99'] }] });
-        await compileDiagnosticReport();
-        expect(diagnosticGroups().map(group => group.dataset.deckModulesDiagnosticGroup)).toEqual(['findings']);
-        expect(document.querySelector('[data-deck-modules-diagnostics]')!.textContent).not.toContain('Notices');
-    });
-    it('renderDiagnostics_OnlyNotices_RendersNoFindingsGroup', async () => {
-        await prepareDiagnosticReports({ diagnostics: [{ rule: 'ColorIdentityUnchecked', affectedIdentifiers: ['Commander'] }] });
-        await compileDiagnosticReport();
-        expect(diagnosticGroups().map(group => group.dataset.deckModulesDiagnosticGroup)).toEqual(['notices']);
-        expect(document.querySelector('[data-deck-modules-diagnostics]')!.textContent).not.toContain('Findings');
-    });
-    it('renderDiagnostics_NoDiagnostics_RendersNoGroup', async () => {
-        await prepareDiagnosticReports({ diagnostics: [] });
-        await compileDiagnosticReport();
-        expect(document.querySelector('[data-deck-modules-diagnostics]')!.childElementCount).toBe(0);
-    });
-    it('renderDiagnostics_LookupDisabled_PutsNotCheckedSentenceInNotices', async () => {
-        await prepareDiagnosticReports({ legalityLookupDisabled: true, diagnostics: [{ rule: 'TotalCardCount', affectedIdentifiers: ['99'] }, { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Sol Ring'] }] });
-        await compileDiagnosticReport();
-        expect(tierItems('findings').map(item => item.textContent)).toEqual(['Compiled deck has 99 cards; a Commander deck needs exactly 100.']);
-        expect(tierItems('notices').map(item => item.textContent)).toEqual(['Legality was not checked: card lookup is turned off. This is not a finding about your deck.']);
-    });
-    it('renderDiagnostics_EveryServerRule_LandsInItsTier', async () => {
-        const rules = ['MissingSelection', 'UnknownStrategy', 'InvalidQuantity', 'EmptyCommandZone', 'MissingLinkedManaSupport', 'StrategyCount', 'UnequalStrategySize', 'Overlap', 'CommandZoneMutation', 'TotalCardCount', 'BannedCard', 'Singleton', 'ColorIdentity', 'UnverifiableCardFacts', 'ColorIdentityUnchecked', 'FutureRule'];
-        await prepareDiagnosticReports({ diagnostics: rules.map(rule => ({ rule, affectedIdentifiers: ['Card A'] })) });
-        await compileDiagnosticReport();
-        expect(tierItems('findings')).toHaveLength(14);
-        expect(tierItems('notices')).toHaveLength(2);
-        expect(tierItems('notices')[0].textContent).toContain('Legality could not be verified');
-        expect(tierItems('notices')[1].textContent).toContain('Color identity was not checked');
+        verify();
     });
     const genericProblem = 'This configuration has a problem that needs attention. Review your strategies and compile again.';
     const genericCards = (cards: string) => `This configuration has a problem that needs attention: ${cards}. Review your strategies and compile again.`;
@@ -1646,43 +1670,54 @@ describe('DeckFlowDeckModules', () => {
 
     const notCheckedText = 'Legality was not checked: card lookup is turned off. This is not a finding about your deck.';
 
-    it('renderDiagnostics_LookupDisabled_ShowsOneNotCheckedSentence', async () => {
-        const names = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
-        await prepareDiagnosticReports({ legalityLookupDisabled: true, diagnostics: [
-            ...unverifiable(names).diagnostics,
-            { rule: 'ColorIdentityUnchecked', affectedIdentifiers: ['Commander'] }
-        ] });
+    const lookupDisabledNames = Array.from({ length: 100 }, (_, index) => `Unverified Card ${index + 1}`);
+    it.each<{ name: string; report: Record<string, unknown>; verify: () => void }>([
+        {
+            name: 'renderDiagnostics_LookupDisabled_ShowsOneNotCheckedSentence',
+            report: { legalityLookupDisabled: true, diagnostics: [
+                ...unverifiable(lookupDisabledNames).diagnostics,
+                { rule: 'ColorIdentityUnchecked', affectedIdentifiers: ['Commander'] }
+            ] },
+            verify: () => {
+                const items = document.querySelectorAll('[data-deck-modules-diagnostics] li');
+                expect(items).toHaveLength(1);
+                expect(items[0].textContent).toBe(notCheckedText);
+                expect(document.querySelector('[data-deck-modules-diagnostics] details')).toBeNull();
+            }
+        },
+        {
+            name: 'renderDiagnostics_LookupDisabledWithStructuralDiagnostic_ShowsStructuralItemAndOneSentence',
+            report: { legalityLookupDisabled: true, diagnostics: [
+                { rule: 'TotalCardCount', affectedIdentifiers: ['99'] },
+                ...unverifiable(['Sol Ring']).diagnostics
+            ] },
+            verify: () => {
+                expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([
+                    'Compiled deck has 99 cards; a Commander deck needs exactly 100.',
+                    notCheckedText
+                ]);
+            }
+        },
+        {
+            name: 'renderDiagnostics_LookupDisabledAndVerifiedLegal_HidesVerifiedLine',
+            report: { ...verifiedReport, legalityLookupDisabled: true },
+            verify: () => {
+                expect(verifiedLine().hidden).toBe(true);
+                expect(verifiedLine().textContent).toBe('');
+                expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([notCheckedText]);
+            }
+        },
+        {
+            name: 'renderDiagnostics_LookupDisabledWithNoLookupDiagnostics_StillShowsSentenceOnce',
+            report: { diagnostics: [], legalityLookupDisabled: true },
+            verify: () => {
+                expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([notCheckedText]);
+            }
+        }
+    ])('$name', async ({ report, verify }) => {
+        await prepareDiagnosticReports(report);
         await compileDiagnosticReport();
-        const items = document.querySelectorAll('[data-deck-modules-diagnostics] li');
-        expect(items).toHaveLength(1);
-        expect(items[0].textContent).toBe(notCheckedText);
-        expect(document.querySelector('[data-deck-modules-diagnostics] details')).toBeNull();
-    });
-
-    it('renderDiagnostics_LookupDisabledWithStructuralDiagnostic_ShowsStructuralItemAndOneSentence', async () => {
-        await prepareDiagnosticReports({ legalityLookupDisabled: true, diagnostics: [
-            { rule: 'TotalCardCount', affectedIdentifiers: ['99'] },
-            ...unverifiable(['Sol Ring']).diagnostics
-        ] });
-        await compileDiagnosticReport();
-        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([
-            'Compiled deck has 99 cards; a Commander deck needs exactly 100.',
-            notCheckedText
-        ]);
-    });
-
-    it('renderDiagnostics_LookupDisabledAndVerifiedLegal_HidesVerifiedLine', async () => {
-        await prepareDiagnosticReports({ ...verifiedReport, legalityLookupDisabled: true });
-        await compileDiagnosticReport();
-        expect(verifiedLine().hidden).toBe(true);
-        expect(verifiedLine().textContent).toBe('');
-        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([notCheckedText]);
-    });
-
-    it('renderDiagnostics_LookupDisabledWithNoLookupDiagnostics_StillShowsSentenceOnce', async () => {
-        await prepareDiagnosticReports({ diagnostics: [], legalityLookupDisabled: true });
-        await compileDiagnosticReport();
-        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual([notCheckedText]);
+        verify();
     });
 
     it('renderDiagnostics_LookupDisabledFalse_RendersUnverifiableAsBefore', async () => {
@@ -1851,7 +1886,7 @@ describe('DeckFlowDeckModules', () => {
     it('initialize_ReportIsRevealedAfterCompilation', async () => {
         const compilation = { totalCardCount: 3, diagnostics: [{ rule: 'TotalCardCount', affectedIdentifiers: ['3'] }, { rule: 'BannedCard', affectedIdentifiers: ['Black Lotus', 'Winota, Joiner of Forces'] }, { rule: 'FutureRule', affectedIdentifiers: ['Card X'] }] };
         const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => imported }).mockResolvedValueOnce({ ok: true, json: async () => compilation }); vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Turbo'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win quickly.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Midrange'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click(); await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('false'));
@@ -1862,10 +1897,10 @@ describe('DeckFlowDeckModules', () => {
 
     it('buildExportText_Compilation_FormatsDecklistAndSwapPlan', () => {
         const report = { commandZoneEntries: [{ name: "Krenko's Command", quantity: 1 }], mainboardEntries: [{ name: 'Sol Ring', quantity: 1 }], swapPlan: { toAdd: [{ name: 'Sol Ring', quantity: 1, action: 'Add' }], toRemove: [{ name: 'Llanowar Elves', quantity: 1, action: 'Remove' }], toReset: [{ name: 'Arcane Signet', quantity: 1, action: 'Remove' }] } };
-        expect((globalThis.DeckFlowDeckModules as DeckModulesApi).buildExportText(report)).toBe("== Command Zone ==\n1 Krenko's Command\n\n== Mainboard ==\n1 Sol Ring\n\nIN - +1 Sol Ring\nOUT - -1 Llanowar Elves\nRESET - -1 Arcane Signet\n");
+        expect(deckModulesApi().buildExportText(report)).toBe("== Command Zone ==\n1 Krenko's Command\n\n== Mainboard ==\n1 Sol Ring\n\nIN - +1 Sol Ring\nOUT - -1 Llanowar Elves\nRESET - -1 Arcane Signet\n");
     });
 
-    const exportText = (report: Record<string, unknown>) => (globalThis.DeckFlowDeckModules as DeckModulesApi).buildExportText(report);
+    const exportText = (report: Record<string, unknown>) => deckModulesApi().buildExportText(report);
     const exportBase = '== Command Zone ==\n\n== Mainboard ==\n\n';
     const legalitySection = (...lines: string[]) => '== Legality ==\n' + lines.join('\n') + '\n';
     const emptyCommandZoneDiagnostic = { rule: 'EmptyCommandZone', affectedIdentifiers: ['command zone'] };
@@ -1960,8 +1995,8 @@ describe('DeckFlowDeckModules', () => {
         // WR-11: re-initializing against the same page element previously double-registered every
         // listener (initializeWithHandoff also leaked a MutationObserver on top). A single click
         // must fire its handler exactly once no matter how many times initialize() ran.
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
+        deckModulesApi().initialize();
         await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
         document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
@@ -1972,13 +2007,13 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_AddAlternativeWithoutName_ReportsValidationError', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+        deckModulesApi().initialize(); await importDraft(); document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         expect(feedback('configuration', 'error').textContent, 'RED initialize_AddAlternativeWithoutName_ReportsValidationError')
             .toBe('Enter a strategy name and a declared profile before adding the alternative.');
     });
 
     it('addAlternative_MissingFields_ListsExactlyTheMissingFields', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         const add = document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!;
         const error = feedback('configuration', 'error');
@@ -1996,7 +2031,7 @@ describe('DeckFlowDeckModules', () => {
     it('addAlternative_Success_ClearsFormAndRefreshesProfileWidget', async () => {
         const refresh = vi.fn();
         vi.stubGlobal('DeckFlow', { ...window.DeckFlow, refreshDfSelect: refresh });
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         const name = document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!;
         const profile = document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!;
@@ -2019,7 +2054,7 @@ describe('DeckFlowDeckModules', () => {
     it('addAlternative_WithoutDeckFlowNamespace_StillAdds', async () => {
         vi.stubGlobal('DeckFlow', undefined);
         delete window.DeckFlow;
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
         document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
@@ -2031,12 +2066,12 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_CompiledDraftThenMove_DisablesCopyAndExport', async () => {
-        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock); (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Turbo'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win quickly.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Midrange'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock); deckModulesApi().initialize(); await importDraft(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Turbo'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win quickly.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Midrange'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('true'); expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-export]')!.getAttribute('aria-disabled')).toBe('true'); document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click(); await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('false')); expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-export]')!.getAttribute('aria-disabled')).toBe('false'); document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true; document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:strategy"]')!.click(); expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('true'); expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-export]')!.getAttribute('aria-disabled')).toBe('true');
     });
 
     it('initialize_MoveSelectedUnassignedToCore_UpdatesCountsAndTables', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
         document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
         expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe('2');
@@ -2045,7 +2080,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_KeyboardMoveSelectedCard_MovesAndFocusesDestination', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
         const move = document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!;
         move.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -2053,7 +2088,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_SelectAlternative_SwitchesStrategyAndManaPanels', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.';
         document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win another way.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[1].click();
         const chip = document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[1];
@@ -2064,7 +2099,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('renderAlternatives_TotalCountsCommandZoneCoreStrategyAndMana', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         addTwoAlternatives();
         document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[1].click();
@@ -2109,7 +2144,7 @@ describe('DeckFlowDeckModules', () => {
             }],
             selectedAlternativeId: 'plan-a',
         }));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
     };
 
     it('renderAlternatives_TotalExactly100_HasNoShortOrOver', () => {
@@ -2146,7 +2181,7 @@ describe('DeckFlowDeckModules', () => {
 
     it('initialize_UnbalancedAlternatives_DisablesCompileAndExport', async () => {
         document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win another way.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true; document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:strategy"]')!.click();
         expect(document.querySelector('[data-deck-modules-balance]')!.textContent).toContain('unbalanced');
@@ -2156,20 +2191,20 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_BrokenStorageMalformedAndWrongVersion_DegradesWithoutApplyingDraft', () => {
-        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); }); expect(() => (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize()).not.toThrow(); vi.restoreAllMocks();
-        window.sessionStorage.setItem('deckflow.deck-modules.v1', '{'); expect(() => (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize()).not.toThrow();
-        window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify({ version: 9, baselineToken: 'old' })); (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); }); expect(() => deckModulesApi().initialize()).not.toThrow(); vi.restoreAllMocks();
+        window.sessionStorage.setItem('deckflow.deck-modules.v1', '{'); expect(() => deckModulesApi().initialize()).not.toThrow();
+        window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify({ version: 9, baselineToken: 'old' })); deckModulesApi().initialize();
         expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe('0');
     });
 
     it('initialize_ClipboardRejects_AnnouncesFallback', async () => {
         document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
-        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock); vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } }); (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win another way.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click(); await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('false')); document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.click();
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock); vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } }); deckModulesApi().initialize(); await importDraft(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win another way.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click(); await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('false')); document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.click();
         await vi.waitFor(() => expect(feedback('actions', 'live').textContent).toContain('Copy failed'));
     });
 
     it('initialize_Compile_EchoesBaselineTokenByteForByte', async () => {
-        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock); (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win another way.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock); deckModulesApi().initialize(); await importDraft(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win another way.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
         await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2)); expect(JSON.parse(fetchMock.mock.calls[1][1].body).baselineToken).toBe('token with exact bytes ==');
     });
 
@@ -2185,7 +2220,7 @@ describe('DeckFlowDeckModules', () => {
     const alternativeChips = () => [...document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')];
 
     const prepareAlternativeForm = async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await importDraft();
         return alternativeForm();
     };
@@ -2511,7 +2546,7 @@ describe('DeckFlowDeckModules', () => {
 
     it('initialize_AddAlternative_DisplaysProfileLabelAndPreservesValue', async () => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported }); vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
         document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
         document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win with cards.';
@@ -2535,7 +2570,7 @@ describe('DeckFlowDeckModules', () => {
 
     it('initialize_AnalysisSucceeds_PersistsAndRendersSnapshot', async () => {
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
         const stored = JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!);
         expect(stored.analysis).toEqual(analysis); expect(stored.analysisKey).toBe('analysis-key'); expect(document.querySelector('[data-deck-modules-analysis-health]')!.textContent).toBe('Needs attention');
     });
@@ -2544,7 +2579,7 @@ describe('DeckFlowDeckModules', () => {
         const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => imported });
         vi.stubGlobal('fetch', fetchMock);
 
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         const analyzeButton = document.querySelector<HTMLButtonElement>('[data-deck-modules-analyze]')!;
         expect(analyzeButton.getAttribute('aria-disabled')).toBe('true');
         analyzeButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -2558,7 +2593,7 @@ describe('DeckFlowDeckModules', () => {
         // rendered next to the numbers for a cEDH-declared configuration.
         const fetchMock = vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported }));
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
         document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
         document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win fast.';
@@ -2572,7 +2607,7 @@ describe('DeckFlowDeckModules', () => {
     it('initialize_AnalyzeBracket4Alternative_PostsFocusedMode', async () => {
         const fetchMock = vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported }));
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A';
         document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Bracket4HighPower';
         document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win eventually.';
@@ -2647,7 +2682,7 @@ describe('DeckFlowDeckModules', () => {
             [configurationId, { analysisKey, analysis }]));
         window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify(stored));
         document.body.innerHTML = markup();
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
 
         const response = holdResponse();
         const compareMock = vi.fn().mockReturnValue(response.pending);
@@ -2758,25 +2793,24 @@ describe('DeckFlowDeckModules', () => {
         expect(report.hidden).toBe(true);
         expect(report.hasAttribute('aria-busy')).toBe(false);
     });
-    it('compile_Success_RestoresLabelAndClearsBusy', async () => {
-        const { button, report, finish, restored } = await preparePendingCompile(false);
+    it.each([
+        { scenario: 'Success', hadReport: false, failure: false, superseded: false, expected: 'RestoresLabelAndClearsBusy' },
+        { scenario: 'Failure', hadReport: true, failure: true, superseded: false, expected: 'RestoresLabelClearsBusyAndHidesReport' },
+        { scenario: 'Superseded', hadReport: false, failure: false, superseded: true, expected: 'RestoresLabelAndClearsBusy' }
+    ])('compile_$scenario_$expected', async ({ hadReport, failure, superseded }) => {
+        const { button, report, finish, edit, restored } = await preparePendingCompile(hadReport);
         expect(button.textContent).toBe('Compiling…');
-        expect(report.getAttribute('aria-busy')).toBe('true');
-        await finish(); restored();
-    });
-    it('compile_Failure_RestoresLabelClearsBusyAndHidesReport', async () => {
-        const { button, report, finish, restored } = await preparePendingCompile(true);
-        expect(button.textContent).toBe('Compiling…');
-        await finish(true); restored();
-        expect(report.hidden).toBe(true);
-        expect(document.querySelector('[data-deck-modules-feedback="actions"] [data-deck-modules-error]')!.textContent).toBe('<b>Boom</b>');
-    });
-    it('compile_Superseded_RestoresLabelAndClearsBusy', async () => {
-        const { button, report, finish, edit, restored } = await preparePendingCompile(false);
-        expect(button.textContent).toBe('Compiling…');
-        expect(report.getAttribute('aria-busy')).toBe('true');
-        edit(); await finish(); restored();
-        expect(document.querySelector('[data-deck-modules-feedback="actions"] [data-deck-modules-live]')!.textContent).toBe('');
+        if (!failure) expect(report.getAttribute('aria-busy')).toBe('true');
+        if (superseded) edit();
+        await finish(failure);
+        restored();
+        if (failure) {
+            expect(report.hidden).toBe(true);
+            expect(document.querySelector('[data-deck-modules-feedback="actions"] [data-deck-modules-error]')!.textContent).toBe('<b>Boom</b>');
+        }
+        if (superseded) {
+            expect(document.querySelector('[data-deck-modules-feedback="actions"] [data-deck-modules-live]')!.textContent).toBe('');
+        }
     });
 
     it('compile_ResponseAfterDraftChange_DoesNotRestoreReport', async () => {
@@ -2824,7 +2858,7 @@ describe('DeckFlowDeckModules', () => {
             ? new Promise(resolve => { resolveAnalyze = resolve; }).then(() => ({ ok: true, json: async () => ({ analysisKey: 'analysis-key', analysis }) }))
             : Promise.resolve({ ok: true, json: async () => imported }));
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
         const button = document.querySelector<HTMLButtonElement>('[data-deck-modules-analyze]')!;
         button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         await vi.waitFor(() => expect(fetchMock.mock.calls.filter(call => call[0] === '/deck-modules/analyze')).toHaveLength(1));
@@ -2839,7 +2873,7 @@ describe('DeckFlowDeckModules', () => {
     it('initialize_AnalysisWithHandoffKey_ShowsEncodedFullReportLink', async () => {
         const handoffAnalysis = { ...analysis, manabaseHandoffKey: 'handoff key' };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: handoffAnalysis } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
         const handoff = document.querySelector<HTMLAnchorElement>('[data-deck-modules-manabase-handoff]')!;
         await vi.waitFor(() => expect(handoff.hidden).toBe(false)); expect(handoff.href).toContain('/manabase?handoff=handoff%20key');
     });
@@ -2847,41 +2881,41 @@ describe('DeckFlowDeckModules', () => {
     it('initialize_StaleAnalysisWithHandoffKey_KeepsLinkAndExplainsEarlierConfiguration', async () => {
         const handoffAnalysis = { ...analysis, manabaseHandoffKey: 'handoff-key' };
         window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify({ version: 1, baselineToken: 'token', commandZone: [], baselineMainboardEntries: [], unassignedEntries: [], coreEntries: [], alternatives: [], selectedAlternativeId: '', analysis: handoffAnalysis, analysisKey: 'analysis-key', analysisStale: true }));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         await vi.waitFor(() => expect(document.querySelector<HTMLAnchorElement>('[data-deck-modules-manabase-handoff]')!.hidden).toBe(false));
         expect(document.querySelector<HTMLElement>('[data-deck-modules-handoff-note]')!.textContent).toContain('earlier configuration');
     });
 
     it('initialize_NamedAttributedFinding_RendersNamedCause', async () => {
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
         expect(document.querySelector('[data-deck-modules-cause="named"]')).not.toBeNull();
     });
 
     it('initialize_InferredAttributedFinding_RendersInferredCause', async () => {
         const inferred = { ...analysis, attributedFindings: [{ ...analysis.attributedFindings[0], strength: 'ModuleMembership', attributedCard: null, attributedModule: 'Strategy B', swapDirection: null }] };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: inferred } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
         expect(document.querySelector('[data-deck-modules-cause="inferred"]')).not.toBeNull();
     });
 
     it('initialize_UnattributedFinding_RendersNoCause', async () => {
         const none = { ...analysis, attributedFindings: [{ ...analysis.attributedFindings[0], strength: 'None', attributedCard: null, attributedModule: null, swapDirection: null }] };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: none } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
         expect(document.querySelector('[data-deck-modules-cause]')).toBeNull();
     });
 
     it('initialize_AnalysisThenPanelMove_PreservesNumbersAndShowsStaleMarker', async () => {
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
         const health = document.querySelector('[data-deck-modules-analysis-health]')!.textContent; document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true; document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
         expect(document.querySelector('[data-deck-modules-analysis-health]')!.textContent).toBe(health); expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis-stale]')!.hidden).toBe(false);
     });
 
     it('initialize_AnalysisThenAlternativeSelection_ShowsStaleMarker', async () => {
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[0].click();
         expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis-stale]')!.hidden).toBe(false);
     });
@@ -2891,7 +2925,7 @@ describe('DeckFlowDeckModules', () => {
         // prior analysis must be marked stale the same way move()/selection/edit already do --
         // otherwise the panel keeps showing the previous alternative's numbers as current.
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan C'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         await analyzeDeck();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan D'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
@@ -2900,20 +2934,20 @@ describe('DeckFlowDeckModules', () => {
 
     it('initialize_AnalysisThenAlternativeEdit_ShowsStaleMarker', async () => {
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis } : imported })));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); document.querySelector<HTMLButtonElement>('[data-deck-modules-edit]')!.click(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); document.querySelector<HTMLButtonElement>('[data-deck-modules-edit]')!.click(); await analyzeDeck();
         const name = document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!; name.value = 'Edited'; name.dispatchEvent(new Event('input', { bubbles: true }));
         expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis-stale]')!.hidden).toBe(false);
     });
 
     it('initialize_ReanalyzeAfterStale_ReplacesNumbersAndHidesMarker', async () => {
         const refreshed = { ...analysis, health: 'Healthy' }; const fetchMock = vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: fetchMock.mock.calls.filter(call => call[0] === '/deck-modules/analyze').length === 1 ? analysis : refreshed } : imported })); vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck(); document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true; document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click(); await analyzeDeck(); await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-analysis-health]')!.textContent).toBe('Healthy'));
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck(); document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true; document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click(); await analyzeDeck(); await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-analysis-health]')!.textContent).toBe('Healthy'));
         expect(document.querySelector('[data-deck-modules-analysis-health]')!.textContent).toBe('Healthy'); expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis-stale]')!.hidden).toBe(true);
     });
 
     it('initialize_StoredAnalysis_RestoresSnapshotAndStaleState', async () => {
         window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify({ version: 1, baselineToken: 'token', commandZone: [], baselineMainboardEntries: [], unassignedEntries: [], coreEntries: [], alternatives: [], selectedAlternativeId: '', analysis, analysisKey: 'analysis-key', analysisStale: true }));
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        deckModulesApi().initialize();
         expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis]')!.hidden).toBe(false); expect(document.querySelector('[data-deck-modules-analysis-health]')!.textContent).toBe('Needs attention'); expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis-stale]')!.hidden).toBe(false);
     });
 
@@ -2928,7 +2962,7 @@ describe('DeckFlowDeckModules', () => {
             selectedAlternativeId: 'a',
         }));
 
-        expect(() => (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize()).not.toThrow();
+        expect(() => deckModulesApi().initialize()).not.toThrow();
         // Panels rendered past the malformed-selector line rather than aborting.
         expect(document.querySelector('[data-deck-modules-count="unassigned"]')!.textContent).toBe('1');
         expect(document.querySelector<HTMLElement>('[data-deck-modules-summary-profile]')!.textContent).toBe('Cedh"][malformed');
@@ -2936,7 +2970,7 @@ describe('DeckFlowDeckModules', () => {
 
     it('initialize_StoredDraftWithoutAnalysis_HidesAnalysisPanelWithoutThrowing', () => {
         window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify({ version: 1, baselineToken: 'token', commandZone: [], baselineMainboardEntries: [], unassignedEntries: [], coreEntries: [], alternatives: [], selectedAlternativeId: '' }));
-        expect(() => (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize()).not.toThrow(); expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis]')!.hidden).toBe(true);
+        expect(() => deckModulesApi().initialize()).not.toThrow(); expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis]')!.hidden).toBe(true);
     });
 
     it('initialize_DeclaredPlayPlan_RendersAngleBracketsAsText', async () => {
@@ -2944,7 +2978,7 @@ describe('DeckFlowDeckModules', () => {
         const declaredAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], massLandDenialCards: [], extraTurnCards: [], comboDetectionAvailable: false, catalogEffectiveDate: '2026-09-01', interactionAttributionAvailable: false, interactionsByModule: [], declared: { profile: 'Bracket 4 High Power', playPlan, isDeclared: true, profileDisagreementNote: null } } };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: declaredAnalysis } : imported })));
 
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
 
         const plan = document.querySelector('[data-deck-modules-declared-plan]')!;
         expect(plan.textContent).toBe(playPlan); expect(plan.querySelector('b')).toBeNull();
@@ -2954,7 +2988,7 @@ describe('DeckFlowDeckModules', () => {
         const unavailableAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], massLandDenialCards: [], extraTurnCards: [], comboDetectionAvailable: false, catalogEffectiveDate: '2026-09-01', interactionAttributionAvailable: false, interactionsByModule: [], declared: null } };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: unavailableAnalysis } : imported })));
 
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
 
         expect(document.querySelector<HTMLElement>('[data-deck-modules-interactions-unavailable]')!.hidden).toBe(false);
         expect(document.querySelector<HTMLElement>('[data-deck-modules-interactions]')!.closest('table')!.hidden).toBe(true);
@@ -2970,7 +3004,7 @@ describe('DeckFlowDeckModules', () => {
         const availableAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], massLandDenialCards: [], extraTurnCards: [], comboDetectionAvailable: false, catalogEffectiveDate: '2026-09-01', interactionAttributionAvailable: true, interactionsByModule: [{ moduleName: 'Strategy', interactionCount: 2 }], declared: null } };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: availableAnalysis } : imported })));
 
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
 
         const tbody = document.querySelector<HTMLElement>('[data-deck-modules-interactions]')!;
         expect(tbody.tagName).toBe('TBODY');
@@ -2980,7 +3014,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_ComparisonPicker_ListsCompiledAlternativesAndRejectsSameSide', async () => {
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win.';
         document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click(); document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win differently.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         const reference = document.querySelector<HTMLSelectElement>('[data-deck-modules-compare-reference]')!;
@@ -2993,13 +3027,13 @@ describe('DeckFlowDeckModules', () => {
     it('initialize_ComparisonCacheMiss_RepostsStoredPayloadWithoutAnalyzing', async () => {
         const delta = { reference: { configurationName: 'Plan A', isAnalyzed: true, landCount: 30, landTargetDelta: 0, rampSourceCount: 8, hardToCastCount: 1, health: 'Healthy' }, columns: [{ configurationName: 'Plan B', isAnalyzed: true, landCount: 30, landCountDelta: 0, landTargetDelta: 0, rampSourceCount: 8, rampSourceCountDelta: 0, hardToCastCount: 1, hardToCastCountDelta: 0, health: 'Healthy', isCoreOnly: true }], colorRows: [], interactionRows: [] };
         let ids: string[] = []; const fetchMock = vi.fn().mockImplementation((url: string) => Promise.resolve(url === '/deck-modules/compare' && fetchMock.mock.calls.filter(call => call[0] === url).length === 1 ? { ok: false, status: 409, json: async () => ({ missingConfigurationIds: ids }) } : { ok: true, status: 200, json: async () => url === '/deck-modules/compare' ? delta : imported }));
-        vi.stubGlobal('fetch', fetchMock); (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft();
+        vi.stubGlobal('fetch', fetchMock); deckModulesApi().initialize(); await importDraft();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan A'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'A.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Plan B'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'B.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         const stored = JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!); ids = stored.alternatives.map((alternative: { id: string }) => alternative.id); stored.comparisonAnalyses = Object.fromEntries(ids.map((id, index) => [id, { analysis, analysisKey: `${index}-key` }])); window.sessionStorage.setItem('deckflow.deck-modules.v1', JSON.stringify(stored));
         // comparisonAnalyses is held in-memory (populated by analyze(), mirroring what a live tab
         // actually holds), so simulate a reload against a fresh page element.
-        document.body.innerHTML = markup(); (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
+        document.body.innerHTML = markup(); deckModulesApi().initialize();
         document.querySelector<HTMLSelectElement>('[data-deck-modules-compare-reference]')!.value = ids[0]; const other = document.querySelector<HTMLSelectElement>('[data-deck-modules-compare-other]')!; other.value = ids[1]; other.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector<HTMLButtonElement>('[data-deck-modules-compare]')!.click();
         await vi.waitFor(() => expect(fetchMock.mock.calls.filter(call => call[0] === '/deck-modules/compare')).toHaveLength(2));
         expect(fetchMock.mock.calls.filter(call => call[0] === '/deck-modules/analyze')).toHaveLength(0); expect(document.querySelector('[data-deck-modules-comparison-body]')!.textContent).toContain('No change');
@@ -3042,7 +3076,7 @@ describe('DeckFlowDeckModules', () => {
                 : url === '/deck-modules/analyze' ? { ok: true, status: 200, json: async () => ({ analysisKey: 'analysis-key', analysis }) }
                     : { ok: true, status: 200, json: async () => imported }));
         vi.stubGlobal('fetch', fetchMock);
-        (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize(); await importDraft(); addTwoAlternatives();
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
         await analyzeDeck();
         document.querySelectorAll<HTMLButtonElement>('[data-deck-modules-alternative]')[0].click();
         await analyzeDeck();
