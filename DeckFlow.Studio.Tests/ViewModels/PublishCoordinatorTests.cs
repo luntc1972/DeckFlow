@@ -268,6 +268,65 @@ public sealed class PublishCoordinatorTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => coordinator.LoadInitDataAsync(CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("success")]
+    [InlineData("copy")]
+    [InlineData("seed")]
+    [InlineData("stamp")]
+    [InlineData("cancel")]
+    public async Task PrivateRootExport_PrunesOnlyAfterSuccessfulExport(string outcome)
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var exported = ApprovedYoutube(1, "abc123");
+            var referenced = Path.Combine(root, exported.ArtifactPath);
+            var stale = Path.Combine(root, "content-kb", "old", "stale.md");
+            var sibling = Path.Combine(root, "content-kb-other", "outside.md");
+            var seed = Path.Combine(root, "content-kb", "seed", "index-seed.json");
+            foreach (var path in new[] { referenced, stale, sibling, seed })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "existing");
+            }
+
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                CannedExportResult = new ContentIndexExportResult
+                {
+                    Success = outcome != "seed",
+                    Rows = [ContentIndexExportRow.From(exported)],
+                },
+                ThrowOnCopy = outcome == "copy" ? new IOException("copy failed") : null,
+            };
+            var store = new FakeContentSiteIndexStore
+            {
+                ThrowOnStamp = outcome == "cancel" ? new OperationCanceledException()
+                    : outcome == "stamp" ? new IOException("stamp failed") : null,
+            };
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
+            if (outcome == "cancel")
+            {
+                await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                    coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None));
+            }
+            else
+            {
+                var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+                Assert.Equal(outcome == "success" ? 1 : 0, result.PrunedCount);
+            }
+
+            Assert.Equal(outcome != "success", File.Exists(stale));
+            Assert.True(File.Exists(referenced));
+            Assert.True(File.Exists(sibling));
+            Assert.True(File.Exists(seed));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreatePrivateRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));

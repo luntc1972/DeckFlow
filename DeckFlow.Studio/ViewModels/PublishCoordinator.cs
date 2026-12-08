@@ -123,9 +123,59 @@ public sealed class PublishCoordinator
             stateRecorded = false;
         }
 
-        return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with { PublishStateRecorded = stateRecorded };
+        cancellationToken.ThrowIfCancellationRequested();
+        var prunedCount = stateRecorded
+            ? PruneStaleBodies(privateKbRoot, exportResult.Rows, cancellationToken)
+            : 0;
+        _logger.LogInformation("Removed {PrunedCount} stale exported content files.", prunedCount);
+        return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with
+        {
+            PublishStateRecorded = stateRecorded,
+            PrunedCount = prunedCount,
+        };
     }
 
+    private static int PruneStaleBodies(
+        PrivateKbRoot root,
+        IReadOnlyList<ContentIndexExportRow> rows,
+        CancellationToken cancellationToken)
+    {
+        var contentDir = Path.GetFullPath(root.ContentKbDir);
+        if (!Directory.Exists(contentDir) || (File.GetAttributes(contentDir) & FileAttributes.ReparsePoint) != 0)
+        {
+            return 0;
+        }
+
+        var comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        var prefix = contentDir + Path.DirectorySeparatorChar;
+        var referenced = rows.Select(row => Path.GetFullPath(Path.Combine(root.Root, row.ArtifactPath)))
+            .ToHashSet(comparer);
+        var candidates = Directory.EnumerateFiles(contentDir, "*.md", new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false,
+        })
+            .Select(Path.GetFullPath)
+            .Where(path => path.StartsWith(prefix, comparison)
+                && !comparer.Equals(path, Path.GetFullPath(root.SeedFile))
+                && !referenced.Contains(path))
+            .ToArray();
+
+        // Cancellation is honored before the destructive commit point, not mid-prune.
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var path in candidates)
+        {
+            File.Delete(path);
+        }
+
+        return candidates.Length;
+    }
 }
 
 /// <summary>Approved-row summary resolved for the Publish page on load.</summary>
@@ -163,6 +213,9 @@ public sealed record PublishExportResult(
 {
     /// <summary>Whether the local publish state was recorded after export.</summary>
     public bool PublishStateRecorded { get; init; } = true;
+
+    /// <summary>Number of stale exported body files removed after recording publish state.</summary>
+    public int PrunedCount { get; init; }
 
     /// <summary>Builds a seed-export-failure result carrying the orchestrator message.</summary>
     public static PublishExportResult SeedExportFailure(string message) => new(

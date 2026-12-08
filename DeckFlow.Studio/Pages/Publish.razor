@@ -55,7 +55,13 @@
         }
         @if (_success)
         {
-            <div class="alert alert-success py-2 mt-3">Approved content exported to the private KB root.</div>
+            <div class="alert alert-success py-2 mt-3">
+                Approved content exported to the private KB root.
+                @if (_prunedCount > 0)
+                {
+                    <span>Removed @_prunedCount stale files.</span>
+                }
+            </div>
         }
         <button class="btn btn-primary mt-3" disabled="@(_inFlight || _approvedCount == 0)" @onclick="ExportToPrivateRootAsync">
             @(_inFlight ? "Exporting…" : "Export to private KB root")
