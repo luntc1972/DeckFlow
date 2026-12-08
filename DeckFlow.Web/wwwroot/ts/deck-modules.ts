@@ -466,16 +466,15 @@ interface Window {
     };
     const diagnosticIdentifiers = (item: { affectedIdentifiers?: unknown }) => Array.isArray(item.affectedIdentifiers) && item.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? item.affectedIdentifiers as string[] : [];
     type DiagnosticTier = 'finding' | 'notice';
-    type DiagnosticContext = { labelFor: (id: string) => string };
-    type DiagnosticRule = { tier: DiagnosticTier; render: (identifiers: string[], context: DiagnosticContext) => string };
+    type DiagnosticRule = { tier: DiagnosticTier; render: (identifiers: string[], labelFor: (id: string) => string) => string };
     const diagnosticRules = new Map<string, DiagnosticRule>([
-        ['MissingSelection', { tier: 'finding', render: identifiers => 'Select a strategy before compiling.' }],
+        ['MissingSelection', { tier: 'finding', render: () => 'Select a strategy before compiling.' }],
         ['UnknownStrategy', { tier: 'finding', render: () => 'The selected strategy is not part of this configuration. Select a strategy, then compile again.' }],
         ['InvalidQuantity', { tier: 'finding', render: identifiers => `Quantity must be greater than zero: ${identifiers.join('; ')}.` }],
-        ['EmptyCommandZone', { tier: 'finding', render: identifiers => 'The imported command zone is empty.' }],
-        ['MissingLinkedManaSupport', { tier: 'finding', render: (identifiers, context) => `Missing linked Mana Support for: ${identifiers.map(context.labelFor).join('; ')}.` }],
-        ['StrategyCount', { tier: 'finding', render: (identifiers, context) => `A project needs between two and four strategy modules; found ${identifiers.length}: ${identifiers.map(context.labelFor).join('; ')}.` }],
-        ['UnequalStrategySize', { tier: 'finding', render: (identifiers, context) => `Strategy modules hold unequal card counts: ${identifiers.map(context.labelFor).join('; ')}.` }],
+        ['EmptyCommandZone', { tier: 'finding', render: () => 'The imported command zone is empty.' }],
+        ['MissingLinkedManaSupport', { tier: 'finding', render: (identifiers, labelFor) => `Missing linked Mana Support for: ${identifiers.map(labelFor).join('; ')}.` }],
+        ['StrategyCount', { tier: 'finding', render: (identifiers, labelFor) => `A project needs between two and four strategy modules; found ${identifiers.length}: ${identifiers.map(labelFor).join('; ')}.` }],
+        ['UnequalStrategySize', { tier: 'finding', render: (identifiers, labelFor) => `Strategy modules hold unequal card counts: ${identifiers.map(labelFor).join('; ')}.` }],
         ['Overlap', { tier: 'finding', render: identifiers => `Card assigned to more than one source: ${identifiers.join('; ')}.` }],
         ['CommandZoneMutation', { tier: 'finding', render: identifiers => `Configurable entries cannot occupy the command zone: ${identifiers.join('; ')}.` }],
         ['TotalCardCount', { tier: 'finding', render: identifiers => `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.` }],
@@ -509,28 +508,18 @@ interface Window {
         if (findings === 0 && notices === 0) return verifiedLegalShown(report) ? 'Compiled. No legality findings.' : 'Compiled.';
         return `Compiled. ${findings ? findingText(findings) : 'No legality findings'}${notices ? `, ${noticeText(notices)}` : ''}.`;
     };
-    const strategyLabel = (id: string): string => {
-        const direct = draft?.alternatives.find(alternative => alternative.id === id)?.name.trim();
-        if (direct) return direct;
-        if (id.endsWith(':mana-support')) {
-            const strategyId = id.slice(0, -':mana-support'.length);
-            const linked = draft?.alternatives.find(alternative => alternative.id === strategyId)?.name.trim();
-            if (linked) return linked;
-        }
-        return 'Unnamed strategy';
-    };
-    const diagnosticContext = (): DiagnosticContext => ({ labelFor: strategyLabel });
+    const strategyLabel = (id: string): string => draft?.alternatives.find(alternative => alternative.id === id)?.name.trim() || 'Unnamed strategy';
     const genericDiagnosticSentence = (identifiers: string[]): string => {
         const cards = identifiers.length ? `: ${identifiers.join('; ')}` : '';
         return `This configuration has a problem that needs attention${cards}. Review your strategies and compile again.`;
     };
-    const renderDiagnostic = (item: unknown, identifiers: string[], context: DiagnosticContext = diagnosticContext()) => {
+    const renderDiagnostic = (item: unknown, identifiers: string[], labelFor: (id: string) => string) => {
         const rule = diagnosticRuleFor(item);
-        return rule ? rule.render(identifiers, context) : genericDiagnosticSentence(identifiers);
+        return rule ? rule.render(identifiers, labelFor) : genericDiagnosticSentence(identifiers);
     };
     const appendDiagnostic = (parent: HTMLElement, item: unknown) => {
         const identifiers = item && typeof item === 'object' ? diagnosticIdentifiers(item as { affectedIdentifiers?: unknown }) : [];
-        const li = addText(parent, 'li', renderDiagnostic(item, identifiers));
+        const li = addText(parent, 'li', renderDiagnostic(item, identifiers, strategyLabel));
         if (!item || typeof item !== 'object' || (item as { rule?: unknown }).rule !== 'UnverifiableCardFacts') return;
         const remaining = identifiers.slice(inlineDiagnosticLimit);
         if (!remaining.length) return;
@@ -807,7 +796,7 @@ interface Window {
             const identifiers = diagnosticIdentifiers(item);
             lines.push(item.rule === 'UnverifiableCardFacts'
                 ? unverifiableSentence(identifiers, Number.POSITIVE_INFINITY)
-                : renderDiagnostic(item, identifiers));
+                : renderDiagnostic(item, identifiers, strategyLabel));
         }
         if (report.legalityLookupDisabled === true) lines.push(legalityNotCheckedSentence);
         else if (report.diagnostics.length === 0 && report.isVerifiedLegal === true) lines.push(verifiedLegalSentence);
