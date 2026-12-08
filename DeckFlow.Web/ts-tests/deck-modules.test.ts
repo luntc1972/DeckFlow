@@ -2690,6 +2690,95 @@ describe('DeckFlowDeckModules', () => {
         expect(message.textContent, 'RED compare_FailureAfterDraftChange_WritesNoMessage: stale failure message written').toBe('');
     });
 
+    const preparePendingCompile = async (previous: boolean) => {
+        await prepareAlternativeForm(); addTwoAlternatives();
+        const button = document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!;
+        const report = document.querySelector<HTMLElement>('.deck-modules__report')!;
+        if (previous) {
+            vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ diagnostics: [{ rule: 'BannedCard', affectedIdentifiers: ['Black Lotus'] }] }) }));
+            button.click();
+            await vi.waitFor(() => expect(report.hidden).toBe(false));
+        }
+        const held = holdResponse();
+        vi.stubGlobal('fetch', vi.fn().mockReturnValue(held.pending));
+        const idleLabel = button.textContent;
+        button.focus(); button.click();
+        const finish = async (failure = false) => {
+            held.resolveResponse(failure ? compileFailure() : compileResponse());
+            await vi.waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('false'));
+        };
+        const edit = () => {
+            document.querySelector<HTMLInputElement>('[data-deck-modules-entries="unassigned"] input')!.checked = true;
+            document.querySelector<HTMLButtonElement>('[data-deck-modules-move="unassigned:core"]')!.click();
+        };
+        const restored = () => {
+            expect(button.textContent).toBe(idleLabel);
+            expect(button.querySelector('.cutlab-busy-spinner')).toBeNull();
+            expect(report.hasAttribute('aria-busy')).toBe(false);
+        };
+        return { button, report, finish, edit, restored };
+    };
+    it('compile_Pending_ShowsSpinnerAndCompilingLabel', async () => {
+        const { button, report, finish } = await preparePendingCompile(false);
+        expect(button.firstElementChild?.matches('span.cutlab-busy-spinner')).toBe(true);
+        expect(button.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+        expect(button.textContent).toBe('Compiling…');
+        expect(button.getAttribute('aria-disabled')).toBe('true');
+        expect(button.hasAttribute('disabled')).toBe(false);
+        expect(document.querySelector('[data-deck-modules-blocked="compile"]')!.textContent).toBe('Compilation is running.');
+        expect(report.getAttribute('aria-busy')).toBe('true');
+        await finish();
+    });
+    it('compile_Pending_KeepsFocusOnCompileButton', async () => {
+        const { button, finish } = await preparePendingCompile(false);
+        expect(button.textContent).toBe('Compiling…');
+        expect(document.activeElement).toBe(button);
+        await finish();
+        expect(document.activeElement).toBe(button);
+    });
+    it('compile_PendingWithPreviousReport_KeepsReportVisible', async () => {
+        const { report, finish } = await preparePendingCompile(true);
+        expect(report.hidden).toBe(false);
+        expect(report.querySelector('li')!.textContent).toBe('Banned or not legal in Commander: Black Lotus.');
+        for (const action of ['copy', 'export']) expect(document.querySelector(`[data-deck-modules-${action}]`)!.getAttribute('aria-disabled')).toBe('true');
+        await finish();
+    });
+    it('compile_PendingWithoutPreviousReport_KeepsReportHidden', async () => {
+        const { report, finish } = await preparePendingCompile(false);
+        expect(report.hidden).toBe(true);
+        expect(report.getAttribute('aria-busy')).toBe('true');
+        await finish();
+        expect(report.hasAttribute('aria-busy')).toBe(false);
+    });
+    it('compile_DraftEditWhilePending_HidesKeptReport', async () => {
+        const { report, finish, edit } = await preparePendingCompile(true);
+        expect(report.hidden).toBe(false);
+        edit(); expect(report.hidden).toBe(true);
+        await finish();
+        expect(report.hidden).toBe(true);
+        expect(report.hasAttribute('aria-busy')).toBe(false);
+    });
+    it('compile_Success_RestoresLabelAndClearsBusy', async () => {
+        const { button, report, finish, restored } = await preparePendingCompile(false);
+        expect(button.textContent).toBe('Compiling…');
+        expect(report.getAttribute('aria-busy')).toBe('true');
+        await finish(); restored();
+    });
+    it('compile_Failure_RestoresLabelClearsBusyAndHidesReport', async () => {
+        const { button, report, finish, restored } = await preparePendingCompile(true);
+        expect(button.textContent).toBe('Compiling…');
+        await finish(true); restored();
+        expect(report.hidden).toBe(true);
+        expect(document.querySelector('[data-deck-modules-feedback="actions"] [data-deck-modules-error]')!.textContent).toBe('<b>Boom</b>');
+    });
+    it('compile_Superseded_RestoresLabelAndClearsBusy', async () => {
+        const { button, report, finish, edit, restored } = await preparePendingCompile(false);
+        expect(button.textContent).toBe('Compiling…');
+        expect(report.getAttribute('aria-busy')).toBe('true');
+        edit(); await finish(); restored();
+        expect(document.querySelector('[data-deck-modules-feedback="actions"] [data-deck-modules-live]')!.textContent).toBe('');
+    });
+
     it('compile_ResponseAfterDraftChange_DoesNotRestoreReport', async () => {
         await prepareAlternativeForm();
         addTwoAlternatives();

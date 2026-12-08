@@ -39,6 +39,8 @@ interface Window {
     // responses cannot land out of order and overwrite a newer result.
     let analyzing = false;
     let compiling = false;
+    let reportKeptForRevision: number | null = null;
+    let compileIdleLabel: string | null = null;
     let comparing = false;
     // WR-11: re-initializing against the same page element previously double-registered every
     // listener and leaked a MutationObserver (observeHandoff() existed only because renderHandoff()
@@ -268,7 +270,25 @@ interface Window {
     };
     const renderBalance = () => {
         const status = query<HTMLElement>('[data-deck-modules-balance]'); const okay = balanced(); const current = active();
-        const report = query<HTMLElement>('.deck-modules__report, [data-deck-modules-report]'); if (report) report.hidden = compilation === null;
+        const report = query<HTMLElement>('.deck-modules__report, [data-deck-modules-report]');
+        if (report) {
+            report.hidden = compilation === null && !(compiling && reportKeptForRevision === draftRevision);
+            if (compiling) report.setAttribute('aria-busy', 'true');
+            else report.removeAttribute('aria-busy');
+        }
+        const compileButton = query<HTMLButtonElement>('[data-deck-modules-compile]');
+        if (compileButton) {
+            const spinner = compileButton.querySelector('.cutlab-busy-spinner');
+            if (compiling && !spinner) {
+                compileIdleLabel ??= compileButton.textContent ?? '';
+                const progress = document.createElement('span');
+                progress.className = 'cutlab-busy-spinner';
+                progress.setAttribute('aria-hidden', 'true');
+                compileButton.replaceChildren(progress, document.createTextNode('Compiling…'));
+            } else if (!compiling && spinner) {
+                compileButton.replaceChildren(document.createTextNode(compileIdleLabel ?? ''));
+            }
+        }
         const balanceMessage = okay ? 'Alternatives are balanced.' : draft && current ? draft.alternatives.filter(item => total(item.mainboardEntries) !== total(current.mainboardEntries)).map(item => `${item.name}: unbalanced — ${total(item.mainboardEntries)} cards, expected ${total(current.mainboardEntries)}`).join('; ') || 'Add at least two alternatives.' : '';
         if (status) status.textContent = balanceMessage;
         const actions: Array<{ action: 'compile' | 'analyze' | 'export' | 'copy'; disabled: boolean }> = [
@@ -411,6 +431,8 @@ interface Window {
         const startRevision = draftRevision;
         const isCurrent = () => startRevision === draftRevision;
         compiling = true;
+        reportKeptForRevision = compilation !== null ? draftRevision : null;
+        // Discard the compilation so Export and Copy cannot use the report being replaced.
         compilation = null;
         renderBalance();
         try {
@@ -426,6 +448,7 @@ interface Window {
             error(message.includes('expired') ? `${message} Import again to continue.` : message, 'actions');
         } finally {
             compiling = false;
+            reportKeptForRevision = null;
             renderBalance();
         }
     };

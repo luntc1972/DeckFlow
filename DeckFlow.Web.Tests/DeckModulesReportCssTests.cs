@@ -60,6 +60,20 @@ public sealed class DeckModulesReportCssTests
         Assert.DoesNotContain("var(--danger)", block);
     }
 
+    [Fact]
+    public void CompileButtonSpinner_UsesInlineFlexOnlyWhileSpinnerPresent()
+    {
+        var block = DeckModulesBlock();
+        Assert.Matches(@"(?s)\.deck-modules \[data-deck-modules-compile\]:has\(> \.cutlab-busy-spinner\)\s*\{[^}]*display:\s*inline-flex", block);
+        Assert.DoesNotMatch(@"(?s)(?:^|})\s*\.deck-modules \[data-deck-modules-compile\]\s*\{[^}]*display\s*:", block);
+    }
+
+    [Fact]
+    public void BusySpinnerKeyframes_AreDefinedOnce()
+    {
+        Assert.Single(Regex.Matches(ReadSiteCommonCss(), @"@keyframes\s+busy-spin\b"));
+    }
+
     private static string DeckModulesBlock()
     {
         var block = Regex.Match(ReadSiteCommonCss(), @"/\* Deck Modules: shared responsive layout for all guild themes\. \*/.*?/\* end Phase 3: deck-modules analysis \*/", RegexOptions.Singleline);

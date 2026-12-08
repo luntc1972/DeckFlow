@@ -19,11 +19,13 @@ async function prepareDeck(page: Page) {
   await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(2);
 }
 
-async function stubCompile(page: Page, overrideFor: (callIndex: number) => Record<string, unknown>): Promise<void> {
+async function stubCompile(page: Page, overrideFor: (callIndex: number) => Record<string, unknown>, options?: { delayMsFor?: (callIndex: number) => number }): Promise<void> {
   let callIndex = 0;
   let cached: Record<string, unknown> = {};
   await page.route('**/deck-modules/compile', async route => {
     const index = callIndex++;
+    const delayMs = options?.delayMsFor?.(index) ?? 0;
+    if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
     if (index === 0) {
       const response = await route.fetch();
       cached = await response.json();
@@ -132,5 +134,35 @@ test('compile announces finding and notice counts in the status line', async ({ 
   const live = page.locator('[data-deck-modules-feedback="actions"] [data-deck-modules-live]');
   await expect(live).toHaveText('Compiled. 1 legality finding, 1 notice.');
   await expect(live).toHaveAttribute('role', 'status');
+  await page.unroute('**/deck-modules/compile');
+});
+
+test('slow compile shows progress, keeps the previous report and focus, then restores', async ({ page }) => {
+  await prepareDeck(page);
+  await assertPageLegalityLookupOff(page);
+  await stubCompile(page, () => ({ diagnostics: [{ rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] }], isVerifiedLegal: false, legalityLookupDisabled: false }), { delayMsFor: index => index === 0 ? 0 : 3000 });
+  const button = page.locator('[data-deck-modules-compile]');
+  const report = page.locator('.deck-modules__report');
+  const finding = report.locator('[data-deck-modules-diagnostic-group="findings"] li');
+  await Promise.all([page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'), button.click()]);
+  await expect(finding).toHaveText('Banned or not legal in Commander: Sol Ring.');
+  await button.focus();
+  const response = page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile');
+  await button.press('Enter');
+  await expect(button).toHaveText('Compiling…');
+  await expect(button.locator('.cutlab-busy-spinner')).toBeVisible();
+  await expect(button.locator('.cutlab-busy-spinner')).toHaveAttribute('aria-hidden', 'true');
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await expect(button).not.toHaveAttribute('disabled');
+  await expect(button).toBeFocused();
+  await expect(report).toHaveAttribute('aria-busy', 'true');
+  await expect(report).toBeVisible();
+  await expect(finding).toHaveText('Banned or not legal in Commander: Sol Ring.');
+  await response;
+  await expect(button).toHaveText('Compile modules');
+  await expect(button.locator('.cutlab-busy-spinner')).toHaveCount(0);
+  await expect(report).not.toHaveAttribute('aria-busy');
+  await expect(page.locator('[data-deck-modules-feedback="actions"] [data-deck-modules-live]')).toHaveText('Compiled. 1 legality finding.');
+  await expect(button).toBeFocused();
   await page.unroute('**/deck-modules/compile');
 });

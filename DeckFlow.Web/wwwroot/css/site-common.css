@@ -8152,6 +8152,12 @@ pre {
 .deck-modules__diagnostic-group li + li { margin-block-start: 0.5rem; }
 .deck-modules__diagnostic-group details { margin-block-start: 0.5rem; }
 .deck-modules__diagnostic-group details ul { max-block-size: 16rem; overflow: auto; margin-block-start: 0.5rem; }
+.deck-modules [data-deck-modules-compile]:has(> .cutlab-busy-spinner) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.deck-modules [data-deck-modules-compile] > .cutlab-busy-spinner { flex: none; }
 
 
 .deck-modules [data-deck-modules-alternatives] {
