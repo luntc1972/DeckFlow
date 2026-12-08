@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../wwwroot/ts/cut-lab';
 
+const { lockControlSelector } = (globalThis as unknown as { DeckFlowCutLab: { lockControlSelector: string } }).DeckFlowCutLab;
+
 const poolLock = (name: string): HTMLInputElement =>
   document.querySelector<HTMLInputElement>(`[data-cut-lab-lock-card="${name}"]`)!;
 
@@ -18,23 +20,23 @@ const fixture = (options: { terminal?: boolean; rowCard?: string; endpoint?: str
       <table><tbody>
         ${['Counterspell', 'Island'].map((name, i) => `
           <tr data-cut-lab-card="${name}" data-cut-lab-role="${i === 0 ? 'interaction-targeted' : 'mana'}" data-cut-lab-quantity="1">
-            <td><input type="checkbox" data-cut-lab-lock-card="${name}" ${terminal && i === 0 ? 'checked' : ''}></td>
+            <td><input type="checkbox" data-cut-lab-lock-control data-cut-lab-lock-card="${name}" ${terminal && i === 0 ? 'checked' : ''}></td>
             <td><select data-cut-lab-package-card="${name}"><option value="${i === 0 ? 'pkg' : ''}">Package</option></select></td>
           </tr>`).join('')}
       </tbody></table>
-      <input id="package-toggle" type="checkbox" data-cut-lab-package-toggle="pkg">
-      <button type="button" data-cut-lab-lock-role="interaction-targeted">Lock all</button>
+      <input id="package-toggle" type="checkbox" data-cut-lab-lock-control data-cut-lab-package-toggle="pkg">
+      <button type="button" data-cut-lab-lock-control data-cut-lab-lock-role="interaction-targeted">Lock all</button>
     </form>
     <div class="cutlab-proposal" ${terminal ? '' : 'data-cut-lab-card="Counterspell"'}>
       <div class="cutlab-proposal--pinned">
         <form data-cut-lab-decide-form><input name="CutLabStateJson" type="hidden"><input name="CardName" value="Counterspell"><input name="Decision" value="accept"><button type="submit">Accept</button></form>
-        <button type="button" data-cut-lab-proposal-lock hidden>Lock</button>
+        <button type="button" data-cut-lab-lock-control data-cut-lab-proposal-lock hidden>Lock</button>
       </div>
     </div>
     <script type="application/json" data-cut-lab-soft-keep-round-labels>{"island":"Server round label"}</script>
     <details id="cut-lab-section-kept">
       <summary>Kept</summary>
-      <div class="cutlab-cuts-made__row"><button type="button" data-cut-lab-row-lock="${rowCard}" hidden>Lock</button></div>
+      <div class="cutlab-cuts-made__row"><button type="button" data-cut-lab-lock-control data-cut-lab-row-lock="${rowCard}" hidden>Lock</button></div>
     </details>
   `;
   document.dispatchEvent(new Event('DOMContentLoaded'));
@@ -105,17 +107,18 @@ describe('Cut Lab lock refresh', () => {
 
   it.each(['accept', 'reject', 'defer', 'undo'])('disables card locks during %s and restores them before the next request', async action => {
     fixture();
-    const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-      '[data-cut-lab-lock-card], [data-cut-lab-package-toggle], [data-cut-lab-lock-role], [data-cut-lab-proposal-lock], [data-cut-lab-row-lock]',
-    ));
     const modalLock = document.createElement('button');
     modalLock.setAttribute('data-cutlab-modal-lock', '');
+    modalLock.setAttribute('data-cut-lab-lock-control', '');
     document.body.append(modalLock);
     const floorLock = document.createElement('button');
     floorLock.setAttribute('data-cut-lab-floor-lock-role', 'mana');
+    floorLock.setAttribute('data-cut-lab-lock-control', '');
     floorLock.disabled = true;
     document.body.append(floorLock);
-    controls.push(modalLock, floorLock);
+    expect(lockControlSelector).toBe('[data-cut-lab-lock-control]');
+    const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(lockControlSelector));
+    expect(controls).toHaveLength(8);
     const before = controls.map(control => control.disabled);
     const state = JSON.parse(stateInput().value);
     expect(state.pool).toContainEqual(expect.objectContaining({ name: 'Island', isLocked: false }));
@@ -185,14 +188,14 @@ describe('Cut Lab lock refresh', () => {
 
   it.each([true, false])('disables card locks during restart rounds and restores them afterwards (ok: %s)', async ok => {
     fixture();
-    const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-      '[data-cut-lab-lock-card], [data-cut-lab-package-toggle], [data-cut-lab-lock-role], [data-cut-lab-proposal-lock], [data-cut-lab-row-lock]',
-    ));
     const floorLock = document.createElement('button');
     floorLock.setAttribute('data-cut-lab-floor-lock-role', 'mana');
+    floorLock.setAttribute('data-cut-lab-lock-control', '');
     floorLock.disabled = true;
     document.body.append(floorLock);
-    controls.push(floorLock);
+    expect(lockControlSelector).toBe('[data-cut-lab-lock-control]');
+    const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(lockControlSelector));
+    expect(controls).toHaveLength(7);
     const before = controls.map(control => control.disabled);
     const state = JSON.parse(stateInput().value);
     const restart = deferredResponse();

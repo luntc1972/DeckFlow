@@ -356,7 +356,7 @@
                             {
                                 <button type="button"
                                         class="manabase-pill @(group.AllLockableMembersLocked ? "is-selected" : null)"
-                                        data-cut-lab-lock-role="@group.RoleKey"
+                                        data-cut-lab-lock-control data-cut-lab-lock-role="@group.RoleKey"
                                         aria-pressed="@(group.AllLockableMembersLocked ? "true" : "false")">
                                     <span>Lock all @lowerDisplayLabel</span>
                                 </button>
@@ -588,7 +588,7 @@
                                         var lockAction = lockGroup.AllLockableMembersLocked ? "Unlock all" : "Lock all";
                                         <button type="button"
                                                 class="manabase-pill @(lockGroup.AllLockableMembersLocked ? "is-selected" : string.Empty)"
-                                                data-cut-lab-floor-lock-role="@row.RoleKey"
+                                                data-cut-lab-lock-control data-cut-lab-floor-lock-role="@row.RoleKey"
                                                 data-cut-lab-floor-lock-label="@lockGroup.DisplayLabel"
                                                 aria-pressed="@(lockGroup.AllLockableMembersLocked ? "true" : "false")"
                                                 aria-label="@lockAction @lockGroup.DisplayLabel from Role floors">@lockAction</button>
@@ -812,7 +812,7 @@
                                     <input type="checkbox"
                                            name="Lock_@card.Name"
                                            value="@card.Name"
-                                           data-cut-lab-lock-card="@card.Name"
+                                           data-cut-lab-lock-control data-cut-lab-lock-card="@card.Name"
                                            aria-label="Lock @card.Name to keep it"
                                            checked="@(card.IsLocked ? "checked" : null)"
                                            disabled="@(card.IsCommander ? "disabled" : null)" />
@@ -889,7 +889,7 @@
                                         <label class="kb-chip" for="cut-lab-package-lock-@package.Id">
                                             <input id="cut-lab-package-lock-@package.Id"
                                                    type="checkbox"
-                                                   data-cut-lab-package-toggle="@package.Id"
+                                                   data-cut-lab-lock-control data-cut-lab-package-toggle="@package.Id"
                                                    checked="@(package.Locked ? "checked" : null)" />
                                             <span>Lock package</span>
                                         </label>
@@ -1031,7 +1031,7 @@
                                 @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "reject", "Reject cut", "reject", $"Reject cut for {Model.Proposal.CardName}"); }
                             </div>
                             @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "defer", "Defer decision", "defer", $"Defer cut for {Model.Proposal.CardName}"); }
-                            <button type="button" class="cutlab-decision-btn" data-cut-lab-proposal-lock hidden>Lock</button>
+                            <button type="button" class="cutlab-decision-btn" data-cut-lab-lock-control data-cut-lab-proposal-lock hidden>Lock</button>
                         </div>
                     </div>
                     <div class="cutlab-proposal__body">
@@ -1232,7 +1232,7 @@
                             <button type="button" class="cutlab-card-link" data-cutlab-card-open="@row.CardName" data-cutlab-card-view-only="true">@(CutLabCardNames.ToDisplayName(row.CardName))</button>
                             <span class="prompt-size-note">@group.Verb in @row.RoundLabel</span>
                             @{ await RenderDecisionForm(row.CardName, row.RoundKey, "undo", "Undo", "undo", $"{group.UndoLabel} for {row.CardName}"); }
-                            <button type="button" class="cutlab-decision-btn" data-cut-lab-row-lock="@row.CardName" hidden>Lock</button>
+                            <button type="button" class="cutlab-decision-btn" data-cut-lab-lock-control data-cut-lab-row-lock="@row.CardName" hidden>Lock</button>
                         </div>
                     }
                 </details>
@@ -1627,7 +1627,7 @@
                     }
                 </div>
                 <div class="cutlab-card-modal__actions">
-                    <button type="button" class="cutlab-card-modal__button cutlab-card-modal__button--lock" data-cutlab-modal-lock>Lock</button>
+                    <button type="button" class="cutlab-card-modal__button cutlab-card-modal__button--lock" data-cut-lab-lock-control data-cutlab-modal-lock>Lock</button>
                     <button type="button" class="cutlab-card-modal__button cutlab-card-modal__button--close" data-cutlab-modal-close>Close</button>
                 </div>
             </div>

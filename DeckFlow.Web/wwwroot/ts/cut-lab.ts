@@ -330,6 +330,7 @@ interface CutLabSubtypeEntry {
 }
 
 interface CutLabApi {
+  readonly lockControlSelector: string;
   toDisplayCardName(text: string): string;
   computePackageCheckboxState(memberLocked: boolean[]): PackageCheckboxState;
   hasRoleToken(roleList: string | null | undefined, role: string): boolean;
@@ -357,6 +358,7 @@ const newPackageOptionValue = '__new__';
 // Why: more suggested-role pills than this crowds the modal, so the rest sit behind "+ More…".
 const MaxSuggestedRoles = 3;
 const unlockedPoolOptionValue = '';
+const lockControlSelector = '[data-cut-lab-lock-control]';
 const cutLabAntiForgeryFieldName = '__RequestVerificationToken';
 const cutLabAdjustAction = '/cut-lab/adjust';
 const cutLabAdjustApiEndpoint = '/api/cut-lab/adjust';
@@ -1235,6 +1237,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       : `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   const api: CutLabApi = {
+    lockControlSelector,
     toDisplayCardName,
     computePackageCheckboxState(memberLocked: boolean[]): PackageCheckboxState {
       if (memberLocked.length === 0) {
@@ -2550,6 +2553,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     lockButton.type = 'button';
     lockButton.className = 'cutlab-card-modal__button cutlab-card-modal__button--lock';
     lockButton.dataset.cutlabModalLock = '';
+    lockButton.dataset.cutLabLockControl = '';
     lockButton.textContent = 'Lock';
     actions.insertBefore(lockButton, closeButton);
     return lockButton;
@@ -3395,6 +3399,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         serializedState, antiForgeryToken, `Undo ${undoAction} for ${card.cardName}`);
       const lock = createLockButton();
       lock.dataset.cutLabRowLock = card.cardName;
+      lock.dataset.cutLabLockControl = '';
       const row = createCutsMadeRow(card.cardName, `${kind} in ${card.roundLabel}`, undo, lock);
       details.appendChild(row);
     });
@@ -3648,6 +3653,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     actions.appendChild(createDecisionForm('defer', 'Defer decision', 'cutlab-decision-btn--defer', nextProposal.cardName, nextProposal.roundKey, patch.cutLabStateJson, antiForgeryToken));
     const lock = createLockButton();
     lock.dataset.cutLabProposalLock = '';
+    lock.dataset.cutLabLockControl = '';
     actions.appendChild(lock);
     pinnedHeader.appendChild(actions);
     proposal.appendChild(pinnedHeader);
@@ -4490,7 +4496,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   // would be missing from the next request. Locks wait until the response arrives.
   const disableLockControlsUntilRestored = (): (() => void) => {
     const restoreLockControls = disableUntilRestored(Array.from(document.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-      '[data-cut-lab-lock-card], [data-cut-lab-package-toggle], [data-cut-lab-lock-role], [data-cut-lab-floor-lock-role], [data-cutlab-modal-lock], [data-cut-lab-proposal-lock], [data-cut-lab-row-lock]',
+      lockControlSelector,
     )));
     let locksRestored = false;
     return (): void => {
@@ -5223,7 +5229,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       `<div><h2>${escapeHtml(packageName)}</h2><p>0 members</p></div>` +
       `<div class="panel-heading__actions">` +
       `<label class="kb-chip" for="cut-lab-package-lock-${escapeHtml(packageId)}">` +
-      `<input id="cut-lab-package-lock-${escapeHtml(packageId)}" type="checkbox" data-cut-lab-package-toggle="${escapeHtml(packageId)}" />` +
+      `<input id="cut-lab-package-lock-${escapeHtml(packageId)}" type="checkbox" data-cut-lab-lock-control data-cut-lab-package-toggle="${escapeHtml(packageId)}" />` +
       `<span>Lock package</span>` +
       `</label>` +
       `<button type="button" class="clear-cache-button" data-cut-lab-package-delete="${escapeHtml(packageId)}">Delete package</button>` +
