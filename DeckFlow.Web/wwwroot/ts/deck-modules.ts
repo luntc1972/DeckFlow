@@ -443,7 +443,40 @@ interface Window {
         return `Legality could not be verified for ${n} ${noun} (this is not a finding about your deck): ${shown}${more}.`;
     };
     const diagnosticIdentifiers = (item: { affectedIdentifiers?: unknown }) => Array.isArray(item.affectedIdentifiers) && item.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? item.affectedIdentifiers as string[] : [];
-    const renderDiagnostic = (item: unknown, identifiers: string[]) => { if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item); const diagnostic = item as { rule: string; affectedIdentifiers?: unknown }; const list = identifiers.join('; '); switch (diagnostic.rule) { case 'MissingSelection': return 'Select a strategy before compiling.'; case 'UnknownStrategy': return `Unknown strategy module: ${list}.`; case 'InvalidQuantity': return `Quantity must be greater than zero: ${list}.`; case 'EmptyCommandZone': return 'The imported command zone is empty.'; case 'MissingLinkedManaSupport': return `Missing linked mana-support module: ${list}.`; case 'StrategyCount': return `A project needs between two and four strategy modules; found ${identifiers.length}: ${list}.`; case 'UnequalStrategySize': return `Strategy modules hold unequal card counts: ${list}.`; case 'Overlap': return `Card assigned to more than one source: ${list}.`; case 'CommandZoneMutation': return `Configurable entries cannot occupy the command zone: ${list}.`; case 'TotalCardCount': return `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.`; case 'BannedCard': return `Banned or not legal in Commander: ${list}.`; case 'Singleton': return `More copies than Commander allows: ${list}.`; case 'ColorIdentity': return `Outside the command zone color identity: ${list}.`; case 'ColorIdentityUnchecked': return `Color identity was not checked because the commander could not be verified: ${list}.`; case 'UnverifiableCardFacts': return unverifiableSentence(identifiers); default: return `${diagnostic.rule}: ${list}.`; } };
+    type DiagnosticTier = 'finding' | 'notice';
+    type DiagnosticRule = { tier: DiagnosticTier; render: (identifiers: string[]) => string };
+    const diagnosticRules = new Map<string, DiagnosticRule>([
+        ['MissingSelection', { tier: 'finding', render: identifiers => 'Select a strategy before compiling.' }],
+        ['UnknownStrategy', { tier: 'finding', render: identifiers => `Unknown strategy module: ${identifiers.join('; ')}.` }],
+        ['InvalidQuantity', { tier: 'finding', render: identifiers => `Quantity must be greater than zero: ${identifiers.join('; ')}.` }],
+        ['EmptyCommandZone', { tier: 'finding', render: identifiers => 'The imported command zone is empty.' }],
+        ['MissingLinkedManaSupport', { tier: 'finding', render: identifiers => `Missing linked mana-support module: ${identifiers.join('; ')}.` }],
+        ['StrategyCount', { tier: 'finding', render: identifiers => `A project needs between two and four strategy modules; found ${identifiers.length}: ${identifiers.join('; ')}.` }],
+        ['UnequalStrategySize', { tier: 'finding', render: identifiers => `Strategy modules hold unequal card counts: ${identifiers.join('; ')}.` }],
+        ['Overlap', { tier: 'finding', render: identifiers => `Card assigned to more than one source: ${identifiers.join('; ')}.` }],
+        ['CommandZoneMutation', { tier: 'finding', render: identifiers => `Configurable entries cannot occupy the command zone: ${identifiers.join('; ')}.` }],
+        ['TotalCardCount', { tier: 'finding', render: identifiers => `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.` }],
+        ['BannedCard', { tier: 'finding', render: identifiers => `Banned or not legal in Commander: ${identifiers.join('; ')}.` }],
+        ['Singleton', { tier: 'finding', render: identifiers => `More copies than Commander allows: ${identifiers.join('; ')}.` }],
+        ['ColorIdentity', { tier: 'finding', render: identifiers => `Outside the command zone color identity: ${identifiers.join('; ')}.` }],
+        ['UnverifiableCardFacts', { tier: 'notice', render: identifiers => unverifiableSentence(identifiers) }],
+        ['ColorIdentityUnchecked', { tier: 'notice', render: identifiers => `Color identity was not checked because the commander could not be verified: ${identifiers.join('; ')}.` }],
+    ]);
+    const diagnosticRuleFor = (item: unknown): DiagnosticRule | undefined => {
+        const rule = item && typeof item === 'object' ? (item as { rule?: unknown }).rule : undefined;
+        return typeof rule === 'string' ? diagnosticRules.get(rule) : undefined;
+    };
+    const diagnosticTier = (item: unknown): DiagnosticTier => diagnosticRuleFor(item)?.tier ?? 'finding';
+    const visibleDiagnostics = (report: Record<string, unknown>): unknown[] => {
+        const items: unknown[] = Array.isArray(report.diagnostics) ? report.diagnostics : [];
+        return items.filter(item => !(report.legalityLookupDisabled === true && item && typeof item === 'object' && lookupDependentRules.has((item as { rule: string }).rule)));
+    };
+    const renderDiagnostic = (item: unknown, identifiers: string[]) => {
+        const rule = diagnosticRuleFor(item);
+        if (rule) return rule.render(identifiers);
+        if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item);
+        return `${(item as { rule: string }).rule}: ${identifiers.join('; ')}.`;
+    };
     const appendDiagnostic = (parent: HTMLElement, item: unknown) => {
         const identifiers = item && typeof item === 'object' ? diagnosticIdentifiers(item as { affectedIdentifiers?: unknown }) : [];
         const li = addText(parent, 'li', renderDiagnostic(item, identifiers));
@@ -461,11 +494,21 @@ interface Window {
         const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]');
         if (diagnostics) {
             diagnostics.replaceChildren();
-            items.forEach(item => {
-                if (lookupDisabled && item && typeof item === 'object' && lookupDependentRules.has(item.rule)) return;
-                appendDiagnostic(diagnostics, item);
-            });
-            if (lookupDisabled) addText(diagnostics, 'li', legalityNotCheckedSentence);
+            const visible = visibleDiagnostics(report);
+            for (const tier of ['finding', 'notice'] as const) {
+                const grouped = visible.filter(item => diagnosticTier(item) === tier);
+                const notChecked = tier === 'notice' && lookupDisabled;
+                if (!grouped.length && !notChecked) continue;
+                const group = document.createElement('div');
+                group.className = `deck-modules__diagnostic-group deck-modules__diagnostic-group--${tier}`;
+                group.setAttribute('data-deck-modules-diagnostic-group', tier === 'finding' ? 'findings' : 'notices');
+                addText(group, 'h3', tier === 'finding' ? 'Findings' : 'Notices');
+                const list = document.createElement('ul');
+                grouped.forEach(item => appendDiagnostic(list, item));
+                if (notChecked) addText(list, 'li', legalityNotCheckedSentence);
+                group.append(list);
+                diagnostics.append(group);
+            }
         }
         const verified = query<HTMLElement>('[data-deck-modules-verified]');
         if (verified) {

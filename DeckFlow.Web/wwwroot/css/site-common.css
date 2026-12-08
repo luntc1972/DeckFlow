@@ -8128,6 +8128,32 @@ pre {
   padding-inline-start: 1.25rem;
 }
 
+.deck-modules__report {
+  --deck-modules-finding-rail: color-mix(in srgb, var(--danger, #c53030) 60%, var(--ink));
+  --deck-modules-notice-rail: var(--muted);
+  --deck-modules-success-rail: color-mix(in srgb, var(--success, #2f855a) 60%, var(--ink));
+}
+.deck-modules__diagnostic-group,
+.deck-modules__verified {
+  margin-block: 1rem 0;
+  padding: 0.75rem 1rem; /* matches .cutlab-lock-callout, site-common.css:6320 */
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--deck-modules-notice-rail);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.deck-modules__diagnostic-group--finding { border-inline-start-color: var(--deck-modules-finding-rail); }
+.deck-modules__verified { border-inline-start-color: var(--deck-modules-success-rail); }
+.deck-modules__verified strong { font-weight: 600; }
+.deck-modules__diagnostic-group h3 { margin: 0 0 0.5rem; }
+.deck-modules__diagnostic-group ul { margin: 0; padding-inline-start: 1.25rem; } /* matches site-common.css:8128 */
+.deck-modules__diagnostic-group li { overflow-wrap: anywhere; }
+.deck-modules__diagnostic-group li + li { margin-block-start: 0.5rem; }
+.deck-modules__diagnostic-group details { margin-block-start: 0.5rem; }
+.deck-modules__diagnostic-group details ul { max-block-size: 16rem; overflow: auto; margin-block-start: 0.5rem; }
+
+
 .deck-modules [data-deck-modules-alternatives] {
   display: flex;
   gap: 0.5rem;
