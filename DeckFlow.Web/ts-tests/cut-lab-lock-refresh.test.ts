@@ -129,9 +129,9 @@ const responseWithProposal = (cardName: string, state = { proposal: cardName }) 
   }),
 });
 
-const deferredResponse = () => {
-  let resolve!: (value: ReturnType<typeof responseWithProposal>) => void;
-  const promise = new Promise<ReturnType<typeof responseWithProposal>>(complete => { resolve = complete; });
+const deferredResponse = <T = ReturnType<typeof responseWithProposal>>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(complete => { resolve = complete; });
   return { promise, resolve };
 };
 
@@ -139,6 +139,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
+
+const paths: [string, () => void][] = [
+  ['pool checkbox', () => changeLock(poolLock('Counterspell'), true)],
+  ['package lock', () => changeLock(document.querySelector<HTMLInputElement>('#package-toggle')!, true)],
+  ['role Lock all', () => document.querySelector<HTMLButtonElement>('[data-cut-lab-lock-role]')!.click()],
+  ['proposal Lock', () => document.querySelector<HTMLButtonElement>('[data-cut-lab-proposal-lock]:not([hidden])')!.click()],
+  ['Kept/Deferred row Lock', () => document.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock]:not([hidden])')!.click()],
+];
 
 describe('Cut Lab lock refresh', () => {
   it('RefreshSoftKeeps_PrototypeCardName_UsesRoundFallback', async () => {
@@ -153,14 +161,6 @@ describe('Cut Lab lock refresh', () => {
     const row = () => document.querySelector('#cut-lab-section-kept .cutlab-cuts-made__row');
     await vi.waitFor(() => expect(row()?.textContent).toContain('round-1'));
   });
-
-  const paths: [string, () => void][] = [
-    ['pool checkbox', () => changeLock(poolLock('Counterspell'), true)],
-    ['package lock', () => changeLock(document.querySelector<HTMLInputElement>('#package-toggle')!, true)],
-    ['role Lock all', () => document.querySelector<HTMLButtonElement>('[data-cut-lab-lock-role]')!.click()],
-    ['proposal Lock', () => document.querySelector<HTMLButtonElement>('[data-cut-lab-proposal-lock]:not([hidden])')?.click()],
-    ['Kept/Deferred row Lock', () => document.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock]:not([hidden])')?.click()],
-  ];
 
   it.each(paths)('refreshes from %s with the canonical lock and applies the patch', async (_path, lock) => {
     fixture();
@@ -285,8 +285,7 @@ describe('Cut Lab lock refresh', () => {
 
     try {
       refresh.resolve(responseWithProposal('Stale card'));
-      await Promise.resolve();
-      await Promise.resolve();
+      await new Promise(resolve => setTimeout(resolve, 0));
       expect(proposal().dataset.cutLabCard).toBe(beforeProposal);
       expect(stateInput().value).toBe(before);
     } finally {
@@ -554,10 +553,9 @@ describe('Cut Lab locks during an adjust request', () => {
     form.innerHTML = '<input name="CutLabStateJson"><input name="CardName" value="Island"><input name="Delta" value="1"><button type="submit">Adjust</button>';
     form.querySelector<HTMLInputElement>('[name="CutLabStateJson"]')!.value = stateInput().value;
     document.body.append(form);
-    let settle!: (response: Response) => void;
-    const pending = new Promise<Response>(resolve => { settle = resolve; });
+    const pending = deferredResponse<Response>();
     const fetchMock = vi.fn().mockImplementation((url: string) =>
-      url === '/api/cut-lab/adjust' ? pending : Promise.reject(new Error('unexpected refresh')));
+      url === '/api/cut-lab/adjust' ? pending.promise : Promise.reject(new Error('unexpected refresh')));
     vi.stubGlobal('fetch', fetchMock);
     const before = stateInput().value;
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -567,7 +565,7 @@ describe('Cut Lab locks during an adjust request', () => {
       before,
       fetchMock,
       async release() {
-        settle(new Response(null, { status: 500 }));
+        pending.resolve(new Response(null, { status: 500 }));
         await vi.waitFor(() => expect(form.querySelector('button')!.disabled).toBe(false));
       },
     };
@@ -579,41 +577,24 @@ describe('Cut Lab locks during an adjust request', () => {
     expect(held.fetchMock).toHaveBeenCalledTimes(1);
   };
 
-  it('PoolLockToggle_MutationInFlight_RevertsCheckboxAndKeepsState', async () => {
-    const held = holdAdjust();
-    try {
-      changeLock(poolLock('Counterspell'), true);
-      expectUnchanged(held);
-    } finally {
-      await held.release();
-    }
+  let held: ReturnType<typeof holdAdjust> | undefined;
+
+  afterEach(async () => {
+    await held?.release();
+    held = undefined;
   });
 
-  it('ProposalLockButton_MutationInFlight_DoesNotLock', async () => {
-    const held = holdAdjust();
-    try {
-      document.querySelector<HTMLButtonElement>('[data-cut-lab-proposal-lock]:not([hidden])')!.click();
-      expectUnchanged(held);
-    } finally {
-      await held.release();
-    }
-  });
-
-  it('PackageToggle_MutationInFlight_RevertsMembers', async () => {
-    const held = holdAdjust();
-    try {
-      const toggle = document.querySelector<HTMLInputElement>('#package-toggle')!;
-      changeLock(toggle, true);
-      expectUnchanged(held);
-      expect(toggle.checked).toBe(false);
-      expect(toggle.indeterminate).toBe(false);
-    } finally {
-      await held.release();
-    }
+  it.each(paths)('%s during a mutation reverts locks and keeps state', (_path, lock) => {
+    held = holdAdjust();
+    lock();
+    expectUnchanged(held);
+    const toggle = document.querySelector<HTMLInputElement>('#package-toggle')!;
+    expect(toggle.checked).toBe(false);
+    expect(toggle.indeterminate).toBe(false);
   });
 
   it('DeletePackage_MutationInFlight_NoConfirmNoRemoval', async () => {
-    const held = holdAdjust();
+    held = holdAdjust();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     try {
       document.querySelector<HTMLButtonElement>('[data-cut-lab-package-delete]')!.click();
@@ -623,20 +604,18 @@ describe('Cut Lab locks during an adjust request', () => {
       expectUnchanged(held);
     } finally {
       confirm.mockRestore();
-      await held.release();
     }
   });
 
   it('PoolLockToggle_AfterMutationSettles_LocksNormally', async () => {
-    const held = holdAdjust();
-    try {
-      changeLock(poolLock('Counterspell'), true);
-      expectUnchanged(held);
-    } finally {
-      await held.release();
-    }
+    held = holdAdjust();
+    changeLock(poolLock('Counterspell'), true);
+    expectUnchanged(held);
+    const settled = held;
+    await settled.release();
+    held = undefined;
     changeLock(poolLock('Counterspell'), true);
     expect(JSON.parse(stateInput().value).pool).toContainEqual(expect.objectContaining({ name: 'Counterspell', isLocked: true }));
-    expect(held.fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/refresh');
+    expect(settled.fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/refresh');
   });
 });
