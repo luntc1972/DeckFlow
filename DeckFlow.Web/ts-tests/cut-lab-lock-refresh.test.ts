@@ -11,8 +11,8 @@ const changeLock = (checkbox: HTMLInputElement, checked: boolean): void => {
   checkbox.dispatchEvent(new Event('change', { bubbles: true }));
 };
 
-const fixture = (options: { terminal?: boolean; rowCard?: string; endpoint?: string } = {}): void => {
-  const { terminal = false, rowCard = 'Counterspell', endpoint = '' } = options;
+const fixture = (options: { terminal?: boolean; rowCard?: string; endpoint?: string; packageContainer?: boolean } = {}): void => {
+  const { terminal = false, rowCard = 'Counterspell', endpoint = '', packageContainer = false } = options;
   document.body.innerHTML = `
     <form data-cache-key="cut-lab" ${endpoint ? `data-cut-lab-refresh-api="${endpoint}"` : ''}>
       <input name="CutLabStateJson" type="hidden">
@@ -24,7 +24,9 @@ const fixture = (options: { terminal?: boolean; rowCard?: string; endpoint?: str
             <td><select data-cut-lab-package-card="${name}"><option value="${i === 0 ? 'pkg' : ''}">Package</option></select></td>
           </tr>`).join('')}
       </tbody></table>
+      ${packageContainer ? '<div data-cut-lab-package-id="pkg"><button type="button" data-cut-lab-package-delete="pkg">Delete package</button>' : ''}
       <input id="package-toggle" type="checkbox" data-cut-lab-lock-control data-cut-lab-package-toggle="pkg">
+      ${packageContainer ? '</div>' : ''}
       <button type="button" data-cut-lab-lock-control data-cut-lab-lock-role="interaction-targeted">Lock all</button>
     </form>
     <div class="cutlab-proposal" ${terminal ? '' : 'data-cut-lab-card="Counterspell"'}>
@@ -224,35 +226,29 @@ describe('Cut Lab lock refresh', () => {
     await vi.waitFor(() => expect(lock.disabled).toBe(false));
   });
 
-  it.each([true, false])('preserves a pending decision when refresh resolves last: %s', async (refreshLast) => {
+  it('preserves a pending decision when a lock change is dispatched during it', async () => {
     fixture();
     const state = JSON.parse(stateInput().value);
     const decisionState = { ...state, proposal: 'Decision card' };
     const decision = deferredResponse();
-    const refresh = deferredResponse();
-    const fetchMock = vi.fn().mockReturnValueOnce(decision.promise).mockReturnValueOnce(refresh.promise).mockResolvedValue(responseWithProposal('Next card'));
+    const fetchMock = vi.fn().mockReturnValueOnce(decision.promise).mockResolvedValue(responseWithProposal('Next card'));
     vi.stubGlobal('fetch', fetchMock);
     const button = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
     submit(button);
     expect(fetchMock.mock.calls[0][0]).toBe('/api/cut-lab/decide');
-    changeLock(poolLock('Counterspell'), true);
-    expect(fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/refresh');
-
-    if (refreshLast) {
+    try {
+      changeLock(poolLock('Counterspell'), true);
+      expect(poolLock('Counterspell').checked).toBe(false);
+      expect(JSON.parse(stateInput().value)).toEqual(state);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
       decision.resolve(responseWithProposal('Decision card', decisionState));
       await vi.waitFor(() => expect(proposal().dataset.cutLabCard).toBe('Decision card'));
-      refresh.resolve(responseWithProposal('Stale card', { ...state, proposal: 'Stale card' }));
-    } else {
-      refresh.resolve(responseWithProposal('Stale card', { ...state, proposal: 'Stale card' }));
-      await new Promise(resolve => setTimeout(resolve, 0));
-      decision.resolve(responseWithProposal('Decision card', decisionState));
     }
-    await new Promise(resolve => setTimeout(resolve, 0));
-    expect(proposal().dataset.cutLabCard).toBe('Decision card');
     expect(JSON.parse(stateInput().value)).toEqual(decisionState);
     const next = proposal().querySelector<HTMLButtonElement>('button[type="submit"]')!;
     submit(next);
-    expect(JSON.parse(JSON.parse(fetchMock.mock.calls[2][1].body).cutLabStateJson)).toEqual(decisionState);
+    expect(JSON.parse(JSON.parse(fetchMock.mock.calls[1][1].body).cutLabStateJson)).toEqual(decisionState);
     await vi.waitFor(() => expect(next.disabled).toBe(false));
   });
 
@@ -498,5 +494,100 @@ describe('Cut Lab lock refresh', () => {
     expect(alert.textContent).toMatch(/refresh/i);
     alert.querySelector<HTMLButtonElement>('button')!.click();
     expect(section.querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe('Cut Lab locks during an adjust request', () => {
+  const holdAdjust = () => {
+    fixture({ endpoint: '/api/cut-lab/refresh', packageContainer: true });
+    const form = document.createElement('form');
+    form.setAttribute('data-cut-lab-adjust-form', '');
+    form.innerHTML = '<input name="CutLabStateJson"><input name="CardName" value="Island"><input name="Delta" value="1"><button type="submit">Adjust</button>';
+    form.querySelector<HTMLInputElement>('[name="CutLabStateJson"]')!.value = stateInput().value;
+    document.body.append(form);
+    let settle!: (response: Response) => void;
+    const pending = new Promise<Response>(resolve => { settle = resolve; });
+    const fetchMock = vi.fn().mockImplementation((url: string) =>
+      url === '/api/cut-lab/adjust' ? pending : Promise.reject(new Error('unexpected refresh')));
+    vi.stubGlobal('fetch', fetchMock);
+    const before = stateInput().value;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/cut-lab/adjust');
+    return {
+      before,
+      fetchMock,
+      async release() {
+        settle(new Response(null, { status: 500 }));
+        await vi.waitFor(() => expect(form.querySelector('button')!.disabled).toBe(false));
+      },
+    };
+  };
+
+  const expectUnchanged = (held: ReturnType<typeof holdAdjust>) => {
+    expect(poolLock('Counterspell').checked).toBe(false);
+    expect(stateInput().value).toBe(held.before);
+    expect(held.fetchMock).toHaveBeenCalledTimes(1);
+  };
+
+  it('PoolLockToggle_MutationInFlight_RevertsCheckboxAndKeepsState', async () => {
+    const held = holdAdjust();
+    try {
+      changeLock(poolLock('Counterspell'), true);
+      expectUnchanged(held);
+    } finally {
+      await held.release();
+    }
+  });
+
+  it('ProposalLockButton_MutationInFlight_DoesNotLock', async () => {
+    const held = holdAdjust();
+    try {
+      document.querySelector<HTMLButtonElement>('[data-cut-lab-proposal-lock]:not([hidden])')!.click();
+      expectUnchanged(held);
+    } finally {
+      await held.release();
+    }
+  });
+
+  it('PackageToggle_MutationInFlight_RevertsMembers', async () => {
+    const held = holdAdjust();
+    try {
+      const toggle = document.querySelector<HTMLInputElement>('#package-toggle')!;
+      changeLock(toggle, true);
+      expectUnchanged(held);
+      expect(toggle.checked).toBe(false);
+      expect(toggle.indeterminate).toBe(false);
+    } finally {
+      await held.release();
+    }
+  });
+
+  it('DeletePackage_MutationInFlight_NoConfirmNoRemoval', async () => {
+    const held = holdAdjust();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      document.querySelector<HTMLButtonElement>('[data-cut-lab-package-delete]')!.click();
+      expect(confirm).not.toHaveBeenCalled();
+      expect(document.querySelector('[data-cut-lab-package-id="pkg"]')).not.toBeNull();
+      expect(document.querySelector('[data-cut-lab-package-card="Counterspell"] option[value="pkg"]')).not.toBeNull();
+      expectUnchanged(held);
+    } finally {
+      confirm.mockRestore();
+      await held.release();
+    }
+  });
+
+  it('PoolLockToggle_AfterMutationSettles_LocksNormally', async () => {
+    const held = holdAdjust();
+    try {
+      changeLock(poolLock('Counterspell'), true);
+      expectUnchanged(held);
+    } finally {
+      await held.release();
+    }
+    changeLock(poolLock('Counterspell'), true);
+    expect(JSON.parse(stateInput().value).pool).toContainEqual(expect.objectContaining({ name: 'Counterspell', isLocked: true }));
+    expect(held.fetchMock.mock.calls[1][0]).toBe('/api/cut-lab/refresh');
   });
 });
