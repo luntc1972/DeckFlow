@@ -130,17 +130,20 @@ public sealed class CategoryKnowledgeHttpReaderTests
             if (Interlocked.Increment(ref calls) == 1)
             {
                 var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
-                limited.Headers.TryAddWithoutValidation("Retry-After", "0");
+                limited.Headers.TryAddWithoutValidation("Retry-After", "1");
                 return limited;
             }
 
             return Json(new CountResponse(42));
         });
         var health = new CategoryKnowledgeHealth();
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
-        var count = await CreateReader(handler, health).GetProcessedDeckCountAsync();
+        // Why: the total budget must exceed Retry-After, or the outer timeout would mask whether the header is honoured.
+        var count = await CreateReader(handler, health, totalTimeout: TimeSpan.FromSeconds(5)).GetProcessedDeckCountAsync();
 
         Assert.Equal(42, count);
+        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(900), $"retried after {stopwatch.Elapsed}, expected Retry-After 1 s");
         Assert.Equal(2, handler.Requests.Count);
         Assert.False(health.HasFailed);
     }
@@ -155,6 +158,7 @@ public sealed class CategoryKnowledgeHttpReaderTests
             () => CreateReader(handler, health).GetProcessedDeckCountAsync());
 
         Assert.Equal(CategoryKnowledgeUnavailableReason.Unreachable, ex.Reason);
+        Assert.Equal(1 + CategoryKnowledgeApiPipeline.MaxRetryAttempts, handler.Requests.Count);
         Assert.True(health.HasFailed);
     }
 
@@ -172,6 +176,40 @@ public sealed class CategoryKnowledgeHttpReaderTests
             () => CreateReader(handler, health).GetProcessedDeckCountAsync());
 
         Assert.Equal(CategoryKnowledgeUnavailableReason.Timeout, ex.Reason);
+        // Why: at least one retry proves attempt timeouts are retried; the exact count depends on the total budget.
+        Assert.True(handler.Requests.Count >= 2, $"expected a retry after the attempt timeout, saw {handler.Requests.Count} request(s)");
+        Assert.True(health.HasFailed);
+    }
+
+    [Fact]
+    public async Task GetProcessedDeckCountAsync_EmptyObjectBody_ThrowsBadResponse()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        });
+        var health = new CategoryKnowledgeHealth();
+
+        var ex = await Assert.ThrowsAsync<CategoryKnowledgeUnavailableException>(
+            () => CreateReader(handler, health).GetProcessedDeckCountAsync());
+
+        Assert.Equal(CategoryKnowledgeUnavailableReason.BadResponse, ex.Reason);
+        Assert.True(health.HasFailed);
+    }
+
+    [Fact]
+    public async Task GetCategoryRowsForCommanderAsync_NullRows_ThrowsBadResponse()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"rows":null,"truncated":false}""", Encoding.UTF8, "application/json"),
+        });
+        var health = new CategoryKnowledgeHealth();
+
+        var ex = await Assert.ThrowsAsync<CategoryKnowledgeUnavailableException>(
+            () => CreateReader(handler, health).GetCategoryRowsForCommanderAsync("Atraxa", 10));
+
+        Assert.Equal(CategoryKnowledgeUnavailableReason.BadResponse, ex.Reason);
         Assert.True(health.HasFailed);
     }
 
@@ -263,12 +301,16 @@ public sealed class CategoryKnowledgeHttpReaderTests
         Assert.DoesNotContain(ApiKey, logger.Text);
     }
 
-    private static CategoryKnowledgeHttpReader CreateReader(StubHandler handler, ICategoryKnowledgeHealth health, ILogger<CategoryKnowledgeHttpReader>? logger = null)
+    private static CategoryKnowledgeHttpReader CreateReader(
+        StubHandler handler,
+        ICategoryKnowledgeHealth health,
+        ILogger<CategoryKnowledgeHttpReader>? logger = null,
+        TimeSpan? totalTimeout = null)
     {
         var builder = new ResiliencePipelineBuilder<RestResponse>();
         CategoryKnowledgeApiPipeline.Build(
             builder,
-            totalTimeout: TimeSpan.FromSeconds(1),
+            totalTimeout: totalTimeout ?? TimeSpan.FromSeconds(1),
             attemptTimeout: TimeSpan.FromMilliseconds(300),
             retryDelay: TimeSpan.FromMilliseconds(10));
         var options = new CategoryKnowledgeApiClientOptions { BaseUrl = new Uri("http://deckflow.test"), ApiKey = ApiKey };

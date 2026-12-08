@@ -67,7 +67,6 @@ public static class CategoryKnowledgeApiPipeline
             })
             .AddTimeout(attemptTimeout ?? AttemptTimeout);
 
-    // Why: RestSharp sets ResponseStatus.Error for HTTP error statuses too; status 0 means no response arrived.
     /// <summary>
     /// One attempt with a long total timeout and no retry.
     /// </summary>

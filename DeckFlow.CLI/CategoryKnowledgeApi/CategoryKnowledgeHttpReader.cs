@@ -32,7 +32,13 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
     };
 
     /// <summary>JSON settings matching the site's MVC output (web defaults).</summary>
-    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    // Why: the site always writes every member, so a missing or null one means a broken body. Without these flags
+    // `{}` reads as count 0 and a null row list surfaces later as a NullReferenceException instead of BadResponse.
+    internal static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+    };
 
     private readonly CategoryKnowledgeApiClientOptions _options;
     private readonly ResiliencePipeline<RestResponse> _pipeline;

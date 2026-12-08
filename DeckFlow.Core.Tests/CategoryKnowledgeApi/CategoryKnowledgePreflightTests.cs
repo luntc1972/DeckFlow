@@ -4,7 +4,9 @@ using System.Text.Json;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using Microsoft.Extensions.DependencyInjection;
+using Polly;
 using Polly.Registry;
+using RestSharp;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.CategoryKnowledgeApi;
@@ -78,6 +80,71 @@ public sealed class CategoryKnowledgePreflightTests
         Assert.Equal(CategoryKnowledgeUnavailableReason.ServerError, result.Reason);
         Assert.Single(handler.Requests);
         Assert.True(health.HasFailed);
+    }
+
+    [Fact]
+    public async Task Preflight_NeverResponds_ReportsTimeout()
+    {
+        var handler = new StubHandler(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var health = new CategoryKnowledgeHealth();
+
+        var result = await CreatePreflight(handler, health, TimeSpan.FromMilliseconds(200)).RunAsync();
+
+        Assert.False(result.Ok);
+        Assert.Equal(CategoryKnowledgeUnavailableReason.Timeout, result.Reason);
+        Assert.Single(handler.Requests);
+        Assert.True(health.HasFailed);
+    }
+
+    [Fact]
+    public async Task Preflight_CallerCancelled_RecordsFailureAndRethrows()
+    {
+        var handler = new StubHandler(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var health = new CategoryKnowledgeHealth();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreatePreflight(handler, health).RunAsync(cts.Token));
+
+        Assert.True(health.HasFailed);
+    }
+
+    [Theory]
+    [InlineData("<html>not json</html>")]
+    [InlineData("{}")]
+    public async Task Preflight_UnusableBody_ReportsBadResponse(string body)
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        });
+        var health = new CategoryKnowledgeHealth();
+
+        var result = await CreatePreflight(handler, health).RunAsync();
+
+        Assert.False(result.Ok);
+        Assert.Equal(CategoryKnowledgeUnavailableReason.BadResponse, result.Reason);
+        Assert.True(health.HasFailed);
+    }
+
+    private static CategoryKnowledgePreflight CreatePreflight(StubHandler handler, ICategoryKnowledgeHealth health, TimeSpan timeout)
+    {
+        var builder = new ResiliencePipelineBuilder<RestResponse>();
+        CategoryKnowledgeApiPipeline.BuildPreflight(builder, timeout);
+        var options = new CategoryKnowledgeApiClientOptions { BaseUrl = new Uri("http://deckflow.test"), ApiKey = ApiKey };
+        return new CategoryKnowledgePreflight(
+            options,
+            new TestPipelineProvider((CategoryKnowledgeApiPipeline.PreflightName, builder.Build())),
+            health,
+            logger: null,
+            handler);
     }
 
     private static CategoryKnowledgePreflight CreatePreflight(StubHandler handler, ICategoryKnowledgeHealth health)
