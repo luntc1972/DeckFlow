@@ -9,8 +9,6 @@ namespace DeckFlow.Web.Infrastructure;
 /// </summary>
 public sealed class AgentApiMethodNotAllowedMiddleware
 {
-    private static readonly PathString AgentApiPrefix = new("/" + CategoryKnowledgeApiRoutes.Prefix);
-
     private readonly RequestDelegate _next;
 
     /// <summary>Creates the middleware.</summary>
@@ -31,7 +29,7 @@ public sealed class AgentApiMethodNotAllowedMiddleware
         // The Allow header would list the route's verbs, which is the same leak as the status code.
         if (context.Response.StatusCode == StatusCodes.Status405MethodNotAllowed
             && !context.Response.HasStarted
-            && context.Request.Path.StartsWithSegments(AgentApiPrefix, StringComparison.OrdinalIgnoreCase))
+            && context.Request.Path.StartsWithSegments(CategoryKnowledgeApiRoutes.PathPrefix, StringComparison.OrdinalIgnoreCase))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             context.Response.Headers.Remove("Allow");

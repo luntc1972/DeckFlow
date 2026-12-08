@@ -69,7 +69,7 @@ public sealed class AnalyticsMiddleware : IMiddleware
             path.Equals("/favicon.ico", StringComparison.OrdinalIgnoreCase) ||
             path.Equals("/_health", StringComparison.OrdinalIgnoreCase) ||
             // Why: the owner's agent API is private tooling, not site traffic; it must write nothing.
-            context.Request.Path.StartsWithSegments("/" + CategoryKnowledgeApiRoutes.Prefix, StringComparison.OrdinalIgnoreCase)))
+            context.Request.Path.StartsWithSegments(CategoryKnowledgeApiRoutes.PathPrefix, StringComparison.OrdinalIgnoreCase)))
         {
             await next(context).ConfigureAwait(false);
             return;

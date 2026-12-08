@@ -47,8 +47,7 @@ public sealed class AgentApiKeyGateAttribute : Attribute, IAsyncAuthorizationFil
         }
 
         // Why: never log the supplied or expected key, nor any derived form such as length.
-        services.GetService<ILoggerFactory>()?
-            .CreateLogger<AgentApiKeyGateAttribute>()
+        services.GetService<ILogger<AgentApiKeyGateAttribute>>()?
             .LogDebug("agent key rejected: {Reason}", reason.Value);
         context.Result = new NotFoundResult();
         return Task.CompletedTask;

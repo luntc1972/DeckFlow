@@ -50,11 +50,7 @@ public sealed class CategoryKnowledgePreflight : IDisposable
         _pipeline = pipelines.GetPipeline<RestResponse>(CategoryKnowledgeApiPipeline.PreflightName);
         _health = health;
         _logger = logger;
-        _client = new RestClient(new RestClientOptions
-        {
-            BaseUrl = options.BaseUrl,
-            ConfigureMessageHandler = handler is null ? null : _ => handler,
-        });
+        _client = CategoryKnowledgeApiTransport.NewClient(options, handler);
     }
 
     /// <summary>

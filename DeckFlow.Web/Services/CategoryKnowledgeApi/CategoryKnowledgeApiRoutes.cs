@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Http;
+
 namespace DeckFlow.Web.Services.CategoryKnowledgeApi;
 
 /// <summary>
@@ -7,6 +9,9 @@ public static class CategoryKnowledgeApiRoutes
 {
     /// <summary>Controller route prefix, without a leading slash.</summary>
     public const string Prefix = "api/category-knowledge";
+
+    /// <summary>Request path prefix for middleware matching, with the leading slash.</summary>
+    public static readonly PathString PathPrefix = new("/" + Prefix);
 
     /// <summary>GET total processed deck count.</summary>
     public const string ProcessedDeckCount = "processed-deck-count";

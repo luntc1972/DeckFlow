@@ -11,6 +11,17 @@ namespace DeckFlow.CLI.CategoryKnowledgeApi;
 /// </summary>
 internal static class CategoryKnowledgeApiTransport
 {
+    /// <summary>
+    /// Builds the client for <see cref="CategoryKnowledgeApiClientOptions.BaseUrl"/>; a non-null
+    /// <paramref name="handler"/> replaces the network stack (tests only).
+    /// </summary>
+    internal static RestClient NewClient(CategoryKnowledgeApiClientOptions options, HttpMessageHandler? handler)
+        => new(new RestClientOptions
+        {
+            BaseUrl = options.BaseUrl,
+            ConfigureMessageHandler = handler is null ? null : _ => handler,
+        });
+
     /// <summary>Builds a request for <paramref name="route"/> carrying the owner key header.</summary>
     internal static RestRequest NewRequest(CategoryKnowledgeApiClientOptions options, string route, Method method)
         => new RestRequest(CategoryKnowledgeApiRoutes.Prefix + "/" + route, method)

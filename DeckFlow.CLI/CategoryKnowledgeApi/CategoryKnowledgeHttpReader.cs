@@ -78,11 +78,7 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
         _pipeline = pipelines.GetPipeline<RestResponse>(CategoryKnowledgeApiPipeline.Name);
         _health = health;
         _logger = logger;
-        _client = new RestClient(new RestClientOptions
-        {
-            BaseUrl = options.BaseUrl,
-            ConfigureMessageHandler = handler is null ? null : _ => handler,
-        });
+        _client = CategoryKnowledgeApiTransport.NewClient(options, handler);
     }
 
     /// <summary>Not served by the API (no deck-level rows cross it).</summary>

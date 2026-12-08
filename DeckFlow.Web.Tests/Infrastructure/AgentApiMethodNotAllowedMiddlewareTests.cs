@@ -56,7 +56,7 @@ public sealed class AgentApiMethodNotAllowedMiddlewareTests
     {
         // Why: routing decides 405 in UseRouting and writes it from the endpoint middleware; the rewrite only sees it
         // when it wraps both.
-        var programText = File.ReadAllText(Path.Combine(GetRepoRoot(), "DeckFlow.Web", "Program.cs"));
+        var programText = File.ReadAllText(Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Program.cs"));
 
         var hiding = programText.IndexOf("app.UseAgentApiMethodHiding();", StringComparison.Ordinal);
         var routing = programText.IndexOf("app.UseRouting();", StringComparison.Ordinal);
@@ -80,21 +80,5 @@ public sealed class AgentApiMethodNotAllowedMiddlewareTests
         context.Request.Method = method;
         context.Request.Path = path;
         return context;
-    }
-
-    private static string GetRepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "DeckFlow.sln")))
-            {
-                return directory.FullName;
-            }
-
-            directory = directory.Parent;
-        }
-
-        throw new InvalidOperationException("Could not locate the repository root from the current test base directory.");
     }
 }
