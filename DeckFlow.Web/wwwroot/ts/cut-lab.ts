@@ -244,7 +244,6 @@ interface CutLabUiPatch {
   cutsMade: CutLabDecisionCutRecord[];
   kept?: CutLabDecisionCutRecord[];
   deferred?: CutLabDecisionCutRecord[];
-  softKeepRoundLabels?: Record<string, string>;
   structuralFindings: CutLabDecisionFindingGroup[];
   comboBadgeByCardName: Record<string, { badgeState: 'CompletePiece' | 'NeedsPartner'; context: string }>;
   comboDataAvailable: boolean;

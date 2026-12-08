@@ -252,8 +252,6 @@ public sealed class CutLabViewModelTests
         Assert.Equal(typeof(IReadOnlyList<CutLabCutMadeRowView>), typeof(CutLabViewModel).GetProperty("Deferred")?.PropertyType);
         Assert.Equal("Kept Card", Assert.Single(model.Kept).CardName);
         Assert.Equal("Deferred Card", Assert.Single(model.Deferred).CardName);
-        Assert.Equal(CutLabCutRoundEngine.Round1FallbackLabel, model.SoftKeepRoundLabels["Locked Card"]);
-        Assert.Equal(3, model.SoftKeepRoundLabels.Count);
     }
 
     [Fact]
