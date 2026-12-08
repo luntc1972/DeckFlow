@@ -8129,9 +8129,15 @@ pre {
 }
 
 .deck-modules__report {
-  --deck-modules-finding-rail: color-mix(in srgb, var(--danger, #c53030) 60%, var(--ink));
+  --deck-modules-finding-rail: var(--danger, #c53030);
   --deck-modules-notice-rail: var(--muted);
-  --deck-modules-success-rail: color-mix(in srgb, var(--success, #2f855a) 60%, var(--ink));
+  --deck-modules-success-rail: var(--success, #2f855a);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .deck-modules__report {
+    --deck-modules-finding-rail: color-mix(in srgb, var(--danger, #c53030) 60%, var(--ink));
+    --deck-modules-success-rail: color-mix(in srgb, var(--success, #2f855a) 60%, var(--ink));
+  }
 }
 .deck-modules__diagnostic-group,
 .deck-modules__verified {
@@ -8162,7 +8168,6 @@ pre {
   gap: 0.5rem;
 }
 .deck-modules [data-deck-modules-compile] > .cutlab-busy-spinner { flex: none; }
-
 
 .deck-modules [data-deck-modules-alternatives] {
   display: flex;
