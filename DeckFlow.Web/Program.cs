@@ -369,6 +369,7 @@ public partial class Program
             await next();
         });
         app.UseStaticFiles();
+        app.UseAgentApiMethodHiding();
         app.UseRouting();
         app.UseAnalyticsMiddleware();   // D-12: after UseRouting (endpoint resolved), before MapControllers
         app.UseSerilogRequestLogging();
