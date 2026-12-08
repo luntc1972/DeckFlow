@@ -8,6 +8,9 @@ namespace DeckFlow.Web.Tests;
 /// </summary>
 public sealed class DeckModulesReportCssTests
 {
+    private static readonly Lazy<string> SiteCommonCss = new(() => File.ReadAllText(
+        Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "wwwroot", "css", "site-common.css")));
+
     [Fact]
     public void ReportRails_AreComponentScopedPropertiesWithFallbacks()
     {
@@ -38,22 +41,15 @@ public sealed class DeckModulesReportCssTests
     [Fact]
     public void VerifiedPanel_DeclaresNoDisplay()
     {
-        foreach (Match rule in Regex.Matches(DeckModulesBlock(), @"([^{}]+)\{([^{}]*)\}", RegexOptions.Singleline))
-        {
-            if (rule.Groups[1].Value.Contains(".deck-modules__verified", StringComparison.Ordinal))
-            {
-                Assert.DoesNotMatch(@"\bdisplay\s*:", rule.Groups[2].Value);
-            }
-        }
+        Assert.DoesNotMatch(@"\bdisplay\s*:", RuleBody(".deck-modules__verified", includeDescendants: true));
     }
 
     [Fact]
     public void OverflowList_IsCappedAtSixteenRemAndScrolls()
     {
-        var rule = Regex.Match(DeckModulesBlock(), @"\.deck-modules__diagnostic-group details ul\s*\{([^}]+)\}", RegexOptions.Singleline);
-        Assert.True(rule.Success);
-        Assert.Contains("max-block-size: 16rem", rule.Value);
-        Assert.Contains("overflow: auto", rule.Value);
+        var rule = RuleBody(".deck-modules__diagnostic-group details ul");
+        Assert.Contains("max-block-size: 16rem", rule);
+        Assert.Contains("overflow: auto", rule);
     }
 
     [Fact]
@@ -76,16 +72,25 @@ public sealed class DeckModulesReportCssTests
     [Fact]
     public void BusySpinnerKeyframes_AreDefinedOnce()
     {
-        Assert.Single(Regex.Matches(ReadSiteCommonCss(), @"@keyframes\s+busy-spin\b"));
+        Assert.Single(Regex.Matches(SiteCommonCss.Value, @"@keyframes\s+busy-spin\b"));
     }
 
     private static string DeckModulesBlock()
     {
-        var block = Regex.Match(ReadSiteCommonCss(), @"/\* Deck Modules: shared responsive layout for all guild themes\. \*/.*?/\* end Phase 3: deck-modules analysis \*/", RegexOptions.Singleline);
+        var block = Regex.Match(SiteCommonCss.Value, @"/\* Deck Modules: shared responsive layout for all guild themes\. \*/.*?/\* end Phase 3: deck-modules analysis \*/", RegexOptions.Singleline);
         Assert.True(block.Success, "Deck Modules CSS block was not found.");
         return block.Value;
     }
 
-    private static string ReadSiteCommonCss()
-        => File.ReadAllText(Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "wwwroot", "css", "site-common.css"));
+    private static string RuleBody(string selector, bool includeDescendants = false)
+    {
+        var rules = Regex.Matches(DeckModulesBlock(), @"([^{}]+)\{([^{}]*)\}", RegexOptions.Singleline)
+            .Cast<Match>()
+            .Where(rule => includeDescendants
+                ? rule.Groups[1].Value.Contains(selector, StringComparison.Ordinal)
+                : rule.Groups[1].Value.Split(',').Any(part => part.Trim() == selector))
+            .ToArray();
+        Assert.NotEmpty(rules);
+        return string.Join("\n", rules.Select(rule => rule.Groups[2].Value));
+    }
 }
