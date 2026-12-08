@@ -186,6 +186,7 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         DateTimeOffset pushedUtc,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(keys);
         if (ThrowOnStamp is not null)
         {
             throw ThrowOnStamp;

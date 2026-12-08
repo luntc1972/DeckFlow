@@ -32,8 +32,8 @@ public sealed class CreatorManagementCoordinatorSuppressionTests
         var resolver = new FakeCreatorIdentityResolver();
         resolver.Identities[creator.DisplayName] = new CreatorIdentity(
             "canonical-creator", [creator.Id],
-            ["CREATOR A", "Identity Display Name", "IDENTITY DISPLAY NAME"],
-            ["legacy-folder", "LEGACY-FOLDER", creator.ChannelRef]);
+            ["Identity Display Name", "IDENTITY DISPLAY NAME"],
+            ["legacy-folder"]);
         var coordinator = new CreatorManagementCoordinator(
             creators, new FakeContentKbOrchestrator(), store, new FakeSuppressionTimeProvider(Now),
             resolver, new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(resolver, store));
@@ -48,6 +48,25 @@ public sealed class CreatorManagementCoordinatorSuppressionTests
         Assert.Equal(expectedAliases.Length, row.Aliases.Count);
         Assert.True(expectedAliases.ToHashSet(CreatorSuppressionMatcher.ValueComparer).SetEquals(row.Aliases),
             $"Unexpected aliases: {string.Join(", ", row.Aliases)}");
+    }
+
+    [Fact]
+    public async Task SuppressCreatorAsync_WithoutIdentity_StoresCreatorAliases()
+    {
+        var creators = new FakeCreatorSourceStore();
+        creators.Seed(("Creator A", "https://youtube.com/@CreatorA"));
+        var creator = Assert.Single(await creators.ListAsync());
+        var store = new FakeCreatorSuppressionStore();
+        var resolver = new FakeCreatorIdentityResolver();
+        var coordinator = new CreatorManagementCoordinator(
+            creators, new FakeContentKbOrchestrator(), store, new FakeSuppressionTimeProvider(Now),
+            resolver, new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(resolver, store));
+
+        await coordinator.SuppressCreatorAsync(creator);
+
+        var row = Assert.Single(await store.ListAsync());
+        Assert.Equal(creator.SourceSlug, row.Slug);
+        Assert.Equal([creator.DisplayName, creator.ChannelRef], row.Aliases);
     }
 
     [Fact]
