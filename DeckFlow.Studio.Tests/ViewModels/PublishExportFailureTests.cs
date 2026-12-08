@@ -57,8 +57,9 @@ public sealed class PublishExportFailureTests
             Assert.Equal(PublishExportStatus.ArtifactCopyFailed, result.Status);
             Assert.Empty(store.StampCalls);
             const string artifactPath = "content-kb/test-creator/missing.md";
-            Assert.Contains(artifactPath, result.SeedExportMessage);
-            Assert.DoesNotContain(root, result.SeedExportMessage);
+            Assert.Contains(artifactPath, result.FailedArtifactPath);
+            Assert.DoesNotContain(root, result.FailedArtifactPath);
+            Assert.Empty(result.SeedExportMessage);
             var entry = Assert.Single(logger.Entries);
             Assert.Equal(LogLevel.Error, entry.Level);
             Assert.NotNull(entry.Exception);

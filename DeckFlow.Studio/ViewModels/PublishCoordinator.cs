@@ -221,13 +221,16 @@ public enum PublishExportStatus
 /// Result of <see cref="PublishCoordinator.ExportToPrivateRootAsync"/>.
 /// </summary>
 /// <param name="Status">Outcome discriminator.</param>
-/// <param name="SeedExportMessage">Seed failure message, or the relative artifact path when a body copy fails.</param>
+/// <param name="SeedExportMessage">Seed failure message.</param>
 /// <param name="WrittenPaths">Private-root-relative paths written on success.</param>
 public sealed record PublishExportResult(
     PublishExportStatus Status,
     string SeedExportMessage,
     IReadOnlyList<string> WrittenPaths)
 {
+    /// <summary>Relative artifact path when a body copy fails; otherwise null.</summary>
+    public string? FailedArtifactPath { get; init; }
+
     /// <summary>Whether the local publish state was recorded after export.</summary>
     public bool PublishStateRecorded { get; init; } = true;
 
@@ -244,10 +247,13 @@ public sealed record PublishExportResult(
         Array.Empty<string>());
 
     /// <summary>Builds an artifact-copy-failure result.</summary>
-    public static PublishExportResult ArtifactCopyFailure(string artifactPath = "") => new(
+    public static PublishExportResult ArtifactCopyFailure(string artifactPath) => new(
         PublishExportStatus.ArtifactCopyFailed,
-        artifactPath,
-        Array.Empty<string>());
+        string.Empty,
+        Array.Empty<string>())
+    {
+        FailedArtifactPath = artifactPath,
+    };
 
     /// <summary>Builds a success result listing every private-root-relative output.</summary>
     public static PublishExportResult SuccessResult(IReadOnlyList<string> writtenPaths) => new(

@@ -94,11 +94,12 @@ public partial class Publish
                 }
                 else
                 {
-                    _error = result.Status == PublishExportStatus.SeedExportFailed
-                        ? $"Seed export failed — {result.SeedExportMessage}"
-                        : string.IsNullOrEmpty(result.SeedExportMessage)
-                            ? "Could not copy approved content bodies to the private KB root."
-                            : $"Could not copy approved content body '{result.SeedExportMessage}' to the private KB root.";
+                    _error = result.Status switch
+                    {
+                        PublishExportStatus.SeedExportFailed => $"Seed export failed — {result.SeedExportMessage}",
+                        _ when string.IsNullOrEmpty(result.FailedArtifactPath) => "Could not copy approved content bodies to the private KB root.",
+                        _ => $"Could not copy approved content body '{result.FailedArtifactPath}' to the private KB root.",
+                    };
                 }
             }
             catch (OperationCanceledException)
