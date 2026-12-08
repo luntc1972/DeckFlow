@@ -54,6 +54,34 @@ public sealed class PublishCoordinatorTests
         };
 
     [Fact]
+    public async Task PrivateRootExport_ApprovalChangesDuringPublish_CopiesAndSeedsOneSnapshot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "deckflow-snapshot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var first = ContentIndexExportRow.From(ApprovedYoutube(1, "first"));
+            var later = ContentIndexExportRow.From(ApprovedYoutube(2, "later"));
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ApprovedRowsOnRead = read => read == 1 ? [first] : [first, later],
+            };
+            var coordinator = Build(new StudioPrivateKbRootProvider(root, null), orchestrator);
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.Equal(Assert.Single(orchestrator.CopyArtifactsCalls), orchestrator.SeedRows.Select(row => row.ArtifactPath));
+            Assert.Equal(1, orchestrator.ApprovedRowReadCount);
+            Assert.Equal(first, Assert.Single(orchestrator.SeedRows));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PrivateRootExport_UnsetRoot_ThrowsNamedConfigurationErrorWithoutWriting()
     {
         var orchestrator = new FakeContentKbOrchestrator();
@@ -64,7 +92,7 @@ public sealed class PublishCoordinatorTests
 
         Assert.Contains("DECKFLOW_KB_ROOT", exception.Message, StringComparison.Ordinal);
         Assert.Empty(orchestrator.ExportToFilePaths);
-        Assert.Equal(0, orchestrator.CopyApprovedCallCount);
+        Assert.Empty(orchestrator.CopyArtifactsCalls);
     }
 
     [Fact]
@@ -88,12 +116,12 @@ public sealed class PublishCoordinatorTests
 
             Assert.Equal(PublishExportStatus.Success, result.Status);
             Assert.Equal(Path.Combine(root, "content-kb", "seed", "index-seed.json"), Assert.Single(orchestrator.ExportToFilePaths));
-            Assert.Equal(1, orchestrator.CopyApprovedCallCount);
+            Assert.Single(orchestrator.CopyArtifactsCalls);
             var stamp = Assert.Single(store.StampCalls);
             Assert.Equal((ContentSourceType.Youtube, "abc123"), Assert.Single(stamp.Keys));
             Assert.True(result.PublishStateRecorded);
             Assert.Contains((PublishState.Published, 1), (await coordinator.LoadInitDataAsync(CancellationToken.None)).StateSummary);
-            Assert.Contains("content-kb/youtube_channel/abc123.md", result.WrittenPaths);
+            Assert.Contains(exported.ArtifactPath, result.WrittenPaths);
         }
         finally
         {

@@ -55,7 +55,7 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyApprovedArtifactsToRepoAsync_SuppressedCreatorIsNotCopiedAndControlIsCopied()
+    public async Task GetApprovedExportRowsAsync_SuppressedCreatorIsNotCopiedAndControlIsCopied()
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_databasePath);
         var suppressions = new CreatorSuppressionStore(connection);
@@ -75,7 +75,7 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
         var destination = Path.Combine(_tempDirectory, "destination");
         var orchestrator = ContentKbOrchestratorFactory.Create(connection, _tempDirectory, new ThrowingLlmDistillationService(), new ThrowingYouTubeChannelVideoLister(), new ThrowingTranscriptSource(), new ThrowingFfmpegAudioChunker());
 
-        var copied = await orchestrator.CopyApprovedArtifactsToRepoAsync(_tempDirectory, destination);
+        var copied = await CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, destination);
 
         Assert.Single(copied);
         Assert.True(File.Exists(Path.Combine(destination, "content-kb", "control", "control-copy.md")));
@@ -105,30 +105,7 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
     }
 
     [Fact]
-    public async Task ExportIndexToFileAsync_ThrowingSuppressionStoreReturnsFailureWithoutSeed()
-    {
-        var connection = RelationalDatabaseConnection.FromSqlitePath(_databasePath);
-        var index = new ContentSiteIndexStore(connection);
-        await index.UpsertRowAsync(Row("seed-video", "control", "content-kb/control/seed-video.md"));
-        await index.SetApprovalStatusAsync(ContentSourceType.Youtube, "seed-video", "approved");
-        var seedPath = Path.Combine(_tempDirectory, "seed", "index.json");
-        var orchestrator = CreateOrchestrator(connection);
-
-        var saneResult = await orchestrator.ExportIndexToFileAsync(seedPath);
-        Assert.True(saneResult.Success, saneResult.Message);
-        File.Delete(seedPath);
-        await CreateUnreadableSuppressionStoreAsync();
-
-        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
-
-        Assert.False(result.Success);
-        Assert.Contains("aliases", result.Message);
-        Assert.Empty(result.Rows);
-        Assert.False(File.Exists(seedPath));
-    }
-
-    [Fact]
-    public async Task CopyApprovedArtifactsToRepoAsync_ThrowingSuppressionStoreThrowsWithoutCopying()
+    public async Task GetApprovedExportRowsAsync_ThrowingSuppressionStoreThrowsWithoutCopying()
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_databasePath);
         var index = new ContentSiteIndexStore(connection);
@@ -140,12 +117,12 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
         var orchestrator = CreateOrchestrator(connection);
         var readableDestination = Path.Combine(_tempDirectory, "readable-destination");
 
-        Assert.Single(await orchestrator.CopyApprovedArtifactsToRepoAsync(_tempDirectory, readableDestination));
+        Assert.Single(await CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, readableDestination));
         await CreateUnreadableSuppressionStoreAsync();
         var unreadableDestination = Path.Combine(_tempDirectory, "unreadable-destination");
 
         // SqliteException is propagated because this consumer must fail closed.
-        await Assert.ThrowsAsync<SqliteException>(() => orchestrator.CopyApprovedArtifactsToRepoAsync(_tempDirectory, unreadableDestination));
+        await Assert.ThrowsAsync<SqliteException>(() => CopyApprovedArtifactsAsync(orchestrator, _tempDirectory, unreadableDestination));
         Assert.False(Directory.Exists(unreadableDestination));
     }
 
@@ -181,6 +158,13 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
         CardCategoryTags = [],
         ApprovalStatus = "approved",
     };
+
+    private static async Task<IReadOnlyList<string>> CopyApprovedArtifactsAsync(
+        ContentKbOrchestrator orchestrator, string dataRoot, string targetRoot)
+    {
+        var rows = await orchestrator.GetApprovedExportRowsAsync();
+        return await orchestrator.CopyArtifactsToRepoAsync(dataRoot, targetRoot, rows.Select(row => row.ArtifactPath).ToArray());
+    }
 
     private ContentKbOrchestrator CreateOrchestrator(RelationalDatabaseConnection connection)
         => ContentKbOrchestratorFactory.Create(

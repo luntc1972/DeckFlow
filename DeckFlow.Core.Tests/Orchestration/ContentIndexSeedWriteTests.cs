@@ -37,6 +37,24 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
     }
 
     [Fact]
+    public async Task ExportIndexToFileAsync_WritesExactlySuppliedRows()
+    {
+        var orchestrator = CreateOrchestrator(_indexStore);
+        await SeedApprovedAndPendingRows(_indexStore, 2, 1);
+        IReadOnlyList<ContentIndexExportRow> rows = [ContentIndexExportRow.From(BuildRow("supplied-only", "approved"))];
+        var seedPath = Path.Combine(_tempDir, "supplied", "index-seed.json");
+
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath, rows);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(rows, result.Rows);
+        Assert.Equal(1, result.RowCount);
+        var saved = JsonSerializer.Deserialize<ContentIndexExportRow[]>(await File.ReadAllTextAsync(seedPath),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        Assert.Equal(rows[0].ArtifactPath, Assert.Single(saved!).ArtifactPath);
+    }
+
+    [Fact]
     public async Task ExportIndexToFileAsync_WritesLfOnly()
     {
         var orchestrator = CreateOrchestrator(_indexStore);
@@ -45,7 +63,7 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
         var seedPath = Path.Combine(_tempDir, "seed", "index-seed.json");
         Directory.CreateDirectory(Path.GetDirectoryName(seedPath)!);
         await File.WriteAllTextAsync(seedPath, "previous seed");
-        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath, await orchestrator.GetApprovedExportRowsAsync());
 
         Assert.True(result.Success, result.Message ?? "export failed");
         var bytes = await File.ReadAllBytesAsync(seedPath);
@@ -63,7 +81,7 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
         var seedPath = Path.Combine(folder, "index-seed.json");
         Directory.CreateDirectory(seedPath);
 
-        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath, await orchestrator.GetApprovedExportRowsAsync());
 
         Assert.False(result.Success);
         Assert.True(Directory.Exists(seedPath));
@@ -86,7 +104,7 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
         byte[] previousSeed = [0xEF, 0xBB, 0xBF, 0x5B, 0x5D, 0x0A];
         await File.WriteAllBytesAsync(seedPath, previousSeed);
 
-        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath, await orchestrator.GetApprovedExportRowsAsync());
 
         Assert.False(result.Success);
         Assert.Equal(failure, result.Message);
@@ -101,7 +119,7 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
         await SeedApprovedAndPendingRows(_indexStore, 2, 1);
 
         var seedPath = Path.Combine(_tempDir, "seed2", "index-seed.json");
-        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath, await orchestrator.GetApprovedExportRowsAsync());
 
         Assert.True(result.Success, result.Message ?? "export failed");
         Assert.Equal(2, result.RowCount);
@@ -127,7 +145,7 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
         await store.SetApprovalStatusAsync(ContentSourceType.Youtube, "control-video", "approved");
 
         var seedPath = Path.Combine(_tempDir, "suppression", "index-seed.json");
-        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath, await orchestrator.GetApprovedExportRowsAsync());
         var body = await File.ReadAllTextAsync(seedPath);
 
         Assert.True(result.Success, result.Message ?? "export failed");
@@ -143,7 +161,7 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
         var rows = await SeedApprovedRows(_indexStore, 2);
 
         var seedPath = Path.Combine(_tempDir, "seed3", "index-seed.json");
-        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath, await orchestrator.GetApprovedExportRowsAsync());
 
         Assert.True(result.Success, result.Message ?? "export failed");
         var fileBody = await File.ReadAllTextAsync(seedPath);

@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Tests;
 
 /// <summary>
 /// Pins the copy behavior, missing-source error, and traversal rejection of
-/// <see cref="DeckFlow.Core.Orchestration.IContentIndexExporter.CopyApprovedArtifactsToRepoAsync"/>.
+/// <see cref="DeckFlow.Core.Orchestration.IContentIndexExporter.CopyArtifactsToRepoAsync"/>.
 /// </summary>
 public sealed class ContentArtifactCopyTests : IDisposable
 {
@@ -34,7 +34,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyApprovedArtifactsToRepoAsync_CopiesApprovedArtifactIntoRepo()
+    public async Task CopyArtifactsToRepoAsync_CopiesApprovedArtifactIntoRepo()
     {
         // Arrange
         const string slug = "test-source";
@@ -61,7 +61,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
         var orchestrator = CreateOrchestrator(_indexStore);
 
         // Act
-        var result = await orchestrator.CopyApprovedArtifactsToRepoAsync(dataRoot, repoRoot);
+        var result = await CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot);
 
         // Assert
         Assert.Single(result);
@@ -73,7 +73,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyApprovedArtifactsToRepoAsync_MissingSource_Throws()
+    public async Task CopyArtifactsToRepoAsync_MissingSource_Throws()
     {
         // Arrange
         const string slug = "test-source";
@@ -95,11 +95,11 @@ public sealed class ContentArtifactCopyTests : IDisposable
 
         // Act + Assert
         await Assert.ThrowsAnyAsync<Exception>(
-            () => orchestrator.CopyApprovedArtifactsToRepoAsync(dataRoot, repoRoot));
+            () => CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot));
     }
 
     [Fact]
-    public async Task CopyApprovedArtifactsToRepoAsync_RejectsTraversalPath()
+    public async Task CopyArtifactsToRepoAsync_RejectsTraversalPath()
     {
         // Arrange: build an export row with a ".." traversal in the artifact path and
         // test the containment guard directly.
@@ -118,12 +118,19 @@ public sealed class ContentArtifactCopyTests : IDisposable
 
         // Act + Assert: containment guard should throw
         await Assert.ThrowsAnyAsync<Exception>(
-            () => orchestrator.CopyApprovedArtifactsToRepoAsync(dataRoot, repoRoot));
+            () => CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot));
     }
 
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private static async Task<IReadOnlyList<string>> CopyApprovedArtifactsAsync(
+        ContentKbOrchestrator orchestrator, string dataRoot, string targetRoot)
+    {
+        var rows = await orchestrator.GetApprovedExportRowsAsync();
+        return await orchestrator.CopyArtifactsToRepoAsync(dataRoot, targetRoot, rows.Select(row => row.ArtifactPath).ToArray());
+    }
 
     private static ContentKbOrchestrator CreateOrchestrator(IContentSiteIndexStore indexStore)
         => new(

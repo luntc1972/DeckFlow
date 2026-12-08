@@ -83,13 +83,15 @@ public sealed class PublishCoordinator
         var seedAbsPath = privateKbRoot.SeedFile;
 
         // Step 1: Copy approved artifacts from the Studio data root into the private root.
-        // CopyApprovedArtifactsToRepoAsync containment-guards both ends and throws (publish-blocking)
+        // CopyArtifactsToRepoAsync containment-guards both ends and throws (publish-blocking)
         // on a missing source (D-01/D-03/D-10).
         IReadOnlyList<string> copiedArtifactPaths;
+        IReadOnlyList<ContentIndexExportRow> exportRows;
         try
         {
-            copiedArtifactPaths = await _orchestrator.CopyApprovedArtifactsToRepoAsync(
-                dataRoot, privateKbRoot.Root, cancellationToken).ConfigureAwait(false);
+            exportRows = await _orchestrator.GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
+            copiedArtifactPaths = await _orchestrator.CopyArtifactsToRepoAsync(
+                dataRoot, privateKbRoot.Root, exportRows.Select(row => row.ArtifactPath).ToArray(), cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -105,7 +107,7 @@ public sealed class PublishCoordinator
         }
 
         // Step 2: Write the approved-only LF seed into the private root.
-        var exportResult = await _orchestrator.ExportIndexToFileAsync(seedAbsPath, progress, cancellationToken).ConfigureAwait(false);
+        var exportResult = await _orchestrator.ExportIndexToFileAsync(seedAbsPath, exportRows, progress, cancellationToken).ConfigureAwait(false);
         if (!exportResult.Success)
         {
             return PublishExportResult.SeedExportFailure(exportResult.Message ?? string.Empty);

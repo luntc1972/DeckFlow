@@ -776,14 +776,13 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     /// <inheritdoc />
     public async Task<ContentIndexExportResult> ExportIndexToFileAsync(
         string seedPath,
+        IReadOnlyList<ContentIndexExportRow> exportRows,
         IOrchestratorProgress? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(seedPath);
         try
         {
-            var exportRows = await GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
-
             var json = JsonSerializer.Serialize(
                 exportRows,
                 new JsonSerializerOptions
@@ -830,24 +829,6 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 Message = exception.Message,
             };
         }
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<string>> CopyApprovedArtifactsToRepoAsync(
-        string dataRoot,
-        string targetRoot,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetRoot);
-
-        var exportRows = await GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
-        var approvedPaths = exportRows.Select(r => r.ArtifactPath).ToList();
-
-        // Why: delegate to the explicit-path copy so the containment guard + copy loop live in ONE
-        // place; this method just supplies the approved set's paths (DRY with CopyArtifactsToRepoAsync).
-        return await CopyArtifactsToRepoAsync(dataRoot, targetRoot, approvedPaths, cancellationToken)
-            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -947,14 +928,9 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         return fullPath;
     }
 
-    /// <summary>
-    /// Fetches approved rows from the index store and projects them to export rows.
-    /// Shared by <see cref="ExportIndexAsync"/>, <see cref="ExportIndexToFileAsync"/>, and
-    /// <see cref="CopyApprovedArtifactsToRepoAsync"/> so all three produce exactly the same
-    /// approved-row set.
-    /// </summary>
-    private async Task<List<ContentIndexExportRow>> GetApprovedExportRowsAsync(
-        CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(
+        CancellationToken cancellationToken = default)
     {
         await _indexStore.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         var rows = await _indexStore.GetApprovedRowsAsync(cancellationToken).ConfigureAwait(false);
