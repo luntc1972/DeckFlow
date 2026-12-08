@@ -419,6 +419,41 @@ describe('Cut Lab lock refresh', () => {
     expect(JSON.parse(stateInput().value)).toEqual({ proposal: 'Latest proposal' });
   });
 
+  it('rebuilds kept rows after the latest overlapping row lock refresh fails', async () => {
+    fixture({ rowCard: 'Island' });
+    proposal().dataset.cutLabCard = 'Next card';
+    const details = document.querySelector<HTMLElement>('#cut-lab-section-kept')!;
+    const section = document.createElement('section');
+    section.className = 'result-panel';
+    details.before(section);
+    section.append(details);
+    const firstRow = details.querySelector('.cutlab-cuts-made__row')!.cloneNode(true) as HTMLElement;
+    firstRow.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock]')!.dataset.cutLabRowLock = 'Counterspell';
+    details.append(firstRow);
+    const state = JSON.parse(stateInput().value);
+    state.decisions = [
+      { cardName: 'Counterspell', kind: 'Rejected', round: 'round-1', ordinal: 1 },
+      { cardName: 'Island', kind: 'Rejected', round: 'round-1', ordinal: 2 },
+    ];
+    stateInput().value = JSON.stringify(state);
+    const pending = deferredResponse();
+    const fetchMock = vi.fn().mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error('network failed'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    changeLock(poolLock('Counterspell'), true);
+    details.querySelector<HTMLButtonElement>('[data-cut-lab-row-lock="Island"]:not([hidden])')!.click();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    await vi.waitFor(() => expect(document.querySelector('#cut-lab-section-kept [data-cut-lab-row-lock-error][role="alert"]')?.textContent)
+      .toContain('Card locked. Could not refresh Cut Lab.'));
+    expect(document.querySelectorAll('#cut-lab-section-kept .cutlab-cuts-made__row')).toHaveLength(0);
+    expect(poolLock('Counterspell').checked).toBe(true);
+    expect(poolLock('Island').checked).toBe(true);
+    pending.resolve(responseWithProposal('Stale proposal'));
+    await pending.promise;
+  });
+
   it('removes a locked non-proposal row and shows a dismissible error in its section on failure', async () => {
     fixture({ rowCard: 'Island' });
     const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));

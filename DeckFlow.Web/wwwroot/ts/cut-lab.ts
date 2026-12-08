@@ -3349,11 +3349,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     rows: CutLabDecisionCutRecord[],
     serializedState: string,
     antiForgeryToken: string,
+    errorSection?: Element,
   ): void => {
     const { title, undoAction, neighborId, insertBeforeNeighbor } = softKeepSections[kind];
     const id = `cut-lab-section-${kind}`;
     const existing = document.getElementById(id);
-    if (rows.length === 0) {
+    if (rows.length === 0 && (!existing || existing !== errorSection)) {
       existing?.closest('section.result-panel')?.remove();
       return;
     }
@@ -5413,13 +5414,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     };
   };
 
-  const renderRowLockRefreshError = (button: HTMLButtonElement): void => {
-    const section = button.closest('#cut-lab-section-kept, #cut-lab-section-deferred');
-    if (!section) {
-      return;
-    }
-
-    button.closest('.cutlab-cuts-made__row')?.remove();
+  const renderRowLockRefreshError = (section: Element): void => {
     section.querySelector('[data-cut-lab-row-lock-error]')?.remove();
     const alert = createTextElement('p', 'cutlab-degradation-note', 'Card locked. Could not refresh Cut Lab. ');
     alert.dataset.cutLabRowLockError = '';
@@ -5443,7 +5438,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return latestDecisions;
   };
 
-  const rebuildSoftKeepSections = (serializedState: string, antiForgeryToken: string): void => {
+  const rebuildSoftKeepSections = (serializedState: string, antiForgeryToken: string, errorSection?: Element): void => {
     const state = tryReadSerializedState();
     if (!state?.pool) {
       return;
@@ -5475,8 +5470,8 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         deferred.push(row);
       }
     }
-    renderSoftKeepSection('kept', kept, serializedState, antiForgeryToken);
-    renderSoftKeepSection('deferred', deferred, serializedState, antiForgeryToken);
+    renderSoftKeepSection('kept', kept, serializedState, antiForgeryToken, errorSection);
+    renderSoftKeepSection('deferred', deferred, serializedState, antiForgeryToken, errorSection);
   };
 
   const postLockRefresh = async (
@@ -5540,7 +5535,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
 
     if (rowLock && normalizeAsciiCase(rowLock.dataset.cutLabRowLock ?? '') !== normalizeAsciiCase(lockedProposalName)) {
-      renderRowLockRefreshError(rowLock);
+      const section = rowLock.closest('#cut-lab-section-kept, #cut-lab-section-deferred');
+      rebuildSoftKeepSections(stateInput.value, antiForgeryToken, section ?? undefined);
+      if (section) {
+        renderRowLockRefreshError(section);
+      }
     } else {
       rebuildSoftKeepSections(stateInput.value, antiForgeryToken);
       if (!lockedProposalName) {
