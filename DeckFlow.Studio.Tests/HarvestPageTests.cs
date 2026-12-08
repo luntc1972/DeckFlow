@@ -28,7 +28,7 @@ namespace DeckFlow.Studio.Tests
             Path.Combine(Path.GetTempPath(), "deckflow-harvest-autoapprove-" + Guid.NewGuid().ToString("N"));
 
         [Fact]
-        public void HarvestPage_ConfirmBlock_Success_RecordsBlockAndRefreshesBadge()
+        public async Task HarvestPage_ConfirmBlock_Success_RecordsBlockAndRefreshesBadge()
         {
             var blocked = new MapBlockedStore();
             var index = new MapSiteIndexStore();
@@ -37,7 +37,7 @@ namespace DeckFlow.Studio.Tests
                 blocked,
                 index);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -45,24 +45,24 @@ namespace DeckFlow.Studio.Tests
                 Assert.DoesNotContain(">Blocked<", cut.Markup);
             });
 
-            cut.InvokeAsync(() => cut.Find("button[aria-label='Block T']").Click());
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Block T']").Click());
 
             cut.WaitForAssertion(() => Assert.Contains("Confirm Block", cut.Markup));
 
             blocked.Blocked.Add("vidA");
 
-            cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block T']").Click());
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block T']").Click());
 
             cut.WaitForAssertion(() => Assert.Contains("vidA", maint.BlockCalls));
 
             // HSEL-01: once blocked, the row leaves the unharvested-only default view; show all to assert the badge.
-            cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
 
             cut.WaitForAssertion(() => Assert.Contains(">Blocked<", cut.Markup));
         }
 
         [Fact]
-        public void HarvestPage_ConfirmBlock_ResultFailure_ShowsErrorAndLeavesBadgeUnchanged()
+        public async Task HarvestPage_ConfirmBlock_ResultFailure_ShowsErrorAndLeavesBadgeUnchanged()
         {
             var blocked = new MapBlockedStore();
             var index = new MapSiteIndexStore();
@@ -78,11 +78,11 @@ namespace DeckFlow.Studio.Tests
                 index,
                 cannedBlock);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
-            cut.InvokeAsync(() => cut.Find("button[aria-label='Block T']").Click());
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Block T']").Click());
             cut.WaitForAssertion(() => Assert.Contains("Confirm Block", cut.Markup));
-            cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block T']").Click());
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block T']").Click());
 
             cut.WaitForAssertion(() =>
             {
@@ -95,7 +95,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void HarvestPage_ChannelBrowse_BlockedVideoRendersBlockedBadge()
+        public async Task HarvestPage_ChannelBrowse_BlockedVideoRendersBlockedBadge()
         {
             var blocked = new MapBlockedStore();
             blocked.Blocked.Add("vidBlk");
@@ -106,9 +106,9 @@ namespace DeckFlow.Studio.Tests
                 blocked,
                 index);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
             // HSEL-01: blocked rows are hidden in the unharvested-only default view; show all to assert the badge.
-            cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
 
             cut.WaitForAssertion(() =>
             {
@@ -118,7 +118,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void HarvestPage_AddToQueue_ZeroResolved_ShowsWarning()
+        public async Task HarvestPage_AddToQueue_ZeroResolved_ShowsWarning()
         {
             var blocked = new MapBlockedStore();
             var index = new MapSiteIndexStore();
@@ -128,8 +128,8 @@ namespace DeckFlow.Studio.Tests
                 index,
                 byIds: Array.Empty<YouTubeChannelVideo>());
 
-            cut.InvokeAsync(() => cut.Find("#pasteQueue").Change("notavideo"));
-            cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Add to Queue", StringComparison.Ordinal)).Click());
+            await cut.InvokeAsync(() => cut.Find("#pasteQueue").Change("notavideo"));
+            await cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Add to Queue", StringComparison.Ordinal)).Click());
 
             cut.WaitForAssertion(() =>
             {
@@ -138,7 +138,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void HarvestPage_BadgeArms_ApprovedAndPublished_RenderText()
+        public async Task HarvestPage_BadgeArms_ApprovedAndPublished_RenderText()
         {
             var blocked = new MapBlockedStore();
             var index = new MapSiteIndexStore();
@@ -150,9 +150,9 @@ namespace DeckFlow.Studio.Tests
                 blocked,
                 index);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
             // HSEL-01: approved/published rows are hidden in the unharvested-only default; show all to assert badges.
-            cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
 
             cut.WaitForAssertion(() =>
             {
@@ -162,7 +162,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void HarvestPage_MultiSelectHarvest_HarvestsOnlySelectedVideos()
+        public async Task HarvestPage_MultiSelectHarvest_HarvestsOnlySelectedVideos()
         {
             var blocked = new MapBlockedStore();
             var index = new MapSiteIndexStore();
@@ -176,12 +176,12 @@ namespace DeckFlow.Studio.Tests
                 blocked,
                 index);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("tbody tr").Count));
 
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
 
             cut.WaitForAssertion(() =>
             {
@@ -189,7 +189,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.False(button.HasAttribute("disabled"));
             });
 
-            cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
+            await cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
 
             cut.WaitForAssertion(() =>
             {
@@ -222,7 +222,7 @@ namespace DeckFlow.Studio.Tests
                 harv: harv,
                 runner: runner);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
             cut.WaitForAssertion(() =>
@@ -272,14 +272,14 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void AutoApprove_ToggleOff_SavesDisabledAndDisablesCutoffInput()
+        public async Task AutoApprove_ToggleOff_SavesDisabledAndDisablesCutoffInput()
         {
             var (cut, _, _, _) = RenderHarvest(
                 Array.Empty<YouTubeChannelVideo>(),
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            cut.InvokeAsync(() => cut.Find("#autoApproveEnabled").Change(false));
+            await cut.InvokeAsync(() => cut.Find("#autoApproveEnabled").Change(false));
 
             // Persisted to disk (D-04/D-07): a fresh store over the same dir reads back Enabled=false.
             // WaitForAssertion so the async save handler settles before the reload is read.
@@ -289,14 +289,14 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void AutoApprove_ChangeCutoff_SavesNewCutoff()
+        public async Task AutoApprove_ChangeCutoff_SavesNewCutoff()
         {
             var (cut, _, _, _) = RenderHarvest(
                 Array.Empty<YouTubeChannelVideo>(),
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            cut.InvokeAsync(() => cut.Find("#autoApproveCutoff").Change("7"));
+            await cut.InvokeAsync(() => cut.Find("#autoApproveCutoff").Change("7"));
 
             // WaitForAssertion so the async save handler settles before the reload is read.
             cut.WaitForAssertion(() => Assert.Equal(7, new AutoApproveSettingsStore(_autoApproveDir).Load().Cutoff));
@@ -305,7 +305,7 @@ namespace DeckFlow.Studio.Tests
         // ── One-click harvest→auto-distill→auto-approve (AUTO-01 / AUTO-02, Plan 03) ──────────
 
         [Fact]
-        public void OneClick_Subscription_HarvestsThenDistillsHarvestReadyIds_NoManualClick()
+        public async Task OneClick_Subscription_HarvestsThenDistillsHarvestReadyIds_NoManualClick()
         {
             // SUBSCRIPTION: 1 selected video, harvest leaves it pending → distilled inline. SC1.
             var blocked = new MapBlockedStore();
@@ -323,9 +323,9 @@ namespace DeckFlow.Studio.Tests
 
             var (cut, _, _, _) = RenderHarvest(new[] { Vid("v1", "Vid 1") }, blocked, index, distill: distill);
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            ClickOneClick(cut);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await ClickOneClickAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -336,7 +336,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void OneClick_MixedBatch_DistillsOnlyHarvestReadyIds()
+        public async Task OneClick_MixedBatch_DistillsOnlyHarvestReadyIds()
         {
             // HIGH #2: 3 selected, harvest leaves only 2 pending (v2 skipped/no-caption). v3 is
             // already-distilled so ListPendingDistillAsync omits it. DistillAsync gets exactly v1.
@@ -355,11 +355,11 @@ namespace DeckFlow.Studio.Tests
                 index,
                 distill: distill);
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 3']").Change(true));
-            ClickOneClick(cut);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 3']").Change(true));
+            await ClickOneClickAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -371,7 +371,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void OneClick_AutoApproveOn_AboveCutoff_ApprovesNaturalKey()
+        public async Task OneClick_AutoApproveOn_AboveCutoff_ApprovesNaturalKey()
         {
             // SC2: a 6-clip distill with cutoff 5 + auto-approve ON → SetApprovalStatusAsync('approved').
             var blocked = new MapBlockedStore();
@@ -389,9 +389,9 @@ namespace DeckFlow.Studio.Tests
 
             var (cut, _, _, _) = RenderHarvest(new[] { Vid("v1", "Vid 1") }, blocked, index, distill: distill);
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            ClickOneClick(cut);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await ClickOneClickAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -403,7 +403,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void OneClick_AutoApproveOn_BelowCutoff_NotApproved()
+        public async Task OneClick_AutoApproveOn_BelowCutoff_NotApproved()
         {
             // SC2: a 3-clip distill with cutoff 5 → below cutoff → its key is NOT in the approved batch.
             var blocked = new MapBlockedStore();
@@ -421,9 +421,9 @@ namespace DeckFlow.Studio.Tests
 
             var (cut, _, _, _) = RenderHarvest(new[] { Vid("v1", "Vid 1") }, blocked, index, distill: distill);
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            ClickOneClick(cut);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await ClickOneClickAsync(cut);
 
             // No video qualifies → no batch approval call at all (empty list is skipped).
             cut.WaitForAssertion(() => Assert.Contains("review", cut.Markup, StringComparison.OrdinalIgnoreCase));
@@ -431,7 +431,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void OneClick_AutoApproveOff_NeverApproves()
+        public async Task OneClick_AutoApproveOff_NeverApproves()
         {
             // SC3 / D-04: auto-approve OFF → SetApprovalStatusAsync('approved') is never called.
             new AutoApproveSettingsStore(_autoApproveDir).Save(new AutoApproveSettings(false, 5));
@@ -451,9 +451,9 @@ namespace DeckFlow.Studio.Tests
 
             var (cut, _, _, _) = RenderHarvest(new[] { Vid("v1", "Vid 1") }, blocked, index, distill: distill);
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            ClickOneClick(cut);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await ClickOneClickAsync(cut);
 
             cut.WaitForAssertion(() => Assert.True(distill.LiveDistillCalled));
             Assert.Empty(index.ApprovalBatchCalls);
@@ -477,7 +477,7 @@ namespace DeckFlow.Studio.Tests
                 distill: distill,
                 isSubscriptionProvider: false);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
             await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Harvest + Auto-distill", StringComparison.Ordinal))
@@ -504,7 +504,7 @@ namespace DeckFlow.Studio.Tests
                 harv: harv,
                 isSubscriptionProvider: false);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
             await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Harvest + Auto-distill", StringComparison.Ordinal))
@@ -517,7 +517,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void OneClick_ContinueOnFailure_SurfacesFailedIds()
+        public async Task OneClick_ContinueOnFailure_SurfacesFailedIds()
         {
             // D-10: DistillFailed>0 → action still completes and lists the failed ids.
             var blocked = new MapBlockedStore();
@@ -541,16 +541,16 @@ namespace DeckFlow.Studio.Tests
                 index,
                 distill: distill);
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
-            ClickOneClick(cut);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
+            await ClickOneClickAsync(cut);
 
             cut.WaitForAssertion(() => Assert.Contains("v2", cut.Markup));
         }
 
         [Fact]
-        public void OneClick_OutcomeCard_ShowsCanonicalCounts()
+        public async Task OneClick_OutcomeCard_ShowsCanonicalCounts()
         {
             // D-11: one card with harvested/distilled/auto-approved/left-in-review/dropped/failed.
             var blocked = new MapBlockedStore();
@@ -573,10 +573,10 @@ namespace DeckFlow.Studio.Tests
                 index,
                 distill: distill);
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
-            ClickOneClick(cut);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
+            await ClickOneClickAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -590,7 +590,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void ManualStageB_Subscription_SharedAutoApprove_ApprovesAboveCutoff()
+        public async Task ManualStageB_Subscription_SharedAutoApprove_ApprovesAboveCutoff()
         {
             // D-09 reuse: the manual fallback "Run Distill" (subscription) also auto-approves >=cutoff
             // via the SAME shared step. Load harvested → select → Run Distill → SetApprovalStatusAsync.
@@ -614,12 +614,12 @@ namespace DeckFlow.Studio.Tests
                 distill: distill);
 
             // Load the DB-backed pending-distill list (status Harvested).
-            cut.InvokeAsync(() => cut.FindAll("button")
+            await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Load harvested", StringComparison.Ordinal))
                 .Click());
             cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup));
 
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select v1']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select v1']").Change(true));
 
             cut.WaitForAssertion(() =>
             {
@@ -627,7 +627,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.False(button.HasAttribute("disabled"));
             });
 
-            cut.InvokeAsync(() => cut.FindAll("button")
+            await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Run Distill", StringComparison.Ordinal))
                 .Click());
 
@@ -641,7 +641,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void PendingDistill_FilteredVideo_IsReadyAndRunsWithoutRedistillConfirm()
+        public async Task PendingDistill_FilteredVideo_IsReadyAndRunsWithoutRedistillConfirm()
         {
             var distill = new RecordingDistillOrchestrator
             {
@@ -660,7 +660,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.Contains("Filtered", cut.Markup);
             });
 
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select vf1']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select vf1']").Change(true));
 
             cut.WaitForAssertion(() =>
             {
@@ -669,7 +669,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.False(button.HasAttribute("disabled"));
             });
 
-            cut.InvokeAsync(() => cut.FindAll("button")
+            await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Run Distill", StringComparison.Ordinal))
                 .Click());
 
@@ -721,7 +721,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void OneClick_RefreshesPendingList_AndClearsInFlight_WithoutNavigation()
+        public async Task OneClick_RefreshesPendingList_AndClearsInFlight_WithoutNavigation()
         {
             // Regression: the post-distill LoadPendingDistillAsync ran while _operationInFlight was
             // still true, so its in-flight guard no-op'd — distilled videos lingered in the pending
@@ -743,9 +743,9 @@ namespace DeckFlow.Studio.Tests
             // Auto-load on init shows v1 in the pending-distill list.
             cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup));
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
-            ClickOneClick(cut);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
+            await ClickOneClickAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -757,7 +757,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void ShowHidden_RevealsSkippedVideo_UnskipRestoresIt()
+        public async Task ShowHidden_RevealsSkippedVideo_UnskipRestoresIt()
         {
             var skipped = new FakeSkippedVideoStore();
             skipped.Seed("vSkip");
@@ -768,13 +768,13 @@ namespace DeckFlow.Studio.Tests
                 new MapSiteIndexStore(),
                 skipped: skipped);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             // Default: skipped video is hidden entirely.
             cut.WaitForAssertion(() => Assert.DoesNotContain("Skipped One", cut.Markup));
 
             // Toggle Show hidden → it appears in the hidden panel with an Un-skip action.
-            cut.InvokeAsync(() => cut.Find("#showHiddenVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#showHiddenVideos").Change(true));
             cut.WaitForAssertion(() =>
             {
                 Assert.Contains("Skipped One", cut.Markup);
@@ -782,7 +782,7 @@ namespace DeckFlow.Studio.Tests
             });
 
             // Un-skip → row returns to the harvest list (now selectable), leaves the hidden panel.
-            cut.InvokeAsync(() => cut.Find("button[aria-label='Un-skip Skipped One']").Click());
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Un-skip Skipped One']").Click());
             cut.WaitForAssertion(() =>
             {
                 cut.Find("input[aria-label='Select Skipped One']");
@@ -801,7 +801,7 @@ namespace DeckFlow.Studio.Tests
                 blocked,
                 new MapSiteIndexStore());
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             // Blocked is hidden from the default list; reveal it under Show hidden.
             await cut.InvokeAsync(() => cut.Find("#showHiddenVideos").Change(true));
@@ -819,9 +819,9 @@ namespace DeckFlow.Studio.Tests
             cut.WaitForAssertion(() => Assert.Contains("vBlk", maint.UnblockCalls), UiTimeout);
         }
 
-        private static void ClickOneClick(IRenderedComponent<Harvest> cut)
+        private static async Task ClickOneClickAsync(IRenderedComponent<Harvest> cut)
         {
-            cut.InvokeAsync(() => cut.FindAll("button")
+            await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Harvest + Auto-distill", StringComparison.Ordinal))
                 .Click());
         }
@@ -843,7 +843,7 @@ namespace DeckFlow.Studio.Tests
         };
 
         [Fact]
-        public void HarvestPage_DefaultView_HidesHarvestedAndSkipped()
+        public async Task HarvestPage_DefaultView_HidesHarvestedAndSkipped()
         {
             var index = new MapSiteIndexStore();
             index.Rows["vDist"] = MakeIndexRow("vDist", "pending", null, false);
@@ -856,7 +856,7 @@ namespace DeckFlow.Studio.Tests
                 index,
                 skipped: skipped);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -867,7 +867,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void HarvestPage_ShowAll_RevealsHarvestedButNotSkipped()
+        public async Task HarvestPage_ShowAll_RevealsHarvestedButNotSkipped()
         {
             var index = new MapSiteIndexStore();
             index.Rows["vDist"] = MakeIndexRow("vDist", "pending", null, false);
@@ -880,8 +880,8 @@ namespace DeckFlow.Studio.Tests
                 index,
                 skipped: skipped);
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
 
             cut.WaitForAssertion(() =>
             {
@@ -892,7 +892,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void HarvestPage_Skip_RemovesRowAndCallsStore()
+        public async Task HarvestPage_Skip_RemovesRowAndCallsStore()
         {
             var skipped = new FakeSkippedVideoStore();
 
@@ -902,10 +902,10 @@ namespace DeckFlow.Studio.Tests
                 new MapSiteIndexStore(),
                 skipped: skipped);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
             cut.WaitForAssertion(() => Assert.Contains("Alpha", cut.Markup));
 
-            cut.InvokeAsync(() => cut.Find("button[aria-label='Skip Alpha']").Click());
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Skip Alpha']").Click());
 
             cut.WaitForAssertion(() =>
             {
@@ -915,7 +915,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void HarvestPage_SelectedThenHiddenByToggle_IsNotHarvested()
+        public async Task HarvestPage_SelectedThenHiddenByToggle_IsNotHarvested()
         {
             // Codex HIGH: a row selected in Show-all, then hidden by toggling back to the
             // unharvested-only default, must NOT be harvested.
@@ -927,17 +927,17 @@ namespace DeckFlow.Studio.Tests
                 new MapBlockedStore(),
                 index);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             // Show all so the Distilled row is visible + selectable, then select both.
-            cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select New']").Change(true));
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Distilled']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select New']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Distilled']").Change(true));
 
             // Toggle back to default — the Distilled row is now hidden.
-            cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(false));
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(false));
 
-            cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
+            await cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Harvest Selected", StringComparison.Ordinal)).Click());
 
             cut.WaitForAssertion(() =>
             {
@@ -1159,7 +1159,7 @@ namespace DeckFlow.Studio.Tests
             }, UiTimeout);
 
             suppression.Suppressed.Clear();
-            ClickOneClick(cut);
+            await ClickOneClickAsync(cut);
             cut.WaitForAssertion(() =>
             {
                 Assert.True(harv.HarvestCalls.Count >= 1);
@@ -1211,7 +1211,7 @@ namespace DeckFlow.Studio.Tests
             cut.WaitForAssertion(() => cut.Find("input[aria-label='Select Paste video']"), UiTimeout);
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Paste video']").Change(true));
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Control video']").Change(true));
-            ClickOneClick(cut);
+            await ClickOneClickAsync(cut);
             cut.WaitForAssertion(() => Assert.Contains("Nothing was harvested; 2 suppressed creator group(s) were skipped.", cut.Markup, StringComparison.Ordinal), UiTimeout);
             Assert.Contains("Harvest did not complete; 2 suppressed creator group(s) skipped", cut.Markup, StringComparison.Ordinal);
         }
@@ -1233,7 +1233,7 @@ namespace DeckFlow.Studio.Tests
             cut.WaitForAssertion(() => cut.Find("input[aria-label='Select Suppressed video']"), UiTimeout);
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Suppressed video']").Change(true));
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Control video']").Change(true));
-            ClickOneClick(cut);
+            await ClickOneClickAsync(cut);
 
             cut.WaitForAssertion(() => Assert.Contains("Harvest completed; 1 suppressed creator group(s) skipped", cut.Markup, StringComparison.Ordinal), UiTimeout);
             Assert.Single(harv.HarvestCalls);
@@ -1432,12 +1432,12 @@ namespace DeckFlow.Studio.Tests
                 new MapSiteIndexStore(),
                 skipped: skipped);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
             cut.WaitForAssertion(() => Assert.DoesNotContain("Alpha", cut.Markup));
 
             await skipped.RemoveSkipAsync("vA");
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
             cut.WaitForAssertion(() => Assert.Contains("Alpha", cut.Markup));
         }
 
@@ -1494,7 +1494,7 @@ namespace DeckFlow.Studio.Tests
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             cut.WaitForAssertion(
                 () =>
@@ -1519,7 +1519,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void CreatorFilter_AllCreators_ShowsAllRows()
+        public async Task CreatorFilter_AllCreators_ShowsAllRows()
         {
             // After narrowing to a creator, switching back to "All creators" restores all rows.
             var (cut, _, _, _) = RenderHarvest(
@@ -1531,12 +1531,12 @@ namespace DeckFlow.Studio.Tests
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            BrowseChannel(cut);
-            cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Alice"));
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Alice"));
             cut.WaitForAssertion(() => Assert.DoesNotContain("Beta", cut.Markup));
 
             // Reset to "All creators" (empty string).
-            cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change(string.Empty));
+            await cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change(string.Empty));
 
             cut.WaitForAssertion(() =>
             {
@@ -1546,7 +1546,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void CreatorFilter_ComposesWithUnharvestedDefault()
+        public async Task CreatorFilter_ComposesWithUnharvestedDefault()
         {
             // Alice-NotHarvested and Alice-Distilled; filter to Alice + default (unharvested-only)
             // shows only Alice-NotHarvested. Bob-NotHarvested is hidden by the creator filter.
@@ -1563,7 +1563,7 @@ namespace DeckFlow.Studio.Tests
                 new MapBlockedStore(),
                 index);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             // Default: only NotHarvested rows visible.
             cut.WaitForAssertion(() =>
@@ -1574,7 +1574,7 @@ namespace DeckFlow.Studio.Tests
             });
 
             // Apply creator filter "Alice" — only Alice-NotHarvested remains.
-            cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Alice"));
+            await cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Alice"));
 
             cut.WaitForAssertion(() =>
             {
@@ -1585,7 +1585,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void CreatorFilter_ComposesWithSkipExclusion()
+        public async Task CreatorFilter_ComposesWithSkipExclusion()
         {
             // A skipped video from Alice must not appear even if the creator filter is "Alice".
             // Include a Bob video so two distinct creators exist → the filter dropdown is rendered.
@@ -1603,12 +1603,12 @@ namespace DeckFlow.Studio.Tests
                 new MapSiteIndexStore(),
                 skipped: skipped);
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             // The filter dropdown is rendered because Alice+Bob = 2 distinct creators.
             cut.WaitForAssertion(() => cut.Find("#browseCreatorFilter"));
 
-            cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Alice"));
+            await cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Alice"));
 
             cut.WaitForAssertion(() =>
             {
@@ -1621,7 +1621,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void CreatorFilter_SelectUnderA_ThenFilterToB_IsNotHarvested()
+        public async Task CreatorFilter_SelectUnderA_ThenFilterToB_IsNotHarvested()
         {
             // Codex LOW (T-62-03): select v1 (Alice) with no filter, then switch filter to Bob
             // → v1 is hidden → harvest must NOT include v1 (only visible rows are harvestable).
@@ -1634,14 +1634,14 @@ namespace DeckFlow.Studio.Tests
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
             cut.WaitForAssertion(() => Assert.Contains("Alice-Video", cut.Markup));
 
             // Select Alice's video (both creators visible, no filter yet).
-            cut.InvokeAsync(() => cut.Find("input[aria-label='Select Alice-Video']").Change(true));
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Alice-Video']").Change(true));
 
             // Switch filter to Bob — Alice-Video is now hidden.
-            cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Bob"));
+            await cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Bob"));
 
             cut.WaitForAssertion(() =>
             {
@@ -1650,7 +1650,7 @@ namespace DeckFlow.Studio.Tests
             });
 
             // Harvest: only Bob's (visible) row can be harvested. v1 was selected but hidden → excluded.
-            cut.InvokeAsync(() => cut.FindAll("button")
+            await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Harvest Selected", StringComparison.Ordinal))
                 .Click());
 
@@ -1665,7 +1665,7 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void CreatorFilter_SingleCreator_DoesNotRenderDropdown()
+        public async Task CreatorFilter_SingleCreator_DoesNotRenderDropdown()
         {
             // When all browsed rows belong to one creator, the filter dropdown is not shown
             // (no value in filtering when there's nothing to filter by).
@@ -1678,7 +1678,7 @@ namespace DeckFlow.Studio.Tests
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -1690,14 +1690,14 @@ namespace DeckFlow.Studio.Tests
         // ── F-03: thumbnails carry a meaningful alternative text ──
 
         [Fact]
-        public void ChannelBrowseThumbnail_AltNamesTheVideo()
+        public async Task ChannelBrowseThumbnail_AltNamesTheVideo()
         {
             var (cut, _, _, _) = RenderHarvest(
                 new[] { Vid("v1", "Sultai Cavern Deep Dive") },
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -1707,14 +1707,14 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
-        public void NoThumbnailDeclaresItselfDecorative()
+        public async Task NoThumbnailDeclaresItselfDecorative()
         {
             var (cut, _, _, _) = RenderHarvest(
                 new[] { Vid("v1", "Sultai Cavern Deep Dive") },
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -1780,14 +1780,14 @@ namespace DeckFlow.Studio.Tests
         // ── F-10: in-table actions opt out of the touch floor ──
 
         [Fact]
-        public void TableActionButtons_CarryTheCompactClass()
+        public async Task TableActionButtons_CarryTheCompactClass()
         {
             var (cut, _, _, _) = RenderHarvest(
                 new[] { Vid("v1", "Sultai Cavern Deep Dive") },
                 new MapBlockedStore(),
                 new MapSiteIndexStore());
 
-            BrowseChannel(cut);
+            await BrowseChannelAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
@@ -1908,11 +1908,11 @@ namespace DeckFlow.Studio.Tests
             };
         }
 
-        private static void BrowseChannel(IRenderedComponent<Harvest> cut)
+        private static async Task BrowseChannelAsync(IRenderedComponent<Harvest> cut)
         {
             WaitForPageReady(cut);
-            cut.InvokeAsync(() => cut.Find("#channelInput").Change("https://youtube.com/@chan")).GetAwaiter().GetResult();
-            cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Browse", StringComparison.Ordinal)).Click()).GetAwaiter().GetResult();
+            await cut.InvokeAsync(() => cut.Find("#channelInput").Change("https://youtube.com/@chan"));
+            await cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() => Assert.DoesNotContain("Fetching channel videos", cut.Markup), UiTimeout);
         }
 

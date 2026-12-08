@@ -70,12 +70,12 @@ public sealed class PublishPageTests : BunitContext
         };
 
     [Fact]
-    public void ExportToPrivateRoot_UnsetRoot_ShowsNamedOperatorError()
+    public async Task ExportToPrivateRoot_UnsetRoot_ShowsNamedOperatorError()
     {
         var cut = RenderPublish(null, new[] { MakeApprovedRow(1, "first") });
 
         cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-        cut.Find("button.btn-primary").Click();
+        await cut.ClickAsync("button.btn-primary");
 
         cut.WaitForAssertion(() => Assert.Contains("DECKFLOW_KB_ROOT", cut.Markup));
     }
@@ -121,7 +121,7 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_ApprovedRows_ExportsAndStampsRows()
+    public async Task ExportToPrivateRoot_ApprovedRows_ExportsAndStampsRows()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -132,7 +132,7 @@ public sealed class PublishPageTests : BunitContext
             var cut = RenderPublish(root, rows, orchestrator);
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-            cut.Find("button.btn-primary").Click();
+            await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>
             {
@@ -148,7 +148,7 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_StampFailure_ShowsWarningWithSuccess()
+    public async Task ExportToPrivateRoot_StampFailure_ShowsWarningWithSuccess()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -160,7 +160,7 @@ public sealed class PublishPageTests : BunitContext
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
             _lastStore.ThrowOnStamp = new IOException("stamp failed");
-            cut.Find("button.btn-primary").Click();
+            await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>
             {
@@ -176,7 +176,7 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_SeedExportFailure_ShowsPrefixedMessage()
+    public async Task ExportToPrivateRoot_SeedExportFailure_ShowsPrefixedMessage()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -193,7 +193,7 @@ public sealed class PublishPageTests : BunitContext
             var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "first") }, orchestrator);
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-            cut.Find("button.btn-primary").Click();
+            await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() => Assert.Contains("Seed export failed — seed unavailable", cut.Markup));
         }
@@ -204,7 +204,7 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_ReloadFindsNoApprovedRows_ShowsMessageAndDisablesExport()
+    public async Task ExportToPrivateRoot_ReloadFindsNoApprovedRows_ShowsMessageAndDisablesExport()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -215,7 +215,7 @@ public sealed class PublishPageTests : BunitContext
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
             _lastStore.Rows.Clear();
-            cut.Find("button.btn-primary").Click();
+            await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>
             {
@@ -249,7 +249,7 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_UnexpectedException_ShowsSanitizedErrorAndLogsException()
+    public async Task ExportToPrivateRoot_UnexpectedException_ShowsSanitizedErrorAndLogsException()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -260,7 +260,7 @@ public sealed class PublishPageTests : BunitContext
             var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "first") }, new FakeContentKbOrchestrator { ThrowOnExport = exception }, loggerProvider);
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-            cut.Find("button.btn-primary").Click();
+            await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>
             {

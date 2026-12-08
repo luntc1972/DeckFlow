@@ -109,6 +109,11 @@ public sealed class RealCreatorNameGuardTests
                 WriteFile(root, path, "amber lantern\namberlanternchannel");
             }
 
+            // Exercise the plain hash independently: the compact window also matches line 1.
+            Assert.Equal(
+                ["DeckFlow.Web/e2e/b.ts:1", "DeckFlow.Web/ts-tests/a.ts:1"],
+                FindHits(root, [Hash("amber lantern")], cardHash: Hash("amber lantern")));
+
             Assert.Equal(
                 ["DeckFlow.Web/e2e/b.ts:1", "DeckFlow.Web/e2e/b.ts:2", "DeckFlow.Web/ts-tests/a.ts:1", "DeckFlow.Web/ts-tests/a.ts:2"],
                 FindHits(root, [Hash("amber lantern")], [(Hash("amberlantern"), 12)], Hash("amber lantern"), Hash("amberlantern")));

@@ -630,14 +630,10 @@ public sealed class CreatorProfileCoordinatorTests
 
         public List<CreatorProfileSource> Upserts { get; } = [];
 
-        public bool FailReadsAfterUpsert { get; init; }
-
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public Task<CreatorProfileSource?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default)
-            => FailReadsAfterUpsert && Upserts.Count > 0
-                ? Task.FromException<CreatorProfileSource?>(new InvalidOperationException("Store unavailable after save"))
-                : Task.FromResult(_existing);
+            => Task.FromResult(_existing);
 
         public Task SetLastCrawledAsync(string slug, DateTimeOffset whenUtc, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
