@@ -1509,6 +1509,93 @@ describe('DeckFlowDeckModules', () => {
         expect(tierItems('notices')[0].textContent).toContain('Legality could not be verified');
         expect(tierItems('notices')[1].textContent).toContain('Color identity was not checked');
     });
+    const genericProblem = 'This configuration has a problem that needs attention. Review your strategies and compile again.';
+    const genericCards = (cards: string) => `This configuration has a problem that needs attention: ${cards}. Review your strategies and compile again.`;
+    const diagnosticText = () => document.querySelector('[data-deck-modules-diagnostics]')!.textContent!;
+    const strategyIds = () => Array.from(document.querySelectorAll<HTMLElement>('[data-deck-modules-alternative]')).map(button => button.dataset.deckModulesAlternative!);
+    const prepareStrategyReport = async () => {
+        const report: Record<string, unknown> = { diagnostics: [] };
+        await prepareDiagnosticReports(report);
+        return { report, ids: strategyIds() };
+    };
+    it('diagnosticRules_EveryServerRule_RendersSpecText', async () => {
+        const { report, ids: [idA, idB] } = await prepareStrategyReport();
+        const rules = ['MissingSelection', 'UnknownStrategy', 'InvalidQuantity', 'EmptyCommandZone', 'MissingLinkedManaSupport', 'StrategyCount', 'UnequalStrategySize', 'Overlap', 'CommandZoneMutation', 'TotalCardCount', 'BannedCard', 'Singleton', 'ColorIdentity', 'UnverifiableCardFacts', 'ColorIdentityUnchecked'];
+        report.diagnostics = rules.map(rule => ({ rule, affectedIdentifiers: rule === 'MissingSelection' ? ['selection'] : rule === 'UnknownStrategy' ? ['missing-strategy-id'] : rule === 'MissingLinkedManaSupport' ? [idA + ':mana-support'] : ['StrategyCount', 'UnequalStrategySize'].includes(rule) ? [idA, idB] : rule === 'TotalCardCount' ? ['99'] : ['Card A', 'Card B'] }));
+        await compileDiagnosticReport();
+        expect([...tierItems('findings'), ...tierItems('notices')].map(item => item.textContent)).toEqual([
+            'Select a strategy before compiling.',
+            'The selected strategy is not part of this configuration. Select a strategy, then compile again.',
+            'Quantity must be greater than zero: Card A; Card B.',
+            'The imported command zone is empty.',
+            'Missing linked Mana Support for: Plan A.',
+            'A project needs between two and four strategy modules; found 2: Plan A; Plan B.',
+            'Strategy modules hold unequal card counts: Plan A; Plan B.',
+            'Card assigned to more than one source: Card A; Card B.',
+            'Configurable entries cannot occupy the command zone: Card A; Card B.',
+            'Compiled deck has 99 cards; a Commander deck needs exactly 100.',
+            'Banned or not legal in Commander: Card A; Card B.',
+            'More copies than Commander allows: Card A; Card B.',
+            'Outside the command zone color identity: Card A; Card B.',
+            'Legality could not be verified for 2 cards (this is not a finding about your deck): Card A; Card B.',
+            'Color identity was not checked because the commander could not be verified: Card A; Card B.',
+        ]);
+    });
+    it('renderDiagnostic_StrategyRules_ShowDisplayNamesNotIds', async () => {
+        const { report, ids } = await prepareStrategyReport();
+        report.diagnostics = ['StrategyCount', 'UnequalStrategySize', 'MissingLinkedManaSupport'].map(rule => ({ rule, affectedIdentifiers: rule === 'MissingLinkedManaSupport' ? [ids[0] + ':mana-support'] : ids }));
+        await compileDiagnosticReport();
+        expect(diagnosticText()).toContain('Plan A');
+        expect(diagnosticText()).toContain('Plan B');
+        ids.forEach(id => expect(diagnosticText()).not.toContain(id));
+        expect(diagnosticText()).not.toContain(':mana-support');
+    });
+    it('renderDiagnostic_UnresolvedStrategyId_ShowsUnnamedStrategy', async () => {
+        await prepareDiagnosticReports({ diagnostics: [{ rule: 'StrategyCount', affectedIdentifiers: ['ghost-1'] }, { rule: 'MissingLinkedManaSupport', affectedIdentifiers: ['ghost-2:mana-support'] }] });
+        await compileDiagnosticReport();
+        expect(tierItems('findings').map(item => item.textContent)).toEqual(['A project needs between two and four strategy modules; found 1: Unnamed strategy.', 'Missing linked Mana Support for: Unnamed strategy.']);
+        expect(diagnosticText()).not.toContain('ghost');
+    });
+    it('renderDiagnostic_UnknownStrategy_ShowsNoIdentifier', async () => {
+        await prepareDiagnosticReports({ diagnostics: [{ rule: 'UnknownStrategy', affectedIdentifiers: ['3f2c9a-strategy'] }] });
+        await compileDiagnosticReport();
+        expect(tierItems('findings').map(item => item.textContent)).toEqual(['The selected strategy is not part of this configuration. Select a strategy, then compile again.']);
+    });
+    it('renderDiagnostic_UnknownRule_RendersGenericSentenceWithoutRuleName', async () => {
+        await prepareDiagnosticReports({ diagnostics: [{ rule: 'FutureRule', affectedIdentifiers: ['Card X'] }] });
+        await compileDiagnosticReport();
+        expect(tierItems('findings').map(item => item.textContent)).toEqual([genericCards('Card X')]);
+        expect(diagnosticText()).not.toContain('FutureRule');
+    });
+    it('renderDiagnostic_UnknownRuleWithoutIdentifiers_RendersGenericSentence', async () => {
+        await prepareDiagnosticReports({ diagnostics: [{ rule: 'FutureRule' }] });
+        await compileDiagnosticReport();
+        expect(tierItems('findings').map(item => item.textContent)).toEqual([genericProblem]);
+    });
+    it('renderDiagnostic_PrototypeKeyRule_RendersGenericSentence', async () => {
+        await prepareDiagnosticReports({ diagnostics: ['constructor', 'toString', 'hasOwnProperty', '__proto__'].map(rule => ({ rule, affectedIdentifiers: ['Card Z'] })) });
+        await compileDiagnosticReport();
+        expect(tierItems('findings').map(item => item.textContent)).toEqual(Array(4).fill(genericCards('Card Z')));
+        for (const text of ['function', '[native code]', '[object']) expect(diagnosticText()).not.toContain(text);
+    });
+    it('renderDiagnostic_NonObjectOrRulelessItem_RendersGenericSentence', async () => {
+        await prepareDiagnosticReports({ diagnostics: ['oops', 42, null, { affectedIdentifiers: ['Card Y'] }, { rule: 7 }] });
+        await compileDiagnosticReport();
+        expect(tierItems('findings').map(item => item.textContent)).toEqual([genericProblem, genericProblem, genericProblem, genericCards('Card Y'), genericProblem]);
+        for (const text of ['[object Object]', 'oops', '{', '"']) expect(diagnosticText()).not.toContain(text);
+    });
+    it('renderDiagnostic_StrategyNameWithMarkup_RendersAsText', async () => {
+        const { report } = await prepareStrategyReport();
+        const name = '<img src=x onerror=alert(1)>';
+        document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = name;
+        document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh';
+        document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'C.';
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
+        report.diagnostics = [{ rule: 'StrategyCount', affectedIdentifiers: [strategyIds()[2]] }];
+        await compileDiagnosticReport();
+        expect(tierItems('findings')[0].textContent).toContain(name);
+        expect(document.querySelector('[data-deck-modules-diagnostics] img')).toBeNull();
+    });
     const unverifiable = (names: string[]) => ({ diagnostics: [{ rule: 'UnverifiableCardFacts', affectedIdentifiers: names }] });
     const diagnosticItem = () => document.querySelector<HTMLElement>('[data-deck-modules-diagnostics] li')!;
     const inlineSentence = (item: HTMLElement) => Array.from(item.childNodes).filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('');
@@ -1677,7 +1764,7 @@ describe('DeckFlowDeckModules', () => {
         document.querySelector<HTMLInputElement>('[data-deck-modules-name]')!.value = 'Midrange'; document.querySelector<HTMLSelectElement>('[data-deck-modules-profile]')!.value = 'Cedh'; document.querySelector<HTMLTextAreaElement>('[data-deck-modules-plan]')!.value = 'Win later.'; document.querySelector<HTMLButtonElement>('[data-deck-modules-add-alternative]')!.click();
         document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click(); await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!.getAttribute('aria-disabled')).toBe('false'));
         expect(document.querySelector<HTMLElement>('[data-deck-modules-report]')!.hidden).toBe(false);
-        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual(['Compiled deck has 3 cards; a Commander deck needs exactly 100.', 'Banned or not legal in Commander: Black Lotus; Winota, Joiner of Forces.', 'FutureRule: Card X.']);
+        expect([...document.querySelectorAll('[data-deck-modules-diagnostics] li')].map(item => item.textContent)).toEqual(['Compiled deck has 3 cards; a Commander deck needs exactly 100.', 'Banned or not legal in Commander: Black Lotus; Winota, Joiner of Forces.', 'This configuration has a problem that needs attention: Card X. Review your strategies and compile again.']);
         expect(document.querySelector('[data-deck-modules-diagnostics]')!.textContent).not.toContain('[object Object]');
     });
 

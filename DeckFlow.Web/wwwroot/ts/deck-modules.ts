@@ -444,15 +444,16 @@ interface Window {
     };
     const diagnosticIdentifiers = (item: { affectedIdentifiers?: unknown }) => Array.isArray(item.affectedIdentifiers) && item.affectedIdentifiers.every(identifier => typeof identifier === 'string') ? item.affectedIdentifiers as string[] : [];
     type DiagnosticTier = 'finding' | 'notice';
-    type DiagnosticRule = { tier: DiagnosticTier; render: (identifiers: string[]) => string };
+    type DiagnosticContext = { labelFor: (id: string) => string };
+    type DiagnosticRule = { tier: DiagnosticTier; render: (identifiers: string[], context: DiagnosticContext) => string };
     const diagnosticRules = new Map<string, DiagnosticRule>([
         ['MissingSelection', { tier: 'finding', render: identifiers => 'Select a strategy before compiling.' }],
-        ['UnknownStrategy', { tier: 'finding', render: identifiers => `Unknown strategy module: ${identifiers.join('; ')}.` }],
+        ['UnknownStrategy', { tier: 'finding', render: () => 'The selected strategy is not part of this configuration. Select a strategy, then compile again.' }],
         ['InvalidQuantity', { tier: 'finding', render: identifiers => `Quantity must be greater than zero: ${identifiers.join('; ')}.` }],
         ['EmptyCommandZone', { tier: 'finding', render: identifiers => 'The imported command zone is empty.' }],
-        ['MissingLinkedManaSupport', { tier: 'finding', render: identifiers => `Missing linked mana-support module: ${identifiers.join('; ')}.` }],
-        ['StrategyCount', { tier: 'finding', render: identifiers => `A project needs between two and four strategy modules; found ${identifiers.length}: ${identifiers.join('; ')}.` }],
-        ['UnequalStrategySize', { tier: 'finding', render: identifiers => `Strategy modules hold unequal card counts: ${identifiers.join('; ')}.` }],
+        ['MissingLinkedManaSupport', { tier: 'finding', render: (identifiers, context) => `Missing linked Mana Support for: ${identifiers.map(context.labelFor).join('; ')}.` }],
+        ['StrategyCount', { tier: 'finding', render: (identifiers, context) => `A project needs between two and four strategy modules; found ${identifiers.length}: ${identifiers.map(context.labelFor).join('; ')}.` }],
+        ['UnequalStrategySize', { tier: 'finding', render: (identifiers, context) => `Strategy modules hold unequal card counts: ${identifiers.map(context.labelFor).join('; ')}.` }],
         ['Overlap', { tier: 'finding', render: identifiers => `Card assigned to more than one source: ${identifiers.join('; ')}.` }],
         ['CommandZoneMutation', { tier: 'finding', render: identifiers => `Configurable entries cannot occupy the command zone: ${identifiers.join('; ')}.` }],
         ['TotalCardCount', { tier: 'finding', render: identifiers => `Compiled deck has ${identifiers[0]} cards; a Commander deck needs exactly 100.` }],
@@ -471,11 +472,24 @@ interface Window {
         const items: unknown[] = Array.isArray(report.diagnostics) ? report.diagnostics : [];
         return items.filter(item => !(report.legalityLookupDisabled === true && item && typeof item === 'object' && lookupDependentRules.has((item as { rule: string }).rule)));
     };
-    const renderDiagnostic = (item: unknown, identifiers: string[]) => {
+    const strategyLabel = (id: string): string => {
+        const direct = draft?.alternatives.find(alternative => alternative.id === id)?.name.trim();
+        if (direct) return direct;
+        if (id.endsWith(':mana-support')) {
+            const strategyId = id.slice(0, -':mana-support'.length);
+            const linked = draft?.alternatives.find(alternative => alternative.id === strategyId)?.name.trim();
+            if (linked) return linked;
+        }
+        return 'Unnamed strategy';
+    };
+    const diagnosticContext = (): DiagnosticContext => ({ labelFor: strategyLabel });
+    const genericDiagnosticSentence = (identifiers: string[]): string => {
+        const cards = identifiers.length ? `: ${identifiers.join('; ')}` : '';
+        return `This configuration has a problem that needs attention${cards}. Review your strategies and compile again.`;
+    };
+    const renderDiagnostic = (item: unknown, identifiers: string[], context: DiagnosticContext = diagnosticContext()) => {
         const rule = diagnosticRuleFor(item);
-        if (rule) return rule.render(identifiers);
-        if (!item || typeof item !== 'object' || typeof (item as { rule?: unknown }).rule !== 'string') return JSON.stringify(item);
-        return `${(item as { rule: string }).rule}: ${identifiers.join('; ')}.`;
+        return rule ? rule.render(identifiers, context) : genericDiagnosticSentence(identifiers);
     };
     const appendDiagnostic = (parent: HTMLElement, item: unknown) => {
         const identifiers = item && typeof item === 'object' ? diagnosticIdentifiers(item as { affectedIdentifiers?: unknown }) : [];
