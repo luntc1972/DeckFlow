@@ -20,6 +20,52 @@ public sealed class DeckModulesLookupRateLimitTests
         Assert.Equal("deck-modules:10.20.30.40", DeckModulesLookupRateLimit.DerivePartitionKey(context, isDevelopment));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DerivePartitionKey_TwoIpv6AddressesSameSlash64_ReturnSameKey(bool useRemoteAddress)
+    {
+        var first = Ipv6PartitionKey("2001:db8:1:2::1", useRemoteAddress);
+        var second = Ipv6PartitionKey("2001:db8:1:2:ffff::9", useRemoteAddress);
+
+        Assert.Equal(first, second);
+        Assert.Equal("deck-modules:2001:db8:1:2::/64", first);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DerivePartitionKey_Ipv6DifferentSlash64_ReturnDifferentKeys(bool useRemoteAddress)
+    {
+        Assert.NotEqual(Ipv6PartitionKey("2001:db8:1:2::1", useRemoteAddress),
+            Ipv6PartitionKey("2001:db8:1:3::1", useRemoteAddress));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DerivePartitionKey_Ipv4MappedIpv6_UsesIpv4Key(bool useRemoteAddress)
+    {
+        Assert.Equal("deck-modules:203.0.113.5", Ipv6PartitionKey("::ffff:203.0.113.5", useRemoteAddress));
+    }
+
+    [Fact]
+    public void DerivePartitionKey_UnparseableHeader_Unchanged()
+    {
+        Assert.Equal("deck-modules:invalid", DeckModulesLookupRateLimit.DerivePartitionKey(CreateContext("invalid"), isDevelopment: false));
+    }
+
+    private static string Ipv6PartitionKey(string address, bool useRemoteAddress)
+    {
+        var context = useRemoteAddress ? new DefaultHttpContext() : CreateContext(address);
+        if (useRemoteAddress)
+        {
+            context.Connection.RemoteIpAddress = IPAddress.Parse(address);
+        }
+
+        return DeckModulesLookupRateLimit.DerivePartitionKey(context, isDevelopment: useRemoteAddress);
+    }
+
     [Fact]
     public void DerivePartitionKey_HeaderMissingInDevelopment_UsesRemoteIpAddress()
     {

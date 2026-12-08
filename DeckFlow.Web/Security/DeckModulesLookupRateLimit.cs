@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -24,12 +26,29 @@ internal static class DeckModulesLookupRateLimit
     {
         // Why: TD-04 and D-02 preserve the shared trusted identity. RemoteIpAddress is
         // client-controllable because KnownProxies is cleared, so only Development uses it.
-        if (isDevelopment && string.IsNullOrWhiteSpace(context.Request.Headers["CF-Connecting-IP"].ToString()))
+        var clientIp = isDevelopment && string.IsNullOrWhiteSpace(context.Request.Headers["CF-Connecting-IP"].ToString())
+            ? context.Connection.RemoteIpAddress?.ToString() ?? "unknown"
+            : Program.DeriveCloudflareClientIp(context);
+
+        return "deck-modules:" + NormalizeClientIp(clientIp);
+    }
+
+    private static string NormalizeClientIp(string clientIp)
+    {
+        if (!IPAddress.TryParse(clientIp, out var address) || address.AddressFamily != AddressFamily.InterNetworkV6)
         {
-            return "deck-modules:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+            return clientIp;
         }
 
-        return "deck-modules:" + Program.DeriveCloudflareClientIp(context);
+        if (address.IsIPv4MappedToIPv6)
+        {
+            return address.MapToIPv4().ToString();
+        }
+
+        // Why: group native IPv6 addresses by their network prefix, not interface identifier.
+        var bytes = address.GetAddressBytes();
+        Array.Clear(bytes, 8, 8);
+        return new IPAddress(bytes) + "/64";
     }
 
     /// <summary>Creates a fixed-window partition with no request queue.</summary>
