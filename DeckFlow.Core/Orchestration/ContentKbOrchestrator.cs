@@ -29,6 +29,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly string _artifactRoot;
     private readonly ILogger<ContentKbOrchestrator> _logger;
+    private readonly Func<string, string, CancellationToken, Task> _writeTextAsync = File.WriteAllTextAsync;
 
     /// <summary>
     /// Initializes a new Content KB orchestrator from the host-provided stores, services, and artifact-root options.
@@ -92,6 +93,29 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         _artifactRoot = options.ArtifactRoot;
         ArgumentException.ThrowIfNullOrWhiteSpace(_artifactRoot);
         _logger = logger ?? NullLogger<ContentKbOrchestrator>.Instance;
+    }
+
+    // Allows tests to interrupt a seed write after bytes have reached disk.
+    internal ContentKbOrchestrator(
+        IContentSourceStore sourceStore,
+        IContentVideoStore videoStore,
+        IContentSiteIndexStore indexStore,
+        IBlockedVideoStore blockedVideoStore,
+        IContentHarvestRunStore runStore,
+        ILlmSpendLedger llmLedger,
+        IWhisperSpendLedger whisperLedger,
+        ILlmDistillationService distiller,
+        IYouTubeChannelVideoLister lister,
+        ITranscriptSource transcriptSource,
+        IFfmpegAudioChunker chunker,
+        Func<DateTimeOffset> utcNow,
+        ContentKbOrchestratorOptions options,
+        ILogger<ContentKbOrchestrator>? logger,
+        Func<string, string, CancellationToken, Task> writeTextAsync)
+        : this(sourceStore, videoStore, indexStore, blockedVideoStore, runStore, llmLedger,
+            whisperLedger, distiller, lister, transcriptSource, chunker, utcNow, options, logger)
+    {
+        _writeTextAsync = writeTextAsync ?? throw new ArgumentNullException(nameof(writeTextAsync));
     }
 
     /// <inheritdoc />
@@ -782,7 +806,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 "." + Path.GetFileName(seedPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                await File.WriteAllTextAsync(temporaryPath, body, cancellationToken).ConfigureAwait(false);
+                await _writeTextAsync(temporaryPath, body, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(temporaryPath, seedPath, overwrite: true);
             }

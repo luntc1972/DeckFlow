@@ -71,6 +71,30 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
     }
 
     [Fact]
+    public async Task ExportIndexToFileAsync_PartialWriteFails_PreservesPreviousSeed()
+    {
+        const string failure = "Injected partial write failure";
+        var orchestrator = CreateOrchestrator(_indexStore, async (path, contents, cancellationToken) =>
+        {
+            await File.WriteAllTextAsync(path, contents[..(contents.Length / 2)], cancellationToken);
+            throw new IOException(failure);
+        });
+        await SeedApprovedAndPendingRows(_indexStore, 2, 1);
+        var folder = Path.Combine(_tempDir, "partial-write-failure");
+        Directory.CreateDirectory(folder);
+        var seedPath = Path.Combine(folder, "index-seed.json");
+        byte[] previousSeed = [0xEF, 0xBB, 0xBF, 0x5B, 0x5D, 0x0A];
+        await File.WriteAllBytesAsync(seedPath, previousSeed);
+
+        var result = await orchestrator.ExportIndexToFileAsync(seedPath);
+
+        Assert.False(result.Success);
+        Assert.Equal(failure, result.Message);
+        Assert.Equal(previousSeed, await File.ReadAllBytesAsync(seedPath));
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"));
+    }
+
+    [Fact]
     public async Task ExportIndexToFileAsync_ApprovedOnly()
     {
         var orchestrator = CreateOrchestrator(_indexStore);
@@ -142,7 +166,7 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
     // Helpers
     // -------------------------------------------------------------------------
 
-    private static ContentKbOrchestrator CreateOrchestrator(IContentSiteIndexStore indexStore)
+    private static ContentKbOrchestrator CreateOrchestrator(IContentSiteIndexStore indexStore, Func<string, string, CancellationToken, Task>? writeTextAsync = null)
         => new(
             new ThrowingContentSourceStore(),
             new ThrowingContentVideoStore(),
@@ -159,7 +183,9 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
             new ContentKbOrchestratorOptions
             {
                 ArtifactRoot = Path.Combine(Path.GetTempPath(), "deckflow-seed-write-art"),
-            });
+            },
+            logger: null,
+            writeTextAsync: writeTextAsync ?? File.WriteAllTextAsync);
 
     private static async Task SeedApprovedAndPendingRows(
         ContentSiteIndexStore store,
