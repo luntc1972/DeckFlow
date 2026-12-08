@@ -5442,6 +5442,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return latestDecisions;
   };
 
+  const softKeepKindOf = (kind: CutLabStateDecision['kind'] | undefined): 'kept' | 'deferred' | null => {
+    if (kind === 'Rejected' || kind === 1) {
+      return 'kept';
+    }
+    if (kind === 'Deferred' || kind === 2) {
+      return 'deferred';
+    }
+    return null;
+  };
+
   const rebuildSoftKeepSections = (serializedState: string, antiForgeryToken: string, errorSection?: Element): void => {
     const state = tryReadSerializedState();
     if (!state?.pool) {
@@ -5457,9 +5467,10 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
       const roundLabel = softKeepRoundLabels[decision.cardName] ?? decision.round;
       const row = { cardName: decision.cardName, roundKey: decision.round, roundLabel, ordinal: decision.ordinal };
-      if (decision.kind === 'Rejected' || decision.kind === 1) {
+      const softKeepKind = softKeepKindOf(decision.kind);
+      if (softKeepKind === 'kept') {
         kept.push(row);
-      } else if (decision.kind === 'Deferred' || decision.kind === 2) {
+      } else if (softKeepKind === 'deferred') {
         deferred.push(row);
       }
     }
@@ -5557,7 +5568,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const softKeepChanged = tryReadSerializedState()?.pool?.some(card => {
       const name = normalizeAsciiCase(card.name);
       const kind = latestDecisions.get(name)?.kind;
-      return (kind === 'Rejected' || kind === 'Deferred' || kind === 1 || kind === 2)
+      return softKeepKindOf(kind) !== null
         && previousLocks.get(name) !== card.isLocked;
     });
 
