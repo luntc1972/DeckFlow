@@ -31,6 +31,28 @@ public sealed class CreatorSourcesPageTests : BunitContext
     }
 
     [Fact]
+    public async Task CreatorSources_OwnAndForeignSuppressions_UnsuppressesOnlyOwnRow()
+    {
+        var store = new FakeCreatorSourceStore();
+        store.Seed(("Creator A", "https://youtube.com/@A"), ("Creator B", "https://youtube.com/@B"));
+        var suppression = new FakeCreatorSuppressionStore();
+        await suppression.SuppressAsync("foreign", ["Creator A", "Creator B"], "test", DateTimeOffset.UtcNow, null);
+        await suppression.SuppressAsync("creator-a", [], "test", DateTimeOffset.UtcNow, null);
+        var cut = RenderPage(store, suppressionStore: suppression);
+
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unsuppress Creator A']").HasAttribute("disabled")));
+        Assert.Empty(cut.FindAll("button[aria-label='Unsuppress Creator B']"));
+        await cut.ClickAsync("button[aria-label='Unsuppress Creator A']");
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("foreign", Assert.Single(suppression.Rows).Slug);
+            Assert.Empty(cut.FindAll("button[aria-label='Unsuppress Creator A']"));
+            Assert.Empty(cut.FindAll("button[aria-label='Unsuppress Creator B']"));
+            Assert.Contains("Suppressed by another creator's entry.", cut.Markup);
+        });
+    }
+
+    [Fact]
     public void CreatorSources_SuppressionLoadFails_ShowsCreatorsAndSpecificError()
     {
         var store = new FakeCreatorSourceStore();

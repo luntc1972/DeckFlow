@@ -64,9 +64,24 @@ public sealed class CreatorManagementCoordinator
     /// <summary>Resolves the canonical slug of a creator.</summary>
     public async Task<string> ResolveCanonicalSlugAsync(CreatorSource creator, CancellationToken ct = default)
     {
-        var identity = await _resolver.ResolveAsync(creator.DisplayName, ct) ?? await _resolver.ResolveAsync(creator.ChannelRef, ct);
+        var identity = await ResolveIdentityAsync(creator, ct);
         return CanonicalSlug(creator, identity);
     }
+
+    /// <summary>Resolves canonical slugs for a batch of creators using one identity lookup.</summary>
+    public async Task<IReadOnlyDictionary<long, string>> ResolveCanonicalSlugsAsync(IReadOnlyList<CreatorSource> creators, CancellationToken ct = default)
+    {
+        var representations = creators.SelectMany(creator => new[] { creator.DisplayName, creator.ChannelRef })
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(CreatorSuppressionMatcher.ValueComparer)
+            .ToArray();
+        var identities = await _resolver.ResolveManyAsync(representations, ct);
+        return creators.ToDictionary(creator => creator.Id, creator => CanonicalSlug(creator,
+            identities.GetValueOrDefault(creator.DisplayName) ?? identities.GetValueOrDefault(creator.ChannelRef)));
+    }
+
+    private async Task<CreatorIdentity?> ResolveIdentityAsync(CreatorSource creator, CancellationToken ct)
+        => await _resolver.ResolveAsync(creator.DisplayName, ct) ?? await _resolver.ResolveAsync(creator.ChannelRef, ct);
 
     private static string CanonicalSlug(CreatorSource creator, CreatorIdentity? identity)
     {
@@ -88,7 +103,7 @@ public sealed class CreatorManagementCoordinator
     /// <summary>Suppresses the creator using its canonical slug and known aliases.</summary>
     public async Task SuppressCreatorAsync(CreatorSource creator, CancellationToken ct = default)
     {
-        var identity = await _resolver.ResolveAsync(creator.DisplayName, ct) ?? await _resolver.ResolveAsync(creator.ChannelRef, ct);
+        var identity = await ResolveIdentityAsync(creator, ct);
         var slug = CanonicalSlug(creator, identity);
         var aliases = new[] { creator.DisplayName, creator.ChannelRef }
             .Concat(identity?.DisplayNames ?? []).Concat(identity?.FolderSlugs ?? [])

@@ -96,11 +96,11 @@
                                         aria-label="Remove @creator.DisplayName">
                                     Remove
                                 </button>
-                                @if (FindSuppression(creator) is { } suppression && !OwnsSuppression(creator, suppression))
+                                @if (_suppressionByCreator.TryGetValue(creator.Id, out var suppression) && !suppression.Owned)
                                 {
                                     <span>Suppressed by another creator's entry.</span>
                                 }
-                                else if (FindSuppression(creator) is { } ownSuppression)
+                                else if (suppression.Row is { } ownSuppression)
                                 {
                                     <button class="btn btn-sm btn-outline-secondary"
                                             @onclick="() => ChangeSuppressionAsync(creator, ownSuppression)"
@@ -131,9 +131,6 @@
     [Inject]
     private IContentSourceStore ContentSourceStore { get; set; } = default!;
 
-    [Inject]
-    private ICreatorIdentityResolver CreatorIdentityResolver { get; set; } = default!;
-
     private bool _loading = true;
     private bool _operationInFlight;
     private string _error = string.Empty;
@@ -142,8 +139,8 @@
     private string _channelRef = string.Empty;
     private List<CreatorSource> _creators = new();
     private IReadOnlyList<CreatorSuppression> _suppressions = [];
-    private readonly Dictionary<long, string> _canonicalSlugs = new();
-    private IReadOnlyList<(CreatorSuppression Row, CreatorSuppressionMatcher Matcher)> _suppressionMatchers = [];
+    private IReadOnlyDictionary<long, string> _canonicalSlugs = new Dictionary<long, string>();
+    private readonly Dictionary<long, (CreatorSuppression Row, bool Owned)> _suppressionByCreator = new();
     private bool _suppressionLoaded;
     // Why: existence-aware link status (P87). Maps each linked creator's content_source_id to the
     // resolved ContentSource, or null when the id points at a row that no longer exists (there is no
@@ -164,12 +161,20 @@
             _suppressionLoaded = false;
             loadingSuppressions = true;
             _suppressions = await Coordinator.ListSuppressionsAsync(Cts.Token);
-            _canonicalSlugs.Clear();
+            _canonicalSlugs = await Coordinator.ResolveCanonicalSlugsAsync(_creators, Cts.Token);
+            var matchers = _suppressions.Select(row => (Row: row, Matcher: new CreatorSuppressionMatcher([row]))).ToList();
+            _suppressionByCreator.Clear();
             foreach (var creator in _creators)
             {
-                _canonicalSlugs[creator.Id] = await Coordinator.ResolveCanonicalSlugAsync(creator, Cts.Token);
+                var row = _suppressions.FirstOrDefault(row => OwnsSuppression(creator, row))
+                    ?? matchers.FirstOrDefault(entry => entry.Matcher.IsSuppressed(creator.DisplayName)
+                        || entry.Matcher.IsSuppressed(creator.ChannelRef)
+                        || entry.Matcher.IsSuppressed(creator.SourceSlug ?? string.Empty)).Row;
+                if (row is not null)
+                {
+                    _suppressionByCreator[creator.Id] = (row, OwnsSuppression(creator, row));
+                }
             }
-            _suppressionMatchers = _suppressions.Select(row => (row, new CreatorSuppressionMatcher([row]))).ToList();
             _suppressionLoaded = true;
         }
         catch (OperationCanceledException)
@@ -275,12 +280,6 @@
         return await Coordinator.IsSuppressedAsync(displayName, Cts.Token)
             || await Coordinator.IsSuppressedAsync(channelRef, Cts.Token);
     }
-
-    private CreatorSuppression? FindSuppression(CreatorSource creator)
-        => _suppressions.FirstOrDefault(row => OwnsSuppression(creator, row))
-            ?? _suppressionMatchers.FirstOrDefault(entry => entry.Matcher.IsSuppressed(creator.DisplayName)
-                || entry.Matcher.IsSuppressed(creator.ChannelRef)
-                || entry.Matcher.IsSuppressed(creator.SourceSlug ?? string.Empty)).Row;
 
     private bool OwnsSuppression(CreatorSource creator, CreatorSuppression suppression)
         => _canonicalSlugs.TryGetValue(creator.Id, out var slug) && CreatorSuppressionMatcher.ValueComparer.Equals(slug, suppression.Slug);
