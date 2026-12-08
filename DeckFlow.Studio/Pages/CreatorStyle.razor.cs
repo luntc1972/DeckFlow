@@ -34,7 +34,7 @@ public partial class CreatorStyle
         }
         catch (OperationCanceledException)
         {
-            // Navigation canceled the initial load.
+            _notice = "Loading cancelled.";
         }
         catch (Exception exception)
         {

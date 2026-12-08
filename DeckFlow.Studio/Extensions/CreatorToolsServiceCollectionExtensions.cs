@@ -40,6 +40,8 @@ public static class CreatorToolsServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(dataDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(categoryKnowledgePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentKbDatabasePath);
 
         services.AddHttpClient("archidekt-owner", client =>
         {
@@ -76,7 +78,7 @@ public static class CreatorToolsServiceCollectionExtensions
             new CreatorProfileSourceStore(
                 RelationalDatabaseConnection.FromSqlitePath(creatorDeckCachePath)));
         services.AddSingleton<ICreatorStyleProfileStore>(provider =>
-            // Why: creator-style profiles live in Studio’s local content-kb database.
+            // Why: creator-style profiles live in Studio's local content-kb database.
             new CreatorStyleProfileStore(
                 RelationalDatabaseConnection.FromSqlitePath(contentKbDatabasePath),
                 suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),

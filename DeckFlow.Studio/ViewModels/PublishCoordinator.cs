@@ -40,6 +40,9 @@ public sealed class PublishCoordinator
         _indexStore = indexStore;
         _options = options;
         _deriver = deriver;
+        ArgumentNullException.ThrowIfNull(suppressionFilter);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(logger);
         _suppressionFilter = suppressionFilter;
         _timeProvider = timeProvider;
         _logger = logger;

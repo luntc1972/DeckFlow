@@ -29,6 +29,8 @@ public sealed class CreatorManagementCoordinator
         ArgumentNullException.ThrowIfNull(timeProvider);
         _suppressionStore = suppressionStore;
         _timeProvider = timeProvider;
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(suppressionGate);
         _resolver = resolver;
         _suppressionGate = suppressionGate;
         _creatorStore = creatorStore;

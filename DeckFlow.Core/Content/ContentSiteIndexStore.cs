@@ -597,7 +597,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         parameters.Add("naturalKeyType", naturalKey.Type);
         parameters.Add("naturalKeyValue", naturalKey.Value);
         // Why: mirror the source row's approval_status (D-01) so the content-columns-only upsert
-        // carries approval on insert AND heals a drifted prod row on update; other upsert variants
+        // carries approval on insert AND updates the local approval state; other upsert variants
         // ignore this unbound-to-their-SQL parameter harmlessly.
         parameters.Add("approvalStatus", row.ApprovalStatus);
         // Why: body_sha256 (D-01/D-09) is bound here so all three upsert variants can bind it;

@@ -11,6 +11,7 @@ namespace DeckFlow.Web.Services.FeatureFlags;
 public static class FeatureFlagCatalog
 {
     /// <summary>Retired feature keys retained only to identify historical persisted rows.</summary>
+    // Why: hide historical rows and return 404 for toggles without deleting the database row.
     public static IReadOnlySet<string> RetiredKeys { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "content.kb.enabled",

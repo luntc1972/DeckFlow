@@ -135,7 +135,7 @@ public sealed record ContentSiteIndexRow
     /// <summary>UTC timestamp when the index row was generated.</summary>
     public required DateTimeOffset IndexedUtc { get; init; }
 
-    /// <summary>Whether this row is published to the public Content KB surface; <see langword="false"/> (hidden) by default until an admin curates it visible.</summary>
+    /// <summary>Whether this row is visible (exported to the private KB root).</summary>
     public bool IsVisible { get; init; }
 
     /// <summary>Whether this entry is deliberately hidden from the public Content KB surface; <see langword="true"/> implies not visible.</summary>

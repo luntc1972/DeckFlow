@@ -35,6 +35,7 @@ public sealed class FeatureFlagStore : IFeatureFlagStore
         ("analysis.mulligan-eval", "analysis.manabase.mulligan-eval"),
     ];
 
+    // Why: delete retired rows at bootstrap, unlike the catalog list which only hides them.
     private static readonly string[] RetiredFlagKeys =
     [
         "analysis.manabase.source-mana-quantity",
