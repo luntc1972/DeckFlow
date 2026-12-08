@@ -31,6 +31,7 @@ const fixture = (options: { terminal?: boolean; rowCard?: string; endpoint?: str
         <button type="button" data-cut-lab-proposal-lock hidden>Lock</button>
       </div>
     </div>
+    <script type="application/json" data-cut-lab-soft-keep-round-labels>{"island":"Server round label"}</script>
     <details id="cut-lab-section-kept">
       <summary>Kept</summary>
       <div class="cutlab-cuts-made__row"><button type="button" data-cut-lab-row-lock="${rowCard}" hidden>Lock</button></div>
@@ -273,6 +274,7 @@ describe('Cut Lab lock refresh', () => {
       const { patch } = await response.json();
       return { ok: true, json: async () => ({ patch: {
         ...patch, cutLabStateJson: serializedState,
+        softKeepRoundLabels: { island: "Patched server label" },
         [sectionKind]: locked ? [] : [{ cardName: 'Island', roundKey: 'round-1', roundLabel: 'Round 1', ordinal: 2 }],
       } }) };
     });
@@ -284,6 +286,13 @@ describe('Cut Lab lock refresh', () => {
       await vi.waitFor(() => expect(Boolean(row())).toBe(!locked));
     }
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockRejectedValue(new Error('network failed'));
+    if (!initiallyLocked) {
+      changeLock(poolLock('Island'), true);
+      await vi.waitFor(() => expect(row()).toBeNull());
+    }
+    changeLock(poolLock('Island'), false);
+    await vi.waitFor(() => expect(row()?.textContent).toContain('Patched server label'));
   });
 
   it.each([
@@ -318,6 +327,7 @@ describe('Cut Lab lock refresh', () => {
       changeLock(poolLock('Island'), locked);
       expect(fetchMock).toHaveBeenLastCalledWith('/api/cut-lab/refresh', expect.anything());
       await vi.waitFor(() => expect(Boolean(row())).toBe(!locked));
+      if (!locked) expect(row()?.textContent).toContain("Server round label");
     }
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

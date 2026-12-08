@@ -164,7 +164,7 @@ public sealed class CutLabUiPatchBuilderTests
                 new CutLabDecision { CardName = "Kept Card", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 3 },
                 new CutLabDecision { CardName = "Kept Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 5 },
                 new CutLabDecision { CardName = "Deferred Card", Kind = CutLabDecisionKind.Deferred, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 4 },
-                new CutLabDecision { CardName = "Locked Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round2Key, Ordinal = 6 },
+                new CutLabDecision { CardName = "Locked Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 6 },
             ]);
         CutLabUiPatchBuilder builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)));
 
@@ -193,6 +193,8 @@ public sealed class CutLabUiPatchBuilderTests
         Assert.Equal(typeof(IReadOnlyList<CutLabDecideCutRecordDto>), typeof(CutLabUiPatchDto).GetProperty("Deferred")?.PropertyType);
         Assert.Equal("Kept Card", Assert.Single(patch.Kept).CardName);
         Assert.Equal("Deferred Card", Assert.Single(patch.Deferred).CardName);
+        Assert.Equal(CutLabCutRoundEngine.Round1FallbackLabel, patch.SoftKeepRoundLabels["Locked Card"]);
+        Assert.Equal(3, patch.SoftKeepRoundLabels.Count);
         Assert.Equal(["Arcane Signet", "Deferred Card", "Kept Card"], patch.WhatifCardOutOptions);
         Assert.Equal(["Counterspell", "Cut Card"], patch.WhatifCardInOptions);
     }

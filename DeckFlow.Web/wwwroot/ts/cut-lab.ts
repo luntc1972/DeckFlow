@@ -244,6 +244,7 @@ interface CutLabUiPatch {
   cutsMade: CutLabDecisionCutRecord[];
   kept?: CutLabDecisionCutRecord[];
   deferred?: CutLabDecisionCutRecord[];
+  softKeepRoundLabels?: Record<string, string>;
   structuralFindings: CutLabDecisionFindingGroup[];
   comboBadgeByCardName: Record<string, { badgeState: 'CompletePiece' | 'NeedsPartner'; context: string }>;
   comboDataAvailable: boolean;
@@ -4235,12 +4236,15 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     setStickyField(stickyAccepted, formatCutsAcceptedSoFar(patch.cutsMade.length));
   };
 
+  let softKeepRoundLabels: Record<string, string> = {};
+
   const applyServerPatch = (
     patch: CutLabUiPatch,
     antiForgeryToken: string,
     options: { preserveCutsSection?: boolean; preserveProposal?: boolean; preserveFindings?: boolean; adjustedCardName?: string } = {},
   ): void => {
     ++serverPatchRevision;
+    softKeepRoundLabels = patch.softKeepRoundLabels ?? {};
     const shouldRenderProposal = patch.nextProposal !== null && (!options.preserveProposal || patch.nextProposal.isTerminal);
     writeDecisionStateToHiddenInputs(patch.cutLabStateJson);
     setExportEnabled(patch.canBuildExport);
@@ -5447,22 +5451,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const lockedCards = new Set(state.pool.filter(card => card.isLocked).map(card => normalizeAsciiCase(card.name)));
     const kept: CutLabDecisionCutRecord[] = [];
     const deferred: CutLabDecisionCutRecord[] = [];
-    const rounds: Record<string, string> = {
-      'round-2': 'Round 2 · Structural choices',
-      'round-3': 'Round 3 · Preference calls',
-      infrastructure: 'Round 4 · Mana base & staples',
-      'second-pass-deferred': 'Second pass · Revisiting deferred cards',
-      'second-pass-rejected': 'Second pass · Revisiting earlier decisions',
-      'whatif-swap': 'What-if swap',
-    };
     for (const decision of [...getLatestDecisions(state).values()].sort((a, b) => b.ordinal - a.ordinal)) {
       if (lockedCards.has(normalizeAsciiCase(decision.cardName))) {
         continue;
       }
-      const hasThemes = decision.checkedCommanderThemesAvailable ?? Boolean(state.intent?.planProfile?.commanderThemes.length);
-      const roundLabel = decision.round === 'round-1'
-        ? (hasThemes ? 'Round 1 · Off-theme cuts' : 'Round 1 · Structural cuts')
-        : rounds[decision.round] ?? decision.round;
+      const roundLabel = softKeepRoundLabels[decision.cardName] ?? decision.round;
       const row = { cardName: decision.cardName, roundKey: decision.round, roundLabel, ordinal: decision.ordinal };
       if (decision.kind === 'Rejected' || decision.kind === 1) {
         kept.push(row);
@@ -6269,6 +6262,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const initializeCutLab = (): void => {
+    softKeepRoundLabels = JSON.parse(document.querySelector('[data-cut-lab-soft-keep-round-labels]')?.textContent ?? '{}') as Record<string, string>;
     initializeThemeFold();
     initializeSectionCollapseState();
     relocateScenarioSection();

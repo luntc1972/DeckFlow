@@ -40,6 +40,15 @@ public interface ICutLabUiPatchBuilder
 /// <summary>Builds shared role warnings, labels, and EDHREC theme results for Cut Lab UI patches.</summary>
 internal static class CutLabSharedHelpers
 {
+    internal static IReadOnlyDictionary<string, string> BuildSoftKeepRoundLabels(
+        IReadOnlyList<CutLabDecision>? decisions,
+        bool checkedCommanderThemesAvailable)
+        => CutLabWorkingList.LatestDecisionsByCard(decisions ?? []).Values
+            .Where(decision => decision.Kind is CutLabDecisionKind.Rejected or CutLabDecisionKind.Deferred)
+            .ToDictionary(decision => decision.CardName,
+                decision => CutLabCutRoundEngine.LabelFor(decision, checkedCommanderThemesAvailable),
+                StringComparer.OrdinalIgnoreCase);
+
     internal static string RoleLabelFor(
         string cardName,
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName)
@@ -295,6 +304,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CutsMade = BuildCutsMade(state.Decisions, roundPlan.CheckedCommanderThemesAvailable),
             Kept = ProjectDecisionRows(keptDecisions, roundPlan.CheckedCommanderThemesAvailable),
             Deferred = ProjectDecisionRows(deferredDecisions, roundPlan.CheckedCommanderThemesAvailable),
+            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(state.Decisions, roundPlan.CheckedCommanderThemesAvailable),
             StructuralFindings = BuildStructuralFindings(findings),
             LockedOvershootAdvisory = BuildLockedOvershootAdvisory(roundPlan.LockedOvershootAdvisory),
             ComboBadgeByCardName = BuildComboBadgeByCardName(state.Pool, context.Classification.CardComboMembership),
@@ -358,6 +368,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CutsMade = BuildCutsMade(state.Decisions, false),
             Kept = ProjectDecisionRows(keptDecisions, false),
             Deferred = ProjectDecisionRows(deferredDecisions, false),
+            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(state.Decisions, false),
             StructuralFindings = [],
             LockedOvershootAdvisory = null,
             ComboBadgeByCardName = new Dictionary<string, CutLabDecideComboBadgeDto>(StringComparer.Ordinal),

@@ -207,6 +207,9 @@ public sealed record CutLabViewModel
     /// <summary>Latest deferred decisions for unlocked cards.</summary>
     public IReadOnlyList<CutLabCutMadeRowView> Deferred { get; init; } = [];
 
+    /// <summary>Round labels for all latest rejected or deferred decisions, including locked cards.</summary>
+    public IReadOnlyDictionary<string, string> SoftKeepRoundLabels { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Baseline-versus-current comparison rows.</summary>
     public IReadOnlyList<CutLabCompareRowView> CompareRows { get; init; } = [];
 
@@ -443,6 +446,7 @@ public sealed record CutLabViewModel
             CutsMade = cutsMade,
             Kept = kept,
             Deferred = deferred,
+            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(result.State?.Decisions, checkedCommanderThemesAvailable),
             CompareRows = compareRows,
             Whatif = whatif ?? new(),
             Export = export ?? new(),
