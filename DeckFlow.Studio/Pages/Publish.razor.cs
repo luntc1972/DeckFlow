@@ -20,7 +20,6 @@ public partial class Publish
     private bool _inFlight;
     private bool _loading = true;
     private bool _success;
-    private int _prunedCount;
     private int _approvedCount;
     private IReadOnlyList<(PublishState State, int Count)> _publishStateSummary = Array.Empty<(PublishState State, int Count)>();
     private string _error = string.Empty;
@@ -59,7 +58,6 @@ public partial class Publish
 
         _inFlight = true;
         _success = false;
-        _prunedCount = 0;
         _error = string.Empty;
         _warning = string.Empty;
         try
@@ -81,15 +79,10 @@ public partial class Publish
                 if (result.Status == PublishExportStatus.Success)
                 {
                     _success = true;
-                    _prunedCount = result.PrunedCount;
                     refreshSummary = result.PublishStateRecorded;
                     if (!refreshSummary)
                     {
                         _warning = "Exported, but the publish state could not be recorded.";
-                    }
-                    else if (result.PruneFailed)
-                    {
-                        _warning = "Exported, but some stale files could not be removed.";
                     }
                 }
                 else

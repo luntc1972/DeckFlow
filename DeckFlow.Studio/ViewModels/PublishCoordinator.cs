@@ -19,10 +19,6 @@ public sealed class PublishCoordinator
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PublishCoordinator> _logger;
 
-    internal StringComparison PrunePathComparison { get; init; } = PrivateKbRoot.PathComparison;
-
-    internal Action<string> DeleteStaleBody { get; set; } = File.Delete;
-
     /// <summary>Creates the coordinator with a lazy private-root resolver.</summary>
     public PublishCoordinator(
         IPrivateKbRootProvider privateKbRootProvider,
@@ -129,71 +125,10 @@ public sealed class PublishCoordinator
             stateRecorded = false;
         }
 
-        var prunedCount = 0;
-        var pruneFailed = false;
-        if (stateRecorded && !cancellationToken.IsCancellationRequested)
-        {
-            (prunedCount, pruneFailed) = PruneStaleBodies(privateKbRoot, exportRows, cancellationToken);
-        }
-        _logger.LogInformation("Removed {PrunedCount} stale exported content files.", prunedCount);
         return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with
         {
             PublishStateRecorded = stateRecorded,
-            PrunedCount = prunedCount,
-            PruneFailed = pruneFailed,
         };
-    }
-
-    private (int Pruned, bool Failed) PruneStaleBodies(
-        PrivateKbRoot root,
-        IReadOnlyList<ContentIndexExportRow> rows,
-        CancellationToken cancellationToken)
-    {
-        var prunedCount = 0;
-        try
-        {
-            var contentDir = Path.GetFullPath(root.ContentKbDir);
-            if (!Directory.Exists(contentDir) || (File.GetAttributes(contentDir) & FileAttributes.ReparsePoint) != 0)
-            {
-                return (prunedCount, false);
-            }
-
-            var comparer = StringComparer.FromComparison(PrunePathComparison);
-            var seedFile = Path.GetFullPath(root.SeedFile);
-            var prefix = contentDir + Path.DirectorySeparatorChar;
-            var referenced = rows.Select(row => Path.GetFullPath(Path.Combine(root.Root, row.ArtifactPath)))
-                .ToHashSet(comparer);
-            var candidates = Directory.EnumerateFiles(contentDir, "*.md", new EnumerationOptions
-            {
-                RecurseSubdirectories = true,
-                AttributesToSkip = FileAttributes.ReparsePoint,
-                IgnoreInaccessible = false,
-            })
-                .Select(Path.GetFullPath)
-                .Where(path => path.StartsWith(prefix, PrunePathComparison)
-                    && !comparer.Equals(path, seedFile)
-                    && !referenced.Contains(path))
-                .ToArray();
-
-            // The export is already committed; cancellation stops optional cleanup without changing its outcome.
-            foreach (var path in candidates)
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    return (prunedCount, false);
-                }
-
-                DeleteStaleBody(path);
-                prunedCount++;
-            }
-
-            return (prunedCount, false);
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
-        {
-            _logger.LogWarning(exception, "Could not finish pruning stale exported content files after removing {PrunedCount} files.", prunedCount);
-            return (prunedCount, true);
-        }
     }
 }
 
@@ -235,12 +170,6 @@ public sealed record PublishExportResult(
 
     /// <summary>Whether the local publish state was recorded after export.</summary>
     public bool PublishStateRecorded { get; init; } = true;
-
-    /// <summary>Number of stale exported body files removed after recording publish state.</summary>
-    public int PrunedCount { get; init; }
-
-    /// <summary>Whether optional stale-file cleanup failed after the export committed.</summary>
-    public bool PruneFailed { get; init; }
 
     /// <summary>Builds a seed-export-failure result carrying the orchestrator message.</summary>
     public static PublishExportResult SeedExportFailure(string message) => new(

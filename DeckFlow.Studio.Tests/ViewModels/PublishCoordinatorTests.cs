@@ -24,8 +24,7 @@ public sealed class PublishCoordinatorTests
         FakeContentKbOrchestrator orchestrator,
         FakeContentSiteIndexStore? store = null,
         CreatorSuppressionRowFilter? filter = null,
-        Microsoft.Extensions.Logging.ILogger<PublishCoordinator>? logger = null,
-        StringComparison? prunePathComparison = null)
+        Microsoft.Extensions.Logging.ILogger<PublishCoordinator>? logger = null)
         => new(
             provider,
             orchestrator,
@@ -34,10 +33,7 @@ public sealed class PublishCoordinatorTests
             new PublishStateDeriver(),
             filter ?? new CreatorSuppressionRowFilter(new FakeCreatorSuppressionStore(), new FakeCreatorIdentityResolver()),
             TimeProvider.System,
-            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<PublishCoordinator>.Instance)
-        {
-            PrunePathComparison = prunePathComparison ?? PrivateKbRoot.PathComparison,
-        };
+            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<PublishCoordinator>.Instance);
 
     private static ContentSiteIndexRow ApprovedYoutube(long id, string videoId, bool pushed = false, bool visible = false)
         => new()
@@ -125,6 +121,40 @@ public sealed class PublishCoordinatorTests
             Assert.True(result.PublishStateRecorded);
             Assert.Contains((PublishState.Published, 1), (await coordinator.LoadInitDataAsync(CancellationToken.None)).StateSummary);
             Assert.Contains(exported.ArtifactPath, result.WrittenPaths);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PrivateRootExport_UnreferencedExistingFiles_LeavesContentsUntouched()
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var exported = ApprovedYoutube(1, "abc123");
+            var readme = Path.Combine(root, "content-kb", "README.md");
+            var previousBody = Path.Combine(root, ApprovedYoutube(2, "unexported").ArtifactPath);
+            foreach (var path in new[] { readme, previousBody })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "existing content");
+            }
+
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
+            };
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, new FakeContentSiteIndexStore());
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.True(result.PublishStateRecorded);
+            Assert.Equal("existing content", File.ReadAllText(readme));
+            Assert.Equal("existing content", File.ReadAllText(previousBody));
         }
         finally
         {
@@ -255,7 +285,6 @@ public sealed class PublishCoordinatorTests
             var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
             Assert.Equal(PublishExportStatus.Success, result.Status);
             Assert.False(result.PublishStateRecorded);
-            Assert.Equal(0, result.PrunedCount);
         }
         finally
         {
@@ -330,134 +359,9 @@ public sealed class PublishCoordinatorTests
     }
 
     [Theory]
-    [InlineData("success")]
-    [InlineData("copy")]
-    [InlineData("seed")]
-    [InlineData("stamp")]
-    [InlineData("cancel")]
-    public async Task PrivateRootExport_PrunesOnlyAfterSuccessfulExport(string outcome)
-    {
-        var root = CreatePrivateRoot();
-        try
-        {
-            var exported = ApprovedYoutube(1, "abc123");
-            var referenced = Path.Combine(root, exported.ArtifactPath);
-            var stale = Path.Combine(root, "content-kb", "old", "stale.md");
-            var sibling = Path.Combine(root, "content-kb-other", "outside.md");
-            var seed = Path.Combine(root, "content-kb", "seed", "index-seed.json");
-            foreach (var path in new[] { referenced, stale, sibling, seed })
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, "existing");
-            }
-
-            var orchestrator = new FakeContentKbOrchestrator
-            {
-                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
-                CannedExportResult = new ContentIndexExportResult
-                {
-                    Success = outcome != "seed",
-                },
-                ThrowOnCopy = outcome == "copy" ? new IOException("copy failed") : null,
-            };
-            var store = new FakeContentSiteIndexStore
-            {
-                ThrowOnStamp = outcome == "cancel" ? new OperationCanceledException()
-                    : outcome == "stamp" ? new IOException("stamp failed") : null,
-            };
-            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
-            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
-            Assert.Equal(outcome == "success" ? 1 : 0, result.PrunedCount);
-
-            Assert.Equal(outcome != "success", File.Exists(stale));
-            Assert.True(File.Exists(referenced));
-            Assert.True(File.Exists(sibling));
-            Assert.True(File.Exists(seed));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task PrivateRootExport_ApprovedArtifactDiffersOnlyInCase_DoesNotPruneBody()
-    {
-        var root = CreatePrivateRoot();
-        try
-        {
-            var exported = ApprovedYoutube(1, "abc123");
-            var body = Path.Combine(root, "content-kb", "test-channel", "ABC123.md");
-            var stale = Path.Combine(root, "content-kb", "test-channel", "stale.md");
-            Directory.CreateDirectory(Path.GetDirectoryName(body)!);
-            File.WriteAllText(body, "approved body");
-            File.WriteAllText(stale, "stale body");
-            var orchestrator = new FakeContentKbOrchestrator
-            {
-                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
-            };
-            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator,
-                prunePathComparison: StringComparison.OrdinalIgnoreCase);
-
-            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
-
-            Assert.Equal(PublishExportStatus.Success, result.Status);
-            Assert.Equal(1, result.PrunedCount);
-            Assert.False(File.Exists(stale));
-            Assert.True(File.Exists(body));
-            Assert.Equal("approved body", File.ReadAllText(body));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    public async Task PrivateRootExport_DeleteFails_ReturnsSuccess(int failOnAttempt)
-    {
-        var root = CreatePrivateRoot();
-        try
-        {
-            var stale = Path.Combine(root, "content-kb", "old", "stale.md");
-            Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
-            File.WriteAllText(stale, "existing");
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(stale)!, "another.md"), "existing");
-            var store = new FakeContentSiteIndexStore();
-            var logger = new DeckFlow.Studio.Tests.ViewModels.CreatorProfileCoordinatorTests.LevelLogger<PublishCoordinator>();
-            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), new FakeContentKbOrchestrator(), store, logger: logger);
-            var attempted = 0;
-            coordinator.DeleteStaleBody = path =>
-            {
-                if (++attempted == failOnAttempt)
-                {
-                    throw new IOException("locked");
-                }
-
-                File.Delete(path);
-            };
-
-            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
-
-            Assert.Equal(PublishExportStatus.Success, result.Status);
-            Assert.True(result.PublishStateRecorded);
-            Assert.True(result.PruneFailed);
-            Assert.Equal(failOnAttempt - 1, result.PrunedCount);
-            Assert.Equal(3 - failOnAttempt, Directory.GetFiles(Path.GetDirectoryName(stale)!).Length);
-            Assert.Contains(Microsoft.Extensions.Logging.LogLevel.Warning, logger.Levels);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PrivateRootExport_CancelledAfterSeed_ReturnsSuccessWithoutPruning(bool afterStamp)
+    public async Task PrivateRootExport_CancelledAfterSeed_ReturnsSuccess(bool afterStamp)
     {
         var root = CreatePrivateRoot();
         try
@@ -481,8 +385,6 @@ public sealed class PublishCoordinatorTests
 
             Assert.Equal(PublishExportStatus.Success, result.Status);
             Assert.Equal(afterStamp, result.PublishStateRecorded);
-            Assert.Equal(0, result.PrunedCount);
-            Assert.False(result.PruneFailed);
             Assert.True(File.Exists(stale));
         }
         finally

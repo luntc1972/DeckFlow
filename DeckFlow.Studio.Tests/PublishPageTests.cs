@@ -21,8 +21,7 @@ public sealed class PublishPageTests : BunitContext
         IReadOnlyList<ContentSiteIndexRow>? rows = null,
         FakeContentKbOrchestrator? orchestrator = null,
         CapturingLoggerProvider? loggerProvider = null,
-        IReadOnlyList<string>? suppressedCreators = null,
-        Action<string>? deleteStaleBody = null)
+        IReadOnlyList<string>? suppressedCreators = null)
     {
         var store = new FakeContentSiteIndexStore();
         _lastStore = store;
@@ -48,16 +47,7 @@ public sealed class PublishPageTests : BunitContext
         Services.AddSingleton<CreatorSuppressionRowFilter>();
         Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root));
         Services.AddSingleton(TimeProvider.System);
-        Services.AddScoped(provider =>
-        {
-            var coordinator = ActivatorUtilities.CreateInstance<PublishCoordinator>(provider);
-            if (deleteStaleBody is not null)
-            {
-                coordinator.DeleteStaleBody = deleteStaleBody;
-            }
-
-            return coordinator;
-        });
+        Services.AddScoped<PublishCoordinator>();
         return Render<Publish>();
     }
 
@@ -155,63 +145,6 @@ public sealed class PublishPageTests : BunitContext
                 Assert.Single(_lastStore.StampCalls);
                 Assert.Empty(cut.FindAll(".badge.bg-secondary"));
                 Assert.Equal("1", cut.Find(".badge.bg-success + .text-muted").TextContent);
-            });
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Theory]
-    [InlineData(0, false)]
-    [InlineData(2, false)]
-    [InlineData(2, true)]
-    public async Task ExportToPrivateRoot_Pruning_ShowsOutcome(int staleCount, bool pruneFails)
-    {
-        var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
-        var staleFolder = Path.Combine(root, "content-kb", "old");
-        Directory.CreateDirectory(staleFolder);
-        try
-        {
-            for (var i = 0; i < staleCount; i++)
-            {
-                await File.WriteAllTextAsync(Path.Combine(staleFolder, $"stale-{i}.md"), "stale");
-            }
-
-            var rows = new[] { MakeApprovedRow(1, "first") };
-            var orchestrator = new FakeContentKbOrchestrator
-            {
-                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(rows[0])],
-            };
-            Action<string>? deleteStaleBody = pruneFails ? _ => throw new IOException("Injected prune failure") : null;
-            var cut = RenderPublish(root, rows, orchestrator, deleteStaleBody: deleteStaleBody);
-            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-            await cut.ClickAsync("button.btn-primary");
-
-            cut.WaitForAssertion(() =>
-            {
-                var success = cut.Find(".alert-success").TextContent;
-                Assert.Contains("Approved content exported to the private KB root.", success);
-                if (staleCount > 0 && !pruneFails)
-                {
-                    Assert.Contains($"Removed {staleCount} stale files.", success);
-                }
-                else
-                {
-                    Assert.DoesNotContain("stale files.", success);
-                }
-
-                if (pruneFails)
-                {
-                    Assert.Contains("Exported, but some stale files could not be removed.", cut.Find(".alert-warning").TextContent);
-                }
-                else
-                {
-                    Assert.Empty(cut.FindAll(".alert-warning"));
-                }
-
-                Assert.Equal(pruneFails ? staleCount : 0, Directory.GetFiles(staleFolder, "*.md").Length);
             });
         }
         finally
