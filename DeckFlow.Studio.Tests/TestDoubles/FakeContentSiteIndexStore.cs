@@ -192,20 +192,28 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         }
 
         StampCalls.Add((keys, pushedUtc));
-        var count = 0;
         for (var i = 0; i < Rows.Count; i++)
         {
-            var naturalKey = ContentIndexExportRow.From(Rows[i]);
-            var match = keys.Any(key =>
-                key.Type == naturalKey.NaturalKeyType
-                && key.Value == naturalKey.NaturalKeyValue);
-            if (!match)
+            if (Rows[i].PushedToProdUtc is not null)
             {
-                continue;
+                Rows[i] = Rows[i] with { IsVisible = false };
             }
+        }
 
-            Rows[i] = Rows[i] with { PushedToProdUtc = pushedUtc, IsVisible = true };
-            count++;
+        var count = 0;
+        foreach (var key in keys)
+        {
+            for (var i = 0; i < Rows.Count; i++)
+            {
+                var naturalKey = ContentIndexExportRow.From(Rows[i]);
+                if (key.Type != naturalKey.NaturalKeyType || key.Value != naturalKey.NaturalKeyValue)
+                {
+                    continue;
+                }
+
+                Rows[i] = Rows[i] with { PushedToProdUtc = pushedUtc, IsVisible = true };
+                count++;
+            }
         }
 
         return Task.FromResult(count);
