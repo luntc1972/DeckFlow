@@ -108,6 +108,23 @@ public sealed class CreatorProfileCoordinatorTests
     }
 
     [Fact]
+    public async Task Run_InjectedTimeProvider_StampsUpdatedUtc()
+    {
+        var now = new DateTimeOffset(2030, 4, 5, 6, 7, 8, TimeSpan.Zero);
+        var store = new FakeCreatorProfileSourceStore();
+        var coordinator = Build(store, timeProvider: new FakeSuppressionTimeProvider(now));
+
+        await coordinator.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "creator",
+            Username = "CreatorUser",
+            Platform = "moxfield",
+        });
+
+        Assert.Equal(now, Assert.Single(store.Upserts).UpdatedUtc);
+    }
+
+    [Fact]
     public async Task Run_HappyPath_UpsertsCarriesForwardWeightsBuildsAndReports()
     {
         var existing = new CreatorProfileSource
@@ -131,7 +148,7 @@ public sealed class CreatorProfileCoordinatorTests
                 callOrder.Add("build");
                 return Task.FromResult(NewBuildResult(slug, platform, profile));
             },
-            nowUtc: () => new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero));
+            timeProvider: new FakeSuppressionTimeProvider(new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero)));
 
         var result = await controller.RunAsync(new CreatorProfileInputModel
         {
@@ -526,7 +543,7 @@ public sealed class CreatorProfileCoordinatorTests
     internal static CreatorProfileCoordinator Build(
         FakeCreatorProfileSourceStore? store = null,
         Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? buildDetailedAsync = null,
-        Func<DateTimeOffset>? nowUtc = null,
+        TimeProvider? timeProvider = null,
         TimeSpan? runTimeout = null,
         ICreatorSuppressionStore? suppressionStore = null,
         ICreatorSuppressionGate? suppressionGate = null,
@@ -535,7 +552,7 @@ public sealed class CreatorProfileCoordinatorTests
         return new CreatorProfileCoordinator(
             store ?? new FakeCreatorProfileSourceStore(),
             buildDetailedAsync ?? ((slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform))),
-            nowUtc ?? (() => new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero)),
+            timeProvider ?? new FakeSuppressionTimeProvider(new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero)),
             logger ?? NullLogger<CreatorProfileCoordinator>.Instance,
             runTimeout,
             suppressionGate ?? new FakeCreatorSuppressionGate(suppressionStore ?? new FakeCreatorSuppressionStore()));

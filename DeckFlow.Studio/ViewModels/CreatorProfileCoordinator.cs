@@ -22,7 +22,7 @@ public sealed class CreatorProfileCoordinator
     private readonly ICreatorProfileSourceStore _sourceStore;
     private readonly ICreatorSuppressionGate _suppressionGate;
     private readonly Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> _buildDetailedAsync;
-    private readonly Func<DateTimeOffset> _nowUtc;
+    private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _runTimeout;
     private readonly ILogger<CreatorProfileCoordinator> _logger;
 
@@ -32,16 +32,18 @@ public sealed class CreatorProfileCoordinator
     /// <param name="sourceStore">Store persisting the creator profile-source mapping.</param>
     /// <param name="builder">Builder that runs the crawl-plus-measure pipeline.</param>
     /// <param name="suppressionGate">Gate that determines whether a creator is suppressed.</param>
+    /// <param name="timeProvider">Clock used to timestamp profile updates.</param>
     /// <param name="logger">Logger.</param>
     public CreatorProfileCoordinator(
         ICreatorProfileSourceStore sourceStore,
         MeasuredStyleProfileBuilder builder,
         ICreatorSuppressionGate suppressionGate,
+        TimeProvider timeProvider,
         ILogger<CreatorProfileCoordinator>? logger = null)
         : this(
             sourceStore,
             BindBuildDelegate(builder),
-            nowUtc: null,
+            timeProvider: timeProvider,
             logger: logger,
             runTimeout: null,
             suppressionGate: suppressionGate)
@@ -54,7 +56,7 @@ public sealed class CreatorProfileCoordinator
     /// </summary>
     /// <param name="sourceStore">Store persisting the creator profile-source mapping.</param>
     /// <param name="buildDetailedAsync">Delegate standing in for <see cref="MeasuredStyleProfileBuilder.BuildDetailedAsync"/>.</param>
-    /// <param name="nowUtc">Optional clock override; defaults to <see cref="DateTimeOffset.UtcNow"/>.</param>
+    /// <param name="timeProvider">Optional clock override; defaults to <see cref="TimeProvider.System"/>.</param>
     /// <param name="logger">Optional logger; defaults to a no-op logger.</param>
     /// <param name="runTimeout">
     /// Optional run-timeout override; defaults to the production ten-minute constant. Lets a fact
@@ -64,7 +66,7 @@ public sealed class CreatorProfileCoordinator
     internal CreatorProfileCoordinator(
         ICreatorProfileSourceStore sourceStore,
         Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> buildDetailedAsync,
-        Func<DateTimeOffset>? nowUtc,
+        TimeProvider? timeProvider,
         ILogger<CreatorProfileCoordinator>? logger,
         TimeSpan? runTimeout,
         ICreatorSuppressionGate suppressionGate)
@@ -75,7 +77,7 @@ public sealed class CreatorProfileCoordinator
         _sourceStore = sourceStore;
         _suppressionGate = suppressionGate;
         _buildDetailedAsync = buildDetailedAsync;
-        _nowUtc = nowUtc ?? (() => DateTimeOffset.UtcNow);
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CreatorProfileCoordinator>.Instance;
         _runTimeout = runTimeout ?? DefaultRunTimeout;
     }
@@ -89,8 +91,8 @@ public sealed class CreatorProfileCoordinator
         var validationErrors = new Dictionary<string, IReadOnlyList<string>>();
         input ??= new CreatorProfileInputModel();
 
-        var normalizedSlug = NormalizeSlug(input.Slug);
-        var normalizedPlatform = NormalizePlatform(input.Platform);
+        var normalizedSlug = NormalizeKey(input.Slug);
+        var normalizedPlatform = NormalizeKey(input.Platform);
         var trimmedUsername = input.Username?.Trim() ?? string.Empty;
 
         if (string.IsNullOrWhiteSpace(normalizedSlug))
@@ -146,7 +148,7 @@ public sealed class CreatorProfileCoordinator
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(_runTimeout);
             CancellationToken runToken = timeoutCts.Token;
-            DateTimeOffset nowUtc = _nowUtc();
+            DateTimeOffset nowUtc = _timeProvider.GetUtcNow();
 
             CreatorProfileSource? existing = await _sourceStore.GetBySlugAsync(normalizedSlug, runToken).ConfigureAwait(false);
             bool identityChanged = existing is not null
@@ -193,11 +195,8 @@ public sealed class CreatorProfileCoordinator
         }
     }
 
-    private static string NormalizeSlug(string? slug)
-        => (slug ?? string.Empty).Trim().ToLowerInvariant();
-
-    private static string NormalizePlatform(string? platform)
-        => (platform ?? string.Empty).Trim().ToLowerInvariant();
+    private static string NormalizeKey(string? key)
+        => (key ?? string.Empty).Trim().ToLowerInvariant();
 
     private static CreatorProfileViewModel BuildViewModel(
         CreatorProfileInputModel input,
