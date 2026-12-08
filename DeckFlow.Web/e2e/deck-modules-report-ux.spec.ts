@@ -120,3 +120,17 @@ test('unverifiable overflow lists every remaining name in a capped, keyboard-rea
   expect(await page.locator('.deck-modules__report').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.unroute('**/deck-modules/compile');
 });
+
+test('compile announces finding and notice counts in the status line', async ({ page }) => {
+  await prepareDeck(page);
+  await assertPageLegalityLookupOff(page);
+  await stubCompile(page, () => ({ diagnostics: [
+    { rule: 'BannedCard', affectedIdentifiers: ['Sol Ring'] },
+    { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Lightning Bolt'] },
+  ], isVerifiedLegal: false, legalityLookupDisabled: false }));
+  await page.locator('[data-deck-modules-compile]').click();
+  const live = page.locator('[data-deck-modules-feedback="actions"] [data-deck-modules-live]');
+  await expect(live).toHaveText('Compiled. 1 legality finding, 1 notice.');
+  await expect(live).toHaveAttribute('role', 'status');
+  await page.unroute('**/deck-modules/compile');
+});

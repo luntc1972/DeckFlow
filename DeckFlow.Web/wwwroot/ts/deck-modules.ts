@@ -419,7 +419,7 @@ interface Window {
             if (!isCurrent()) return;
             compilation = report;
             renderReport(report);
-            announce('Deck Modules compilation complete.', 'actions');
+            announce(legalityAnnouncement(report), 'actions');
         } catch (exception) {
             if (!isCurrent()) return;
             const message = exception instanceof Error ? exception.message : 'Deck Modules compilation failed.';
@@ -475,6 +475,17 @@ interface Window {
     // Keep the rendered all-clear and its announcement on the same condition.
     const verifiedLegalShown = (report: Record<string, unknown>): boolean =>
         report.legalityLookupDisabled !== true && Array.isArray(report.diagnostics) && report.diagnostics.length === 0 && report.isVerifiedLegal === true;
+    const legalityAnnouncement = (value: unknown): string => {
+        const report = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+        const diagnostics = visibleDiagnostics(report);
+        const findings = diagnostics.filter(item => diagnosticTier(item) === 'finding').length;
+        const notices = diagnostics.filter(item => diagnosticTier(item) === 'notice').length;
+        const findingText = (count: number) => `${count} legality finding${count === 1 ? '' : 's'}`;
+        const noticeText = (count: number) => `${count} notice${count === 1 ? '' : 's'}`;
+        if (report.legalityLookupDisabled === true) return `Compiled.${findings ? ` ${findingText(findings)}.` : ''} Legality was not checked.`;
+        if (findings === 0 && notices === 0) return verifiedLegalShown(report) ? 'Compiled. No legality findings.' : 'Compiled.';
+        return `Compiled. ${findings ? findingText(findings) : 'No legality findings'}${notices ? `, ${noticeText(notices)}` : ''}.`;
+    };
     const strategyLabel = (id: string): string => {
         const direct = draft?.alternatives.find(alternative => alternative.id === id)?.name.trim();
         if (direct) return direct;
@@ -1041,6 +1052,6 @@ interface Window {
         page.addEventListener('click', event => { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move], [data-deck-modules-add-alternative], [data-deck-modules-alternative], [data-deck-modules-edit], [data-deck-modules-remove], [data-deck-modules-finish-edit], [data-deck-modules-compile], [data-deck-modules-export], [data-deck-modules-copy], [data-deck-modules-analyze], [data-deck-modules-compare], [data-deck-modules-restart]'); if (target) activate(target); }, { signal });
         page.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { const target = (event.target as Element).closest<HTMLElement>('[data-deck-modules-move]'); if (target) { event.preventDefault(); activate(target); } } }, { signal });
     };
-    (globalThis as unknown as { DeckFlowDeckModules: { initialize: () => void; buildExportText: (report: unknown) => string } }).DeckFlowDeckModules = { initialize, buildExportText };
+    (globalThis as unknown as { DeckFlowDeckModules: { initialize: () => void; buildExportText: (report: unknown) => string; legalityAnnouncement: (report: unknown) => string } }).DeckFlowDeckModules = { initialize, buildExportText, legalityAnnouncement };
     document.addEventListener('DOMContentLoaded', initialize, { once: true });
 })();

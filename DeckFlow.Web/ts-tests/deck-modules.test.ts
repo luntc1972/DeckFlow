@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../wwwroot/ts/deck-modules';
 
-interface DeckModulesApi { initialize(): void; buildExportText(report: unknown): string; }
+interface DeckModulesApi { initialize(): void; buildExportText(report: unknown): string; legalityAnnouncement(report: unknown): string; }
 
 const feedbackMarkup = (zone: string) =>
     `<div data-deck-modules-feedback="${zone}"><p data-deck-modules-live></p><p data-deck-modules-error></p></div>`;
@@ -1291,6 +1291,47 @@ describe('DeckFlowDeckModules', () => {
         await expectMoveToFocusCore(undefined, []);
     });
 
+
+    it('legalityAnnouncement_EveryRow_ReturnsSpecText', () => {
+        const deckModules = globalThis.DeckFlowDeckModules as DeckModulesApi;
+        const diagnostic = (rule: string) => ({ rule, affectedIdentifiers: ['A', 'B', 'C'] });
+        const cases: [unknown, string][] = [
+            [{ diagnostics: [], isVerifiedLegal: true }, 'Compiled. No legality findings.'],
+            [{ diagnostics: [], isVerifiedLegal: false }, 'Compiled.'],
+            [{}, 'Compiled.'],
+            [null, 'Compiled.'],
+        ];
+        for (const [rules, text] of [
+            [['BannedCard'], 'Compiled. 1 legality finding.'],
+            [['BannedCard', 'Singleton'], 'Compiled. 2 legality findings.'],
+            [['UnverifiableCardFacts'], 'Compiled. No legality findings, 1 notice.'],
+            [['UnverifiableCardFacts', 'ColorIdentityUnchecked'], 'Compiled. No legality findings, 2 notices.'],
+            [['BannedCard', 'Singleton', 'UnverifiableCardFacts'], 'Compiled. 2 legality findings, 1 notice.'],
+            [['BannedCard', 'UnverifiableCardFacts', 'ColorIdentityUnchecked'], 'Compiled. 1 legality finding, 2 notices.'],
+            [['FutureRule'], 'Compiled. 1 legality finding.'],
+        ] as [string[], string][]) cases.push([{ diagnostics: rules.map(diagnostic) }, text]);
+        cases.push([{ diagnostics: ['oops'] }, 'Compiled. 1 legality finding.']);
+        for (const [rules, text] of [
+            [['UnverifiableCardFacts', 'ColorIdentityUnchecked'], 'Compiled. Legality was not checked.'],
+            [[], 'Compiled. Legality was not checked.'],
+            [['TotalCardCount', 'UnverifiableCardFacts'], 'Compiled. 1 legality finding. Legality was not checked.'],
+            [['BannedCard', 'Overlap'], 'Compiled. 2 legality findings. Legality was not checked.'],
+        ] as [string[], string][]) cases.push([{ diagnostics: rules.map(diagnostic), legalityLookupDisabled: true, isVerifiedLegal: true }, text]);
+        for (const [report, expected] of cases) expect(deckModules.legalityAnnouncement(report), JSON.stringify(report)).toBe(expected);
+    });
+    it('legalityAnnouncement_CountsItemsNotCards', () => {
+        expect((globalThis.DeckFlowDeckModules as DeckModulesApi).legalityAnnouncement({ diagnostics: [{ rule: 'BannedCard', affectedIdentifiers: ['A', 'B', 'C'] }] })).toBe('Compiled. 1 legality finding.');
+    });
+    it('legalityAnnouncement_DiagnosticsPresentButVerifiedLegal_NeverClaimsAllClear', () => {
+        expect((globalThis.DeckFlowDeckModules as DeckModulesApi).legalityAnnouncement({ diagnostics: [{ rule: 'UnverifiableCardFacts' }], isVerifiedLegal: true })).toBe('Compiled. No legality findings, 1 notice.');
+    });
+    it('compile_FindingAndNoticeReport_AnnouncesBothCounts', async () => {
+        await prepareAlternativeForm(); addTwoAlternatives();
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ diagnostics: [{ rule: 'BannedCard', affectedIdentifiers: ['Black Lotus'] }, { rule: 'UnverifiableCardFacts', affectedIdentifiers: ['Sol Ring'] }] }) }));
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
+        await vi.waitFor(() => expect(document.querySelector('[data-deck-modules-feedback="actions"] [data-deck-modules-live]')!.textContent).toBe('Compiled. 1 legality finding, 1 notice.'));
+    });
+
     it('compile_SuccessAndFailure_WriteToActionsZone', async () => {
         (globalThis.DeckFlowDeckModules as DeckModulesApi).initialize();
         await importDraft();
@@ -1301,7 +1342,7 @@ describe('DeckFlowDeckModules', () => {
         compile.click();
 
         await vi.waitFor(() => expect(feedback('actions', 'live').textContent, 'RED compile_SuccessAndFailure_WriteToActionsZone')
-            .toBe('Deck Modules compilation complete.'));
+            .toBe('Compiled.'));
 
         compile.click();
 
