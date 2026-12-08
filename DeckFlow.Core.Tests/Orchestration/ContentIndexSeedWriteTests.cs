@@ -167,25 +167,43 @@ public sealed class ContentIndexSeedWriteTests : IDisposable
     // -------------------------------------------------------------------------
 
     private static ContentKbOrchestrator CreateOrchestrator(IContentSiteIndexStore indexStore, Func<string, string, CancellationToken, Task>? writeTextAsync = null)
-        => new(
-            new ThrowingContentSourceStore(),
-            new ThrowingContentVideoStore(),
-            indexStore,
-            new ThrowingBlockedVideoStore(),
-            new ThrowingContentHarvestRunStore(),
-            new ThrowingLlmSpendLedger(),
-            new ThrowingWhisperSpendLedger(),
-            new ThrowingLlmDistillationService(),
-            new ThrowingYouTubeChannelVideoLister(),
-            new ThrowingTranscriptSource(),
-            new ThrowingFfmpegAudioChunker(),
-            () => DateTimeOffset.Parse("2026-06-16T00:00:00Z"),
-            new ContentKbOrchestratorOptions
-            {
-                ArtifactRoot = Path.Combine(Path.GetTempPath(), "deckflow-seed-write-art"),
-            },
-            logger: null,
-            writeTextAsync: writeTextAsync ?? File.WriteAllTextAsync);
+        => writeTextAsync is null
+            ? new ContentKbOrchestrator(
+                new ThrowingContentSourceStore(),
+                new ThrowingContentVideoStore(),
+                indexStore,
+                new ThrowingBlockedVideoStore(),
+                new ThrowingContentHarvestRunStore(),
+                new ThrowingLlmSpendLedger(),
+                new ThrowingWhisperSpendLedger(),
+                new ThrowingLlmDistillationService(),
+                new ThrowingYouTubeChannelVideoLister(),
+                new ThrowingTranscriptSource(),
+                new ThrowingFfmpegAudioChunker(),
+                () => DateTimeOffset.Parse("2026-06-16T00:00:00Z"),
+                new ContentKbOrchestratorOptions
+                {
+                    ArtifactRoot = Path.Combine(Path.GetTempPath(), "deckflow-seed-write-art"),
+                })
+            : new ContentKbOrchestrator(
+                new ThrowingContentSourceStore(),
+                new ThrowingContentVideoStore(),
+                indexStore,
+                new ThrowingBlockedVideoStore(),
+                new ThrowingContentHarvestRunStore(),
+                new ThrowingLlmSpendLedger(),
+                new ThrowingWhisperSpendLedger(),
+                new ThrowingLlmDistillationService(),
+                new ThrowingYouTubeChannelVideoLister(),
+                new ThrowingTranscriptSource(),
+                new ThrowingFfmpegAudioChunker(),
+                () => DateTimeOffset.Parse("2026-06-16T00:00:00Z"),
+                new ContentKbOrchestratorOptions
+                {
+                    ArtifactRoot = Path.Combine(Path.GetTempPath(), "deckflow-seed-write-art"),
+                },
+                logger: null,
+                writeTextAsync: writeTextAsync);
 
     private static async Task SeedApprovedAndPendingRows(
         ContentSiteIndexStore store,
