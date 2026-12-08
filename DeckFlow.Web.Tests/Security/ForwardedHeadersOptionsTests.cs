@@ -50,4 +50,35 @@ public sealed class ForwardedHeadersOptionsTests
 
         Assert.Equal("feedback:unknown", key);
     }
+
+    [Fact]
+    public void DeriveFeedbackPartitionKey_TwoIpv6SameSlash64_ReturnSameKey()
+    {
+        var first = new DefaultHttpContext();
+        first.Request.Headers["CF-Connecting-IP"] = "2001:db8:abcd:1234::1";
+        var second = new DefaultHttpContext();
+        second.Request.Headers["CF-Connecting-IP"] = "2001:db8:abcd:1234::2";
+
+        Assert.Equal(Program.DeriveFeedbackPartitionKey(first), Program.DeriveFeedbackPartitionKey(second));
+    }
+
+    [Fact]
+    public void DeriveAdminPartitionKey_TwoIpv6SameSlash64_ReturnSameKey()
+    {
+        var first = new DefaultHttpContext();
+        first.Request.Headers["CF-Connecting-IP"] = "2001:db8:abcd:1234::1";
+        var second = new DefaultHttpContext();
+        second.Request.Headers["CF-Connecting-IP"] = "2001:db8:abcd:1234::2";
+
+        Assert.Equal(Program.DeriveAdminPartitionKey(first), Program.DeriveAdminPartitionKey(second));
+    }
+
+    [Fact]
+    public void DeriveAdminPartitionKey_Ipv4MappedIpv6_UsesIpv4Key()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers["CF-Connecting-IP"] = "::ffff:192.0.2.1";
+
+        Assert.Equal("admin:192.0.2.1", Program.DeriveAdminPartitionKey(context));
+    }
 }

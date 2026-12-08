@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -30,25 +28,7 @@ internal static class DeckModulesLookupRateLimit
             ? context.Connection.RemoteIpAddress?.ToString() ?? "unknown"
             : Program.DeriveCloudflareClientIp(context);
 
-        return "deck-modules:" + NormalizeClientIp(clientIp);
-    }
-
-    private static string NormalizeClientIp(string clientIp)
-    {
-        if (!IPAddress.TryParse(clientIp, out var address) || address.AddressFamily != AddressFamily.InterNetworkV6)
-        {
-            return clientIp;
-        }
-
-        if (address.IsIPv4MappedToIPv6)
-        {
-            return address.MapToIPv4().ToString();
-        }
-
-        // Why: group native IPv6 addresses by their network prefix, not interface identifier.
-        var bytes = address.GetAddressBytes();
-        Array.Clear(bytes, 8, 8);
-        return new IPAddress(bytes) + "/64";
+        return "deck-modules:" + ClientIpPartition.Normalize(clientIp);
     }
 
     /// <summary>Creates a fixed-window partition with no request queue.</summary>

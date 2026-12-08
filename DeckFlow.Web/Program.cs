@@ -507,7 +507,7 @@ public partial class Program
     /// "admin:".
     /// </summary>
     internal static string DeriveFeedbackPartitionKey(HttpContext context)
-        => "feedback:" + DeriveCloudflareClientIp(context);
+        => "feedback:" + ClientIpPartition.Normalize(DeriveCloudflareClientIp(context));
 
     /// <summary>
     /// Partition key for the admin basic-auth brute-force throttle (BUG-02). Same CF-Connecting-IP
@@ -515,7 +515,7 @@ public partial class Program
     /// feedback buckets cannot collide.
     /// </summary>
     internal static string DeriveAdminPartitionKey(HttpContext context)
-        => "admin:" + DeriveCloudflareClientIp(context);
+        => "admin:" + ClientIpPartition.Normalize(DeriveCloudflareClientIp(context));
 
     private static bool IsApiPath(PathString path)
         => path.StartsWithSegments("/api") || path.StartsWithSegments("/Admin/api");
