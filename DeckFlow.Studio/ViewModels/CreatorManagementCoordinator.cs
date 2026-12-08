@@ -68,16 +68,22 @@ public sealed class CreatorManagementCoordinator
         return CanonicalSlug(creator, identity);
     }
 
-    /// <summary>Resolves canonical slugs for a batch of creators using one identity lookup.</summary>
+    /// <summary>Resolves canonical slugs for a batch of creators using at most two identity lookups.</summary>
     public async Task<IReadOnlyDictionary<long, string>> ResolveCanonicalSlugsAsync(IReadOnlyList<CreatorSource> creators, CancellationToken ct = default)
     {
-        var representations = creators.SelectMany(creator => new[] { creator.DisplayName, creator.ChannelRef })
+        var names = creators.Select(creator => creator.DisplayName)
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Distinct(CreatorSuppressionMatcher.ValueComparer)
             .ToArray();
-        var identities = await _resolver.ResolveManyAsync(representations, ct);
+        var identities = await _resolver.ResolveManyAsync(names, ct);
+        var channelRefs = creators.Where(creator => identities.GetValueOrDefault(creator.DisplayName) is null)
+            .Select(creator => creator.ChannelRef)
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(CreatorSuppressionMatcher.ValueComparer)
+            .ToArray();
+        var channelIdentities = channelRefs.Length == 0 ? null : await _resolver.ResolveManyAsync(channelRefs, ct);
         return creators.ToDictionary(creator => creator.Id, creator => CanonicalSlug(creator,
-            identities.GetValueOrDefault(creator.DisplayName) ?? identities.GetValueOrDefault(creator.ChannelRef)));
+            identities.GetValueOrDefault(creator.DisplayName) ?? channelIdentities?.GetValueOrDefault(creator.ChannelRef)));
     }
 
     private async Task<CreatorIdentity?> ResolveIdentityAsync(CreatorSource creator, CancellationToken ct)
