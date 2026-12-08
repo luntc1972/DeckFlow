@@ -35,6 +35,12 @@ internal static class DeckModulesLookupRateLimit
     /// <summary>Creates a fixed-window partition with no request queue.</summary>
     internal static RateLimitPartition<string> CreatePartition(HttpContext context, bool isDevelopment)
     {
+        // Why: the action returns 403 for cross-origin requests, so they do no upstream work.
+        if (!SameOriginRequestValidator.IsValid(context.Request))
+        {
+            return RateLimitPartition.GetNoLimiter("deck-modules:cross-origin");
+        }
+
         return RateLimitPartition.GetFixedWindowLimiter(
             DerivePartitionKey(context, isDevelopment),
             _ => new FixedWindowRateLimiterOptions

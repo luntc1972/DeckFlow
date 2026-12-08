@@ -49,6 +49,22 @@ public sealed class DeckModulesLookupRateLimitTests
     }
 
     [Fact]
+    public void CreatePartition_CrossOrigin_UsesSeparateUnlimitedPartition()
+    {
+        var context = CreateContext("203.0.113.10");
+        context.Request.Scheme = "https";
+        context.Request.Host = new HostString("deckflow.gg");
+        context.Request.Headers.Origin = "https://example.invalid";
+
+        var partition = DeckModulesLookupRateLimit.CreatePartition(context, isDevelopment: false);
+
+        Assert.Equal("deck-modules:cross-origin", partition.PartitionKey);
+        using var limiter = partition.Factory(partition.PartitionKey);
+        using var lease = limiter.AttemptAcquire(DeckModulesLookupRateLimit.PermitLimit + 1);
+        Assert.True(lease.IsAcquired);
+    }
+
+    [Fact]
     public void CreatePartition_ParallelAcquiresFromOneClient_GrantExactlyPermitLimitAndOtherClientIsLeased()
     {
         using var limiter = PartitionedRateLimiter.Create<HttpContext, string>(

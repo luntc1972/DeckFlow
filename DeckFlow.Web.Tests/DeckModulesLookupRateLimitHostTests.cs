@@ -2,8 +2,10 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using DeckFlow.Web.Security;
+using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Tests.Infrastructure;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -32,6 +34,23 @@ public sealed class DeckModulesLookupRateLimitHostTests
 
             using var other = await PostAsync(client, "/deck-modules/compile", "203.0.113.20");
             Assert.NotEqual(HttpStatusCode.TooManyRequests, other.StatusCode);
+        });
+    }
+
+    [Fact]
+    public async Task CompileRateLimit_CrossOriginFlood_DoesNotConsumeSameOriginPermits()
+    {
+        await WithHostAsync(async client =>
+        {
+            for (var i = 0; i <= DeckModulesLookupRateLimit.PermitLimit; i++)
+            {
+                using var response = await PostAsync(client, "/deck-modules/compile", "203.0.113.10", "https://example.invalid");
+                Assert.True(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.UnsupportedMediaType,
+                    $"Expected rejection of cross-origin request, got {response.StatusCode}");
+            }
+
+            using var sameOrigin = await PostAsync(client, "/deck-modules/compile", "203.0.113.10", client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, sameOrigin.StatusCode);
         });
     }
 
@@ -81,6 +100,8 @@ public sealed class DeckModulesLookupRateLimitHostTests
         try
         {
             await app.StartAsync();
+            await app.Services.GetRequiredService<IFeatureFlagStore>().SetEnabledAsync("tool.deck-modules.enabled", true);
+            await app.Services.GetRequiredService<IFeatureFlagCache>().ReloadAsync();
             using var client = new HttpClient
             {
                 BaseAddress = new Uri(app.Urls.First()),
@@ -107,13 +128,18 @@ public sealed class DeckModulesLookupRateLimitHostTests
         }
     }
 
-    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string ip)
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, string ip, string? origin = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, path)
         {
             Content = new StringContent("{}", Encoding.UTF8, "application/json"),
         };
         request.Headers.Add("CF-Connecting-IP", ip);
+        if (origin is not null)
+        {
+            request.Headers.Add("Origin", origin);
+        }
+
         return await client.SendAsync(request);
     }
 }
