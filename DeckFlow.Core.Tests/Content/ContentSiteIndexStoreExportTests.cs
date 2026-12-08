@@ -12,13 +12,13 @@ namespace DeckFlow.Core.Tests;
 /// pushed_to_prod_utc integration tests for <see cref="ContentSiteIndexStore"/> using per-fact SQLite files.
 /// Postgres migration verification remains a manual operator step in this phase.
 /// </summary>
-public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
+public sealed class ContentSiteIndexStoreExportTests : IDisposable
 {
     private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _dbPath;
     private readonly ContentSiteIndexStore _store;
 
-    public ContentSiteIndexStorePushedToProdTests()
+    public ContentSiteIndexStoreExportTests()
     {
         _dbPath = Path.Combine(Path.GetTempPath(), $"content-site-index-pushed-{Guid.NewGuid():N}.db");
         _store = new ContentSiteIndexStore(_dbPath);
@@ -36,7 +36,7 @@ public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
     }
 
     [Fact]
-    public async Task EnsureSchemaAsync_AddsPushedToProdColumn_ToFreshAndLegacySchema()
+    public async Task EnsureSchemaAsync_AddsExportStampColumn_ToFreshAndLegacySchema()
     {
         await _store.EnsureSchemaAsync();
         Assert.True(await ColumnExistsAsync("pushed_to_prod_utc"));
@@ -66,7 +66,7 @@ public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
     }
 
     [Fact]
-    public async Task EnsureSchemaAsync_Twice_IsIdempotent_ForPushedToProdColumn()
+    public async Task EnsureSchemaAsync_Twice_IsIdempotent_ForExportStampColumn()
     {
         await CreateLegacySchemaAsync(_dbPath);
 
@@ -81,30 +81,30 @@ public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
     {
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-stamp-target"));
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-stamp-untouched"));
-        var pushedUtc = DateTimeOffset.Parse("2026-06-18T23:14:15.1234567+00:00");
+        var exportedUtc = DateTimeOffset.Parse("2026-06-18T23:14:15.1234567+00:00");
 
         var rowsAffected = await _store.MarkExportedAsync(
             [(ContentSourceType.Youtube, "yt-stamp-target")],
-            pushedUtc);
+            exportedUtc);
 
         var stamped = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-stamp-target");
         var untouched = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-stamp-untouched");
 
         Assert.Equal(1, rowsAffected);
-        Assert.Equal(0, await _store.MarkExportedAsync([(ContentSourceType.Youtube, "unknown-key")], pushedUtc));
+        Assert.Equal(0, await _store.MarkExportedAsync([(ContentSourceType.Youtube, "unknown-key")], exportedUtc));
         Assert.NotNull(stamped);
         Assert.NotNull(untouched);
-        Assert.Equal(pushedUtc, stamped!.PushedToProdUtc);
+        Assert.Equal(exportedUtc, stamped!.PushedToProdUtc);
         Assert.True(stamped.IsVisible);
         Assert.Null(untouched!.PushedToProdUtc);
     }
 
     [Fact]
-    public async Task UpsertContentColumnsOnlyAsync_PreservesExistingPushedToProdStamp()
+    public async Task UpsertContentColumnsOnlyAsync_PreservesExistingExportStamp()
     {
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-preserve-pushed"));
-        var pushedUtc = DateTimeOffset.Parse("2026-06-18T22:00:00+00:00");
-        await _store.MarkExportedAsync([(ContentSourceType.Youtube, "yt-preserve-pushed")], pushedUtc);
+        var exportedUtc = DateTimeOffset.Parse("2026-06-18T22:00:00+00:00");
+        await _store.MarkExportedAsync([(ContentSourceType.Youtube, "yt-preserve-pushed")], exportedUtc);
 
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-preserve-pushed",
@@ -116,11 +116,11 @@ public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
         Assert.NotNull(row);
         Assert.Equal("Updated after distill", row!.Title);
         Assert.Equal("content-kb/command-zone/yt-preserve-pushed-v2.md", row.ArtifactPath);
-        Assert.Equal(pushedUtc, row.PushedToProdUtc);
+        Assert.Equal(exportedUtc, row.PushedToProdUtc);
     }
 
     [Fact]
-    public async Task NeverStampedRow_ReadsNullPushedToProdUtc()
+    public async Task NeverStampedRow_ReadsNullExportStamp()
     {
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-never-stamped"));
 
@@ -131,7 +131,7 @@ public sealed class ContentSiteIndexStorePushedToProdTests : IDisposable
     }
 
     [Fact]
-    public void CreateTableDdl_AndContentOnlyUpsert_KeepPushedToProdSeparateFromUpsertWriter()
+    public void CreateTableDdl_AndContentOnlyUpsert_KeepExportStampSeparateFromUpsertWriter()
     {
         var postgres = GetPrivateSql("PostgresCreateTableSql");
         var sqlite = GetPrivateSql("SqliteCreateTableSql");
