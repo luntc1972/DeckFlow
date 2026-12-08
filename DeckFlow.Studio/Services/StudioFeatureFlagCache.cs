@@ -12,7 +12,7 @@ public sealed class StudioFeatureFlagCache(ILogger<StudioFeatureFlagCache> logge
     public bool IsEnabled(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        if (FeatureFlagStore.SeedDefaults.TryGetValue(key, out bool enabled))
+        if (FeatureFlagSeedDefaults.SeedDefaults.TryGetValue(key, out bool enabled))
         {
             return enabled;
         }
@@ -26,7 +26,7 @@ public sealed class StudioFeatureFlagCache(ILogger<StudioFeatureFlagCache> logge
     }
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<string, bool> Snapshot() => FeatureFlagStore.SeedDefaults;
+    public IReadOnlyDictionary<string, bool> Snapshot() => FeatureFlagSeedDefaults.SeedDefaults;
 
     /// <inheritdoc />
     public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

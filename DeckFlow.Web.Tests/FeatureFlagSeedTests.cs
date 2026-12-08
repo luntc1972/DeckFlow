@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DeckFlow.Web.Services.FeatureFlags;
@@ -13,18 +12,21 @@ namespace DeckFlow.Web.Tests;
 
 public sealed class FeatureFlagSeedTests : IDisposable
 {
-    [Theory]
-    [InlineData("PostgresSeedSql")]
-    [InlineData("SqliteSeedSql")]
-    public void SeedSql_AllRows_MatchDefaults(string fieldName)
+    public static TheoryData<string> SeedSql => new()
     {
-        const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
-        string sql = Assert.IsType<string>(typeof(FeatureFlagStore).GetField(fieldName, flags)?.GetRawConstantValue());
+        FeatureFlagStore.PostgresSeedSql,
+        FeatureFlagStore.SqliteSeedSql,
+    };
+
+    [Theory]
+    [MemberData(nameof(SeedSql))]
+    public void SeedSql_AllRows_MatchDefaults(string sql)
+    {
         var rows = Regex.Matches(sql, @"\('([^']+)',\s*(TRUE|FALSE|0|1)\)")
             .Select(match => new KeyValuePair<string, bool>(
                 match.Groups[1].Value, match.Groups[2].Value is "TRUE" or "1"))
             .ToArray();
-        var defaults = FeatureFlagStore.SeedDefaults;
+        var defaults = FeatureFlagSeedDefaults.SeedDefaults;
 
         Assert.NotEmpty(rows);
         Assert.Equal(defaults.OrderBy(pair => pair.Key, StringComparer.Ordinal),
@@ -75,15 +77,6 @@ public sealed class FeatureFlagSeedTests : IDisposable
         var flags = await BootstrapAsync();
 
         Assert.True(flags["tool.help.enabled"]);
-    }
-
-    [Fact]
-    public void PostgresSeedSql_SeedsDeckModulesFlagOff()
-    {
-        var field = typeof(FeatureFlagStore).GetField("PostgresSeedSql", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-        var sql = field?.GetValue(null) as string;
-
-        Assert.Contains("('tool.deck-modules.enabled', FALSE)", sql);
     }
 
     [Fact]
