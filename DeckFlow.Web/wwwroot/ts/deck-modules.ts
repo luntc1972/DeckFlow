@@ -456,7 +456,6 @@ interface Window {
     const inlineDiagnosticLimit = 10;
     const legalityNotCheckedSentence = 'Legality was not checked: card lookup is turned off. This is not a finding about your deck.';
     const verifiedLegalSentence = 'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.';
-    const lookupDependentRules = new Set(['UnverifiableCardFacts', 'ColorIdentityUnchecked']);
     const unverifiableSentence = (identifiers: string[], limit = inlineDiagnosticLimit) => {
         const n = identifiers.length;
         const noun = n === 1 ? 'card' : 'cards';
@@ -486,6 +485,7 @@ interface Window {
         ['UnverifiableCardFacts', { tier: 'notice', render: identifiers => unverifiableSentence(identifiers) }],
         ['ColorIdentityUnchecked', { tier: 'notice', render: identifiers => `Color identity was not checked because the commander could not be verified: ${identifiers.join('; ')}.` }],
     ]);
+    const lookupDependentRules = new Set([...diagnosticRules].filter(([, rule]) => rule.tier === 'notice').map(([key]) => key));
     const diagnosticRuleFor = (item: unknown): DiagnosticRule | undefined => {
         const rule = item && typeof item === 'object' ? (item as { rule?: unknown }).rule : undefined;
         return typeof rule === 'string' ? diagnosticRules.get(rule) : undefined;
