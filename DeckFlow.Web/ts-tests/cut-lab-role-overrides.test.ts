@@ -50,6 +50,9 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  delete (Object as any).roles;
+  delete (Object as any).roleKeys;
+  delete (Object as any).roleEdited;
   document.body.innerHTML = '';
   fetchMock.mockReset();
 });
@@ -507,6 +510,28 @@ describe('JSON role edits', () => {
   const submit = (form: HTMLFormElement): void => {
     form.querySelector<HTMLButtonElement>('[data-cut-lab-role-suggest="ramp"]')!.click();
   };
+  it('keeps constructor role edits on card data without mutating global Object', async () => {
+    const form = setup();
+    document.body.insertAdjacentHTML('beforeend', '<button data-cutlab-card-open="constructor">constructor</button>');
+    fetchMock.mockResolvedValueOnce({ ok: true, headers: new Headers(), json: async () => ({
+      patch: buildPatch(buildStateJson(98), { nextProposal: null, quantityTuners: [] }),
+      cardName: 'constructor', roleKeys: ['draw'], roleLabel: 'Card draw', roleEdited: true,
+    }) });
+    submit(form);
+    await flushAdjustSubmit();
+    expect(Object.prototype.hasOwnProperty.call(Object, 'roles')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(Object, 'roleKeys')).toBe(false);
+    openRoleCard('constructor');
+    expect(document.querySelector('[data-cut-lab-role-chips]')?.textContent).toContain('Card draw');
+  });
+  it('reads an own __proto__ card-text JSON entry through the modal', () => {
+    buildFixture(); editor();
+    document.querySelector('#cutlab-card-text-data')!.textContent = '{"__proto__":{"oracleText":"Prototype card text","roles":"Card draw","roleKeys":"draw"}}';
+    document.body.insertAdjacentHTML('beforeend', '<button data-cutlab-card-open="__proto__">__proto__</button>');
+    openRoleCard('__proto__');
+    expect(document.querySelector('[data-cutlab-modal-oracle]')?.textContent).toBe('Prototype card text');
+    expect(document.querySelector('[data-cut-lab-role-chips]')?.textContent).toContain('Card draw');
+  });
   it('inserts role chips by alphabetical rank despite commander-first pool rows', async () => {
     const form = setup();
     document.body.insertAdjacentHTML('beforeend', `

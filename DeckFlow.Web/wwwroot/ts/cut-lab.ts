@@ -2452,6 +2452,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return button;
   };
 
+  const toLookup = <T>(source: Record<string, T> | null | undefined): Record<string, T> =>
+    Object.assign(Object.create(null), source);
+
   const getCardTextData = (): Record<string, CutLabCardTextEntry> => {
     if (cardTextByCardNameCache) {
       return cardTextByCardNameCache;
@@ -2459,15 +2462,15 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const dataElement = document.getElementById('cutlab-card-text-data');
     if (!dataElement) {
-      cardTextByCardNameCache = {};
+      cardTextByCardNameCache = toLookup<CutLabCardTextEntry>(null);
       return cardTextByCardNameCache;
     }
 
     try {
       const parsed = JSON.parse(dataElement.textContent ?? '') as unknown;
-      cardTextByCardNameCache = parsed && typeof parsed === 'object' ? parsed as Record<string, CutLabCardTextEntry> : {};
+      cardTextByCardNameCache = toLookup(parsed && typeof parsed === 'object' ? parsed as Record<string, CutLabCardTextEntry> : null);
     } catch {
-      cardTextByCardNameCache = {};
+      cardTextByCardNameCache = toLookup<CutLabCardTextEntry>(null);
     }
 
     return cardTextByCardNameCache;
@@ -3451,7 +3454,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     // A patch may omit the combo map (older/cached responses, light adjust path); treat a
     // missing map as "no badges" so a stale fixture cannot abort the whole findings re-render.
-    const comboBadgeByCardName = patch.comboBadgeByCardName ?? {};
+    const comboBadgeByCardName = toLookup(patch.comboBadgeByCardName);
     syncCardTextData(patch.cardTextByCardName);
     syncCardTextComboContexts(comboBadgeByCardName);
 
@@ -4252,7 +4255,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     setStickyField(stickyAccepted, formatCutsAcceptedSoFar(patch.cutsMade.length));
   };
 
-  let softKeepRoundLabels: Record<string, string> = {};
+  let softKeepRoundLabels = toLookup<string>(null);
 
   const applyServerPatch = (
     patch: CutLabUiPatch,
@@ -4260,7 +4263,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     options: { preserveCutsSection?: boolean; preserveProposal?: boolean; preserveFindings?: boolean; adjustedCardName?: string } = {},
   ): void => {
     ++serverPatchRevision;
-    softKeepRoundLabels = patch.softKeepRoundLabels ?? {};
+    softKeepRoundLabels = toLookup(patch.softKeepRoundLabels);
     const shouldRenderProposal = patch.nextProposal !== null && (!options.preserveProposal || patch.nextProposal.isTerminal);
     writeDecisionStateToHiddenInputs(patch.cutLabStateJson);
     setExportEnabled(patch.canBuildExport);
@@ -5481,9 +5484,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       if (lockedCards.has(normalizeAsciiCase(decision.cardName))) {
         continue;
       }
-      const roundLabel = Object.prototype.hasOwnProperty.call(softKeepRoundLabels, decision.cardName)
-        ? softKeepRoundLabels[decision.cardName] ?? decision.round
-        : decision.round;
+      const roundLabel = softKeepRoundLabels[decision.cardName] ?? decision.round;
       const row = { cardName: decision.cardName, roundKey: decision.round, roundLabel, ordinal: decision.ordinal };
       const softKeepKind = softKeepKindOf(decision.kind);
       if (softKeepKind === 'kept') {
@@ -6293,7 +6294,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   };
 
   const initializeCutLab = (): void => {
-    softKeepRoundLabels = JSON.parse(document.querySelector('[data-cut-lab-soft-keep-round-labels]')?.textContent ?? '{}') as Record<string, string>;
+    softKeepRoundLabels = toLookup(JSON.parse(document.querySelector('[data-cut-lab-soft-keep-round-labels]')?.textContent ?? '{}') as Record<string, string>);
     initializeThemeFold();
     initializeSectionCollapseState();
     relocateScenarioSection();
