@@ -93,7 +93,7 @@ Current behavior:
 
 **Request pacing (HARV-12)**
 
-- Every Archidekt request the web app sends goes through one process-wide limiter: harvest runs, admin deck URL submissions, creator-style owner lookups, and user-facing deck imports such as deck sync. Retry attempts are paced too. Interactive requests get no exemption and can wait behind harvest traffic.
+- Every Archidekt request the web app sends goes through one process-wide limiter: harvest runs, admin deck URL submissions, and user-facing deck imports such as deck sync. Retry attempts are paced too. Interactive requests get no exemption and can wait behind harvest traffic.
 - The limit is 20 requests per minute, so request starts are at least 3 seconds apart.
 - A `Retry-After` of up to 60 seconds on HTTP 429 is honoured before the next request. A longer `Retry-After`, or three consecutive HTTP 429 responses, trips the limiter.
 - A trip ends the harvest run at once and records it as failed. The deck being imported stays queued rather than being marked skipped, and the rest of the batch is not attempted, so the next run picks them up.
@@ -180,7 +180,7 @@ dotnet run --project DeckFlow.CLI -- category-find \
   --card "Guardian Project" --cache-seconds 20
 ```
 
-Local Content KB distillation selects its LLM backend with `DECKFLOW_LLM_PROVIDER` (`openai` by default, `claude` for the local CLI subscription backend). See [Studio setup](../DeckFlow.Studio/STUDIO-SETUP.md) for configuration.
+Local Content KB distillation selects its LLM backend with `DECKFLOW_LLM_PROVIDER` (`openai` by default, `claude` for the local CLI subscription backend). See [Studio setup](../DeckFlow.Studio/STUDIO-SETUP.md#local-knowledge-base-operations) for configuration.
 
 Studio resolves the private artifact root from `DECKFLOW_KB_ROOT` first and `ContentKb:PrivateRoot` second. Artifacts remain local; the public Web app no longer serves the corpus, and Studio does not sync it to production.
 

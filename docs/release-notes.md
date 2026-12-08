@@ -9,7 +9,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 ### Unreleased — Local-only Knowledge Base and creator tools (2026-12-07)
 
 - **Local-only corpus:** The public site no longer serves the content knowledge base or creator admin pages. Creator Style, Creator Profile and YouTube Export now run in Studio.
-- **Studio:** Production sync and coverage pages are removed. Creator Sources supports local Suppress and Unsuppress actions; Harvest and Review honor them immediately without purging content.
+- **Studio:** Production sync and coverage pages are removed. The Creators page (`/creators`) supports local Suppress and Unsuppress actions; Harvest and Review honor them without purging content. Unsuppress removes only the creator’s own entry, and entries belonging to another creator are identified separately. Harvest matches current Creators display names.
+- **Private-root publish:** Home no longer shows a production connection indicator. Home and Review report Never published, Published-hidden, Published and Local-newer. Publish records the export stamp only after successful seed export and artifact copy; if recording fails, the exported files remain and Studio warns the operator.
 
 ### 2026.12.2 — Cut Lab navigation and workflow (2026-12-07)
 
