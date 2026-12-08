@@ -1667,7 +1667,7 @@ describe('DeckFlowDeckModules', () => {
         await compileDiagnosticReport();
         expect(document.querySelectorAll('[data-deck-modules-diagnostics] li')).toHaveLength(0);
         expect(verifiedLine().hidden).toBe(false);
-        expect(verifiedLine().textContent).toBe(verifiedText);
+        expect(verifiedLine().textContent).toBe(`No legality findings. ${verifiedText}`);
     });
 
     it('renderDiagnostic_UnverifiableCardFacts_NamesUpToTenInlineAndTheRestInDetails', async () => {
@@ -1723,7 +1723,33 @@ describe('DeckFlowDeckModules', () => {
         await prepareDiagnosticReports(verifiedReport);
         await compileDiagnosticReport();
         expect(verifiedLine().hidden, 'RED renderReport_VerifiedLegalWithNoDiagnostics_ShowsVerifiedLine').toBe(false);
-        expect(verifiedLine().textContent).toBe(verifiedText);
+        expect(verifiedLine().firstElementChild?.tagName).toBe('STRONG');
+        expect(verifiedLine().firstElementChild?.textContent).toBe('No legality findings.');
+        expect(verifiedLine().textContent).toBe(`No legality findings. ${verifiedText}`);
+    });
+
+    it('renderReport_VerifiedShown_RendersNoDiagnosticGroup', async () => {
+        await prepareDiagnosticReports(verifiedReport);
+        await compileDiagnosticReport();
+        expect(diagnosticGroups()).toHaveLength(0);
+    });
+
+    it('renderReport_VerifiedThenFinding_ClearsLead', async () => {
+        await prepareDiagnosticReports(verifiedReport, { diagnostics: [{ rule: 'BannedCard', affectedIdentifiers: ['Black Lotus'] }], isVerifiedLegal: true });
+        await compileDiagnosticReport();
+        expect(verifiedLine().querySelector('strong')?.textContent).toBe('No legality findings.');
+        await compileDiagnosticReport();
+        expect(verifiedLine().hidden).toBe(true);
+        expect(verifiedLine().textContent).toBe('');
+        expect(verifiedLine().querySelector('strong')).toBeNull();
+    });
+
+    it('renderReport_NotVerifiedNoDiagnostics_RendersNothing', async () => {
+        await prepareDiagnosticReports({ diagnostics: [], isVerifiedLegal: false, legalityLookupDisabled: false });
+        await compileDiagnosticReport();
+        expect(document.querySelector('[data-deck-modules-diagnostics]')!.children).toHaveLength(0);
+        expect(verifiedLine().hidden).toBe(true);
+        expect(verifiedLine().textContent).toBe('');
     });
 
     it('renderReport_DiagnosticsPresent_HidesVerifiedLine', async () => {

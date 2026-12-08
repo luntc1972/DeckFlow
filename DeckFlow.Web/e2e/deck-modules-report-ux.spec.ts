@@ -63,3 +63,27 @@ test('findings and notices render as two headed groups with distinct rails', asy
   await expect(page.locator('[data-deck-modules-verified]')).toBeHidden();
   await page.unroute('**/deck-modules/compile');
 });
+
+
+test('verified result is a railed panel between the diagnostics and the compiled deck', async ({ page }) => {
+  await prepareDeck(page);
+  await assertPageLegalityLookupOff(page);
+  await stubCompile(page, () => ({ diagnostics: [], isVerifiedLegal: true, legalityLookupDisabled: false }));
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'),
+    page.locator('[data-deck-modules-compile]').click(),
+  ]);
+  const verified = page.locator('[data-deck-modules-verified]');
+  await expect(verified).toBeVisible();
+  await expect(verified.locator('strong')).toHaveText('No legality findings.');
+  await expect(page.locator('[data-deck-modules-diagnostic-group]')).toHaveCount(0);
+  await expect(verified).toHaveCSS('border-inline-start-width', '4px');
+  expect(await page.evaluate(() => {
+    const diagnostics = document.querySelector('[data-deck-modules-diagnostics]')!;
+    const verified = document.querySelector('[data-deck-modules-verified]')!;
+    const compiled = document.querySelector('[data-deck-modules-compiled]')!;
+    return Boolean(diagnostics.compareDocumentPosition(verified) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && Boolean(verified.compareDocumentPosition(compiled) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })).toBe(true);
+  await page.unroute('**/deck-modules/compile');
+});

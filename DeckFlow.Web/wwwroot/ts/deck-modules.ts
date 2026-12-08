@@ -472,6 +472,9 @@ interface Window {
         const items: unknown[] = Array.isArray(report.diagnostics) ? report.diagnostics : [];
         return items.filter(item => !(report.legalityLookupDisabled === true && item && typeof item === 'object' && lookupDependentRules.has((item as { rule: string }).rule)));
     };
+    // Keep the rendered all-clear and its announcement on the same condition.
+    const verifiedLegalShown = (report: Record<string, unknown>): boolean =>
+        report.legalityLookupDisabled !== true && Array.isArray(report.diagnostics) && report.diagnostics.length === 0 && report.isVerifiedLegal === true;
     const strategyLabel = (id: string): string => {
         const direct = draft?.alternatives.find(alternative => alternative.id === id)?.name.trim();
         if (direct) return direct;
@@ -504,7 +507,6 @@ interface Window {
     };
     const renderDiagnostics = (report: Record<string, unknown>) => {
         const lookupDisabled = report.legalityLookupDisabled === true;
-        const items = Array.isArray(report.diagnostics) ? report.diagnostics : [];
         const diagnostics = query<HTMLElement>('[data-deck-modules-diagnostics]');
         if (diagnostics) {
             diagnostics.replaceChildren();
@@ -526,9 +528,15 @@ interface Window {
         }
         const verified = query<HTMLElement>('[data-deck-modules-verified]');
         if (verified) {
-            const show = !lookupDisabled && Array.isArray(report.diagnostics) && items.length === 0 && report.isVerifiedLegal === true;
+            const show = verifiedLegalShown(report);
             verified.hidden = !show;
-            verified.textContent = show ? verifiedLegalSentence : '';
+            if (show) {
+                const strong = document.createElement('strong');
+                strong.textContent = 'No legality findings.';
+                verified.replaceChildren(strong, document.createTextNode(' ' + verifiedLegalSentence));
+            } else {
+                verified.replaceChildren();
+            }
         }
     };
     const renderReport = (report: Record<string, unknown>) => { const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-report-total]', report.totalCardCount); set('[data-deck-modules-report-strategy]', report.selectedStrategyName); set('[data-deck-modules-report-mana]', report.selectedManaSupportModuleName); renderList('[data-deck-modules-compiled]', report.entries); renderDiagnostics(report); const swap = report.swapPlan as Record<string, unknown> | undefined; renderList('[data-deck-modules-swap="add"]', swap?.toAdd); renderList('[data-deck-modules-swap="remove"]', swap?.toRemove); renderList('[data-deck-modules-swap="reset"]', swap?.toReset); };

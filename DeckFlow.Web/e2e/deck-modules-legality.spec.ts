@@ -61,7 +61,8 @@ test('verified line follows the compile response', async ({ page }) => {
   const verified = page.locator('[data-deck-modules-verified]');
   await expect(verified).toBeVisible();
   await expect(verified).toHaveText(
-    'Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.');
+    'No legality findings. Checked with Scryfall card data: no banned or not legal cards, no card over its Commander copy limit, and no card outside the command zone color identity.');
+  await expect(verified.locator('strong')).toHaveText('No legality findings.');
   await page.unroute('**/deck-modules/compile');
   await compile(page);
   await expect(verified).toBeHidden();
