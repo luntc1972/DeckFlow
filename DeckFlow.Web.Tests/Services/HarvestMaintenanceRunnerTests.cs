@@ -20,6 +20,7 @@ namespace DeckFlow.Web.Tests;
 [Collection("CategoryKnowledgeStoreTests")]
 public sealed class HarvestMaintenanceRunnerTests
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     [Fact]
     public async Task Drain_StartedThroughRunner_RemovesOverCapDecks()
     {
@@ -199,7 +200,7 @@ public sealed class HarvestMaintenanceRunnerTests
             Assert.Equal(HarvestMaintenanceRunState.Interrupted, status.State); Assert.Equal(id, status.RunId); Assert.Equal(0, status.DecksAffected); Assert.Equal(now, status.EndedUtc);
             Assert.Equal("Retention drain interrupted by restart at 2026-11-11 08:00:00 UTC, 0 decks done — press Retention drain to resume.", HarvestMaintenanceStatusText.Describe(status, now).Headline);
         }
-        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { ClearPool(path); File.Delete(path); }
     }
 
     [Fact]
@@ -262,7 +263,7 @@ public sealed class HarvestMaintenanceRunnerTests
             Assert.Equal(HarvestMaintenanceRunState.Interrupted, status.State);
             Assert.StartsWith("Retention drain interrupted by restart at", HarvestMaintenanceStatusText.Describe(status, DateTimeOffset.UtcNow).Headline);
         }
-        finally { await first.StopAsync(default); Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { await first.StopAsync(default); ClearPool(path); File.Delete(path); }
     }
 
     [Fact]
@@ -278,7 +279,7 @@ public sealed class HarvestMaintenanceRunnerTests
             Assert.Equal(HarvestMaintenanceRunState.Finished, status.State);
             Assert.Equal("Marker backfill: Done.", HarvestMaintenanceStatusText.Describe(status, DateTimeOffset.UtcNow).Headline);
         }
-        finally { await first.StopAsync(default); Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); File.Delete(path); }
+        finally { await first.StopAsync(default); ClearPool(path); File.Delete(path); }
     }
 
     [Fact]

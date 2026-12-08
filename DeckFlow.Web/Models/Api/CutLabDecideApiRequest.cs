@@ -31,4 +31,13 @@ public enum CutLabDecideAction
 
     /// <summary>Restore a previously accepted cut by removing all recorded decisions for the card.</summary>
     Restore,
+
+    /// <summary>Remove only the latest rejected or deferred entry for the card.</summary>
+    Undo,
+}
+
+internal static class CutLabDecideActionExtensions
+{
+    internal static bool OperatesOnExistingDecision(this CutLabDecideAction action)
+        => action is CutLabDecideAction.Restore or CutLabDecideAction.Undo;
 }

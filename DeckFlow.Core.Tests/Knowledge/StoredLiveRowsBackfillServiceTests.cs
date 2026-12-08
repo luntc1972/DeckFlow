@@ -9,6 +9,7 @@ namespace DeckFlow.Core.Tests.Knowledge;
 
 public sealed class StoredLiveRowsBackfillServiceTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "stored-live-backfill-" + Guid.NewGuid().ToString("N"));
     private string DatabasePath => Path.Combine(_directory, "knowledge.db");
     private const string OracleExistsSql = "EXISTS (SELECT 1 FROM sources s INNER JOIN card_deck_totals t ON t.source_id = s.id WHERE s.deck_queue_id = q.id AND SUBSTR(s.source, 1, 15) = 'archidekt_live:')";
@@ -181,7 +182,7 @@ public sealed class StoredLiveRowsBackfillServiceTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
+        ClearPool(DatabasePath);
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
 }

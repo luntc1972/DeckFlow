@@ -6,6 +6,7 @@ namespace DeckFlow.Core.Tests;
 
 public sealed class CliPrivateRootDefaultsTests
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private static readonly SemaphoreSlim ConsoleErrorLock = new(1, 1);
 
     [Fact]
@@ -104,7 +105,7 @@ public sealed class CliPrivateRootDefaultsTests
             Serilog.Log.Logger,
             CancellationToken.None));
 
-        SqliteConnection.ClearAllPools();
+        ClearPool(Path.Combine(root.Path, "content-kb.db"));
         Assert.DoesNotContain(PrivateKbRoot.EnvironmentVariableName, error, StringComparison.Ordinal);
     }
 

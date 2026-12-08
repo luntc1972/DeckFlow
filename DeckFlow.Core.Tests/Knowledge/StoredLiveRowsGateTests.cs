@@ -8,6 +8,7 @@ namespace DeckFlow.Core.Tests.Knowledge;
 /// <summary>Specifies maintenance behavior while legacy marker rows are pending.</summary>
 public sealed class StoredLiveRowsGateTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "stored-live-gate-" + Guid.NewGuid().ToString("N"));
     private string DatabasePath => Path.Combine(_directory, "knowledge.db");
     private static DeckPruningOptions Options => new() { PerCommanderCap = 1, Pause = TimeSpan.Zero, MinFreeDiskBytes = 0 };
@@ -87,7 +88,7 @@ public sealed class StoredLiveRowsGateTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
+        ClearPool(DatabasePath);
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
 }

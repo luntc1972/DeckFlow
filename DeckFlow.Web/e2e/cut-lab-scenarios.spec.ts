@@ -92,44 +92,79 @@ test.afterEach(async ({ page }) => {
   await clearScenarioStorage(page);
 });
 
-test('locking the current proposal disables decisions and explains why', async ({ page }) => {
+const readDecisions = async (page: Page): Promise<unknown[]> =>
+  JSON.parse(await getMainStateInput(page).inputValue()).decisions;
+
+const expectNextUnlockedProposal = async (proposal: Locator, lockedCard: string): Promise<void> => {
+  await expect(proposal).not.toHaveAttribute('data-cut-lab-card', lockedCard);
+  await expect(proposal).toHaveAttribute('data-cut-lab-card', /.+/);
+  for (const decision of ['accept', 'reject', 'defer']) {
+    const button = proposal.locator(`.cutlab-decision-btn--${decision}`);
+    await expect(button).toBeVisible();
+    await expect(button).toBeEnabled();
+  }
+};
+
+test('locking the current proposal via its pool row advances without recording a decision', async ({ page }) => {
   await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
   await waitForCutRounds(page);
 
   const proposal = page.locator('.cutlab-proposal');
-  const proposalHeading = await proposal.locator('.cutlab-proposal__heading').textContent();
-  const proposedCard = proposalHeading?.replace(/^Proposed cut:\s*/, '').trim() ?? '';
-  const row = page.locator('tr[data-cut-lab-card]').filter({ hasText: proposedCard });
+  const proposedCard = await proposal.getAttribute('data-cut-lab-card') ?? '';
+  expect(proposedCard).not.toBe('');
+  const decisionsBeforeLock = await readDecisions(page);
+  const row = page.locator(`tr[data-cut-lab-card=${JSON.stringify(proposedCard)}]`);
 
   await expandCutLabSection(page, 'cut-lab-section-lock-pool');
   await row.locator('input[data-cut-lab-lock-card]').check();
   await expandCutLabSection(page, 'cut-lab-section-cut-rounds');
 
-  await expect(proposal.locator('.cutlab-decision-btn--accept')).toBeDisabled();
-  await expect(proposal.locator('.cutlab-decision-btn--reject')).toBeDisabled();
-  await expect(proposal.locator('.cutlab-decision-btn--defer')).toBeDisabled();
-  await expect(proposal.locator('[data-cut-lab-decision-error]')).toContainText(`${proposedCard} is locked. Unlock it before deciding.`);
+  await expectNextUnlockedProposal(proposal, proposedCard);
+  expect(await readDecisions(page)).toEqual(decisionsBeforeLock);
 });
 
-test('locking the proposed card via the card dialog disables decisions and shows the locked message', async ({ page }) => {
+test('locking the current proposal via the card dialog advances without recording a decision', async ({ page }) => {
   await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
   await waitForCutRounds(page);
 
   const proposal = page.locator('.cutlab-proposal');
-  const proposedCard = await proposal.getAttribute('data-cut-lab-card');
+  const proposedCard = await proposal.getAttribute('data-cut-lab-card') ?? '';
+  expect(proposedCard).not.toBe('');
+  const decisionsBeforeLock = await readDecisions(page);
   await proposal.locator('[data-cutlab-card-open]').click();
   await page.locator('[data-cutlab-modal-lock]').click();
   await page.locator('[data-cutlab-modal-close]').click();
 
-  await expect(proposal.locator('.cutlab-decision-btn--accept')).toBeDisabled();
-  await expect(proposal.locator('.cutlab-decision-btn--reject')).toBeDisabled();
-  await expect(proposal.locator('.cutlab-decision-btn--defer')).toBeDisabled();
-  const message = proposal.locator('[data-cut-lab-decision-error]');
-  await expect(message).toContainText(`${proposedCard} is locked. Unlock it before deciding.`);
-  await expect(message).toHaveAttribute('role', 'alert');
-  await expect(message).toBeVisible();
-  await expect(message).toBeInViewport();
+  await expectNextUnlockedProposal(proposal, proposedCard);
+  expect(await readDecisions(page)).toEqual(decisionsBeforeLock);
 });
+
+for (const { decision, section, undoAction } of [
+  { decision: 'reject', section: 'kept', undoAction: 'keep' },
+  { decision: 'defer', section: 'deferred', undoAction: 'defer' },
+]) {
+  test(`${decision} adds the proposal to ${section} and Undo removes it without recording a decision`, async ({ page }) => {
+    await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });
+    await waitForCutRounds(page);
+
+    const proposal = page.locator('.cutlab-proposal');
+    const proposedCard = await proposal.getAttribute('data-cut-lab-card') ?? '';
+    expect(proposedCard).not.toBe('');
+    const decisionsBefore = await readDecisions(page);
+
+    await waitForDecide(page, () => proposal.locator(`.cutlab-decision-btn--${decision}`).click());
+    const sectionId = `cut-lab-section-${section}`;
+    const row = page.locator(`#${sectionId} .cutlab-cuts-made__row`).filter({ hasText: proposedCard });
+    await expect(row).toHaveCount(1);
+    await expandCutLabSection(page, sectionId);
+    await expect(row).toBeVisible();
+    expect(await readDecisions(page)).toHaveLength(decisionsBefore.length + 1);
+
+    await waitForDecide(page, () => row.getByRole('button', { name: `Undo ${undoAction} for ${proposedCard}`, exact: true }).click());
+    await expect(row).toHaveCount(0);
+    expect(await readDecisions(page)).toEqual(decisionsBefore);
+  });
+}
 
 test('saves a named scenario, then restores the saved session after a fresh import', async ({ page }) => {
   const savedBracket = '4';

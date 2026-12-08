@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DeckFlow.Web.Controllers;
@@ -29,6 +30,36 @@ namespace DeckFlow.Web.Tests;
 public sealed class CutLabViewRenderTests
 {
     private static readonly IReadOnlyDictionary<string, CutLabCardTextView> EmptyCardTextByCardName = new Dictionary<string, CutLabCardTextView>(StringComparer.OrdinalIgnoreCase);
+
+    [Fact]
+    public async Task SoftKeepRoundLabels_ScriptBreakoutPayload_EncodesAndRoundTripsDictionary()
+    {
+        var labels = new Dictionary<string, string>
+        {
+            ["</script><script>alert(1)</script>"] = "<!--</script><script>alert(1)</script>"
+        };
+        string html = await RenderAsync(new CutLabViewModel { HasResult = true, SoftKeepRoundLabels = labels });
+        Match script = Regex.Match(html, """<script type="application/json" data-cut-lab-soft-keep-round-labels>([\s\S]*?)</script>""");
+
+        Assert.DoesNotContain("</script><script>", html, StringComparison.Ordinal);
+        Assert.True(script.Success);
+        // Why: the lazy group stops at the first </script>, so a breakout truncates the JSON and fails the round-trip.
+        Assert.Equal(labels, JsonSerializer.Deserialize<Dictionary<string, string>>(script.Groups[1].Value));
+    }
+
+    [Fact]
+    public async Task ImportInstructions_EmptyPool_RenderInsideImportFormOnly()
+    {
+        const string instructions = "Paste a Moxfield or Archidekt URL, or paste your decklist text, then choose Import pool. Cut Lab is for an oversized pool — 101 to 150 cards plus your commander.";
+        string html = await RenderAsync(new CutLabViewModel());
+        string importForm = Regex.Match(html, """<form\b[^>]*\bdata-cache-key="cut-lab"[^>]*>[\s\S]*?</form>""").Value;
+        string emptyPanel = Regex.Match(html, """<h2>No pool imported yet</h2>[\s\S]*?</section>""").Value;
+
+        Assert.NotEmpty(importForm);
+        Assert.NotEmpty(emptyPanel);
+        Assert.Contains(instructions, importForm, StringComparison.Ordinal);
+        Assert.DoesNotContain(instructions, emptyPanel, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task RoleFloors_LockableNonemptyGroup_RendersDistinctSynchronizedButton()
@@ -976,6 +1007,24 @@ public sealed class CutLabViewRenderTests
         Assert.DoesNotContain("data-cut-lab-swap-card=\"Pending Card\"", html);
         Assert.Single(Regex.Matches(html, "data-cut-lab-swap-card="));
         Assert.Matches("data-cut-lab-constraints-package-count[^>]*>[^<]*</span>\\s*<span class=\"cutlab-constraints-summary__label\">packages locked</span>\\s*<a[^>]*data-cut-lab-tab-link(?=[\\s>])", html);
+    }
+
+    [Fact]
+    public async Task RenderAsync_Proposal_RendersHiddenLockButtonWithoutRejectAndLock()
+    {
+        var model = BuildTwinBadgeModel() with
+        {
+            Proposal = new CutLabProposalView { HasProposal = true, CardName = "Pending Card", RoundKey = "test-round" },
+            Kept = [new CutLabCutMadeRowView { CardName = "Kept Card", RoundKey = "round-1", RoundLabel = "Round 1" }],
+            Deferred = [new CutLabCutMadeRowView { CardName = "Deferred Card", RoundKey = "round-2", RoundLabel = "Round 2" }],
+        };
+
+        string html = await RenderAsync(model);
+
+        Assert.Matches("<button[^>]*data-cut-lab-proposal-lock[^>]*hidden[^>]*>", html);
+        Assert.Matches("cut-lab-section-kept[\\s\\S]*name=\"Decision\" value=\"undo\"[\\s\\S]*data-cut-lab-row-lock=\"Kept Card\"[^>]*hidden", html);
+        Assert.Matches("cut-lab-section-deferred[\\s\\S]*name=\"Decision\" value=\"undo\"[\\s\\S]*data-cut-lab-row-lock=\"Deferred Card\"[^>]*hidden", html);
+        Assert.DoesNotContain("Reject &amp; lock", html, StringComparison.Ordinal);
     }
 
     private static CutLabViewModel BuildTwinBadgeModel(IReadOnlyDictionary<string, CutLabCardTextView>? cardTextByCardName = null)

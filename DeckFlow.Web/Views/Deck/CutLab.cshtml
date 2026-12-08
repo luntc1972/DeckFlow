@@ -160,11 +160,14 @@
       data-cut-lab-deck-name="@Model.DeckName"
       data-cut-lab-decide-action="@Url.Content("~/cut-lab/decide")"
       data-cut-lab-decide-api="@Url.Content("~/api/cut-lab/decide")"
+      data-cut-lab-refresh-api="@Url.Content("~/api/cut-lab/refresh")"
       data-busy-title="Importing pool"
       data-busy-message="Loading the deck, resolving cards, and rebuilding your locked pool."
       data-busy-progress="Loading the deck|Resolving cards via Scryfall|Checking commander + legality|Building the cut workspace">
     @Html.AntiForgeryToken()
     <input type="hidden" name="CutLabStateJson" value="@Model.CutLabStateJson" />
+
+    <p class="prompt-size-note">Paste a Moxfield or Archidekt URL, or paste your decklist text, then choose Import pool. Cut Lab is for an oversized pool — 101 to 150 cards plus your commander.</p>
 
     <div class="field">
         <label for="cut-lab-input-source">Input method</label>
@@ -250,6 +253,7 @@
         ViewContext.RouteData.Values["action"] as string == nameof(DeckFlow.Web.Controllers.CutLabController.Goals);
     <section class="deck-history-results" data-scroll-on-load="@(!Model.Export.HasExport && !landedOnGoals ? "true" : null)">
         <script type="application/json" id="cutlab-card-text-data">@Html.Raw(JsonSerializer.Serialize(Model.BuildCardModalData()))</script>
+        <script type="application/json" data-cut-lab-soft-keep-round-labels>@Html.Raw(JsonSerializer.Serialize(Model.SoftKeepRoundLabels))</script>
         <div class="cutlab-step-rail">
             @await Html.PartialAsync("_WorkflowStepTabs", exportTabs)
             <nav class="cutlab-section-nav" aria-label="Sections" hidden></nav>
@@ -352,7 +356,7 @@
                             {
                                 <button type="button"
                                         class="manabase-pill @(group.AllLockableMembersLocked ? "is-selected" : null)"
-                                        data-cut-lab-lock-role="@group.RoleKey"
+                                        data-cut-lab-lock-control data-cut-lab-lock-role="@group.RoleKey"
                                         aria-pressed="@(group.AllLockableMembersLocked ? "true" : "false")">
                                     <span>Lock all @lowerDisplayLabel</span>
                                 </button>
@@ -584,7 +588,7 @@
                                         var lockAction = lockGroup.AllLockableMembersLocked ? "Unlock all" : "Lock all";
                                         <button type="button"
                                                 class="manabase-pill @(lockGroup.AllLockableMembersLocked ? "is-selected" : string.Empty)"
-                                                data-cut-lab-floor-lock-role="@row.RoleKey"
+                                                data-cut-lab-lock-control data-cut-lab-floor-lock-role="@row.RoleKey"
                                                 data-cut-lab-floor-lock-label="@lockGroup.DisplayLabel"
                                                 aria-pressed="@(lockGroup.AllLockableMembersLocked ? "true" : "false")"
                                                 aria-label="@lockAction @lockGroup.DisplayLabel from Role floors">@lockAction</button>
@@ -808,7 +812,7 @@
                                     <input type="checkbox"
                                            name="Lock_@card.Name"
                                            value="@card.Name"
-                                           data-cut-lab-lock-card="@card.Name"
+                                           data-cut-lab-lock-control data-cut-lab-lock-card="@card.Name"
                                            aria-label="Lock @card.Name to keep it"
                                            checked="@(card.IsLocked ? "checked" : null)"
                                            disabled="@(card.IsCommander ? "disabled" : null)" />
@@ -885,7 +889,7 @@
                                         <label class="kb-chip" for="cut-lab-package-lock-@package.Id">
                                             <input id="cut-lab-package-lock-@package.Id"
                                                    type="checkbox"
-                                                   data-cut-lab-package-toggle="@package.Id"
+                                                   data-cut-lab-lock-control data-cut-lab-package-toggle="@package.Id"
                                                    checked="@(package.Locked ? "checked" : null)" />
                                             <span>Lock package</span>
                                         </label>
@@ -943,7 +947,7 @@
                 <div class="panel-heading">
                     <div>
                         <p>Cut Lab skips rounds with no candidates. Each proposal shows what changes if you cut the card.</p>
-                        <p>Cut Lab picks each card for you. Accept cut removes it and proposes the next; Reject keeps it; Defer revisits it later.</p>
+                        <p>Cut Lab picks each card for you. Accept cut removes it and proposes the next; Reject keeps it and Cut Lab will not propose it again; Lock protects it from every cut.</p>
                     </div>
                     <div class="panel-heading__actions clear-cache-button--wrap">
                         <form class="clear-cache-button--wrap" method="post" action="@Url.Content("~/cut-lab/restart-rounds")" data-cut-lab-restart-rounds-form data-cut-lab-restart-rounds-api="@Url.Content("~/api/cut-lab/restart-rounds")">
@@ -1027,6 +1031,7 @@
                                 @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "reject", "Reject cut", "reject", $"Reject cut for {Model.Proposal.CardName}"); }
                             </div>
                             @{ await RenderDecisionForm(Model.Proposal.CardName, Model.Proposal.RoundKey, "defer", "Defer decision", "defer", $"Defer cut for {Model.Proposal.CardName}"); }
+                            <button type="button" class="cutlab-decision-btn" data-cut-lab-lock-control data-cut-lab-proposal-lock hidden>Lock</button>
                         </div>
                     </div>
                     <div class="cutlab-proposal__body">
@@ -1209,6 +1214,27 @@
                             </div>
                         }
                     </details>
+                </details>
+            </section>
+        }
+        @foreach (var group in new[]
+        {
+            (Id: "cut-lab-section-kept", Title: "Kept", Rows: Model.Kept, Verb: "kept", UndoLabel: "Undo keep"),
+            (Id: "cut-lab-section-deferred", Title: "Deferred", Rows: Model.Deferred, Verb: "deferred", UndoLabel: "Undo defer"),
+        }.Where(group => group.Rows.Count > 0))
+        {
+            <section class="result-panel">
+                <details class="cutlab-collapsible" data-cutlab-mobile-collapse id="@group.Id">
+                    <summary class="cutlab-collapsible__summary">@group.Title</summary>
+                    @foreach (var row in group.Rows)
+                    {
+                        <div class="cutlab-cuts-made__row">
+                            <button type="button" class="cutlab-card-link" data-cutlab-card-open="@row.CardName" data-cutlab-card-view-only="true">@(CutLabCardNames.ToDisplayName(row.CardName))</button>
+                            <span class="prompt-size-note">@group.Verb in @row.RoundLabel</span>
+                            @{ await RenderDecisionForm(row.CardName, row.RoundKey, "undo", "Undo", "undo", $"{group.UndoLabel} for {row.CardName}"); }
+                            <button type="button" class="cutlab-decision-btn" data-cut-lab-lock-control data-cut-lab-row-lock="@row.CardName" hidden>Lock</button>
+                        </div>
+                    }
                 </details>
             </section>
         }
@@ -1601,7 +1627,7 @@
                     }
                 </div>
                 <div class="cutlab-card-modal__actions">
-                    <button type="button" class="cutlab-card-modal__button cutlab-card-modal__button--lock" data-cutlab-modal-lock>Lock</button>
+                    <button type="button" class="cutlab-card-modal__button cutlab-card-modal__button--lock" data-cut-lab-lock-control data-cutlab-modal-lock>Lock</button>
                     <button type="button" class="cutlab-card-modal__button cutlab-card-modal__button--close" data-cutlab-modal-close>Close</button>
                 </div>
             </div>
@@ -1612,7 +1638,6 @@ else if (string.IsNullOrWhiteSpace(Model.ErrorMessage))
 {
     <section class="result-panel">
         <h2>No pool imported yet</h2>
-        <p>Paste a Moxfield or Archidekt URL, or paste your decklist text, then choose Import pool. Cut Lab is for an oversized pool — 101 to 150 cards plus your commander.</p>
         <div class="cutlab-scenarios__portable-row">
             <h3>Resume a saved session</h3>
             <div class="cutlab-scenarios__portable-actions">

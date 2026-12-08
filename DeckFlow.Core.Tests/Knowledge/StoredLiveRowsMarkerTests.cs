@@ -12,6 +12,7 @@ namespace DeckFlow.Core.Tests.Knowledge;
 /// </summary>
 public sealed class StoredLiveRowsMarkerTests : IDisposable
 {
+    private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "DeckFlow.Tests", Guid.NewGuid().ToString("N"));
     private readonly string _databasePath;
 
@@ -172,7 +173,7 @@ public sealed class StoredLiveRowsMarkerTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
+        ClearPool(_databasePath);
         if (Directory.Exists(_directory))
         {
             Directory.Delete(_directory, recursive: true);
