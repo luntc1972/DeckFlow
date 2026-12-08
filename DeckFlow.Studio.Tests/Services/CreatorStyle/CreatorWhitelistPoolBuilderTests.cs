@@ -1,7 +1,6 @@
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Models;
-using DeckFlow.Core.Storage;
 using DeckFlow.Studio.Services.CreatorStyle;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Caching.Memory;
@@ -280,7 +279,7 @@ public sealed class CreatorWhitelistPoolBuilderTests
             var services = new ServiceCollection();
             services.AddMemoryCache();
             services.AddSingleton<ICreatorDeckCacheStore>(_ =>
-                new CreatorDeckCacheStore(RelationalDatabaseConnection.FromSqlitePath(databasePath)));
+                new CreatorDeckCacheStore(databasePath));
             services.AddSingleton<ICardGroundingGuard, FakeCardGroundingGuard>();
             var suppressionStore = new FakeCreatorSuppressionStore();
             suppressionStore.Suppressed.Add("suppressed");

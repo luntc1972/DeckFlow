@@ -21,21 +21,8 @@ public sealed class SkippedVideoStore : ISkippedVideoStore
     /// </summary>
     /// <param name="databasePath">Path to the SQLite file.</param>
     public SkippedVideoStore(string databasePath)
-        : this(RelationalDatabaseConnection.FromSqlitePath(databasePath)) { }
-
-    /// <summary>
-    /// Creates a store using the supplied <see cref="RelationalDatabaseConnection"/>.
-    /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    public SkippedVideoStore(RelationalDatabaseConnection connectionInfo)
     {
-        ArgumentNullException.ThrowIfNull(connectionInfo);
-        if (connectionInfo.IsPostgres)
-        {
-            throw new NotSupportedException("SkippedVideoStore supports SQLite only.");
-        }
-
-        _connectionInfo = connectionInfo;
+        _connectionInfo = RelationalDatabaseConnection.FromSqlitePath(databasePath);
         var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
         if (!string.IsNullOrEmpty(directory))
         {

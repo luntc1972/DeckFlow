@@ -31,13 +31,10 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
     }
 
     [Fact]
-    public void Constructor_PostgresConnection_ThrowsNotSupportedException()
+    public void Constructor_PublicOverloads_RequireSqlitePath()
     {
-        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, "Host=localhost;Database=unused");
-
-        var exception = Assert.Throws<NotSupportedException>(() => new CreatorDeckCacheStore(connection));
-
-        Assert.Equal("CreatorDeckCacheStore supports SQLite only.", exception.Message);
+        var constructor = Assert.Single(typeof(CreatorDeckCacheStore).GetConstructors());
+        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
     }
 
     [Fact]
@@ -143,7 +140,7 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_dbPath);
         var suppressions = new CreatorSuppressionStore(connection);
-        var store = new CreatorDeckCacheStore(connection, suppressionStore: suppressions);
+        var store = new CreatorDeckCacheStore(_dbPath, suppressionStore: suppressions);
         var suppressed = CreateEntry("suppressed", "deck-1", "hash-1", null, null, 100, "measured", CachedUtc, CreateEntries());
         var control = CreateEntry("control", "deck-2", "hash-2", null, null, 100, "measured", CachedUtc, CreateEntries());
         await store.UpsertAsync(suppressed);

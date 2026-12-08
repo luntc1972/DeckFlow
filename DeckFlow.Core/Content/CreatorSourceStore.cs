@@ -21,21 +21,8 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
     /// </summary>
     /// <param name="databasePath">Path to the SQLite file.</param>
     public CreatorSourceStore(string databasePath)
-        : this(RelationalDatabaseConnection.FromSqlitePath(databasePath)) { }
-
-    /// <summary>
-    /// Creates a store using the supplied <see cref="RelationalDatabaseConnection"/>.
-    /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    public CreatorSourceStore(RelationalDatabaseConnection connectionInfo)
     {
-        ArgumentNullException.ThrowIfNull(connectionInfo);
-        if (connectionInfo.IsPostgres)
-        {
-            throw new NotSupportedException("CreatorSourceStore supports SQLite only.");
-        }
-
-        _connectionInfo = connectionInfo;
+        _connectionInfo = RelationalDatabaseConnection.FromSqlitePath(databasePath);
         var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
         if (!string.IsNullOrEmpty(directory))
         {

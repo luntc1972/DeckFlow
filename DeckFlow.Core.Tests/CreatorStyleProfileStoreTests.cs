@@ -31,13 +31,10 @@ public sealed class CreatorStyleProfileStoreTests : IDisposable
     }
 
     [Fact]
-    public void Constructor_PostgresConnection_ThrowsNotSupportedException()
+    public void Constructor_PublicOverloads_RequireSqlitePath()
     {
-        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, "Host=localhost;Database=unused");
-
-        var exception = Assert.Throws<NotSupportedException>(() => new CreatorStyleProfileStore(connection));
-
-        Assert.Equal("CreatorStyleProfileStore supports SQLite only.", exception.Message);
+        var constructor = Assert.Single(typeof(CreatorStyleProfileStore).GetConstructors());
+        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
     }
 
     [Fact]
@@ -69,7 +66,7 @@ public sealed class CreatorStyleProfileStoreTests : IDisposable
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_dbPath);
         var suppressions = new CreatorSuppressionStore(connection);
-        var store = new CreatorStyleProfileStore(connection, suppressionStore: suppressions);
+        var store = new CreatorStyleProfileStore(_dbPath, suppressionStore: suppressions);
         await store.UpsertAsync(CreatorStyleProfileTestData.CreateFullProfile("suppressed"));
         await store.UpsertAsync(CreatorStyleProfileTestData.CreateFullProfile("control"));
         await suppressions.SuppressAsync("suppressed", [], "test", DateTimeOffset.UtcNow, null);

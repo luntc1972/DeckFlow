@@ -20,35 +20,22 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
     /// </summary>
     /// <param name="databasePath">Path to the SQLite file.</param>
     public CreatorProfileSourceStore(string databasePath)
-        : this(RelationalDatabaseConnection.FromSqlitePath(databasePath)) { }
-
-    /// <summary>
-    /// Creates a creator profile-source store using the supplied <see cref="RelationalDatabaseConnection"/>.
-    /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    public CreatorProfileSourceStore(RelationalDatabaseConnection connectionInfo)
-        : this(connectionInfo, connectionFactoryOverride: null) { }
+        : this(databasePath, connectionFactoryOverride: null) { }
 
     /// <summary>
     /// Test-seam constructor: injects a connection-factory override so tests can wrap the real
     /// connection with a recording double and assert the exact SQL issued.
-    /// The public constructors pass <c>null</c> and behave exactly as production.
+    /// The public constructor passes <c>null</c> and behaves exactly as production.
     /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
+    /// <param name="databasePath">Path to the SQLite file.</param>
     /// <param name="connectionFactoryOverride">
     /// Optional connection factory used by <see cref="OpenConnectionAsync"/> in place of the live one.
     /// </param>
     internal CreatorProfileSourceStore(
-        RelationalDatabaseConnection connectionInfo,
+        string databasePath,
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride)
     {
-        ArgumentNullException.ThrowIfNull(connectionInfo);
-        if (connectionInfo.IsPostgres)
-        {
-            throw new NotSupportedException("CreatorProfileSourceStore supports SQLite only.");
-        }
-
-        _connectionInfo = connectionInfo;
+        _connectionInfo = RelationalDatabaseConnection.FromSqlitePath(databasePath);
         _connectionFactoryOverride = connectionFactoryOverride;
         var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
         if (!string.IsNullOrEmpty(directory))

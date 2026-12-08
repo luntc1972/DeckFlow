@@ -4,7 +4,6 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
-using DeckFlow.Core.Storage;
 using DeckFlow.Studio.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Web.Services;
@@ -69,16 +68,16 @@ public static class CreatorToolsServiceCollectionExtensions
         var creatorDeckCachePath = Path.Combine(dataDirectory, "creator-deck-cache.db");
         services.AddSingleton<ICreatorDeckCacheStore>(provider =>
             new CreatorDeckCacheStore(
-                RelationalDatabaseConnection.FromSqlitePath(creatorDeckCachePath),
+                creatorDeckCachePath,
                 suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),
                 identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
         services.AddSingleton<ICreatorProfileSourceStore>(_ =>
             new CreatorProfileSourceStore(
-                RelationalDatabaseConnection.FromSqlitePath(creatorDeckCachePath)));
+                creatorDeckCachePath));
         services.AddSingleton<ICreatorStyleProfileStore>(provider =>
             // Why: creator-style profiles live in Studio's local content-kb database.
             new CreatorStyleProfileStore(
-                RelationalDatabaseConnection.FromSqlitePath(contentKbDatabasePath),
+                contentKbDatabasePath,
                 suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),
                 identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
 

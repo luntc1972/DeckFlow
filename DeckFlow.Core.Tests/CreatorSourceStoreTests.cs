@@ -36,13 +36,10 @@ public sealed class CreatorSourceStoreTests : IDisposable
     }
 
     [Fact]
-    public void Constructor_PostgresConnection_ThrowsNotSupportedException()
+    public void Constructor_PublicOverloads_RequireSqlitePath()
     {
-        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, "Host=localhost;Database=unused");
-
-        var exception = Assert.Throws<NotSupportedException>(() => new CreatorSourceStore(connection));
-
-        Assert.Equal("CreatorSourceStore supports SQLite only.", exception.Message);
+        var constructor = Assert.Single(typeof(CreatorSourceStore).GetConstructors());
+        Assert.Equal(typeof(string), constructor.GetParameters()[0].ParameterType);
     }
 
     [Fact]

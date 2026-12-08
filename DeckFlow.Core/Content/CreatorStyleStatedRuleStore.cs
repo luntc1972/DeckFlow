@@ -24,41 +24,26 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     /// <param name="identityResolver">Optional creator identity resolver.</param>
     public CreatorStyleStatedRuleStore(string databasePath, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
-        : this(RelationalDatabaseConnection.FromSqlitePath(databasePath), suppressionStore: suppressionStore, identityResolver: identityResolver) { }
-
-    /// <summary>
-    /// Creates a creator stated-rule store using the supplied <see cref="RelationalDatabaseConnection"/>.
-    /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="suppressionStore">Creator suppression dependency.</param>
-    /// <param name="identityResolver">Optional creator identity resolver.</param>
-    public CreatorStyleStatedRuleStore(RelationalDatabaseConnection connectionInfo, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
-        : this(connectionInfo, connectionFactoryOverride: null, suppressionStore, identityResolver) { }
+        : this(databasePath, connectionFactoryOverride: null, suppressionStore: suppressionStore, identityResolver: identityResolver) { }
 
     /// <summary>
     /// Test-seam constructor: injects a connection-factory override so tests can wrap the real
     /// connection with a recording double and assert the exact SQL issued.
-    /// The public constructors pass <c>null</c> and behave exactly as production.
+    /// The public constructor passes <c>null</c> and behaves exactly as production.
     /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
+    /// <param name="databasePath">Path to the SQLite file.</param>
     /// <param name="connectionFactoryOverride">
     /// Optional connection factory used by <see cref="OpenConnectionAsync"/> in place of the live one.
     /// </param>
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     /// <param name="identityResolver">Optional creator identity resolver.</param>
     internal CreatorStyleStatedRuleStore(
-        RelationalDatabaseConnection connectionInfo,
+        string databasePath,
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride,
         ICreatorSuppressionStore? suppressionStore = null,
         Lazy<ICreatorIdentityResolver>? identityResolver = null)
     {
-        ArgumentNullException.ThrowIfNull(connectionInfo);
-        if (connectionInfo.IsPostgres)
-        {
-            throw new NotSupportedException("CreatorStyleStatedRuleStore supports SQLite only.");
-        }
-
-        _connectionInfo = connectionInfo;
+        _connectionInfo = RelationalDatabaseConnection.FromSqlitePath(databasePath);
         _suppressionStore = suppressionStore;
         _suppressionFilter = CreatorSuppressionFilter.CreateOrNull(suppressionStore, identityResolver);
         _connectionFactoryOverride = connectionFactoryOverride;
