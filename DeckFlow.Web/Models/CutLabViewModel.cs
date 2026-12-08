@@ -370,7 +370,8 @@ public sealed record CutLabViewModel
         IReadOnlyDictionary<string, CutLabComboBadgeView> comboBadgeByCardName = result.ComboBadgeByCardName;
         IReadOnlyDictionary<CutLabFindingKind, string> findingHeadingsByKind = BuildFindingHeadingsByKind(result.Findings.Findings);
         IReadOnlyList<CutLabCutMadeRowView> cutsMade = BuildCutsMade(result.State?.Decisions, result.RoundPlan?.CheckedCommanderThemesAvailable ?? false);
-        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(result.State?.Decisions, pool);
+        IReadOnlyDictionary<string, CutLabDecision> latestDecisions = CutLabWorkingList.LatestDecisionsByCard(result.State?.Decisions ?? []);
+        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(pool, latestDecisions);
         bool checkedCommanderThemesAvailable = result.RoundPlan?.CheckedCommanderThemesAvailable ?? false;
         IReadOnlyList<CutLabCutMadeRowView> kept = ProjectDecisionRows(keptDecisions, checkedCommanderThemesAvailable);
         IReadOnlyList<CutLabCutMadeRowView> deferred = ProjectDecisionRows(deferredDecisions, checkedCommanderThemesAvailable);
@@ -446,7 +447,7 @@ public sealed record CutLabViewModel
             CutsMade = cutsMade,
             Kept = kept,
             Deferred = deferred,
-            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(result.State?.Decisions, checkedCommanderThemesAvailable),
+            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(checkedCommanderThemesAvailable, latestDecisions),
             CompareRows = compareRows,
             Whatif = whatif ?? new(),
             Export = export ?? new(),

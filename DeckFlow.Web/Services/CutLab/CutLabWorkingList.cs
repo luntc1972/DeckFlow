@@ -113,11 +113,23 @@ public static class CutLabWorkingList
             return ([], []);
         }
 
+        return GroupUnlockedLatestDecisions(pool, LatestDecisionsByCard(decisions));
+    }
+
+    internal static (IReadOnlyList<CutLabDecision> Kept, IReadOnlyList<CutLabDecision> Deferred) GroupUnlockedLatestDecisions(
+        IReadOnlyList<CutLabPoolCard> pool,
+        IReadOnlyDictionary<string, CutLabDecision> latestDecisions)
+    {
+        if (latestDecisions.Count == 0)
+        {
+            return ([], []);
+        }
+
         HashSet<string> lockedCards = pool.Where(card => card.IsLocked).Select(card => card.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         List<CutLabDecision> kept = [];
         List<CutLabDecision> deferred = [];
 
-        foreach (CutLabDecision decision in LatestDecisionsByCard(decisions).Values.OrderByDescending(decision => decision.Ordinal))
+        foreach (CutLabDecision decision in latestDecisions.Values.OrderByDescending(decision => decision.Ordinal))
         {
             if (lockedCards.Contains(decision.CardName))
             {

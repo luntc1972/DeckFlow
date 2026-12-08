@@ -43,7 +43,12 @@ internal static class CutLabSharedHelpers
     internal static IReadOnlyDictionary<string, string> BuildSoftKeepRoundLabels(
         IReadOnlyList<CutLabDecision>? decisions,
         bool checkedCommanderThemesAvailable)
-        => CutLabWorkingList.LatestDecisionsByCard(decisions ?? []).Values
+        => BuildSoftKeepRoundLabels(checkedCommanderThemesAvailable, CutLabWorkingList.LatestDecisionsByCard(decisions ?? []));
+
+    internal static IReadOnlyDictionary<string, string> BuildSoftKeepRoundLabels(
+        bool checkedCommanderThemesAvailable,
+        IReadOnlyDictionary<string, CutLabDecision> latestDecisions)
+        => latestDecisions.Values
             .Where(decision => decision.Kind is CutLabDecisionKind.Rejected or CutLabDecisionKind.Deferred)
             .ToDictionary(decision => decision.CardName,
                 decision => CutLabCutRoundEngine.LabelFor(decision, checkedCommanderThemesAvailable),
@@ -283,7 +288,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             proposalDeltas = BuildProposalDeltas(deltas);
         }
 
-        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(state.Decisions, state.Pool);
+        IReadOnlyDictionary<string, CutLabDecision> latestDecisions = CutLabWorkingList.LatestDecisionsByCard(state.Decisions);
+        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(state.Pool, latestDecisions);
 
         return new CutLabUiPatchDto
         {
@@ -304,7 +310,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CutsMade = BuildCutsMade(state.Decisions, roundPlan.CheckedCommanderThemesAvailable),
             Kept = ProjectDecisionRows(keptDecisions, roundPlan.CheckedCommanderThemesAvailable),
             Deferred = ProjectDecisionRows(deferredDecisions, roundPlan.CheckedCommanderThemesAvailable),
-            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(state.Decisions, roundPlan.CheckedCommanderThemesAvailable),
+            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(roundPlan.CheckedCommanderThemesAvailable, latestDecisions),
             StructuralFindings = BuildStructuralFindings(findings),
             LockedOvershootAdvisory = BuildLockedOvershootAdvisory(roundPlan.LockedOvershootAdvisory),
             ComboBadgeByCardName = BuildComboBadgeByCardName(state.Pool, context.Classification.CardComboMembership),
@@ -346,7 +352,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         }
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName = BuildAdjustRoleAssignments(projection.WorkingList, state.RoleOverrides);
 
-        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(state.Decisions, state.Pool);
+        IReadOnlyDictionary<string, CutLabDecision> latestDecisions = CutLabWorkingList.LatestDecisionsByCard(state.Decisions);
+        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(state.Pool, latestDecisions);
 
         return new CutLabUiPatchDto
         {
@@ -368,7 +375,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             CutsMade = BuildCutsMade(state.Decisions, false),
             Kept = ProjectDecisionRows(keptDecisions, false),
             Deferred = ProjectDecisionRows(deferredDecisions, false),
-            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(state.Decisions, false),
+            SoftKeepRoundLabels = CutLabSharedHelpers.BuildSoftKeepRoundLabels(false, latestDecisions),
             StructuralFindings = [],
             LockedOvershootAdvisory = null,
             ComboBadgeByCardName = new Dictionary<string, CutLabDecideComboBadgeDto>(StringComparer.Ordinal),
