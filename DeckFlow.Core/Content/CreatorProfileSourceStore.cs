@@ -35,13 +35,8 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
         string databasePath,
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride)
     {
-        _connectionInfo = RelationalDatabaseConnection.FromSqlitePath(databasePath);
+        _connectionInfo = SqliteStoreConnection.Create(databasePath);
         _connectionFactoryOverride = connectionFactoryOverride;
-        var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
     }
 
     /// <inheritdoc />

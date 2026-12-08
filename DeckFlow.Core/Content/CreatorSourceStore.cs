@@ -22,12 +22,7 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
     /// <param name="databasePath">Path to the SQLite file.</param>
     public CreatorSourceStore(string databasePath)
     {
-        _connectionInfo = RelationalDatabaseConnection.FromSqlitePath(databasePath);
-        var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
+        _connectionInfo = SqliteStoreConnection.Create(databasePath);
     }
 
     /// <summary>

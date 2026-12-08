@@ -44,15 +44,10 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         ICreatorSuppressionStore? suppressionStore = null,
         Lazy<ICreatorIdentityResolver>? identityResolver = null)
     {
-        _connectionInfo = RelationalDatabaseConnection.FromSqlitePath(databasePath);
+        _connectionInfo = SqliteStoreConnection.Create(databasePath);
         _suppressionStore = suppressionStore;
         _suppressionFilter = CreatorSuppressionFilter.CreateOrNull(suppressionStore, identityResolver);
         _connectionFactoryOverride = connectionFactoryOverride;
-        var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
     }
 
     /// <inheritdoc />
