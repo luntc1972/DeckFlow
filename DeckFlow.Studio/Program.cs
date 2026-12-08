@@ -188,9 +188,11 @@ public partial class Program
         Directory.CreateDirectory(studioDataDirectory);
         Directory.CreateDirectory(contentKbArtifactRoot);
 
+        var privateKbRootEnvironment = Environment.GetEnvironmentVariable(PrivateKbRoot.EnvironmentVariableName);
+        var privateKbRootConfiguration = builder.Configuration["ContentKb:PrivateRoot"];
         builder.Services.AddSingleton<IPrivateKbRootProvider>(_ => new StudioPrivateKbRootProvider(
-            Environment.GetEnvironmentVariable(PrivateKbRoot.EnvironmentVariableName),
-            builder.Configuration["ContentKb:PrivateRoot"]));
+            privateKbRootEnvironment,
+            privateKbRootConfiguration));
         builder.Services.AddStudioContentKbStores(contentKbDatabasePath);
         builder.Services.AddMemoryCache();
         builder.Services.AddDeckFlowHttpClients();
