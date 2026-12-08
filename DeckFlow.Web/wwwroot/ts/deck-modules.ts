@@ -519,7 +519,16 @@ interface Window {
     };
     const legalityAnnouncement = (value: unknown): string =>
         announceDiagnostics(partitionDiagnostics(value && typeof value === 'object' ? value as Record<string, unknown> : {}));
-    const strategyLabel = (id: string): string => draft?.alternatives.find(alternative => alternative.id === id)?.name.trim() || 'Unnamed strategy';
+    const strategyLabel = (id: string): string => {
+        const direct = draft?.alternatives.find(alternative => alternative.id === id)?.name.trim();
+        if (direct) return direct;
+        if (id.endsWith(':mana-support')) {
+            const strategyId = id.slice(0, -':mana-support'.length);
+            const linked = draft?.alternatives.find(alternative => alternative.id === strategyId)?.name.trim();
+            if (linked) return linked;
+        }
+        return 'Unnamed strategy';
+    };
     const genericDiagnosticSentence = (identifiers: string[]): string => {
         const cards = identifiers.length ? `: ${identifiers.join('; ')}` : '';
         return `This configuration has a problem that needs attention${cards}. Review your strategies and compile again.`;
