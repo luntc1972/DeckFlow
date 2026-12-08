@@ -5,16 +5,16 @@ namespace DeckFlow.Core.Content;
 /// </summary>
 public enum PublishState
 {
-    /// <summary>The entry has never been pushed to production.</summary>
+    /// <summary>The entry has never been exported to the private KB root.</summary>
     NeverPublished,
 
-    /// <summary>The entry was pushed at least once but is currently hidden from production display.</summary>
+    /// <summary>The entry was exported at least once but is currently hidden.</summary>
     PushedHidden,
 
-    /// <summary>The entry is visible and the local content is not newer than the latest production push.</summary>
+    /// <summary>The entry is visible and the local content is not newer than the last export to the private KB root.</summary>
     Published,
 
-    /// <summary>The entry is visible and the local content is newer than the latest production push.</summary>
+    /// <summary>The entry is visible and the local content is newer than the last export to the private KB root.</summary>
     LocalNewer,
 }
 
@@ -32,7 +32,7 @@ public static class PublishStateExtensions
         => state switch
         {
             PublishState.NeverPublished => "Never published",
-            PublishState.PushedHidden => "Pushed-hidden",
+            PublishState.PushedHidden => "Published-hidden",
             PublishState.Published => "Published",
             PublishState.LocalNewer => "Local-newer",
             _ => throw new ArgumentOutOfRangeException(nameof(state), state, "Unknown publish state."),

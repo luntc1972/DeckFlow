@@ -25,11 +25,11 @@ public sealed class SeoPathsTests
         => Assert.Equal(expected, SeoPaths.IsShareablePage(path));
 
     [Fact]
-    public void ContentKb_is_a_non_indexable_tool_and_shareable()
+    public void ContentKb_is_not_a_tool_or_shareable()
     {
         Assert.DoesNotContain("/content-kb", SeoPaths.Indexable);
-        Assert.Contains("/content-kb", SeoPaths.Tools);
-        Assert.True(SeoPaths.IsShareablePage("/content-kb"));
+        Assert.DoesNotContain("/content-kb", SeoPaths.Tools);
+        Assert.False(SeoPaths.IsShareablePage("/content-kb"));
     }
 
     [Fact]
@@ -83,22 +83,6 @@ public sealed class SeoPathsTests
             Assert.False(document.RootElement.TryGetProperty("@graph", out _));
             Assert.False(SeoPaths.IsShareablePage(path));
         }
-    }
-
-    [Fact]
-    public void ContentKb_returns_webpage_and_breadcrumb_structured_data()
-    {
-        var json = StructuredDataBuilder.ForPath(
-            "/content-kb", "https://deckflow.test/content-kb", "https://deckflow.test", "Content KB", "Browse content.");
-
-        using var document = JsonDocument.Parse(json);
-        var types = document.RootElement.GetProperty("@graph").EnumerateArray()
-            .Select(node => node.GetProperty("@type").GetString())
-            .ToList();
-
-        Assert.Contains("WebPage", types);
-        Assert.Contains("BreadcrumbList", types);
-        Assert.DoesNotContain("WebSite", types);
     }
 
     [Theory]

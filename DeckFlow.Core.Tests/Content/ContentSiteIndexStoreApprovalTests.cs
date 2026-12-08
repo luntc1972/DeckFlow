@@ -35,6 +35,16 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         }
     }
 
+    private async Task<int> SetFieldsAsync(long id, string fields)
+    {
+        await using var connection = new SqliteConnection($"Data Source={Path.GetFullPath(_dbPath)}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"UPDATE content_site_index SET {fields} WHERE id = @id";
+        command.Parameters.AddWithValue("@id", id);
+        return await command.ExecuteNonQueryAsync();
+    }
+
     [Fact]
     public async Task EnsureSchemaAsync_AddsApprovalStatusColumn_ToLegacySchema()
     {
@@ -100,21 +110,20 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
     [Fact]
     public async Task UpsertContentColumnsOnlyAsync_ExistingPendingRow_HealsToApprovedFromApprovedSource()
     {
-        // D-02: a drifted prod row at pending is healed to approved when re-pushed from an approved source
-        // (DirectPush reads only approved local rows), and the reverse value is likewise mirrored (not hardcoded).
+        // Content-only upserts mirror approval status in both directions instead of hardcoding it.
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-heal-drift", title: "Original", approvalStatus: "pending"));
 
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-heal-drift",
             title: "Updated",
-            artifactPath: "content-kb/command-zone/yt-heal-drift-v2.md",
+            artifactPath: "content-kb/example-channel/yt-heal-drift-v2.md",
             approvalStatus: "approved"));
 
         var healed = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-heal-drift");
         Assert.NotNull(healed);
         Assert.Equal("approved", healed!.ApprovalStatus);
         Assert.Equal("Updated", healed.Title);
-        Assert.Equal("content-kb/command-zone/yt-heal-drift-v2.md", healed.ArtifactPath);
+        Assert.Equal("content-kb/example-channel/yt-heal-drift-v2.md", healed.ArtifactPath);
 
         // Reverse: a re-push from a pending source mirrors back to pending (value is mirrored, not forced approved).
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow("yt-heal-drift", approvalStatus: "pending"));
@@ -129,15 +138,15 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         var inserted = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserve-admin-visible");
         Assert.NotNull(inserted);
 
-        Assert.Equal(1, await _store.SetVisibilityAsync(inserted!.Id, visible: true));
-        Assert.Equal(1, await _store.SetEvergreenAsync(inserted.Id, evergreen: true));
+        Assert.Equal(1, await SetFieldsAsync(inserted!.Id, "is_visible = 1"));
+        Assert.Equal(1, await SetFieldsAsync(inserted.Id, "is_evergreen = 1"));
 
         // Content-columns-only re-upsert from an approved source: operator-owned visibility/evergreen survive,
         // approval mirrors the (still approved) source.
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-preserve-admin-visible",
             title: "Updated admin title",
-            artifactPath: "content-kb/command-zone/yt-preserve-admin-visible-v2.md",
+            artifactPath: "content-kb/example-channel/yt-preserve-admin-visible-v2.md",
             approvalStatus: "approved"));
 
         var row = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserve-admin-visible");
@@ -157,12 +166,12 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         var inserted = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserve-hidden");
         Assert.NotNull(inserted);
 
-        Assert.Equal(1, await _store.SetHiddenAsync(inserted!.Id, hidden: true));
+        Assert.Equal(1, await SetFieldsAsync(inserted!.Id, "is_hidden = 1"));
 
         await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(
             "yt-preserve-hidden",
             title: "Updated hidden title",
-            artifactPath: "content-kb/command-zone/yt-preserve-hidden-v2.md",
+            artifactPath: "content-kb/example-channel/yt-preserve-hidden-v2.md",
             approvalStatus: "approved"));
 
         var row = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserve-hidden");
@@ -219,58 +228,6 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         _ = await store.GetApprovedRowsAsync();
 
         Assert.Equal(1, suppressionStore.ListCalls);
-    }
-
-    [Fact]
-    public async Task GetPublishedRowsAsync_ReturnsOnlyApprovedAndVisibleRows()
-    {
-        // D-04: the browse serve query returns approved+visible only — excludes visible-but-pending and approved-but-hidden.
-        var approvedVisibleId = await SeedRowAsync("yt-pub-approved-visible", approvalStatus: "approved", visible: true);
-        await SeedRowAsync("yt-pub-visible-pending", approvalStatus: "pending", visible: true);
-        await SeedRowAsync("yt-pub-approved-hidden", approvalStatus: "approved", visible: false);
-
-        var rows = await _store.GetPublishedRowsAsync();
-
-        var row = Assert.Single(rows);
-        Assert.Equal("yt-pub-approved-visible", row.YoutubeVideoId);
-        Assert.Equal(approvedVisibleId, row.Id);
-    }
-
-    [Fact]
-    public async Task GetPublishedByIdAsync_ReturnsRow_OnlyWhenApprovedAndVisible()
-    {
-        // D-04 / Codex HIGH: the public detail read returns a row only when approved+visible; null otherwise.
-        var approvedVisibleId = await SeedRowAsync("yt-byid-approved-visible", approvalStatus: "approved", visible: true);
-        var visiblePendingId = await SeedRowAsync("yt-byid-visible-pending", approvalStatus: "pending", visible: true);
-        var approvedHiddenId = await SeedRowAsync("yt-byid-approved-hidden", approvalStatus: "approved", visible: false);
-
-        var approvedVisible = await _store.GetPublishedByIdAsync(approvedVisibleId);
-        var visiblePending = await _store.GetPublishedByIdAsync(visiblePendingId);
-        var approvedHidden = await _store.GetPublishedByIdAsync(approvedHiddenId);
-        var missing = await _store.GetPublishedByIdAsync(999_999);
-
-        Assert.NotNull(approvedVisible);
-        Assert.Equal("yt-byid-approved-visible", approvedVisible!.YoutubeVideoId);
-        Assert.Null(visiblePending);
-        Assert.Null(approvedHidden);
-        Assert.Null(missing);
-
-        // GetByIdAsync stays unfiltered — admin/Studio still see the pending row.
-        Assert.NotNull(await _store.GetByIdAsync(visiblePendingId));
-    }
-
-    // Seeds an approved/visible-controlled row and returns its id.
-    private async Task<long> SeedRowAsync(string youtubeVideoId, string approvalStatus, bool visible)
-    {
-        await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(youtubeVideoId, approvalStatus: approvalStatus));
-        var inserted = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, youtubeVideoId);
-        Assert.NotNull(inserted);
-        if (visible)
-        {
-            await _store.SetVisibilityAsync(inserted!.Id, visible: true);
-        }
-
-        return inserted!.Id;
     }
 
     [Fact]
@@ -410,8 +367,8 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         var inserted = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserve-fields");
         Assert.NotNull(inserted);
 
-        await _store.SetVisibilityAsync(inserted!.Id, visible: true);
-        await _store.SetEvergreenAsync(inserted.Id, evergreen: true);
+        await SetFieldsAsync(inserted!.Id, "is_visible = 1");
+        await SetFieldsAsync(inserted.Id, "is_evergreen = 1");
 
         await _store.SetApprovalStatusAsync(
             ContentSourceType.Youtube,
@@ -562,7 +519,7 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         RelationalDatabaseConnection.AddParameter(command, "@source", "Default Source");
         RelationalDatabaseConnection.AddParameter(command, "@title", $"Video {youtubeVideoId}");
         RelationalDatabaseConnection.AddParameter(command, "@videoUrl", $"https://www.youtube.com/watch?v={youtubeVideoId}");
-        RelationalDatabaseConnection.AddParameter(command, "@artifactPath", $"content-kb/command-zone/{youtubeVideoId}.md");
+        RelationalDatabaseConnection.AddParameter(command, "@artifactPath", $"content-kb/example-channel/{youtubeVideoId}.md");
         RelationalDatabaseConnection.AddParameter(command, "@publishedUtc", "2026-05-26T12:00:00.0000000Z");
         RelationalDatabaseConnection.AddParameter(command, "@indexedUtc", "2026-05-26T13:00:00.0000000Z");
         RelationalDatabaseConnection.AddParameter(command, "@archetypeTags", "[\"combo\"]");
@@ -627,12 +584,7 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         public int ListCalls { get; private set; }
         public Task SuppressAsync(string slug, IReadOnlyList<string> aliases, string reason, DateTimeOffset requestedUtc, string? note, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UnsuppressAsync(string slug, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task SetAliasesAsync(string slug, IReadOnlyList<string> aliases, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<long> GetRevisionAsync(CancellationToken cancellationToken = default) => Task.FromResult(0L);
-        public Task<long?> GetSyncedRevisionAsync(CancellationToken cancellationToken = default) => Task.FromResult<long?>(null);
-        public Task<CreatorSuppressionSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task ApplySnapshotAsync(CreatorSuppressionSnapshot snapshot, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task<bool> IsStaleComparedToAsync(ICreatorSuppressionStore productionStore, CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task<IReadOnlyList<CreatorSuppression>> ListAsync(CancellationToken cancellationToken = default) { ListCalls++; return Task.FromResult<IReadOnlyList<CreatorSuppression>>([]); }
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
@@ -647,10 +599,10 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
         => new()
         {
             Id = 0,
-            Source = source ?? "The Command Zone",
+            Source = source ?? "Example Channel",
             Title = title ?? $"Video {youtubeVideoId}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId}",
-            ArtifactPath = artifactPath ?? $"content-kb/command-zone/{youtubeVideoId}.md",
+            ArtifactPath = artifactPath ?? $"content-kb/example-channel/{youtubeVideoId}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = archetypeTags ?? new[] { "combo", "control" },

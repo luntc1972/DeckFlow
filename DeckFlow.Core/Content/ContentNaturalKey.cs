@@ -9,8 +9,8 @@ namespace DeckFlow.Core.Content;
 /// <see cref="ContentSourceType.Podcast"/> = <c>"podcast_rss"</c>).
 /// </summary>
 /// <remarks>
-/// Both sync diff paths (this classifier and the Studio <c>DirectPushCoordinator.ClassifyDiff</c>) key
-/// through this one helper so they can never diverge on keying again (SYNC-05). Composite dictionary keys
+/// Consumers share this helper for consistent natural-key construction.
+/// Composite dictionary keys
 /// built from the returned tuple MUST join the two components with the U+0000 NULL separator, written in
 /// code as the C# escape (backslash-u-0000) between the type and the value. That is the shipped Codex
 /// anti-collision format: NULL cannot appear in either component, so a type/value boundary can never be

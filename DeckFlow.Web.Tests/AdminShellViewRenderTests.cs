@@ -12,10 +12,6 @@ public sealed class AdminShellViewRenderTests
     [InlineData("AdminLanding", "/Admin", "Dashboard")]
     [InlineData("AdminHarvest", "/Admin/Harvest", "Harvest")]
     [InlineData("AdminAnalytics", "/Admin/Analytics", "Analytics")]
-    [InlineData("AdminContentKb", "/Admin/ContentKb", "Content KB")]
-    [InlineData("AdminCreatorProfile", "/Admin/CreatorProfile", "Deck Tendencies")]
-    [InlineData("AdminCreatorStyle", "/Admin/CreatorStyle", "Creator Style")]
-    [InlineData("AdminYoutubeExport", "/Admin/YoutubeExport", "YouTube Export")]
     [InlineData("AdminTools", "/Admin/Tools", "Tools")]
     [InlineData("AdminFlags", "/Admin/Flags", "Flags")]
     [InlineData("AdminFeedback", "/Admin/Feedback", "Feedback")]
@@ -29,17 +25,17 @@ public sealed class AdminShellViewRenderTests
     }
 
     [Fact]
-    public async Task Sidebar_ListsAllTenPagesInOrder()
+    public async Task Sidebar_ListsAllSixPagesInOrder()
     {
         var document = await RenderAsync("AdminLanding");
-        Assert.Equal(10, document.QuerySelectorAll("a.admin-sidebar__link").Length);
+        Assert.Equal(6, document.QuerySelectorAll("a.admin-sidebar__link").Length);
     }
 
     [Fact]
     public async Task Sidebar_GroupsPagesUnderLabelledGroups()
     {
         var document = await RenderAsync("AdminLanding");
-        Assert.Equal(3, document.QuerySelectorAll("div.admin-sidebar__group[role=\"group\"]").Length);
+        Assert.Equal(2, document.QuerySelectorAll("div.admin-sidebar__group[role=\"group\"]").Length);
     }
 
     [Fact]

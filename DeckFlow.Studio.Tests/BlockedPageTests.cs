@@ -64,7 +64,7 @@ public sealed class BlockedPageTests : BunitContext
     }
 
     [Fact]
-    public void BlockedPage_Unblock_RemovesRow()
+    public async Task BlockedPage_Unblock_RemovesRow()
     {
         var videos = new[]
         {
@@ -78,9 +78,9 @@ public sealed class BlockedPageTests : BunitContext
 
         var (cut, fake) = RenderBlockedWithFake(videos);
 
-        cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unblock abc123']").HasAttribute("disabled")));
 
-        cut.Find("button[aria-label='Unblock abc123']").Click();
+        await cut.ClickAsync("button[aria-label='Unblock abc123']");
 
         cut.WaitForAssertion(() =>
         {
@@ -90,7 +90,7 @@ public sealed class BlockedPageTests : BunitContext
     }
 
     [Fact]
-    public void BlockedPage_UnblockResultFailure_KeepsRowAndShowsSafeError()
+    public async Task BlockedPage_UnblockResultFailure_KeepsRowAndShowsSafeError()
     {
         var videos = new[]
         {
@@ -117,9 +117,9 @@ public sealed class BlockedPageTests : BunitContext
 
         var cut = Render<Blocked>();
 
-        cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unblock abc123']").HasAttribute("disabled")));
 
-        cut.Find("button[aria-label='Unblock abc123']").Click();
+        await cut.ClickAsync("button[aria-label='Unblock abc123']");
 
         cut.WaitForAssertion(() =>
         {

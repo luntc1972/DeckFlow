@@ -17,7 +17,6 @@ public sealed class DeckToolTabsViewTests
 
     [Theory]
     [InlineData("tool.manabase.enabled")]
-    [InlineData("tool.knowledge-base.enabled")]
     [InlineData("tool.categories.enabled")]
     public void Partial_DoesNotContainHardcodedToolFlagLiterals(string flagKey)
     {

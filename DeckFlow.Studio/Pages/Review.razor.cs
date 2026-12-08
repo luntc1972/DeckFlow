@@ -27,9 +27,6 @@ public partial class Review
     [Inject]
     private PublishStateDeriver Deriver { get; set; } = default!;
 
-    [Inject]
-    private CreatorSuppressionSyncCoordinator SuppressionSync { get; set; } = default!;
-
     // ── Query parameters ────────────────────────────────────────────────────
     /// <summary>
     /// Seeds the initially selected tab from the query string; in-page tab buttons own the state thereafter.
@@ -97,7 +94,6 @@ public partial class Review
 
         try
         {
-            await SuppressionSync.EnsureCurrentAsync();
             // Why: Task.Run moves the store calls off the Blazor sync context (Pitfall 1).
             var rows = await Task.Run(() => Coordinator.LoadRowsAsync(Cts.Token), Cts.Token);
 
@@ -311,8 +307,7 @@ public partial class Review
             return default;
         }
 
-        // Strip the YAML frontmatter before rendering, exactly like the public detail page
-        // (ContentKbController splits the header and renders only the body). Otherwise the
+        // Strip the YAML frontmatter before rendering the local Studio preview. Otherwise the
         // source/title/tags metadata block renders as visible text at the top of the preview.
         var (_, body) = ContentArtifactParser.SplitHeader(markdown);
         return (MarkupString)Markdown.ToHtml(body, NotesPipeline);
@@ -346,7 +341,7 @@ public partial class Review
         public string ArtifactPath { get; }
         /// <summary>Moderation state saved when the reviewer approves or rejects the item.</summary>
         public string ApprovalStatus { get; set; }
-        /// <summary>Time of the most recent production push shown in review metadata.</summary>
+        /// <summary>Time of the most recent export shown in review metadata.</summary>
         public DateTimeOffset? PushedToProdUtc { get; }
         /// <summary>Indicates whether the item is visible in the published knowledge base.</summary>
         public bool IsVisible { get; }

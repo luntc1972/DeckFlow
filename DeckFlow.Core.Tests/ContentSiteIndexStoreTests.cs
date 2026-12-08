@@ -33,6 +33,122 @@ public sealed class ContentSiteIndexStoreTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MarkExportedAsync_LaterExport_HidesOmittedRows(bool includeOther)
+    {
+        await _store.UpsertRowAsync(CreateYoutubeRow("first"));
+        await _store.UpsertRowAsync(CreateYoutubeRow("other"));
+        await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, "first", "approved");
+        await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, "other", "approved");
+        var stamp = DateTimeOffset.Parse("2026-06-01T00:00:00Z");
+        await _store.MarkExportedAsync([(ContentSourceType.Youtube, "first")], stamp);
+        await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, "first", "rejected");
+        if (!includeOther)
+        {
+            await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, "other", "rejected");
+        }
+
+        var approved = await _store.GetApprovedRowsAsync();
+        await _store.MarkExportedAsync(approved.Select(row => (ContentSourceType.Youtube, row.YoutubeVideoId!)).ToArray(), stamp.AddDays(1));
+        var first = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "first"))!;
+        var other = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "other"))!;
+        var deriver = new PublishStateDeriver();
+        Assert.Equal(stamp, first.PushedToProdUtc);
+        Assert.Equal(PublishState.PushedHidden, deriver.Derive(first.PushedToProdUtc, first.IsVisible, first.IndexedUtc));
+        Assert.Equal(includeOther ? PublishState.Published : PublishState.NeverPublished,
+            deriver.Derive(other.PushedToProdUtc, other.IsVisible, other.IndexedUtc));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MarkExportedAsync_ExportAndOmission_PreserveHiddenFlag(bool isHidden)
+    {
+        await _store.UpsertRowAsync(CreateYoutubeRow("included") with { IsHidden = isHidden });
+        await _store.UpsertRowAsync(CreateYoutubeRow("omitted") with { IsHidden = !isHidden });
+        var stamp = DateTimeOffset.Parse("2026-06-01T00:00:00Z");
+        await _store.MarkExportedAsync(
+            [(ContentSourceType.Youtube, "included"), (ContentSourceType.Youtube, "omitted")], stamp);
+
+        var affected = await _store.MarkExportedAsync([(ContentSourceType.Youtube, "included")], stamp.AddDays(1));
+
+        var included = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "included"))!;
+        var omitted = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "omitted"))!;
+        Assert.Equal(1, affected);
+        Assert.Equal(isHidden, included.IsHidden);
+        Assert.Equal(!isHidden, omitted.IsHidden);
+        Assert.True(included.IsVisible);
+        Assert.False(omitted.IsVisible);
+        Assert.Equal(stamp.AddDays(1), included.PushedToProdUtc);
+        Assert.Equal(stamp, omitted.PushedToProdUtc);
+    }
+
+    [Fact]
+    public async Task MarkExportedAsync_SecondStampFails_RollsBackResetAndFirstStamp()
+    {
+        await _store.UpsertRowAsync(CreateYoutubeRow("first"));
+        await _store.UpsertRowAsync(CreateYoutubeRow("omitted"));
+        await _store.UpsertRowAsync(CreateYoutubeRow("fail"));
+        var stamp = DateTimeOffset.Parse("2026-06-01T00:00:00Z");
+        await _store.MarkExportedAsync(
+            [(ContentSourceType.Youtube, "first"), (ContentSourceType.Youtube, "omitted")], stamp);
+        await using (var connection = new SqliteConnection($"Data Source={_dbPath}"))
+        {
+            await connection.OpenAsync();
+            using var command = connection.CreateCommand();
+            // Fail only the second stamp, after the reset and first stamp have executed.
+            command.CommandText = """
+                CREATE TRIGGER fail_second_export_stamp
+                BEFORE UPDATE OF pushed_to_prod_utc ON content_site_index
+                WHEN NEW.natural_key_value = 'fail'
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated export stamp failure');
+                END;
+                """;
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var error = await Assert.ThrowsAsync<SqliteException>(() => _store.MarkExportedAsync(
+            [(ContentSourceType.Youtube, "first"), (ContentSourceType.Youtube, "fail")], stamp.AddDays(1)));
+
+        Assert.Contains("simulated export stamp failure", error.Message);
+        var first = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "first"))!;
+        var omitted = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "omitted"))!;
+        var failed = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "fail"))!;
+        Assert.Equal(stamp, first.PushedToProdUtc);
+        Assert.True(first.IsVisible);
+        Assert.Equal(stamp, omitted.PushedToProdUtc);
+        Assert.True(omitted.IsVisible);
+        Assert.Null(failed.PushedToProdUtc);
+    }
+
+    [Fact]
+    public async Task MarkExportedAsync_EmptyKeys_HidesEveryPreviouslyExportedRow()
+    {
+        await _store.UpsertRowAsync(CreateYoutubeRow("first"));
+        await _store.UpsertRowAsync(CreateRssRow("other") with { IsHidden = true });
+        await _store.UpsertRowAsync(CreateYoutubeRow("never-exported"));
+        var stamp = DateTimeOffset.Parse("2026-06-01T00:00:00Z");
+        await _store.MarkExportedAsync(
+            [(ContentSourceType.Youtube, "first"), (ContentSourceType.Podcast, "other")], stamp);
+
+        var affected = await _store.MarkExportedAsync([], stamp.AddDays(1));
+
+        var first = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "first"))!;
+        var other = (await _store.GetByNaturalKeyAsync(ContentSourceType.Podcast, "other"))!;
+        var neverExported = (await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "never-exported"))!;
+        Assert.Equal(0, affected);
+        Assert.False(first.IsVisible);
+        Assert.False(other.IsVisible);
+        Assert.Equal(stamp, first.PushedToProdUtc);
+        Assert.Equal(stamp, other.PushedToProdUtc);
+        Assert.True(other.IsHidden);
+        Assert.False(neverExported.IsVisible);
+        Assert.Null(neverExported.PushedToProdUtc);
+    }
+
     [Fact]
     public async Task EnsureSchemaAsync_IsIdempotent()
     {
@@ -51,9 +167,9 @@ public sealed class ContentSiteIndexStoreTests : IDisposable
 
         Assert.NotNull(youtube);
         Assert.True(youtube!.Id > 0);
-        Assert.Equal("The Command Zone", youtube.Source);
+        Assert.Equal("Example Channel", youtube.Source);
         Assert.Equal("Video yt-round-trip", youtube.Title);
-        Assert.Equal("content-kb/command-zone/yt-round-trip.md", youtube.ArtifactPath);
+        Assert.Equal("content-kb/example-channel/yt-round-trip.md", youtube.ArtifactPath);
         Assert.Equal(new[] { "combo", "control" }, youtube.ArchetypeTags);
         Assert.Equal(new[] { "cEDH", "Optimized" }, youtube.BracketTags);
         Assert.Equal(new[] { "win-cons", "counter" }, youtube.CardCategoryTags);
@@ -74,7 +190,7 @@ public sealed class ContentSiteIndexStoreTests : IDisposable
         await _store.UpsertRowAsync(CreateYoutubeRow(
             "yt-update",
             title: "Updated title",
-            artifactPath: "content-kb/command-zone/yt-update-v2.md",
+            artifactPath: "content-kb/example-channel/yt-update-v2.md",
             archetypeTags: new[] { "stax" }));
 
         var row = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-update");
@@ -82,7 +198,7 @@ public sealed class ContentSiteIndexStoreTests : IDisposable
 
         Assert.NotNull(row);
         Assert.Equal("Updated title", row!.Title);
-        Assert.Equal("content-kb/command-zone/yt-update-v2.md", row.ArtifactPath);
+        Assert.Equal("content-kb/example-channel/yt-update-v2.md", row.ArtifactPath);
         Assert.Equal(new[] { "stax" }, row.ArchetypeTags);
         Assert.Equal(1, count);
     }
@@ -144,10 +260,10 @@ public sealed class ContentSiteIndexStoreTests : IDisposable
         => new()
         {
             Id = 0,
-            Source = "The Command Zone",
+            Source = "Example Channel",
             Title = title ?? $"Video {youtubeVideoId}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId}",
-            ArtifactPath = artifactPath ?? $"content-kb/command-zone/{youtubeVideoId}.md",
+            ArtifactPath = artifactPath ?? $"content-kb/example-channel/{youtubeVideoId}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = archetypeTags ?? new[] { "combo", "control" },

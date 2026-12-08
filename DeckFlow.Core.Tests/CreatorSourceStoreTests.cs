@@ -37,14 +37,14 @@ public sealed class CreatorSourceStoreTests : IDisposable
     [Fact]
     public async Task AddAsync_PersistsCreator_VisibleFromNewStoreInstance()
     {
-        await _store.AddAsync("The Command Zone", "https://youtube.com/@TheCommandZone");
+        await _store.AddAsync("Example Channel", "https://youtube.com/@ExampleChannel");
 
         var reopened = new CreatorSourceStore(_dbPath);
         var creators = await reopened.ListAsync();
 
         var creator = Assert.Single(creators);
-        Assert.Equal("The Command Zone", creator.DisplayName);
-        Assert.Equal("https://youtube.com/@TheCommandZone", creator.ChannelRef);
+        Assert.Equal("Example Channel", creator.DisplayName);
+        Assert.Equal("https://youtube.com/@ExampleChannel", creator.ChannelRef);
         Assert.True(creator.Id > 0);
     }
 

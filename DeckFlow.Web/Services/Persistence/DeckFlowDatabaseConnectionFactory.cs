@@ -34,7 +34,7 @@ public static class DeckFlowDatabaseConnectionFactory
     /// In local-dev SQLite, also shares the feedback.db file.
     /// </summary>
     public static RelationalDatabaseConnection CreateFeatureFlagConnection(IWebHostEnvironment environment)
-        => CreateFeatureFlagConnection(ResolveArtifactsPath(environment));
+        => CreateFeatureFlagConnection(ResolveArtifactsPath(environment.ContentRootPath));
 
     /// <summary>
     /// Returns the relational connection used by FeatureFlagStore for a caller-resolved artifacts path.
@@ -68,33 +68,8 @@ public static class DeckFlowDatabaseConnectionFactory
     public static RelationalDatabaseConnection CreateManabaseBaselineConnection(IWebHostEnvironment environment)
         => CreateCategoryKnowledgeConnection(environment);
 
-    /// <summary>
-    /// Returns the always-SQLite Content KB connection, ignoring the provider environment because transcripts,
-    /// audio, and spend data are local-only and must never be uploaded to Render (D-14).
-    /// </summary>
-    public static RelationalDatabaseConnection CreateLocalContentKbConnection(IWebHostEnvironment environment)
-    {
-        var artifactsPath = ResolveArtifactsPath(environment);
-        Directory.CreateDirectory(artifactsPath);
-        return RelationalDatabaseConnection.FromSqlitePath(Path.Combine(artifactsPath, "content-kb.db"));
-    }
-
-    /// <summary>
-    /// Returns the relational connection used by the creator deck cache.
-    /// </summary>
-    /// <param name="environment">Web host environment used to resolve local artifact paths.</param>
-    public static RelationalDatabaseConnection CreateCreatorDeckCacheConnection(IWebHostEnvironment environment)
-        => CreateConnection(environment, "creator-deck-cache.db");
-
-    /// <summary>
-    /// Returns the provider-aware content site-index connection, the only Render-bound content shape for the
-    /// slim index (D-12/D-14).
-    /// </summary>
-    public static RelationalDatabaseConnection CreateContentSiteIndexConnection(IWebHostEnvironment environment)
-        => CreateConnection(environment, "content-site-index.db");
-
     private static RelationalDatabaseConnection CreateConnection(IWebHostEnvironment environment, string sqliteFileName)
-        => CreateConnection(ResolveArtifactsPath(environment), sqliteFileName);
+        => CreateConnection(ResolveArtifactsPath(environment.ContentRootPath), sqliteFileName);
 
     private static RelationalDatabaseConnection CreateConnection(string artifactsPath, string sqliteFileName)
     {
@@ -138,7 +113,7 @@ public static class DeckFlowDatabaseConnectionFactory
     internal static string NormalizePostgresConnectionString(string raw)
         => PostgresConnectionStringNormalizer.Normalize(raw);
 
-    private static string ResolveArtifactsPath(IWebHostEnvironment environment)
+    internal static string ResolveArtifactsPath(string contentRootPath)
     {
         var dataDir = Environment.GetEnvironmentVariable("MTG_DATA_DIR");
         if (!string.IsNullOrWhiteSpace(dataDir))
@@ -146,6 +121,6 @@ public static class DeckFlowDatabaseConnectionFactory
             return Path.GetFullPath(dataDir);
         }
 
-        return Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "artifacts"));
+        return Path.GetFullPath(Path.Combine(contentRootPath, "..", "artifacts"));
     }
 }

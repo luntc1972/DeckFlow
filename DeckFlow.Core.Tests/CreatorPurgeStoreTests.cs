@@ -28,38 +28,6 @@ public sealed class CreatorPurgeStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task ContentSiteIndexStore_DeleteBySourceAsync_RemovesDisplayNameAndFolderRowsOnly()
-    {
-        var store = new ContentSiteIndexStore(_dbPath);
-        await store.UpsertRowAsync(CreateIndexRow("3/3 Elk", "content-kb/other/elk-display.md", "display"));
-        await store.UpsertRowAsync(CreateIndexRow("Other Source", "content-kb/3-3-elk-old/elk-folder.md", "folder"));
-        await store.UpsertRowAsync(CreateIndexRow("Control Person", "content-kb/control-old/3-3-elk-old.md", "control"));
-
-        var deleted = await store.DeleteBySourceAsync(Target);
-        var remaining = await store.GetAllRowsAsync();
-
-        Assert.Equal(2, deleted);
-        Assert.Single(remaining);
-        Assert.Equal("control", remaining[0].YoutubeVideoId);
-    }
-
-    [Fact]
-    public async Task ContentSiteIndexStore_DeleteBySourceAsync_MatchesFolderExactlyAndCaseSensitively()
-    {
-        var store = new ContentSiteIndexStore(_dbPath);
-        var identity = new CreatorIdentity("a_b", [], [], ["a_b"]);
-        await store.UpsertRowAsync(CreateIndexRow("Other Source", "content-kb/a_b/target.md", "target"));
-        await store.UpsertRowAsync(CreateIndexRow("Other Source", "content-kb/a-b/control.md", "hyphen-control"));
-        await store.UpsertRowAsync(CreateIndexRow("Other Source", "content-kb/A_B/control.md", "case-control"));
-
-        var deleted = await store.DeleteBySourceAsync(identity);
-        var remaining = await store.GetAllRowsAsync();
-
-        Assert.Equal(1, deleted);
-        Assert.Equal(["case-control", "hyphen-control"], remaining.Select(row => row.YoutubeVideoId!).Order().ToArray());
-    }
-
-    [Fact]
     public async Task ContentVideoStore_DeleteByCreatorAsync_RemovesTargetVideosAndClipsOnly()
     {
         var sourceStore = new ContentSourceStore(_dbPath);

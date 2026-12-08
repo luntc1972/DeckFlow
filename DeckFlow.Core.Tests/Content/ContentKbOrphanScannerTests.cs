@@ -34,7 +34,7 @@ public sealed class ContentKbOrphanScannerTests : IDisposable
         // Regression: row.ArtifactPath already starts with content-kb/, so the file lives at
         // <contentBase>/content-kb/{slug}/{id}.md. Any logic that prepends content-kb/ a second
         // time would resolve <contentBase>/content-kb/content-kb/... and mis-report this as missing.
-        const string slug = "salubrioussnail";
+        const string slug = "bramblehollow";
         const string id = "abc123";
         WriteArtifact(slug, id);
         var row = Row(artifactPath: $"content-kb/{slug}/{id}.md", isVisible: true);
@@ -54,7 +54,7 @@ public sealed class ContentKbOrphanScannerTests : IDisposable
     {
         // The content base is the PARENT of content-kb/. Passing _contentBase resolves the file
         // written under _contentBase/content-kb/... — mirroring ContentKbArtifactPathResolver.
-        const string slug = "the-command-zone";
+        const string slug = "example-channel";
         const string id = "zzz999";
         WriteArtifact(slug, id);
         var row = Row(artifactPath: $"content-kb/{slug}/{id}.md", isVisible: true);

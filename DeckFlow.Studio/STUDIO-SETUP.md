@@ -1,15 +1,12 @@
-# DeckFlow Studio — Local Setup & Secrets
+# DeckFlow Studio — Local Setup and Operations
 
-How to run DeckFlow.Studio locally and (only if you need it) configure user-secrets.
+How to run DeckFlow.Studio locally and configure local knowledge base operations.
 
-## TL;DR — do the Phase 51 (51-02) smokes WITHOUT secrets
+## Quick start — local Studio
 
-The Phase 51 Studio smokes (P41 render, P45 re-distill/cap/cancel, P46 Review/Publish) **do not
-need any user-secrets**. Studio boots against a **local SQLite** database and
-local artifact folder. User-secrets only gate the *direct prod-publish* page (DirectPush), which
-is Phase 52 work.
+Studio boots against local SQLite and local artifact storage. Browsing and reviewing existing entries require no secrets. Studio does not sync with production.
 
-From the repo root (`DeckFlow.Studio/`), just run the batch file you already have:
+From the repository root (the directory containing `DeckFlow.Studio/`), just run the batch file you already have:
 
 ```
 DeckFlow.Studio\_run-claude.bat
@@ -30,9 +27,15 @@ That script sets:
 - If `MTG_DATA_DIR` is set → data lives under `%MTG_DATA_DIR%\studio\`
 - If not set → data lives under `.\artifacts\studio\` (relative to the working dir)
 
+Creator tools share Web’s local `category-knowledge.db` only when Web uses SQLite. With `DECKFLOW_DATABASE_PROVIDER=Postgres`, Web uses Postgres instead of this file. Set `MTG_DATA_DIR` to the same absolute data directory used by local Web (the directory containing that database, not its `studio` subdirectory). If unset, the category database resolves to `../artifacts` relative to the content root: run Web and Studio from their respective project directories for both to resolve the repository’s `artifacts` directory. The published Studio executable needs `MTG_DATA_DIR` set explicitly to share Web’s database.
+
+Before changing `MTG_DATA_DIR`, stop Studio and move the existing data directory (including `content-kb.db` and its artifacts) from `<cwd>/artifacts/studio` to `MTG_DATA_DIR/studio`. Otherwise Studio creates a new database and the existing pages appear empty.
+
 Inside that folder:
 - `content-kb.db` — SQLite store (sources, videos, site index, blocked videos, harvest runs, spend ledger)
 - `content-kb\` — artifact root (distilled prompt files copied here)
+
+Studio uses built-in feature flag defaults and keeps no flag database (`feedback.db` is no longer used).
 
 For the P45 re-distill smoke you need **at least one enabled YouTube source and one
 already-distilled video** in that DB. If empty, browse a channel + distill one video first
@@ -42,81 +45,87 @@ already-distilled video** in that DB. If empty, browse a channel + distill one v
 
 | Var | Purpose | Default |
 |-----|---------|---------|
-| `MTG_DATA_DIR` | Move the Studio data dir off the repo tree | unset → `.\artifacts\studio` |
+| `MTG_DATA_DIR` | Share Web’s local category database and place Studio data under its `studio` subdirectory | unset → relative paths described above |
 | `DECKFLOW_LLM_PROVIDER` | `claude` = subscription/$0; `openai` = metered (cap enforced) | unset (metered) |
 | `DECKFLOW_LLM_MONTHLY_CAP_USD` | Monthly spend cap (P45 cap-block smoke) | `15.00` |
 | `DECKFLOW_DISABLE_AUTO_BROWSER` | `true` stops the browser auto-pop | unset |
 
-## Private Content KB root and coverage audit
+## Local creator tools and private artifact root
 
-Set `DECKFLOW_KB_ROOT` to the private directory that contains `content-kb/`; Studio uses it before the optional `ContentKb:PrivateRoot` configuration setting. For example, set `DECKFLOW_KB_ROOT=C:\private\deckflow-artifacts` when `C:\private\deckflow-artifacts\content-kb\seed\index-seed.json` exists. Do not stage, commit, or otherwise put this private corpus in the DeckFlow checkout.
+Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profile`), and YouTube Export (`/youtube-export`). The Creators page (`/creators`) allows local Suppress and Unsuppress actions; Harvest and Review honor them immediately without purging content.
 
-For local Web development with real bodies, set `ContentKb__ContentBase` to that same private artifacts directory. The value is the parent of `content-kb/`, not the `content-kb/` directory itself.
+Set `DECKFLOW_KB_ROOT` to the private directory containing `content-kb/`. Studio uses this before the optional `ContentKb:PrivateRoot` configuration setting. Publish exports to this private root for manual review and commit. Published means exported locally, not deployed. The public site no longer serves the corpus. Studio no longer synchronizes with production.
 
-Keep `tool.knowledge-base.enabled` OFF while preparing or syncing the private corpus. After the production `/data/content-kb/` backfill, use Studio's **Data Coverage** page as a read-only gate: it audits only rows that are both visible and approved, and requires `Missing: 0` and `Present + mismatch: 0` before the image-copy removal deploy.
+Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after both the seed export and artifact copy succeed. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. If a body copy fails part-way through, bodies copied before the failure are already updated, while the previous seed (and its body hashes) is kept until the next successful export. After a fully successful export and stamp, Publish removes stale Markdown bodies no longer referenced by the seed and leaves empty directories in place.
 
-## Sync feature flags (web-DB `feature_flags`, read fail-closed)
-
-Two flags gate Studio sync behavior; Studio reads them from the **production** `feature_flags` table through a read-only accessor that fails closed (a missing row or a connection failure reads as OFF). Both ship **OFF**:
-
-- `sync.directpush-gitbody` — must remain OFF. Direct Push refuses to run when this flag is ON or unreadable.
-- `sync.reconcile` — when ON, the **Reconcile** page's destructive **Apply removals** (seed-drift soft-hide) is enabled. The dry-run detection is always available regardless of this flag.
-
-Flipping either flag is an operator action in the prod web flag store; see the phase 93 pre-flip checklist.
-
-## User-secrets — ONLY for the prod-publish (DirectPush) page (Phase 52)
-
-The DirectPush page (live SCP-to-Render + safe Postgres upsert) reads these from .NET
-user-secrets. They are **presence-only** checked at startup and **never logged**. You do NOT
-need them for the Phase 51 smokes.
-
-The project's `UserSecretsId` is `9b9eba2b-de02-4f06-901c-abef7d2719d6` (already in the csproj).
-
-Set them from the `DeckFlow.Studio/` directory:
-
-```
-cd DeckFlow.Studio
-
-REM Prod Postgres connection string (URL or key-value form) — enables the safe content-columns-only upsert
-"C:\Program Files\dotnet\dotnet.exe" user-secrets set "Studio:ProdConnectionString" "<prod-postgres-conn-string>"
-
-REM SCP target = the Render /data disk (artifact upload over SSH). All four are required to enable SCP.
-REM Get Host (the service SSH address) and Username (the service id) from the Render dashboard → service → SSH.
-"C:\Program Files\dotnet\dotnet.exe" user-secrets set "Studio:Scp:Host" "<service>@ssh.<region>.render.com host part"
-"C:\Program Files\dotnet\dotnet.exe" user-secrets set "Studio:Scp:Username" "<render-service-id>"
-"C:\Program Files\dotnet\dotnet.exe" user-secrets set "Studio:Scp:KeyFile" "C:\path\to\render_ssh_key"
-REM RemoteArtifactRoot = the disk root MTG_DATA_DIR points at (/data), NOT /data/content-kb.
-REM Each row's RemoteRelativePath already begins with "content-kb/", so the root must be the
-REM parent (/data) or the content-kb/ segment is doubled (DirectPush.razor _dataRoot note, D-01/D-03/D-10).
-"C:\Program Files\dotnet\dotnet.exe" user-secrets set "Studio:Scp:RemoteArtifactRoot" "/data"
-
-REM Optional
-"C:\Program Files\dotnet\dotnet.exe" user-secrets set "Studio:Scp:Port" "22"
-"C:\Program Files\dotnet\dotnet.exe" user-secrets set "Studio:Scp:KeyPassphrase" "<passphrase-if-key-encrypted>"
-
-```
-
-To view / clear:
-
-```
-"C:\Program Files\dotnet\dotnet.exe" user-secrets list
-"C:\Program Files\dotnet\dotnet.exe" user-secrets clear
-```
-
-At startup Studio logs only presence, never values:
-```
-Studio prod connection: configured | not configured
-Studio SCP: configured | not configured
-```
-
-### Security rules (from CLAUDE.md)
-
-- Secrets live ONLY in user-secrets (or Render dashboard with `sync: false`) — **never** in
-  `appsettings*.json`, the repo, commits, or logs. The repo is public.
-- Get the actual prod connection string and SSH key from the Render dashboard / your secret
-  store — do not paste them into chat, code, or this file.
+Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Creators page shows “Suppressed by another creator's entry.” Harvest includes current Creators display names in the representations passed to its suppression filter.
 
 ---
+
+## Local knowledge base operations
+
+Run CLI commands from the repository root. Every command below accepts `--db`; without it, the CLI uses `<cwd>/artifacts/content-kb.db`, not Studio's database. Set `--db` explicitly to your Studio database if operating on Studio data. The creator deck cache lives next to that database in `creator-deck-cache.db`.
+
+Set `DECKFLOW_KB_ROOT` to an existing private directory outside the product checkout. The CLI resolves working artifacts to `MTG_DATA_DIR/content-kb` when set, otherwise `DECKFLOW_KB_ROOT/content-kb`; this is independent of `--db`. Studio instead works in its own data directory's `content-kb` subdirectory. When sharing a Studio database with CLI operations that read or write working artifacts, point `MTG_DATA_DIR` at the Studio data directory for those commands only. The default export destination is `DECKFLOW_KB_ROOT/content-kb/seed/index-seed.json`, overridable with `--output`.
+
+### Harvest, distill and export
+
+- `content-source-add` registers a source; `--url` and `--name` are required. `--type` defaults to `youtube_channel`; `podcast_rss` can also be registered, but harvest processes YouTube sources only.
+- `harvest` fetches transcripts for enabled YouTube sources only. No required options; `--limit` defaults to five recent videos per source. `--enable-whisper` enables the optional audio fallback. For explicit `--video-ids`, supply `--source-id` when more than one YouTube source is enabled.
+- `distill` processes harvested transcripts into artifacts. No required options; `--limit` defaults to five per enabled source, `--dry-run` estimates spend without processing, and `--video-ids` selects specific pending entries instead of applying the limit.
+- `content-index-export` writes the index JSON seed for manual review and commit in the private repository. No required options; this is an index export, not the Studio publish workflow.
+
+Example invocations (replace the placeholder URL with the desired channel URL):
+
+```bash
+dotnet run --project DeckFlow.CLI -- content-source-add --url https://www.youtube.com/@ExampleChannel --name "Example Channel"
+dotnet run --project DeckFlow.CLI -- harvest --limit 5
+dotnet run --project DeckFlow.CLI -- distill --limit 5
+dotnet run --project DeckFlow.CLI -- content-index-export
+```
+
+### Creator Style seeding
+
+First measure the creator's profile using Creator Profile. Import the stated-rule seed, fuse it with the stored measured profile for the creator, then export the profiles and deck cache. Keep this order: fusion needs both the measured profile and imported rules, and export needs the resulting stored profile. Suppressed creators cannot be fused.
+
+- `creator-style-import-stated` reads `DECKFLOW_KB_ROOT/creator-style-seed/creator-stated-rules.json` by default; `--file` overrides it. No required options.
+- `fuse-profile` requires `--slug` (the creator slug).
+- `creator-style-index-export` has no required options. Outputs default to `DECKFLOW_KB_ROOT/creator-style-seed/creator-style-profiles.json` and `creator-deck-cache.json` in the same directory; use `--profiles-output` and `--deck-cache-output` to override them.
+
+These examples assume Studio was launched from its project directory with `MTG_DATA_DIR` unset. If set for Studio, use `<MTG_DATA_DIR>/studio/content-kb.db` instead.
+
+```bash
+dotnet run --project DeckFlow.CLI -- creator-style-import-stated --db ./DeckFlow.Studio/artifacts/studio/content-kb.db
+dotnet run --project DeckFlow.CLI -- fuse-profile --db ./DeckFlow.Studio/artifacts/studio/content-kb.db --slug example-channel
+dotnet run --project DeckFlow.CLI -- creator-style-index-export --db ./DeckFlow.Studio/artifacts/studio/content-kb.db
+```
+
+### LLM backend configuration
+
+`DECKFLOW_LLM_PROVIDER` defaults to `openai` when unset or blank. OpenAI uses metered API requests authenticated by the process environment's `OPENAI_API_KEY`. `claude` uses the subscription CLI backend; authenticate the Claude CLI in the account and environment where it will run before distilling. Studio does not supply Claude credentials. On Linux/WSL and macOS the default command is `claude -p` with JSON output and `--allowedTools ""`. On Windows an override is required.
+
+`DECKFLOW_LLM_CLI_COMMAND` is a JSON array of strings, not a shell command string. Element zero must be a nonblank executable name; null elements are invalid. Exactly one argument must equal `{instruction}` (case-sensitive, not embedded in another argument). An invalid placeholder produces `DECKFLOW_LLM_CLI_COMMAND must contain exactly one {instruction} placeholder in the argument list.` Malformed JSON produces `DECKFLOW_LLM_CLI_COMMAND must be a JSON array of string arguments with exactly one {instruction} placeholder.` Other validation errors are `DECKFLOW_LLM_CLI_COMMAND must contain at least one element for the executable name.`, `DECKFLOW_LLM_CLI_COMMAND must be a JSON array of strings; null elements are not supported.`, and `DECKFLOW_LLM_CLI_COMMAND element 0 must be the executable name.`
+
+`DECKFLOW_LLM_CLI_TIMEOUT_SECONDS` defaults to 600 seconds (10 minutes); it must parse as a positive number of seconds representable by `TimeSpan`, with no separate configured maximum. Invalid nonpositive or nonnumeric values produce `DECKFLOW_LLM_CLI_TIMEOUT_SECONDS must be a positive number of seconds.`
+
+From a WSL shell, use the default native CLI (no override) or provide the equivalent explicitly:
+
+```bash
+export DECKFLOW_LLM_PROVIDER=claude
+export DECKFLOW_LLM_CLI_COMMAND='["claude","-p","{instruction}","--output-format","json","--allowedTools",""]'
+```
+
+Windows Command Prompt examples, using a CLI authenticated inside WSL or on Windows respectively:
+
+```bat
+set DECKFLOW_LLM_PROVIDER=claude
+set DECKFLOW_LLM_CLI_COMMAND=["wsl.exe","claude","-p","{instruction}","--output-format","json","--allowedTools",""]
+```
+
+```bat
+set DECKFLOW_LLM_PROVIDER=claude
+set DECKFLOW_LLM_CLI_COMMAND=["cmd.exe","/c","claude.cmd","-p","{instruction}","--output-format","json","--allowedTools",""]
+```
 
 ## Run the standalone Windows executable
 
@@ -189,9 +198,7 @@ and run.
 2. Double-click **`DeckFlow.Studio.exe`** (or run it from a command prompt / PowerShell).
    - The console window shows startup messages, including any errors (e.g. port already in
      use — kill whatever is on 5271 or override the port via `ASPNETCORE_URLS`).
-   - The working directory on launch is the exe directory. Studio's local data folder
-     (`artifacts/studio/`) lands beside the exe. Set `MTG_DATA_DIR` to an absolute path
-     if you want a predictable location independent of where you place the exe.
+   - Set `MTG_DATA_DIR` to the absolute directory containing local Web’s `category-knowledge.db` before launching the published executable. If relocating existing Studio data, follow the migration note above.
 3. Studio **opens your default browser automatically** at **http://localhost:5271** once it
    finishes starting. If it doesn't (or you closed the tab), browse there manually.
    (`appsettings.json` pins Kestrel to this port; you can override it at runtime with
@@ -223,14 +230,9 @@ happened after the fact:
 
 ### Basic flow needs no secrets
 
-The **basic harvest → distill → review → approve** workflow works with **no secrets
-configured at all**. Studio boots against local SQLite and local artifact storage.
+The basic browsing and review workflow works with **no secrets configured at all**. Studio boots against local SQLite and local artifact storage.
 
-Only two paths need extra config:
-
-| Path | What you need |
-|------|---------------|
-| DirectPush (SCP + prod Postgres upsert) | `Studio__Scp__*` + `Studio__ProdConnectionString` |
+Distillation requires an appropriately configured LLM backend; no production credentials are needed.
 
 LLM distill uses `DECKFLOW_LLM_PROVIDER=claude` (subscription, $0 spend) or
 `OPENAI_API_KEY` (metered). Not required to just browse and review existing entries.
@@ -242,39 +244,22 @@ variables** (configuration key `:` separator → `__` in env vars):
 
 | Config key | Environment variable | Required for |
 |------------|----------------------|--------------|
-| `Studio:ProdConnectionString` | `Studio__ProdConnectionString` | DirectPush Postgres upsert |
-| `Studio:Scp:Host` | `Studio__Scp__Host` | DirectPush SCP upload |
-| `Studio:Scp:Username` | `Studio__Scp__Username` | DirectPush SCP upload |
-| `Studio:Scp:KeyFile` | `Studio__Scp__KeyFile` | DirectPush SCP upload |
-| `Studio:Scp:RemoteArtifactRoot` | `Studio__Scp__RemoteArtifactRoot` | DirectPush SCP upload |
-| `Studio:Scp:Port` | `Studio__Scp__Port` | Optional (default 22) |
-| `Studio:Scp:KeyPassphrase` | `Studio__Scp__KeyPassphrase` | Optional (if key is encrypted) |
+| (env-only) | `MTG_DATA_DIR` | Shared local category database |
 | `DECKFLOW_LLM_PROVIDER` | `DECKFLOW_LLM_PROVIDER` | LLM distill (default=openai) |
-| `OPENAI_API_KEY` | `OPENAI_API_KEY` | OpenAI distill path |
+| (env-only) | `OPENAI_API_KEY` | OpenAI distill path |
 | (override port) | `ASPNETCORE_URLS` | Only if overriding the pinned 5271 port |
 
-Example `_launch-studio.bat` wrapper that sets secrets then runs the exe:
+Example `_launch-studio.bat` wrapper that sets configuration then runs the exe:
 
 ```bat
 @echo off
-REM ⚠ WARNING: This file holds secrets. DO NOT commit it. DO NOT share it.
-REM            It is listed in .gitignore; keep it in the exe folder only.
-set Studio__ProdConnectionString=postgresql://...
-set Studio__Scp__Host=...
-set Studio__Scp__Username=...
-set Studio__Scp__KeyFile=C:\Users\you\.ssh\render_key
-set Studio__Scp__RemoteArtifactRoot=/data
+set MTG_DATA_DIR=C:\path\to\shared\artifacts
 set DECKFLOW_LLM_PROVIDER=claude
+set DECKFLOW_LLM_CLI_COMMAND=["cmd.exe","/c","claude.cmd","-p","{instruction}","--output-format","json","--allowedTools",""]
 DeckFlow.Studio.exe
 ```
 
-**The `.bat` file holds secrets and is NOT committed or distributed** (public repo). Keep
-it in the same folder as the exe on the target machine only, and exclude it from any
-file sharing that would expose it.
-
-If you happen to have the .NET SDK installed on the target machine, you can use
-`dotnet user-secrets` instead — see the **User-secrets** section above for those
-commands.
+Studio loads user-secrets through `IConfiguration` when available with the .NET SDK. `DECKFLOW_LLM_PROVIDER` and `ContentKb:PrivateRoot` can be configured there. `OPENAI_API_KEY`, `MTG_DATA_DIR`, `DECKFLOW_KB_ROOT`, `DECKFLOW_LLM_CLI_COMMAND` and `DECKFLOW_LLM_CLI_TIMEOUT_SECONDS` are read from the process environment, not user-secrets.
 
 ### Optional ReadyToRun (faster cold start)
 

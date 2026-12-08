@@ -14,7 +14,7 @@ public sealed class PublishStateBadgeTests : BunitContext
 {
     [Theory]
     [InlineData(PublishState.NeverPublished, "Never published", "bg-secondary")]
-    [InlineData(PublishState.PushedHidden, "Pushed-hidden", "bg-warning")]
+    [InlineData(PublishState.PushedHidden, "Published-hidden", "bg-warning")]
     [InlineData(PublishState.Published, "Published", "bg-success")]
     [InlineData(PublishState.LocalNewer, "Local-newer", "bg-info")]
     public void PublishStateBadge_RendersExpectedLabelAndClass(PublishState state, string expectedLabel, string expectedClass)

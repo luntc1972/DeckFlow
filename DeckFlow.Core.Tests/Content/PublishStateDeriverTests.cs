@@ -24,7 +24,7 @@ public sealed class PublishStateDeriverTests
 
     [Theory]
     [InlineData(PublishState.NeverPublished, "Never published")]
-    [InlineData(PublishState.PushedHidden, "Pushed-hidden")]
+    [InlineData(PublishState.PushedHidden, "Published-hidden")]
     [InlineData(PublishState.Published, "Published")]
     [InlineData(PublishState.LocalNewer, "Local-newer")]
     public void ToDisplayString_ReturnsLockedUiVocabulary(PublishState state, string expected)

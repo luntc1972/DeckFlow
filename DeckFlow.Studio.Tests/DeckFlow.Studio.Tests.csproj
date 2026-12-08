@@ -20,6 +20,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\CapturingLogger.cs" Link="TestDoubles\CapturingLogger.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\StubHttpMessageHandler.cs" Link="TestDoubles\StubHttpMessageHandler.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\TestDoubles\FakeResiliencePipelineProvider.cs" Link="TestDoubles\FakeResiliencePipelineProvider.cs" />
+    <Compile Include="..\DeckFlow.Web.Tests\Infrastructure\EnvScope.cs" Link="Infrastructure\EnvScope.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\DeckFlow.Studio\DeckFlow.Studio.csproj" />
     <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
   </ItemGroup>

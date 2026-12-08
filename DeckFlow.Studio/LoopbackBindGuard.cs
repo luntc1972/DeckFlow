@@ -6,7 +6,7 @@ namespace DeckFlow.Studio;
 /// <summary>
 /// Pure helper that classifies Kestrel bind URLs as loopback-only or non-loopback, and gathers
 /// the effective set of bind URLs from <see cref="IConfiguration"/>.
-/// Used at startup to prevent DeckFlow Studio — an unauthenticated prod-publish tool — from
+/// Used at startup to prevent DeckFlow Studio — local operator tool — from
 /// ever binding to a routable address (H2).
 /// </summary>
 internal static class LoopbackBindGuard

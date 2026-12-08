@@ -1,6 +1,7 @@
 using Bunit;
 using DeckFlow.Core.Content;
 using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -17,11 +18,94 @@ public sealed class CreatorSourcesPageTests : BunitContext
         ICreatorSuppressionStore? suppressionStore = null,
         FakeCreatorIdentityResolver? identityResolver = null)
     {
-        Services.AddSingleton<ICreatorSourceStore>(store);
+        var suppressions = suppressionStore ?? new FakeCreatorSuppressionStore();
+        var resolver = identityResolver ?? new FakeCreatorIdentityResolver();
+        Services.AddSingleton(new CreatorManagementCoordinator(store, new FakeContentKbOrchestrator(), suppressions, TimeProvider.System, resolver,
+            new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(resolver, suppressions)));
         Services.AddSingleton<IContentSourceStore>(sources ?? new FakeContentSourceStore());
         Services.AddSingleton<ICreatorSuppressionStore>(suppressionStore ?? new FakeCreatorSuppressionStore());
         Services.AddSingleton<ICreatorIdentityResolver>(identityResolver ?? new FakeCreatorIdentityResolver());
-        return Render<CreatorSources>();
+        var cut = Render<CreatorSources>();
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Loading creators", cut.Markup));
+        return cut;
+    }
+
+    [Fact]
+    public async Task CreatorSources_OwnAndForeignSuppressions_UnsuppressesOnlyOwnRow()
+    {
+        var store = new FakeCreatorSourceStore();
+        store.Seed(("Creator A", "https://youtube.com/@A"), ("Creator B", "https://youtube.com/@B"));
+        var suppression = new FakeCreatorSuppressionStore();
+        await suppression.SuppressAsync("foreign", ["Creator A", "Creator B"], "test", DateTimeOffset.UtcNow, null);
+        await suppression.SuppressAsync("creator-a", [], "test", DateTimeOffset.UtcNow, null);
+        var cut = RenderPage(store, suppressionStore: suppression);
+
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unsuppress Creator A']").HasAttribute("disabled")));
+        Assert.Empty(cut.FindAll("button[aria-label='Unsuppress Creator B']"));
+        await cut.ClickAsync("button[aria-label='Unsuppress Creator A']");
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("foreign", Assert.Single(suppression.Rows).Slug);
+            Assert.Empty(cut.FindAll("button[aria-label='Unsuppress Creator A']"));
+            Assert.Empty(cut.FindAll("button[aria-label='Unsuppress Creator B']"));
+            Assert.Contains("Suppressed by another creator's entry.", cut.Markup);
+        });
+    }
+
+    [Fact]
+    public void CreatorSources_SuppressionLoadFails_ShowsCreatorsAndSpecificError()
+    {
+        var store = new FakeCreatorSourceStore();
+        store.Seed(("Creator A", "https://youtube.com/@A"));
+        var suppression = new FakeCreatorSuppressionStore
+        {
+            ReadException = new InvalidOperationException("Suppression store unavailable."),
+        };
+        var cut = RenderPage(store, suppressionStore: suppression);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Could not load suppressions.", cut.Markup);
+            Assert.DoesNotContain("Could not load creators", cut.Markup);
+            Assert.Contains("Creator A", cut.Markup);
+            Assert.True(cut.Find("button[aria-label='Suppress Creator A']").HasAttribute("disabled"));
+        });
+    }
+
+    [Fact]
+    public void CreatorSources_CreatorLoadFails_ShowsSafeError()
+    {
+        var store = new FakeCreatorSourceStore { ReadException = new InvalidOperationException("Store unavailable.") };
+        var cut = RenderPage(store);
+        cut.WaitForAssertion(() => Assert.Contains("Could not load creators. Try again.", cut.Markup));
+    }
+
+    [Fact]
+    public async Task CreatorSources_ShowsSuppressAndUnsuppressActions()
+    {
+        var store = new FakeCreatorSourceStore();
+        store.Seed(("Creator A", "https://youtube.com/@A"));
+        var suppression = new FakeCreatorSuppressionStore();
+        var cut = RenderPage(store, suppressionStore: suppression);
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Suppress Creator A']").HasAttribute("disabled")));
+        await cut.ClickAsync("button[aria-label='Suppress Creator A']");
+        cut.WaitForAssertion(() => Assert.Equal("creator-a", Assert.Single(suppression.Rows).Slug));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unsuppress Creator A']").HasAttribute("disabled")));
+        await cut.ClickAsync("button[aria-label='Unsuppress Creator A']");
+        cut.WaitForAssertion(() => Assert.Empty(suppression.Rows));
+    }
+
+    [Fact]
+    public async Task CreatorSources_ForeignAlias_DoesNotOfferUnsuppress()
+    {
+        var store = new FakeCreatorSourceStore();
+        store.Seed(("Creator A", "https://youtube.com/@A"));
+        var suppression = new FakeCreatorSuppressionStore();
+        await suppression.SuppressAsync("creator-b", ["Creator A"], "test", DateTimeOffset.UtcNow, null);
+        var cut = RenderPage(store, suppressionStore: suppression);
+        cut.WaitForAssertion(() => Assert.Contains("Suppressed by another creator's entry.", cut.Markup));
+        Assert.Empty(cut.FindAll("button[aria-label='Unsuppress Creator A']"));
+        Assert.Single(suppression.Rows);
     }
 
     [Fact]
@@ -36,31 +120,31 @@ public sealed class CreatorSourcesPageTests : BunitContext
     public void CreatorSources_WithCreators_RendersRows()
     {
         var store = new FakeCreatorSourceStore();
-        store.Seed(("The Command Zone", "https://youtube.com/@TheCommandZone"));
+        store.Seed(("Example Channel", "https://youtube.com/@ExampleChannel"));
 
         var cut = RenderPage(store);
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains("The Command Zone", cut.Markup);
+            Assert.Contains("Example Channel", cut.Markup);
             Assert.Contains("Remove", cut.Markup);
         });
     }
 
     [Fact]
-    public void CreatorSources_Add_PersistsAndRendersRow()
+    public async Task CreatorSources_Add_PersistsAndRendersRow()
     {
         var store = new FakeCreatorSourceStore();
         var cut = RenderPage(store);
 
-        cut.InvokeAsync(() =>
+        await cut.InvokeAsync(() =>
         {
             cut.Find("#creatorName").Change("Example Creator");
             cut.Find("#creatorRef").Change("https://youtube.com/@ExampleCreator");
         });
 
         cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-        cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
+        await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
 
         cut.WaitForAssertion(() =>
         {
@@ -84,6 +168,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Suppressed Creator");
             cut.Find("#creatorRef").Change("https://youtube.com/@suppressed");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
 
         cut.WaitForAssertion(() =>
@@ -97,6 +182,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Allowed Creator");
             cut.Find("#creatorRef").Change("https://youtube.com/@allowed");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
         cut.WaitForAssertion(() => Assert.Single(store.AddCalls));
     }
@@ -114,6 +200,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Suppressed Creator");
             cut.Find("#creatorRef").Change("https://youtube.com/@suppressed");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
 
         cut.WaitForAssertion(() => Assert.Contains("Suppressed creators cannot be added.", cut.Markup));
@@ -133,6 +220,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Creator A");
             cut.Find("#creatorRef").Change("https://youtube.com/@creator-a");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
 
         cut.WaitForAssertion(() =>
@@ -155,12 +243,13 @@ public sealed class CreatorSourcesPageTests : BunitContext
             cut.Find("#creatorName").Change("Creator A");
             cut.Find("#creatorRef").Change("https://youtube.com/@creator-a");
         });
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
         await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
         cut.WaitForAssertion(() => Assert.Single(store.AddCalls));
     }
 
     [Fact]
-    public void CreatorSources_Remove_DropsRowAndCallsStore()
+    public async Task CreatorSources_Remove_DropsRowAndCallsStore()
     {
         var store = new FakeCreatorSourceStore();
         store.Seed(("Creator A", "https://youtube.com/@A"));
@@ -169,7 +258,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Creator A", cut.Markup));
         // Why: wrap Find+Click in InvokeAsync so the async status-load re-render can't invalidate the
         // button's event-handler id between the two calls (bUnit UnknownEventHandlerIdException).
-        cut.InvokeAsync(() => cut.Find("button[aria-label='Remove Creator A']").Click());
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Remove Creator A']").Click());
 
         cut.WaitForAssertion(() =>
         {
@@ -179,18 +268,18 @@ public sealed class CreatorSourcesPageTests : BunitContext
     }
 
     [Fact]
-    public void CreatorSources_Add_ShowsProvisionalSlug()
+    public async Task CreatorSources_Add_ShowsProvisionalSlug()
     {
         var store = new FakeCreatorSourceStore();
         var cut = RenderPage(store);
 
-        cut.InvokeAsync(() =>
+        await cut.InvokeAsync(() =>
         {
             cut.Find("#creatorName").Change("Example Creator");
             cut.Find("#creatorRef").Change("https://youtube.com/@ExampleCreator");
         });
         cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-        cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
+        await cut.InvokeAsync(() => cut.Find("button.btn-primary").Click());
 
         // Provisional display-derived slug is shown immediately, before any harvest.
         cut.WaitForAssertion(() => Assert.Contains("example-creator", cut.Markup));
@@ -246,7 +335,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
     }
 
     [Fact]
-    public void CreatorSources_RemoveCreator_KeepsSourceEnabled_WhenAnotherAliasSharesIt()
+    public async Task CreatorSources_RemoveCreator_KeepsSourceEnabled_WhenAnotherAliasSharesIt()
     {
         // Two creator aliases (@handle and /channel/UC...) that canonicalize to the same content
         // source. Removing one must NOT disable the shared source — the surviving alias still links it.
@@ -258,7 +347,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
 
         var cut = RenderPage(store, sources);
         cut.WaitForAssertion(() => Assert.Contains("Alias One", cut.Markup));
-        cut.InvokeAsync(() => cut.Find("button[aria-label='Remove Alias One']").Click());
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Remove Alias One']").Click());
 
         cut.WaitForAssertion(() =>
         {
@@ -268,7 +357,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
     }
 
     [Fact]
-    public void CreatorSources_RemoveLinkedCreator_DisablesSourceAndKeepsArtifacts()
+    public async Task CreatorSources_RemoveLinkedCreator_DisablesSourceAndKeepsArtifacts()
     {
         var sources = new FakeContentSourceStore();
         var sourceId = sources.Seed("creator-a", "https://youtube.com/@A", isEnabled: true);
@@ -277,7 +366,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
 
         var cut = RenderPage(store, sources);
         cut.WaitForAssertion(() => Assert.Contains("Creator A", cut.Markup));
-        cut.InvokeAsync(() => cut.Find("button[aria-label='Remove Creator A']").Click());
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Remove Creator A']").Click());
 
         cut.WaitForAssertion(() =>
         {

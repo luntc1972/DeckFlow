@@ -62,17 +62,6 @@ public sealed class SeedManagedWritePathTests : IDisposable
     }
 
     [Fact]
-    public async Task UpsertRowPreservingVisibilityAsync_SeedManagedTrue_RoundTrips()
-    {
-        var store = new ContentSiteIndexStore(_dbPath);
-        await store.UpsertRowPreservingVisibilityAsync(CreateYoutubeRow("yt-preserving-vis", seedManaged: true));
-
-        var row = await store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-preserving-vis");
-        Assert.NotNull(row);
-        Assert.True(row!.SeedManaged);
-    }
-
-    [Fact]
     public async Task GetAllRowsAndGetByIdAsync_RoundTripSeedManaged()
     {
         var store = new ContentSiteIndexStore(_dbPath);
@@ -91,9 +80,6 @@ public sealed class SeedManagedWritePathTests : IDisposable
         var approved = await store.GetApprovedRowsAsync();
         Assert.Contains(approved, r => r.Id == byKey.Id && r.SeedManaged == false);
 
-        await store.SetVisibilityAsync(byKey.Id, visible: true);
-        var published = await store.GetPublishedRowsAsync();
-        Assert.Contains(published, r => r.Id == byKey.Id && r.SeedManaged == false);
     }
 
     // ── SetSeedManagedIfNullAsync (Task 2) ────────────────────────────────────
@@ -162,10 +148,10 @@ public sealed class SeedManagedWritePathTests : IDisposable
         => new()
         {
             Id = 0,
-            Source = "The Command Zone",
+            Source = "Example Channel",
             Title = $"Video {youtubeVideoId}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId}",
-            ArtifactPath = $"content-kb/command-zone/{youtubeVideoId}.md",
+            ArtifactPath = $"content-kb/example-channel/{youtubeVideoId}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = new[] { "combo" },
@@ -184,27 +170,16 @@ public sealed class SeedManagedWritePathTests : IDisposable
     /// </summary>
     private sealed class NonImplementingStoreDouble : IContentSiteIndexStore
     {
-        public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(string naturalKeyType, string naturalKeyValue, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetAllRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> SetApprovalStatusAsync(IReadOnlyList<(string Type, string Value)> keys, string status, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityAsync(IReadOnlyList<(string Type, string Value)> keys, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
+        public Task<int> MarkExportedAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default) => Task.FromResult(0);
     }
 }

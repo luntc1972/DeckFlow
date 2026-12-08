@@ -26,16 +26,13 @@ public sealed class FeedbackController : Controller
     /// Renders the public feedback submission form.
     /// </summary>
     [HttpGet]
-    public IActionResult Index(string? type = null, string? source = null)
+    public IActionResult Index(string? type = null)
     {
         // Why: query parameter `type` otherwise overrides the selected form field through ModelState.
         ModelState.Remove(nameof(type));
         return View(new FeedbackSubmission
         {
-            Type = string.Equals(type, "creator-removal", StringComparison.OrdinalIgnoreCase)
-                ? FeedbackType.CreatorRemoval
-                : FeedbackType.Comment,
-            SourcePageUrl = ContentKbSourceValidator.GetValidSource(source),
+            Type = FeedbackType.Comment,
         });
     }
 
@@ -57,6 +54,12 @@ public sealed class FeedbackController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        // Why: historical creator-removal feedback remains readable but new submissions are disabled.
+        if (submission.Type == FeedbackType.CreatorRemoval)
+        {
+            ModelState.AddModelError(nameof(submission.Type), "The selected feedback type is invalid.");
+        }
+
         if (!ModelState.IsValid)
         {
             return View(submission);
@@ -65,7 +68,7 @@ public sealed class FeedbackController : Controller
         var context = new FeedbackRequestContext(
             Ip: HttpContext.Connection.RemoteIpAddress?.ToString(),
             UserAgent: Request.Headers.UserAgent.ToString(),
-            PageUrl: ContentKbSourceValidator.GetValidSource(submission.SourcePageUrl) ?? Request.Headers.Referer.ToString(),
+            PageUrl: Request.Headers.Referer.ToString(),
             AppVersion: _versionService.GetVersion());
 
         await _store.AddAsync(submission, context, cancellationToken);

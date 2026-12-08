@@ -29,7 +29,6 @@ const publicRouteScripts: Array<{ route: string; scripts: string[] }> = [
 const adminRouteScripts: Array<{ route: string; scripts: string[] }> = [
   // Admin pages use _AdminLayout, which does NOT load the public layout trio
   // (site.js/df-select.js/df-typeahead.js) — only its own section scripts.
-  { route: '/Admin/ContentKb?visibilityFilter=all', scripts: ['admin-modal.js', 'kb-entry-filter.js', 'content-kb-admin.js'] },
 ];
 
 type LockHandle = Awaited<ReturnType<typeof acquireAdminLockForTest>>;

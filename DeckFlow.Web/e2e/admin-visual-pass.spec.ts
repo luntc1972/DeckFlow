@@ -8,14 +8,10 @@ let heldLock: LockHandle | null = null;
 const ADMIN_PAGES = [
   { route: '/Admin', slug: 'admin' },
   { route: '/Admin/Analytics', slug: 'analytics' },
-  { route: '/Admin/ContentKb', slug: 'content-kb' },
-  { route: '/Admin/CreatorProfile', slug: 'creator-profile' },
-  { route: '/Admin/CreatorStyle', slug: 'creator-style' },
   { route: '/Admin/Feedback', slug: 'feedback' },
   { route: '/Admin/Flags', slug: 'flags' },
   { route: '/Admin/Harvest', slug: 'harvest' },
   { route: '/Admin/Tools', slug: 'tools' },
-  { route: '/Admin/YoutubeExport', slug: 'youtube-export' },
 ] as const;
 
 const ADMIN_STATES = [
@@ -131,7 +127,7 @@ test('admin shell marks the current page and renders one page header', async ({ 
   await page.goto('/Admin/Tools');
   await page.locator('details.admin-sidebar__disclosure').evaluate((details: HTMLDetailsElement) => { details.open = true; });
   const current = page.locator('a.admin-sidebar__link[aria-current="page"]');
-  await expect(page.locator('a.admin-sidebar__link')).toHaveCount(10);
+  await expect(page.locator('a.admin-sidebar__link')).toHaveCount(6);
   await expect(current).toHaveCount(1);
   await expect(current).toHaveAttribute('href', /\/Admin\/Tools$/);
   await expect(current).toHaveCSS('border-left-width', '4px');
@@ -256,9 +252,9 @@ test('harvest stat tiles stack label, value and badge', async ({ page }) => {
   expect(result.stretches).toBeTruthy();
 });
 
-test('filter chips render alike on all five chip pages', async ({ page }) => {
+test('filter chips render alike on all four chip pages', async ({ page }) => {
   test.setTimeout(90000);
-  const pages = ['/Admin/Analytics', '/Admin/ContentKb', '/Admin/Feedback', '/Admin/Flags', '/Admin/Tools'];
+  const pages = ['/Admin/Analytics', '/Admin/Feedback', '/Admin/Flags', '/Admin/Tools'];
   const fonts: string[] = [];
   for (const route of pages) {
     const response = await page.goto(route);
@@ -341,49 +337,6 @@ test('harvest tabs carry padding, pointer and a gap before the panel', async ({ 
   expect(metrics.gap).toBeGreaterThanOrEqual(15.5);
 });
 
-test('content kb status and publish badges stay on one line', async ({ page }) => {
-  const response = await page.goto('/Admin/ContentKb');
-  expect(response?.ok()).toBeTruthy();
-  const rows = await page.locator('#kb-entries-table tbody tr').count();
-  test.skip(rows === 0, 'no KB rows seeded');
-  await expect(page.locator('td[data-label="Status"] .admin-badge:visible')).not.toHaveCount(0);
-  await expect(page.locator('td[data-label="Publish State"] .admin-badge:visible')).not.toHaveCount(0);
-  const result = await page.evaluate(() => {
-    const badges = [...document.querySelectorAll<HTMLElement>('#kb-entries-table .admin-badge')]
-      .filter((badge) => badge.checkVisibility())
-      .map((badge) => {
-        const box = badge.getBoundingClientRect();
-        const cell = badge.closest<HTMLElement>('td')!.getBoundingClientRect();
-        return { text: badge.textContent?.trim() ?? '', height: box.height, lineHeight: Number.parseFloat(getComputedStyle(badge).lineHeight), inside: box.left >= cell.left - .5 && box.right <= cell.right + .5 };
-      });
-    const wrapper = document.querySelector<HTMLElement>('.admin-table-scroll')!;
-    return { badges, scrollWidth: wrapper.scrollWidth, clientWidth: wrapper.clientWidth };
-  });
-  for (const badge of result.badges) {
-    expect(badge.lineHeight).toBeGreaterThan(0);
-    expect(Number.isFinite(badge.lineHeight)).toBeTruthy();
-    expect(badge.height / badge.lineHeight, `content kb badge renders on one line: ${badge.text}`).toBeLessThan(1.6);
-    expect(badge.inside, `content kb badge stays inside its cell: ${badge.text}`).toBeTruthy();
-  }
-  expect(result.scrollWidth, 'content kb table does not scroll horizontally').toBeLessThanOrEqual(result.clientWidth + 1);
-});
-
-test('synthetic fixed-vocabulary badge stays on one line without KB fixtures', async ({ page }) => {
-  const response = await page.goto('/Admin/ContentKb');
-  expect(response?.ok()).toBeTruthy();
-  const result = await measureSyntheticBadge(page, 'Published', 'Status');
-  expect(result.lineHeight).toBeGreaterThan(0);
-  expect(Number.isFinite(result.lineHeight)).toBeTruthy();
-  expect(result.height / result.lineHeight).toBeLessThan(1.6);
-});
-
-test('synthetic Content KB tag badge wraps inside its cell', async ({ page }) => {
-  const response = await page.goto('/Admin/ContentKb');
-  expect(response?.ok()).toBeTruthy();
-  const result = await measureSyntheticBadge(page, 'tag-with-an-extremely-long-unbroken-value-that-must-wrap', 'Tags', true);
-  expect(result.badgeRight, 'tag badge stays inside its cell').toBeLessThanOrEqual(result.cellRight + .5);
-  expect(result.scrollWidth, 'tag badge does not overflow its own box').toBeLessThanOrEqual(result.clientWidth + 1);
-});
 
 test('harvest backlog badge stays inside its stat tile', async ({ page }) => {
   const response = await page.goto('/Admin/Harvest');
@@ -404,118 +357,6 @@ test('wrapped harvest backlog badge uses 4px corners', async ({ page }) => {
   expect(result.height / result.lineHeight, 'backlog badge wraps in its stat tile').toBeGreaterThanOrEqual(1.6);
   expect(result.topLeft, 'wrapped backlog badge uses 4px corners').toBe('4px');
   expect(result.bottomRight, 'wrapped backlog badge uses 4px corners').toBe('4px');
-});
-
-async function measureTagWrapping(page: Page, mode: 'live' | 'synthetic') {
-  return page.evaluate((measureMode) => {
-    const isWordCharacter = /[\p{L}\p{N}]/u;
-    const findSplits = (element: HTMLElement) => {
-      const splits: string[] = [];
-      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-      let node = walker.nextNode() as Text | null;
-      while (node) {
-        const text = node.textContent ?? '';
-        let previousIndex: number | undefined;
-        let previousTop: number | undefined;
-        for (let index = 0; index < text.length; index += 1) {
-          const character = text[index];
-          if (/\s/u.test(character)) {
-            previousIndex = undefined;
-            previousTop = undefined;
-            continue;
-          }
-          const range = document.createRange();
-          range.setStart(node, index);
-          range.setEnd(node, index + 1);
-          const top = range.getBoundingClientRect().top;
-          if (previousIndex !== undefined
-            && previousTop !== undefined
-            && top > previousTop + 1
-            && isWordCharacter.test(text[previousIndex])
-            && isWordCharacter.test(character)) {
-            splits.push(text.slice(previousIndex, index + 1));
-          }
-          previousIndex = index;
-          previousTop = top;
-        }
-        node = walker.nextNode() as Text | null;
-      }
-      return splits;
-    };
-    const scope = document.querySelector<HTMLElement>('#kb-entries-table')!;
-    let table: HTMLTableElement | undefined;
-    let injectedBadge: HTMLElement;
-    let tagScope: ParentNode = scope;
-    let titleScope: ParentNode = scope;
-    if (measureMode === 'synthetic') {
-      table = document.createElement('table');
-      table.className = 'admin-table admin-table--card';
-      table.style.width = '16rem';
-      table.style.tableLayout = 'auto';
-      table.innerHTML = '<tbody><tr><td data-label="Title">This plainwordtitlecontainsmorethanonehundredcharacterswithoutspacesandprovesautolayoutdoesnotbreakinsideordinarywordswhenwrappingtheadministrativecontenttable.</td><td data-label="Tags"><span class="admin-badge admin-badge--neutral">value-engine</span> <span class="admin-badge admin-badge--neutral">midrange</span></td></tr></tbody>';
-      document.querySelector<HTMLElement>('main#admin-content')!.append(table);
-      injectedBadge = table.querySelector<HTMLElement>('.admin-badge')!;
-      tagScope = table;
-      titleScope = table;
-    } else {
-      const row = [...scope.querySelectorAll<HTMLTableRowElement>('tbody tr:not(#kb-filter-empty)')]
-        .find(candidate => candidate.checkVisibility())!;
-      const cell = row.querySelector<HTMLElement>('td[data-label="Tags"]')!;
-      injectedBadge = document.createElement('span');
-      injectedBadge.className = 'admin-badge admin-badge--neutral';
-      injectedBadge.textContent = 'spellslinger-tribal-graveyard-value-engine-combo-control-midrange';
-      cell.append(injectedBadge);
-    }
-    try {
-      const style = getComputedStyle(injectedBadge);
-      const box = injectedBadge.getBoundingClientRect();
-      const lineHeight = Number.parseFloat(style.lineHeight);
-      const tags = [...tagScope.querySelectorAll<HTMLElement>('td[data-label="Tags"] .admin-badge')]
-        .filter(tag => tag.checkVisibility());
-      const titles = [...titleScope.querySelectorAll<HTMLElement>('td.admin-kb-title')]
-        .filter(title => title.checkVisibility());
-      return {
-        lineHeight,
-        injectedLines: box.height / lineHeight,
-        tagSplits: tags.flatMap(findSplits),
-        titleSplits: titles.flatMap(findSplits),
-        roundTags: tags.filter(tag => getComputedStyle(tag).borderTopLeftRadius !== '4px'
-          || getComputedStyle(tag).borderBottomRightRadius !== '4px').map(tag => tag.textContent?.trim() ?? ''),
-        documentWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      };
-    } finally {
-      if (table) {
-        table.remove();
-      } else {
-        injectedBadge.remove();
-      }
-    }
-  }, mode);
-}
-
-test('content kb tag badges keep word breaks and 4px corners at 1024px', async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 900 });
-  const response = await page.goto('/Admin/ContentKb');
-  expect(response?.ok()).toBeTruthy();
-  test.skip(await page.locator('#kb-entries-table tbody tr:not(#kb-filter-empty):visible').count() === 0, 'no KB rows seeded');
-  const result = await measureTagWrapping(page, 'live');
-  expect(Number.isFinite(result.lineHeight)).toBeTruthy();
-  expect(result.lineHeight).toBeGreaterThan(0);
-  expect(result.injectedLines, 'injected content kb tag wraps at 1024px').toBeGreaterThanOrEqual(1.3);
-  expect(result.roundTags, 'content kb tag badge uses 4px corners').toEqual([]);
-  expect(result.tagSplits, 'content kb tags break only between words or after hyphens').toEqual([]);
-  expect(result.titleSplits, 'content kb titles break only between words').toEqual([]);
-  expect(result.documentWidth, 'content kb page does not scroll horizontally at 1024px').toBeLessThanOrEqual(result.innerWidth + 1);
-});
-
-test('synthetic auto-layout tag badges keep word breaks at 1024px', async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 900 });
-  const response = await page.goto('/Admin/ContentKb');
-  expect(response?.ok()).toBeTruthy();
-  const result = await measureTagWrapping(page, 'synthetic');
-  expect(result.tagSplits, 'synthetic tag badge breaks only between words or after hyphens').toEqual([]);
-  expect(result.roundTags, 'synthetic tag badge uses 4px corners').toEqual([]);
 });
 
 test('unwrapped admin table keeps a long email inside the page at 1024px and 800px', async ({ page }) => {
@@ -540,90 +381,6 @@ test('unwrapped admin table keeps a long email inside the page at 1024px and 800
   }
 });
 
-test('card table hides rows marked hidden at 390px', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const response = await page.goto('/Admin/ContentKb');
-  expect(response?.ok()).toBeTruthy();
-  const result = await page.evaluate(() => {
-    const table = document.createElement('table');
-    table.className = 'admin-table admin-table--card';
-    table.innerHTML = '<tbody><tr><td data-label="Name">shown</td></tr><tr hidden><td data-label="Name">hidden</td></tr></tbody>';
-    document.querySelector<HTMLElement>('main#admin-content')!.append(table);
-    try {
-      const [shown, hidden] = [...table.querySelectorAll('tr')] as HTMLElement[];
-      return {
-        shown: shown.checkVisibility(),
-        display: getComputedStyle(hidden).display,
-        hidden: hidden.checkVisibility(),
-      };
-    } finally {
-      table.remove();
-    }
-  });
-  expect(result.shown, 'synthetic card row without hidden renders').toBeTruthy();
-  expect(result.display, 'card table row marked hidden is not displayed').toBe('none');
-  expect(result.hidden, 'card table row marked hidden is not displayed').toBeFalsy();
-});
-
-test('content kb filter hides non-matching rows at 390px', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  const response = await page.goto('/Admin/ContentKb?visibilityFilter=all');
-  expect(response?.ok()).toBeTruthy();
-  const rows = page.locator('#kb-entries-table tbody tr:not(#kb-filter-empty)');
-  test.skip(await rows.count() === 0, 'no KB rows seeded');
-  await page.locator('#kb-filter-search').fill('zzzznomatch');
-  await expect(page.locator('#kb-filter-empty')).toBeVisible();
-  const marked = await rows.evaluateAll(items => items.filter(row => (row as HTMLElement).hidden).length);
-  const visible = await rows.evaluateAll(items => items.filter(row => (row as HTMLElement).hidden && (row as HTMLElement).checkVisibility()).length);
-  expect(marked, 'content kb filter marks rows hidden').toBe(await rows.count());
-  expect(visible, 'content kb filter hides non-matching rows at 390px').toBe(0);
-  await page.locator('#kb-filter-search').fill('');
-  expect(await rows.evaluateAll(items => items.filter(row => !(row as HTMLElement).checkVisibility()).length), 'clearing the content kb filter shows every row again').toBe(0);
-});
-
-test('long content kb title and source stay inside the table wrapper at 320px', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 844 });
-  const response = await page.goto('/Admin/ContentKb?visibilityFilter=all');
-  expect(response?.ok()).toBeTruthy();
-  const rows = page.locator('#kb-entries-table tbody tr:not(#kb-filter-empty):visible');
-  test.skip(await rows.count() === 0, 'no KB rows seeded');
-  const overflow = await page.evaluate(() => {
-    const row = document.querySelector<HTMLTableRowElement>('#kb-entries-table tbody tr:not(#kb-filter-empty):not([hidden])');
-    if (!row) {
-      throw new Error('No visible KB row found');
-    }
-    const title = row.querySelector<HTMLTableCellElement>('td.admin-kb-title');
-    const source = row.querySelector<HTMLTableCellElement>('.admin-kb-source');
-    if (!title) {
-      throw new Error('KB title cell not found');
-    }
-    const originalTitle = title.textContent;
-    const originalSource = source?.textContent;
-    try {
-      title.textContent = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLmagicthegatheringcommander';
-      if (source) {
-        source.textContent = 'https://example.com/this-is-a-long-unbroken-content-kb-source-value-for-mobile';
-      }
-      const wrapper = document.querySelector<HTMLElement>('.admin-table-scroll:has(#kb-entries-table)');
-      if (!wrapper) {
-        throw new Error('KB table wrapper not found');
-      }
-      return {
-        wrapperScrollWidth: wrapper.scrollWidth,
-        wrapperClientWidth: wrapper.clientWidth,
-        documentScrollWidth: document.documentElement.scrollWidth,
-        documentInnerWidth: window.innerWidth,
-      };
-    } finally {
-      title.textContent = originalTitle;
-      if (source) {
-        source.textContent = originalSource ?? '';
-      }
-    }
-  });
-  expect(overflow.wrapperScrollWidth, 'long content kb title stays inside the table wrapper at 320px').toBeLessThanOrEqual(overflow.wrapperClientWidth + 1);
-  expect(overflow.documentScrollWidth, 'content kb page does not scroll horizontally at 320px').toBeLessThanOrEqual(overflow.documentInnerWidth + 1);
-});
 
 test('admin page screenshots', async ({ page }, testInfo) => {
   test.skip(!process.env.ADMIN_SCREENSHOT_DIR, 'ADMIN_SCREENSHOT_DIR is not set.');

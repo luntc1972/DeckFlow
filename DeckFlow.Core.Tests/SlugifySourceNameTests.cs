@@ -21,7 +21,7 @@ public sealed class SlugifySourceNameTests
     [Fact]
     public void Slugify_CollapsesPunctuationRunsAndTrimsDashes()
     {
-        Assert.Equal("the-command-zone", SlugifySourceName.Slugify("The Command Zone!!"));
+        Assert.Equal("example-channel", SlugifySourceName.Slugify("Example Channel!!"));
     }
 
     [Fact]

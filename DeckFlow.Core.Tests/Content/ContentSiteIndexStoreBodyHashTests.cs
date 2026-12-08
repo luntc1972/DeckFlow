@@ -96,56 +96,6 @@ public sealed class ContentSiteIndexStoreBodyHashTests : IDisposable
         Assert.True(await ColumnExistsAsync(conn, "body_sha256"));
     }
 
-    // ── ensureSchemaEnabled:false issues no ALTER ────────────────────────────
-
-    [Fact]
-    public async Task ProdModeStore_DoesNotAlterForBodySha256()
-    {
-        // Pre-create the (pre-Phase-89) schema via a switch-ON store first so the prod-mode
-        // store finds an existing table and never auto-creates.
-        await using (var connection = await RelationalDatabaseConnection
-            .FromSqlitePath(_dbPath)
-            .OpenConnectionAsync())
-        {
-            await using var create = connection.CreateCommand();
-            create.CommandText = """
-                CREATE TABLE content_site_index (
-                  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-                  source             TEXT NOT NULL,
-                  title              TEXT NOT NULL,
-                  video_url          TEXT NOT NULL,
-                  artifact_path      TEXT NOT NULL,
-                  published_utc      TEXT NULL,
-                  pushed_to_prod_utc TEXT NULL,
-                  indexed_utc        TEXT NOT NULL DEFAULT (datetime('now')),
-                  archetype_tags     TEXT NOT NULL DEFAULT '[]',
-                  bracket_tags       TEXT NOT NULL DEFAULT '[]',
-                  card_category_tags TEXT NOT NULL DEFAULT '[]',
-                  natural_key_type   TEXT NOT NULL,
-                  natural_key_value  TEXT NOT NULL,
-                  is_visible         INTEGER NOT NULL DEFAULT 0,
-                  is_hidden          INTEGER NOT NULL DEFAULT 0,
-                  is_evergreen       INTEGER NOT NULL DEFAULT 0,
-                  approval_status    TEXT NOT NULL DEFAULT 'pending',
-                  UNIQUE (natural_key_type, natural_key_value)
-                );
-                """;
-            await create.ExecuteNonQueryAsync();
-        }
-
-        var prodStore = new ContentSiteIndexStore(
-            RelationalDatabaseConnection.FromSqlitePath(_dbPath),
-            ensureSchemaEnabled: false);
-
-        // EnsureSchemaAsync is a no-op when ensureSchemaEnabled:false — assert directly.
-        await prodStore.EnsureSchemaAsync();
-
-        await using var conn = await RelationalDatabaseConnection
-            .FromSqlitePath(_dbPath)
-            .OpenConnectionAsync();
-        Assert.False(await ColumnExistsAsync(conn, "body_sha256"));
-    }
-
     // ── Content-upsert round-trip ────────────────────────────────────────────
 
     [Fact]
@@ -182,30 +132,6 @@ public sealed class ContentSiteIndexStoreBodyHashTests : IDisposable
     }
 
     // ── Reseed overwrite-from-EXCLUDED round-trip ────────────────────────────
-
-    [Fact]
-    public async Task UpsertRowPreservingVisibilityAsync_ReseedWithNewHash_OverwritesStoredHash()
-    {
-        var store = new ContentSiteIndexStore(_dbPath);
-        var firstHash = new string('c', 64);
-        var secondHash = new string('d', 64);
-
-        // First reseed sets is_visible=false (default) and the first hash.
-        await store.UpsertRowPreservingVisibilityAsync(CreateYoutubeRow("yt-reseed-hash", bodySha256: firstHash));
-
-        // Admin makes the row visible via a real curation action (not the reseed path).
-        var firstRow = await store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-reseed-hash");
-        Assert.NotNull(firstRow);
-        await store.SetVisibilityAsync(firstRow!.Id, visible: true);
-
-        // Second reseed carries a corrected hash — must overwrite, while is_visible stays preserved.
-        await store.UpsertRowPreservingVisibilityAsync(CreateYoutubeRow("yt-reseed-hash", bodySha256: secondHash));
-
-        var reseeded = await store.GetByNaturalKeyAsync(ContentSourceType.Youtube, "yt-reseed-hash");
-        Assert.NotNull(reseeded);
-        Assert.Equal(secondHash, reseeded!.BodySha256);
-        Assert.True(reseeded.IsVisible, "is_visible must still be preserved by the reseed path");
-    }
 
     // ── Legacy null round-trips as null ──────────────────────────────────────
 
@@ -302,10 +228,10 @@ public sealed class ContentSiteIndexStoreBodyHashTests : IDisposable
         => new()
         {
             Id = 0,
-            Source = "The Command Zone",
+            Source = "Example Channel",
             Title = $"Video {youtubeVideoId}",
             VideoUrl = $"https://www.youtube.com/watch?v={youtubeVideoId}",
-            ArtifactPath = $"content-kb/command-zone/{youtubeVideoId}.md",
+            ArtifactPath = $"content-kb/example-channel/{youtubeVideoId}.md",
             PublishedUtc = DateTimeOffset.Parse("2026-05-26T12:00:00Z"),
             IndexedUtc = DateTimeOffset.Parse("2026-05-26T13:00:00Z"),
             ArchetypeTags = new[] { "combo" },
@@ -324,27 +250,16 @@ public sealed class ContentSiteIndexStoreBodyHashTests : IDisposable
     /// </summary>
     private sealed class NonImplementingStoreDouble : IContentSiteIndexStore
     {
-        public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(string naturalKeyType, string naturalKeyValue, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetAllRowsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Array.Empty<ContentSiteIndexRow>());
         public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<ContentSiteIndexRow?>(null);
-        public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default) => Task.FromResult(0);
         public Task<int> SetApprovalStatusAsync(IReadOnlyList<(string Type, string Value)> keys, string status, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityAsync(IReadOnlyList<(string Type, string Value)> keys, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
+        public Task<int> MarkExportedAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default) => Task.FromResult(0);
     }
 }

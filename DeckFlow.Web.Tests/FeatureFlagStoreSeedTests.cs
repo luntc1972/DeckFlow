@@ -29,6 +29,27 @@ public sealed class FeatureFlagStoreSeedTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task EnsureSchema_PersistedReconcileFlag_PreservesRow()
+    {
+        var original = new FeatureFlagStore(_dbPath);
+        await original.SetEnabledAsync("sync.reconcile", true);
+
+        var reopened = new FeatureFlagStore(_dbPath);
+        await reopened.EnsureSchemaAsync();
+        var flags = await reopened.GetAllAsync();
+
+        Assert.True(flags["sync.reconcile"]);
+    }
+
+    [Fact]
+    public async Task EnsureSchema_FreshDatabase_DoesNotSeedReconcileFlag()
+    {
+        var store = new FeatureFlagStore(_dbPath);
+        await store.EnsureSchemaAsync();
+        Assert.DoesNotContain("sync.reconcile", (await store.GetAllAsync()).Keys);
+    }
+
     [Theory]
     [InlineData("analysis.manabase.accuracy", true)]
     [InlineData("analysis.manabase.health-band-castability", true)] // manabase UI flags default ON
@@ -57,8 +78,6 @@ public sealed class FeatureFlagStoreSeedTests : IDisposable
     [InlineData("analysis.manabase.restricted-lands", false)] // restricted-land approximation dark launch
     [InlineData("analysis.manabase.cedh-land-target", false)] // cEDH land-target dark launch
     [InlineData("analysis.manabase.baseline", false)] // community baseline dark launch
-    [InlineData("sync.directpush-gitbody", false)] // SYNC-07/D-05: seeded OFF
-    [InlineData("sync.reconcile", false)] // SYNC-12: seeded OFF
     public async Task EnsureSchema_SeedsManabaseFlags_AtExpectedDefault(string key, bool expectedOn)
     {
         var store = new FeatureFlagStore(_dbPath);
@@ -83,6 +102,8 @@ public sealed class FeatureFlagStoreSeedTests : IDisposable
         Assert.NotNull(field);
 
         var postgresSql = Assert.IsType<string>(field!.GetRawConstantValue());
+        Assert.Contains("ON CONFLICT (key) DO NOTHING", postgresSql, StringComparison.Ordinal);
+        Assert.DoesNotContain("sync.reconcile", postgresSql, StringComparison.Ordinal);
         Assert.Contains("('analysis.manabase.mulligan-eval', TRUE)", postgresSql, StringComparison.Ordinal);
         Assert.Contains("('service.scryfall-collection-cache.enabled', FALSE)", postgresSql, StringComparison.Ordinal);
         Assert.Contains("('analysis.manabase.keep-shapes', FALSE)", postgresSql, StringComparison.Ordinal);
@@ -105,6 +126,7 @@ public sealed class FeatureFlagStoreSeedTests : IDisposable
         Assert.NotNull(field);
 
         var sqliteSql = Assert.IsType<string>(field!.GetRawConstantValue());
+        Assert.Contains("ON CONFLICT (key) DO NOTHING", sqliteSql, StringComparison.Ordinal);
         Assert.Contains("('service.scryfall-collection-cache.enabled', 0)", sqliteSql, StringComparison.Ordinal);
     }
 

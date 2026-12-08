@@ -102,7 +102,7 @@ public sealed class FlagFilterGroupsTests
     {
         Assert.Equal(
             new[] { new FlagFilterGroup("sync.", "Sync", 1) },
-            FlagFilterGroups.Derive(new string?[] { null, "sync.reconcile" }!));
+            FlagFilterGroups.Derive(new string?[] { null, "sync.sample" }!));
     }
 
     [Theory]
@@ -146,6 +146,6 @@ public sealed class FlagFilterGroupsTests
         "analysis.wincon-map",
         "service.harvest-cron.enabled",
         "service.scryfall-tagger.enabled",
-        "sync.reconcile",
+        "sync.sample",
     ];
 }

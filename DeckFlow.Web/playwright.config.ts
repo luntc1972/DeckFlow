@@ -1,32 +1,19 @@
 import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 import { resolveE2EPort } from './e2e/support/e2e-port';
-import { createContentKbE2eFixture, getContentKbE2eFixtureSkipReason } from './e2e/support/content-kb-e2e-fixture';
 
 const windowsDotnetPath = '/mnt/c/Program Files/dotnet/dotnet.exe';
 const dotnetCommand = existsSync(windowsDotnetPath) ? `"${windowsDotnetPath}"` : 'dotnet';
 const reuseExistingServer = !process.env.CI || Boolean(process.env.WSL_DISTRO_NAME);
 const e2ePort = resolveE2EPort();
-// Why: Playwright re-evaluates this config in every worker; reuse the main process's temp copy
-// so specs and the web server share one fixture and teardown removes the only copy.
-const contentKbE2eFixtureSkipReason = process.env.DECKFLOW_E2E_CONTENT_KB_SKIP ?? getContentKbE2eFixtureSkipReason();
-if (contentKbE2eFixtureSkipReason) {
-  console.warn(contentKbE2eFixtureSkipReason);
-  process.env.DECKFLOW_E2E_CONTENT_KB_SKIP = contentKbE2eFixtureSkipReason;
-  process.env.DECKFLOW_E2E_CONTENT_BASE = createContentKbE2eFixture(false);
-} else {
-  process.env.DECKFLOW_E2E_CONTENT_BASE ??= createContentKbE2eFixture();
-}
-const contentKbE2eContentBase = process.env.DECKFLOW_E2E_CONTENT_BASE;
+// Why: Windows dotnet.exe launched from WSL only sees env vars listed in WSLENV.
 const webServerWslEnv = existsSync(windowsDotnetPath)
-  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}ContentKb__ContentBase/p:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP`
+  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP`
   : process.env.WSLENV;
 
 export default defineConfig({
   testDir: './e2e',
-  testIgnore: contentKbE2eFixtureSkipReason
-    ? /content-kb-(notice|public|pending-hidden)\.spec\.ts/
-    : undefined,
+  testIgnore: /kb-removal\.spec\.ts/,
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   // Single-worker on CI: the cut-lab decide/tuning specs each drive a
@@ -36,7 +23,6 @@ export default defineConfig({
   // (fast, many cores) keeps Playwright's core-count default.
   workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
-  globalTeardown: './e2e/support/content-kb-e2e-fixture-cleanup.ts',
   use: {
     // Force headless so a local WSL run never surfaces a browser window on the Windows host via WSLg.
     headless: true,
@@ -75,7 +61,7 @@ export default defineConfig({
       // simulation-heavy cut-lab specs that already run single-worker on the
       // 2-core CI runner, and duplicating those on a second engine would blow the
       // CI budget for no added signal.
-      testMatch: /(ui-responsive|sibling-pages-mobile|deck-analysis-mobile|home-desktop-directory|content-kb-notice|content-kb-public|content-kb-pending-hidden)\.spec\.ts/,
+      testMatch: /(ui-responsive|sibling-pages-mobile|deck-analysis-mobile|home-desktop-directory)\.spec\.ts/,
     },
   ],
   // NOTE: WSL verification runs start the app first via scripts/run-web-test.sh and
@@ -110,8 +96,6 @@ export default defineConfig({
       DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: process.env.DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP ?? 'false',
       FEEDBACK_ADMIN_USER: 'admin',
       FEEDBACK_ADMIN_PASSWORD: 'changeme-local',
-      ContentKb__ContentBase: contentKbE2eContentBase,
-      DECKFLOW_E2E_CONTENT_BASE: contentKbE2eContentBase,
       WSLENV: webServerWslEnv,
     },
   },

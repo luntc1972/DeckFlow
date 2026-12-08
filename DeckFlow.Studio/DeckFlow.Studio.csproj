@@ -4,16 +4,28 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Studio is a standalone host; project references provide assemblies, not host content. -->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
+    <_GetChildProjectCopyToPublishDirectoryItems>false</_GetChildProjectCopyToPublishDirectoryItems>
     <UserSecretsId>9b9eba2b-de02-4f06-901c-abef7d2719d6</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\DeckFlow.Core\DeckFlow.Core.csproj" />
+    <ProjectReference Include="..\DeckFlow.Web\DeckFlow.Web.csproj" />
   </ItemGroup>
 
+  <!-- Do not import Web's static asset manifest into Studio's independent host. -->
+  <Target Name="ExcludeWebStaticAssets" AfterTargets="ResolveReferencedProjectsStaticWebAssetsConfiguration">
+    <ItemGroup>
+      <StaticWebAssetProjectConfiguration Remove="@(StaticWebAssetProjectConfiguration)"
+                                          Condition="'%(Filename)' == 'DeckFlow.Web'" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
-    <!-- Why: grants the test project access to the internal WriteRowsAsync test seam on
-         DirectPush (Codex MEDIUM-1 hard-guard test); no internal surface leaks to consumers. -->
+    <!-- Why: Studio.Tests exercises internal service seams, including ArtifactPathSafety
+         and the ResilientHttpHandler retry timing constructor. -->
     <InternalsVisibleTo Include="DeckFlow.Studio.Tests" />
   </ItemGroup>
 
@@ -24,6 +36,5 @@
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
-    <PackageReference Include="SSH.NET" Version="2026.0.0" />
   </ItemGroup>
 </Project>

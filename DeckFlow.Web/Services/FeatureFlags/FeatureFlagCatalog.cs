@@ -1,5 +1,3 @@
-using DeckFlow.Core.Content;
-
 namespace DeckFlow.Web.Services.FeatureFlags;
 
 /// <summary>
@@ -12,6 +10,16 @@ namespace DeckFlow.Web.Services.FeatureFlags;
 /// </summary>
 public static class FeatureFlagCatalog
 {
+    /// <summary>Retired feature keys retained only to identify historical persisted rows.</summary>
+    // Why: hide historical rows and return 404 for toggles without deleting the database row.
+    public static IReadOnlySet<string> RetiredKeys { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "content.kb.enabled",
+        "tool.knowledge-base.enabled",
+        "sync.directpush-gitbody",
+        "sync.reconcile",
+    };
+
     /// <summary>Flag key (dotted namespace) → one-line operator description.</summary>
     public static readonly IReadOnlyDictionary<string, string> Descriptions =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -24,8 +32,6 @@ public static class FeatureFlagCatalog
                 "Run the scheduled background content-harvest job. Off pauses automated harvesting (manual harvest still works).",
             ["tool.categories.enabled"] =
                 "Enable the Commander Categories page and the category-suggestion tools.",
-            ["tool.knowledge-base.enabled"] =
-                "Serve the browsable Content Knowledge Base (creator videos) on the public site.",
             ["tool.manabase.enabled"] =
                 "Enable the Mana Base analyzer tool and its navigation link.",
             ["tool.deck-analysis.enabled"] =
@@ -165,13 +171,6 @@ public static class FeatureFlagCatalog
                 "size is deep enough. cEDH only; off = byte-identical output.",
             ["analysis.manabase.baseline"] =
                 "Manabase: show the empirical community land baseline (per bracket) beside the Karsten target.",
-            [ContentKbFeatureFlagKeys.DirectPushGitBody] =
-                "Serve a Content-KB body exclusively from the git-shipped /app tree, dropping the legacy " +
-                "/data-SFTP-first overlay fallback. Off = today's byte-identical git-then-overlay serving.",
-            ["sync.reconcile"] =
-                "Gate the Studio Reconcile page's destructive soft-hide Apply action, which removes " +
-                "seed-managed rows absent from the current git seed. Detection and the read-only dry-run " +
-                "stay always-available regardless of this flag; off blocks Apply only.",
         };
 
     /// <summary>

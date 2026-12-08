@@ -21,7 +21,7 @@ public sealed class AdminFlagsControllerToggleTests
         var store = new FakeFeatureFlagStore();
         var controller = Build(store, crossOrigin: true);
 
-        var result = await controller.Toggle("tool.knowledge-base.enabled", enabled: true, default);
+        var result = await controller.Toggle("tool.deck-modules.enabled", enabled: true, default);
 
         var obj = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
@@ -46,17 +46,43 @@ public sealed class AdminFlagsControllerToggleTests
         var store = new FakeFeatureFlagStore();
         var controller = Build(store, crossOrigin: false);
 
-        var result = await controller.Toggle("tool.knowledge-base.enabled", enabled: true, default);
+        var result = await controller.Toggle("tool.deck-modules.enabled", enabled: true, default);
 
         Assert.IsType<RedirectToActionResult>(result);
         Assert.Equal(1, store.SetCallCount);
-        Assert.Equal("tool.knowledge-base.enabled", store.LastSetKey);
+        Assert.Equal("tool.deck-modules.enabled", store.LastSetKey);
         Assert.True(store.LastSetEnabled);
+    }
+
+    [Fact]
+    public async Task RetiredFlagRows_AreHiddenAndNotToggleable()
+    {
+        var store = new FakeFeatureFlagStore();
+        var keys = new[] { "tool.knowledge-base.enabled", "sync.directpush-gitbody", "content.kb.enabled", "sync.reconcile" };
+        foreach (var key in keys)
+        {
+            await store.SetEnabledAsync(key, true);
+        }
+
+        var cache = new FakeFeatureFlagCache(keys.ToDictionary(key => key, _ => true));
+        var controller = Build(store, crossOrigin: false);
+        controller = new AdminFlagsController(store, cache)
+        {
+            ControllerContext = controller.ControllerContext,
+            TempData = controller.TempData,
+        };
+        var model = Assert.IsType<AdminFlagsListViewModel>(Assert.IsType<ViewResult>(controller.Index()).Model);
+        Assert.DoesNotContain(model.Flags, flag => keys.Contains(flag.Key));
+        foreach (var key in keys)
+        {
+            Assert.IsType<NotFoundResult>(await controller.Toggle(key, false, default));
+        }
+        Assert.Equal(keys.Length, store.SetCallCount);
     }
 
     private static AdminFlagsController Build(FakeFeatureFlagStore store, bool crossOrigin)
     {
-        var cache = new FakeFeatureFlagCache(new Dictionary<string, bool> { ["tool.knowledge-base.enabled"] = false });
+        var cache = new FakeFeatureFlagCache(new Dictionary<string, bool> { ["tool.deck-modules.enabled"] = false });
         var controller = new AdminFlagsController(store, cache);
 
         var httpContext = new DefaultHttpContext();

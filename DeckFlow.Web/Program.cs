@@ -80,35 +80,6 @@ public partial class Program
             }
 
             await ValidateDatabaseConnectionsAsync(app.Environment, app.Logger);
-            app.Logger.LogInformation("Ensuring content site-index schema during startup.");
-            await app.Services.GetRequiredService<DeckFlow.Core.Content.IContentSiteIndexStore>().EnsureSchemaAsync();
-            // Why (WR-09): both branches' EnsureSchemaAsync issue CREATE TABLE IF NOT EXISTS;
-            // under DECKFLOW_DATABASE_PROVIDER=Postgres these land on the same logical database,
-            // and running them concurrently is a known race (duplicate key value violates unique
-            // constraint "pg_type_typname_nsp_index") that would abort startup per CR-05. There is
-            // no benefit to running them concurrently, so the loads are sequenced instead. (Phase
-            // 114 note: creator-style's DI graph now registers unconditionally — see
-            // AddDeckFlowCreatorStyle below — so LoadCreatorStyleSeedAsync always resolves
-            // ICreatorStyleSeedLoader and always performs its file-read/deserialize pass over the
-            // still-empty creator-style-profiles.json / creator-deck-cache.json seeds; it is no
-            // longer a no-op gated by a feature flag.)
-            await app.Services.GetRequiredService<IContentKbSeedLoader>().LoadIfPresentAsync();
-            await LoadCreatorStyleSeedAsync(app.Services);
-            app.Logger.LogInformation("Content site-index schema ensured and seed load completed during startup.");
-
-            // D-08: one-time deterministic body_sha256 backfill, third step after schema-ensure
-            // (the column must exist) and seed load (freshly-seeded rows get hashed too). Idempotent
-            // null-only pass — safe to run on every startup.
-            app.Logger.LogInformation("Running Content KB body-hash backfill during startup.");
-            await app.Services.GetRequiredService<DeckFlow.Core.Content.ContentBodyHashBackfill>().RunAsync();
-            app.Logger.LogInformation("Content KB body-hash backfill completed during startup.");
-
-            // SYNC-17/D-02: seed_managed backfill runs AFTER the seed load above so membership
-            // reflects the just-loaded seed. Idempotent null-only pass; skips entirely (zero
-            // writes) when the seed was unavailable this run (T-91-07) - safe to run every startup.
-            app.Logger.LogInformation("Running Content KB seed_managed backfill during startup.");
-            await app.Services.GetRequiredService<DeckFlow.Core.Content.SeedManagedBackfill>().RunAsync();
-            app.Logger.LogInformation("Content KB seed_managed backfill completed during startup.");
 
             app.Logger.LogInformation("Ensuring harvest store schemas during startup.");
             await app.Services.GetRequiredService<IHarvestRunStore>().EnsureSchemaAsync();
@@ -265,15 +236,7 @@ public partial class Program
 
         builder.Services.AddDeckFlowScryfallServices();
 
-        // Why (phase 114, WR-11 retired): the creator-style engine now has a controller wired to
-        // it — AdminCreatorStyleController at /Admin/CreatorStyle, reachable only behind the
-        // existing BasicAuth branch (Program.cs UseWhen("/Admin") below) — so the prior opt-in
-        // DECKFLOW_CREATOR_STYLE_ENABLED gate, which existed solely because the engine had zero
-        // HTTP exposure, no longer applies. Registration is unconditional, matching every other
-        // AddDeckFlow* extension call in this method; the underlying registrations are lazy
-        // factory delegates (no SQLite file is opened until something resolves a store), so the
-        // 512MB Render-tier cost this gate used to guard against is unaffected.
-        builder.Services.AddDeckFlowCreatorStyle(builder.Environment);
+        builder.Services.AddDeckFlowCategoryKnowledge(builder.Environment);
 
         builder.Services.AddSingleton<IHelpContentService, HelpContentService>();
         builder.Services.AddSingleton<IGameChangerCatalogService, GameChangerCatalogService>();
@@ -285,15 +248,6 @@ public partial class Program
         builder.Services.AddSingleton<IFeedbackStore, FeedbackStore>();
         // Why: foundation-only store registration for Phase 1; no consumer until Phase 3/4.
         builder.Services.AddSingleton<IManabaseBaselineStore, ManabaseBaselineStore>();
-        builder.Services.AddDeckFlowContentKbStores(
-            DeckFlowDatabaseConnectionFactory.CreateContentSiteIndexConnection(builder.Environment));
-        builder.Services.AddSingleton<ContentKbArtifactPathResolver>();
-        builder.Services.AddSingleton<IContentKbSeedLoader, ContentKbSeedLoader>();
-        builder.Services.AddSingleton<DeckFlow.Core.Content.IContentArtifactBodyResolver, ContentKbArtifactBodyResolver>();
-        builder.Services.AddSingleton<DeckFlow.Core.Content.ContentBodyHashBackfill>();
-        builder.Services.AddSingleton<DeckFlow.Core.Content.ISeedKeyMembershipSource, WebSeedKeyMembershipSource>();
-        builder.Services.AddSingleton<DeckFlow.Core.Content.SeedManagedBackfill>();
-        builder.Services.AddSingleton<DeckFlow.Core.Content.PublishStateDeriver>();
         builder.Services.AddSingleton<IAdminBruteForceTrackerStore, AdminBruteForceTrackerStore>();
         builder.Services.AddDeckFlowFeatureFlags();
         builder.Services.AddDeckFlowTools();
@@ -382,7 +336,7 @@ public partial class Program
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
                 sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
                 sp.GetRequiredService<IDeckEntryLoader>()));
-        builder.Services.AddScoped<IDeckEntryLoader, DeckEntryLoader>();
+        builder.Services.AddDeckFlowDeckImporters();
         builder.Services.AddDeckFlowManabaseServices();
         builder.Services.AddScoped<IBracketClassificationService>(sp =>
             new BracketClassificationService(
@@ -391,8 +345,6 @@ public partial class Program
                 sp.GetRequiredService<IGameChangerCatalogService>(),
                 sp.GetRequiredService<BracketPromptVariantRegistry>(),
                 sp.GetService<ILogger<BracketClassificationService>>()));
-        builder.Services.AddSingleton<IMoxfieldDeckImporter, MoxfieldApiDeckImporter>();
-        builder.Services.AddSingleton<IArchidektDeckImporter, ArchidektApiDeckImporter>();
 
         var app = builder.Build();
 
@@ -517,22 +469,6 @@ public partial class Program
     private static bool IsApiPath(PathString path)
         => path.StartsWithSegments("/api") || path.StartsWithSegments("/Admin/api");
 
-    /// <summary>
-    /// Loads the creator-style seed. <c>AddDeckFlowCreatorStyle</c> now registers unconditionally
-    /// (phase 114 retired the prior <c>DECKFLOW_CREATOR_STYLE_ENABLED</c> opt-in gate — see
-    /// <see cref="BuildApp"/>), so <see cref="ICreatorStyleSeedLoader"/> is resolvable on every
-    /// startup in every environment. Deliberately uses <c>GetService</c>, not
-    /// <c>GetRequiredService</c>: a caller that builds a minimal service provider without the
-    /// creator-style graph (e.g. a targeted unit test) must not throw here
-    /// (regression: exit-code-82 startup crash, 41cf7e31).
-    /// </summary>
-    internal static Task<int> LoadCreatorStyleSeedAsync(IServiceProvider services)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        var loader = services.GetService<ICreatorStyleSeedLoader>();
-        return loader is null ? Task.FromResult(0) : loader.LoadIfPresentAsync();
-    }
-
     /// <summary>Applies the persisted rate before hosted services or requests can use the static Core limiter.</summary>
     internal static async Task<int> ApplyHarvestThrottleRateAsync(IServiceProvider services, Microsoft.Extensions.Logging.ILogger logger, CancellationToken cancellationToken = default)
     {
@@ -542,44 +478,6 @@ public partial class Program
         ArchidektThrottle.SetRatePerMinute(snapshot.MaxRequestsPerMinute);
         logger.LogInformation("Harvest.Throttle.RateApplied ratePerMinute={RatePerMinute}", snapshot.MaxRequestsPerMinute);
         return snapshot.MaxRequestsPerMinute;
-    }
-
-    internal static async Task AwaitStartupSeedTasksAsync(
-        Task contentKbSeedTask,
-        Task creatorStyleSeedTask,
-        ILogger<Program> logger)
-    {
-        ArgumentNullException.ThrowIfNull(contentKbSeedTask);
-        ArgumentNullException.ThrowIfNull(creatorStyleSeedTask);
-        ArgumentNullException.ThrowIfNull(logger);
-
-        try
-        {
-            await Task.WhenAll(contentKbSeedTask, creatorStyleSeedTask);
-        }
-        catch
-        {
-            LogFaultedSeedTask(contentKbSeedTask, nameof(contentKbSeedTask), logger);
-            LogFaultedSeedTask(creatorStyleSeedTask, nameof(creatorStyleSeedTask), logger);
-            throw;
-        }
-    }
-
-    internal static void LogFaultedSeedTask(Task seedTask, string seedTaskName, ILogger<Program> logger)
-    {
-        ArgumentNullException.ThrowIfNull(seedTask);
-        ArgumentException.ThrowIfNullOrWhiteSpace(seedTaskName);
-        ArgumentNullException.ThrowIfNull(logger);
-
-        if (!seedTask.IsFaulted)
-        {
-            return;
-        }
-
-        logger.LogError(
-            seedTask.Exception?.InnerException ?? seedTask.Exception,
-            "Startup seed task {SeedTask} faulted.",
-            seedTaskName);
     }
 
     internal static async Task ValidateDatabaseConnectionsAsync(IWebHostEnvironment environment, Microsoft.Extensions.Logging.ILogger logger)

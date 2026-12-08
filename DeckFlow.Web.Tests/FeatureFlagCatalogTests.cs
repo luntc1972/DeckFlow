@@ -26,7 +26,6 @@ public sealed class FeatureFlagCatalogTests
     [InlineData("tool.help.enabled")]
     [InlineData("service.harvest-cron.enabled")]
     [InlineData("tool.categories.enabled")]
-    [InlineData("tool.knowledge-base.enabled")]
     [InlineData("tool.manabase.enabled")]
     [InlineData("tool.deck-analysis.enabled")]
     [InlineData("tool.deck-comparison.enabled")]
@@ -66,8 +65,6 @@ public sealed class FeatureFlagCatalogTests
     [InlineData("analysis.manabase.restricted-lands")]
     [InlineData("analysis.manabase.cedh-land-target")]
     [InlineData("analysis.manabase.baseline")]
-    [InlineData("sync.directpush-gitbody")]
-    [InlineData("sync.reconcile")]
     public void Describe_EverySeededFlag_HasNonEmptyDescription(string key)
     {
         string description = FeatureFlagCatalog.Describe(key);

@@ -16,7 +16,7 @@ End-user documentation is served by the running web app at `/help` (feature guid
 - [Features](docs/features.md) — product highlights.
 - [Getting started](docs/getting-started.md) — setup, development, and deployment guidance.
 - [Deck analysis](docs/deck-analysis.md) — analysis workflows, question buckets, comparisons, and cEDH meta guidance.
-- [Content knowledge base](docs/content-knowledge-base.md) — content knowledge-base guidance.
+- [Studio setup](DeckFlow.Studio/STUDIO-SETUP.md) — local-only content knowledge base and creator tools.
 - [Integrations](docs/integrations.md) — integrations, APIs, command-line, and browser extension guidance.
 - [Release notes](docs/release-notes.md) — release history.
 
@@ -47,7 +47,7 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 - `DeckComparisonService` parses two decklists, resolves cards via Scryfall, queries Commander Spellbook for both decks, derives comparison context (role counts, mana curves, combo gaps), and generates structured AI prompts with a JSON output schema.
 - `CommanderSpellbookService` caches results for 30 minutes and degrades gracefully on API failure.
 - `CategoryKnowledgeStore` persists observations through the configured relational provider. SQLite stores `artifacts/category-knowledge.db` by default; Postgres can be selected with `DECKFLOW_DATABASE_PROVIDER=Postgres`.
-- **Deck Tendencies creator crawl:** `CreatorProfileDeckCrawler` routes on the profile platform (Archidekt owner client or the new Moxfield owner client, which shares one process-wide 500 ms pacer with Moxfield deck imports); a failed listing, an invalid page, or a deck fetch served by the Commander Spellbook fallback serves the cached decks without restamping the crawl time; any other platform is skipped with a warning.
+- **Creator profiles:** Studio’s Creator Profile page (`/creator-profile`) crawls public Archidekt or Moxfield decks for local deck-tendencies analysis. Studio also hosts Creator Style and YouTube Export; the public site no longer hosts the content knowledge base or creator admin pages.
 
 ---
 

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
@@ -24,111 +23,23 @@ namespace DeckFlow.Web.Tests;
 public sealed class CreatorRemovalRequestTests
 {
     [Fact]
-    public void Index_Get_ValidCreatorRemovalAndSource_PrefillsSubmission()
-    {
-        var controller = BuildController(out _);
-
-        var result = Assert.IsType<ViewResult>(controller.Index("creator-removal", "/content-kb/123"));
-        var model = Assert.IsType<FeedbackSubmission>(result.Model);
-
-        Assert.Equal(FeedbackType.CreatorRemoval, model.Type);
-        Assert.Equal("/content-kb/123", model.SourcePageUrl);
-    }
-
-    [Fact]
-    public void Index_Get_UnknownType_UsesDefaultType()
-    {
-        var controller = BuildController(out _);
-
-        var result = Assert.IsType<ViewResult>(controller.Index("other", null));
-
-        Assert.Equal(FeedbackType.Comment, Assert.IsType<FeedbackSubmission>(result.Model).Type);
-    }
-
-    [Fact]
-    public void Index_Get_InvalidSources_DropsSource()
-    {
-        foreach (var source in new[] { "https://evil.example", "/content-kb/../admin", "/content-kbx", "/content-kb/1?x=y", "/content-kb\n", "/content-kb/1\n" })
-        {
-            var controller = BuildController(out _);
-
-            var result = Assert.IsType<ViewResult>(controller.Index("creator-removal", source));
-
-            Assert.Null(Assert.IsType<FeedbackSubmission>(result.Model).SourcePageUrl);
-        }
-    }
-
-    [Fact]
-    public async Task Index_Get_RenderedForm_UsesModelTypeAndValidatedSource()
-    {
-        var creatorRemoval = BuildController(out _);
-        creatorRemoval.ModelState.SetModelValue("type", new ValueProviderResult("creator-removal", CultureInfo.InvariantCulture));
-        var creatorModel = Assert.IsType<FeedbackSubmission>(Assert.IsType<ViewResult>(creatorRemoval.Index("creator-removal", "/content-kb/123")).Model);
-
-        var creatorHtml = await RenderFeedbackViewAsync(creatorModel, creatorRemoval.ViewData.ModelState);
-
-        Assert.Contains("<option selected=\"selected\" value=\"3\">Creator removal request</option>", creatorHtml, StringComparison.Ordinal);
-        Assert.Matches("<input(?=[^>]*name=\"SourcePageUrl\")(?=[^>]*value=\"/content-kb/123\")[^>]*>", creatorHtml);
-
-        var other = BuildController(out _);
-        other.ModelState.SetModelValue("type", new ValueProviderResult("other", CultureInfo.InvariantCulture));
-        var otherModel = Assert.IsType<FeedbackSubmission>(Assert.IsType<ViewResult>(other.Index("other", "https://evil.example")).Model);
-
-        var otherHtml = await RenderFeedbackViewAsync(otherModel, other.ViewData.ModelState);
-
-        Assert.Contains("<option selected=\"selected\" value=\"2\">Comment</option>", otherHtml, StringComparison.Ordinal);
-        Assert.Matches("<input(?=[^>]*name=\"SourcePageUrl\")(?=[^>]*value=\"\")[^>]*>", otherHtml);
-    }
-
-    [Fact]
-    public async Task Index_Post_ValidSource_StoresSourceAndCreatorRemovalType()
+    public async Task Feedback_RejectsNewCreatorRemoval_AndFormHasNoOption()
     {
         var controller = BuildController(out var store);
-        controller.HttpContext.Request.Headers.Referer = "https://deckflow.gg/content-kb/other";
-        var submission = new FeedbackSubmission
-        {
-            Type = FeedbackType.CreatorRemoval,
-            Message = "Please remove the creator content.",
-            SourcePageUrl = "/content-kb/123",
-        };
+        var submission = new FeedbackSubmission { Type = FeedbackType.CreatorRemoval, Message = "Remove content." };
+        var result = await controller.Index(submission, CancellationToken.None);
+        Assert.IsType<ViewResult>(result);
+        Assert.False(controller.ModelState.IsValid);
+        Assert.Null(store.LastSubmission);
 
-        _ = await controller.Index(submission, CancellationToken.None);
-
-        Assert.Equal(FeedbackType.CreatorRemoval, store.LastSubmission!.Type);
-        Assert.Equal("/content-kb/123", store.LastContext!.PageUrl);
+        var model = Assert.IsType<FeedbackSubmission>(Assert.IsType<ViewResult>(controller.Index("creator-removal")).Model);
+        Assert.Equal(FeedbackType.Comment, model.Type);
+        var html = await RenderFeedbackViewAsync(model, controller.ViewData.ModelState);
+        Assert.DoesNotContain("Creator removal request</option>", html, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Index_Post_InvalidSource_UsesReferer()
-    {
-        var controller = BuildController(out var store);
-        controller.HttpContext.Request.Headers.Referer = "https://deckflow.gg/content-kb/other";
-        var submission = new FeedbackSubmission
-        {
-            Type = FeedbackType.CreatorRemoval,
-            Message = "Please remove the creator content.",
-            SourcePageUrl = "https://evil.example",
-        };
-
-        _ = await controller.Index(submission, CancellationToken.None);
-
-        Assert.Equal("https://deckflow.gg/content-kb/other", store.LastContext!.PageUrl);
-    }
-
-    [Fact]
-    public async Task Index_Post_BugWithoutSource_UsesReferer()
-    {
-        var controller = BuildController(out var store);
-        controller.HttpContext.Request.Headers.Referer = "https://deckflow.gg/decks/99";
-        var submission = new FeedbackSubmission { Type = FeedbackType.Bug, Message = "Bug report with enough text." };
-
-        _ = await controller.Index(submission, CancellationToken.None);
-
-        Assert.Equal("https://deckflow.gg/decks/99", store.LastContext!.PageUrl);
-    }
-
-    [Fact]
-    public async Task FeedbackStore_CreatorRemoval_PersistsAndReadsBack()
+    public async Task HistoricalCreatorRemovalFeedback_StillLoads()
     {
         var databasePath = Path.Combine(Path.GetTempPath(), $"creator-removal-{Guid.NewGuid():N}.db");
         try
@@ -143,6 +54,10 @@ public sealed class CreatorRemovalRequestTests
             Assert.NotNull(item);
             Assert.Equal(FeedbackType.CreatorRemoval, item.Type);
             Assert.Equal("/content-kb/123", item.PageUrl);
+            var controller = new DeckFlow.Web.Controllers.Admin.AdminFeedbackController(store);
+            var list = Assert.IsType<DeckFlow.Web.Controllers.Admin.AdminFeedbackListViewModel>(Assert.IsType<ViewResult>(await controller.Index()).Model);
+            Assert.Contains(list.Items, row => row.Type == FeedbackType.CreatorRemoval);
+            Assert.Equal(item.Type, Assert.IsType<FeedbackItem>(Assert.IsType<ViewResult>(await controller.Detail(id)).Model).Type);
         }
         finally
         {

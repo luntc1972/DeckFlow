@@ -14,16 +14,16 @@ public sealed class CreatorNameResolverTests
     public void FromArtifactPath_NormalPath_ReturnsCreatorSlug()
     {
         // content-kb/<creator>/<id>.md → <creator>
-        var result = CreatorNameResolver.FromArtifactPath("content-kb/salubrioussnail/abc123.md");
-        Assert.Equal("salubrioussnail", result);
+        var result = CreatorNameResolver.FromArtifactPath("content-kb/bramblehollow/abc123.md");
+        Assert.Equal("bramblehollow", result);
     }
 
     [Fact]
     public void FromArtifactPath_BackslashPath_ReturnsCreatorSlug()
     {
         // Windows-style separator still parsed correctly.
-        var result = CreatorNameResolver.FromArtifactPath("content-kb\\the-command-zone\\xyz.md");
-        Assert.Equal("the-command-zone", result);
+        var result = CreatorNameResolver.FromArtifactPath("content-kb\\example-channel\\xyz.md");
+        Assert.Equal("example-channel", result);
     }
 
     [Fact]
@@ -70,8 +70,8 @@ public sealed class CreatorNameResolverTests
     [Fact]
     public void FromChannelTitle_Normal_ReturnsTrimmedTitle()
     {
-        Assert.Equal("The Command Zone", CreatorNameResolver.FromChannelTitle("  The Command Zone  "));
-        Assert.Equal("SaluSnail", CreatorNameResolver.FromChannelTitle("SaluSnail"));
+        Assert.Equal("Example Channel", CreatorNameResolver.FromChannelTitle("  Example Channel  "));
+        Assert.Equal("Bramble", CreatorNameResolver.FromChannelTitle("Bramble"));
     }
 
     [Fact]

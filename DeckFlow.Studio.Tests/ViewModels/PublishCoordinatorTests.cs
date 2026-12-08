@@ -23,14 +23,17 @@ public sealed class PublishCoordinatorTests
         IPrivateKbRootProvider provider,
         FakeContentKbOrchestrator orchestrator,
         FakeContentSiteIndexStore? store = null,
-        CreatorSuppressionRowFilter? filter = null)
+        CreatorSuppressionRowFilter? filter = null,
+        Microsoft.Extensions.Logging.ILogger<PublishCoordinator>? logger = null)
         => new(
             provider,
             orchestrator,
             store ?? new FakeContentSiteIndexStore(),
             new ContentKbOrchestratorOptions { ArtifactRoot = Path.Combine(Path.GetTempPath(), "content-kb") },
             new PublishStateDeriver(),
-            filter ?? new CreatorSuppressionRowFilter(new FakeCreatorSuppressionStore(), new FakeCreatorIdentityResolver()));
+            filter ?? new CreatorSuppressionRowFilter(new FakeCreatorSuppressionStore(), new FakeCreatorIdentityResolver()),
+            TimeProvider.System,
+            logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<PublishCoordinator>.Instance);
 
     private static ContentSiteIndexRow ApprovedYoutube(long id, string videoId, bool pushed = false, bool visible = false)
         => new()
@@ -51,6 +54,33 @@ public sealed class PublishCoordinatorTests
         };
 
     [Fact]
+    public async Task PrivateRootExport_ApprovalChangesDuringPublish_CopiesAndSeedsOneSnapshot()
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var first = ContentIndexExportRow.From(ApprovedYoutube(1, "first"));
+            var later = ContentIndexExportRow.From(ApprovedYoutube(2, "later"));
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ApprovedRowsOnRead = read => read == 1 ? [first] : [first, later],
+            };
+            var coordinator = Build(new StudioPrivateKbRootProvider(root, null), orchestrator);
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.Equal(Assert.Single(orchestrator.CopyArtifactsCalls), orchestrator.SeedRows.Select(row => row.ArtifactPath));
+            Assert.Equal(1, orchestrator.ApprovedRowReadCount);
+            Assert.Equal(first, Assert.Single(orchestrator.SeedRows));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task PrivateRootExport_UnsetRoot_ThrowsNamedConfigurationErrorWithoutWriting()
     {
         var orchestrator = new FakeContentKbOrchestrator();
@@ -61,7 +91,7 @@ public sealed class PublishCoordinatorTests
 
         Assert.Contains("DECKFLOW_KB_ROOT", exception.Message, StringComparison.Ordinal);
         Assert.Empty(orchestrator.ExportToFilePaths);
-        Assert.Equal(0, orchestrator.CopyApprovedCallCount);
+        Assert.Empty(orchestrator.CopyArtifactsCalls);
     }
 
     [Fact]
@@ -71,15 +101,60 @@ public sealed class PublishCoordinatorTests
         Directory.CreateDirectory(root);
         try
         {
-            var orchestrator = new FakeContentKbOrchestrator();
-            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator);
+            var exported = ApprovedYoutube(1, "abc123");
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
+            };
+            var store = new FakeContentSiteIndexStore();
+            store.Rows.Add(exported);
+            store.Rows.Add(ApprovedYoutube(2, "unexported"));
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
 
             var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
 
             Assert.Equal(PublishExportStatus.Success, result.Status);
             Assert.Equal(Path.Combine(root, "content-kb", "seed", "index-seed.json"), Assert.Single(orchestrator.ExportToFilePaths));
-            Assert.Equal(1, orchestrator.CopyApprovedCallCount);
-            Assert.Contains("content-kb/youtube_channel/abc123.md", result.WrittenPaths);
+            Assert.Single(orchestrator.CopyArtifactsCalls);
+            var stamp = Assert.Single(store.StampCalls);
+            Assert.Equal((ContentSourceType.Youtube, "abc123"), Assert.Single(stamp.Keys));
+            Assert.True(result.PublishStateRecorded);
+            Assert.Contains((PublishState.Published, 1), (await coordinator.LoadInitDataAsync(CancellationToken.None)).StateSummary);
+            Assert.Contains(exported.ArtifactPath, result.WrittenPaths);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PrivateRootExport_UnreferencedExistingFiles_LeavesContentsUntouched()
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var exported = ApprovedYoutube(1, "abc123");
+            var readme = Path.Combine(root, "content-kb", "README.md");
+            var previousBody = Path.Combine(root, ApprovedYoutube(2, "unexported").ArtifactPath);
+            foreach (var path in new[] { readme, previousBody })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "existing content");
+            }
+
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
+            };
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, new FakeContentSiteIndexStore());
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.True(result.PublishStateRecorded);
+            Assert.Equal("existing content", File.ReadAllText(readme));
+            Assert.Equal("existing content", File.ReadAllText(previousBody));
         }
         finally
         {
@@ -113,12 +188,42 @@ public sealed class PublishCoordinatorTests
             {
                 CannedExportResult = new ContentIndexExportResult { Success = false, Message = "disk full" },
             };
-            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator);
+            var store = new FakeContentSiteIndexStore();
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
 
             var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
 
             Assert.Equal(PublishExportStatus.SeedExportFailed, result.Status);
+            Assert.Empty(store.StampCalls);
             Assert.Equal("disk full", result.SeedExportMessage);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PrivateRootExport_ApprovedRowReadThrows_ReturnsArtifactCopyFailureWithoutExportingSeed()
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ThrowOnApprovedRowRead = new IOException("index read failed"),
+            };
+            var store = new FakeContentSiteIndexStore();
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+
+            Assert.Equal(PublishExportStatus.ArtifactCopyFailed, result.Status);
+            Assert.Null(result.FailedArtifactPath);
+            Assert.Equal(1, orchestrator.ApprovedRowReadCount);
+            Assert.Empty(orchestrator.ExportToFilePaths);
+            Assert.Empty(orchestrator.CopyArtifactsCalls);
+            Assert.Empty(store.StampCalls);
         }
         finally
         {
@@ -133,11 +238,53 @@ public sealed class PublishCoordinatorTests
         try
         {
             var orchestrator = new FakeContentKbOrchestrator { ThrowOnCopy = new IOException("artifact missing") };
-            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator);
+            var store = new FakeContentSiteIndexStore();
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
 
             var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
 
             Assert.Equal(PublishExportStatus.ArtifactCopyFailed, result.Status);
+            Assert.Empty(store.StampCalls);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PrivateRootExport_StampFails_ReturnsSuccessAndLogsError()
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var store = new FakeContentSiteIndexStore { ThrowOnStamp = new IOException("stamp failed") };
+            var logger = new DeckFlow.Studio.Tests.ViewModels.CreatorProfileCoordinatorTests.LevelLogger<PublishCoordinator>();
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), new FakeContentKbOrchestrator(), store, logger: logger);
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.False(result.PublishStateRecorded);
+            Assert.NotEmpty(result.WrittenPaths);
+            Assert.Contains(Microsoft.Extensions.Logging.LogLevel.Error, logger.Levels);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task PrivateRootExport_StampCancelled_ReturnsSuccessWithoutRecordedState()
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var store = new FakeContentSiteIndexStore { ThrowOnStamp = new OperationCanceledException() };
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), new FakeContentKbOrchestrator(), store);
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), CancellationToken.None);
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.False(result.PublishStateRecorded);
         }
         finally
         {
@@ -209,6 +356,41 @@ public sealed class PublishCoordinatorTests
             new CreatorSuppressionRowFilter(new ThrowingCreatorSuppressionStore(), new FakeCreatorIdentityResolver()));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => coordinator.LoadInitDataAsync(CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PrivateRootExport_CancelledAfterSeed_ReturnsSuccess(bool afterStamp)
+    {
+        var root = CreatePrivateRoot();
+        try
+        {
+            var stale = Path.Combine(root, "content-kb", "old", "stale.md");
+            Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+            File.WriteAllText(stale, "existing");
+            using var cancellation = new CancellationTokenSource();
+            var store = new FakeContentSiteIndexStore
+            {
+                AfterStamp = afterStamp ? cancellation.Cancel : null,
+                ThrowOnStamp = afterStamp ? null : new OperationCanceledException(cancellation.Token),
+            };
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                AfterExport = afterStamp ? null : cancellation.Cancel,
+            };
+            var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store);
+
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), new NoOpProgress(), cancellation.Token);
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.Equal(afterStamp, result.PublishStateRecorded);
+            Assert.True(File.Exists(stale));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private static string CreatePrivateRoot()

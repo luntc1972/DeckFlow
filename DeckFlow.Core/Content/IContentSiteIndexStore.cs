@@ -3,7 +3,7 @@ using DeckFlow.Core.Knowledge;
 namespace DeckFlow.Core.Content;
 
 /// <summary>
-/// Persists the slim Render-bound Content KB site index.
+/// Persists the slim Content KB site index.
 /// </summary>
 public interface IContentSiteIndexStore
 {
@@ -23,12 +23,6 @@ public interface IContentSiteIndexStore
     /// <param name="cancellationToken">Cancellation token.</param>
     Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Inserts or updates a slim site-index row without changing visibility on existing rows.
-    /// </summary>
-    /// <param name="row">Site-index row to insert or update.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Inserts or updates content/nav columns and mirrors the source row's <c>approval_status</c>
@@ -51,12 +45,6 @@ public interface IContentSiteIndexStore
         string naturalKeyValue,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Gets visible site-index rows ordered for deterministic browse surfaces.
-    /// </summary>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Visible site-index rows.</returns>
-    Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Gets site-index rows where approval_status='approved', ordered for deterministic export.
@@ -80,34 +68,8 @@ public interface IContentSiteIndexStore
     /// <returns>The site-index row when found; otherwise <see langword="null"/>.</returns>
     Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Gets a slim site-index row by surrogate identifier for the PUBLIC detail route — returned only
-    /// when the row is both <c>is_visible</c> and <c>approval_status='approved'</c>. Defense-in-depth so a
-    /// drifted visible-but-pending row can never render at <c>/content-kb/{id}</c>. Admin/Studio use
-    /// <see cref="GetByIdAsync(long, CancellationToken)"/> which stays unfiltered.
-    /// </summary>
-    /// <param name="id">Site-index row identifier.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The approved+visible row when found; otherwise <see langword="null"/>.</returns>
-    Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Sets visibility for a single site-index row.
-    /// </summary>
-    /// <param name="id">Site-index row identifier.</param>
-    /// <param name="visible">Whether the row should be visible.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The number of rows updated.</returns>
-    Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Sets hidden state for a single site-index row.
-    /// </summary>
-    /// <param name="id">Site-index row identifier.</param>
-    /// <param name="hidden">Whether the row should be hidden.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The number of rows updated.</returns>
-    Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Deletes a single site-index row.
@@ -125,32 +87,8 @@ public interface IContentSiteIndexStore
     Task<int> DeleteAllRowsAsync(CancellationToken cancellationToken = default)
         => throw new NotSupportedException("This content site-index store does not support deleting all rows.");
 
-    /// <summary>
-    /// Sets evergreen flag for a single site-index row.
-    /// </summary>
-    /// <param name="id">Site-index row identifier.</param>
-    /// <param name="evergreen">Whether the row should be evergreen.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The number of rows updated.</returns>
-    Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Sets visibility for all site-index rows from a source.
-    /// </summary>
-    /// <param name="source">Source name or discriminator.</param>
-    /// <param name="visible">Whether matching rows should be visible.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The number of rows updated.</returns>
-    Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Sets hidden state for all site-index rows from a source.
-    /// </summary>
-    /// <param name="source">Source name or discriminator.</param>
-    /// <param name="hidden">Whether matching rows should be hidden.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The number of rows updated.</returns>
-    Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Sets the approval status for a single site-index row, keyed by natural key.
@@ -183,32 +121,19 @@ public interface IContentSiteIndexStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Stamps <c>pushed_to_prod_utc</c> = <paramref name="pushedUtc"/> for the given natural keys inside one transaction.
+    /// Stamps <c>pushed_to_prod_utc</c> = <paramref name="exportedUtc"/> and sets visibility true for the listed natural keys.
+    /// Hides previously exported rows omitted from the list in the same transaction; an empty list hides all previously exported rows.
     /// The ONLY writer of <c>pushed_to_prod_utc</c>; no upsert touches the column. Local fact (PUB-01).
     /// </summary>
     /// <param name="keys">Natural-key pairs to update.</param>
-    /// <param name="pushedUtc">UTC instant to stamp.</param>
+    /// <param name="exportedUtc">UTC instant of the export to the private KB root.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The total number of rows updated.</returns>
-    Task<int> StampPushedToProdAsync(
+    Task<int> MarkExportedAsync(
         IReadOnlyList<(string Type, string Value)> keys,
-        DateTimeOffset pushedUtc,
+        DateTimeOffset exportedUtc,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Sets <c>is_visible</c> = <paramref name="visible"/> for the given natural keys inside one transaction.
-    /// <c>is_hidden</c> is always cleared to <c>FALSE</c>, exactly mirroring the single-row
-    /// <see cref="SetVisibilityAsync(long, bool, CancellationToken)"/>. Used by DirectPush so an
-    /// operator-confirmed push publishes its rows visible in the same batch (both prod and local stores).
-    /// </summary>
-    /// <param name="keys">Natural-key pairs to update.</param>
-    /// <param name="visible">Whether the matching rows should be visible.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The total number of rows updated.</returns>
-    Task<int> SetVisibilityAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        bool visible,
-        CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Inserts or updates content/nav columns only for every row in <paramref name="rows"/>
@@ -242,39 +167,7 @@ public interface IContentSiteIndexStore
     Task<int> SetBodySha256IfNullAsync(long id, string bodySha256, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("This content site-index store does not support body-hash backfill.");
 
-    /// <summary>
-    /// Sets <c>awaiting_confirm_utc</c> = <paramref name="whenUtc"/> for the given natural keys inside
-    /// one transaction — the durable "pushed, awaiting deploy-confirm" marker (D-10). Keyed ONLY on
-    /// <c>(natural_key_type, natural_key_value)</c>; no WHERE filters on any timestamp column
-    /// (F-51-PG-01 avoided). Real-implemented on <see cref="ContentSiteIndexStore"/>; this default
-    /// interface method mirrors <see cref="SetBodySha256IfNullAsync"/>'s throwing-escape-hatch idiom
-    /// so existing hand-written test doubles compile unchanged.
-    /// </summary>
-    /// <param name="keys">Natural-key pairs to update.</param>
-    /// <param name="whenUtc">UTC instant to stamp as awaiting-confirm.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The total number of rows updated.</returns>
-    Task<int> SetAwaitingConfirmAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        DateTimeOffset whenUtc,
-        CancellationToken cancellationToken = default)
-        => throw new NotSupportedException("This content site-index store does not support the awaiting-confirm marker.");
 
-    /// <summary>
-    /// Clears <c>awaiting_confirm_utc</c> (sets it <see langword="null"/>) for the given natural keys
-    /// inside one transaction (D-10). Keyed ONLY on <c>(natural_key_type, natural_key_value)</c>; no
-    /// WHERE filters on any timestamp column (F-51-PG-01 avoided). Real-implemented on
-    /// <see cref="ContentSiteIndexStore"/>; this default interface method mirrors
-    /// <see cref="SetBodySha256IfNullAsync"/>'s throwing-escape-hatch idiom so existing hand-written
-    /// test doubles compile unchanged.
-    /// </summary>
-    /// <param name="keys">Natural-key pairs to update.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The total number of rows updated.</returns>
-    Task<int> ClearAwaitingConfirmAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        CancellationToken cancellationToken = default)
-        => throw new NotSupportedException("This content site-index store does not support the awaiting-confirm marker.");
 
     /// <summary>
     /// Sets <c>seed_managed</c> for a single row ONLY when it is currently <see langword="null"/>
@@ -291,27 +184,5 @@ public interface IContentSiteIndexStore
     Task<int> SetSeedManagedIfNullAsync(long id, bool seedManaged, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("This content site-index store does not support the seed-managed marker.");
 
-    /// <summary>
-    /// Soft-hides (sets <c>is_visible = FALSE</c>, <c>is_hidden = FALSE</c>) the given natural keys inside one
-    /// transaction, but ONLY for rows that are currently <c>seed_managed = TRUE</c> — the ownership predicate
-    /// lives in the SQL <c>WHERE</c> itself, so a prod-owned (<c>seed_managed = false</c> or <see langword="null"/>)
-    /// row can NEVER be hidden through this path. This closes the reconcile-Apply TOCTOU where a row's marker
-    /// flips between the coordinator's fresh prod read and this destructive write: the write re-checks ownership
-    /// atomically rather than trusting the caller's earlier snapshot. Real-implemented on
-    /// <see cref="ContentSiteIndexStore"/>; this default interface method mirrors
-    /// <see cref="SetBodySha256IfNullAsync"/>'s throwing-escape-hatch idiom so existing hand-written test doubles
-    /// compile unchanged.
-    /// </summary>
-    /// <param name="keys">Natural-key pairs to soft-hide (only seed-managed matches take effect).</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The number of rows actually hidden — only <c>seed_managed = true</c> rows are counted.</returns>
-    Task<int> HideSeedManagedAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        CancellationToken cancellationToken = default)
-        => throw new NotSupportedException("This content site-index store does not support seed-managed soft-hide.");
-    /// <summary>Deletes site-index entries belonging to a resolved creator identity.</summary>
-    Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default);
 
-    /// <summary>Hides site-index entries belonging to a resolved creator identity.</summary>
-    Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default);
 }

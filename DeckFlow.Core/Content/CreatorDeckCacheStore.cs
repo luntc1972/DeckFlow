@@ -14,7 +14,6 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ICreatorSuppressionStore? _suppressionStore;
     private readonly ICreatorSuppressionFilter? _suppressionFilter;
-    private readonly bool _ensureSchemaEnabled;
     private readonly Func<CancellationToken, Task<DbConnection>>? _connectionFactoryOverride;
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
@@ -26,60 +25,34 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     /// <param name="identityResolver">Optional creator identity resolver.</param>
     public CreatorDeckCacheStore(string databasePath, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
-        : this(RelationalDatabaseConnection.FromSqlitePath(databasePath), suppressionStore: suppressionStore, identityResolver: identityResolver) { }
-
-    /// <summary>
-    /// Creates a creator deck-cache store using the supplied <see cref="RelationalDatabaseConnection"/>.
-    /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">
-    /// When <c>true</c> (default) the store auto-creates its schema on first use. When
-    /// <c>false</c> <see cref="EnsureSchemaAsync"/> is a no-op so the store never issues CREATE/ALTER/DROP.
-    /// </param>
-    /// <param name="suppressionStore">Creator suppression dependency.</param>
-    /// <param name="identityResolver">Optional creator identity resolver.</param>
-    public CreatorDeckCacheStore(RelationalDatabaseConnection connectionInfo, bool ensureSchemaEnabled = true, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
-        : this(connectionInfo, ensureSchemaEnabled, connectionFactoryOverride: null, suppressionStore, identityResolver) { }
+        : this(databasePath, connectionFactoryOverride: null, suppressionStore: suppressionStore, identityResolver: identityResolver) { }
 
     /// <summary>
     /// Test-seam constructor: injects a connection-factory override so tests can wrap the real
     /// connection with a recording double and assert the exact SQL issued.
-    /// The public constructors pass <c>null</c> and behave exactly as production.
+    /// The public constructor passes <c>null</c> and behaves exactly as production.
     /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">Whether schema auto-ensure runs.</param>
+    /// <param name="databasePath">Path to the SQLite file.</param>
     /// <param name="connectionFactoryOverride">
     /// Optional connection factory used by <see cref="OpenConnectionAsync"/> in place of the live one.
     /// </param>
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     /// <param name="identityResolver">Optional creator identity resolver.</param>
     internal CreatorDeckCacheStore(
-        RelationalDatabaseConnection connectionInfo,
-        bool ensureSchemaEnabled,
+        string databasePath,
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride,
         ICreatorSuppressionStore? suppressionStore = null,
         Lazy<ICreatorIdentityResolver>? identityResolver = null)
     {
-        ArgumentNullException.ThrowIfNull(connectionInfo);
-        _connectionInfo = connectionInfo;
+        _connectionInfo = SqliteStoreConnection.Create(databasePath);
         _suppressionStore = suppressionStore;
         _suppressionFilter = CreatorSuppressionFilter.CreateOrNull(suppressionStore, identityResolver);
-        _ensureSchemaEnabled = ensureSchemaEnabled;
         _connectionFactoryOverride = connectionFactoryOverride;
-        if (_connectionInfo.IsSqlite)
-        {
-            var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-        }
     }
 
     /// <inheritdoc />
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
     {
-        if (!_ensureSchemaEnabled) return;
         if (_schemaReady) return;
         await _schemaGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -87,7 +60,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             if (_schemaReady) return;
             await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var create = connection.CreateCommand();
-            create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
+            create.CommandText = SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
@@ -191,9 +164,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         var slugKeys = identity.FolderSlugs.Append(identity.CanonicalSlug).Distinct().ToArray();
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var sql = _connectionInfo.IsPostgres
-            ? "DELETE FROM creator_deck_cache WHERE creator_slug = ANY(@slugKeys);"
-            : "DELETE FROM creator_deck_cache WHERE creator_slug IN @slugKeys;";
+        var sql = "DELETE FROM creator_deck_cache WHERE creator_slug IN @slugKeys;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { slugKeys }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
@@ -209,9 +180,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         var sql = deckIds.Length == 0
             ? "DELETE FROM creator_deck_cache WHERE creator_slug = @creatorSlug;"
-            : _connectionInfo.IsPostgres
-                ? "DELETE FROM creator_deck_cache WHERE creator_slug = @creatorSlug AND NOT (deck_id = ANY(@deckIds));"
-                : "DELETE FROM creator_deck_cache WHERE creator_slug = @creatorSlug AND deck_id NOT IN @deckIds;";
+            : "DELETE FROM creator_deck_cache WHERE creator_slug = @creatorSlug AND deck_id NOT IN @deckIds;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { creatorSlug, deckIds }, cancellationToken: cancellationToken)).ConfigureAwait(false);
         return count;
     }
@@ -294,21 +263,6 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             confidence_marker = EXCLUDED.confidence_marker,
             entries_json = EXCLUDED.entries_json,
             cached_utc = EXCLUDED.cached_utc;
-        """;
-
-    private const string PostgresCreateTableSql = """
-        CREATE TABLE IF NOT EXISTS creator_deck_cache (
-            creator_slug TEXT NOT NULL,
-            deck_id TEXT NOT NULL,
-            content_hash TEXT NOT NULL,
-            folder_id INTEGER NULL,
-            folder_name TEXT NULL,
-            size INTEGER NOT NULL,
-            confidence_marker TEXT NOT NULL,
-            entries_json TEXT NOT NULL,
-            cached_utc TIMESTAMPTZ NOT NULL DEFAULT now(),
-            PRIMARY KEY (creator_slug, deck_id)
-        );
         """;
 
     private const string SqliteCreateTableSql = """

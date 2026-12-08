@@ -46,6 +46,7 @@ public sealed class PublishPageTests : BunitContext
         Services.AddSingleton<PublishStateDeriver>();
         Services.AddSingleton<CreatorSuppressionRowFilter>();
         Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root));
+        Services.AddSingleton(TimeProvider.System);
         Services.AddScoped<PublishCoordinator>();
         return Render<Publish>();
     }
@@ -69,12 +70,12 @@ public sealed class PublishPageTests : BunitContext
         };
 
     [Fact]
-    public void ExportToPrivateRoot_UnsetRoot_ShowsNamedOperatorError()
+    public async Task ExportToPrivateRoot_UnsetRoot_ShowsNamedOperatorError()
     {
         var cut = RenderPublish(null, new[] { MakeApprovedRow(1, "first") });
 
         cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-        cut.Find("button.btn-primary").Click();
+        await cut.ClickAsync("button.btn-primary");
 
         cut.WaitForAssertion(() => Assert.Contains("DECKFLOW_KB_ROOT", cut.Markup));
     }
@@ -120,7 +121,40 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_ApprovedRows_ExportsAndDoesNotStampRows()
+    public async Task ExportToPrivateRoot_ApprovedRows_ExportsAndStampsRows()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var rows = new[] { MakeApprovedRow(1, "first") };
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(rows[0])],
+            };
+            var cut = RenderPublish(root, rows, orchestrator);
+
+            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            Assert.Equal("1", cut.Find(".badge.bg-secondary + .text-muted").TextContent);
+            await cut.ClickAsync("button.btn-primary");
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(orchestrator.ExportToFilePaths);
+                Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
+                Assert.Single(_lastStore.StampCalls);
+                Assert.Empty(cut.FindAll(".badge.bg-secondary"));
+                Assert.Equal("1", cut.Find(".badge.bg-success + .text-muted").TextContent);
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ExportToPrivateRoot_StampFailure_ShowsWarningWithSuccess()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -131,13 +165,49 @@ public sealed class PublishPageTests : BunitContext
             var cut = RenderPublish(root, rows, orchestrator);
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-            cut.Find("button.btn-primary").Click();
+            _lastStore.ThrowOnStamp = new IOException("stamp failed");
+            await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>
             {
                 Assert.Single(orchestrator.ExportToFilePaths);
                 Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
-                Assert.Empty(_lastStore.StampCalls);
+                Assert.Equal("Exported, but the publish state could not be recorded.", cut.Find(".alert-warning").TextContent);
+                Assert.Empty(cut.FindAll(".alert-danger"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExportToPrivateRoot_RefreshFails_PreservesSuccessAndOldSummary(bool cancelled)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var rows = new[] { MakeApprovedRow(1, "first") };
+            var cut = RenderPublish(root, rows);
+            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            _lastStore.ThrowOnApprovedReadAfterStamp = cancelled ? new OperationCanceledException() : new IOException("refresh failed");
+            await cut.ClickAsync("button.btn-primary");
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(_lastStore.StampCalls);
+                Assert.Contains("Approved content exported to the private KB root.", cut.Find(".alert-success").TextContent);
+                Assert.Empty(cut.FindAll(".alert-danger"));
+                Assert.Equal("1", cut.Find(".badge.bg-secondary + .text-muted").TextContent);
+                Assert.Equal(cancelled ? 0 : 1, cut.FindAll(".alert-warning").Count);
+                if (!cancelled)
+                {
+                    Assert.Equal("Exported, but the publish state summary could not be refreshed.", cut.Find(".alert-warning").TextContent);
+                }
             });
         }
         finally
@@ -147,7 +217,7 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_SeedExportFailure_ShowsPrefixedMessage()
+    public async Task ExportToPrivateRoot_SeedExportFailure_ShowsPrefixedMessage()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -164,9 +234,9 @@ public sealed class PublishPageTests : BunitContext
             var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "first") }, orchestrator);
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-            cut.Find("button.btn-primary").Click();
+            await cut.ClickAsync("button.btn-primary");
 
-            cut.WaitForAssertion(() => Assert.Contains("Seed export failed — seed unavailable", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Equal("Seed export failed — seed unavailable", cut.Find(".alert-danger").TextContent));
         }
         finally
         {
@@ -175,7 +245,7 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public void ExportToPrivateRoot_ReloadFindsNoApprovedRows_ShowsMessageAndDisablesExport()
+    public async Task ExportToPrivateRoot_ReloadFindsNoApprovedRows_ShowsMessageAndDisablesExport()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -186,7 +256,7 @@ public sealed class PublishPageTests : BunitContext
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
             _lastStore.Rows.Clear();
-            cut.Find("button.btn-primary").Click();
+            await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>
             {
@@ -219,8 +289,40 @@ public sealed class PublishPageTests : BunitContext
         });
     }
 
+    [Theory]
+    [InlineData(true, "Could not copy approved content body 'content-kb/test-creator/missing.md' to the private KB root.")]
+    [InlineData(false, "Could not copy approved content bodies to the private KB root.")]
+    public async Task ExportToPrivateRoot_MissingBody_ShowsCopyFailureMessage(bool hasArtifactPath, string expectedMessage)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "publish-page-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            const string artifactPath = "content-kb/test-creator/missing.md";
+            var orchestrator = new FakeContentKbOrchestrator
+            {
+                ThrowOnCopy = hasArtifactPath
+                    ? new ContentArtifactCopyException(artifactPath, new FileNotFoundException("Missing approved body"))
+                    : new IOException("Missing approved body"),
+            };
+            var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "test-video") }, orchestrator);
+            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            await cut.ClickAsync("button.btn-primary");
+            cut.WaitForAssertion(() =>
+            {
+                var message = cut.Find(".alert-danger").TextContent;
+                Assert.Equal(expectedMessage, message);
+                Assert.DoesNotContain(root, message);
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
-    public void ExportToPrivateRoot_UnexpectedException_ShowsSanitizedErrorAndLogsException()
+    public async Task ExportToPrivateRoot_UnexpectedException_ShowsSanitizedErrorAndLogsException()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -231,7 +333,7 @@ public sealed class PublishPageTests : BunitContext
             var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "first") }, new FakeContentKbOrchestrator { ThrowOnExport = exception }, loggerProvider);
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-            cut.Find("button.btn-primary").Click();
+            await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>
             {

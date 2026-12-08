@@ -3,6 +3,7 @@ using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Tests;
@@ -39,13 +40,38 @@ public sealed class HomePageTests : BunitContext
         Services.AddSingleton<IContentSiteIndexStore>(store);
         Services.AddSingleton(new ContentKbOrchestratorOptions { ArtifactRoot = artifactRoot });
         Services.AddSingleton<PublishStateDeriver>();
-        Services.AddSingleton(new StudioConfig(true, false));
 
         return Render<Home>();
     }
 
     [Fact]
-    public void Counts_RenderPerVideoStatusBucket()
+    public void HomeAndPipelineStepper_HaveNoProdSyncLinks()
+    {
+        var home = RenderHome(CreateLinkBucketRows());
+        var routes = new[] { "direct-push", "pull-from-prod", "reconcile", "git-body-coverage", "data-coverage" };
+        home.WaitForAssertion(() =>
+        {
+            Assert.NotEmpty(home.FindAll("[data-publish-state]"));
+            Assert.DoesNotContain("Prod connection", home.Markup);
+            Assert.DoesNotContain("sync pages", home.Markup);
+            foreach (var route in routes)
+            {
+                Assert.Empty(home.FindAll($"a[href='/{route}'], a[href='{route}']"));
+            }
+        });
+
+        foreach (var stage in new[] { "", "harvest", "review", "publish", "direct-push", "unknown" })
+        {
+            var stepper = Render<PipelineStepper>(p => p.Add(c => c.CurrentStage, stage));
+            foreach (var route in routes)
+            {
+                Assert.Empty(stepper.FindAll($"a[href='/{route}'], a[href='{route}']"));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Counts_RenderPerVideoStatusBucket()
     {
         var pushedUtc = new DateTimeOffset(2026, 06, 20, 12, 0, 0, TimeSpan.Zero);
         var store = new FakeContentSiteIndexStore();
@@ -55,9 +81,10 @@ public sealed class HomePageTests : BunitContext
             MakeYoutubeRow(2, "vid-2", approvalStatus: "rejected"),
             MakeYoutubeRow(3, "vid-3", approvalStatus: "approved"),
             MakeYoutubeRow(4, "vid-4", approvalStatus: "approved", pushedToProdUtc: pushedUtc, isVisible: false),
-            MakeYoutubeRow(5, "vid-5", approvalStatus: "approved", pushedToProdUtc: pushedUtc, isVisible: true, indexedUtc: pushedUtc.AddMinutes(-5)),
+            MakeYoutubeRow(5, "vid-5", approvalStatus: "approved", indexedUtc: pushedUtc.AddMinutes(-5)),
         ]);
 
+        await store.MarkExportedAsync([(ContentSourceType.Youtube, "vid-5")], pushedUtc);
         var cut = RenderHome(store);
 
         cut.WaitForAssertion(() =>
@@ -182,10 +209,10 @@ public sealed class HomePageTests : BunitContext
     }
 
     [Fact]
-    public void PushedHiddenItem_LinksToDirectPush()
+    public void PushedHiddenItem_RendersNoLink()
     {
         var cut = RenderHome(CreateLinkBucketRows());
-        cut.WaitForAssertion(() => Assert.Equal("/direct-push", cut.Find("[data-publish-state='PushedHidden'] a").GetAttribute("href")));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-publish-state='PushedHidden'] a")));
     }
 
     [Fact]

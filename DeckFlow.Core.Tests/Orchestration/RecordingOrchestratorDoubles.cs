@@ -1,3 +1,4 @@
+using DeckFlow.Core.Orchestration;
 using Microsoft.Extensions.Logging;
 
 namespace DeckFlow.Core.Tests;
@@ -43,5 +44,15 @@ internal sealed class RecordingLogger<T> : ILogger<T>
         public void Dispose()
         {
         }
+    }
+}
+
+internal static class OrchestratorTestHelpers
+{
+    internal static async Task<IReadOnlyList<string>> CopyApprovedArtifactsAsync(
+        ContentKbOrchestrator orchestrator, string dataRoot, string targetRoot)
+    {
+        var rows = await orchestrator.GetApprovedExportRowsAsync();
+        return await orchestrator.CopyArtifactsToRepoAsync(dataRoot, targetRoot, rows.Select(row => row.ArtifactPath).ToArray());
     }
 }

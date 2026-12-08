@@ -25,9 +25,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <TargetPath>Fixtures/index-seed.golden.json</TargetPath>
     </None>
-    <None Include="StatedRulesExtraction/Fixtures/salubrious-snail-transcript.txt">
+    <None Include="StatedRulesExtraction/Fixtures/bramble-hollow-transcript.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <TargetPath>Fixtures/salubrious-snail-transcript.txt</TargetPath>
+      <TargetPath>Fixtures/bramble-hollow-transcript.txt</TargetPath>
     </None>
     <None Include="Fixtures/stax-protection-catalog-names.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

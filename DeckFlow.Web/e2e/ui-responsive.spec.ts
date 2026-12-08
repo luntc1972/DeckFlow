@@ -1,6 +1,5 @@
 import { expect, test } from './support/admin-fixtures';
 import { submitImportPool } from './support/cut-lab-import';
-import { withKnowledgeBaseEnabled } from './support/knowledge-base-flag';
 import { cutLabPool, gotoOk } from './fixtures/cut-lab-pool';
 
 // Guards the Phase-1 mobile UI changes so desktop behavior stays intact while
@@ -109,7 +108,6 @@ test('mobile workflow stepper is compact (no hidden scroll, numbers shown)', asy
   await expect(firstNumber).toBeHidden();
 });
 
-// The Knowledge Base describe holds the admin lock in beforeAll, so scope tool flags here.
 test.describe('Cut Lab responsive behavior', () => {
   test.use({ enabledTools: ['Cut Lab'] });
 
@@ -204,106 +202,6 @@ test('deck primer section groups collapse on mobile', async ({ page }) => {
   expect(await secondGroup.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(true);
 });
 
-test.describe('content kb responsive behavior', () => {
-  withKnowledgeBaseEnabled();
-
-test('content kb filters collapse on mobile', async ({ page }) => {
-  const isMobile = test.info().project.name.includes('mobile');
-  const response = await gotoOk(page, '/content-kb');
-
-  expect(response?.ok()).toBeTruthy();
-
-  const filters = page.locator('details.kb-filters');
-  const filterCount = await filters.count();
-
-  if (filterCount === 0) {
-    test.skip();
-  }
-
-  if (isMobile) {
-    expect(await filters.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(false);
-
-    await page.locator('.kb-filters__summary').click();
-
-    expect(await filters.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(true);
-    return;
-  }
-
-  expect(await filters.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(true);
-});
-
-test('content kb card is tappable', async ({ page }) => {
-  const response = await gotoOk(page, '/content-kb');
-
-  expect(response?.ok()).toBeTruthy();
-
-  const cards = page.locator('[data-kb-entry]');
-  if ((await cards.count()) === 0) {
-    test.skip();
-  }
-
-  const firstCard = cards.first();
-  const titleLink = firstCard.locator('.hub-card__title a');
-  const detailHref = await titleLink.getAttribute('href');
-
-  expect(detailHref).toBeTruthy();
-
-  await firstCard.locator('.hub-card__description').click();
-
-  expect(page.url()).toContain(detailHref ?? '/content-kb/');
-});
-
-test('content kb search box is not oversized on desktop', async ({ page }) => {
-  const isMobile = test.info().project.name.includes('mobile');
-  if (isMobile) {
-    // Mobile stacks the filter bar in a column; this guards the desktop-only
-    // sizing regression (search input formerly stretched full-width and grew
-    // vertically to the open filters block height).
-    test.skip();
-  }
-
-  const response = await gotoOk(page, '/content-kb');
-  expect(response?.ok()).toBeTruthy();
-
-  const search = page.locator('[data-kb-search]');
-  const bar = page.locator('.kb-filter-bar');
-  const details = page.locator('details.kb-filters');
-
-  await expect(search).toBeVisible();
-
-  const searchBox = await search.boundingBox();
-  const barBox = await bar.boundingBox();
-  const detailsBox = await details.boundingBox();
-
-  expect(searchBox).not.toBeNull();
-  expect(barBox).not.toBeNull();
-  expect(detailsBox).not.toBeNull();
-
-  // Horizontal: `flex: 0 1 22rem` caps the search input (~352px @ 16px root)
-  // instead of letting it stretch across the whole filter bar.
-  expect(searchBox!.width).toBeLessThanOrEqual(420);
-  expect(searchBox!.width).toBeLessThan(barBox!.width * 0.75);
-
-  // Vertical: `align-items: flex-start` keeps the search input at its natural
-  // control height rather than stretching to fill the filter bar. (The Filters
-  // disclosure now lays its selects out as a horizontal grid on an inner wrapper,
-  // so the open block is short — we no longer assert it is taller than the search
-  // box; the search-box height cap is the real regression guard.)
-  expect(searchBox!.height).toBeLessThanOrEqual(60);
-});
-
-test('content kb enhanced filters do not create desktop horizontal overflow', async ({ page }) => {
-  if (test.info().project.name.includes('mobile')) {
-    test.skip();
-  }
-
-  const response = await gotoOk(page, '/content-kb');
-  expect(response?.ok()).toBeTruthy();
-
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
-});
-
-});
 
 for (const route of ['/deck-analysis', '/deck-primer', '/sync', '/card-lookup']) {
   test(`no horizontal overflow on key pages: ${route}`, async ({ page }) => {

@@ -70,10 +70,6 @@ public sealed class ReviewPageTests : BunitContext
         configureSuppression?.Invoke(suppressionStore);
         Services.AddSingleton<ICreatorSuppressionStore>(suppressionStore);
         Services.AddSingleton<ICreatorIdentityResolver>(new FakeCreatorIdentityResolver());
-        Services.AddSingleton(new CreatorSuppressionSyncCoordinator(
-            suppressionStore,
-            new FakeProdStoreFactory(store),
-            new FakeStudioProdConnectionSource()));
         Services.AddSingleton(new ContentKbOrchestratorOptions { ArtifactRoot = artifactRoot });
         Services.AddSingleton<PublishStateDeriver>();
         // Why: the page now resolves its store I/O + artifact reads through ReviewCoordinator (H1
@@ -107,7 +103,7 @@ public sealed class ReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void ApproveSuppressedCreator_SuccessfulControlApprovalClearsNotice()
+    public async Task ApproveSuppressedCreator_SuccessfulControlApprovalClearsNotice()
     {
         var row = MakeYoutubeRow(1, "blocked") with { Source = "blocked-creator" };
         var control = MakeYoutubeRow(2, "control");
@@ -115,10 +111,10 @@ public sealed class ReviewPageTests : BunitContext
         var suppressionStore = Assert.IsType<FakeCreatorSuppressionStore>(Services.GetRequiredService<ICreatorSuppressionStore>());
         cut.WaitForAssertion(() => Assert.DoesNotContain("Loading review queue", cut.Markup));
         suppressionStore.Suppressed.Add("blocked-creator");
-        cut.WaitForAssertion(() => cut.FindAll("button[aria-label='Approve Entry']").First().Click());
+        await cut.EventAsync(() => cut.FindAll("button[aria-label='Approve Entry']").First().Click());
 
         cut.WaitForAssertion(() => Assert.Contains("A suppressed creator cannot be approved.", cut.Markup));
-        cut.WaitForAssertion(() => cut.FindAll("button[aria-label='Approve Entry']").Last().Click());
+        await cut.EventAsync(() => cut.FindAll("button[aria-label='Approve Entry']").Last().Click());
         cut.WaitForAssertion(() =>
         {
             Assert.DoesNotContain("A suppressed creator cannot be approved.", cut.Markup);
@@ -131,7 +127,7 @@ public sealed class ReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void BatchApproveSuppressedCreator_SuccessfulControlApprovalClearsNotice()
+    public async Task BatchApproveSuppressedCreator_SuccessfulControlApprovalClearsNotice()
     {
         var row = MakeYoutubeRow(1, "blocked") with { Source = "blocked-creator" };
         var control = MakeYoutubeRow(2, "control");
@@ -139,13 +135,13 @@ public sealed class ReviewPageTests : BunitContext
         var suppressionStore = Assert.IsType<FakeCreatorSuppressionStore>(Services.GetRequiredService<ICreatorSuppressionStore>());
         cut.WaitForAssertion(() => Assert.DoesNotContain("Loading review queue", cut.Markup));
         suppressionStore.Suppressed.Add("blocked-creator");
-        cut.WaitForAssertion(() => cut.Find("input[aria-label='Select Video 1']").Change(true));
-        cut.WaitForAssertion(() => cut.FindAll("button").First(button => button.TextContent.Contains("Approve Selected", StringComparison.Ordinal)).Click());
+        await cut.EventAsync(() => cut.Find("input[aria-label='Select Video 1']").Change(true));
+        await cut.EventAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Approve Selected", StringComparison.Ordinal)).Click());
 
         cut.WaitForAssertion(() => Assert.Contains("A suppressed creator cannot be approved.", cut.Markup));
-        cut.WaitForAssertion(() => cut.Find("input[aria-label='Select Video 1']").Change(false));
-        cut.WaitForAssertion(() => cut.Find("input[aria-label='Select Video 2']").Change(true));
-        cut.WaitForAssertion(() => cut.FindAll("button").First(button => button.TextContent.Contains("Approve Selected", StringComparison.Ordinal)).Click());
+        await cut.EventAsync(() => cut.Find("input[aria-label='Select Video 1']").Change(false));
+        await cut.EventAsync(() => cut.Find("input[aria-label='Select Video 2']").Change(true));
+        await cut.EventAsync(() => cut.FindAll("button").First(button => button.TextContent.Contains("Approve Selected", StringComparison.Ordinal)).Click());
         cut.WaitForAssertion(() =>
         {
             Assert.DoesNotContain("A suppressed creator cannot be approved.", cut.Markup);
@@ -158,23 +154,23 @@ public sealed class ReviewPageTests : BunitContext
     }
 
     [Fact]
-    public void DismissSuppressedCreatorRefusal_RemovesNoticeAndKeepsQueueRendered()
+    public async Task DismissSuppressedCreatorRefusal_RemovesNoticeAndKeepsQueueRendered()
     {
         var row = MakeYoutubeRow(1, "blocked") with { Source = "blocked-creator" };
         var (cut, _) = RenderReview(new[] { row });
         var suppressionStore = Assert.IsType<FakeCreatorSuppressionStore>(Services.GetRequiredService<ICreatorSuppressionStore>());
         cut.WaitForAssertion(() => Assert.DoesNotContain("Loading review queue", cut.Markup));
         suppressionStore.Suppressed.Add("blocked-creator");
-        cut.WaitForAssertion(() => cut.Find("button[aria-label^='Approve']").Click());
+        await cut.EventAsync(() => cut.Find("button[aria-label^='Approve']").Click());
         cut.WaitForAssertion(() => Assert.Contains("A suppressed creator cannot be approved.", cut.Markup));
-        cut.WaitForAssertion(() => cut.Find("button[aria-label='Dismiss']").Click());
+        await cut.EventAsync(() => cut.Find("button[aria-label='Dismiss']").Click());
 
         cut.WaitForAssertion(() => Assert.DoesNotContain("A suppressed creator cannot be approved.", cut.Markup));
         Assert.Contains("Video 1", cut.Markup);
     }
 
     [Fact]
-    public void ApproveSuppressedCreator_RefusalKeepsControlRowRendered()
+    public async Task ApproveSuppressedCreator_RefusalKeepsControlRowRendered()
     {
         var suppressed = MakeYoutubeRow(1, "blocked") with { Source = "blocked-creator" };
         var control = MakeYoutubeRow(2, "control") with { Title = "CONTROL-ROW-SENTINEL" };
@@ -182,7 +178,7 @@ public sealed class ReviewPageTests : BunitContext
         var suppressionStore = Assert.IsType<FakeCreatorSuppressionStore>(Services.GetRequiredService<ICreatorSuppressionStore>());
         cut.WaitForAssertion(() => Assert.DoesNotContain("Loading review queue", cut.Markup));
         suppressionStore.Suppressed.Add("blocked-creator");
-        cut.WaitForAssertion(() => cut.Find("button[aria-label^='Approve']").Click());
+        await cut.EventAsync(() => cut.Find("button[aria-label^='Approve']").Click());
         cut.WaitForAssertion(() => Assert.Contains("A suppressed creator cannot be approved.", cut.Markup));
         Assert.Contains("CONTROL-ROW-SENTINEL", cut.Markup);
     }
