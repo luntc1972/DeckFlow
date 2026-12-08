@@ -6,10 +6,12 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Storage;
 using DeckFlow.Studio.Extensions;
+using DeckFlow.Studio.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Studio.Tests.Infrastructure;
 using DeckFlow.Studio.ViewModels;
 using DeckFlow.Web.Extensions;
+using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
@@ -104,6 +106,25 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
         Assert.NotNull(services.GetRequiredService<YoutubeExportCoordinator>());
         Assert.NotNull(services.GetRequiredService<CreatorProfileDeckCrawler>());
         Assert.NotNull(services.GetRequiredService<MeasuredStyleProfileBuilder>());
+    }
+
+    [Fact]
+    public async Task ConfigureServices_FeatureFlags_UsesOnlyStudioDefaults()
+    {
+        using var env = EnvScope.Clear("MTG_DATA_DIR");
+        var builder = CreateBuilder();
+        var registrations = builder.Services;
+        Assert.Single(registrations, descriptor => descriptor.ServiceType == typeof(IFeatureFlagCache));
+        Assert.DoesNotContain(registrations, descriptor =>
+            descriptor.ServiceType == typeof(IFeatureFlagStore) || descriptor.ServiceType == typeof(FeatureFlagStore) ||
+            descriptor.ImplementationType == typeof(FeatureFlagStore));
+
+        await using var app = builder.Build();
+        Assert.IsType<StudioFeatureFlagCache>(app.Services.GetRequiredService<IFeatureFlagCache>());
+        Assert.DoesNotContain(registrations.Where(descriptor => descriptor.ServiceType == typeof(IHostedService)), descriptor =>
+            descriptor.ImplementationType == typeof(FeatureFlagCache) ||
+            descriptor.ImplementationInstance is FeatureFlagCache ||
+            descriptor.ImplementationFactory?.Invoke(app.Services) is FeatureFlagCache);
     }
 
     private WebApplicationBuilder CreateBuilder()
