@@ -90,6 +90,7 @@ interface CutLabStateDecision {
   kind: 'Accepted' | 'Rejected' | 'Deferred' | 0 | 1 | 2;
   round: string;
   ordinal: number;
+  checkedCommanderThemesAvailable?: boolean | null;
 }
 
 interface CutLabCardTextEntry {
@@ -5422,6 +5423,54 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     section.querySelector('summary')?.after(alert);
   };
 
+  const getLatestDecisions = (state: Partial<CutLabStateSnapshot> | null): Map<string, CutLabStateDecision> => {
+    const latestDecisions = new Map<string, CutLabStateDecision>();
+    for (const decision of state?.decisions ?? []) {
+      const name = normalizeAsciiCase(decision.cardName);
+      const latest = latestDecisions.get(name);
+      if (!latest || decision.ordinal >= latest.ordinal) {
+        latestDecisions.set(name, decision);
+      }
+    }
+    return latestDecisions;
+  };
+
+  const rebuildSoftKeepSections = (serializedState: string, antiForgeryToken: string): void => {
+    const state = tryReadSerializedState();
+    if (!state?.pool) {
+      return;
+    }
+
+    const lockedCards = new Set(state.pool.filter(card => card.isLocked).map(card => normalizeAsciiCase(card.name)));
+    const kept: CutLabDecisionCutRecord[] = [];
+    const deferred: CutLabDecisionCutRecord[] = [];
+    const rounds: Record<string, string> = {
+      'round-2': 'Round 2 · Structural choices',
+      'round-3': 'Round 3 · Preference calls',
+      infrastructure: 'Round 4 · Mana base & staples',
+      'second-pass-deferred': 'Second pass · Revisiting deferred cards',
+      'second-pass-rejected': 'Second pass · Revisiting earlier decisions',
+      'whatif-swap': 'What-if swap',
+    };
+    for (const decision of [...getLatestDecisions(state).values()].sort((a, b) => b.ordinal - a.ordinal)) {
+      if (lockedCards.has(normalizeAsciiCase(decision.cardName))) {
+        continue;
+      }
+      const hasThemes = decision.checkedCommanderThemesAvailable ?? Boolean(state.intent?.planProfile?.commanderThemes.length);
+      const roundLabel = decision.round === 'round-1'
+        ? (hasThemes ? 'Round 1 · Off-theme cuts' : 'Round 1 · Structural cuts')
+        : rounds[decision.round] ?? decision.round;
+      const row = { cardName: decision.cardName, roundKey: decision.round, roundLabel, ordinal: decision.ordinal };
+      if (decision.kind === 'Rejected' || decision.kind === 1) {
+        kept.push(row);
+      } else if (decision.kind === 'Deferred' || decision.kind === 2) {
+        deferred.push(row);
+      }
+    }
+    renderSoftKeepSection('kept', kept, serializedState, antiForgeryToken);
+    renderSoftKeepSection('deferred', deferred, serializedState, antiForgeryToken);
+  };
+
   const postLockRefresh = async (
     revision: number,
     proposal: HTMLElement | null,
@@ -5484,8 +5533,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     if (rowLock && normalizeAsciiCase(rowLock.dataset.cutLabRowLock ?? '') !== normalizeAsciiCase(lockedProposalName)) {
       renderRowLockRefreshError(rowLock);
-    } else if (!lockedProposalName) {
-      renderDecisionError(decisionForm ?? form, 'Could not refresh Cut Lab. Try again.');
+    } else {
+      rebuildSoftKeepSections(stateInput.value, antiForgeryToken);
+      if (!lockedProposalName) {
+        renderDecisionError(decisionForm ?? form, 'Could not refresh Cut Lab. Try again.');
+      }
     }
   };
 
@@ -5500,14 +5552,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const previousState = tryReadSerializedState();
     refreshAndSerialize();
 
-    const latestDecisions = new Map<string, CutLabStateDecision>();
-    for (const decision of previousState?.decisions ?? []) {
-      const name = normalizeAsciiCase(decision.cardName);
-      const latest = latestDecisions.get(name);
-      if (!latest || decision.ordinal >= latest.ordinal) {
-        latestDecisions.set(name, decision);
-      }
-    }
+    const latestDecisions = getLatestDecisions(previousState);
     const previousLocks = new Map(previousState?.pool?.map(card => [normalizeAsciiCase(card.name), card.isLocked]));
     const softKeepChanged = tryReadSerializedState()?.pool?.some(card => {
       const name = normalizeAsciiCase(card.name);

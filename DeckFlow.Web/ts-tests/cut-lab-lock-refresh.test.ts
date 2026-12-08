@@ -255,6 +255,42 @@ describe('Cut Lab lock refresh', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ['kept', 'Rejected', false],
+    ['kept', 'Rejected', true],
+    ['deferred', 2, false],
+    ['deferred', 2, true],
+  ] as const)('rebuilds %s list after a failed pool lock refresh (%s, initially locked: %s)', async (sectionKind, kind, initiallyLocked) => {
+    fixture({ rowCard: 'Island' });
+    const details = document.querySelector<HTMLElement>('#cut-lab-section-kept')!;
+    details.id = `cut-lab-section-${sectionKind}`;
+    const section = document.createElement('section');
+    section.className = 'result-panel';
+    details.before(section);
+    section.append(details);
+    proposal().id = 'cut-lab-section-cut-rounds';
+    proposal().classList.add('result-panel');
+    poolLock('Island').checked = initiallyLocked;
+    const state = JSON.parse(stateInput().value);
+    state.pool.find((card: { name: string }) => card.name === 'Island').isLocked = initiallyLocked;
+    state.decisions = [
+      { cardName: 'island', kind, round: 'round-1', ordinal: 2 },
+      { cardName: 'Island', kind: 'Accepted', round: 'round-1', ordinal: 1 },
+    ];
+    stateInput().value = JSON.stringify(state);
+    if (initiallyLocked) section.remove();
+    const row = () => document.querySelector(`#cut-lab-section-${sectionKind} .cutlab-cuts-made__row`);
+    const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    for (const locked of [!initiallyLocked, initiallyLocked]) {
+      changeLock(poolLock('Island'), locked);
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/cut-lab/refresh', expect.anything());
+      await vi.waitFor(() => expect(Boolean(row())).toBe(!locked));
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps non-proposal pool locks and non-terminal unlocks local', () => {
     fixture();
     const fetchMock = vi.fn();
