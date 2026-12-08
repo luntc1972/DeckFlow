@@ -257,6 +257,26 @@ public sealed class CutLabCutRoundEngineTests
     }
 
     [Fact]
+    public void BuildQueue_RejectedCardQuantity_DoesNotCountTowardRemainderReachability()
+    {
+        IReadOnlyList<CutLabRoundInputCard> workingList =
+        [
+            Card("Single", quantity: 1, manaValue: 1),
+            Card("Rejected Single", quantity: 1, manaValue: 1),
+            Card("Pair", quantity: 2, manaValue: 1),
+        ];
+        CutLabDecision[] decisions =
+        [
+            new CutLabDecision { CardName = "Rejected Single", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 },
+        ];
+
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            workingList, Findings(), decisions, cardsToCutTarget: 2);
+
+        Assert.Equal(["Pair"], plan.Queue.Select(item => item.CardName));
+    }
+
+    [Fact]
     public void BuildQueue_CardQuantityExceedsRemainingTarget_ExcludesCardFromQueueAndNextProposal()
     {
         IReadOnlyList<CutLabRoundInputCard> workingList =
