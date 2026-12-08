@@ -6,14 +6,14 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### 2026.12.5 — Cut Lab lock controls (2026-12-08)
+
+- **Lock controls:** Lock changes affecting the proposal or Kept and Deferred lists refresh them from the server. While that refresh or any decision, Re-run all rounds, what-if, adjustment, plan, or role-override request is pending, lock controls and Delete package are disabled; other Cut Lab requests cannot start while a lock refresh is pending. If the refresh fails, the lock change is undone and "Couldn't apply lock — try again." appears next to the control you used. This replaces the 2026.12.3 behavior where the local lock was retained after a refresh failure, and the 2026.12.4 behavior where lock changes during a pending request were accepted and then reverted.
+
 ### 2026.12.4 — Cut Lab lock and lookup fixes (2026-12-08)
 
 - **Locks during pending requests:** A lock change made while a what-if, adjustment, plan, or role-override request is still pending is ignored, and lock checkboxes return to their saved state. Previously the change could be silently lost when the request finished. Deleting a package is also ignored until the request completes.
 - **Card-name lookups:** Card text, combo badges, and soft-keep round labels no longer read built-in JavaScript object properties when a card name matches one, so those labels and badges stay correct.
-
-### Unreleased — Cut Lab lock controls
-
-- **Lock controls:** Lock changes affecting the proposal or Kept and Deferred lists refresh them from the server. While that refresh or any decision, Re-run all rounds, what-if, adjustment, plan, or role-override request is pending, lock controls and Delete package are disabled and other requests cannot start. If the refresh fails, the lock change is undone and "Couldn't apply lock — try again." is shown. This replaces the 2026.12.3 behavior where the local lock is retained after a refresh failure.
 
 ### 2026.12.3 — Cut Lab kept and deferred lists (2026-12-07)
 
