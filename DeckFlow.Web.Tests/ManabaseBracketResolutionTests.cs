@@ -425,7 +425,7 @@ public sealed class ManabaseBracketResolutionTests
             service,
             new StubCardSearchService(),
             featureFlags ?? new FakeFeatureFlagCache(),
-            bracketClassificationService ?? new FakeBracketClassificationService(),
+            new ManabaseRunService(service, featureFlags ?? new FakeFeatureFlagCache(), bracketClassificationService ?? new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {

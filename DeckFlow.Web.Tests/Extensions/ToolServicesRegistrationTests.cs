@@ -54,6 +54,7 @@ public sealed class ToolServicesRegistrationTests
         (typeof(IDeckAnalysisPacketService), ServiceLifetime.Scoped),
         (typeof(IDeckComparisonService), ServiceLifetime.Scoped),
         (typeof(IManabaseAnalysisService), ServiceLifetime.Scoped),
+        (typeof(IManabaseRunService), ServiceLifetime.Scoped),
         (typeof(IDeckHistoryPageService), ServiceLifetime.Scoped),
         (typeof(IDeckModulesPageService), ServiceLifetime.Scoped),
         (typeof(ICutLabAnalysisContextBuilder), ServiceLifetime.Scoped),
@@ -109,7 +110,7 @@ public sealed class ToolServicesRegistrationTests
         Type[] toolServices =
         [
             typeof(IDeckPrimerPacketService), typeof(IDeckAnalysisPacketService),
-            typeof(ICutLabPageService), typeof(IManabaseAnalysisService),
+            typeof(ICutLabPageService), typeof(IManabaseAnalysisService), typeof(IManabaseRunService),
             typeof(IDeckComparisonService), typeof(IDeckSyncService),
             typeof(ICommanderCategoryService), typeof(ICategorySuggestionService)
         ];

@@ -53,6 +53,7 @@ public static class ToolServicesServiceCollectionExtensions
                 sp.GetRequiredService<IDeckEntryLoader>()));
         services.AddDeckFlowDeckImporters();
         services.AddDeckFlowManabaseServices();
+        services.AddScoped<IManabaseRunService, ManabaseRunService>();
         services.AddScoped<IBracketClassificationService>(sp =>
             new BracketClassificationService(
                 sp.GetRequiredService<IDeckEntryLoader>(),

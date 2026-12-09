@@ -6,7 +6,6 @@ using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.AspNetCore.Mvc;
@@ -23,7 +22,7 @@ public sealed class ManabaseController : DeckToolControllerBase
     private readonly IManabaseAnalysisService _manabaseAnalysisService;
     private readonly ICardSearchService _cardSearchService;
     private readonly IFeatureFlagCache _featureFlags;
-    private readonly IBracketClassificationService _bracketClassification;
+    private readonly IManabaseRunService _manabaseRunService;
     private readonly PacketSessionCache _packetSessionCache;
     private readonly ILogger<ManabaseController> _logger;
 
@@ -32,21 +31,21 @@ public sealed class ManabaseController : DeckToolControllerBase
         IManabaseAnalysisService manabaseAnalysisService,
         ICardSearchService cardSearchService,
         IFeatureFlagCache featureFlags,
-        IBracketClassificationService bracketClassification,
+        IManabaseRunService manabaseRunService,
         ILogger<ManabaseController> logger,
         PacketSessionCache packetSessionCache)
     {
         ArgumentNullException.ThrowIfNull(manabaseAnalysisService);
         ArgumentNullException.ThrowIfNull(cardSearchService);
         ArgumentNullException.ThrowIfNull(featureFlags);
-        ArgumentNullException.ThrowIfNull(bracketClassification);
+        ArgumentNullException.ThrowIfNull(manabaseRunService);
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(packetSessionCache);
 
         _manabaseAnalysisService = manabaseAnalysisService;
         _cardSearchService = cardSearchService;
         _featureFlags = featureFlags;
-        _bracketClassification = bracketClassification;
+        _manabaseRunService = manabaseRunService;
         _logger = logger;
         _packetSessionCache = packetSessionCache;
     }
@@ -56,8 +55,8 @@ public sealed class ManabaseController : DeckToolControllerBase
     [FeatureFlagGate("tool.manabase.enabled")]
     public IActionResult Manabase(string? handoff = null)
     {
-        bool focusedTierEnabled = IsFocusedTierEnabled();
-        bool baselineEnabled = IsBaselineFlagEnabled();
+        bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
+        bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
         if (!string.IsNullOrWhiteSpace(handoff))
         {
             if (_packetSessionCache.TryGet<ManabaseHandoffPayload>(handoff, out var payload) && payload is not null)
@@ -70,7 +69,7 @@ public sealed class ManabaseController : DeckToolControllerBase
                     DeckName = payload.DeckName,
                     Mode = payload.Mode,
                 };
-                NormalizeKnobs(request, focusedTierEnabled);
+                ManabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
                 return View("Manabase", BuildAnalysisViewModel(request, payload.Result, [], focusedTierEnabled, baselineEnabled));
             }
 
@@ -101,9 +100,9 @@ public sealed class ManabaseController : DeckToolControllerBase
     public async Task<IActionResult> Load(ManabaseRequest request)
     {
         request ??= new ManabaseRequest();
-        bool focusedTierEnabled = IsFocusedTierEnabled();
-        bool baselineEnabled = IsBaselineFlagEnabled();
-        NormalizeKnobs(request, focusedTierEnabled);
+        bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
+        bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
+        ManabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
 
         return await RunGuardedAsync(request, focusedTierEnabled, baselineEnabled, "load",
             "Something went wrong loading that deck. Please try again.",
@@ -133,29 +132,22 @@ public sealed class ManabaseController : DeckToolControllerBase
     public async Task<IActionResult> Manabase(ManabaseRequest request)
     {
         request ??= new ManabaseRequest();
-        bool focusedTierEnabled = IsFocusedTierEnabled();
-        bool baselineEnabled = IsBaselineFlagEnabled();
-        NormalizeKnobs(request, focusedTierEnabled);
+        bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
+        bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
+        ManabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
 
         return await RunGuardedAsync(request, focusedTierEnabled, baselineEnabled, "analysis",
             "Something went wrong analyzing that deck. Please try again.",
             async (token, tracker) =>
             {
-                ManabaseCostOverrideParser.OverrideParseResult parsed =
-                    ManabaseCostOverrideParser.ParseWithDiagnostics(request.CostOverridesText);
-                var result = await RunAnalysisAsync(request, parsed.Overrides, token, tracker);
+                var run = await _manabaseRunService.RunAsync(request, tracker, token);
+                var result = run.Analysis;
                 if (result.CommanderSelectionRequired || result.Report is null)
                 {
                     return View("Manabase", BuildCommanderSelectionViewModel(request, result, focusedTierEnabled, baselineEnabled));
                 }
 
-                // "Not applied" = lines the parser rejected (bad syntax) plus valid lines whose card
-                // name matched no spell in the deck (typo / not in list). Both were previously silent.
-                var notApplied = parsed.MalformedLines
-                    .Concat(result.UnmatchedOverrideNames)
-                    .ToList();
-
-                return View("Manabase", BuildAnalysisViewModel(request, result, notApplied, focusedTierEnabled, baselineEnabled));
+                return View("Manabase", BuildAnalysisViewModel(request, result, run.NotAppliedOverrides, focusedTierEnabled, baselineEnabled));
             });
     }
 
@@ -204,16 +196,16 @@ public sealed class ManabaseController : DeckToolControllerBase
     public async Task<IActionResult> Download(ManabaseRequest request)
     {
         request ??= new ManabaseRequest();
-        bool focusedTierEnabled = IsFocusedTierEnabled();
-        bool baselineEnabled = IsBaselineFlagEnabled();
-        NormalizeKnobs(request, focusedTierEnabled);
+        bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
+        bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
+        ManabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
 
         return await RunGuardedAsync(request, focusedTierEnabled, baselineEnabled, "download",
             "Something went wrong analyzing that deck. Please try again.",
             async (token, tracker) =>
             {
-                var result = await RunAnalysisAsync(
-                    request, ManabaseCostOverrideParser.Parse(request.CostOverridesText), token, tracker);
+                var run = await _manabaseRunService.RunAsync(request, tracker, token);
+                var result = run.Analysis;
                 if (result.CommanderSelectionRequired || result.Report is null)
                 {
                     return View("Manabase", BuildCommanderSelectionViewModel(request, result, focusedTierEnabled, baselineEnabled));
@@ -290,51 +282,6 @@ public sealed class ManabaseController : DeckToolControllerBase
     // reject unknown ints). Coerce both knobs back to their defaults and write the normalized values
     // onto the request so every action runs a valid mode AND the view re-renders the correct radios
     // (an invalid Mode would otherwise drop the castability table and un-check both radios).
-    private static void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled)
-    {
-        request.Mode = Enum.IsDefined(typeof(ManabaseMode), request.Mode) ? request.Mode : ManabaseMode.Casual;
-        if (request.Mode == ManabaseMode.Focused && !focusedTierEnabled)
-        {
-            request.Mode = ManabaseMode.Casual;
-        }
-
-        request.CommanderImportance = Enum.IsDefined(typeof(CommanderImportance), request.CommanderImportance)
-            ? request.CommanderImportance
-            : CommanderImportance.Standard;
-        request.Bracket = request.Bracket is >= 2 and <= 5 ? request.Bracket : null;
-    }
-
-    /// <summary>
-    /// Runs the shared analyze pipeline with the request's mode, importance, and the already-parsed
-    /// cost overrides. Callers parse the box text themselves (the analyze action keeps the malformed
-    /// lines for "not applied" feedback; the download re-parses without diagnostics) so both paths
-    /// feed the same analyzer with identical overrides.
-    /// </summary>
-    private async Task<ManabaseAnalysisResult> RunAnalysisAsync(
-        ManabaseRequest request,
-        IReadOnlyDictionary<string, string> overrides,
-        CancellationToken cancellationToken,
-        ManabaseStageTracker stageTracker)
-    {
-        (int? bracket, ManabaseBracketSource? bracketSource) =
-            await ResolveEffectiveBracketAsync(request, cancellationToken);
-
-        return await _manabaseAnalysisService.AnalyzeAsync(
-            request.DeckSource,
-            request.DeckName,
-            new ManabaseAnalysisOptions
-            {
-                Mode = request.Mode,
-                CommanderImportance = request.CommanderImportance,
-                CompanionDesignator = request.CompanionName,
-                SelectedCommander = request.SelectedCommander,
-                CostOverrides = overrides,
-                Bracket = bracket,
-                BracketSource = bracketSource,
-            },
-            stageTracker,
-            cancellationToken);
-    }
 
     // Selecting a commander is a routine interactive prompt, not an error, so this leaves
     // ErrorMessage null (no role="alert" banner) — the picker panel is the sole message.
@@ -438,43 +385,4 @@ public sealed class ManabaseController : DeckToolControllerBase
         }
     }
 
-    private bool IsBaselineFlagEnabled()
-        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisService.BaselineFlagKey, out bool enabled)
-            && enabled;
-
-    private async Task<(int? Bracket, ManabaseBracketSource? Source)> ResolveEffectiveBracketAsync(
-        ManabaseRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (request.Bracket is int chosen)
-        {
-            return (chosen, ManabaseBracketSource.Override);
-        }
-
-        if (!IsBaselineFlagEnabled())
-        {
-            return (null, null);
-        }
-
-        try
-        {
-            BracketClassificationResult classification = await _bracketClassification.ClassifyAsync(
-                request.DeckSource,
-                targetBracketNumber: null,
-                platform: "manabase",
-                deckName: request.DeckName,
-                cancellationToken);
-            int bracket = Math.Max(2, classification.Classification.BracketNumber);
-            return (bracket, ManabaseBracketSource.Auto);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            _logger.LogWarning(exception, "Manabase bracket auto-classification failed; using mode-derived bracket.");
-            return (null, null);
-        }
-    }
-
-    private bool IsFocusedTierEnabled()
-        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisService.FocusedTierFlagKey, out bool enabled)
-            && enabled;
 }
