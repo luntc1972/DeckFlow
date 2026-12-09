@@ -699,6 +699,7 @@
                         }
                         else
                         {
+                            <p class="cut-lab-plan-panel__themes-thin" data-cut-lab-thin-theme-note hidden="@(Model.PlanPanel.ThinThemeDataNote is null ? "hidden" : null)">@Model.PlanPanel.ThinThemeDataNote</p>
                             <div id="cut-lab-theme-rows">
                             @foreach (var (theme, index) in Model.PlanPanel.ThemeRows.OrderByDescending(theme => theme.SharePercent).Select((theme, index) => (theme, index)))
                             {

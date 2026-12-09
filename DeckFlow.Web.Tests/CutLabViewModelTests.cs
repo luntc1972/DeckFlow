@@ -98,6 +98,54 @@ public sealed class CutLabViewModelTests
     }
 
     [Fact]
+    public void BuildPlanPanel_CheckedThemeBelowSample_SetsThinThemeDataNote()
+    {
+        CutLabCommanderTheme first = new() { Slug = "first", DeckCount = 2 };
+        CutLabCommanderTheme second = new() { Slug = "second", DeckCount = 5 };
+        CutLabPlanProfile profile = new() { CommanderThemes = [first, second] };
+
+        CutLabPlanPanelView panel = CutLabViewModel.BuildPlanPanel(profile, [first, second], false);
+
+        Assert.Equal("Theme data too thin (2 decks) — using structural cuts.", panel.ThinThemeDataNote);
+    }
+
+    [Fact]
+    public void BuildPlanPanel_CheckedThemesAtSample_NoNote()
+    {
+        CutLabCommanderTheme first = new() { Slug = "first", DeckCount = 20 };
+        CutLabCommanderTheme second = new() { Slug = "second", DeckCount = 25 };
+        CutLabPlanProfile profile = new() { CommanderThemes = [first, second] };
+
+        CutLabPlanPanelView panel = CutLabViewModel.BuildPlanPanel(profile, [first, second], false);
+
+        Assert.Null(panel.ThinThemeDataNote);
+    }
+
+    [Fact]
+    public void BuildPlanPanel_ThinThemeNotChecked_NoNote()
+    {
+        CutLabCommanderTheme first = new() { Slug = "first", DeckCount = 2 };
+        CutLabCommanderTheme second = new() { Slug = "second", DeckCount = 20 };
+        CutLabPlanProfile profile = new() { CommanderThemes = [second] };
+
+        CutLabPlanPanelView panel = CutLabViewModel.BuildPlanPanel(profile, [first, second], false);
+
+        Assert.Null(panel.ThinThemeDataNote);
+    }
+
+    [Fact]
+    public void BuildPlanPanel_ThemesUnavailable_NoNote()
+    {
+        CutLabCommanderTheme first = new() { Slug = "first", DeckCount = 2 };
+        CutLabCommanderTheme second = new() { Slug = "second", DeckCount = 5 };
+        CutLabPlanProfile profile = new() { CommanderThemes = [first, second] };
+
+        CutLabPlanPanelView panel = CutLabViewModel.BuildPlanPanel(profile, [first, second], true);
+
+        Assert.Null(panel.ThinThemeDataNote);
+    }
+
+    [Fact]
     public void From_UnsortedPool_SortsAllDisplayListsWithCommanderPinnedOnlyInLockPool()
     {
         CutLabPoolCard[] pool =

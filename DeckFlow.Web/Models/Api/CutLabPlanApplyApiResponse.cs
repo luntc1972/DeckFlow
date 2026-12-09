@@ -15,6 +15,9 @@ public sealed record CutLabPlanApplyApiResponse
     /// <summary>Validated commander-theme slugs applied to the persisted profile.</summary>
     public IReadOnlyList<string> AppliedThemes { get; init; } = [];
 
+    /// <summary>Explains the structural-cut fallback when a checked commander theme has thin evidence.</summary>
+    public string? ThinThemeDataNote { get; init; }
+
     /// <summary>Whether EDHREC commander themes were unavailable during validation.</summary>
     public bool CommanderThemesUnavailable { get; init; }
 

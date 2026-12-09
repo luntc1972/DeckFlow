@@ -31,6 +31,44 @@ public sealed class CutLabViewRenderTests
     private static readonly IReadOnlyDictionary<string, CutLabCardTextView> EmptyCardTextByCardName = new Dictionary<string, CutLabCardTextView>(StringComparer.OrdinalIgnoreCase);
 
     [Fact]
+    public async Task ResultView_ThinCheckedTheme_RendersThinThemeNote()
+    {
+        CutLabCommanderTheme theme = new() { Slug = "theme-a", DeckCount = 2 };
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            PlanPanel = CutLabViewModel.BuildPlanPanel(new CutLabPlanProfile { CommanderThemes = [theme] }, [theme], false),
+        };
+
+        string html = await RenderAsync(model);
+
+        Match note = Regex.Match(html, @"<p([^>]*data-cut-lab-thin-theme-note[^>]*)>(.*?)</p>");
+        Assert.True(note.Success);
+        Assert.Contains("cut-lab-plan-panel__themes-thin", note.Groups[1].Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("cut-lab-plan-panel__themes-unavailable", note.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Equal("Theme data too thin (2 decks) — using structural cuts.", System.Net.WebUtility.HtmlDecode(note.Groups[2].Value));
+        Assert.DoesNotContain("hidden", note.Groups[1].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ResultView_NoThinTheme_RendersHiddenEmptyThinThemeNote()
+    {
+        CutLabCommanderTheme theme = new() { Slug = "theme-a", DeckCount = 20 };
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            PlanPanel = CutLabViewModel.BuildPlanPanel(new CutLabPlanProfile { CommanderThemes = [theme] }, [theme], false),
+        };
+
+        string html = await RenderAsync(model);
+
+        Match note = Regex.Match(html, @"<p([^>]*data-cut-lab-thin-theme-note[^>]*)>(.*?)</p>");
+        Assert.True(note.Success);
+        Assert.Contains("cut-lab-plan-panel__themes-thin", note.Groups[1].Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("cut-lab-plan-panel__themes-unavailable", note.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Empty(note.Groups[2].Value);
+        Assert.Contains("hidden", note.Groups[1].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ImportInstructions_EmptyPool_RenderInsideImportFormOnly()
     {
         const string instructions = "Paste a Moxfield or Archidekt URL, or paste your decklist text, then choose Import pool. Cut Lab is for an oversized pool — 101 to 150 cards plus your commander.";
