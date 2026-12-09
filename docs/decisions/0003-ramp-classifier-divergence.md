@@ -67,7 +67,7 @@ Karsten "draw", so it must not enter the Manabase draw budget or land credit.
 
 *Superseded in part by the 2026-12-08 amendment: still holds for the Karsten land credit; no longer holds for the Manabase draw band.*
 
-## Amendment — 2026-12-08 (2026.12.7)
+## Amendment — 2026-12-08 (2026.12.8)
 
 User decision 5 (2026-12-08) expands the advisory draw band to reflect card
 advantage without changing the calibrated Karsten land credit. The literal

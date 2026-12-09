@@ -6,7 +6,7 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
-### Unreleased — Cut Lab import errors and DeckFlow Bridge 0.1.4 (2026-12-03)
+### 2026.12.8 — Cut Lab, Mana Base and Deck Comparison fixes (2026-12-09)
 
 - **Unmarked commander:** A pool of up to 150 cards with no Commander section now goes to the commander picker instead of being rejected as over 150 cards.
 - **Oversized pools:** The rejection message suggests deselecting the sideboard or considering list only when doing so would bring the pool within 150 cards.
