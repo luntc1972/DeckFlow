@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Net;
 using DeckFlow.Core.Diffing;
-using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
@@ -165,21 +164,18 @@ public sealed class DeckSyncController : DeckToolControllerBase
     /// <param name="swapChecklistText">Optional swap checklist text.</param>
     private ViewResult BuildViewModel(DeckDiffRequest request, LoadedDecks loadedDecks, DeckDiff diff, string? swapChecklistText)
     {
-        var sourceEntries = DeckSyncSupport.GetSourceEntries(request.Direction, loadedDecks);
-        var targetEntries = DeckSyncSupport.GetTargetEntries(request.Direction, loadedDecks);
-        var sourceSystem = DeckSyncSupport.GetSourceSystem(request.Direction);
-        var targetSystem = DeckSyncSupport.GetTargetSystem(request.Direction);
+        var outputs = DeckSyncOutputBuilder.Build(request, new DeckSyncResult(diff, loadedDecks));
 
         return View("DeckSync", new DeckDiffViewModel
         {
             ActiveTab = DeckPageTab.Sync,
             Request = request,
             Diff = diff,
-            DeltaText = DeltaExporter.ToText(diff.ToAdd.ToList(), targetSystem),
-            FullImportText = FullImportExporter.ToText(sourceEntries, targetEntries, request.Mode, targetSystem, diff.PrintingConflicts, request.CategorySyncMode),
-            ReportText = ReconciliationReporter.ToText(diff, sourceSystem, targetSystem),
+            DeltaText = outputs.DeltaText,
+            FullImportText = outputs.FullImportText,
+            ReportText = outputs.ReportText,
             SwapChecklistText = string.IsNullOrWhiteSpace(swapChecklistText) ? null : swapChecklistText,
-            InstructionsText = ReconciliationReporter.GetInstructions(targetSystem),
+            InstructionsText = outputs.InstructionsText,
         });
     }
 
