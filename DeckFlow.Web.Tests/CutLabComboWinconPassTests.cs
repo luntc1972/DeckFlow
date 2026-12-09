@@ -4,6 +4,7 @@ using Xunit;
 
 namespace DeckFlow.Web.Tests;
 
+/// <summary>Tests for closing-power role assignment from qualifying complete combos.</summary>
 public sealed class CutLabComboWinconPassTests
 {
     [Theory]
@@ -11,6 +12,8 @@ public sealed class CutLabComboWinconPassTests
     [InlineData("win the game")]
     [InlineData("Infinite damage")]
     [InlineData("Infinite combat damage")]
+    [InlineData("Infinite life loss")]
+    [InlineData("Infinite life loss for each opponent")]
     [InlineData("Infinite lifeloss")]
     [InlineData("Infinite drain")]
     [InlineData("Each opponent loses the game")]

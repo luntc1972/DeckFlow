@@ -3,9 +3,10 @@ using System.Text.RegularExpressions;
 namespace DeckFlow.Web.Services.CutLab;
 
 /// <summary>Grants closing-power roles to pieces of qualifying complete combos.</summary>
-public static class CutLabComboWinconPass
+public static partial class CutLabComboWinconPass
 {
-    private static readonly Regex OpponentBenefit = new(@"\bfor (?:(?:each|target|an) )?opponents?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"\bfor (?:(?:each|target|an) )?opponents?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OpponentBenefit();
 
     /// <summary>Determines whether a Spellbook result represents closing power.</summary>
     public static bool IsQualifyingResult(string result)
@@ -27,7 +28,7 @@ public static class CutLabComboWinconPass
             && !normalized.Contains("mana", comparison)
             && !normalized.Contains("Treasure", comparison)
             && !normalized.Contains("Powerstone", comparison)
-            && !OpponentBenefit.IsMatch(normalized);
+            && !OpponentBenefit().IsMatch(normalized);
     }
 
     /// <summary>Adds the wincons role for qualifying complete combos when data is available.</summary>

@@ -90,7 +90,7 @@ public static partial class CutLabTokenRampPass
         }
     }
 
-    [GeneratedRegex(@"\b(?:tokens|artifacts) you control have ""\{T\}:\s*Add\b[^""]*""", PatternOptions)]
+    [GeneratedRegex(@"(?<!\bcreature\s+)\b(?:tokens|artifacts) you control have ""\{T\}:\s*Add\b[^""]*""", PatternOptions)]
     private static partial Regex GrantedManaAbility();
 
     [GeneratedRegex(@"\bTap\s+[^.\r\n:]*?untapped\s+(?<noun>artifacts?|foods?|clues?)\s+you control:\s*Add\b", PatternOptions)]

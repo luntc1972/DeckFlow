@@ -15,6 +15,7 @@ public sealed class CutLabTokenRampPassTests
     private const string NukaCola = "Whenever you sacrifice a Food, create a tapped Treasure token.";
 
     [Theory]
+    [InlineData("Artifacts you control have \"{T}: Add {G}.\"", CutLabTokenRampPass.AnyArtifact)]
     [InlineData("Tokens you control have \"{T}: Add {G}.\"", CutLabTokenRampPass.AnyArtifact)]
     [InlineData("Tap an untapped artifact you control: Add {U}.", CutLabTokenRampPass.AnyArtifact)]
     [InlineData(Cabbage, TokenFamilyCatalog.Food)]
@@ -27,6 +28,7 @@ public sealed class CutLabTokenRampPassTests
     }
 
     [Theory]
+    [InlineData("Creature tokens you control have \"{T}: Add {G}.\"")]
     [InlineData("Creatures you control have \"{T}: Add one mana of any color.\"")]
     [InlineData("Whenever you sacrifice a Clue or Food, Astrid Peth explores.")]
     [InlineData("Whenever you sacrifice a Clue, put a +1/+1 counter on it.")]
