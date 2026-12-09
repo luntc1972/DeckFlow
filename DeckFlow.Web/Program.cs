@@ -428,8 +428,7 @@ public partial class Program
     {
         options.AddPolicy("feedback-submit", CreateFeedbackPartition);
         options.AddPolicy<string, CategoryKnowledgeAgentRateLimitPolicy>(CategoryKnowledgeAgentRateLimitPolicy.PolicyName);
-        options.AddPolicy(DeckModulesLookupRateLimit.PolicyName, httpContext => DeckModulesLookupRateLimit.CreatePartition(httpContext, isDevelopment));
-        options.OnRejected = DeckModulesLookupRateLimit.WriteRejectionAsync;
+        options.AddPolicy(DeckModulesLookupRateLimit.PolicyName, new DeckModulesLookupRateLimitPolicy(isDevelopment));
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     }
 
