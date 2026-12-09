@@ -109,6 +109,15 @@ public sealed class MetaGapAndCutLabViewRegressionTests
         Assert.Contains("grid-template-columns: 1fr;", css, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void CutLabIntakeHelp_DescribesCounterspellsAsTargetedRemovalInEveryMode()
+    {
+        string view = ReadWebFile("Views", "Deck", "CutLab.cshtml");
+
+        Assert.DoesNotContain("only in cEDH", view, StringComparison.Ordinal);
+        Assert.Contains("Counterspells count as targeted removal in every play experience", view, StringComparison.Ordinal);
+    }
+
     private static string ReadWebFile(params string[] pathSegments)
         => File.ReadAllText(Path.Combine([AppContext.BaseDirectory, "..", "..", "..", "..", "DeckFlow.Web", .. pathSegments]));
 }
