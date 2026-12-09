@@ -1,11 +1,21 @@
 using System.Text.RegularExpressions;
 using DeckFlow.Web.Extensions;
+using DeckFlow.Web.Services.Scryfall.E2eStub;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
 
 public sealed class E2eScryfallStubGuardParityTests
 {
+    [Fact]
+    public void OutageSentinelPrefix_E2eGuard_MatchesStubHandler()
+    {
+        var guard = File.ReadAllText(Path.Combine(RepoPaths.Root(), "DeckFlow.Web/e2e/support/scryfall-stub-guard.ts"));
+        var prefix = Regex.Match(guard, @"outageSentinelPrefix\s*=\s*'([^']*)'").Groups[1].Value;
+        Assert.NotEmpty(prefix);
+        Assert.Equal(E2eScryfallStubHandler.OutageSentinelPrefix, prefix);
+    }
+
     [Fact]
     public void StubPageAttribute_E2eGuard_MatchesDeckModulesView()
     {
