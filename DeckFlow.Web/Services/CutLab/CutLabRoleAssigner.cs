@@ -16,15 +16,23 @@ namespace DeckFlow.Web.Services.CutLab;
 public static class CutLabRoleAssigner
 {
     private const string LandsRole = "lands";
-    private const string RampRole = "ramp";
-    private const string DrawRole = "draw";
+    /// <summary>Ramp role key.</summary>
+    public const string RampRole = "ramp";
+    /// <summary>Card draw role key.</summary>
+    public const string DrawRole = "draw";
     private const string TutorRole = "tutor";
-    private const string InteractionTargetedRole = "interaction-targeted";
-    private const string InteractionMassRole = "interaction-mass";
-    private const string ProtectionRole = "protection";
-    private const string EnginesRole = "engines";
-    private const string PayoffsRole = "payoffs";
-    private const string WinconsRole = "wincons";
+    /// <summary>Targeted interaction role key.</summary>
+    public const string InteractionTargetedRole = "interaction-targeted";
+    /// <summary>Mass interaction role key.</summary>
+    public const string InteractionMassRole = "interaction-mass";
+    /// <summary>Protection role key.</summary>
+    public const string ProtectionRole = "protection";
+    /// <summary>Engines role key.</summary>
+    public const string EnginesRole = "engines";
+    /// <summary>Payoffs role key.</summary>
+    public const string PayoffsRole = "payoffs";
+    /// <summary>Win conditions role key.</summary>
+    public const string WinconsRole = "wincons";
     private const string RecursionRole = CutLabRoleKeys.Recursion;
     private const string StaxRole = CutLabRoleKeys.Stax;
     private const string OtherRole = CutLabRoleKeys.Residual;

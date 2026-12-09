@@ -7,6 +7,7 @@ using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
@@ -112,7 +113,7 @@ public sealed class ToolServicesRegistrationTests
             typeof(IDeckPrimerPacketService), typeof(IDeckAnalysisPacketService),
             typeof(ICutLabPageService), typeof(IManabaseAnalysisService), typeof(IManabaseRunService),
             typeof(IDeckComparisonService), typeof(IDeckSyncService),
-            typeof(ICommanderCategoryService), typeof(ICategorySuggestionService)
+            typeof(ICommanderCategoryService), typeof(ICategorySuggestionService), typeof(ICardDiscoveryService)
         ];
         foreach (var serviceType in toolServices)
         {
