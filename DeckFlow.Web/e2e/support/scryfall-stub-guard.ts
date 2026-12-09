@@ -3,6 +3,9 @@ import { resolveE2EStubPort } from './e2e-port';
 import type { DeckModulesCompileReport } from './legality-lookup-guard';
 
 // Why: E2eScryfallStubGuardParityTests pins the attribute to its Razor producer.
+// Why: OutageSentinelPrefix_E2eGuard_MatchesStubHandler pins the browser's failure selector.
+export const outageSentinelPrefix = 'E2E Outage Sentinel';
+
 export const scryfallStubPageAttribute = 'data-deck-modules-scryfall-stub';
 // Why: E2eScryfallStubGuardParityTests pins the active value to its Razor producer.
 export const scryfallStubActiveValue = 'e2e';

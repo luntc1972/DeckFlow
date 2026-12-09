@@ -7,6 +7,7 @@ namespace DeckFlow.Web.Services.Scryfall.E2eStub;
 
 internal sealed class E2eScryfallStubHandler : HttpMessageHandler
 {
+    internal const string OutageSentinelPrefix = "E2E Outage Sentinel";
     internal const string FixtureResourcePrefix = "DeckFlow.Web.E2eScryfallStub.Fixtures.";
 
     private static readonly Lazy<IReadOnlyDictionary<string, JsonElement>> FixtureCards = new(ReadFixtures);
@@ -74,6 +75,13 @@ internal sealed class E2eScryfallStubHandler : HttpMessageHandler
         catch (JsonException)
         {
             return RejectBody();
+        }
+
+        if (names.Any(name => name.Trim().StartsWith(OutageSentinelPrefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            _logger.LogWarning("E2E Scryfall stub simulating a Scryfall outage for {NameCount} names", names.Count);
+            // Why: 05-03's throw-versus-503 table chooses status 0: no Polly retry, but the resolver sets its outage gate.
+            throw new HttpRequestException("Scryfall e2e outage simulation.");
         }
 
         var cards = LoadFixtureCards();
