@@ -83,7 +83,8 @@ public sealed class BlockedPageTests : BunitContext
         // Why: default 1s timeout flaked when Web+Core suites ran concurrently in a full-solution test run.
         cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
 
-        cut.Find("button[aria-label='Unblock abc123']").Click();
+        // Why: retry Find+Click if the post-load re-render leaves a stale event-handler id.
+        cut.WaitForAssertion(() => cut.Find("button[aria-label='Unblock abc123']").Click(), UnblockTimeout);
 
         cut.WaitForAssertion(
             () =>
@@ -122,9 +123,10 @@ public sealed class BlockedPageTests : BunitContext
 
         var cut = Render<Blocked>();
 
-        cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
 
-        cut.Find("button[aria-label='Unblock abc123']").Click();
+        // Why: retry Find+Click if the post-load re-render leaves a stale event-handler id.
+        cut.WaitForAssertion(() => cut.Find("button[aria-label='Unblock abc123']").Click(), UnblockTimeout);
 
         cut.WaitForAssertion(() =>
         {
@@ -132,6 +134,6 @@ public sealed class BlockedPageTests : BunitContext
             Assert.Contains("abc123", cut.Markup);
             Assert.Contains(safeFailureMessage, cut.Markup);
             Assert.DoesNotContain(rawDbPath, cut.Markup);
-        });
+        }, UnblockTimeout);
     }
 }
