@@ -26,8 +26,7 @@ public sealed class E2eScryfallStubGuardParityTests
         Assert.NotEmpty(activeValue);
 
         var view = File.ReadAllText(Path.Combine(RepoPaths.Root(), "DeckFlow.Web/Views/Deck/DeckModules.cshtml"));
-        Assert.Contains(attribute + "=\"", view);
-        Assert.Contains("\"" + activeValue + "\"", view);
+        Assert.Contains($"{attribute}=\"{activeValue}\"", view);
     }
 
     [Fact]
