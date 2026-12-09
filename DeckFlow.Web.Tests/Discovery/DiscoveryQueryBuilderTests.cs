@@ -45,13 +45,13 @@ public sealed class DiscoveryQueryBuilderTests
 
     [Fact]
     public void Build_NoTypeLine_ExcludesLandsKeepingMdfc()
-        => Assert.Contains("(-t:land or is:mdfc)", DiscoveryQueryBuilder.Build(Empty));
+        => Assert.Contains("(-t:land or is:mdfc or is:transform)", DiscoveryQueryBuilder.Build(Empty));
 
     [Fact]
     public void Build_TypeLineArtifact_ExcludesLands()
     {
         var query = DiscoveryQueryBuilder.Build(Empty with { TypeLine = "Artifact" });
-        Assert.Contains("t:Artifact (-t:land or is:mdfc)", query);
+        Assert.Contains("t:Artifact (-t:land or is:mdfc or is:transform)", query);
     }
 
     [Theory]

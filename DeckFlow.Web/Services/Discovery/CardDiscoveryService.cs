@@ -231,6 +231,11 @@ public sealed class CardDiscoveryService(
             return "mana-value";
         }
 
+        if (!string.Equals(request.TypeLine, "land", StringComparison.OrdinalIgnoreCase) && CutLabLockRules.IsLand(card.TypeLine))
+        {
+            return "land";
+        }
+
         if (request.TypeLine is not null && !card.TypeLine.Contains(request.TypeLine, StringComparison.OrdinalIgnoreCase))
         {
             return "type";

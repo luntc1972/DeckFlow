@@ -50,7 +50,7 @@ public static class DiscoveryQueryBuilder
 
         if (!string.Equals(query.TypeLine, "land", StringComparison.OrdinalIgnoreCase))
         {
-            clauses.Add("(-t:land or is:mdfc)");
+            clauses.Add("(-t:land or is:mdfc or is:transform)");
         }
 
         if (query.OracleText is not null)

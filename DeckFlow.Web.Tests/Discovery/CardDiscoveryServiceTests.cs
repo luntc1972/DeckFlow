@@ -21,7 +21,7 @@ public sealed class CardDiscoveryServiceTests
         var result = await fixture.Service.DiscoverAsync(Request with { CommanderNames = ["Leader", "Partner"] });
         Assert.Equal(new[] { "W", "U", "R" }, result.ColorIdentity);
         Assert.Equal(result.ColorIdentity, fixture.Provider.Query!.ColorIdentity);
-        Assert.Equal("legal:commander -is:extra game:paper id<=wur (-t:land or is:mdfc) otag:draw", result.ScryfallQuery);
+        Assert.Equal("legal:commander -is:extra game:paper id<=wur (-t:land or is:mdfc or is:transform) otag:draw", result.ScryfallQuery);
         Assert.Equal(1, fixture.Resolver.Calls);
     }
 
@@ -113,6 +113,57 @@ public sealed class CardDiscoveryServiceTests
     {
         var fixture = new Fixture(Card("Expensive") with { Cmc = 3 });
         AssertExcluded(await fixture.Service.DiscoverAsync(Request with { MaxManaValue = 2 }), "mana-value");
+    }
+
+    [Fact]
+    public async Task Discover_TransformWithLandBack_IsKept()
+    {
+        var card = Card("Search // Land") with
+        {
+            TypeLine = "Legendary Enchantment // Legendary Land",
+            Layout = "transform",
+            CardFaces = [
+                Face("Search") with { TypeLine = "Legendary Enchantment", OracleText = "Draw two cards." },
+                Face("Land") with { TypeLine = "Legendary Land", OracleText = "{T}: Add {U}." }]
+        };
+        Assert.Single((await DiscoverAsync(card)).Candidates);
+    }
+
+    [Fact]
+    public async Task Discover_LandFrontMdfc_ExcludedAsLand()
+    {
+        var card = Card("Pathway // Pathway Back") with
+        {
+            TypeLine = "Land // Land",
+            Layout = "modal_dfc",
+            CardFaces = [
+                Face("Pathway") with { TypeLine = "Land", OracleText = "{T}: Add {U}." },
+                Face("Pathway Back") with { TypeLine = "Land", OracleText = "{T}: Add {U}." }]
+        };
+        AssertExcluded(await DiscoverAsync(card), "land");
+    }
+
+    [Fact]
+    public async Task Discover_SpellFrontLandBackMdfc_KeptForInteraction()
+    {
+        var card = Card("Removal // Land") with
+        {
+            TypeLine = "Instant // Land",
+            Layout = "modal_dfc",
+            CardFaces = [
+                Face("Removal") with { TypeLine = "Instant", OracleText = "Destroy target creature." },
+                Face("Land") with { TypeLine = "Land", OracleText = "{T}: Add {U}." }]
+        };
+        var result = await new Fixture(card).Service.DiscoverAsync(Request with { RoleKey = "interaction-targeted" });
+        Assert.Single(result.Candidates);
+    }
+
+    [Fact]
+    public async Task Discover_TypeLand_DoesNotExcludeLandFront()
+    {
+        var card = Card("Island") with { TypeLine = "Land", OracleText = "{T}: Add {U}." };
+        var result = await new Fixture(card).Service.DiscoverAsync(Request with { TypeLine = "LaNd", RoleKey = "ramp" });
+        AssertExcluded(result, "role-mismatch");
     }
 
     [Fact]
