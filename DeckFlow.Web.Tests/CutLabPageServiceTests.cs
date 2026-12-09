@@ -907,11 +907,51 @@ public sealed class CutLabPageServiceTests
         Assert.DoesNotContain(result.Warnings, warning => warning.Contains("could not be looked up", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task ProcessAsync_UnderMinimumWithExcludedSideboard_ErrorMentionsSideboardCount()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 98, commanderName: "Atraxa, Praetors' Voice");
+        entries.Add(Entry("Sideboard Card", "sideboard") with { Quantity = 37 });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.False(result.HasResult);
+        Assert.Contains("37 sideboard cards", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Contains("Include sideboard", result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ExcludedSideboardIncluded_PoolAccepted()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 98, commanderName: "Atraxa, Praetors' Voice");
+        entries.Add(Entry("Sideboard Card", "sideboard") with { Quantity = 37 });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool", IncludeSideboard = true });
+
+        Assert.True(result.HasResult);
+        Assert.Null(result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FallbackImportUnderMinimum_ErrorExplainsBlockAndKeepsWarning()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 98, commanderName: "Atraxa, Praetors' Voice");
+        var service = new CutLabPageService(new FakeLoader(entries, includedBoardsUnavailable: true), new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.False(result.HasResult);
+        Assert.EndsWith(" Moxfield blocked our server, so sideboard and considering cards could not be loaded — paste the Moxfield export text or use the DeckFlow Bridge extension.", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Contains("Moxfield blocked this request, so sideboard and considering cards were not loaded. Paste the Moxfield export text or use the DeckFlow Bridge extension to include them.", result.Warnings);
+    }
+
     [Theory]
     [InlineData(true, false, "sideboard", "considering")]
     [InlineData(true, true, "sideboard and considering", "")]
-    [InlineData(false, false, "", "")]
-    public async Task ProcessAsync_FallbackOmitsIncludedBoards_WarnsOnlyForRequestedBoards(bool includeSideboard, bool includeMaybeboard, string expectedBoards, string excludedBoard)
+    [InlineData(false, false, "sideboard and considering", "")]
+    public async Task ProcessAsync_FallbackImport_WarnsForRequestedOrAllBoards(bool includeSideboard, bool includeMaybeboard, string expectedBoards, string excludedBoard)
     {
         var entries = BuildPoolEntries(nonCommanderCount: 101, commanderName: "Atraxa, Praetors' Voice");
         var service = new CutLabPageService(new FakeLoader(entries, includedBoardsUnavailable: true), new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
@@ -926,12 +966,6 @@ public sealed class CutLabPageServiceTests
         var result = await service.ProcessAsync(request);
 
         Assert.True(result.HasResult);
-        if (string.IsNullOrEmpty(expectedBoards))
-        {
-            Assert.DoesNotContain(result.Warnings, warning => warning.Contains("Moxfield blocked", StringComparison.Ordinal));
-            return;
-        }
-
         string warning = Assert.Single(result.Warnings, warning => warning.Contains("Moxfield blocked", StringComparison.Ordinal));
         Assert.Contains(expectedBoards, warning, StringComparison.Ordinal);
         Assert.Contains("Paste the Moxfield export text", warning, StringComparison.Ordinal);

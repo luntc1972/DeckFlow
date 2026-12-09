@@ -264,18 +264,24 @@ internal sealed class CutLabPageService : ICutLabPageService
             warnings.Add(load.FallbackNotice);
         }
 
-        if (load.IncludedBoardsUnavailable && (request.IncludeSideboard || request.IncludeMaybeboard))
+        if (load.IncludedBoardsUnavailable)
         {
-            string boards = request.IncludeSideboard && request.IncludeMaybeboard
+            string boards = request.IncludeSideboard == request.IncludeMaybeboard
                 ? "sideboard and considering"
                 : request.IncludeSideboard ? "sideboard" : "considering";
-            warnings.Add($"Moxfield blocked this request, so {boards} cards were not loaded. Paste the Moxfield export text to include them.");
+            warnings.Add($"Moxfield blocked this request, so {boards} cards were not loaded. Paste the Moxfield export text or use the DeckFlow Bridge extension to include them.");
         }
 
         var entries = ReflagInferredCommanders(load.Entries);
         IReadOnlySet<string> analyzedBoards = BuildAnalyzedBoards(request);
         EntryAnalysis analysis = AnalyzeEntries(entries, analyzedBoards);
         BoardCounts boardCounts = analysis.BoardCounts;
+        var boardSelection = new CutLabBoardSelection(
+            request.IncludeSideboard,
+            request.IncludeMaybeboard,
+            load.IncludedBoardsUnavailable,
+            boardCounts.SideboardCount,
+            boardCounts.MaybeboardCount);
         List<DeckEntry> analyzedEntries = analysis.AnalyzedEntries;
 
         if (analyzedEntries.Count == 0)
@@ -320,7 +326,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         int nonCommanderCardCount;
         try
         {
-            nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, !upperBoundValidationDeferred);
+            nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, boardSelection, !upperBoundValidationDeferred);
         }
         catch (InvalidOperationException exception)
         {
@@ -364,7 +370,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
             try
             {
-                nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution);
+                nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, boardSelection);
             }
             catch (InvalidOperationException exception)
             {
@@ -831,6 +837,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     private static int ValidateAnalyzedPool(
         IReadOnlyList<DeckEntry> entries,
         CommanderResolution commanderResolution,
+        CutLabBoardSelection boardSelection,
         bool validateMaximum = true)
     {
         var commanderNames = commanderResolution.CommanderNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -871,7 +878,8 @@ internal sealed class CutLabPageService : ICutLabPageService
             total,
             counts,
             validateMaximum: validateMaximum && !fitsAfterSelection,
-            commanderResolved: commanderNames.Count > 0);
+            commanderResolved: commanderNames.Count > 0,
+            boardSelection: boardSelection);
         return total;
     }
 
