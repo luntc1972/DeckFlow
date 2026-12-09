@@ -37,6 +37,7 @@
       }
     },
     {
+      "object": "card",
       "name": "Sol Ring",
       "type_line": "Artifact",
       "oracle_text": "{T}: Add {C}{C}.",
@@ -46,6 +47,7 @@
       }
     },
     {
+      "object": "card",
       "name": "Counterspell",
       "type_line": "Instant",
       "oracle_text": "Counter target spell.",
@@ -57,6 +59,7 @@
       }
     },
     {
+      "object": "card",
       "name": "Seven Dwarves",
       "type_line": "Creature — Dwarf",
       "oracle_text": "Seven Dwarves gets +1/+1 for each other creature named Seven Dwarves you control.\nA deck can have up to seven cards named Seven Dwarves.",
