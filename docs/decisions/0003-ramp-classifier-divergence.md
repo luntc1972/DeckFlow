@@ -35,6 +35,8 @@ split that remains: `DeckStatClassifier.IsDrawCard` unions in `investigate` /
 draw term stays literal-draw only — clue/connive is card advantage but not a
 Karsten "draw", so it must not enter the Manabase draw budget or land credit.
 
+*Superseded in part by the 2026-12-08 amendment: still holds for the Karsten land credit; no longer holds for the Manabase draw band.*
+
 ## Decision
 
 - **Ramp: do not unify.** `DeckStatClassifier.IsRampCard` (role tally) and the
@@ -44,6 +46,8 @@ Karsten "draw", so it must not enter the Manabase draw budget or land credit.
   single literal-draw source both subsystems reuse. The `investigate`/`connive`
   union lives only in `IsDrawCard` (role tally); Manabase's `IsYouCardDraw`
   delegates to `MatchesYouCardDraw` and never sees the union.
+
+*Superseded in part by the 2026-12-08 amendment: still holds for the Karsten land credit; no longer holds for the Manabase draw band.*
 
 ## Consequences
 
@@ -60,3 +64,18 @@ Karsten "draw", so it must not enter the Manabase draw budget or land credit.
 - Adding a card-advantage keyword (e.g. a future clue-like mechanic) to
   `IsDrawCard` must NOT be propagated into Manabase's draw notion unless it is
   genuinely a Karsten literal draw.
+
+*Superseded in part by the 2026-12-08 amendment: still holds for the Karsten land credit; no longer holds for the Manabase draw band.*
+
+## Amendment — 2026-12-08 (2026.12.7)
+
+User decision 5 (2026-12-08) expands the advisory draw band to reflect card
+advantage without changing the calibrated Karsten land credit. The literal
+regex remains shared. The Karsten land credit remains literal-draw only,
+non-land and 99-only (`IsYouCardDraw` delegates to `MatchesYouCardDraw`, never
+the union).
+
+The Manabase draw band counts literal draw, connive, your own
+Clue creation or investigate, and impulse draw from your own library. It also
+counts draw on lands and commanders, without ramp credit or overlap splitting
+for those cards. Play-from-top engines remain excluded.

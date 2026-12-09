@@ -140,6 +140,34 @@ public sealed class ManabasePrimaryFixTests
     }
 
     [Fact]
+    public void AllUnderSupportedPrunedAsStructural_FallsBackToWorstSpell()
+    {
+        ManabaseReport report = Report(38, 37.4,
+            Finding(ManaColor.Green, 28.5, 14, underSupported: 2, worst: "X") with
+            {
+                DemandingCardCount = 0,
+            });
+
+        Assert.Equal("X", report.PrimaryFix.Spell);
+        Assert.Equal(2, report.PrimaryFix.DemandingCount);
+    }
+
+    [Fact]
+    public void DemandingCardsSurvive_NamesWorstDemandingSpellAndCount()
+    {
+        ManabaseReport report = Report(38, 37.4,
+            Finding(ManaColor.Green, 28.5, 14, underSupported: 2, worst: "X") with
+            {
+                DemandingCardCount = 1,
+                WorstDemandingSpell = "Y",
+            });
+
+        Assert.Equal(ManabaseFixKind.DemandingCards, report.PrimaryFix.Kind);
+        Assert.Equal("Y", report.PrimaryFix.Spell);
+        Assert.Equal(1, report.PrimaryFix.DemandingCount);
+    }
+
+    [Fact]
     public void LandsAdequateButDemandingCards_RecommendsTrimmingTopEnd()
     {
         // Lands fine, colors raw-adequate, but the weakest color still has demanding spells.

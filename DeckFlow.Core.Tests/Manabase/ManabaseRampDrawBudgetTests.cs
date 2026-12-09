@@ -246,7 +246,7 @@ public sealed class ManabaseRampDrawBudgetTests
     }
 
     [Fact]
-    public void Classify_InvestigateOnlyCard_DoesNotIncreaseDrawPieceCount()
+    public void Classify_InvestigateOnlyCard_CountsTowardDrawBandButNotKarstenCredit()
     {
         var card = new CardFact
         {
@@ -257,8 +257,53 @@ public sealed class ManabaseRampDrawBudgetTests
             OracleText = "Investigate.",
         };
 
-        ManabaseDeck deck = ManabaseClassifier.Classify(new[] { card }, isSingleton: true);
+        ManabaseDeck deck = ManabaseClassifier.Classify(new[] { card }, isSingleton: true, rampCreditV2: true);
 
+        Assert.Equal(1.0, deck.DrawPieceCount);
+        Assert.Equal(0, deck.RampAndDrawUnderThree);
+    }
+    [Theory]
+    [InlineData("Connive.")]
+    [InlineData("create your choice of a Clue token, a Food token, or a Treasure token")]
+    [InlineData("{5}: Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost.")]
+    [InlineData("Exile the top two cards of your library. Until the end of your next turn, you may play those cards.")]
+    public void Classify_CardAdvantageForms_CountTowardDrawBand(string oracle)
+    {
+        ManabaseDeck deck = ManabaseClassifier.Classify(new[] { AdvantageCard("Advantage", oracle) }, rampCreditV2: true);
+        Assert.Equal(1.0, deck.DrawPieceCount);
+    }
+
+    [Theory]
+    [InlineData("If you would create a Clue, Food, or Treasure token, instead create one of each.")]
+    [InlineData("Exile the top card of target opponent's library. You may cast that card this turn.")]
+    [InlineData("You may play lands and cast spells from the top of your library.")]
+    [InlineData("You may cast a historic spell from the top of your library.")]
+    [InlineData("Cascade (When you cast this spell, exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost.)")]
+    [InlineData("Shuffle target opponent's library, then exile the top card. You may cast that card this turn.")]
+    [InlineData("Destroy target creature or planeswalker. Its controller investigates.")]
+    public void Classify_NonDrawLookalikes_DoNotCountTowardDrawBand(string oracle)
+    {
+        ManabaseDeck deck = ManabaseClassifier.Classify(new[] { AdvantageCard("Lookalike", oracle) }, rampCreditV2: true);
         Assert.Equal(0.0, deck.DrawPieceCount);
     }
+
+    [Fact]
+    public void Classify_ImpulseAndClueTwoDrops_DoNotEarnKarstenCredit()
+    {
+        ManabaseDeck deck = ManabaseClassifier.Classify(new[]
+        {
+            AdvantageCard("Light Up the Stage", "Exile the top two cards of your library. Until the end of your next turn, you may play those cards."),
+            AdvantageCard("Clue-maker", "Create a Clue token."),
+        }, rampCreditV2: true);
+        Assert.Equal(0, deck.RampAndDrawUnderThree);
+    }
+
+    private static CardFact AdvantageCard(string name, string oracle) => new()
+    {
+        Name = name,
+        Quantity = 1,
+        ManaValue = 2,
+        TypeLine = "Sorcery",
+        OracleText = oracle,
+    };
 }

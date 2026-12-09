@@ -17,6 +17,67 @@ namespace DeckFlow.Core.Tests;
 public sealed class CastabilitySimulatorMulliganTests
 {
     [Fact]
+    public void Simulate_AvgMvJustBelowAndAboveThree_KeptSevenWithinFivePercent()
+    {
+        CardCastability below = Simulate(LandHeavyDeck(2.99), BlueSpell());
+        CardCastability above = Simulate(LandHeavyDeck(3.01), BlueSpell());
+
+        Assert.True(Math.Abs(above.Kept7Trials - below.Kept7Trials) <= CastabilitySimulator.DefaultTrials * 0.05,
+            $"Kept7Trials: below={below.Kept7Trials}, above={above.Kept7Trials}; maximum difference=1000");
+    }
+
+    [Fact]
+    public void Simulate_AvgMvAcrossBand_KeptSevenNonDecreasing()
+    {
+        int[] kept = new[] { 2.70, 2.80, 2.90, 3.00, 3.10, 3.20, 3.30 }
+            .Select(average => Simulate(LandHeavyDeck(average), BlueSpell()).Kept7Trials).ToArray();
+
+        for (int i = 1; i < kept.Length; i++)
+        {
+            Assert.True(kept[i] >= kept[i - 1] - CastabilitySimulator.DefaultTrials * 0.005,
+                $"Step {i}: previous={kept[i - 1]}, current={kept[i]}");
+        }
+
+        Assert.True(kept[^1] - kept[0] > CastabilitySimulator.DefaultTrials * 0.10);
+    }
+
+    [Theory]
+    [InlineData(2.5)]
+    [InlineData(2.75)]
+    [InlineData(3.25)]
+    [InlineData(3.5)]
+    public void Simulate_AvgMvAtOrBeyondBandEdges_MatchesPreChangeValuesExactly(double average)
+    {
+        // Captured at C2 commit 93453eb6, before smoothing; pin every scalar, including RNG-dependent counters.
+        bool high = average >= 3.25;
+        var expected = new CardCastability
+        {
+            Name = "Blue Spell",
+            ManaValue = 3,
+            OnCurveTurn = 3,
+            CastPercent = high ? 100 : 98,
+            LimitingFactor = "mana",
+            IsCommander = false,
+            IsCostOverridden = false,
+            AverageDelay = high ? 0 : 0.1,
+            Turn1UntappedTrials = high ? 19998 : 19963,
+            ByTurn3HoldableTrials = high ? 19912 : 19243,
+            KeepableTrials = high ? 19719 : 15240,
+            Kept7Trials = high ? 17789 : 10192,
+            MulliganTo6Trials = high ? 1930 : 5048,
+            MulliganTo5Trials = high ? 281 : 4760,
+        };
+        CardCastability actual = Simulate(LandHeavyDeck(average), BlueSpell());
+
+        foreach (var property in typeof(CardCastability).GetProperties()
+            .Where(property => property.PropertyType.IsValueType || property.PropertyType == typeof(string)))
+        {
+            Assert.True(Equals(property.GetValue(expected), property.GetValue(actual)),
+                $"{property.Name}: expected {property.GetValue(expected)}, actual {property.GetValue(actual)}");
+        }
+    }
+
+    [Fact]
     public void Simulate_CastPercentUnchanged_PinnedFixture()
     {
         // Pinned value: a fixed seed (spell name "Blue Spell") over this exact fixture. This rose
@@ -170,8 +231,8 @@ public sealed class CastabilitySimulatorMulliganTests
     [Fact]
     public void Simulate_HighCurveDeck_KeepsMoreLandHeavy7s_ThanNormalCurve()
     {
-        // A high-curve deck (avg MV >= 3) genuinely wants more lands, so it keeps its wider band (up to
-        // 5) where a normal-curve deck mulligans the same 4-5 land floods. On a land-heavy deck that
+        // Beyond the smoothing band, a high-curve deck keeps its wider band (up to 5 lands)
+        // where a normal-curve deck mulligans the same 4-5 land floods. On a land-heavy deck that
         // shows up as materially more kept-at-7 trials for the high-curve deck.
         CardCastability normal = Simulate(LandHeavyDeck(avgMv: 2.5), BlueSpell());
         CardCastability high = Simulate(LandHeavyDeck(avgMv: 3.5), BlueSpell());
@@ -179,6 +240,61 @@ public sealed class CastabilitySimulatorMulliganTests
         Assert.True(
             high.Kept7Trials > normal.Kept7Trials,
             $"high-curve should keep more land-heavy 7s (high {high.Kept7Trials} vs normal {normal.Kept7Trials})");
+    }
+
+    [Theory]
+    [InlineData("Simulate")]
+    [InlineData("SimulatePlanPresence")]
+    [InlineData("SimulateCurveCoverage")]
+    public void MulliganAverageSet_OverridesAverageManaValue_InEverySimEntryPoint(string entryPoint)
+    {
+        ManabaseDeck low = LandHeavyDeck(2.5) with
+        {
+            Spells = Enumerable.Range(0, 30).Select(i => BlueSpell() with
+            {
+                Name = $"Spell {i}",
+                ManaValue = 1 + i % 5,
+                PlanRoles = PlanRole.Payoff,
+            }).ToArray(),
+        };
+        ManabaseDeck high = low with { AverageManaValue = 3.5 };
+        ManabaseDeck overridden = low with { MulliganAverageManaValue = 3.5 };
+        object Run(ManabaseDeck deck) => entryPoint switch
+        {
+            "Simulate" => Simulate(deck, BlueSpell()),
+            "SimulatePlanPresence" => CastabilitySimulator.SimulatePlanPresence(deck, deck.TotalCards, 4000),
+            _ => CastabilitySimulator.SimulateCurveCoverage(deck, deck.TotalCards, 4000),
+        };
+        string Scalars(object value) => value is double number ? number.ToString("R") : string.Join("|",
+            value.GetType().GetProperties().Where(p => p.PropertyType.IsValueType || p.PropertyType == typeof(string))
+                .Select(p => p.GetValue(value)));
+        Assert.NotEqual(Scalars(Run(low)), Scalars(Run(high)));
+        Assert.Equal(Scalars(Run(high)), Scalars(Run(overridden)));
+        Assert.Equal(Scalars(Run(high)), Scalars(Run(high with { MulliganAverageManaValue = null })));
+    }
+
+    [Fact]
+    public void Simulate_ClassifiedDeckWithMvOutliers_UsesClampedAverageForKeepBand()
+    {
+        ManabaseDeck Classify(int outlierMv) => ManabaseClassifier.Classify(new[]
+        {
+            new CardFact { Name = "Island", Quantity = 45, TypeLine = "Basic Land — Island", HasLandFace = true, ProducedMana = new[] { "U" } },
+        }.Concat(Enumerable.Range(0, 54).Select(i => new CardFact
+        {
+            Name = $"Spell {i}",
+            Quantity = 1,
+            TypeLine = "Creature",
+            ManaValue = i < 35 ? 2 : i < 50 ? 3 : outlierMv,
+            ManaCost = "{U}",
+        })).ToArray());
+        ManabaseDeck a = Classify(16);
+        ManabaseDeck b = Classify(7);
+        Assert.True(a.AverageManaValue >= 3.30);
+        Assert.True(a.MulliganAverageManaValue <= 2.70);
+        Assert.Equal(a.MulliganAverageManaValue, b.MulliganAverageManaValue);
+        CardCastability rowA = Simulate(a, BlueSpell());
+        CardCastability rowB = Simulate(b, BlueSpell());
+        Assert.InRange(System.Math.Abs(rowA.Kept7Trials - rowB.Kept7Trials), 0, CastabilitySimulator.DefaultTrials / 100);
     }
 
     // ---- builders ---------------------------------------------------------------------------
