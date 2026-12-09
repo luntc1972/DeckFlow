@@ -481,6 +481,95 @@ public sealed class CutLabAnalysisContextBuilderTests
     }
 
     [Fact]
+    public async Task BuildAsync_CompleteWinTheGameCombo_GrantsWinconsToEachPiece()
+    {
+        CutLabAnalysisContext context = await BuildComboContextAsync(["Win the game"]);
+        Assert.True(context.Classification.ComboDataAvailable);
+        Assert.Contains("wincons", context.RolesByCardName["Value Engine"]);
+        Assert.DoesNotContain("other", context.RolesByCardName["Value Engine"]);
+        Assert.Contains("wincons", context.RolesByCardName["Combo Partner"]);
+        Assert.DoesNotContain("other", context.RolesByCardName["Combo Partner"]);
+        Assert.Equal(2, context.RoleCounts["wincons"]);
+    }
+
+    [Fact]
+    public async Task BuildAsync_CompleteInfiniteCountersCombo_GrantsWincons()
+    {
+        CutLabAnalysisContext context = await BuildComboContextAsync(["Infinite +1/+1 counters"]);
+        Assert.True(context.Classification.ComboDataAvailable);
+        Assert.Contains("wincons", context.RolesByCardName["Value Engine"]);
+        Assert.DoesNotContain("other", context.RolesByCardName["Value Engine"]);
+        Assert.Contains("wincons", context.RolesByCardName["Combo Partner"]);
+        Assert.DoesNotContain("other", context.RolesByCardName["Combo Partner"]);
+        Assert.Equal(2, context.RoleCounts["wincons"]);
+    }
+
+    [Fact]
+    public async Task BuildAsync_ComboWithOnlyExcludedResults_DoesNotGrantWincons()
+    {
+        CutLabAnalysisContext context = await BuildComboContextAsync(["Draw the game", "Lose the game", "Infinite colorless mana", "Infinite Treasure tokens"]);
+        Assert.True(context.Classification.ComboDataAvailable);
+        Assert.DoesNotContain("wincons", context.RolesByCardName["Value Engine"]);
+        Assert.DoesNotContain("wincons", context.RolesByCardName["Combo Partner"]);
+        Assert.Equal(0, context.RoleCounts.GetValueOrDefault("wincons"));
+    }
+
+    [Fact]
+    public async Task BuildAsync_ComboDataUnavailable_DoesNotGrantWincons()
+    {
+        CutLabAnalysisContext context = await BuildComboContextAsync(["Win the game"], unavailable: true);
+        Assert.False(context.Classification.ComboDataAvailable);
+        Assert.DoesNotContain("wincons", context.RolesByCardName["Value Engine"]);
+        Assert.DoesNotContain("wincons", context.RolesByCardName["Combo Partner"]);
+        Assert.Equal(0, context.RoleCounts.GetValueOrDefault("wincons"));
+    }
+
+    [Fact]
+    public async Task BuildAsync_ComboWithOnlyPowerstoneOrOpponentBenefitResults_DoesNotGrantWincons()
+    {
+        CutLabAnalysisContext context = await BuildComboContextAsync(["Infinite Powerstone tokens", "Infinite card draw for opponents"]);
+        Assert.True(context.Classification.ComboDataAvailable);
+        Assert.DoesNotContain("wincons", context.RolesByCardName["Value Engine"]);
+        Assert.DoesNotContain("wincons", context.RolesByCardName["Combo Partner"]);
+        Assert.Equal(0, context.RoleCounts.GetValueOrDefault("wincons"));
+    }
+
+    private static async Task<CutLabAnalysisContext> BuildComboContextAsync(string[] results, bool unavailable = false)
+    {
+        IReadOnlyList<CutLabPoolCard> workingList =
+        [
+            PoolCard("Focused Commander", "Legendary Creature — Human Wizard", isCommander: true),
+            PoolCard("Value Engine", "Enchantment"),
+            PoolCard("Combo Partner", "Artifact"),
+        ];
+        List<ScryfallCard> cards =
+        [
+            Spell("Focused Commander", "Legendary Creature — Human Wizard", manaCost: "{1}{G}{U}", cmc: 3),
+            Spell("Value Engine", "Enchantment", manaCost: "{2}{U}", cmc: 3),
+            Spell("Combo Partner", "Artifact", manaCost: "{2}", cmc: 2),
+        ];
+        var sharedCardResolver5 = new CountingResolver(cards);
+        var builder = new CutLabAnalysisContextBuilder(
+            sharedCardResolver5,
+            new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(sharedCardResolver5, new ScryfallCollectionCardCache()),
+            new LocalSpellbookService
+            {
+                Exception = unavailable ? new HttpRequestException() : null,
+                Result = unavailable ? null : new CommanderSpellbookResult(
+                    [new SpellbookCombo(["Value Engine", "Combo Partner"], results, "Complete combo.")],
+                    []),
+            });
+
+        CutLabAnalysisContext context = await builder.BuildAsync(
+            workingList,
+            "Focused",
+            ["Focused Commander"]);
+
+        return context;
+    }
+
+    [Fact]
     public async Task BuildAsync_CompleteComboCard_DoesNotGrantTutorOrWinconRoles()
     {
         IReadOnlyList<CutLabPoolCard> workingList =

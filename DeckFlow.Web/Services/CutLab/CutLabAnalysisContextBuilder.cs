@@ -286,10 +286,13 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         for (int index = 0; index < analyzedCards.Count; index++)
         {
             CutLabAnalyzedCard analyzed = analyzedCards[index];
+            classification.CardComboMembership.TryGetValue(
+                CutLabCardNames.Normalize(analyzed.Name), out CutLabCardComboMembership? membership);
             analyzed = analyzed with
             {
-                Roles = CutLabTokenRampPass.Apply(enabledTokenFamilies, frontOracleTexts[index],
-                    CutLabEnablersPass.Apply(activeFamilies, frontOracleTexts[index], analyzed.Roles)),
+                Roles = CutLabComboWinconPass.Apply(classification.ComboDataAvailable, membership,
+                    CutLabTokenRampPass.Apply(enabledTokenFamilies, frontOracleTexts[index],
+                        CutLabEnablersPass.Apply(activeFamilies, frontOracleTexts[index], analyzed.Roles))),
             };
             analyzedCards[index] = analyzed;
 

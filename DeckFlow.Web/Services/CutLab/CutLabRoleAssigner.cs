@@ -126,7 +126,7 @@ public static class CutLabRoleAssigner
         string typeLine = fact.TypeLine;
         string oracle = fact.FrontOracleText;
         bool isLand = CutLabLockRules.IsLand(fact);
-        // Cut Lab never treats combo membership as a role signal, so isComboPiece is always false.
+        // AssignRoles never uses combo membership; the builder grants wincons only through CutLabComboWinconPass.
         PlanRole roles = PlanRoleClassifier.Classify(fact, categories, isComboPiece: false, mode, out _);
         // Why: neutralize name and type so an Instant front alone cannot grant land interaction.
         // Read FrontOracleText so spell-front MDFCs like Fell the Profane keep the removal that LandFaceOracleText would drop.
@@ -202,7 +202,7 @@ public static class CutLabRoleAssigner
             assigned.Add(PayoffsRole);
         }
 
-        // Why: Cut Lab wincons are reserved for actual closing power cards, not combo metadata.
+        // Why: AssignRoles identifies intrinsic closing power; the builder adds wincons for qualifying complete combos.
         if (DeckStatClassifier.IsClosingPowerCard(typeLine, oracle))
         {
             assigned.Add(WinconsRole);
