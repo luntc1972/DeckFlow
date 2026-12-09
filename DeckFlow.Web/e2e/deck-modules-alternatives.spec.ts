@@ -125,6 +125,40 @@ test('Edit details rejects a blank name with the edit wording and keeps the orig
   await expect(selected).toContainText('Plan A');
 });
 
+test('Edit details rejects a duplicate name and then applies a valid rename', async ({ page }) => {
+  await page.goto('/deck-modules');
+  await importDeck(page);
+  const form = alternativeForm(page);
+  await addCombatAlternative(page, 'Plan A');
+  await addCombatAlternative(page, 'Plan B');
+  await form.chips.filter({ hasText: 'Plan A' }).click();
+  await page.locator('[data-deck-modules-edit]').click();
+
+  const selected = form.chips.and(page.locator('[aria-pressed="true"]'));
+  const heading = page.getByRole('heading', { name: 'Editing: Plan A', exact: true });
+  await form.name.fill('Plan B');
+  await expect(form.editError).toHaveText('An alternative named "Plan B" already exists. Choose a different name.');
+  await expect(form.chips.filter({ hasText: 'Plan B' })).toHaveCount(1);
+  await expect(heading).toBeVisible();
+  await expect(selected).toContainText('Plan A');
+  await expect(form.chips).toHaveCount(2);
+
+  await form.name.fill('  plan b  ');
+  await expect(form.editError).toHaveText('An alternative named "plan b" already exists. Choose a different name.');
+  await expect(heading).toBeVisible();
+  await expect(selected).toContainText('Plan A');
+  await expect(form.chips.filter({ hasText: 'Plan B' })).toHaveCount(1);
+  await expect(form.chips).toHaveCount(2);
+
+  await form.name.fill('Plan A2');
+  await expect(form.editError).toBeEmpty();
+  await expect(page.getByRole('heading', { name: 'Editing: Plan A2', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Done editing', exact: true }).click();
+  await expect(selected).toContainText('Plan A2');
+  await expect(form.chips.filter({ hasText: 'Plan B' })).toHaveCount(1);
+  await expect(form.chips).toHaveCount(2);
+});
+
 test('removes an alternative and returns its cards', async ({ page }) => {
   await page.goto('/deck-modules');
   await importDeck(page);
