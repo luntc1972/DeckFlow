@@ -49,9 +49,15 @@
         {
             <div class="alert alert-danger py-2 mt-3">@_error</div>
         }
+        @if (!string.IsNullOrEmpty(_warning))
+        {
+            <div class="alert alert-warning py-2 mt-3">@_warning</div>
+        }
         @if (_success)
         {
-            <div class="alert alert-success py-2 mt-3">Approved content exported to the private KB root.</div>
+            <div class="alert alert-success py-2 mt-3">
+                Approved content exported to the private KB root.
+            </div>
         }
         <button class="btn btn-primary mt-3" disabled="@(_inFlight || _approvedCount == 0)" @onclick="ExportToPrivateRootAsync">
             @(_inFlight ? "Exporting…" : "Export to private KB root")

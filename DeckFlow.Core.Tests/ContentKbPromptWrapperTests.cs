@@ -15,7 +15,7 @@ public sealed class ContentKbPromptWrapperTests
     {
         var result = ContentKbPromptWrapper.Wrap(
             "Stop Building Like Everyone Else",
-            "The Command Zone",
+            "Example Channel",
             "https://www.youtube.com/watch?v=e3qGnuupp8U",
             Body);
 
@@ -41,12 +41,12 @@ public sealed class ContentKbPromptWrapperTests
     {
         var result = ContentKbPromptWrapper.Wrap(
             "Stop Building Like Everyone Else",
-            "The Command Zone",
+            "Example Channel",
             "https://www.youtube.com/watch?v=e3qGnuupp8U",
             Body);
 
         Assert.Contains("Stop Building Like Everyone Else", result, StringComparison.Ordinal);
-        Assert.Contains("The Command Zone", result, StringComparison.Ordinal);
+        Assert.Contains("Example Channel", result, StringComparison.Ordinal);
         Assert.Contains("Source video: https://www.youtube.com/watch?v=e3qGnuupp8U", result, StringComparison.Ordinal);
     }
 

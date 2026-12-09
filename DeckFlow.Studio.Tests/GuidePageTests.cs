@@ -13,7 +13,7 @@ public sealed class GuidePageTests : BunitContext
         Assert.NotNull(cut.Find("a[href='/harvest']"));
         Assert.NotNull(cut.Find("a[href='/review']"));
         Assert.NotNull(cut.Find("a[href='/publish']"));
-        Assert.NotNull(cut.Find("a[href='/direct-push']"));
+        Assert.Empty(cut.FindAll("a[href='/direct-push']"));
         Assert.Contains("distill", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("publish", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }

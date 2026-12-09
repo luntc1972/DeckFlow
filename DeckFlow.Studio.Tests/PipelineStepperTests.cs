@@ -64,21 +64,9 @@ public sealed class PipelineStepperTests : BunitContext
     }
 
     [Fact]
-    public void Stepper_DirectPushMarksThePublishStage()
-    {
-        var cut = Render<PipelineStepper>(p => p.Add(c => c.CurrentStage, "direct-push"));
-
-        var publishStep = cut.Find("[data-stage='publish']");
-
-        Assert.Equal("direct-push", publishStep.GetAttribute("data-variant"));
-        Assert.NotNull(publishStep.QuerySelector(".pipeline-step-current"));
-        Assert.Contains("Direct", publishStep.TextContent);
-    }
-
-    [Fact]
     public void Stepper_ExactlyOneStepIsEverCurrent()
     {
-        foreach (var stage in new[] { "harvest", "review", "publish", "direct-push" })
+        foreach (var stage in new[] { "harvest", "review", "publish" })
         {
             var cut = Render<PipelineStepper>(p => p.Add(c => c.CurrentStage, stage));
 

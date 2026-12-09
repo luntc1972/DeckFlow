@@ -59,7 +59,8 @@ public sealed record CategorySuggestionResult(
 /// </summary>
 public sealed class CategorySuggestionService : ICategorySuggestionService
 {
-    private readonly ICategoryKnowledgeStore _knowledgeStore;
+    private readonly ICategoryKnowledgeReader _knowledgeStore;
+    private readonly ICategoryObservationWriter _observationWriter;
     private readonly ArchidektParser _archidektParser;
     private readonly IArchidektDeckImporter _archidektImporter;
     private readonly IScryfallTaggerLookupService _taggerService;
@@ -69,13 +70,15 @@ public sealed class CategorySuggestionService : ICategorySuggestionService
     /// Initializes a new instance of <see cref="CategorySuggestionService"/>.
     /// </summary>
     public CategorySuggestionService(
-        ICategoryKnowledgeStore knowledgeStore,
+        ICategoryKnowledgeReader knowledgeStore,
+        ICategoryObservationWriter observationWriter,
         ArchidektParser archidektParser,
         IArchidektDeckImporter archidektImporter,
         IScryfallTaggerLookupService taggerService,
         IEdhrecCardLookup edhrecCardLookup)
     {
         _knowledgeStore = knowledgeStore;
+        _observationWriter = observationWriter;
         _archidektParser = archidektParser;
         _archidektImporter = archidektImporter;
         _taggerService = taggerService;
@@ -133,7 +136,7 @@ public sealed class CategorySuggestionService : ICategorySuggestionService
 
         if (edhrecCategories.Count > 0)
         {
-            await _knowledgeStore.PersistObservedCategoriesAsync("edhrec", cardName, edhrecCategories, cancellationToken: cancellationToken);
+            await _observationWriter.PersistObservedCategoriesAsync("edhrec", cardName, edhrecCategories, cancellationToken: cancellationToken);
         }
 
         var usedSources = new List<string>();

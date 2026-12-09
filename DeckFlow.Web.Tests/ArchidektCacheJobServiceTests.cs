@@ -801,13 +801,17 @@ public sealed class ArchidektCacheJobServiceTests : IDisposable
         IHarvestThrottleStore? throttleStore = null,
         IHarvestScheduleCache? scheduleCache = null,
         IHarvestUpdateScheduleCache? updateScheduleCache = null)
-        => new(
-            store ?? new FakeCategoryKnowledgeStore(),
+    {
+        store ??= new FakeCategoryKnowledgeStore();
+        return new ArchidektCacheJobService(
+            store,
+            store,
             runStore ?? new FakeHarvestRunStore(),
             throttleStore ?? new FakeHarvestThrottleStore(),
             scheduleCache ?? new FakeHarvestScheduleCache(),
             updateScheduleCache ?? new FakeHarvestUpdateScheduleCache(),
             NullLogger<ArchidektCacheJobService>.Instance);
+    }
 
     private sealed class FakeHarvestThrottleStore : IHarvestThrottleStore
     {

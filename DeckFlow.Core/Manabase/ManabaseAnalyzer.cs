@@ -665,8 +665,8 @@ public static class ManabaseAnalyzer
 
             // FINDING-3: cast % comes from a seeded Monte-Carlo simulation that models the JOINT
             // "enough mana incl. colors by turn T" event plus a London mulligan — replacing the old
-            // pessimistic P_mana × P_color independence product (it ran ~30 pts under Salubrious
-            // Snail because the same lands feed both factors and we skipped the mulligan).
+            // pessimistic P_mana × P_color independence product (it ran ~30 pts under the reference estimate
+            // because the same lands feed both factors and we skipped the mulligan).
             int genericReduction = GenericReduction(spell, deck.CostReduction);
             int onCurveTurn = EffectiveTurn(spell, deck.CostReduction, colorlessSnow);
 

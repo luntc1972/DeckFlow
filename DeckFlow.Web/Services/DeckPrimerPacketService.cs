@@ -127,7 +127,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     private readonly IDeckEntryLoader? _deckEntryLoader;
     private readonly ICommanderSpellbookService? _commanderSpellbookService;
     private readonly IEdhTop16Client? _edhTop16Client;
-    private readonly ICategoryKnowledgeStore? _knowledgeStore;
+    private readonly ICategoryKnowledgeReader? _knowledgeStore;
     private readonly PrimerPromptVariantRegistry _primerPromptRegistry;
     private readonly PacketSessionCache _packetCache;
     private readonly ILogger<DeckPrimerPacketService> _logger;
@@ -157,7 +157,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         IDeckEntryLoader deckEntryLoader,
         ICommanderSpellbookService commanderSpellbookService,
         IEdhTop16Client edhTop16Client,
-        ICategoryKnowledgeStore knowledgeStore,
+        ICategoryKnowledgeReader knowledgeStore,
         PrimerPromptVariantRegistry primerPromptRegistry,
         PacketSessionCache packetCache,
         IOptions<AiPlatformOptions> aiPlatformOptions,

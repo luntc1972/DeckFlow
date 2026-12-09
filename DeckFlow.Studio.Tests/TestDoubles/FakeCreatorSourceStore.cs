@@ -45,8 +45,10 @@ internal sealed class FakeCreatorSourceStore : ICreatorSourceStore
         return Task.FromResult(removed);
     }
 
+    public Exception? ReadException { get; set; }
+
     public Task<IReadOnlyList<CreatorSource>> ListAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<CreatorSource>>(
+        => ReadException is not null ? Task.FromException<IReadOnlyList<CreatorSource>>(ReadException) : Task.FromResult<IReadOnlyList<CreatorSource>>(
             _creators.OrderBy(c => c.DisplayName, StringComparer.Ordinal).ThenBy(c => c.Id).ToList());
 
     public Task<CreatorSource?> GetByNormalizedRefAsync(string normalizedChannelRef, CancellationToken cancellationToken = default)

@@ -53,6 +53,12 @@ public sealed record CutLabUiPatchDto
     /// <summary>Accepted cuts shown in the restore list.</summary>
     public IReadOnlyList<CutLabDecideCutRecordDto> CutsMade { get; init; } = [];
 
+    /// <summary>Latest rejected decisions for unlocked cards.</summary>
+    public IReadOnlyList<CutLabDecideCutRecordDto> Kept { get; init; } = [];
+
+    /// <summary>Latest deferred decisions for unlocked cards.</summary>
+    public IReadOnlyList<CutLabDecideCutRecordDto> Deferred { get; init; } = [];
+
     /// <summary>Server-grouped structural findings for the updated working list.</summary>
     public IReadOnlyList<CutLabDecideFindingGroupDto> StructuralFindings { get; init; } = [];
 

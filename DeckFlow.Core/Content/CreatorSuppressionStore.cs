@@ -58,47 +58,11 @@ public sealed class CreatorSuppressionStore : ICreatorSuppressionStore
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task SetAliasesAsync(string slug, IReadOnlyList<string> aliases, CancellationToken cancellationToken = default)
-    {
-        await WriteAsync(slug, aliases, async (connection, transaction) =>
-        {
-            var changed = await connection.ExecuteAsync(new CommandDefinition("UPDATE creator_suppression SET aliases = @aliases WHERE slug = @slug;", new { slug, aliases = JsonSerializer.Serialize(CleanAliases(aliases)) }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            if (changed == 0) throw new KeyNotFoundException($"Creator suppression '{slug}' was not found.");
-        }, cancellationToken).ConfigureAwait(false);
-    }
-
     public async Task<long> GetRevisionAsync(CancellationToken cancellationToken = default)
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         return await connection.ExecuteScalarAsync<long>(new CommandDefinition("SELECT revision FROM creator_suppression_state WHERE id = 1;", cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
-
-    public async Task<long?> GetSyncedRevisionAsync(CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteScalarAsync<long?>(new CommandDefinition("SELECT synced_revision FROM creator_suppression_sync_state WHERE id = 1;", cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
-
-    public async Task<CreatorSuppressionSnapshot> ReadSnapshotAsync(CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var revision = await connection.ExecuteScalarAsync<long>(new CommandDefinition("SELECT revision FROM creator_suppression_state WHERE id = 1;", transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        var rows = await connection.QueryAsync<Row>(new CommandDefinition("SELECT slug, aliases, reason, requested_utc AS RequestedUtc, note FROM creator_suppression ORDER BY slug;", transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new CreatorSuppressionSnapshot(revision, rows.Select(ToSuppression).ToList());
-    }
-
-    public Task ApplySnapshotAsync(CreatorSuppressionSnapshot snapshot, CancellationToken cancellationToken = default) => ApplySnapshotCoreAsync(snapshot, false, cancellationToken);
-    internal Task ApplySnapshotAsync(CreatorSuppressionSnapshot snapshot, bool failAfterDelete, CancellationToken cancellationToken = default) => ApplySnapshotCoreAsync(snapshot, failAfterDelete, cancellationToken);
-
-    public async Task<bool> IsStaleComparedToAsync(ICreatorSuppressionStore productionStore, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(productionStore);
-        return (await GetSyncedRevisionAsync(cancellationToken).ConfigureAwait(false)) != await productionStore.GetRevisionAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<CreatorSuppression>> ListAsync(CancellationToken cancellationToken = default)
@@ -122,28 +86,6 @@ public sealed class CreatorSuppressionStore : ICreatorSuppressionStore
         }
         await write(connection, transaction).ConfigureAwait(false);
         await BumpRevisionAsync(connection, transaction, GetSql(_connectionInfo.Provider).Increment, cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task ApplySnapshotCoreAsync(CreatorSuppressionSnapshot snapshot, bool failAfterDelete, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var slugs = snapshot.Rows.Select(row => row.Slug).ToArray();
-        var deleteSql = slugs.Length == 0
-            ? "DELETE FROM creator_suppression;"
-            : _connectionInfo.Provider == RelationalDatabaseProvider.Postgres
-                ? "DELETE FROM creator_suppression WHERE slug <> ALL(@slugs);"
-                : "DELETE FROM creator_suppression WHERE slug NOT IN @slugs;";
-        await connection.ExecuteAsync(new CommandDefinition(deleteSql, new { slugs }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        if (failAfterDelete) throw new InvalidOperationException("Injected snapshot failure.");
-        foreach (var row in snapshot.Rows)
-        {
-            await connection.ExecuteAsync(new CommandDefinition(GetSql(_connectionInfo.Provider).Upsert, new { slug = row.Slug, aliases = JsonSerializer.Serialize(CleanAliases(row.Aliases)), reason = row.Reason, requestedUtc = row.RequestedUtc, note = row.Note }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
-        await connection.ExecuteAsync(new CommandDefinition("UPDATE creator_suppression_sync_state SET synced_revision = @revision WHERE id = 1;", new { revision = snapshot.Revision }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -202,8 +144,6 @@ public sealed class CreatorSuppressionStore : ICreatorSuppressionStore
         CREATE TABLE IF NOT EXISTS creator_suppression (slug TEXT PRIMARY KEY, aliases TEXT NOT NULL, reason TEXT NOT NULL, requested_utc TEXT NOT NULL, note TEXT NULL);
         CREATE TABLE IF NOT EXISTS creator_suppression_state (id INTEGER PRIMARY KEY CHECK (id = 1), revision BIGINT NOT NULL, updated_utc TEXT NOT NULL);
         INSERT INTO creator_suppression_state (id, revision, updated_utc) VALUES (1, 0, CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING;
-        CREATE TABLE IF NOT EXISTS creator_suppression_sync_state (id INTEGER PRIMARY KEY CHECK (id = 1), synced_revision BIGINT NULL);
-        INSERT INTO creator_suppression_sync_state (id, synced_revision) VALUES (1, NULL) ON CONFLICT (id) DO NOTHING;
         """;
     private const string UpsertSql = "INSERT INTO creator_suppression (slug, aliases, reason, requested_utc, note) VALUES (@slug, @aliases, @reason, @requestedUtc, @note) ON CONFLICT (slug) DO UPDATE SET aliases = EXCLUDED.aliases, reason = EXCLUDED.reason, requested_utc = EXCLUDED.requested_utc, note = EXCLUDED.note;";
     private const string IncrementSql = "UPDATE creator_suppression_state SET revision = revision + 1, updated_utc = @updatedUtc WHERE id = 1;";

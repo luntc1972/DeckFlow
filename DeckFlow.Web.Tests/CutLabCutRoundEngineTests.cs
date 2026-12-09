@@ -239,6 +239,44 @@ public sealed class CutLabCutRoundEngineTests
     }
 
     [Fact]
+    public void BuildQueue_RejectedCard_IsExcludedWhetherLockedOrUnlocked()
+    {
+        CutLabDecision[] decisions =
+        [
+            new CutLabDecision { CardName = "Rejected Card", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 },
+        ];
+
+        CutLabRoundPlan lockedPlan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Rejected Card", 1, isLocked: true)], Findings(), decisions, cardsToCutTarget: 1);
+        CutLabRoundPlan unlockedPlan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Rejected Card", 1)], Findings(), decisions, cardsToCutTarget: 1);
+
+        Assert.Empty(lockedPlan.Queue);
+        Assert.Empty(unlockedPlan.Queue);
+        Assert.Null(unlockedPlan.NextProposal);
+    }
+
+    [Fact]
+    public void BuildQueue_RejectedCardQuantity_DoesNotCountTowardRemainderReachability()
+    {
+        IReadOnlyList<CutLabRoundInputCard> workingList =
+        [
+            Card("Single", quantity: 1, manaValue: 1),
+            Card("Rejected Single", quantity: 1, manaValue: 1),
+            Card("Pair", quantity: 2, manaValue: 1),
+        ];
+        CutLabDecision[] decisions =
+        [
+            new CutLabDecision { CardName = "Rejected Single", Kind = CutLabDecisionKind.Rejected, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 },
+        ];
+
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            workingList, Findings(), decisions, cardsToCutTarget: 2);
+
+        Assert.Equal(["Pair"], plan.Queue.Select(item => item.CardName));
+    }
+
+    [Fact]
     public void BuildQueue_CardQuantityExceedsRemainingTarget_ExcludesCardFromQueueAndNextProposal()
     {
         IReadOnlyList<CutLabRoundInputCard> workingList =

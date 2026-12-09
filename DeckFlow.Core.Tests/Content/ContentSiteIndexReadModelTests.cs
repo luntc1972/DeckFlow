@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Tests;
 /// <summary>
 /// Regression guards for the shared content-site-index read surface
 /// (<see cref="ContentSiteIndexReadColumns"/> / <see cref="ContentSiteIndexRowMapper"/>).
-/// These lock the cycle-16 drift fix: ProdContentReader and the store must read and map the
+/// These lock the shared read model: the store must read and map the
 /// SAME column set, including <c>awaiting_confirm_utc</c>, which had silently dropped out of the
 /// pull path.
 /// </summary>

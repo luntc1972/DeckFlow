@@ -58,9 +58,9 @@ public sealed class ContentArtifactWriterTests : IDisposable
     [Fact]
     public void ComputeRelativeArtifactPath_ReturnsSanitizedRelativePath()
     {
-        var relativePath = ContentArtifactWriter.ComputeRelativeArtifactPath("Command Zone", "abc_123");
+        var relativePath = ContentArtifactWriter.ComputeRelativeArtifactPath("Sample Creator Hub", "abc_123");
 
-        Assert.Equal("content-kb/Command-Zone/abc_123.md", relativePath);
+        Assert.Equal("content-kb/Sample-Creator-Hub/abc_123.md", relativePath);
         Assert.False(Path.IsPathRooted(relativePath));
     }
 
@@ -91,43 +91,43 @@ public sealed class ContentArtifactWriterTests : IDisposable
     {
         const string text = "artifact body";
 
-        var writtenPath = ContentArtifactWriter.WriteFile(_artifactRoot, "Command Zone", "abc_123", text);
+        var writtenPath = ContentArtifactWriter.WriteFile(_artifactRoot, "Sample Creator Hub", "abc_123", text);
 
         Assert.True(Path.IsPathFullyQualified(writtenPath));
         Assert.True(File.Exists(writtenPath));
-        Assert.EndsWith(Path.Combine("Command-Zone", "abc_123.md"), writtenPath, StringComparison.Ordinal);
+        Assert.EndsWith(Path.Combine("Sample-Creator-Hub", "abc_123.md"), writtenPath, StringComparison.Ordinal);
         Assert.Equal(text, File.ReadAllText(writtenPath));
     }
 
     [Fact]
     public void ComputeRelativePromptPath_ReturnsSiblingPromptPath()
     {
-        var relativePath = ContentArtifactWriter.ComputeRelativePromptPath("Command Zone", "abc_123");
+        var relativePath = ContentArtifactWriter.ComputeRelativePromptPath("Sample Creator Hub", "abc_123");
 
-        Assert.Equal("content-kb/Command-Zone/abc_123.prompt.md", relativePath);
+        Assert.Equal("content-kb/Sample-Creator-Hub/abc_123.prompt.md", relativePath);
         Assert.False(Path.IsPathRooted(relativePath));
     }
 
     [Fact]
     public void WritePromptFile_WritesSiblingNextToNotes()
     {
-        ContentArtifactWriter.WriteFile(_artifactRoot, "Command Zone", "abc_123", "notes body");
+        ContentArtifactWriter.WriteFile(_artifactRoot, "Sample Creator Hub", "abc_123", "notes body");
 
-        var promptPath = ContentArtifactWriter.WritePromptFile(_artifactRoot, "Command Zone", "abc_123", "paste-ready prompt");
+        var promptPath = ContentArtifactWriter.WritePromptFile(_artifactRoot, "Sample Creator Hub", "abc_123", "paste-ready prompt");
 
         Assert.True(File.Exists(promptPath));
-        Assert.EndsWith(Path.Combine("Command-Zone", "abc_123.prompt.md"), promptPath, StringComparison.Ordinal);
+        Assert.EndsWith(Path.Combine("Sample-Creator-Hub", "abc_123.prompt.md"), promptPath, StringComparison.Ordinal);
         Assert.Equal("paste-ready prompt", File.ReadAllText(promptPath));
         // Sibling sits in the same directory as the notes artifact.
         Assert.Equal(
-            Path.GetDirectoryName(Path.Combine(_artifactRoot, "Command-Zone", "abc_123.md")),
+            Path.GetDirectoryName(Path.Combine(_artifactRoot, "Sample-Creator-Hub", "abc_123.md")),
             Path.GetDirectoryName(promptPath));
     }
 
     private static ContentArtifactMetadata CreateMetadata()
         => new()
         {
-            Source = "The Command Zone",
+            Source = "Example Channel",
             Title = "cEDH Tier List",
             Url = "https://www.youtube.com/watch?v=abc_123",
             YoutubeVideoId = "abc_123",

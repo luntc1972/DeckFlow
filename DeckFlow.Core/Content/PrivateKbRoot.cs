@@ -7,7 +7,7 @@ public sealed class PrivateKbRoot
 {
     private const int MaximumCanonicalizationPasses = 64;
     // Why: Unix path comparisons are case-sensitive, unlike Windows and macOS defaults.
-    private static StringComparison PathComparison => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+    internal static StringComparison PathComparison => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
         ? StringComparison.OrdinalIgnoreCase
         : StringComparison.Ordinal;
 

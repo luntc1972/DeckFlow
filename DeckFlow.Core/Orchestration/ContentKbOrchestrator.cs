@@ -29,6 +29,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly string _artifactRoot;
     private readonly ILogger<ContentKbOrchestrator> _logger;
+    private readonly Func<string, string, CancellationToken, Task> _writeTextAsync = File.WriteAllTextAsync;
 
     /// <summary>
     /// Initializes a new Content KB orchestrator from the host-provided stores, services, and artifact-root options.
@@ -92,6 +93,29 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         _artifactRoot = options.ArtifactRoot;
         ArgumentException.ThrowIfNullOrWhiteSpace(_artifactRoot);
         _logger = logger ?? NullLogger<ContentKbOrchestrator>.Instance;
+    }
+
+    // Allows tests to interrupt a seed write after bytes have reached disk.
+    internal ContentKbOrchestrator(
+        IContentSourceStore sourceStore,
+        IContentVideoStore videoStore,
+        IContentSiteIndexStore indexStore,
+        IBlockedVideoStore blockedVideoStore,
+        IContentHarvestRunStore runStore,
+        ILlmSpendLedger llmLedger,
+        IWhisperSpendLedger whisperLedger,
+        ILlmDistillationService distiller,
+        IYouTubeChannelVideoLister lister,
+        ITranscriptSource transcriptSource,
+        IFfmpegAudioChunker chunker,
+        Func<DateTimeOffset> utcNow,
+        ContentKbOrchestratorOptions options,
+        ILogger<ContentKbOrchestrator>? logger,
+        Func<string, string, CancellationToken, Task> writeTextAsync)
+        : this(sourceStore, videoStore, indexStore, blockedVideoStore, runStore, llmLedger,
+            whisperLedger, distiller, lister, transcriptSource, chunker, utcNow, options, logger)
+    {
+        _writeTextAsync = writeTextAsync ?? throw new ArgumentNullException(nameof(writeTextAsync));
     }
 
     /// <inheritdoc />
@@ -752,14 +776,14 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     /// <inheritdoc />
     public async Task<ContentIndexExportResult> ExportIndexToFileAsync(
         string seedPath,
+        IReadOnlyList<ContentIndexExportRow> exportRows,
         IOrchestratorProgress? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(seedPath);
+        ArgumentNullException.ThrowIfNull(exportRows);
         try
         {
-            var exportRows = await GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
-
             var json = JsonSerializer.Serialize(
                 exportRows,
                 new JsonSerializerOptions
@@ -778,7 +802,18 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 Directory.CreateDirectory(dir);
             }
 
-            await File.WriteAllTextAsync(seedPath, body, cancellationToken).ConfigureAwait(false);
+            var temporaryPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(seedPath))!,
+                "." + Path.GetFileName(seedPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                await _writeTextAsync(temporaryPath, body, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporaryPath, seedPath, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporaryPath);
+            }
 
             return new ContentIndexExportResult
             {
@@ -795,24 +830,6 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 Message = exception.Message,
             };
         }
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<string>> CopyApprovedArtifactsToRepoAsync(
-        string dataRoot,
-        string targetRoot,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(dataRoot);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetRoot);
-
-        var exportRows = await GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
-        var approvedPaths = exportRows.Select(r => r.ArtifactPath).ToList();
-
-        // Why: delegate to the explicit-path copy so the containment guard + copy loop live in ONE
-        // place; this method just supplies the approved set's paths (DRY with CopyArtifactsToRepoAsync).
-        return await CopyArtifactsToRepoAsync(dataRoot, targetRoot, approvedPaths, cancellationToken)
-            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -836,19 +853,26 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
             // Why: containment-guard both source (under dataRoot) and dest (under targetRoot)
             // to prevent path traversal out of the data dir or the configured private KB root (T-46-02-06).
-            var sourceFull = ResolveContainedPath(dataRootFull, artifactPath);
-            var destFull = ResolveContainedPath(targetRootFull, artifactPath);
-
-            // Why: missing/unreadable source is a publish-blocking error (D-10); never
-            // silently skip — callers must not commit a seed referencing absent files.
-            if (!File.Exists(sourceFull))
+            try
             {
-                throw new InvalidOperationException(
-                    $"Approved artifact source missing: {artifactPath}");
-            }
+                var sourceFull = ResolveContainedPath(dataRootFull, artifactPath);
+                var destFull = ResolveContainedPath(targetRootFull, artifactPath);
 
-            Directory.CreateDirectory(Path.GetDirectoryName(destFull)!);
-            File.Copy(sourceFull, destFull, overwrite: true);
+                // Why: missing/unreadable source is a publish-blocking error (D-10); never
+                // silently skip — callers must not commit a seed referencing absent files.
+                if (!File.Exists(sourceFull))
+                {
+                    throw new InvalidOperationException(
+                        $"Approved artifact source missing: {artifactPath}");
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(destFull)!);
+                File.Copy(sourceFull, destFull, overwrite: true);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new ContentArtifactCopyException(artifactPath, exception);
+            }
 
             copiedPaths.Add(artifactPath);
         }
@@ -905,14 +929,9 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         return fullPath;
     }
 
-    /// <summary>
-    /// Fetches approved rows from the index store and projects them to export rows.
-    /// Shared by <see cref="ExportIndexAsync"/>, <see cref="ExportIndexToFileAsync"/>, and
-    /// <see cref="CopyApprovedArtifactsToRepoAsync"/> so all three produce exactly the same
-    /// approved-row set.
-    /// </summary>
-    private async Task<List<ContentIndexExportRow>> GetApprovedExportRowsAsync(
-        CancellationToken cancellationToken)
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(
+        CancellationToken cancellationToken = default)
     {
         await _indexStore.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         var rows = await _indexStore.GetApprovedRowsAsync(cancellationToken).ConfigureAwait(false);

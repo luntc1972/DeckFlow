@@ -25,9 +25,8 @@ public interface ISeedKeyMembershipSource
 /// CURRENT seed membership: a natural key present in the seed -&gt; <see langword="true"/>
 /// (seed-owned); absent -&gt; <see langword="false"/> (prod-owned). Host-agnostic: depends only on
 /// <see cref="IContentSiteIndexStore"/>, an injected <see cref="ISeedKeyMembershipSource"/>, and the
-/// shared <see cref="ContentNaturalKey.TryDerive"/> helper, so both the web app (prod-pointed) and
-/// Studio (local <c>content-kb.db</c>) can run it at startup — mirroring
-/// <see cref="ContentBodyHashBackfill"/>'s dual-host shape exactly.
+/// shared <see cref="ContentNaturalKey.TryDerive"/> helper, so hosts can run it at startup — mirroring
+/// <see cref="ContentBodyHashBackfill"/>'s host-agnostic design.
 /// </summary>
 /// <remarks>
 /// CRITICAL SAFETY GATE (Codex-HIGH / T-91-07): classification runs ONLY when
@@ -136,7 +135,7 @@ public sealed class SeedManagedBackfill
             }
 
             // Why: U+0000 NULL separator matches the shipped Codex anti-collision key format
-            // (ContentNaturalKey / SeedIndexFileReader / ContentSyncDiffClassifier, SYNC-05).
+            // (ContentNaturalKey / SeedIndexFileReader, SYNC-05).
             var classified = membershipResult.NaturalKeys.Contains($"{naturalKey.Type}\u0000{naturalKey.Value}");
             await _store.SetSeedManagedIfNullAsync(row.Id, classified, cancellationToken).ConfigureAwait(false);
 

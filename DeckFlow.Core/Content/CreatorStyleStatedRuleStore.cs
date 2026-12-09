@@ -13,7 +13,6 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ICreatorSuppressionStore? _suppressionStore;
     private readonly ICreatorSuppressionFilter? _suppressionFilter;
-    private readonly bool _ensureSchemaEnabled;
     private readonly Func<CancellationToken, Task<DbConnection>>? _connectionFactoryOverride;
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
@@ -25,60 +24,34 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     /// <param name="identityResolver">Optional creator identity resolver.</param>
     public CreatorStyleStatedRuleStore(string databasePath, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
-        : this(RelationalDatabaseConnection.FromSqlitePath(databasePath), suppressionStore: suppressionStore, identityResolver: identityResolver) { }
-
-    /// <summary>
-    /// Creates a creator stated-rule store using the supplied <see cref="RelationalDatabaseConnection"/>.
-    /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">
-    /// When <c>true</c> (default) the store auto-creates its schema on first use. When
-    /// <c>false</c> <see cref="EnsureSchemaAsync"/> is a no-op so the store never issues CREATE/ALTER/DROP.
-    /// </param>
-    /// <param name="suppressionStore">Creator suppression dependency.</param>
-    /// <param name="identityResolver">Optional creator identity resolver.</param>
-    public CreatorStyleStatedRuleStore(RelationalDatabaseConnection connectionInfo, bool ensureSchemaEnabled = true, ICreatorSuppressionStore? suppressionStore = null, Lazy<ICreatorIdentityResolver>? identityResolver = null)
-        : this(connectionInfo, ensureSchemaEnabled, connectionFactoryOverride: null, suppressionStore, identityResolver) { }
+        : this(databasePath, connectionFactoryOverride: null, suppressionStore: suppressionStore, identityResolver: identityResolver) { }
 
     /// <summary>
     /// Test-seam constructor: injects a connection-factory override so tests can wrap the real
     /// connection with a recording double and assert the exact SQL issued.
-    /// The public constructors pass <c>null</c> and behave exactly as production.
+    /// The public constructor passes <c>null</c> and behaves exactly as production.
     /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">Whether schema auto-ensure runs.</param>
+    /// <param name="databasePath">Path to the SQLite file.</param>
     /// <param name="connectionFactoryOverride">
     /// Optional connection factory used by <see cref="OpenConnectionAsync"/> in place of the live one.
     /// </param>
     /// <param name="suppressionStore">Creator suppression dependency.</param>
     /// <param name="identityResolver">Optional creator identity resolver.</param>
     internal CreatorStyleStatedRuleStore(
-        RelationalDatabaseConnection connectionInfo,
-        bool ensureSchemaEnabled,
+        string databasePath,
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride,
         ICreatorSuppressionStore? suppressionStore = null,
         Lazy<ICreatorIdentityResolver>? identityResolver = null)
     {
-        ArgumentNullException.ThrowIfNull(connectionInfo);
-        _connectionInfo = connectionInfo;
+        _connectionInfo = SqliteStoreConnection.Create(databasePath);
         _suppressionStore = suppressionStore;
         _suppressionFilter = CreatorSuppressionFilter.CreateOrNull(suppressionStore, identityResolver);
-        _ensureSchemaEnabled = ensureSchemaEnabled;
         _connectionFactoryOverride = connectionFactoryOverride;
-        if (_connectionInfo.IsSqlite)
-        {
-            var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-        }
     }
 
     /// <inheritdoc />
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
     {
-        if (!_ensureSchemaEnabled) return;
         if (_schemaReady) return;
         await _schemaGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -86,7 +59,7 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
             if (_schemaReady) return;
             await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var create = connection.CreateCommand();
-            create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
+            create.CommandText = SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
@@ -161,9 +134,7 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
         var slugKeys = identity.FolderSlugs.Append(identity.CanonicalSlug).Distinct().ToArray();
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var sql = _connectionInfo.IsPostgres
-            ? "DELETE FROM content_stated_rules WHERE slug = ANY(@slugKeys);"
-            : "DELETE FROM content_stated_rules WHERE slug IN @slugKeys;";
+        var sql = "DELETE FROM content_stated_rules WHERE slug IN @slugKeys;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { slugKeys }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
@@ -249,28 +220,6 @@ public sealed class CreatorStyleStatedRuleStore : ICreatorStyleStatedRuleStore
             card_grounded = EXCLUDED.card_grounded,
             video_date_utc = EXCLUDED.video_date_utc,
             provenance = EXCLUDED.provenance;
-        """;
-
-    private const string PostgresCreateTableSql = """
-        CREATE TABLE IF NOT EXISTS content_stated_rules (
-            slug TEXT NOT NULL,
-            category TEXT NOT NULL,
-            metric TEXT NOT NULL,
-            value DOUBLE PRECISION NULL,
-            value_min DOUBLE PRECISION NULL,
-            value_max DOUBLE PRECISION NULL,
-            comparator TEXT NOT NULL,
-            condition TEXT NOT NULL DEFAULT '',
-            clip_timestamp_seconds INTEGER NULL,
-            source_clip TEXT NOT NULL,
-            confidence DOUBLE PRECISION NOT NULL,
-            card_reference TEXT NULL,
-            card_grounded BOOLEAN NULL,
-            video_date_utc TIMESTAMPTZ NOT NULL,
-            provenance TEXT NULL,
-            created_utc TIMESTAMPTZ NOT NULL DEFAULT now(),
-            PRIMARY KEY (slug, metric, condition)
-        );
         """;
 
     private const string SqliteCreateTableSql = """

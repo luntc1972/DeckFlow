@@ -129,13 +129,13 @@ public sealed record ContentSiteIndexRow
     /// <summary>UTC publication timestamp, or <see langword="null"/> when unavailable.</summary>
     public DateTimeOffset? PublishedUtc { get; init; }
 
-    /// <summary>UTC instant the operator pushed this version to deckflow.gg production, or <see langword="null"/> if never pushed. Local fact, written ONLY by StampPushedToProdAsync; never by an upsert.</summary>
+    /// <summary>UTC instant of the last export to the private KB root, or <see langword="null"/> if never exported. Local fact, written ONLY by MarkExportedAsync; never by an upsert.</summary>
     public DateTimeOffset? PushedToProdUtc { get; init; }
 
     /// <summary>UTC timestamp when the index row was generated.</summary>
     public required DateTimeOffset IndexedUtc { get; init; }
 
-    /// <summary>Whether this row is published to the public Content KB surface; <see langword="false"/> (hidden) by default until an admin curates it visible.</summary>
+    /// <summary>Whether this row is visible (exported to the private KB root).</summary>
     public bool IsVisible { get; init; }
 
     /// <summary>Whether this entry is deliberately hidden from the public Content KB surface; <see langword="true"/> implies not visible.</summary>
@@ -155,11 +155,9 @@ public sealed record ContentSiteIndexRow
     public string? BodySha256 { get; init; }
 
     /// <summary>
-    /// UTC instant this row's content was pushed to prod and is durably awaiting a deploy
-    /// hash-confirm before <c>PushedToProdUtc</c> stamps and <c>IsVisible</c> flips (D-10).
-    /// <see langword="null"/> means the row is not currently mid-flight. Set by
-    /// <c>SetAwaitingConfirmAsync</c>, cleared by <c>ClearAwaitingConfirmAsync</c>; never written by
-    /// an upsert. Local fact only — never mirrored to prod's content-only upsert column list.
+    /// Legacy UTC timestamp for an awaiting-deploy-confirm marker.
+    /// <see langword="null"/> means no marker is present. Existing values are preserved
+    /// by content upserts.
     /// </summary>
     public DateTimeOffset? AwaitingConfirmUtc { get; init; }
 

@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 import { resolveE2EPort, resolveE2EStubPort } from './e2e/support/e2e-port';
 import { effectiveLegalityLookupValue } from './e2e/support/legality-lookup-guard';
-import { createContentKbE2eFixture, getContentKbE2eFixtureSkipReason } from './e2e/support/content-kb-e2e-fixture';
 
 const windowsDotnetPath = '/mnt/c/Program Files/dotnet/dotnet.exe';
 const dotnetCommand = existsSync(windowsDotnetPath) ? `"${windowsDotnetPath}"` : 'dotnet';
@@ -28,22 +27,11 @@ const wantsStub = process.env.DECKFLOW_E2E_STUB === '1'
   || (projectFilters.length === 0 && specFilters.length === 0);
 // Why: unrelated runs must not fail validation of an unused stub port.
 const stubPort = wantsStub ? resolveE2EStubPort() : undefined;
-const contentKbIgnore = /content-kb-(notice|public|pending-hidden)\.spec\.ts/;
-// Why: Playwright re-evaluates this config in every worker; reuse the main process's temp copy
-// so specs and the web server share one fixture and teardown removes the only copy.
-const contentKbE2eFixtureSkipReason = process.env.DECKFLOW_E2E_CONTENT_KB_SKIP ?? getContentKbE2eFixtureSkipReason();
-if (contentKbE2eFixtureSkipReason) {
-  console.warn(contentKbE2eFixtureSkipReason);
-  process.env.DECKFLOW_E2E_CONTENT_KB_SKIP = contentKbE2eFixtureSkipReason;
-  process.env.DECKFLOW_E2E_CONTENT_BASE = createContentKbE2eFixture(false);
-} else {
-  process.env.DECKFLOW_E2E_CONTENT_BASE ??= createContentKbE2eFixture();
-}
-const contentKbE2eContentBase = process.env.DECKFLOW_E2E_CONTENT_BASE;
+// Why: Windows dotnet.exe launched from WSL only sees env vars listed in WSLENV.
 const webServerWslEnv = existsSync(windowsDotnetPath)
-  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}ContentKb__ContentBase/p:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP:DECKFLOW_E2E_SCRYFALL_STUB`
+  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP:DECKFLOW_E2E_SCRYFALL_STUB`
   : process.env.WSLENV;
-const baseIgnore = contentKbE2eFixtureSkipReason ? [contentKbIgnore] : [];
+const baseIgnore = [/kb-removal\.spec\.ts/];
 const primaryIgnore = [...baseIgnore, stubSpec];
 const desktopUse = {
   ...devices['Desktop Chrome'],
@@ -54,8 +42,6 @@ const sharedServerEnv = {
   DECKFLOW_DISABLE_AUTO_BROWSER: 'true',
   FEEDBACK_ADMIN_USER: 'admin',
   FEEDBACK_ADMIN_PASSWORD: 'changeme-local',
-  ContentKb__ContentBase: contentKbE2eContentBase,
-  DECKFLOW_E2E_CONTENT_BASE: contentKbE2eContentBase,
   WSLENV: webServerWslEnv,
 };
 
@@ -71,7 +57,6 @@ export default defineConfig({
   // (fast, many cores) keeps Playwright's core-count default.
   workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
-  globalTeardown: './e2e/support/content-kb-e2e-fixture-cleanup.ts',
   use: {
     // Force headless so a local WSL run never surfaces a browser window on the Windows host via WSLg.
     headless: true,
@@ -109,7 +94,7 @@ export default defineConfig({
       // simulation-heavy cut-lab specs that already run single-worker on the
       // 2-core CI runner, and duplicating those on a second engine would blow the
       // CI budget for no added signal.
-      testMatch: /(ui-responsive|sibling-pages-mobile|deck-analysis-mobile|home-desktop-directory|content-kb-notice|content-kb-public|content-kb-pending-hidden)\.spec\.ts/,
+      testMatch: /(ui-responsive|sibling-pages-mobile|deck-analysis-mobile|home-desktop-directory)\.spec\.ts/,
     },
     ...(wantsStub ? [{
       name: stubProject,

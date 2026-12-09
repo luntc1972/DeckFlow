@@ -95,58 +95,6 @@ public sealed class SeedManagedSchemaTests : IDisposable
         Assert.True(await ColumnExistsAsync(conn, "seed_managed"));
     }
 
-    // ── ensureSchemaEnabled:false issues no ALTER ────────────────────────────
-
-    [Fact]
-    public async Task ProdModeStore_DoesNotAlterForSeedManaged()
-    {
-        // Pre-create the (pre-Phase-91) schema via a switch-ON store first so the prod-mode
-        // store finds an existing table and never auto-creates.
-        await using (var connection = await RelationalDatabaseConnection
-            .FromSqlitePath(_dbPath)
-            .OpenConnectionAsync())
-        {
-            await using var create = connection.CreateCommand();
-            create.CommandText = """
-                CREATE TABLE content_site_index (
-                  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-                  source             TEXT NOT NULL,
-                  title              TEXT NOT NULL,
-                  video_url          TEXT NOT NULL,
-                  artifact_path      TEXT NOT NULL,
-                  published_utc      TEXT NULL,
-                  pushed_to_prod_utc TEXT NULL,
-                  indexed_utc        TEXT NOT NULL DEFAULT (datetime('now')),
-                  archetype_tags     TEXT NOT NULL DEFAULT '[]',
-                  bracket_tags       TEXT NOT NULL DEFAULT '[]',
-                  card_category_tags TEXT NOT NULL DEFAULT '[]',
-                  natural_key_type   TEXT NOT NULL,
-                  natural_key_value  TEXT NOT NULL,
-                  is_visible         INTEGER NOT NULL DEFAULT 0,
-                  is_hidden          INTEGER NOT NULL DEFAULT 0,
-                  is_evergreen       INTEGER NOT NULL DEFAULT 0,
-                  approval_status    TEXT NOT NULL DEFAULT 'pending',
-                  body_sha256        TEXT NULL,
-                  awaiting_confirm_utc TEXT NULL,
-                  UNIQUE (natural_key_type, natural_key_value)
-                );
-                """;
-            await create.ExecuteNonQueryAsync();
-        }
-
-        var prodStore = new ContentSiteIndexStore(
-            RelationalDatabaseConnection.FromSqlitePath(_dbPath),
-            ensureSchemaEnabled: false);
-
-        // EnsureSchemaAsync is a no-op when ensureSchemaEnabled:false — assert directly.
-        await prodStore.EnsureSchemaAsync();
-
-        await using var conn = await RelationalDatabaseConnection
-            .FromSqlitePath(_dbPath)
-            .OpenConnectionAsync();
-        Assert.False(await ColumnExistsAsync(conn, "seed_managed"));
-    }
-
     private static async Task<bool> ColumnExistsAsync(System.Data.Common.DbConnection connection, string columnName)
     {
         await using var command = connection.CreateCommand();

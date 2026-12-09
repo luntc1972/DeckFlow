@@ -16,6 +16,8 @@ public sealed class PublishCoordinator
     private readonly ContentKbOrchestratorOptions _options;
     private readonly PublishStateDeriver _deriver;
     private readonly CreatorSuppressionRowFilter _suppressionFilter;
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<PublishCoordinator> _logger;
 
     /// <summary>Creates the coordinator with a lazy private-root resolver.</summary>
     public PublishCoordinator(
@@ -24,19 +26,26 @@ public sealed class PublishCoordinator
         IContentSiteIndexStore indexStore,
         ContentKbOrchestratorOptions options,
         PublishStateDeriver deriver,
-        CreatorSuppressionRowFilter suppressionFilter)
+        CreatorSuppressionRowFilter suppressionFilter,
+        TimeProvider timeProvider,
+        ILogger<PublishCoordinator> logger)
     {
         ArgumentNullException.ThrowIfNull(privateKbRootProvider);
         ArgumentNullException.ThrowIfNull(orchestrator);
         ArgumentNullException.ThrowIfNull(indexStore);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(deriver);
+        ArgumentNullException.ThrowIfNull(suppressionFilter);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(logger);
         _privateKbRootProvider = privateKbRootProvider;
         _orchestrator = orchestrator;
         _indexStore = indexStore;
         _options = options;
         _deriver = deriver;
         _suppressionFilter = suppressionFilter;
+        _timeProvider = timeProvider;
+        _logger = logger;
     }
 
     /// <summary>
@@ -57,10 +66,10 @@ public sealed class PublishCoordinator
     }
 
     /// <summary>
-    /// Writes the approved-only seed and copies approved artifacts into the private KB root. Returns
+    /// Copies approved artifacts before replacing the approved-only seed in the private KB root. Returns
     /// a status discriminating seed-export failure and artifact-copy failure from success so the page
     /// can surface the matching operator copy. Throws
-    /// <see cref="OperationCanceledException"/> on cancellation; other exceptions propagate to the
+    /// <see cref="OperationCanceledException"/> on cancellation before seed replacement; other exceptions propagate to the
     /// page's generic handler.
     /// </summary>
     public async Task<PublishExportResult> ExportToPrivateRootAsync(
@@ -71,36 +80,56 @@ public sealed class PublishCoordinator
         var privateKbRoot = _privateKbRootProvider.GetRoot();
         var seedAbsPath = privateKbRoot.SeedFile;
 
-        // Step 1: Write the approved-only LF seed into the private root.
-        var exportResult = await _orchestrator.ExportIndexToFileAsync(seedAbsPath, progress, cancellationToken).ConfigureAwait(false);
-        if (!exportResult.Success)
-        {
-            return PublishExportResult.SeedExportFailure(exportResult.Message ?? string.Empty);
-        }
-
-        // Step 2: Copy approved artifacts from the Studio data root into the private root.
-        // CopyApprovedArtifactsToRepoAsync containment-guards both ends and throws (publish-blocking)
+        // Step 1: Copy approved artifacts from the Studio data root into the private root.
+        // CopyArtifactsToRepoAsync containment-guards both ends and throws (publish-blocking)
         // on a missing source (D-01/D-03/D-10).
         IReadOnlyList<string> copiedArtifactPaths;
+        IReadOnlyList<ContentIndexExportRow> exportRows;
         try
         {
-            copiedArtifactPaths = await _orchestrator.CopyApprovedArtifactsToRepoAsync(
-                dataRoot, privateKbRoot.Root, cancellationToken).ConfigureAwait(false);
+            exportRows = await _orchestrator.GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
+            copiedArtifactPaths = await _orchestrator.CopyArtifactsToRepoAsync(
+                dataRoot, privateKbRoot.Root, exportRows.Select(row => row.ArtifactPath).ToArray(), cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            return PublishExportResult.ArtifactCopyFailure();
+            var artifactPath = exception is ContentArtifactCopyException copyException
+                ? copyException.RelativeArtifactPath
+                : null;
+            _logger.LogError(exception, "Could not copy approved content artifact {ArtifactPath} to the private KB root.", artifactPath);
+            return PublishExportResult.ArtifactCopyFailure(artifactPath);
+        }
+
+        // Step 2: Write the approved-only LF seed into the private root.
+        var exportResult = await _orchestrator.ExportIndexToFileAsync(seedAbsPath, exportRows, progress, cancellationToken).ConfigureAwait(false);
+        if (!exportResult.Success)
+        {
+            return PublishExportResult.SeedExportFailure(exportResult.Message ?? string.Empty);
         }
 
         var writtenPaths = new List<string> { Path.GetRelativePath(privateKbRoot.Root, privateKbRoot.SeedFile) };
         writtenPaths.AddRange(copiedArtifactPaths);
-        return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly());
-    }
+        var stateRecorded = true;
+        try
+        {
+            await _indexStore.MarkExportedAsync(exportRows.Select(row => (row.NaturalKeyType, row.NaturalKeyValue)).ToArray(),
+                _timeProvider.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException and not AccessViolationException)
+        {
+            _logger.LogError(exception, "Could not record publish state for exported content.");
+            stateRecorded = false;
+        }
 
+        return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with
+        {
+            PublishStateRecorded = stateRecorded,
+        };
+    }
 }
 
 /// <summary>Approved-row summary resolved for the Publish page on load.</summary>
@@ -129,13 +158,19 @@ public enum PublishExportStatus
 /// Result of <see cref="PublishCoordinator.ExportToPrivateRootAsync"/>.
 /// </summary>
 /// <param name="Status">Outcome discriminator.</param>
-/// <param name="SeedExportMessage">Orchestrator message when <see cref="PublishExportStatus.SeedExportFailed"/>.</param>
+/// <param name="SeedExportMessage">Seed failure message.</param>
 /// <param name="WrittenPaths">Private-root-relative paths written on success.</param>
 public sealed record PublishExportResult(
     PublishExportStatus Status,
     string SeedExportMessage,
     IReadOnlyList<string> WrittenPaths)
 {
+    /// <summary>Relative failed artifact path; null when unknown or not a copy failure.</summary>
+    public string? FailedArtifactPath { get; init; }
+
+    /// <summary>Whether the local publish state was recorded after export.</summary>
+    public bool PublishStateRecorded { get; init; } = true;
+
     /// <summary>Builds a seed-export-failure result carrying the orchestrator message.</summary>
     public static PublishExportResult SeedExportFailure(string message) => new(
         PublishExportStatus.SeedExportFailed,
@@ -143,10 +178,13 @@ public sealed record PublishExportResult(
         Array.Empty<string>());
 
     /// <summary>Builds an artifact-copy-failure result.</summary>
-    public static PublishExportResult ArtifactCopyFailure() => new(
+    public static PublishExportResult ArtifactCopyFailure(string? artifactPath = null) => new(
         PublishExportStatus.ArtifactCopyFailed,
         string.Empty,
-        Array.Empty<string>());
+        Array.Empty<string>())
+    {
+        FailedArtifactPath = artifactPath,
+    };
 
     /// <summary>Builds a success result listing every private-root-relative output.</summary>
     public static PublishExportResult SuccessResult(IReadOnlyList<string> writtenPaths) => new(

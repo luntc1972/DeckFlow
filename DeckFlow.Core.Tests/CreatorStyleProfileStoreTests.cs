@@ -55,21 +55,11 @@ public sealed class CreatorStyleProfileStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task InterfaceDefaultGetAllAsync_WithoutOverride_ThrowsNotSupportedException()
-    {
-        ICreatorStyleProfileStore store = new MissingGetAllCreatorStyleProfileStore();
-
-        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => store.GetAllAsync());
-
-        Assert.Equal("GetAllAsync is not supported by this implementation.", exception.Message);
-    }
-
-    [Fact]
     public async Task GetBySlugAsync_SuppressedCreator_ReturnsNullAndControlRemainsAvailable()
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_dbPath);
         var suppressions = new CreatorSuppressionStore(connection);
-        var store = new CreatorStyleProfileStore(connection, suppressionStore: suppressions);
+        var store = new CreatorStyleProfileStore(_dbPath, suppressionStore: suppressions);
         await store.UpsertAsync(CreatorStyleProfileTestData.CreateFullProfile("suppressed"));
         await store.UpsertAsync(CreatorStyleProfileTestData.CreateFullProfile("control"));
         await suppressions.SuppressAsync("suppressed", [], "test", DateTimeOffset.UtcNow, null);
@@ -303,18 +293,6 @@ public sealed class CreatorStyleProfileStoreTests : IDisposable
 
         var count = await command.ExecuteScalarAsync();
         return Convert.ToInt32(count);
-    }
-
-    private sealed class MissingGetAllCreatorStyleProfileStore : ICreatorStyleProfileStore
-    {
-        public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task<CreatorStyleProfile?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default)
-            => Task.FromResult<CreatorStyleProfile?>(null);
-
-        public Task UpsertAsync(CreatorStyleProfile profile, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
     }
 
 }

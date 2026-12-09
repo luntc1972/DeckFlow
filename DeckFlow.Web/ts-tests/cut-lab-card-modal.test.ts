@@ -32,6 +32,7 @@ beforeAll(() => {
 
 afterEach(() => {
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
   showModalSpy.mockClear();
   closeSpy.mockClear();
 });
@@ -117,8 +118,41 @@ const buildFixture = (withProposal = false): void => {
 };
 
 describe('cut-lab card modal', () => {
-  it('disables proposal decisions and shows the lock message from the dialog, then restores decisions on unlock', () => {
+  it('posts the dialog lock and renders the next proposal from refresh', async () => {
     buildFixture(true);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        patch: {
+          cutLabStateJson: '{}',
+          currentCount: 101,
+          cardsRemaining: 1,
+          canBuildExport: false,
+          whatifCardOutOptions: [],
+          whatifCardInOptions: [],
+          quantityTuners: [],
+          addableBasics: [],
+          floorWarnings: [],
+          cutsMade: [],
+          nextProposal: { isTerminal: false, cardName: 'Next card', roundKey: 'round-1', roundLabel: 'Round 1', findingChips: [], findingSummary: '' },
+        },
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    document.querySelector<HTMLButtonElement>('[data-cutlab-card-open="Counterspell"]')!.click();
+    document.querySelector<HTMLButtonElement>('[data-cutlab-modal-lock]')!.click();
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/cut-lab/refresh', expect.objectContaining({ method: 'POST' }));
+    const { cutLabStateJson } = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect((JSON.parse(cutLabStateJson) as CutLabStateSnapshot).pool)
+      .toContainEqual(expect.objectContaining({ name: 'Counterspell', isLocked: true }));
+    await vi.waitFor(() => expect(document.querySelector('.cutlab-proposal')?.getAttribute('data-cut-lab-card')).toBe('Next card'));
+  });
+
+  it('restores proposal decisions and shows the lock error when dialog refresh fails', async () => {
+    buildFixture(true);
+    const fetchMock = vi.fn().mockRejectedValue(new Error('network failed'));
+    vi.stubGlobal('fetch', fetchMock);
     document.querySelector<HTMLButtonElement>('[data-cutlab-card-open="Counterspell"]')!.click();
     const lockButton = document.querySelector<HTMLButtonElement>('[data-cutlab-modal-lock]')!;
     const proposal = document.querySelector<HTMLElement>('.cutlab-proposal')!;
@@ -127,34 +161,36 @@ describe('cut-lab card modal', () => {
 
     lockButton.click();
 
-    buttons.forEach(button => expect(button.disabled).toBe(true));
-    const message = proposal.querySelector<HTMLElement>('[data-cut-lab-decision-error]')!;
-    expect(message).not.toBeNull();
-    expect(message.textContent).toBe('Counterspell is locked. Unlock it before deciding.');
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(lockButton.nextElementSibling?.matches('[data-cut-lab-lock-refresh-error][role="alert"]')).toBe(true));
+    buttons.forEach(button => expect(button.disabled).toBe(false));
+    const message = lockButton.nextElementSibling as HTMLElement;
+    expect(message.textContent).toBe("Couldn't apply lock — try again.");
     expect(message.hidden).toBe(false);
     expect(message.classList.contains('hidden')).toBe(false);
-
-    lockButton.click();
-
-    buttons.forEach(button => expect(button.disabled).toBe(false));
-    expect(proposal.querySelector('[data-cut-lab-decision-error]')).toBeNull();
+    expect(document.querySelector<HTMLInputElement>('[data-cut-lab-lock-card="Counterspell"]')!.checked).toBe(false);
   });
 
-  it('places the lock alert immediately after decisions and before evidence', () => {
+  it('places the lock alert immediately after the pool lock control on refresh failure', async () => {
     buildFixture(true);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false });
+    vi.stubGlobal('fetch', fetchMock);
     const checkbox = document.querySelector<HTMLInputElement>('[data-cut-lab-lock-card="Counterspell"]')!;
     checkbox.checked = true;
     checkbox.dispatchEvent(new Event('change', { bubbles: true }));
 
-    const pinned = document.querySelector('.cutlab-proposal--pinned')!;
-    const message = document.querySelector('[data-cut-lab-decision-error]')!;
-    expect(pinned.nextElementSibling).toBe(message);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(document.querySelector('[data-cut-lab-lock-refresh-error]')).not.toBeNull());
+    const message = document.querySelector('[data-cut-lab-lock-refresh-error]')!;
+    expect((checkbox.closest('label') ?? checkbox).nextElementSibling).toBe(message);
     expect(message.getAttribute('role')).toBe('alert');
-    expect(message.nextElementSibling?.classList.contains('cutlab-proposal__body')).toBe(true);
+    expect(document.querySelector('[data-cut-lab-decision-error]')).toBeNull();
   });
 
   it('opens from a trigger, populates the dialog, and toggles the canonical pool lock state', () => {
     buildFixture();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
 
     const trigger = document.querySelector<HTMLButtonElement>('button[data-cut-lab-chip-card="Counterspell"]');
     const title = document.getElementById('cutlab-card-modal-title');
@@ -177,6 +213,7 @@ describe('cut-lab card modal', () => {
 
     expect(checkbox?.checked).toBe(true);
     expect(lockButton?.textContent).toBe('Unlock');
+    expect(fetchMock).not.toHaveBeenCalled();
 
     Array.from(document.querySelectorAll<HTMLInputElement>('input[name="CutLabStateJson"]')).forEach(input => {
       const parsed = JSON.parse(input.value) as CutLabStateSnapshot;

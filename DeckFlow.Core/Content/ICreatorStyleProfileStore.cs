@@ -30,12 +30,10 @@ public interface ICreatorStyleProfileStore
 
     /// <summary>
     /// Gets lightweight summaries for all stored creator style profiles.
-    /// Implementations backing the creator picker/export must override this member.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Stored creator style profile summaries, or an empty list when none exist.</returns>
-    Task<IReadOnlyList<CreatorStyleProfileSummary>> GetAllAsync(CancellationToken cancellationToken = default)
-        => throw new NotSupportedException("GetAllAsync is not supported by this implementation.");
+    Task<IReadOnlyList<CreatorStyleProfileSummary>> GetAllAsync(CancellationToken cancellationToken = default);
     /// <summary>Deletes profile data belonging to a resolved creator identity.</summary>
     Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default);
 }

@@ -25,6 +25,10 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
 
     public int GetCommanderDeckCountCalls { get; private set; }
 
+    public int GetCategoryDeckCountsForCommanderCalls { get; private set; }
+
+    public int GetCommanderCategoryKnowledgeCalls { get; private set; }
+
     public HarvestMaintenancePreview? MaintenancePreview { get; set; }
 
     public bool MaintenancePreviewBlocksUntilCancelled { get; set; }
@@ -335,8 +339,29 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
     public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
         => Task.FromResult(CategoryRowsResult);
 
-    public Task<IReadOnlyList<CategoryDeckMembership>> GetCategoryDeckMembershipForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<CategoryDeckMembership>>(Memberships);
+    public async Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, int maxRows, CancellationToken cancellationToken = default)
+    {
+        var rows = await GetCategoryRowsForCommanderAsync(commanderName, cancellationToken);
+        return rows.Count <= (long)maxRows + 1 ? rows : rows.Take(maxRows + 1).ToArray();
+    }
+
+    public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
+    {
+        GetCategoryDeckCountsForCommanderCalls++;
+        return Task.FromResult(CountMembershipDecks());
+    }
+
+    public Task<CommanderCategoryKnowledge> GetCommanderCategoryKnowledgeAsync(string commanderName, CancellationToken cancellationToken = default)
+    {
+        GetCommanderCategoryKnowledgeCalls++;
+        return Task.FromResult(new CommanderCategoryKnowledge(CategoryRowsResult, CountMembershipDecks()));
+    }
+
+    private IReadOnlyDictionary<string, int> CountMembershipDecks()
+        => Memberships
+            .Where(m => !string.IsNullOrWhiteSpace(m.Category))
+            .GroupBy(m => CategoryCanonicalizer.CanonicalKey(m.Category), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(m => m.DeckId).Distinct().Count(), StringComparer.Ordinal);
 
     public Task<int> GetCommanderDeckCountAsync(string commanderName, CancellationToken cancellationToken = default)
     {

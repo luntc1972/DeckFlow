@@ -76,7 +76,7 @@ const flushDecisionSubmit = async (): Promise<void> => {
   await new Promise(resolve => window.setTimeout(resolve, 0));
 };
 
-const buildFixture = (): void => {
+const buildFixture = (cardName = 'Counterspell'): void => {
   document.body.innerHTML = `
     <form data-cache-key="cut-lab" data-cut-lab-decide-action="/cut-lab/decide" data-cut-lab-decide-api="/api/cut-lab/decide">
       <input type="hidden" name="CutLabStateJson" value="{&quot;version&quot;:1}" />
@@ -135,7 +135,7 @@ const buildFixture = (): void => {
       <button type="button" data-cutlab-modal-lock></button>
       <button type="button" data-cutlab-modal-close>Close</button>
     </dialog>
-  `;
+  `.replaceAll('Counterspell', cardName);
 
   document.dispatchEvent(new Event('DOMContentLoaded'));
 };
@@ -238,6 +238,22 @@ const buildEnablerStarvedPatch = (): CutLabPatchResponse => {
 };
 
 describe('cut-lab structural card popup data', () => {
+  it('renders no inherited combo badge for a constructor pool card', async () => {
+    buildFixture('constructor');
+    document.body.insertAdjacentHTML('beforeend', '<div class="error-banner hidden"></div>');
+    const response = buildPatch();
+    response.patch.comboBadgeByCardName = {};
+    response.patch.structuralFindings[0].items[0].evidence = ['constructor'];
+    fetchMock.mockResolvedValue({ ok: true, json: async () => response });
+    const form = document.querySelector<HTMLFormElement>('form[action="/cut-lab/decide"]')!;
+    const button = form.querySelector<HTMLButtonElement>('[data-cut-lab-decision="accept"]')!;
+    form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+    await flushDecisionSubmit();
+    expect(document.querySelector('.error-banner')?.textContent).toBe('');
+    const chip = document.querySelector('[data-cut-lab-structural-findings-body] button[data-cut-lab-chip-card="constructor"]');
+    expect(chip).not.toBeNull();
+    expect(chip?.querySelector('.cutlab-combo-badge')).toBeNull();
+  });
   it('rebuilds structural evidence chips as popup triggers that preserve combo badges', async () => {
     buildFixture();
     fetchMock.mockResolvedValue({

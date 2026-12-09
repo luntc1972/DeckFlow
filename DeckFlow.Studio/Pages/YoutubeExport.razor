@@ -1,0 +1,32 @@
+@page "/youtube-export"
+@inherits StudioCancellableComponentBase
+
+<PageTitle>YouTube Export</PageTitle>
+<h1 class="h4 fw-semibold">YouTube Channel Export</h1>
+<p class="text-muted">Download recent uploads with titles, view counts, upload dates and URLs.</p>
+<article class="content px-4">
+    <form @onsubmit="ExportAsync" @onsubmit:preventDefault>
+        <fieldset disabled="@_inFlight">
+            <div class="mb-3">
+                <label for="channel" class="form-label">Channel</label>
+                <input id="channel" class="form-control" type="text" @bind="_channel" placeholder="@@handle or channel URL" autocomplete="off" />
+            </div>
+            <div class="mb-3">
+                <label for="video-count" class="form-label">Max videos</label>
+                <input id="video-count" class="form-control" type="number" min="1" max="500" @bind="_limit" />
+            </div>
+            <div class="mb-3">
+                <label for="format" class="form-label">Format</label>
+                <select id="format" class="form-select" @bind="_format">
+                    <option value="txt">Text file (.txt)</option>
+                    <option value="csv">CSV (.csv)</option>
+                </select>
+            </div>
+            <button class="btn btn-primary" type="submit" disabled="@_inFlight">@(_inFlight ? "Fetching from YouTube… this can take a minute" : "Download list")</button>
+        </fieldset>
+    </form>
+    @if (_message is not null)
+    {
+        <div class="alert alert-danger mt-3" role="alert">@_message</div>
+    }
+</article>

@@ -66,7 +66,7 @@ public sealed class BlockedPageTests : BunitContext
     }
 
     [Fact]
-    public void BlockedPage_Unblock_RemovesRow()
+    public async Task BlockedPage_Unblock_RemovesRow()
     {
         var videos = new[]
         {
@@ -83,8 +83,9 @@ public sealed class BlockedPageTests : BunitContext
         // Why: default 1s timeout flaked when Web+Core suites ran concurrently in a full-solution test run.
         cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
 
-        // Why: retry Find+Click if the post-load re-render leaves a stale event-handler id.
-        cut.WaitForAssertion(() => cut.Find("button[aria-label='Unblock abc123']").Click(), UnblockTimeout);
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unblock abc123']").HasAttribute("disabled")), UnblockTimeout);
+
+        await cut.ClickAsync("button[aria-label='Unblock abc123']");
 
         cut.WaitForAssertion(
             () =>
@@ -96,7 +97,7 @@ public sealed class BlockedPageTests : BunitContext
     }
 
     [Fact]
-    public void BlockedPage_UnblockResultFailure_KeepsRowAndShowsSafeError()
+    public async Task BlockedPage_UnblockResultFailure_KeepsRowAndShowsSafeError()
     {
         var videos = new[]
         {
@@ -125,8 +126,9 @@ public sealed class BlockedPageTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
 
-        // Why: retry Find+Click if the post-load re-render leaves a stale event-handler id.
-        cut.WaitForAssertion(() => cut.Find("button[aria-label='Unblock abc123']").Click(), UnblockTimeout);
+        cut.WaitForAssertion(() => Assert.False(cut.Find("button[aria-label='Unblock abc123']").HasAttribute("disabled")), UnblockTimeout);
+
+        await cut.ClickAsync("button[aria-label='Unblock abc123']");
 
         cut.WaitForAssertion(() =>
         {

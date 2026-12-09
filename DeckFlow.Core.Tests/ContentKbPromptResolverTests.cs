@@ -13,7 +13,7 @@ public sealed class ContentKbPromptResolverTests
 
     [Theory]
     [InlineData("content-kb/slug/abc123.md", "content-kb/slug/abc123.prompt.md")]
-    [InlineData("content-kb/The-Command-Zone/xY_9.md", "content-kb/The-Command-Zone/xY_9.prompt.md")]
+    [InlineData("content-kb/Example-Channel/xY_9.md", "content-kb/Example-Channel/xY_9.prompt.md")]
     public void PromptPathFor_MapsNotesPathToSibling(string notesPath, string expected)
         => Assert.Equal(expected, ContentKbPromptResolver.PromptPathFor(notesPath));
 

@@ -436,14 +436,25 @@ describe('Cut Lab navigation shortcuts', () => {
     expect(document.querySelector('dialog[open]')).toBeNull();
   });
 
-  it('LockCallout_CommanderOnlyAndLockUnlock_TogglesNonCommanderVisibility', () => {
+  it('LockCallout_CommanderOnlyAndLockUnlock_TogglesNonCommanderVisibility', async () => {
     buildFixture(addNavigationFixture);
     const callout = document.querySelector<HTMLElement>('[data-cut-lab-lock-callout]')!;
-    const lock = document.querySelector<HTMLInputElement>('[data-cut-lab-lock-card="Working Card"]')!;
+    const lock = () => document.querySelector<HTMLInputElement>('[data-cut-lab-lock-card="Working Card"]')!;
+    lock().setAttribute('data-cut-lab-lock-control', '');
+    fetchMock.mockImplementation(async (_url: string, request: RequestInit) => ({
+      ok: true,
+      json: async () => ({ patch: buildPatch(JSON.parse(request.body as string).cutLabStateJson, {
+        cutsMade: [{ cardName: 'Cut Card', roundKey: 'round-1', roundLabel: 'Round 1', ordinal: 1 }],
+      }) }),
+    }));
     expect(callout.hidden).toBe(false);
-    lock.click();
+    lock().click();
     expect(callout.hidden).toBe(true);
-    lock.click();
+    expect(lock().disabled).toBe(true);
+    await vi.waitFor(() => expect(lock().disabled).toBe(false));
+    expect(lock().checked).toBe(true);
+    lock().click();
+    await vi.waitFor(() => expect(lock().disabled).toBe(false));
     expect(callout.hidden).toBe(false);
   });
 

@@ -37,7 +37,7 @@ public sealed class EnsureYoutubeSourceTests
     [Fact]
     public async Task EnsureYoutubeSourceAsync_AlreadyExistsDisabled_ResolvesIdViaUrlAndEnables()
     {
-        const string url = "https://www.youtube.com/@playtowinmtg";
+        const string url = "https://www.youtube.com/@TempoLanternChannel";
         const long existingId = 12;
 
         // Why: InsertException simulates the UNIQUE constraint violation AddSourceAsync handles.
@@ -52,8 +52,8 @@ public sealed class EnsureYoutubeSourceTests
                 new ContentSource
                 {
                     Id = existingId,
-                    SourceSlug = "play-to-win",
-                    DisplayName = "Play to Win",
+                    SourceSlug = "tempo-lantern",
+                    DisplayName = "Tempo Lantern",
                     SourceType = ContentSourceType.Youtube,
                     SourceUrl = url,
                     IsEnabled = true,
@@ -63,8 +63,8 @@ public sealed class EnsureYoutubeSourceTests
             ByUrlSource = new ContentSource
             {
                 Id = existingId,
-                SourceSlug = "play-to-win",
-                DisplayName = "Play to Win",
+                SourceSlug = "tempo-lantern",
+                DisplayName = "Tempo Lantern",
                 SourceType = ContentSourceType.Youtube,
                 SourceUrl = url,
                 IsEnabled = false,
@@ -73,7 +73,7 @@ public sealed class EnsureYoutubeSourceTests
         };
 
         var result = await CreateOrchestrator(store)
-            .EnsureYoutubeSourceAsync(url, "Play to Win");
+            .EnsureYoutubeSourceAsync(url, "Tempo Lantern");
 
         Assert.True(result.Success);
         Assert.Equal(ContentSourceResult.ContentSourceOutcome.AlreadyExistsSameUrl, result.Outcome);

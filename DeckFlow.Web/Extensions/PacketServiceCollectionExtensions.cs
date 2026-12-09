@@ -34,7 +34,7 @@ public static class PacketServiceCollectionExtensions
     /// <remarks>
     /// Depends on: <c>AddDeckFlowScryfallServices()</c> (IScryfallCardResolver, banlist,
     /// spellbook, set, EDH), <c>AddDeckFlowPromptVariants()</c> (registries), and
-    /// <c>ICategoryKnowledgeStore</c>, <c>ICommanderCategoryService</c>, <c>IMemoryCache</c>, and
+    /// <c>ICategoryKnowledgeReader</c>, <c>ICommanderCategoryService</c>, <c>IMemoryCache</c>, and
     /// <c>IDeckEntryLoader</c> registered separately in
     /// Program.cs before the <c>builder.Build()</c> call.
     /// </remarks>
@@ -90,7 +90,7 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<IDeckEntryLoader>(),
                 sp.GetRequiredService<ICommanderSpellbookService>(),
                 sp.GetRequiredService<IEdhTop16Client>(),
-                sp.GetRequiredService<ICategoryKnowledgeStore>(),
+                sp.GetRequiredService<ICategoryKnowledgeReader>(),
                 sp.GetRequiredService<PrimerPromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),
                 sp.GetRequiredService<IOptions<AiPlatformOptions>>(),

@@ -4,7 +4,6 @@ using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using System.Reflection;
 
 namespace DeckFlow.Studio.Tests;
 
@@ -20,16 +19,6 @@ public sealed class CreatorSuppressionRegistrationTests
         Assert.IsAssignableFrom<ICreatorSuppressionStore>(provider.GetRequiredService<ICreatorSuppressionStore>());
         Assert.IsAssignableFrom<ICreatorIdentityResolver>(provider.GetRequiredService<ICreatorIdentityResolver>());
         Assert.IsAssignableFrom<IContentVideoStore>(provider.GetRequiredService<IContentVideoStore>());
-    }
-
-    [Fact]
-    public void StudioProdFactory_CreatesStoreWithSuppressionDependency()
-    {
-        var store = new ProdStoreFactory().Create("Host=localhost;Database=deckflow;Username=test;Password=test");
-
-        Assert.NotNull(typeof(ContentSiteIndexStore)
-            .GetField("_suppressionFilter", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(store));
     }
 
     [Fact]

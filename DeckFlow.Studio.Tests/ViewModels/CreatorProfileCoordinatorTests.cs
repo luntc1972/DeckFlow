@@ -1,0 +1,664 @@
+using DeckFlow.Core.Content;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
+using DeckFlow.Core.Models;
+using DeckFlow.Studio.Models;
+using DeckFlow.Studio.ViewModels;
+using DeckFlow.Studio.Services.CreatorStyle;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace DeckFlow.Studio.Tests.ViewModels;
+
+/// <summary>
+/// Tests for <see cref="CreatorProfileCoordinator"/> covering form rendering, validation,
+/// crawl/build orchestration, and action-boundary error handling (PTOOL-04).
+/// </summary>
+public sealed class CreatorProfileCoordinatorTests
+{
+    [Fact]
+    public void Index_RendersEmptyForm()
+    {
+        var controller = Build();
+
+        var result = new CreatorProfileViewModel();
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.Equal("archidekt", model.Platform);
+        Assert.Null(model.Profile);
+        Assert.Null(model.Report);
+        Assert.Null(model.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Run_BlankSlug_AddsModelError_AndSkipsPipeline()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var calls = new List<string>();
+        var controller = Build(store, buildDetailedAsync: (slug, platform, ct) =>
+        {
+            calls.Add("build");
+            return Task.FromResult(NewBuildResult(slug, platform));
+        });
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "   ",
+            Username = "user",
+            Platform = "archidekt",
+        });
+
+        Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.NotEmpty(result.ValidationErrors);
+        Assert.Contains(result.ValidationErrors[nameof(CreatorProfileInputModel.Slug)], e => !string.IsNullOrEmpty(e));
+        Assert.Empty(store.Upserts);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
+    public async Task Run_BlankUsername_AddsModelError_AndSkipsPipeline()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var calls = new List<string>();
+        var controller = Build(store, buildDetailedAsync: (slug, platform, ct) =>
+        {
+            calls.Add("build");
+            return Task.FromResult(NewBuildResult(slug, platform));
+        });
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "   ",
+            Platform = "archidekt",
+        });
+
+        Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.NotEmpty(result.ValidationErrors);
+        Assert.Contains(result.ValidationErrors[nameof(CreatorProfileInputModel.Username)], e => !string.IsNullOrEmpty(e));
+        Assert.Empty(store.Upserts);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
+    public async Task Run_InvalidPlatform_AddsModelError_AndSkipsPipeline()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var calls = new List<string>();
+        var controller = Build(store, buildDetailedAsync: (slug, platform, ct) =>
+        {
+            calls.Add("build");
+            return Task.FromResult(NewBuildResult(slug, platform));
+        });
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "user",
+            Platform = "tappedout",
+        });
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.NotEmpty(result.ValidationErrors);
+        Assert.Contains(result.ValidationErrors[nameof(CreatorProfileInputModel.Platform)], e => e.Contains("archidekt|moxfield", StringComparison.Ordinal));
+        Assert.Empty(store.Upserts);
+        Assert.Empty(calls);
+        Assert.Equal("tappedout", model.Platform);
+    }
+
+    [Fact]
+    public async Task Run_InjectedTimeProvider_StampsUpdatedUtc()
+    {
+        var now = new DateTimeOffset(2030, 4, 5, 6, 7, 8, TimeSpan.Zero);
+        var store = new FakeCreatorProfileSourceStore();
+        var coordinator = Build(store, timeProvider: new FakeSuppressionTimeProvider(now));
+
+        await coordinator.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "creator",
+            Username = "CreatorUser",
+            Platform = "moxfield",
+        });
+
+        Assert.Equal(now, Assert.Single(store.Upserts).UpdatedUtc);
+    }
+
+    [Fact]
+    public async Task Run_HappyPath_UpsertsCarriesForwardWeightsBuildsAndReports()
+    {
+        var existing = new CreatorProfileSource
+        {
+            Slug = "new-slug",
+            Platform = "moxfield",
+            ProfileUsername = "CreatorUser",
+            ProfileUrl = "https://moxfield.example/creatoruser",
+            FolderWeights = new Dictionary<int, double> { [7] = 0.5 },
+            WeightsUncurated = false,
+            LastCrawledUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+            UpdatedUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+        };
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var callOrder = new List<string>();
+        var profile = NewProfile("new-slug", "moxfield");
+        var controller = Build(
+            store,
+            buildDetailedAsync: (slug, platform, ct) =>
+            {
+                callOrder.Add("build");
+                return Task.FromResult(NewBuildResult(slug, platform, profile));
+            },
+            timeProvider: new FakeSuppressionTimeProvider(new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero)));
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "  New-Slug  ",
+            Username = "CreatorUser",
+            Platform = "moxfield",
+        });
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+
+        Assert.Single(store.Upserts);
+        Assert.Equal("new-slug", store.Upserts[0].Slug);
+        Assert.Equal("moxfield", store.Upserts[0].Platform);
+        Assert.Equal("CreatorUser", store.Upserts[0].ProfileUsername);
+        Assert.Equal(existing.FolderWeights, store.Upserts[0].FolderWeights);
+        Assert.False(store.Upserts[0].WeightsUncurated);
+        Assert.Equal(existing.ProfileUrl, store.Upserts[0].ProfileUrl);
+        Assert.Equal(["build"], callOrder);
+        Assert.Same(profile, model.Profile);
+        Assert.NotNull(model.Report);
+        Assert.Equal(2, model.Report!.DeckCount);
+    }
+
+    [Fact]
+    public async Task Run_UnchangedIdentity_PreservesLastCrawled()
+    {
+        var existing = new CreatorProfileSource
+        {
+            Slug = "slug",
+            Platform = "archidekt",
+            ProfileUsername = "same-user",
+            ProfileUrl = "https://archidekt.example/same-user",
+            FolderWeights = new Dictionary<int, double>(),
+            WeightsUncurated = true,
+            LastCrawledUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+            UpdatedUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+        };
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var controller = Build(
+            store,
+            buildDetailedAsync: (slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform)));
+
+        await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "same-user",
+            Platform = "archidekt",
+        });
+
+        Assert.Equal(existing.LastCrawledUtc, store.Upserts[0].LastCrawledUtc);
+    }
+
+    [Fact]
+    public async Task Run_UsernameChange_ClearsLastCrawled()
+    {
+        var existing = new CreatorProfileSource
+        {
+            Slug = "slug",
+            Platform = "archidekt",
+            ProfileUsername = "old-user",
+            FolderWeights = new Dictionary<int, double>(),
+            WeightsUncurated = true,
+            LastCrawledUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+            UpdatedUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+        };
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var controller = Build(
+            store,
+            buildDetailedAsync: (slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform)));
+
+        await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "new-user",
+            Platform = "archidekt",
+        });
+
+        Assert.Null(store.Upserts[0].LastCrawledUtc);
+    }
+
+    [Fact]
+    public async Task Run_PlatformChange_ClearsLastCrawled()
+    {
+        var existing = new CreatorProfileSource
+        {
+            Slug = "slug",
+            Platform = "archidekt",
+            ProfileUsername = "same-user",
+            FolderWeights = new Dictionary<int, double>(),
+            WeightsUncurated = true,
+            LastCrawledUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+            UpdatedUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+        };
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var controller = Build(
+            store,
+            buildDetailedAsync: (slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform)));
+
+        await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "same-user",
+            Platform = "moxfield",
+        });
+
+        Assert.Null(store.Upserts[0].LastCrawledUtc);
+    }
+
+    [Fact]
+    public async Task Run_ForceRefresh_ClearsLastCrawledRegardlessOfIdentity()
+    {
+        var existing = new CreatorProfileSource
+        {
+            Slug = "slug",
+            Platform = "archidekt",
+            ProfileUsername = "same-user",
+            FolderWeights = new Dictionary<int, double>(),
+            WeightsUncurated = true,
+            LastCrawledUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+            UpdatedUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+        };
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var controller = Build(
+            store,
+            buildDetailedAsync: (slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform)));
+
+        await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "same-user",
+            Platform = "archidekt",
+            ForceRefresh = true,
+        });
+
+        Assert.Null(store.Upserts[0].LastCrawledUtc);
+    }
+
+    [Fact]
+    public async Task Run_BuildCanceled_ReRendersWithTimeoutMessage_AndNoReport()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var controller = Build(
+            store,
+            buildDetailedAsync: (slug, platform, ct) => Task.FromException<MeasuredStyleBuildResult>(new OperationCanceledException()));
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "user",
+            Platform = "archidekt",
+        });
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.NotNull(model.ErrorMessage);
+        Assert.Contains("timed out", model.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(model.Report);
+        Assert.Null(model.Profile);
+    }
+
+    [Fact]
+    public async Task Run_BuildThrowsGeneralException_ReRendersWithFailureMessage_AndNoReport()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var controller = Build(
+            store,
+            buildDetailedAsync: (slug, platform, ct) => Task.FromException<MeasuredStyleBuildResult>(new InvalidOperationException("boom")));
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "user",
+            Platform = "archidekt",
+        });
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.NotNull(model.ErrorMessage);
+        Assert.DoesNotContain("timed out", model.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(model.Report);
+        Assert.Null(model.Profile);
+    }
+
+    [Fact]
+    public async Task Run_BuildReturnsZeroSamples_RendersReportWithZeroDeckCount_DoesNotThrow()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var emptyResult = new MeasuredStyleBuildResult
+        {
+            Profile = NewProfile("slug", "archidekt"),
+            Samples = [],
+            CardCategories = new Dictionary<string, IReadOnlyList<string>>(),
+            Baseline = new GlobalCategoryBaseline
+            {
+                TotalDecks = 0,
+                DecksWithCategory = new Dictionary<string, int>(),
+                DecksWithCategoryPair = new Dictionary<string, int>(),
+            },
+        };
+        var controller = Build(
+            store,
+            buildDetailedAsync: (slug, platform, ct) => Task.FromResult(emptyResult));
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "user",
+            Platform = "archidekt",
+        });
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.NotNull(model.Report);
+        Assert.Equal(0, model.Report!.DeckCount);
+        Assert.Null(model.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task Run_BuildDelegateBlocksPastShortTestTimeout_ReRendersWithTimeoutMessage()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var controller = Build(
+            store,
+            buildDetailedAsync: async (slug, platform, ct) =>
+            {
+                await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false);
+                return NewBuildResult(slug, platform);
+            },
+            runTimeout: TimeSpan.FromMilliseconds(50));
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = "slug",
+            Username = "user",
+            Platform = "archidekt",
+        });
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.NotNull(model.ErrorMessage);
+        Assert.Contains("timed out", model.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Run_SuppressedCreator_ReturnsRefusalWithoutBuildOrUpsert()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var suppressionStore = new FakeCreatorSuppressionStore();
+        suppressionStore.Suppressed.Add("suppressed");
+        var calls = new List<string>();
+        var controller = Build(store, (slug, platform, ct) => { calls.Add("build"); return Task.FromResult(NewBuildResult(slug, platform)); }, suppressionStore: suppressionStore);
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel { Slug = "suppressed", Username = "user", Platform = "archidekt" });
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.Equal("This creator is suppressed and cannot be rebuilt.", model.ErrorMessage);
+        Assert.Empty(calls);
+        Assert.Empty(store.Upserts);
+
+        var control = await controller.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" });
+        Assert.IsType<CreatorProfileViewModel>(control);
+        Assert.Single(calls);
+        Assert.Single(store.Upserts);
+    }
+
+    [Fact]
+    public async Task Run_LinkedSuppressedCreator_ReturnsRefusalWhileUnrelatedControlBuilds()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        ICreatorSuppressionGate gate = CreatorSuppressionGateFixture.LinkedRepresentation("requested-slug", "linked-display");
+        var calls = new List<string>();
+        var controller = Build(
+            store,
+            (slug, platform, ct) => { calls.Add(slug); return Task.FromResult(NewBuildResult(slug, platform)); },
+            suppressionGate: gate);
+
+        Assert.True(await gate.IsSuppressedAsync("requested-slug"));
+
+        var suppressed = await controller.RunAsync(new CreatorProfileInputModel { Slug = "requested-slug", Username = "user", Platform = "archidekt" });
+        var model = Assert.IsType<CreatorProfileViewModel>(suppressed);
+        Assert.Equal("This creator is suppressed and cannot be rebuilt.", model.ErrorMessage);
+
+        var control = await controller.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" });
+        Assert.IsType<CreatorProfileViewModel>(control);
+        Assert.Equal(["control"], calls);
+        Assert.Single(store.Upserts);
+    }
+
+    [Fact]
+    public async Task Run_SuppressedCreator_HidesStoredProfileData()
+    {
+        var existing = new CreatorProfileSource { Slug = "suppressed", Platform = "archidekt", ProfileUsername = "stored-user", ProfileUrl = "https://example.test/private", FolderWeights = new Dictionary<int, double>(), UpdatedUtc = DateTimeOffset.UtcNow };
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var suppressionStore = new FakeCreatorSuppressionStore();
+        suppressionStore.Suppressed.Add("suppressed");
+        var controller = Build(store, suppressionStore: suppressionStore);
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel { Slug = "suppressed", Username = "submitted-user", Platform = "archidekt" });
+
+        var model = Assert.IsType<CreatorProfileViewModel>(result);
+        Assert.Equal("This creator is suppressed and cannot be rebuilt.", model.ErrorMessage);
+        Assert.Null(model.Profile);
+        Assert.Null(model.Report);
+        Assert.Equal("submitted-user", model.Username);
+        Assert.Empty(store.Upserts);
+
+        var control = new CreatorProfileSource { Slug = "control", Platform = "archidekt", ProfileUsername = "control-user", ProfileUrl = "https://example.test/control", FolderWeights = new Dictionary<int, double>(), UpdatedUtc = DateTimeOffset.UtcNow };
+        var controlStore = new FakeCreatorProfileSourceStore(control);
+        var controlResult = await Build(controlStore, suppressionStore: new FakeCreatorSuppressionStore()).RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "control-user", Platform = "archidekt" });
+        var controlModel = Assert.IsType<CreatorProfileViewModel>(controlResult);
+        Assert.Equal("control", controlModel.Profile?.Slug);
+        Assert.Equal("archidekt", controlModel.Profile?.Platform);
+    }
+
+    [Fact]
+    public async Task Run_SuppressionReadFailure_ReturnsNoticeWithoutBuildOrUpsert()
+    {
+        var readableStore = new FakeCreatorProfileSourceStore();
+        var readableCalls = new List<string>();
+        var readableController = Build(readableStore, (slug, platform, ct) => { readableCalls.Add("build"); return Task.FromResult(NewBuildResult(slug, platform)); }, suppressionStore: new FakeCreatorSuppressionStore());
+        Assert.IsType<CreatorProfileViewModel>(await readableController.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" }));
+        Assert.Single(readableCalls);
+        Assert.Single(readableStore.Upserts);
+
+        var store = new FakeCreatorProfileSourceStore();
+        var suppressionStore = new FakeCreatorSuppressionStore { ReadException = new InvalidOperationException("suppression unavailable") };
+        var calls = new List<string>();
+        var logger = new LevelLogger<CreatorProfileCoordinator>();
+        var controller = Build(store, (slug, platform, ct) => { calls.Add("build"); return Task.FromResult(NewBuildResult(slug, platform)); }, suppressionStore: suppressionStore, logger: logger);
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" });
+
+        Assert.Equal("Could not check creator suppression. Try again.", result.ErrorMessage);
+        Assert.Equal(LogLevel.Error, Assert.Single(logger.Levels));
+        Assert.Equal("Creator suppression check failed for {CreatorSlug}.", Assert.Single(logger.Templates));
+        Assert.Empty(calls);
+        Assert.Empty(store.Upserts);
+    }
+
+    [Fact]
+    public async Task Run_SuppressionReadFailure_HidesStoredProfileData()
+    {
+        var readableStore = new FakeCreatorProfileSourceStore();
+        var readableController = Build(readableStore, suppressionStore: new FakeCreatorSuppressionStore());
+        Assert.IsType<CreatorProfileViewModel>(await readableController.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" }));
+        Assert.Single(readableStore.Upserts);
+
+        var stored = new CreatorProfileSource { Slug = "suppressed", Platform = "archidekt", ProfileUsername = "stored-user", ProfileUrl = "https://example.test/private", FolderWeights = new Dictionary<int, double>(), UpdatedUtc = DateTimeOffset.UtcNow };
+        var store = new FakeCreatorProfileSourceStore(stored);
+        var calls = new List<string>();
+        var controller = Build(store, (slug, platform, ct) => { calls.Add("build"); return Task.FromResult(NewBuildResult(slug, platform)); }, suppressionStore: new FakeCreatorSuppressionStore { ReadException = new InvalidOperationException("suppression unavailable") });
+
+        var result = await controller.RunAsync(new CreatorProfileInputModel { Slug = "suppressed", Username = "user", Platform = "archidekt" });
+
+        Assert.Equal("Could not check creator suppression. Try again.", result.ErrorMessage);
+        Assert.Empty(calls);
+        Assert.Empty(store.Upserts);
+    }
+
+    [Fact]
+    public async Task Run_BuildCanceled_LogsWarningNotError()
+    {
+        var logger = new LevelLogger<CreatorProfileCoordinator>();
+        var coordinator = Build(buildDetailedAsync: (_, _, _) => throw new OperationCanceledException(), logger: logger);
+        await coordinator.RunAsync(new CreatorProfileInputModel { Slug = "sample", Username = "user" });
+        Assert.Contains(LogLevel.Warning, logger.Levels);
+        Assert.DoesNotContain(LogLevel.Error, logger.Levels);
+    }
+
+    [Fact]
+    public async Task Run_SuppressionReadCanceled_ReturnsCancellationNotice()
+    {
+        var logger = new LevelLogger<CreatorProfileCoordinator>();
+        var controller = Build(suppressionStore: new FakeCreatorSuppressionStore { ReadException = new OperationCanceledException() }, logger: logger);
+        var result = await controller.RunAsync(new CreatorProfileInputModel { Slug = "control", Username = "user", Platform = "archidekt" });
+        Assert.Equal("Creator suppression check was canceled.", result.ErrorMessage);
+        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Levels));
+    }
+
+    internal sealed class LevelLogger<T> : ILogger<T>
+    {
+        public List<LogLevel> Levels { get; } = [];
+        public List<string?> Templates { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Levels.Add(logLevel);
+            Templates.Add((state as IEnumerable<KeyValuePair<string, object?>>)?.FirstOrDefault(pair => pair.Key == "{OriginalFormat}").Value?.ToString());
+        }
+    }
+
+    internal static CreatorProfileCoordinator Build(
+        FakeCreatorProfileSourceStore? store = null,
+        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? buildDetailedAsync = null,
+        TimeProvider? timeProvider = null,
+        TimeSpan? runTimeout = null,
+        ICreatorSuppressionStore? suppressionStore = null,
+        ICreatorSuppressionGate? suppressionGate = null,
+        ILogger<CreatorProfileCoordinator>? logger = null)
+    {
+        return new CreatorProfileCoordinator(
+            store ?? new FakeCreatorProfileSourceStore(),
+            buildDetailedAsync ?? ((slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform))),
+            timeProvider ?? new FakeSuppressionTimeProvider(new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero)),
+            logger ?? NullLogger<CreatorProfileCoordinator>.Instance,
+            runTimeout,
+            suppressionGate ?? new FakeCreatorSuppressionGate(suppressionStore ?? new FakeCreatorSuppressionStore()));
+    }
+
+    private static CreatorStyleProfile NewProfile(string slug, string platform) =>
+        new()
+        {
+            Slug = slug,
+            Platform = platform,
+            MinDecks = 7,
+            InsufficientSample = false,
+            MeasuredMetrics =
+            [
+                new MeasuredMetric
+                {
+                    Metric = "category_ratio:ramp",
+                    Value = 12.3456,
+                    NumDecks = 7,
+                },
+            ],
+            UpdatedUtc = new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero),
+        };
+
+    private static IReadOnlyList<CreatorDeckSample> NewSamples() =>
+    [
+        new CreatorDeckSample
+        {
+            DeckId = "deck-1",
+            CardCount = 100,
+            FolderName = "Brew Box",
+            ConfidenceMarker = "ok",
+            Entries =
+            [
+                NewEntry("Sol Ring", "mainboard"),
+                NewEntry("Arcane Signet", "mainboard"),
+                NewEntry("Atraxa, Praetors' Voice", "commander"),
+            ],
+        },
+        new CreatorDeckSample
+        {
+            DeckId = "deck-2",
+            CardCount = 100,
+            FolderName = "League",
+            ConfidenceMarker = "ok",
+            Entries =
+            [
+                NewEntry("Sol Ring", "mainboard"),
+                NewEntry("Arcane Signet", "mainboard"),
+                NewEntry("Derevi, Empyrial Tactician", "commander"),
+            ],
+        },
+    ];
+
+    private static DeckEntry NewEntry(string name, string board) =>
+        new()
+        {
+            Name = name,
+            NormalizedName = name.ToLowerInvariant(),
+            Quantity = 1,
+            Board = board,
+        };
+
+    private static MeasuredStyleBuildResult NewBuildResult(string slug, string platform, CreatorStyleProfile? profile = null) =>
+        new()
+        {
+            Profile = profile ?? NewProfile(slug, platform),
+            Samples = NewSamples(),
+            CardCategories = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Sol Ring"] = ["Ramp"],
+                ["Arcane Signet"] = ["Ramp"],
+                ["Atraxa, Praetors' Voice"] = ["Commander"],
+                ["Derevi, Empyrial Tactician"] = ["Commander"],
+            },
+            Baseline = new GlobalCategoryBaseline
+            {
+                TotalDecks = 10,
+                DecksWithCategory = new Dictionary<string, int>(),
+                DecksWithCategoryPair = new Dictionary<string, int>(),
+            },
+        };
+
+    /// <summary>
+    /// Stateful in-memory stand-in for <see cref="ICreatorProfileSourceStore"/> recording every
+    /// upsert so facts can assert what the controller persisted.
+    /// </summary>
+    internal sealed class FakeCreatorProfileSourceStore(CreatorProfileSource? existing = null) : ICreatorProfileSourceStore
+    {
+        public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
+        private readonly CreatorProfileSource? _existing = existing;
+
+        public List<CreatorProfileSource> Upserts { get; } = [];
+
+        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<CreatorProfileSource?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default)
+            => Task.FromResult(_existing);
+
+        public Task SetLastCrawledAsync(string slug, DateTimeOffset whenUtc, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task UpsertAsync(CreatorProfileSource source, CancellationToken cancellationToken = default)
+        {
+            Upserts.Add(source);
+            return Task.CompletedTask;
+        }
+    }
+}

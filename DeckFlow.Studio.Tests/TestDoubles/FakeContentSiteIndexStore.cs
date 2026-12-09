@@ -11,30 +11,16 @@ namespace DeckFlow.Studio.Tests;
 /// </summary>
 internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
 {
-    public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
     public List<ContentSiteIndexRow> Rows { get; } = new();
 
     // Approval-status call tracking
     public List<(string Type, string Value, string Status)> SingleApprovalCalls { get; } = new();
     public List<(IReadOnlyList<(string Type, string Value)> Keys, string Status)> BatchApprovalCalls { get; } = new();
 
-    // Upsert-method call tracking — lets SC3 (D-08) assert ONLY UpsertContentColumnsOnlyAsync
-    // was invoked on the prod store (never the two full-row upserts).
+    // Tracks which upsert method is invoked.
     public List<string> UpsertMethodCalls { get; } = new();
 
     public List<(IReadOnlyList<(string Type, string Value)> Keys, DateTimeOffset PushedUtc)> StampCalls { get; } = new();
-
-    public List<(IReadOnlyList<(string Type, string Value)> Keys, bool Visible)> VisibilityKeyCalls { get; } = new();
-
-    // Reconcile Apply routes its destructive soft-hide through HideSeedManagedAsync (ownership-scoped),
-    // NOT the ownership-agnostic SetVisibilityAsync — this list lets Apply tests assert the safe path.
-    public List<IReadOnlyList<(string Type, string Value)>> HideSeedManagedKeyCalls { get; } = new();
-
-    // D-10 awaiting-confirm marker call tracking (90-05) — the interface declares these as throwing
-    // default interface methods, so this fake real-implements + tracks them for assertion.
-    public List<(IReadOnlyList<(string Type, string Value)> Keys, DateTimeOffset WhenUtc)> SetAwaitingConfirmCalls { get; } = new();
-
-    public List<IReadOnlyList<(string Type, string Value)>> ClearAwaitingConfirmCalls { get; } = new();
 
     // Batch-upsert call tracking
     public List<IReadOnlyList<ContentSiteIndexRow>> BatchUpsertCalls { get; } = new();
@@ -70,12 +56,6 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         throw new InvalidOperationException("full-row upsert is forbidden on the prod store");
     }
 
-    public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
-    {
-        // MEDIUM-4: full-row upsert is forbidden on the prod store (see UpsertRowAsync).
-        UpsertMethodCalls.Add("UpsertRowPreservingVisibilityAsync");
-        throw new InvalidOperationException("full-row upsert is forbidden on the prod store");
-    }
 
     public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
     {
@@ -133,11 +113,18 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
             (naturalKeyType == ContentSourceType.Youtube && r.YoutubeVideoId == naturalKeyValue)
             || (naturalKeyType == ContentSourceType.Podcast && r.RssGuid == naturalKeyValue)));
 
-    public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Rows.Where(r => r.IsVisible).ToList());
+
+    public Exception? ThrowOnApprovedReadAfterStamp { get; set; }
 
     public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Rows.Where(r => r.ApprovalStatus == "approved").ToList());
+    {
+        if (StampCalls.Count > 0 && ThrowOnApprovedReadAfterStamp is not null)
+        {
+            throw ThrowOnApprovedReadAfterStamp;
+        }
+
+        return Task.FromResult<IReadOnlyList<ContentSiteIndexRow>>(Rows.Where(r => r.ApprovalStatus == "approved").ToList());
+    }
 
     public Task<IReadOnlyList<ContentSiteIndexRow>> GetAllRowsAsync(CancellationToken cancellationToken = default)
     {
@@ -152,38 +139,8 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
     public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
         => Task.FromResult(Rows.FirstOrDefault(r => r.Id == id));
 
-    public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default)
-        => Task.FromResult(Rows.FirstOrDefault(r => r.Id == id && r.IsVisible && r.ApprovalStatus == "approved"));
 
-    public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default)
-    {
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            if (Rows[i].Id == id)
-            {
-                Rows[i] = Rows[i] with { IsVisible = visible };
-                count++;
-            }
-        }
 
-        return Task.FromResult(count);
-    }
-
-    public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default)
-    {
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            if (Rows[i].Id == id)
-            {
-                Rows[i] = Rows[i] with { IsHidden = hidden };
-                count++;
-            }
-        }
-
-        return Task.FromResult(count);
-    }
 
     public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default)
     {
@@ -191,53 +148,9 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         return Task.FromResult(removed);
     }
 
-    public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default)
-    {
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            if (Rows[i].Id == id)
-            {
-                Rows[i] = Rows[i] with { IsEvergreen = evergreen };
-                count++;
-            }
-        }
 
-        return Task.FromResult(count);
-    }
 
-    public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default)
-    {
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            if (Rows[i].Source == source)
-            {
-                Rows[i] = Rows[i] with { IsVisible = visible };
-                count++;
-            }
-        }
 
-        return Task.FromResult(count);
-    }
-
-    public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default)
-        => Task.FromResult(Rows.Count(row => identity.DisplayNames.Contains(row.Source, StringComparer.OrdinalIgnoreCase)));
-
-    public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default)
-    {
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            if (Rows[i].Source == source)
-            {
-                Rows[i] = Rows[i] with { IsHidden = hidden };
-                count++;
-            }
-        }
-
-        return Task.FromResult(count);
-    }
 
     public Task<int> SetApprovalStatusAsync(
         string naturalKeyType,
@@ -264,140 +177,58 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         return Task.FromResult(count);
     }
 
-    // If set, StampPushedToProdAsync throws this exception. Lets the PublishCoordinator
+    // If set, MarkExportedAsync throws this exception. Lets the PublishCoordinator
     // local-stamp-failed (non-fatal) path be exercised without a live store.
     public Exception? ThrowOnStamp { get; set; }
 
-    public Task<int> StampPushedToProdAsync(
+    public Action? AfterStamp { get; set; }
+
+    public Task<int> MarkExportedAsync(
         IReadOnlyList<(string Type, string Value)> keys,
         DateTimeOffset pushedUtc,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(keys);
         if (ThrowOnStamp is not null)
         {
             throw ThrowOnStamp;
         }
 
         StampCalls.Add((keys, pushedUtc));
-        var count = 0;
         for (var i = 0; i < Rows.Count; i++)
         {
-            var naturalKey = ContentIndexExportRow.From(Rows[i]);
-            var match = keys.Any(key =>
-                key.Type == naturalKey.NaturalKeyType
-                && key.Value == naturalKey.NaturalKeyValue);
-            if (!match)
+            if (Rows[i].PushedToProdUtc is not null)
             {
-                continue;
+                Rows[i] = Rows[i] with { IsVisible = false };
             }
-
-            Rows[i] = Rows[i] with { PushedToProdUtc = pushedUtc };
-            count++;
         }
 
+        var count = 0;
+        foreach (var key in keys)
+        {
+            for (var i = 0; i < Rows.Count; i++)
+            {
+                var naturalKey = ContentIndexExportRow.From(Rows[i]);
+                if (key.Type != naturalKey.NaturalKeyType || key.Value != naturalKey.NaturalKeyValue)
+                {
+                    continue;
+                }
+
+                Rows[i] = Rows[i] with { PushedToProdUtc = pushedUtc, IsVisible = true };
+                count++;
+            }
+        }
+
+        AfterStamp?.Invoke();
         return Task.FromResult(count);
     }
 
-    public Task<int> SetVisibilityAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        bool visible,
-        CancellationToken cancellationToken = default)
-    {
-        VisibilityKeyCalls.Add((keys, visible));
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            var naturalKey = ContentIndexExportRow.From(Rows[i]);
-            var match = keys.Any(key =>
-                key.Type == naturalKey.NaturalKeyType
-                && key.Value == naturalKey.NaturalKeyValue);
-            if (!match)
-            {
-                continue;
-            }
-
-            Rows[i] = Rows[i] with { IsVisible = visible, IsHidden = false };
-            count++;
-        }
-
-        return Task.FromResult(count);
-    }
 
     // Mirrors the real store: only rows whose CURRENT seed_managed is true are hidden — the ownership
     // predicate is enforced at write time, so a row flipped to false/null after the caller's snapshot
     // is protected (never hidden, never counted).
-    public Task<int> HideSeedManagedAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        CancellationToken cancellationToken = default)
-    {
-        HideSeedManagedKeyCalls.Add(keys);
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            var naturalKey = ContentIndexExportRow.From(Rows[i]);
-            var match = keys.Any(key =>
-                key.Type == naturalKey.NaturalKeyType
-                && key.Value == naturalKey.NaturalKeyValue);
-            if (!match || Rows[i].SeedManaged != true)
-            {
-                continue;
-            }
 
-            Rows[i] = Rows[i] with { IsVisible = false, IsHidden = false };
-            count++;
-        }
 
-        return Task.FromResult(count);
-    }
-
-    public Task<int> SetAwaitingConfirmAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        DateTimeOffset whenUtc,
-        CancellationToken cancellationToken = default)
-    {
-        SetAwaitingConfirmCalls.Add((keys, whenUtc));
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            var naturalKey = ContentIndexExportRow.From(Rows[i]);
-            var match = keys.Any(key =>
-                key.Type == naturalKey.NaturalKeyType
-                && key.Value == naturalKey.NaturalKeyValue);
-            if (!match)
-            {
-                continue;
-            }
-
-            Rows[i] = Rows[i] with { AwaitingConfirmUtc = whenUtc };
-            count++;
-        }
-
-        return Task.FromResult(count);
-    }
-
-    public Task<int> ClearAwaitingConfirmAsync(
-        IReadOnlyList<(string Type, string Value)> keys,
-        CancellationToken cancellationToken = default)
-    {
-        ClearAwaitingConfirmCalls.Add(keys);
-        var count = 0;
-        for (var i = 0; i < Rows.Count; i++)
-        {
-            var naturalKey = ContentIndexExportRow.From(Rows[i]);
-            var match = keys.Any(key =>
-                key.Type == naturalKey.NaturalKeyType
-                && key.Value == naturalKey.NaturalKeyValue);
-            if (!match)
-            {
-                continue;
-            }
-
-            Rows[i] = Rows[i] with { AwaitingConfirmUtc = null };
-            count++;
-        }
-
-        return Task.FromResult(count);
-    }
 
     private int ApplyApprovalStatus(string naturalKeyType, string naturalKeyValue, string status)
     {

@@ -133,7 +133,7 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_dbPath);
         var suppressions = new CreatorSuppressionStore(connection);
-        var store = new CreatorDeckCacheStore(connection, suppressionStore: suppressions);
+        var store = new CreatorDeckCacheStore(_dbPath, suppressionStore: suppressions);
         var suppressed = CreateEntry("suppressed", "deck-1", "hash-1", null, null, 100, "measured", CachedUtc, CreateEntries());
         var control = CreateEntry("control", "deck-2", "hash-2", null, null, 100, "measured", CachedUtc, CreateEntries());
         await store.UpsertAsync(suppressed);

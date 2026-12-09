@@ -16,8 +16,6 @@ namespace DeckFlow.Studio.Pages;
 public partial class Harvest
 {
     // ── Injected services ───────────────────────────────────────────────────
-    [Inject]
-    private CreatorSuppressionSyncCoordinator SuppressionSync { get; set; } = default!;
 
     [Inject]
     private ICreatorSuppressionStore CreatorSuppressionStore { get; set; } = default!;
@@ -49,7 +47,7 @@ public partial class Harvest
 
     // Why: extracted coordinators (Phase 82 SRP split) — each owns the I/O for one Harvest concern
     // while the page keeps the markup-bound state fields and the busy/error/log wiring around the
-    // calls. Mirrors the DirectPushCoordinator precedent (H1 split).
+    // calls.
     [Inject]
     private HarvestQueueCoordinator QueueCoordinator { get; set; } = default!;
 
@@ -784,7 +782,6 @@ public partial class Harvest
         IReadOnlySet<string> suppressedGroupKeys;
         try
         {
-            await SuppressionSync.EnsureCurrentAsync(cancellationToken);
             suppressedGroupKeys = await ResolveSuppressedGroupKeysAsync(plan.Groups, selectedVideos, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -911,6 +908,9 @@ public partial class Harvest
         CancellationToken cancellationToken)
     {
         var suppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var creators = await CreatorCoordinator.ListCreatorsAsync(cancellationToken);
+        var creatorsByChannel = creators.Select((creator, index) => (creator, index))
+            .ToLookup(entry => CreatorSourceStore.NormalizeChannelRef(entry.creator.ChannelRef));
         var groupRepresentations = groups.Select(group => new
         {
             Group = group,
@@ -921,6 +921,13 @@ public partial class Harvest
                     CreatorNameResolver.FromChannelTitle(group.ChannelName),
                     group.ChannelUrl,
                 }
+                .Concat(new[] { group.CreatorRef, group.ChannelUrl }
+                    .OfType<string>()
+                    .Select(CreatorSourceStore.NormalizeChannelRef)
+                    .Distinct(StringComparer.Ordinal)
+                    .SelectMany(reference => creatorsByChannel[reference])
+                    .OrderBy(entry => entry.index)
+                    .Select(entry => entry.creator.DisplayName))
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .OfType<string>()
                 .Distinct(CreatorSuppressionMatcher.ValueComparer)
@@ -1010,7 +1017,8 @@ public partial class Harvest
 
         try
         {
-            await SuppressionSync.EnsureCurrentAsync();
+            // Why: This discarded read is the fail-closed availability probe, matching the CLI suppression-readable check.
+            await CreatorSuppressionStore.ListAsync();
         }
         catch (Exception)
         {

@@ -25,7 +25,7 @@ public sealed class AdminFlagsViewRenderTests
     [Fact]
     public async Task FlagsIndex_RendersAllChipThenDerivedNamespaceChipsInModelOrder()
     {
-        var document = new HtmlParser().ParseDocument(await RenderAsync(Model("analysis.manabase.accuracy", "analysis.manabase.baseline", "analysis.wincon-map", "sync.reconcile")));
+        var document = new HtmlParser().ParseDocument(await RenderAsync(Model("analysis.manabase.accuracy", "analysis.manabase.baseline", "analysis.wincon-map", "sync.sample")));
         var chips = document.QuerySelectorAll("[aria-label='Namespace filter'] button[data-flag-prefix]").ToArray();
         Assert.Equal(new[] { "", "analysis.", "sync." }, chips.Select(x => x.GetAttribute("data-flag-prefix")));
         Assert.Equal(new[] { "All", "Analysis", "Sync" }, chips.Select(x => x.ChildNodes[0].TextContent.Trim()));
@@ -41,7 +41,7 @@ public sealed class AdminFlagsViewRenderTests
     [Fact]
     public async Task FlagsIndex_WithoutServiceOrAnalysisKeys_RendersNoServiceOrAnalysisChip()
     {
-        var document = new HtmlParser().ParseDocument(await RenderAsync(Model("sync.reconcile")));
+        var document = new HtmlParser().ParseDocument(await RenderAsync(Model("sync.sample")));
         Assert.Equal(new[] { "", "sync." }, document.QuerySelectorAll("button[data-flag-prefix]").Select(x => x.GetAttribute("data-flag-prefix")));
     }
 

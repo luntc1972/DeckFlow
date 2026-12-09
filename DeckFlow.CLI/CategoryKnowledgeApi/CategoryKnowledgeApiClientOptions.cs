@@ -1,0 +1,50 @@
+using DeckFlow.Web.Infrastructure;
+
+namespace DeckFlow.CLI.CategoryKnowledgeApi;
+
+/// <summary>
+/// Where the CLI reads category knowledge from and the owner key it presents.
+/// </summary>
+public sealed class CategoryKnowledgeApiClientOptions
+{
+    /// <summary>Site base URL, e.g. https://www.deckflow.gg.</summary>
+    public required Uri BaseUrl { get; init; }
+
+    /// <summary>Owner agent key sent in the key header. Never logged.</summary>
+    public required string ApiKey { get; init; }
+
+    /// <summary>Environment variable holding the site base URL.</summary>
+    public const string UrlEnvVar = "DECKFLOW_AGENT_API_URL";
+
+    /// <summary>Environment variable holding the owner key; the same name the site reads.</summary>
+    public const string KeyEnvVar = AgentApiKeyGateAttribute.EnvVarName;
+
+    /// <summary>Base URL used when <see cref="UrlEnvVar"/> is unset.</summary>
+    public const string DefaultBaseUrl = "https://www.deckflow.gg";
+
+    /// <summary>
+    /// Reads options from the environment. Messages name variables, never values.
+    /// </summary>
+    /// <param name="getEnv">Environment lookup, e.g. <see cref="Environment.GetEnvironmentVariable(string)"/>.</param>
+    /// <exception cref="InvalidOperationException">The key is unset or the URL is not an absolute http(s) URL.</exception>
+    public static CategoryKnowledgeApiClientOptions FromEnvironment(Func<string, string?> getEnv)
+    {
+        ArgumentNullException.ThrowIfNull(getEnv);
+
+        // Why: trim so a pasted trailing newline cannot make the header invalid; the site compares exactly.
+        var key = getEnv(KeyEnvVar)?.Trim();
+        if (string.IsNullOrEmpty(key))
+        {
+            throw new InvalidOperationException($"{KeyEnvVar} is not set");
+        }
+
+        var url = getEnv(UrlEnvVar);
+        var baseUrl = string.IsNullOrWhiteSpace(url) ? DefaultBaseUrl : url.Trim();
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            throw new InvalidOperationException($"{UrlEnvVar} is not an absolute http(s) URL");
+        }
+
+        return new CategoryKnowledgeApiClientOptions { BaseUrl = uri, ApiKey = key };
+    }
+}

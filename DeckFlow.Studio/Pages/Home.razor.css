@@ -12,8 +12,7 @@
 }
 
 .home-section-label,
-.dashboard-card-label,
-.home-prod-indicator {
+.dashboard-card-label {
     font-size: var(--fs-meta);
     font-weight: var(--fw-regular);
     line-height: 1.4;

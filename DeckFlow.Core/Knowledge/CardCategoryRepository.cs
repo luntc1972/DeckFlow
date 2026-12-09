@@ -411,6 +411,85 @@ internal sealed class CardCategoryRepository
         return FilterGenericCategoryRowsWithFallback(rows);
     }
 
+    internal async Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(
+        string commanderName, int maxRows, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxRows);
+        var rows = await GetCategoryRowsForCommanderAsync(commanderName, cancellationToken);
+        return rows.Count <= (long)maxRows + 1 ? rows : rows.Take(maxRows + 1).ToArray();
+    }
+
+    internal async Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(
+        string commanderName, CancellationToken cancellationToken = default)
+        => (await GetCommanderCategoryKnowledgeAsync(commanderName, cancellationToken)).DeckCountsByCanonicalKey;
+
+    internal async Task<CommanderCategoryKnowledge> GetCommanderCategoryKnowledgeAsync(
+        string commanderName, CancellationToken cancellationToken = default)
+    {
+        // Why: deck counts only count (card, category) pairs that survive the row filter, so loading the rows once
+        // serves both results; the commander page needs both and used to run the aggregate query twice.
+        var rows = await GetCategoryRowsForCommanderAsync(commanderName, cancellationToken);
+        var counts = await CountCategoryDecksForCommanderAsync(commanderName, rows, cancellationToken);
+        return new CommanderCategoryKnowledge(rows, counts);
+    }
+
+    private async Task<IReadOnlyDictionary<string, int>> CountCategoryDecksForCommanderAsync(
+        string commanderName, IReadOnlyList<CategoryKnowledgeRow> rows, CancellationToken cancellationToken)
+    {
+        var eligible = rows.Select(row => (row.CardName, row.Category)).ToHashSet();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var deckKeys = new HashSet<string>(StringComparer.Ordinal);
+        long? currentDeck = null;
+
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT DISTINCT q.id, o.card_name, o.category
+            FROM card_category_observations o
+            JOIN sources s ON s.id = o.source_id
+            JOIN deck_queue q ON q.id = s.deck_queue_id
+            WHERE LOWER(q.commander_name) = LOWER(@commanderName)
+              AND q.processed = 1 AND q.skipped = 0
+            ORDER BY q.id;
+            """;
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "commanderName";
+        parameter.Value = commanderName;
+        command.Parameters.Add(parameter);
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var deckId = reader.GetInt64(0);
+            if (currentDeck != deckId)
+            {
+                FlushDeck();
+                currentDeck = deckId;
+            }
+
+            var cardName = reader.GetString(1);
+            var category = reader.GetString(2);
+            if (!string.IsNullOrWhiteSpace(category) && eligible.Contains((cardName, category)))
+            {
+                deckKeys.Add(CategoryCanonicalizer.CanonicalKey(category));
+            }
+        }
+
+        FlushDeck();
+        return counts;
+
+        void FlushDeck()
+        {
+            foreach (var key in deckKeys)
+            {
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+
+            deckKeys.Clear();
+        }
+    }
+
     internal async Task<IReadOnlyList<CategoryDeckMembership>> GetCategoryDeckMembershipForCommanderAsync(
         string commanderName,
         string? boardFilter = null,

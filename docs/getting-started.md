@@ -10,7 +10,8 @@ DeckFlow setup, development, and deployment guidance.
 ### Helper scripts
 - `scripts/run-web.sh` — bash wrapper that rebuilds `DeckFlow.Web` and launches it on `http://localhost:5173` with no browser auto-launch.
 - `scripts/run-web.ps1` — PowerShell equivalent for Windows terminals.
-- `scripts/publish-studio.ps1` — publishes `DeckFlow.Studio` as a self-contained win-x64 single-file executable (no .NET install required on the target machine). Run from Windows PowerShell; produces `artifacts/studio-release/` and `artifacts/DeckFlowStudio-<date>.zip`. See [DeckFlow.Studio/STUDIO-SETUP.md](../DeckFlow.Studio/STUDIO-SETUP.md) for full setup, launch, and secrets configuration steps. Publish and Direct Push write the private KB root (`DECKFLOW_KB_ROOT`); commit it by hand.
+- `scripts/publish-studio.ps1` — publishes `DeckFlow.Studio` as a self-contained win-x64 single-file executable (no .NET install required on the target machine). Run from Windows PowerShell; produces `artifacts/studio-release/` and `artifacts/DeckFlowStudio-<date>.zip`. See [DeckFlow.Studio/STUDIO-SETUP.md](../DeckFlow.Studio/STUDIO-SETUP.md) for full setup, launch, and secrets configuration steps. Publish writes the private KB root (`DECKFLOW_KB_ROOT`); commit it by hand.
+- For local creator tools and the private corpus, see [Studio setup](../DeckFlow.Studio/STUDIO-SETUP.md). Studio shares Web’s local category database; the content knowledge base is no longer served by Web.
 - `scripts/publish-studio.sh` — WSL bash wrapper that does the same publish via the Windows `dotnet.exe`.
 - `DECKFLOW_E2E_TEMP_DIR` — optional WSL E2E temp-directory override when Windows `%TEMP%` lookup is unavailable.
 

@@ -123,7 +123,8 @@ public sealed class ArchidektCacheJobService : BackgroundService, IArchidektCach
     public static readonly TimeSpan UpdateRunDuration = TimeSpan.FromMinutes(10);
 
     private readonly Channel<QueuedJobSignal> _queue = Channel.CreateUnbounded<QueuedJobSignal>();
-    private readonly ICategoryKnowledgeStore _knowledgeStore;
+    private readonly IHarvestJobStore _knowledgeStore;
+    private readonly ICategoryKnowledgeReader _knowledgeReader;
     private readonly IHarvestRunStore _runStore;
     private readonly IHarvestThrottleStore _throttleStore;
     private readonly IHarvestScheduleCache _scheduleCache;
@@ -142,13 +143,15 @@ public sealed class ArchidektCacheJobService : BackgroundService, IArchidektCach
     /// <c>Program.cs</c> by Plan 07's DI wiring.
     /// </summary>
     /// <param name="knowledgeStore">Category-knowledge store (sweeps run against this).</param>
+    /// <param name="knowledgeReader">Reader for processed deck counts.</param>
     /// <param name="runStore">Postgres harvest run store — single source of truth for state (D-01).</param>
     /// <param name="throttleStore">Persisted throttle state and atomic schedule pauser.</param>
     /// <param name="scheduleCache">Bulk schedule snapshot cache.</param>
     /// <param name="updateScheduleCache">Update schedule snapshot cache.</param>
     /// <param name="logger">Structured logger.</param>
     public ArchidektCacheJobService(
-        ICategoryKnowledgeStore knowledgeStore,
+        IHarvestJobStore knowledgeStore,
+        ICategoryKnowledgeReader knowledgeReader,
         IHarvestRunStore runStore,
         IHarvestThrottleStore throttleStore,
         IHarvestScheduleCache scheduleCache,
@@ -162,6 +165,7 @@ public sealed class ArchidektCacheJobService : BackgroundService, IArchidektCach
         ArgumentNullException.ThrowIfNull(updateScheduleCache);
         ArgumentNullException.ThrowIfNull(logger);
         _knowledgeStore = knowledgeStore;
+        _knowledgeReader = knowledgeReader;
         _runStore = runStore;
         _throttleStore = throttleStore;
         _scheduleCache = scheduleCache;
@@ -360,13 +364,13 @@ public sealed class ArchidektCacheJobService : BackgroundService, IArchidektCach
 
                 var progress = new HarvestProgressWriter(signal.JobId, _runStore, _logger, jobCts.Token);
                 var initialDeckCount = signal.Kind == HarvestRunKind.Bulk
-                    ? await _knowledgeStore.GetProcessedDeckCountAsync(jobCts.Token).ConfigureAwait(false)
+                    ? await _knowledgeReader.GetProcessedDeckCountAsync(jobCts.Token).ConfigureAwait(false)
                     : 0;
                 var decksProcessed = signal.Kind == HarvestRunKind.Bulk
                     ? await ExecuteBulkSweepAsync(signal, progress, jobCts.Token).ConfigureAwait(false)
                     : await ExecuteUpdateSweepAsync(signal, progress, jobCts.Token).ConfigureAwait(false);
                 var finalDeckCount = signal.Kind == HarvestRunKind.Bulk
-                    ? await _knowledgeStore.GetProcessedDeckCountAsync(jobCts.Token).ConfigureAwait(false)
+                    ? await _knowledgeReader.GetProcessedDeckCountAsync(jobCts.Token).ConfigureAwait(false)
                     : 0;
 
                 _logger.LogInformation(

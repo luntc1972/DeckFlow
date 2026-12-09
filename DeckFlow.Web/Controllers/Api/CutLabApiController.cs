@@ -152,7 +152,7 @@ public sealed class CutLabApiController : ControllerBase
                 afterPreResolvedCards,
                 afterPoolKey,
                 floorWarnings,
-                request.Decision == CutLabDecideAction.Restore ? null : planAffinityResult.Affinities,
+                request.Decision.OperatesOnExistingDecision() ? null : planAffinityResult.Affinities,
                 planAffinityResult.CheckedCommanderThemesAvailable,
                 cancellationToken).ConfigureAwait(false);
             return Ok(BuildDecideApiResponse(patch));
@@ -330,22 +330,53 @@ public sealed class CutLabApiController : ControllerBase
                 return error!;
             }
 
-            IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
-            bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
             state = CutLabDecisionApplier.RestartRounds(state);
 
-            CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
-                state,
-                state.Intent.PlayExperience,
-                commanderNames,
-                twinsEnabled,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-
-            return Ok(BuildDecideApiResponse(patch));
+            return await BuildPatchResponseAsync(state, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
         {
             _logger.LogWarning(exception, "Cut Lab restart rounds API request failed.");
+            return BadRequest(new { Message = CutLabMessages.NoChangeMessage });
+        }
+    }
+
+    /// <summary>Rebuilds the Cut Lab proposal surface without changing decisions.</summary>
+    /// <param name="request">Refresh request payload.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The updated state plus the next proposal surface.</returns>
+    [HttpPost("refresh")]
+    [FeatureFlagGate("tool.cut-lab.enabled")]
+    [RequestSizeLimit(2 * 1024 * 1024)]
+    public async Task<ActionResult<CutLabDecideApiResponse>> PostRefreshAsync([FromBody] CutLabRefreshApiRequest request, CancellationToken cancellationToken)
+    {
+        if (!SameOriginRequestValidator.IsValid(Request))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { Message = SameOriginRequestValidator.GetForbiddenMessage() });
+        }
+
+        if (request is null)
+        {
+            return BadRequest(new { Message = "Request body is required." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.CutLabStateJson))
+        {
+            return BadRequest(new { Message = "Cut Lab state is required." });
+        }
+
+        try
+        {
+            if (!TryLoadState(request.CutLabStateJson, out CutLabState state, out ActionResult? error))
+            {
+                return error!;
+            }
+
+            return await BuildPatchResponseAsync(state, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
+        {
+            _logger.LogWarning(exception, "Cut Lab refresh API request failed.");
             return BadRequest(new { Message = CutLabMessages.NoChangeMessage });
         }
     }
@@ -597,6 +628,20 @@ public sealed class CutLabApiController : ControllerBase
         return CutLabAnalysisContextBuilder.BuildPartialResolvedSubset(afterWorkingList, fullPoolCards ?? beforeResolvedCards);
     }
 
+    private async Task<ActionResult<CutLabDecideApiResponse>> BuildPatchResponseAsync(CutLabState state, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
+        bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
+        CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
+            state,
+            state.Intent.PlayExperience,
+            commanderNames,
+            twinsEnabled,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        return Ok(BuildDecideApiResponse(patch));
+    }
+
     private static CutLabDecideApiResponse BuildDecideApiResponse(CutLabUiPatchDto patch)
     {
         return new()
@@ -648,7 +693,7 @@ public sealed class CutLabApiController : ControllerBase
 
     private static string DetermineRoundKey(CutLabState state, CutLabDecideApiRequest request, CutLabRoundPlan roundPlan)
     {
-        if (request.Decision == CutLabDecideAction.Restore)
+        if (request.Decision.OperatesOnExistingDecision())
         {
             return CutLabDecisionApplier.LatestRoundForCard(state, request.CardName);
         }

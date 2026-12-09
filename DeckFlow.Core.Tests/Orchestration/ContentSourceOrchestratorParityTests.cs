@@ -30,7 +30,7 @@ public sealed class ContentSourceOrchestratorParityTests
     [Fact]
     public async Task AddSourceAsync_AlreadyExistsSameUrl_ReturnsSuccessOutcome()
     {
-        const string url = "https://www.youtube.com/@playtowinmtg";
+        const string url = "https://www.youtube.com/@TempoLanternChannel";
         var sourceStore = new RecordingContentSourceStore
         {
             InsertException = new InvalidOperationException("UNIQUE constraint failed: content_sources.source_url"),
@@ -39,8 +39,8 @@ public sealed class ContentSourceOrchestratorParityTests
                 new ContentSource
                 {
                     Id = 12,
-                    SourceSlug = "play-to-win",
-                    DisplayName = "Play to Win",
+                    SourceSlug = "tempo-lantern",
+                    DisplayName = "Tempo Lantern",
                     SourceType = ContentSourceType.Youtube,
                     SourceUrl = url,
                     IsEnabled = true,
@@ -52,14 +52,14 @@ public sealed class ContentSourceOrchestratorParityTests
         var result = await CreateOrchestrator(sourceStore)
             .AddSourceAsync(
                 url,
-                "Play to Win",
+                "Tempo Lantern",
                 ContentSourceType.Youtube,
                 progress: null,
                 cancellationToken: CancellationToken.None);
 
         Assert.True(result.Success); // CLI maps AlreadyExistsSameUrl -> exit 0.
         Assert.Equal(ContentSourceResult.ContentSourceOutcome.AlreadyExistsSameUrl, result.Outcome);
-        Assert.Equal("play-to-win", result.Slug);
+        Assert.Equal("tempo-lantern", result.Slug);
         Assert.Equal("source already exists (same url)", result.Message);
         Assert.True(sourceStore.InsertCalled);
     }
@@ -75,10 +75,10 @@ public sealed class ContentSourceOrchestratorParityTests
                 new ContentSource
                 {
                     Id = 27,
-                    SourceSlug = "play-to-win",
-                    DisplayName = "Play to Win",
+                    SourceSlug = "tempo-lantern",
+                    DisplayName = "Tempo Lantern",
                     SourceType = ContentSourceType.Youtube,
-                    SourceUrl = "https://www.youtube.com/@playtowinmtg",
+                    SourceUrl = "https://www.youtube.com/@TempoLanternChannel",
                     IsEnabled = true,
                     CreatedUtc = DateTimeOffset.Parse("2026-06-12T00:00:00Z")
                 }
@@ -87,16 +87,16 @@ public sealed class ContentSourceOrchestratorParityTests
 
         var result = await CreateOrchestrator(sourceStore)
             .AddSourceAsync(
-                "https://www.youtube.com/@playtowinpodcast",
-                "Play to Win",
+                "https://www.youtube.com/@TempoLanternChannelNew",
+                "Tempo Lantern",
                 ContentSourceType.Youtube,
                 progress: null,
                 cancellationToken: CancellationToken.None);
 
         Assert.False(result.Success);
         Assert.Equal(ContentSourceResult.ContentSourceOutcome.SlugConflict, result.Outcome); // CLI maps SlugConflict -> exit 3.
-        Assert.Equal("play-to-win", result.Slug);
-        Assert.Equal("slug 'play-to-win' already used by a different url - pass a distinct --name", result.Message);
+        Assert.Equal("tempo-lantern", result.Slug);
+        Assert.Equal("slug 'tempo-lantern' already used by a different url - pass a distinct --name", result.Message);
     }
 
     [Fact]

@@ -274,6 +274,9 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             proposalDeltas = BuildProposalDeltas(deltas);
         }
 
+        IReadOnlyDictionary<string, CutLabDecision> latestDecisions = CutLabWorkingList.LatestDecisionsByCard(state.Decisions);
+        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(state.Pool, latestDecisions);
+
         return new CutLabUiPatchDto
         {
             CutLabStateJson = CutLabStateSerializer.Serialize(state),
@@ -291,6 +294,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
                 CutLabResolvedFloorDto.CountLockedRoles(state.Pool, context.RolesByCardName)),
             FloorWarnings = floorWarnings ?? BuildFloorWarningsForNextProposal(workingList, context, floorByRole, roundPlan),
             CutsMade = BuildCutsMade(state.Decisions, roundPlan.CheckedCommanderThemesAvailable),
+            Kept = ProjectDecisionRows(keptDecisions, roundPlan.CheckedCommanderThemesAvailable),
+            Deferred = ProjectDecisionRows(deferredDecisions, roundPlan.CheckedCommanderThemesAvailable),
             StructuralFindings = BuildStructuralFindings(findings),
             LockedOvershootAdvisory = BuildLockedOvershootAdvisory(roundPlan.LockedOvershootAdvisory),
             ComboBadgeByCardName = BuildComboBadgeByCardName(state.Pool, context.Classification.CardComboMembership),
@@ -332,6 +337,9 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         }
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName = BuildAdjustRoleAssignments(projection.WorkingList, state.RoleOverrides);
 
+        IReadOnlyDictionary<string, CutLabDecision> latestDecisions = CutLabWorkingList.LatestDecisionsByCard(state.Decisions);
+        var (keptDecisions, deferredDecisions) = CutLabWorkingList.GroupUnlockedLatestDecisions(state.Pool, latestDecisions);
+
         return new CutLabUiPatchDto
         {
             CutLabStateJson = CutLabStateSerializer.Serialize(state),
@@ -350,6 +358,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             ProposalDeltas = null,
             FloorWarnings = [],
             CutsMade = BuildCutsMade(state.Decisions, false),
+            Kept = ProjectDecisionRows(keptDecisions, false),
+            Deferred = ProjectDecisionRows(deferredDecisions, false),
             StructuralFindings = [],
             LockedOvershootAdvisory = null,
             ComboBadgeByCardName = new Dictionary<string, CutLabDecideComboBadgeDto>(StringComparer.Ordinal),
@@ -461,6 +471,17 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         => decisions
             .Where(decision => decision.Kind == CutLabDecisionKind.Accepted)
             .OrderByDescending(decision => decision.Ordinal)
+            .Select(decision => new CutLabDecideCutRecordDto
+            {
+                CardName = decision.CardName,
+                RoundKey = decision.Round,
+                RoundLabel = CutLabCutRoundEngine.LabelFor(decision, checkedCommanderThemesAvailable),
+                Ordinal = decision.Ordinal,
+            })
+            .ToArray();
+
+    private static IReadOnlyList<CutLabDecideCutRecordDto> ProjectDecisionRows(IReadOnlyList<CutLabDecision> decisions, bool checkedCommanderThemesAvailable)
+        => decisions
             .Select(decision => new CutLabDecideCutRecordDto
             {
                 CardName = decision.CardName,

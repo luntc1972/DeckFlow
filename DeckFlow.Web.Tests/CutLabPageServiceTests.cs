@@ -3667,6 +3667,7 @@ public sealed class CutLabPageServiceTests
         services.AddSingleton<CutLabDeltaCache>();
         services.AddScoped<ICutLabAnalysisContextBuilder, CutLabAnalysisContextBuilder>();
         services.AddSingleton<ICategoryKnowledgeStore>(new FakeCategoryKnowledgeStore());
+        services.AddCategoryKnowledgeRoleForwarding();
         services.AddSingleton<ICommanderSpellbookService>(new FakeSpellbookService());
         if (!omitSimulationService)
         {
@@ -4177,7 +4178,10 @@ public sealed class CutLabPageServiceTests
         public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<CategoryDeckMembership>> GetCategoryDeckMembershipForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, int maxRows, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<int> GetCommanderDeckCountAsync(string commanderName, CancellationToken cancellationToken = default)

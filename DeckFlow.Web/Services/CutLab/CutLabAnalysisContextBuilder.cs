@@ -154,7 +154,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     private readonly CutLabResolvedCardCache _resolvedCardCache;
     private readonly ScryfallReferenceResolver _scryfallReferenceResolver;
     private readonly ICommanderSpellbookService? _spellbook;
-    private readonly ICategoryKnowledgeStore? _categoryKnowledge;
+    private readonly ICategoryKnowledgeReader? _categoryKnowledge;
     private readonly ILogger<CutLabAnalysisContextBuilder> _logger;
     private readonly ICommanderStapleProvider _commanderStapleProvider;
 
@@ -179,7 +179,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         CutLabResolvedCardCache resolvedCardCache,
         ScryfallReferenceResolver scryfallReferenceResolver,
         ICommanderSpellbookService? spellbook = null,
-        ICategoryKnowledgeStore? categoryKnowledge = null,
+        ICategoryKnowledgeReader? categoryKnowledge = null,
         ILogger<CutLabAnalysisContextBuilder>? logger = null,
         ICommanderStapleProvider? commanderStapleProvider = null)
     {

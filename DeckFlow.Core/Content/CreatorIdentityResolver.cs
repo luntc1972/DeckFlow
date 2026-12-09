@@ -134,7 +134,7 @@ public sealed class CreatorIdentityResolver : ICreatorIdentityResolver
     private static string? FindSourceCanonical(IEnumerable<string> sourceSlugs)
     {
         var canonicalSlugs = sourceSlugs.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToList();
-        // Why: ordinal selection makes multi-channel creators deterministic while preserving salubrious-snail.
+        // Why: ordinal selection makes multi-channel creators deterministic while keeping the canonical slug existing data expects.
         return canonicalSlugs.FirstOrDefault();
     }
 

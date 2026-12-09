@@ -11,7 +11,6 @@ namespace DeckFlow.Core.Content;
 public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
 {
     private readonly RelationalDatabaseConnection _connectionInfo;
-    private readonly bool _ensureSchemaEnabled;
     private readonly Func<CancellationToken, Task<DbConnection>>? _connectionFactoryOverride;
     private readonly SemaphoreSlim _schemaGate = new(1, 1);
     private volatile bool _schemaReady;
@@ -21,52 +20,28 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
     /// </summary>
     /// <param name="databasePath">Path to the SQLite file.</param>
     public CreatorProfileSourceStore(string databasePath)
-        : this(RelationalDatabaseConnection.FromSqlitePath(databasePath)) { }
-
-    /// <summary>
-    /// Creates a creator profile-source store using the supplied <see cref="RelationalDatabaseConnection"/>.
-    /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">
-    /// When <c>true</c> (default) the store auto-creates its schema on first use. When
-    /// <c>false</c> <see cref="EnsureSchemaAsync"/> is a no-op so the store never issues CREATE/ALTER/DROP.
-    /// </param>
-    public CreatorProfileSourceStore(RelationalDatabaseConnection connectionInfo, bool ensureSchemaEnabled = true)
-        : this(connectionInfo, ensureSchemaEnabled, connectionFactoryOverride: null) { }
+        : this(databasePath, connectionFactoryOverride: null) { }
 
     /// <summary>
     /// Test-seam constructor: injects a connection-factory override so tests can wrap the real
     /// connection with a recording double and assert the exact SQL issued.
-    /// The public constructors pass <c>null</c> and behave exactly as production.
+    /// The public constructor passes <c>null</c> and behaves exactly as production.
     /// </summary>
-    /// <param name="connectionInfo">Provider + connection string descriptor.</param>
-    /// <param name="ensureSchemaEnabled">Whether schema auto-ensure runs.</param>
+    /// <param name="databasePath">Path to the SQLite file.</param>
     /// <param name="connectionFactoryOverride">
     /// Optional connection factory used by <see cref="OpenConnectionAsync"/> in place of the live one.
     /// </param>
     internal CreatorProfileSourceStore(
-        RelationalDatabaseConnection connectionInfo,
-        bool ensureSchemaEnabled,
+        string databasePath,
         Func<CancellationToken, Task<DbConnection>>? connectionFactoryOverride)
     {
-        ArgumentNullException.ThrowIfNull(connectionInfo);
-        _connectionInfo = connectionInfo;
-        _ensureSchemaEnabled = ensureSchemaEnabled;
+        _connectionInfo = SqliteStoreConnection.Create(databasePath);
         _connectionFactoryOverride = connectionFactoryOverride;
-        if (_connectionInfo.IsSqlite)
-        {
-            var directory = Path.GetDirectoryName(_connectionInfo.ExtractSqlitePath());
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-        }
     }
 
     /// <inheritdoc />
     public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
     {
-        if (!_ensureSchemaEnabled) return;
         if (_schemaReady) return;
         await _schemaGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -74,7 +49,7 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
             if (_schemaReady) return;
             await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
             await using var create = connection.CreateCommand();
-            create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
+            create.CommandText = SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             _schemaReady = true;
         }
@@ -153,9 +128,7 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
         var slugKeys = identity.FolderSlugs.Append(identity.CanonicalSlug).Distinct().ToArray();
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var sql = _connectionInfo.IsPostgres
-            ? "DELETE FROM creator_profile_source WHERE slug = ANY(@slugKeys);"
-            : "DELETE FROM creator_profile_source WHERE slug IN @slugKeys;";
+        var sql = "DELETE FROM creator_profile_source WHERE slug IN @slugKeys;";
         var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { slugKeys }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
@@ -210,19 +183,6 @@ public sealed class CreatorProfileSourceStore : ICreatorProfileSourceStore
             weights_uncurated = EXCLUDED.weights_uncurated,
             last_crawled_utc = EXCLUDED.last_crawled_utc,
             updated_utc = EXCLUDED.updated_utc;
-        """;
-
-    private const string PostgresCreateTableSql = """
-        CREATE TABLE IF NOT EXISTS creator_profile_source (
-            slug TEXT PRIMARY KEY,
-            platform TEXT NOT NULL,
-            profile_username TEXT NOT NULL,
-            profile_url TEXT NULL,
-            folder_weights_json TEXT NULL,
-            weights_uncurated BOOLEAN NOT NULL DEFAULT FALSE,
-            last_crawled_utc TIMESTAMPTZ NULL,
-            updated_utc TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
         """;
 
     private const string SqliteCreateTableSql = """

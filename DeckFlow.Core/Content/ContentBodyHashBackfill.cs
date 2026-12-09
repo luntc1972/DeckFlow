@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Content;
 /// <c>content_site_index</c> row whose stored hash is <see langword="null"/>. Host-agnostic: it
 /// depends only on <see cref="IContentSiteIndexStore"/>, an injected <see cref="IContentArtifactBodyResolver"/>,
 /// and the shared <see cref="ContentSiteIndexContentSignature.ComputeBodySha256"/> helper, so both
-/// the web app (prod + local-web store) and Studio (local <c>content-kb.db</c> store) can run it at
+/// Web and Studio can run it at
 /// startup after their own schema-ensure. Idempotent — a row that already carries a hash is never
 /// read or overwritten; re-running <see cref="RunAsync"/> after a full pass performs zero writes.
 /// Issues no DDL and no direct SQL; every write flows through

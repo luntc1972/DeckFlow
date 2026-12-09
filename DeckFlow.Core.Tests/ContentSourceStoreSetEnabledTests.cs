@@ -36,10 +36,10 @@ public sealed class ContentSourceStoreSetEnabledTests : IDisposable
     public async Task SetEnabledAsync_TogglesSourceInListEnabledSources()
     {
         var sourceId = await _store.InsertSourceAsync(
-            "command-zone",
-            "The Command Zone",
+            "example-channel",
+            "Example Channel",
             ContentSourceType.Youtube,
-            "https://www.youtube.com/@commandzone");
+            "https://www.youtube.com/@examplechannel");
 
         Assert.Contains(await _store.ListEnabledSourcesAsync(), source => source.Id == sourceId);
 

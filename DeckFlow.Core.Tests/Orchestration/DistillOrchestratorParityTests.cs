@@ -15,10 +15,10 @@ public sealed class DistillOrchestratorParityTests
             new ContentSource
             {
                 Id = 5,
-                SourceSlug = "play-to-win",
-                DisplayName = "Play to Win",
+                SourceSlug = "tempo-lantern",
+                DisplayName = "Tempo Lantern",
                 SourceType = ContentSourceType.Youtube,
-                SourceUrl = "https://www.youtube.com/@playtowinmtg",
+                SourceUrl = "https://www.youtube.com/@TempoLanternChannel",
                 IsEnabled = true,
                 CreatedUtc = DateTimeOffset.Parse("2026-06-12T00:00:00Z")
             }

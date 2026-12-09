@@ -9,12 +9,12 @@ namespace DeckFlow.Core.Content;
 /// Stable content signature over the exact column set written by
 /// <c>UpsertContentColumnsOnlySql</c>: source, title, video_url, artifact_path,
 /// published_utc, indexed_utc, archetype_tags, bracket_tags, card_category_tags, body_sha256.
-/// Used by DirectPush to classify rows as New / Updated / Unchanged without re-writing
-/// content that is already identical in production.
+/// Used to compare content rows without re-writing
+/// content that is already identical.
 /// </summary>
 /// <remarks>
 /// Deliberately excludes is_visible, is_hidden, is_evergreen, approval_status, and
-/// pushed_to_prod_utc — those are admin/publish columns not touched by the content upsert
+/// pushed_to_prod_utc — those are visibility and export metadata columns not touched by the content upsert
 /// (D-08 / T-qyc-03).
 /// <para>
 /// Date columns are normalized to UTC and truncated to whole seconds before hashing.
@@ -91,7 +91,7 @@ public static class ContentSiteIndexContentSignature
         sb.Append(FieldDelimiter);
 
         // Why: indexed_utc is included because it changes only when an artifact is
-        // re-distilled, which IS a real content change worth pushing to prod.
+        // re-distilled, which IS a real content change worth exporting.
         sb.Append(TruncateToSeconds(row.IndexedUtc));
         sb.Append(FieldDelimiter);
 
@@ -135,7 +135,7 @@ public static class ContentSiteIndexContentSignature
         var (_, body) = ContentArtifactParser.SplitHeader(rawArtifactText);
 
         // Normalize line endings to LF before hashing (D-02) — .gitattributes enforces LF in
-        // git, but the git-tree /app, the SFTP /data overlay, and OS write paths can differ on
+        // git, but the git tree and OS write paths can differ on
         // EOL/encoding; without normalization the render guard would trip on byte-identical
         // content. Directly hardens against the CP437 mojibake class that motivated this phase.
         var normalizedBody = body.Replace("\r\n", "\n").Replace("\r", "\n");

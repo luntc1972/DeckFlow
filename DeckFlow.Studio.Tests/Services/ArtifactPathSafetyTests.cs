@@ -4,7 +4,7 @@ namespace DeckFlow.Studio.Tests;
 
 /// <summary>
 /// Unit tests for the shared <see cref="ArtifactPathSafety"/> guard (90-CONTEXT.md D-11 / T-90-05).
-/// Extracted verbatim from PullFromProdCoordinator's former private copy — these tests lock the
+/// Used by StudioContentArtifactBodyResolver — these tests lock the
 /// same behavior in the new shared location: valid content-kb paths resolve and are contained,
 /// rooted/traversal/wrong-prefix paths are rejected, and containment is case-insensitive.
 /// </summary>

@@ -23,6 +23,7 @@ public partial class Publish
     private int _approvedCount;
     private IReadOnlyList<(PublishState State, int Count)> _publishStateSummary = Array.Empty<(PublishState State, int Count)>();
     private string _error = string.Empty;
+    private string _warning = string.Empty;
 
     /// <summary>Loads approved content totals and publish-state counts before the Publish page renders.</summary>
     protected override async Task OnInitializedAsync()
@@ -58,37 +59,69 @@ public partial class Publish
         _inFlight = true;
         _success = false;
         _error = string.Empty;
+        _warning = string.Empty;
         try
         {
-            var init = await Coordinator.LoadInitDataAsync(Cts.Token);
-            if (init.ApprovedCount == 0)
+            var refreshSummary = false;
+            try
             {
-                _approvedCount = init.ApprovedCount;
-                _publishStateSummary = init.StateSummary;
-                _error = "Nothing is approved for export.";
-                return;
+                var init = await Coordinator.LoadInitDataAsync(Cts.Token);
+                if (init.ApprovedCount == 0)
+                {
+                    _approvedCount = init.ApprovedCount;
+                    _publishStateSummary = init.StateSummary;
+                    _error = "Nothing is approved for export.";
+                    return;
+                }
+
+                var progress = new ActionOrchestratorProgress(_ => Task.CompletedTask);
+                var result = await Coordinator.ExportToPrivateRootAsync(init.DataRoot, progress, Cts.Token);
+                if (result.Status == PublishExportStatus.Success)
+                {
+                    _success = true;
+                    refreshSummary = result.PublishStateRecorded;
+                    if (!refreshSummary)
+                    {
+                        _warning = "Exported, but the publish state could not be recorded.";
+                    }
+                }
+                else
+                {
+                    _error = result.Status switch
+                    {
+                        PublishExportStatus.SeedExportFailed => $"Seed export failed — {result.SeedExportMessage}",
+                        _ when string.IsNullOrEmpty(result.FailedArtifactPath) => "Could not copy approved content bodies to the private KB root.",
+                        _ => $"Could not copy approved content body '{result.FailedArtifactPath}' to the private KB root.",
+                    };
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                _error = "Export cancelled.";
+            }
+            catch (Exception exception)
+            {
+                SetUnexpectedError(exception);
             }
 
-            var progress = new ActionOrchestratorProgress(_ => Task.CompletedTask);
-            var result = await Coordinator.ExportToPrivateRootAsync(init.DataRoot, progress, Cts.Token);
-            if (result.Status == PublishExportStatus.Success)
+            if (refreshSummary)
             {
-                _success = true;
+                try
+                {
+                    _publishStateSummary = (await Coordinator.LoadInitDataAsync(Cts.Token)).StateSummary;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Keep the previous summary when refresh is cancelled.
+                }
+                catch (Exception exception)
+                {
+                    Logger.LogWarning(exception, "Private KB root export succeeded, but publish state refresh failed.");
+                    _warning = string.IsNullOrEmpty(_warning)
+                        ? "Exported, but the publish state summary could not be refreshed."
+                        : _warning + " The publish state summary could not be refreshed.";
+                }
             }
-            else
-            {
-                _error = result.Status == PublishExportStatus.SeedExportFailed
-                    ? $"Seed export failed — {result.SeedExportMessage}"
-                    : "Could not copy approved content bodies to the private KB root.";
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            _error = "Export cancelled.";
-        }
-        catch (Exception exception)
-        {
-            SetUnexpectedError(exception);
         }
         finally
         {

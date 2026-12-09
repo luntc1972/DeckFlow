@@ -58,7 +58,7 @@ public sealed class AdminFlagsController : Controller
         var rows = snapshot
             // Why: tool.* flags are administered on /Admin/Tools (public-tool visibility);
             // exclude them here so the same flag isn't administrated in two places.
-            .Where(kv => !kv.Key.StartsWith("tool.", StringComparison.OrdinalIgnoreCase))
+            .Where(kv => !kv.Key.StartsWith("tool.", StringComparison.OrdinalIgnoreCase) && !FeatureFlagCatalog.RetiredKeys.Contains(kv.Key))
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => new FlagRow(kv.Key, kv.Value, FeatureFlagCatalog.Describe(kv.Key)))
             .ToArray();
@@ -90,6 +90,12 @@ public sealed class AdminFlagsController : Controller
         if (string.IsNullOrWhiteSpace(key))
         {
             return BadRequest();
+        }
+
+        // Why: retired flags must remain inaccessible even when persisted rows still exist.
+        if (FeatureFlagCatalog.RetiredKeys.Contains(key))
+        {
+            return NotFound();
         }
 
         // T-06-E2: only allow toggling keys the cache already knows about. Prevents an

@@ -602,6 +602,107 @@ public sealed class CategoryKnowledgeRepositoryTests : IDisposable
     }
 
     [Fact]
+    public Task CategoryDeckCountsForCommander_CanonicalSpellingsAndBlank_MatchesMembershipReduction()
+        => VerifyCanonicalSpellingsAndBlankAsync(CreateRepository());
+
+    [Fact]
+    public Task GetCategoryRowsForCommander_WithMaxRows_EqualsFilteredPrefixOfUnbounded()
+        => VerifyFilteredPrefixAsync(CreateRepository(), 1);
+
+    [Fact]
+    public Task GetCategoryRowsForCommander_FewerEligibleThanCap_ReturnsAllEligible()
+        => VerifyFilteredPrefixAsync(CreateRepository(), 10);
+
+    [Fact]
+    public Task CategoryDeckCountsForCommander_GenericDroppedWhenSpecificPresent_MatchesMembershipReduction()
+        => VerifyGenericDroppedAsync(CreateRepository());
+
+    [Fact]
+    public Task CategoryDeckCountsForCommander_ManyDecks_MatchesMembershipReduction()
+        => VerifyManyDecksAsync(CreateRepository());
+
+    internal static async Task VerifyCanonicalSpellingsAndBlankAsync(CategoryKnowledgeRepository repository)
+    {
+        await SeedCommanderDecksAsync(repository, ["first", "second"]);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:first", "Sol Ring", ["Draw", "Card Draw"]);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:second", "Sol Ring", ["Card Draw", " "]);
+
+        var actual = await AssertMatchesMembershipReductionAsync(repository);
+        Assert.Equal(2, actual[CategoryCanonicalizer.CanonicalKey("Draw")]);
+        Assert.DoesNotContain(actual.Keys, string.IsNullOrWhiteSpace);
+    }
+
+    internal static async Task VerifyFilteredPrefixAsync(CategoryKnowledgeRepository repository, int maxRows)
+    {
+        await SeedCommanderDecksAsync(repository, ["first", "second"]);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:first", "Sol Ring", ["Artifact"], quantity: 20);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:second", "Sol Ring", ["Ramp"], quantity: 3);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:first", "Lightning Bolt", ["Instant"], quantity: 10);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:second", "Lightning Bolt", ["Removal"], quantity: 2);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:first", "Island", ["Land"]);
+
+        var unbounded = await repository.GetCategoryRowsForCommanderAsync("Krenko");
+        var bounded = await repository.GetCategoryRowsForCommanderAsync("Krenko", maxRows);
+        Assert.Equal(3, unbounded.Count);
+        Assert.DoesNotContain(unbounded, row => row.Category is "Artifact" or "Instant");
+        Assert.Equal(unbounded.Take(maxRows + 1), bounded);
+        Assert.Equal(Math.Min(maxRows + 1, unbounded.Count), bounded.Count);
+    }
+
+    internal static async Task VerifyGenericDroppedAsync(CategoryKnowledgeRepository repository)
+    {
+        await SeedCommanderDecksAsync(repository, ["first", "second"]);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:first", "Sol Ring", ["Artifact"]);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:second", "Sol Ring", ["Ramp"]);
+        await repository.PersistObservedCategoriesAsync("archidekt_live:first", "Island", ["Land"]);
+
+        var actual = await AssertMatchesMembershipReductionAsync(repository);
+        Assert.DoesNotContain(CategoryCanonicalizer.CanonicalKey("Artifact"), actual.Keys);
+        Assert.Equal(1, actual[CategoryCanonicalizer.CanonicalKey("Ramp")]);
+        Assert.Equal(1, actual[CategoryCanonicalizer.CanonicalKey("Land")]);
+    }
+
+    internal static async Task VerifyManyDecksAsync(CategoryKnowledgeRepository repository)
+    {
+        var deckIds = Enumerable.Range(0, 500).Select(i => $"deck-{i}").ToArray();
+        await SeedCommanderDecksAsync(repository, deckIds);
+        foreach (var id in deckIds)
+        {
+            await repository.PersistObservedCategoriesAsync($"archidekt_live:{id}", "Sol Ring", ["Ramp", "Draw"]);
+            await repository.PersistObservedCategoriesAsync($"archidekt_live:{id}", "Mana Crypt", ["Ramp"]);
+        }
+
+        var actual = await AssertMatchesMembershipReductionAsync(repository);
+        Assert.Equal(500, actual[CategoryCanonicalizer.CanonicalKey("Ramp")]);
+        Assert.Equal(500, actual[CategoryCanonicalizer.CanonicalKey("Draw")]);
+    }
+
+    private static async Task SeedCommanderDecksAsync(CategoryKnowledgeRepository repository, string[] deckIds)
+    {
+        await repository.AddDeckIdsAsync(deckIds);
+        foreach (var id in deckIds)
+        {
+            await repository.MarkDeckProcessedAsync(id, "Krenko");
+        }
+    }
+
+    private static async Task<IReadOnlyDictionary<string, int>> AssertMatchesMembershipReductionAsync(CategoryKnowledgeRepository repository)
+    {
+        var memberships = await repository.GetCategoryDeckMembershipForCommanderAsync("Krenko");
+        var expected = memberships
+            .Where(m => !string.IsNullOrWhiteSpace(m.Category))
+            .GroupBy(m => CategoryCanonicalizer.CanonicalKey(m.Category), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Select(m => m.DeckId).Distinct().Count(), StringComparer.Ordinal);
+        var actual = await repository.GetCategoryDeckCountsForCommanderAsync("krenko");
+        Assert.Equal(expected.OrderBy(p => p.Key), actual.OrderBy(p => p.Key));
+
+        var combined = await repository.GetCommanderCategoryKnowledgeAsync("krenko");
+        Assert.Equal(await repository.GetCategoryRowsForCommanderAsync("krenko"), combined.Rows);
+        Assert.Equal(actual.OrderBy(p => p.Key), combined.DeckCountsByCanonicalKey.OrderBy(p => p.Key));
+        return actual;
+    }
+
+    [Fact]
     public async Task GetCategoryRowsForCommanderAsync_ReturnsCardWithOnlyCardTypeCategory()
     {
         var repository = CreateRepository();

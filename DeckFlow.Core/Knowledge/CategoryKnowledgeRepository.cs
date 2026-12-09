@@ -134,6 +134,18 @@ public sealed class CategoryKnowledgeRepository
     public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
         => _cardCategory.GetCategoryRowsForCommanderAsync(commanderName, cancellationToken);
 
+    /// <summary>Returns up to one more than the requested number of filtered commander rows.</summary>
+    public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, int maxRows, CancellationToken cancellationToken = default)
+        => _cardCategory.GetCategoryRowsForCommanderAsync(commanderName, maxRows, cancellationToken);
+
+    /// <summary>Returns distinct deck counts grouped by canonical category for the commander.</summary>
+    public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
+        => _cardCategory.GetCategoryDeckCountsForCommanderAsync(commanderName, cancellationToken);
+
+    /// <summary>Returns filtered commander rows and the deck counts derived from them in one row load.</summary>
+    public Task<CommanderCategoryKnowledge> GetCommanderCategoryKnowledgeAsync(string commanderName, CancellationToken cancellationToken = default)
+        => _cardCategory.GetCommanderCategoryKnowledgeAsync(commanderName, cancellationToken);
+
     /// <summary>
     /// Returns the processed-deck-only global baseline used for category lift calculations.
     /// </summary>

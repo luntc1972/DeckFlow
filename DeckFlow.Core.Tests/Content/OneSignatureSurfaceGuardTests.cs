@@ -6,11 +6,9 @@ namespace DeckFlow.Core.Tests.Content;
 /// <summary>
 /// Regression tripwire for the SYNC-02 invariant (D-03): exactly one row-content signature
 /// surface — <c>ContentSiteIndexContentSignature</c> — may exist under
-/// <c>DeckFlow.Core/Content</c>. Phase 89-03 deleted the divergent
-/// <c>ContentSyncDiffClassifier.Fingerprint</c> subset scheme; this test scans the source tree
+/// <c>DeckFlow.Core/Content</c>. This test scans the source tree
 /// (not just the compiled assembly) so a future edit that reintroduces a second
-/// signature/fingerprint-style method fails loudly instead of silently drifting DirectPush, Pull,
-/// and reconcile back apart.
+/// signature/fingerprint-style method fails loudly instead of allowing signature implementations to drift.
 /// </summary>
 public sealed class OneSignatureSurfaceGuardTests
 {

@@ -27,7 +27,7 @@ public static class ManabaseServiceCollectionExtensions
                 sp.GetRequiredService<IDeckEntryLoader>(),
                 sp.GetRequiredService<IScryfallCardResolver>(),
                 sp.GetService<IFeatureFlagCache>(),
-                sp.GetService<ICategoryKnowledgeStore>(),
+                sp.GetService<ICategoryKnowledgeReader>(),
                 sp.GetService<ICommanderSpellbookService>(),
                 sp.GetService<ILogger<ManabaseAnalysisService>>(),
                 sp.GetService<ICedhLandBaselineProvider>(),

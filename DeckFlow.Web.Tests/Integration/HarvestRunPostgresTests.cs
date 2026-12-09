@@ -61,13 +61,18 @@ public sealed class HarvestRunPostgresTests : IClassFixture<PostgresContainerFix
 
     private static HarvestRunStore CreateStore(string connectionString) => new(new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, connectionString));
 
-    private static ArchidektCacheJobService CreateService(IHarvestRunStore runStore) => new(
-        new FakeCategoryKnowledgeStore(),
-        runStore,
-        new FakeHarvestThrottleStore(),
-        new FakeHarvestScheduleCache(),
-        new FakeHarvestUpdateScheduleCache(),
-        NullLogger<ArchidektCacheJobService>.Instance);
+    private static ArchidektCacheJobService CreateService(IHarvestRunStore runStore)
+    {
+        var store = new FakeCategoryKnowledgeStore();
+        return new ArchidektCacheJobService(
+            store,
+            store,
+            runStore,
+            new FakeHarvestThrottleStore(),
+            new FakeHarvestScheduleCache(),
+            new FakeHarvestUpdateScheduleCache(),
+            NullLogger<ArchidektCacheJobService>.Instance);
+    }
 
     private static async Task InsertActiveRowAsync(string connectionString)
     {

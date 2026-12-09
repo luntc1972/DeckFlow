@@ -2,6 +2,7 @@
 @inherits StudioCancellableComponentBase
 @using DeckFlow.Core.Content
 @using DeckFlow.Core.Knowledge
+@using DeckFlow.Studio.ViewModels
 
 <PageTitle>Creators</PageTitle>
 
@@ -95,6 +96,24 @@
                                         aria-label="Remove @creator.DisplayName">
                                     Remove
                                 </button>
+                                @if (_suppressionByCreator.TryGetValue(creator.Id, out var suppression) && !suppression.Owned)
+                                {
+                                    <span>Suppressed by another creator's entry.</span>
+                                }
+                                else if (suppression.Row is { } ownSuppression)
+                                {
+                                    <button class="btn btn-sm btn-outline-secondary"
+                                            @onclick="() => ChangeSuppressionAsync(creator, ownSuppression)"
+                                            disabled="@(_operationInFlight || !_suppressionLoaded)"
+                                            aria-label="Unsuppress @creator.DisplayName">Unsuppress</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-outline-danger"
+                                            @onclick="() => ChangeSuppressionAsync(creator, null)"
+                                            disabled="@(_operationInFlight || !_suppressionLoaded)"
+                                            aria-label="Suppress @creator.DisplayName">Suppress</button>
+                                }
                             </td>
                         </tr>
                     }
@@ -107,16 +126,10 @@
 
 @code {
     [Inject]
-    private ICreatorSourceStore CreatorStore { get; set; } = default!;
+    private CreatorManagementCoordinator Coordinator { get; set; } = default!;
 
     [Inject]
     private IContentSourceStore ContentSourceStore { get; set; } = default!;
-
-    [Inject]
-    private ICreatorSuppressionStore CreatorSuppressionStore { get; set; } = default!;
-
-    [Inject]
-    private ICreatorIdentityResolver CreatorIdentityResolver { get; set; } = default!;
 
     private bool _loading = true;
     private bool _operationInFlight;
@@ -125,6 +138,10 @@
     private string _displayName = string.Empty;
     private string _channelRef = string.Empty;
     private List<CreatorSource> _creators = new();
+    private IReadOnlyList<CreatorSuppression> _suppressions = [];
+    private IReadOnlyDictionary<long, string> _canonicalSlugs = new Dictionary<long, string>();
+    private readonly Dictionary<long, (CreatorSuppression Row, bool Owned)> _suppressionByCreator = new();
+    private bool _suppressionLoaded;
     // Why: existence-aware link status (P87). Maps each linked creator's content_source_id to the
     // resolved ContentSource, or null when the id points at a row that no longer exists (there is no
     // hard FK), so the UI can render "Missing source" rather than a false "Linked".
@@ -134,12 +151,31 @@
 
     private async Task ReloadAsync()
     {
+        var loadingSuppressions = false;
         try
         {
             // Why: Task.Run moves the store call off the Blazor sync context.
-            var creators = await Task.Run(() => CreatorStore.ListAsync(Cts.Token), Cts.Token);
+            var creators = await Task.Run(() => Coordinator.ListCreatorsAsync(Cts.Token), Cts.Token);
             _creators = creators.ToList();
             _linkedSources = await Task.Run(() => LoadLinkedSourcesAsync(_creators), Cts.Token);
+            _suppressionLoaded = false;
+            loadingSuppressions = true;
+            _suppressions = await Coordinator.ListSuppressionsAsync(Cts.Token);
+            _canonicalSlugs = await Coordinator.ResolveCanonicalSlugsAsync(_creators, Cts.Token);
+            var matchers = _suppressions.Select(row => (Row: row, Matcher: new CreatorSuppressionMatcher([row]))).ToList();
+            _suppressionByCreator.Clear();
+            foreach (var creator in _creators)
+            {
+                var row = _suppressions.FirstOrDefault(row => OwnsSuppression(creator, row))
+                    ?? matchers.FirstOrDefault(entry => entry.Matcher.IsSuppressed(creator.DisplayName)
+                        || entry.Matcher.IsSuppressed(creator.ChannelRef)
+                        || entry.Matcher.IsSuppressed(creator.SourceSlug ?? string.Empty)).Row;
+                if (row is not null)
+                {
+                    _suppressionByCreator[creator.Id] = (row, OwnsSuppression(creator, row));
+                }
+            }
+            _suppressionLoaded = true;
         }
         catch (OperationCanceledException)
         {
@@ -147,7 +183,7 @@
         catch (Exception)
         {
             // Why: never echo exception.Message (may leak the DB path) — generic operator-safe copy only.
-            _error = "Could not load creators. Try again.";
+            _error = loadingSuppressions ? "Could not load suppressions. Try again." : "Could not load creators. Try again.";
         }
         finally
         {
@@ -220,7 +256,7 @@
                 return;
             }
 
-            await Task.Run(() => CreatorStore.AddAsync(name, channelRef, Cts.Token), Cts.Token);
+            await Task.Run(() => Coordinator.AddCreatorAsync(name, channelRef, Cts.Token), Cts.Token);
             _displayName = string.Empty;
             _channelRef = string.Empty;
             await ReloadAsync();
@@ -241,11 +277,48 @@
 
     private async Task<bool> IsSuppressedAsync(string displayName, string channelRef)
     {
-        var filter = new CreatorSuppressionFilter(
-            CreatorSuppressionStore,
-            new Lazy<ICreatorIdentityResolver>(() => CreatorIdentityResolver));
-        return await filter.IsSuppressedAsync(displayName, Cts.Token)
-            || await filter.IsSuppressedAsync(channelRef, Cts.Token);
+        return await Coordinator.IsSuppressedAsync(displayName, Cts.Token)
+            || await Coordinator.IsSuppressedAsync(channelRef, Cts.Token);
+    }
+
+    private bool OwnsSuppression(CreatorSource creator, CreatorSuppression suppression)
+        => _canonicalSlugs.TryGetValue(creator.Id, out var slug) && CreatorSuppressionMatcher.ValueComparer.Equals(slug, suppression.Slug);
+
+    private async Task ChangeSuppressionAsync(CreatorSource creator, CreatorSuppression? suppression)
+    {
+        if (_operationInFlight || !_suppressionLoaded)
+        {
+            return;
+        }
+
+        _operationInFlight = true;
+        _error = string.Empty;
+        _notice = string.Empty;
+        try
+        {
+            if (suppression is not null)
+            {
+                await Coordinator.UnsuppressCreatorAsync(creator, suppression.Slug, Cts.Token);
+            }
+            else
+            {
+                await Coordinator.SuppressCreatorAsync(creator, Cts.Token);
+            }
+
+            await ReloadAsync();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            _error = "Could not update creator suppression. Try again.";
+        }
+        finally
+        {
+            _operationInFlight = false;
+            await SafeStateHasChangedAsync();
+        }
     }
 
     private async Task RemoveAsync(CreatorSource creator)
@@ -275,7 +348,7 @@
                 disabledSource = true;
             }
 
-            await Task.Run(() => CreatorStore.RemoveAsync(creator.Id, Cts.Token), Cts.Token);
+            await Task.Run(() => Coordinator.RemoveCreatorAsync(creator.Id, Cts.Token), Cts.Token);
             _creators.RemoveAll(c => c.Id == creator.Id);
 
             if (disabledSource)

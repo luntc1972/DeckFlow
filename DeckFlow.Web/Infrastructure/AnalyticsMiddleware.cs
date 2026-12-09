@@ -1,6 +1,7 @@
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Security;
 using DeckFlow.Web.Services.Analytics;
+using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
@@ -66,7 +67,9 @@ public sealed class AnalyticsMiddleware : IMiddleware
             path.StartsWith("/lib/", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/extensions/", StringComparison.OrdinalIgnoreCase) ||
             path.Equals("/favicon.ico", StringComparison.OrdinalIgnoreCase) ||
-            path.Equals("/_health", StringComparison.OrdinalIgnoreCase)))
+            path.Equals("/_health", StringComparison.OrdinalIgnoreCase) ||
+            // Why: the owner's agent API is private tooling, not site traffic; it must write nothing.
+            context.Request.Path.StartsWithSegments(CategoryKnowledgeApiRoutes.PathPrefix, StringComparison.OrdinalIgnoreCase)))
         {
             await next(context).ConfigureAwait(false);
             return;

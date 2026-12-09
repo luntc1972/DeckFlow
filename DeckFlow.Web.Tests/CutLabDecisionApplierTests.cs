@@ -140,6 +140,51 @@ public sealed class CutLabDecisionApplierTests
         Assert.Equal("pkg-1", restored.PackageId);
     }
 
+    [Theory]
+    [InlineData(CutLabDecisionKind.Rejected)]
+    [InlineData(CutLabDecisionKind.Deferred)]
+    public void Apply_UndoSoftKeep_RemovesOnlyLatestDecision(CutLabDecisionKind latestKind)
+    {
+        CutLabState state = BuildState(
+            new CutLabDecision { CardName = "Arcane Signet", Kind = CutLabDecisionKind.Deferred, Round = "round-1", Ordinal = 1 },
+            new CutLabDecision { CardName = "Arcane Signet", Kind = latestKind, Round = "round-2", Ordinal = 2 });
+
+        CutLabState updated = CutLabDecisionApplier.Apply(state, "Arcane Signet", CutLabDecideAction.Undo, "round-2");
+
+        CutLabDecision remaining = Assert.Single(updated.Decisions);
+        Assert.Equal(CutLabDecisionKind.Deferred, remaining.Kind);
+        Assert.Equal(1, remaining.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(CutLabDecisionKind.Accepted)]
+    [InlineData(null)]
+    public void Apply_UndoWithoutLatestSoftKeep_LeavesStateUnchanged(CutLabDecisionKind? latestKind)
+    {
+        CutLabState state = latestKind is null
+            ? BuildState()
+            : BuildState(new CutLabDecision { CardName = "Arcane Signet", Kind = latestKind.Value, Round = "round-1", Ordinal = 1 });
+
+        CutLabState updated = CutLabDecisionApplier.Apply(state, "Arcane Signet", CutLabDecideAction.Undo, "round-1");
+
+        Assert.Same(state, updated);
+    }
+
+    [Fact]
+    public void Apply_UndoLockedCard_AllowsUndoAndRejectDoesNotLockCard()
+    {
+        CutLabState state = BuildState(new CutLabDecision { CardName = "Arcane Signet", Kind = CutLabDecisionKind.Rejected, Round = "round-1", Ordinal = 1 }) with
+        {
+            Pool = BuildState().Pool.Select(card => card.Name == "Arcane Signet" ? card with { IsLocked = true } : card).ToArray(),
+        };
+
+        CutLabState updated = CutLabDecisionApplier.Apply(state, "Arcane Signet", CutLabDecideAction.Undo, "round-1");
+        CutLabState rejected = CutLabDecisionApplier.Apply(BuildState(), "Arcane Signet", CutLabDecideAction.Reject, "round-1");
+
+        Assert.Empty(updated.Decisions);
+        Assert.False(Assert.Single(rejected.Pool, card => card.Name == "Arcane Signet").IsLocked);
+    }
+
     [Fact]
     public void Apply_AcceptLockedCommander_DoesNotCutCommanderAndPreservesCommanderLock()
     {

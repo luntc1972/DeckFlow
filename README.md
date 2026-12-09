@@ -1,6 +1,6 @@
 # DeckFlow
 
-DeckFlow helps deck builders translate decks between Moxfield and Archidekt without manual editing. It provides a deterministic mana-base analyzer and a local bracket classifier; a Cut Lab workspace for trimming an oversized Commander pool down to exactly 100 cards with archetype selection and EDHREC-informed commander-staple handling, Review pool / Plan and lock / Cut / Check goals / Export steps, section navigation, sticky cut controls, and lock, what-if swap, and package shortcuts; a Deck Modules compiler for building a fixed-command-zone deck out of a shared core plus 2-4 named strategy alternatives with linked mana support, each compiled configuration checked against Scryfall card data for banned or not legal cards, copy limits and command zone color identity and compared against the existing Mana Base/Bracket signals; a Deck Version Tracker (Deck History) tool for versioning a deck and generating an evolution prompt; AI prompt-building workflows for single-deck analysis, cEDH meta-gap analysis, head-to-head deck comparison, and deck-primer generation; Commander Spellbook combo lookup, Scryfall card and mechanic references, an Ask-a-Judge handoff flow, public feedback capture, and a cache-backed category suggestion engine.
+DeckFlow helps deck builders translate decks between Moxfield and Archidekt without manual editing. It provides a deterministic mana-base analyzer and a local bracket classifier; a Cut Lab workspace for trimming an oversized Commander pool down to exactly 100 cards with archetype selection and EDHREC-informed commander-staple handling, Review pool / Plan and lock / Cut / Check goals / Export steps, section navigation, sticky cut controls, Kept and Deferred lists with Undo and Lock, and lock, what-if swap, and package shortcuts; a Deck Modules compiler for building a fixed-command-zone deck out of a shared core plus 2-4 named strategy alternatives with linked mana support, each compiled configuration checked against Scryfall card data for banned or not legal cards, copy limits and command zone color identity and compared against the existing Mana Base/Bracket signals; a Deck Version Tracker (Deck History) tool for versioning a deck and generating an evolution prompt; AI prompt-building workflows for single-deck analysis, cEDH meta-gap analysis, head-to-head deck comparison, and deck-primer generation; Commander Spellbook combo lookup, Scryfall card and mechanic references, an Ask-a-Judge handoff flow, public feedback capture, and a cache-backed category suggestion engine.
 
 Cut Lab also groups cards as Recursion, Stax, and Enablers; all three have no role floor and do not take part in floor checks. Enablers is available only for commanders that reward you for gaining life, including conditional rewards; lifegain is the only supported family today.
 
@@ -16,7 +16,7 @@ End-user documentation is served by the running web app at `/help` (feature guid
 - [Features](docs/features.md) — product highlights.
 - [Getting started](docs/getting-started.md) — setup, development, and deployment guidance.
 - [Deck analysis](docs/deck-analysis.md) — analysis workflows, question buckets, comparisons, and cEDH meta guidance.
-- [Content knowledge base](docs/content-knowledge-base.md) — content knowledge-base guidance.
+- [Studio setup](DeckFlow.Studio/STUDIO-SETUP.md) — local-only content knowledge base and creator tools.
 - [Integrations](docs/integrations.md) — integrations, APIs, command-line, and browser extension guidance.
 - [Release notes](docs/release-notes.md) — release history.
 
@@ -47,9 +47,24 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 - `DeckComparisonService` parses two decklists, resolves cards via Scryfall, queries Commander Spellbook for both decks, derives comparison context (role counts, mana curves, combo gaps), and generates structured AI prompts with a JSON output schema.
 - `CommanderSpellbookService` caches results for 30 minutes and degrades gracefully on API failure.
 - `CategoryKnowledgeStore` persists observations through the configured relational provider. SQLite stores `artifacts/category-knowledge.db` by default; Postgres can be selected with `DECKFLOW_DATABASE_PROVIDER=Postgres`.
-- **Deck Tendencies creator crawl:** `CreatorProfileDeckCrawler` routes on the profile platform (Archidekt owner client or the new Moxfield owner client, which shares one process-wide 500 ms pacer with Moxfield deck imports); a failed listing, an invalid page, or a deck fetch served by the Commander Spellbook fallback serves the cached decks without restamping the crawl time; any other platform is skipped with a warning.
+- **Creator profiles:** Studio’s Creator Profile page (`/creator-profile`) crawls public Archidekt or Moxfield decks for local deck-tendencies analysis. Studio also hosts Creator Style and YouTube Export; the public site no longer hosts the content knowledge base or creator admin pages.
 
 ---
+
+## Agent CLI: prod category knowledge
+
+CLI tools can read the live site's category knowledge (category counts per card and per commander)
+through a private, read-only JSON API instead of a local database. Nothing is written back.
+
+- **Site:** set `DECKFLOW_AGENT_API_KEY` on the web service. While it is unset the API stays dark.
+- **CLI:** set the same `DECKFLOW_AGENT_API_KEY`; `DECKFLOW_AGENT_API_URL` defaults to
+  `https://www.deckflow.gg`. Wiring: `AddRemoteCategoryKnowledge(CategoryKnowledgeApiClientOptions.FromEnvironment(...))`
+  in `DeckFlow.CLI/CategoryKnowledgeApi/`.
+- **404 means "not for you":** a wrong or missing key, an unset site key, or a rate-limited caller all get a
+  plain 404, so the routes stay invisible. Unknown cards or commanders return 200 with empty results.
+- **Fail loud:** run `CategoryKnowledgePreflight` first; it waits up to 90 s for a Render cold start. Every
+  later failure, including a timeout a caller swallows, is recorded on `ICategoryKnowledgeHealth`. Check
+  `HasFailed` before trusting a run's output.
 
 ## UI Notes
 - The floating back-to-top control uses inline SVG in the shared layout, not the old `chevron-up.png` bitmap.

@@ -46,8 +46,7 @@ const screenshotDir = resolve(__dirname, '../../.planning/ui-design/cut-lab/scre
 // crawled it yet. Without at least one matching observation, checking a generic strategy box would
 // never change any card's plan affinity, and the engine-effect test below would have nothing to
 // observe. This seeds one deterministic observation directly into the SQLite file the running
-// server reads, mirroring the existing content-kb-pending-hidden.spec.ts precedent for seeding a
-// server-read SQLite artifact from Playwright rather than driving it through the UI.
+// server reads, rather than driving the seed through the UI.
 const categoryDbPath = resolve(__dirname, '..', '..', 'artifacts', 'category-knowledge.db');
 
 const engineEffectSourceId = 999_000_000;
@@ -69,7 +68,7 @@ test.use({ enabledTools: ['Cut Lab'] });
 
 function sqlite(sql: string): string {
   // `.timeout` (via -cmd) sets the busy timeout so a briefly-locked SQLite file (the running server
-  // holding it mid-request) does not fail the seed outright. Mirrors content-kb-pending-hidden.spec.ts.
+  // holding it mid-request) does not fail the seed outright.
   return execFileSync('sqlite3', ['-cmd', '.timeout 8000', categoryDbPath, sql], {
     encoding: 'utf8',
   }).trim();

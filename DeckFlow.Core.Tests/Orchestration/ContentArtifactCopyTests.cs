@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Tests;
 
 /// <summary>
 /// Pins the copy behavior, missing-source error, and traversal rejection of
-/// <see cref="DeckFlow.Core.Orchestration.IContentIndexExporter.CopyApprovedArtifactsToRepoAsync"/>.
+/// <see cref="DeckFlow.Core.Orchestration.IContentIndexExporter.CopyArtifactsToRepoAsync"/>.
 /// </summary>
 public sealed class ContentArtifactCopyTests : IDisposable
 {
@@ -34,7 +34,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyApprovedArtifactsToRepoAsync_CopiesApprovedArtifactIntoRepo()
+    public async Task CopyArtifactsToRepoAsync_CopiesApprovedArtifactIntoRepo()
     {
         // Arrange
         const string slug = "test-source";
@@ -61,7 +61,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
         var orchestrator = CreateOrchestrator(_indexStore);
 
         // Act
-        var result = await orchestrator.CopyApprovedArtifactsToRepoAsync(dataRoot, repoRoot);
+        var result = await OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot);
 
         // Assert
         Assert.Single(result);
@@ -73,7 +73,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyApprovedArtifactsToRepoAsync_MissingSource_Throws()
+    public async Task CopyArtifactsToRepoAsync_MissingSource_Throws()
     {
         // Arrange
         const string slug = "test-source";
@@ -95,11 +95,11 @@ public sealed class ContentArtifactCopyTests : IDisposable
 
         // Act + Assert
         await Assert.ThrowsAnyAsync<Exception>(
-            () => orchestrator.CopyApprovedArtifactsToRepoAsync(dataRoot, repoRoot));
+            () => OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot));
     }
 
     [Fact]
-    public async Task CopyApprovedArtifactsToRepoAsync_RejectsTraversalPath()
+    public async Task CopyArtifactsToRepoAsync_RejectsTraversalPath()
     {
         // Arrange: build an export row with a ".." traversal in the artifact path and
         // test the containment guard directly.
@@ -118,7 +118,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
 
         // Act + Assert: containment guard should throw
         await Assert.ThrowsAnyAsync<Exception>(
-            () => orchestrator.CopyApprovedArtifactsToRepoAsync(dataRoot, repoRoot));
+            () => OrchestratorTestHelpers.CopyApprovedArtifactsAsync(orchestrator, dataRoot, repoRoot));
     }
 
     // -------------------------------------------------------------------------
@@ -176,8 +176,6 @@ public sealed class ContentArtifactCopyTests : IDisposable
     /// </summary>
     private sealed class FakeApprovedIndexStore : IContentSiteIndexStore
     {
-        public Task<int> DeleteBySourceAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> SetVisibilityByCreatorAsync(CreatorIdentity identity, bool visible, CancellationToken cancellationToken = default) => Task.FromResult(0);
         private readonly IReadOnlyList<ContentSiteIndexRow> _rows;
 
         public FakeApprovedIndexStore(IReadOnlyList<ContentSiteIndexRow> rows)
@@ -195,8 +193,6 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task UpsertRowPreservingVisibilityAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task UpsertContentColumnsOnlyAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -204,8 +200,6 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(string naturalKeyType, string naturalKeyValue, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<IReadOnlyList<ContentSiteIndexRow>> GetPublishedRowsAsync(CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<IReadOnlyList<ContentSiteIndexRow>> GetAllRowsAsync(CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -213,14 +207,8 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task<ContentSiteIndexRow?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<ContentSiteIndexRow?> GetPublishedByIdAsync(long id, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetVisibilityAsync(long id, bool visible, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetHiddenAsync(long id, bool hidden, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<int> DeleteByIdAsync(long id, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -228,14 +216,8 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task<int> DeleteAllRowsAsync(CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<int> SetEvergreenAsync(long id, bool evergreen, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetVisibilityBySourceAsync(string source, bool visible, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
-        public Task<int> SetHiddenBySourceAsync(string source, bool hidden, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
 
         public Task<int> SetApprovalStatusAsync(string naturalKeyType, string naturalKeyValue, string status, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
@@ -243,10 +225,8 @@ public sealed class ContentArtifactCopyTests : IDisposable
         public Task<int> SetApprovalStatusAsync(IReadOnlyList<(string Type, string Value)> keys, string status, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<int> StampPushedToProdAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default)
+        public Task<int> MarkExportedAsync(IReadOnlyList<(string Type, string Value)> keys, DateTimeOffset pushedUtc, CancellationToken cancellationToken = default)
             => Task.FromResult(0);
 
-        public Task<int> SetVisibilityAsync(IReadOnlyList<(string Type, string Value)> keys, bool visible, CancellationToken cancellationToken = default)
-            => Task.FromResult(0);
     }
 }
