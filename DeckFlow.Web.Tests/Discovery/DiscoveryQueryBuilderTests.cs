@@ -42,4 +42,25 @@ public sealed class DiscoveryQueryBuilderTests
     [Fact]
     public void Build_Always_IncludesLegalCommander()
         => Assert.Contains("legal:commander -is:extra game:paper", DiscoveryQueryBuilder.Build(Empty));
+
+    [Fact]
+    public void Build_NoTypeLine_ExcludesLandsKeepingMdfc()
+        => Assert.Contains("(-t:land or is:mdfc)", DiscoveryQueryBuilder.Build(Empty));
+
+    [Fact]
+    public void Build_TypeLineArtifact_ExcludesLands()
+    {
+        var query = DiscoveryQueryBuilder.Build(Empty with { TypeLine = "Artifact" });
+        Assert.Contains("t:Artifact (-t:land or is:mdfc)", query);
+    }
+
+    [Theory]
+    [InlineData("Land")]
+    [InlineData("land")]
+    public void Build_TypeLineLand_DoesNotExcludeLands(string typeLine)
+    {
+        var query = DiscoveryQueryBuilder.Build(Empty with { TypeLine = typeLine });
+        Assert.Contains("t:" + typeLine, query);
+        Assert.DoesNotContain("-t:land", query);
+    }
 }

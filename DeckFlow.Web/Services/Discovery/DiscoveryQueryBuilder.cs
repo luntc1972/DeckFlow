@@ -48,6 +48,11 @@ public static class DiscoveryQueryBuilder
             clauses.Add("t:" + query.TypeLine);
         }
 
+        if (!string.Equals(query.TypeLine, "land", StringComparison.OrdinalIgnoreCase))
+        {
+            clauses.Add("(-t:land or is:mdfc)");
+        }
+
         if (query.OracleText is not null)
         {
             if (query.OracleText.Contains('"') || query.OracleText.Contains('\\'))

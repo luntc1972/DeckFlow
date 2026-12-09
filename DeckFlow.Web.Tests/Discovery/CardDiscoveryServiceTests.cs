@@ -21,7 +21,7 @@ public sealed class CardDiscoveryServiceTests
         var result = await fixture.Service.DiscoverAsync(Request with { CommanderNames = ["Leader", "Partner"] });
         Assert.Equal(new[] { "W", "U", "R" }, result.ColorIdentity);
         Assert.Equal(result.ColorIdentity, fixture.Provider.Query!.ColorIdentity);
-        Assert.Equal("legal:commander -is:extra game:paper id<=wur otag:draw", result.ScryfallQuery);
+        Assert.Equal("legal:commander -is:extra game:paper id<=wur (-t:land or is:mdfc) otag:draw", result.ScryfallQuery);
         Assert.Equal(1, fixture.Resolver.Calls);
     }
 

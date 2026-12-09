@@ -84,6 +84,7 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 
 Discovery roles: `ramp`, `draw`, `interaction-targeted`, `interaction-mass`,
 `protection`, `engines`, `payoffs`, `wincons`, `tutor`, `recursion`, and `stax`.
+Lands are excluded unless `--type Land`.
 Discovery uses bounded Scryfall search and category knowledge; results include scanned
 and excluded counts, truncation diagnostics, and ranking evidence. An empty successful
 search returns zero candidates; input, provider, and knowledge failures return error
