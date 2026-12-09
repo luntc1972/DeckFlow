@@ -1,0 +1,75 @@
+using System.Text.Json;
+using DeckFlow.CLI.CategoryKnowledgeApi;
+using Xunit;
+
+namespace DeckFlow.Core.Tests.AgentTools;
+
+public sealed class AgentToolCommandsTests
+{
+    [Theory]
+    [InlineData("commander-categories --commander X")]
+    [InlineData("category-suggest --card X")]
+    [InlineData("commander-categories --knowledge-source local")]
+    [InlineData("category-suggest --knowledge-source local")]
+    [InlineData("category-suggest --knowledge-source local --card X --mode invalid")]
+    [InlineData("category-suggest --knowledge-source invalid --card X")]
+    public async Task Tool_MissingKnowledgeSource_UsageErrorNoEnvelope(string arguments)
+    {
+        using var fixture = new KnowledgeToolFixture();
+        var exit = await fixture.InvokeAsync($"tool {arguments}");
+        Assert.NotEqual(0, exit);
+        Assert.NotEqual(3, exit);
+        Assert.NotEqual(4, exit);
+        Assert.Equal("", fixture.Stdout.ToString());
+        Assert.Null(fixture.Options);
+    }
+
+    [Fact]
+    public async Task Tool_CommanderCategories_EndToEnd_WithFakeService()
+    {
+        using var fixture = new KnowledgeToolFixture();
+        Assert.Equal(0, await fixture.InvokeAsync("tool commander-categories --knowledge-source local --commander \"Tymna the Weaver\" --data-dir . --content-root custom-content --pretty"));
+        using var json = JsonDocument.Parse(fixture.Stdout.ToString());
+        var root = json.RootElement;
+        Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.Equal("commander-categories", root.GetProperty("tool").GetString());
+        Assert.Equal("local", root.GetProperty("knowledgeSource").GetString());
+        Assert.Equal("Tymna the Weaver", root.GetProperty("data").GetProperty("commanderName").GetString());
+        Assert.Equal("Tymna the Weaver", fixture.Commander);
+        Assert.Contains("test.enabled", root.GetProperty("enabledFlags").EnumerateArray().Select(v => v.GetString()));
+        Assert.Equal(Path.GetFullPath("."), fixture.Options!.DataDir);
+        Assert.Equal("custom-content", fixture.Options.ContentRoot);
+        Assert.Contains("\n", fixture.Stdout.ToString());
+        Assert.Equal("", fixture.Stderr.ToString());
+        Assert.True(fixture.Disposed);
+    }
+
+    [Theory]
+    [InlineData("commander-categories --commander X")]
+    [InlineData("category-suggest --card X")]
+    public async Task Tool_MissingProdKey_Exit3(string command)
+    {
+        using var fixture = new KnowledgeToolFixture();
+        Assert.Equal(3, await fixture.InvokeAsync($"tool {command} --knowledge-source prod"));
+        using var json = JsonDocument.Parse(fixture.Stdout.ToString());
+        Assert.Equal("knowledge-unavailable", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+        Assert.Null(fixture.Options);
+    }
+
+    [Theory]
+    [InlineData(false, 4, "tool-error")]
+    [InlineData(true, 3, "knowledge-unavailable")]
+    public async Task Tool_ServiceFailure_MapsExitCode(bool unavailable, int exitCode, string code)
+    {
+        using var fixture = new KnowledgeToolFixture
+        {
+            Failure = unavailable
+                ? new CategoryKnowledgeUnavailableException(CategoryKnowledgeUnavailableReason.Unreachable, "offline")
+                : new InvalidOperationException("failure"),
+        };
+        Assert.Equal(exitCode, await fixture.InvokeAsync("tool category-suggest --knowledge-source local --card Card"));
+        using var json = JsonDocument.Parse(fixture.Stdout.ToString());
+        Assert.False(json.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Equal(code, json.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+}

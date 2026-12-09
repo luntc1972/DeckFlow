@@ -308,6 +308,7 @@ rootCommand.SetHandler(async (bool runCache, int minutes, int seconds) =>
 
 foreach (var command in new Command[]
 {
+    DeckFlow.CLI.AgentTools.AgentToolCommands.Build(DeckFlow.CLI.AgentTools.AgentToolHost.Build, Environment.GetEnvironmentVariable, Console.Out, Console.Error, Console.In),
     compareCommand,
     probeCommand,
     exportMoxfieldCommand,
