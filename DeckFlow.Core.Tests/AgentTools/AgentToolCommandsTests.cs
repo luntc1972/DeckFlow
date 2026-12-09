@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using Xunit;
 

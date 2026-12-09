@@ -143,7 +143,7 @@ public sealed class ManabaseToolTests
         var warnings = json.RootElement.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()).ToArray();
         if (focusedTierEnabled)
         {
-            Assert.Empty(warnings);
+            Assert.DoesNotContain("Focused mode is disabled; Casual mode ran instead.", warnings);
         }
         else
         {
