@@ -29,8 +29,8 @@ public sealed class OracleIdentityTests
     [Fact]
     public void Aliases_CaseAndPunctuation_Equal()
     {
-        Assert.True(OracleIdentity.Aliases("JACE, THE MIND SCULPTOR")
-            .SetEquals(OracleIdentity.Aliases("Jace the Mind Sculptor")));
+        Assert.True(OracleIdentity.Aliases("URZA, LORD HIGH ARTIFICER")
+            .SetEquals(OracleIdentity.Aliases("Urza Lord High Artificer")));
     }
 
     [Fact]
