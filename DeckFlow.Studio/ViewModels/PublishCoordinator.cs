@@ -75,12 +75,10 @@ public sealed class PublishCoordinator
         CancellationToken cancellationToken)
     {
         var privateKbRoot = _privateKbRootProvider.GetRoot();
-        var resolvedPrivateRoot = Path.GetFullPath(privateKbRoot.Root);
-        if (string.Equals(Path.GetFullPath(dataRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), resolvedPrivateRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (PrivateKbRoot.IsSameDirectory(dataRoot, privateKbRoot.Root))
         {
             throw new InvalidOperationException(
-                $"{PrivateKbRoot.EnvironmentVariableName} resolves to Studio's data directory: {resolvedPrivateRoot}. Point it at a separate folder and restart Studio.");
+                $"{PrivateKbRoot.EnvironmentVariableName} resolves to Studio's data directory: {privateKbRoot.Root}. Point it at a separate folder and restart Studio.");
         }
 
         // Step 1: Copy approved artifacts from the Studio data root into the private root.

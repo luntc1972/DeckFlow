@@ -737,8 +737,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         var dataRootFull = Path.GetFullPath(dataRoot);
         var targetRootFull = Path.GetFullPath(targetRoot);
 
-        if (string.Equals(dataRootFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), targetRootFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (PrivateKbRoot.IsSameDirectory(dataRootFull, targetRootFull))
         {
             throw new ArgumentException("The target root must be a different directory from the data root.", nameof(targetRoot));
         }

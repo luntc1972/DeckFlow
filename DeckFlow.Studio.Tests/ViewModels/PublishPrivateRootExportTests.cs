@@ -22,10 +22,7 @@ public sealed class PublishPrivateRootExportTests
             var orchestrator = new FakeContentKbOrchestrator();
             var store = new FakeContentSiteIndexStore();
             var options = new ContentKbOrchestratorOptions { ArtifactRoot = root };
-            var coordinator = new PublishCoordinator(provider, orchestrator, store, options,
-                new PublishStateDeriver(),
-                new CreatorSuppressionRowFilter(new FakeCreatorSuppressionStore(), new FakeCreatorIdentityResolver()),
-                TimeProvider.System, new RecordingLogger());
+            var coordinator = CreateCoordinator(provider, orchestrator, store, options, new RecordingLogger());
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 coordinator.ExportToPrivateRootAsync(root, CancellationToken.None));
@@ -71,10 +68,7 @@ public sealed class PublishPrivateRootExportTests
                 Unused<IYouTubeChannelVideoLister>(), Unused<ITranscriptSource>(), Unused<IFfmpegAudioChunker>(),
                 () => DateTimeOffset.UtcNow, options);
             var logger = new RecordingLogger();
-            var coordinator = new PublishCoordinator(provider, orchestrator, store, options,
-                new PublishStateDeriver(),
-                new CreatorSuppressionRowFilter(new FakeCreatorSuppressionStore(), new FakeCreatorIdentityResolver()),
-                TimeProvider.System, logger);
+            var coordinator = CreateCoordinator(provider, orchestrator, store, options, logger);
 
             var result = await coordinator.ExportToPrivateRootAsync(Path.Combine(root, "source"), CancellationToken.None);
 
@@ -134,10 +128,7 @@ public sealed class PublishPrivateRootExportTests
                 Unused<IYouTubeChannelVideoLister>(), Unused<ITranscriptSource>(), Unused<IFfmpegAudioChunker>(),
                 () => DateTimeOffset.UtcNow, options);
             var logger = new RecordingLogger();
-            var coordinator = new PublishCoordinator(provider, orchestrator, store, options,
-                new PublishStateDeriver(),
-                new CreatorSuppressionRowFilter(new FakeCreatorSuppressionStore(), new FakeCreatorIdentityResolver()),
-                TimeProvider.System, logger);
+            var coordinator = CreateCoordinator(provider, orchestrator, store, options, logger);
 
             var result = await coordinator.ExportToPrivateRootAsync(dataRoot, CancellationToken.None);
 
@@ -154,6 +145,17 @@ public sealed class PublishPrivateRootExportTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    private static PublishCoordinator CreateCoordinator(
+        IPrivateKbRootProvider provider,
+        IContentKbOrchestrator orchestrator,
+        IContentSiteIndexStore store,
+        ContentKbOrchestratorOptions options,
+        ILogger<PublishCoordinator> logger)
+        => new(provider, orchestrator, store, options,
+            new PublishStateDeriver(),
+            new CreatorSuppressionRowFilter(new FakeCreatorSuppressionStore(), new FakeCreatorIdentityResolver()),
+            TimeProvider.System, logger);
 
     private static T Unused<T>() where T : class => DispatchProxy.Create<T, UnusedDependency>();
 
