@@ -24,7 +24,7 @@ public interface IApprovedArtifactPublisher
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The list of root-relative artifact paths that were copied.</returns>
     /// <exception cref="ContentArtifactCopyException">Thrown when an artifact path is invalid or an artifact cannot be copied.</exception>
-    /// <exception cref="ArgumentException">Thrown when a root is null or whitespace.</exception>
+    /// <exception cref="ArgumentException">Thrown when a root is null or whitespace, or both roots resolve to the same directory.</exception>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="artifactPaths"/> is null.</exception>
     Task<IReadOnlyList<string>> CopyApprovedArtifactsToPrivateKbRootAsync(
         string dataRoot,
