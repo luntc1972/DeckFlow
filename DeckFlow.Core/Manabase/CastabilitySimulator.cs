@@ -30,6 +30,9 @@ namespace DeckFlow.Core.Manabase;
 /// </remarks>
 public static class CastabilitySimulator
 {
+    private const double HighCurveBandLow = 2.75;
+    private const double HighCurveBandHigh = 3.25;
+
     internal static double MulliganAverage(ManabaseDeck deck) =>
         deck.MulliganAverageManaValue ?? deck.AverageManaValue;
 
@@ -2540,11 +2543,12 @@ public static class CastabilitySimulator
     // higher curve tolerates more lands.
     private static int LondonMulligan(IReadOnlyList<LibraryCard> library, int[] shuffled, bool[] active, Random rng, double avgMv, int prefix, bool isSingleton, bool colorAware, int deckColorCount)
     {
-        // Opening keep sweet spot is 3 lands: on a fresh 7 a 4- or 5-land hand is a flood-risk keep, not
-        // a happy one. So a normal-curve deck keeps 2–3 and mulligans 4+. A HIGH-curve deck (avg MV >= 3)
-        // genuinely wants more lands, so it keeps its wider band (up to 5). A 2-land keep is only correct
-        // with acceleration, so it is gated on at least one ramp piece in the opening hand (RampGate).
-        int hiCap = avgMv >= 3.0 ? 5 : 3;
+        // Opening keep sweet spot is 3 lands. A 4- or 5-land hand passes with a probability that
+        // rises linearly from 0 at mulligan average MV 2.75 to 1 at 3.25, avoiding a sudden keep cliff.
+        // Outside that band the old narrow/wide policies and RNG stream are preserved exactly.
+        // A fresh 2-land keep still requires acceleration (RampGate); the forced depth-2 band is unchanged.
+        double highCurveKeepProbability = Math.Clamp(
+            (avgMv - HighCurveBandLow) / (HighCurveBandHigh - HighCurveBandLow), 0, 1);
 
         // Per-depth (keep, bottom-count, low-land, high-land, ramp-gate). RampGate gates the Lo-boundary
         // keep (currently 2 lands) on holding >=1 ramp piece — applied to the fresh-7 keep(s) only; once
@@ -2567,9 +2571,9 @@ public static class CastabilitySimulator
             int lands = CountLands(library, active, shuffled, 7);
             int paidDepth = isSingleton ? depth - 1 : depth;
             (int keep, int bottom, int lo, int hi, bool rampGate) = paidDepth <= 0
-                ? (7, 0, 2, hiCap, true)
+                ? (7, 0, 2, 5, true)
                 : paidDepth == 1
-                    ? (6, 1, 2, hiCap, false)
+                    ? (6, 1, 2, 5, false)
                     : (5, 2, 1, 4, false);
 
             bool forced = depth == last;
@@ -2577,7 +2581,16 @@ public static class CastabilitySimulator
             // A 2-land keep is only correct with acceleration: gate the low bound on >=1 ramp piece in the
             // opening hand. Above the low bound the ramp condition does not apply; only computed when it
             // can matter (a fresh-7 depth sitting exactly on the low bound).
-            bool landsOk = lands >= lo && lands <= hi
+            // Consume exactly one draw for an in-band 4-5 land hand at either hiCap depth,
+            // before the color gate, even when that gate would reject the hand.
+            bool highLandCountOk = true;
+            if (paidDepth <= 1 && lands is 4 or 5)
+            {
+                highLandCountOk = highCurveKeepProbability >= 1
+                    || (highCurveKeepProbability > 0 && rng.NextDouble() < highCurveKeepProbability);
+            }
+
+            bool landsOk = lands >= lo && lands <= hi && highLandCountOk
                 && (!rampGate || lands > lo || CountRamp(library, active, shuffled, 7) >= 1);
 
             // MQ-05: a non-forced keep also needs the opening lands to show enough distinct colors.

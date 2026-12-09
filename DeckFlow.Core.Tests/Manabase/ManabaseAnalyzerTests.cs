@@ -1542,7 +1542,7 @@ public sealed class ManabaseAnalyzerTests
     public void Analyze_FreeOverride_ZeroesMv_DropsColorDriver_AndMarksRow()
     {
         var spell = new SpellRequirement { Name = "Force of Will", ManaValue = 5, Pips = Pip((ManaColor.Blue, 2)) };
-        ManabaseDeck deck = SingleSpellDeck(spell, ManaColor.Blue);
+        ManabaseDeck deck = SingleSpellDeck(spell, ManaColor.Blue) with { MulliganAverageManaValue = 3.5 };
         var overrides = new Dictionary<string, string> { ["Force of Will"] = "0" };
 
         ManabaseReport report = ManabaseAnalyzer.Analyze(deck, ManabaseMode.Casual, CommanderImportance.Standard, overrides);

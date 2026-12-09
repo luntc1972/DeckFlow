@@ -17,6 +17,67 @@ namespace DeckFlow.Core.Tests;
 public sealed class CastabilitySimulatorMulliganTests
 {
     [Fact]
+    public void Simulate_AvgMvJustBelowAndAboveThree_KeptSevenWithinFivePercent()
+    {
+        CardCastability below = Simulate(LandHeavyDeck(2.99), BlueSpell());
+        CardCastability above = Simulate(LandHeavyDeck(3.01), BlueSpell());
+
+        Assert.True(Math.Abs(above.Kept7Trials - below.Kept7Trials) <= CastabilitySimulator.DefaultTrials * 0.05,
+            $"Kept7Trials: below={below.Kept7Trials}, above={above.Kept7Trials}; maximum difference=1000");
+    }
+
+    [Fact]
+    public void Simulate_AvgMvAcrossBand_KeptSevenNonDecreasing()
+    {
+        int[] kept = new[] { 2.70, 2.80, 2.90, 3.00, 3.10, 3.20, 3.30 }
+            .Select(average => Simulate(LandHeavyDeck(average), BlueSpell()).Kept7Trials).ToArray();
+
+        for (int i = 1; i < kept.Length; i++)
+        {
+            Assert.True(kept[i] >= kept[i - 1] - CastabilitySimulator.DefaultTrials * 0.005,
+                $"Step {i}: previous={kept[i - 1]}, current={kept[i]}");
+        }
+
+        Assert.True(kept[^1] - kept[0] > CastabilitySimulator.DefaultTrials * 0.10);
+    }
+
+    [Theory]
+    [InlineData(2.5)]
+    [InlineData(2.75)]
+    [InlineData(3.25)]
+    [InlineData(3.5)]
+    public void Simulate_AvgMvAtOrBeyondBandEdges_MatchesPreChangeValuesExactly(double average)
+    {
+        // Captured at C2 commit 93453eb6, before smoothing; pin every scalar, including RNG-dependent counters.
+        bool high = average >= 3.25;
+        var expected = new CardCastability
+        {
+            Name = "Blue Spell",
+            ManaValue = 3,
+            OnCurveTurn = 3,
+            CastPercent = high ? 100 : 98,
+            LimitingFactor = "mana",
+            IsCommander = false,
+            IsCostOverridden = false,
+            AverageDelay = high ? 0 : 0.1,
+            Turn1UntappedTrials = high ? 19998 : 19963,
+            ByTurn3HoldableTrials = high ? 19912 : 19243,
+            KeepableTrials = high ? 19719 : 15240,
+            Kept7Trials = high ? 17789 : 10192,
+            MulliganTo6Trials = high ? 1930 : 5048,
+            MulliganTo5Trials = high ? 281 : 4760,
+        };
+        CardCastability actual = Simulate(LandHeavyDeck(average), BlueSpell());
+
+        foreach (var property in typeof(CardCastability).GetProperties()
+            .Where(property => property.PropertyType.IsValueType || property.PropertyType == typeof(string)))
+        {
+            Assert.True(Equals(property.GetValue(expected), property.GetValue(actual)),
+                $"{property.Name}: expected {property.GetValue(expected)}, actual {property.GetValue(actual)}");
+        }
+    }
+
+    [Fact]
     public void Simulate_CastPercentUnchanged_PinnedFixture()
     {
         // Pinned value: a fixed seed (spell name "Blue Spell") over this exact fixture. This rose
@@ -170,8 +231,8 @@ public sealed class CastabilitySimulatorMulliganTests
     [Fact]
     public void Simulate_HighCurveDeck_KeepsMoreLandHeavy7s_ThanNormalCurve()
     {
-        // A high-curve deck (avg MV >= 3) genuinely wants more lands, so it keeps its wider band (up to
-        // 5) where a normal-curve deck mulligans the same 4-5 land floods. On a land-heavy deck that
+        // Beyond the smoothing band, a high-curve deck keeps its wider band (up to 5 lands)
+        // where a normal-curve deck mulligans the same 4-5 land floods. On a land-heavy deck that
         // shows up as materially more kept-at-7 trials for the high-curve deck.
         CardCastability normal = Simulate(LandHeavyDeck(avgMv: 2.5), BlueSpell());
         CardCastability high = Simulate(LandHeavyDeck(avgMv: 3.5), BlueSpell());
