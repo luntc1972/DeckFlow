@@ -144,6 +144,25 @@ public sealed class CutLabViewModelWordingTests
     }
 
     [Fact]
+    public void ComposeProposalGlance_KeepableAndScrewMirror_ShowsKeepableNotScrew()
+    {
+        string actual = CutLabViewModel.ComposeProposalGlance(new CutLabProposalDeltas
+        {
+            ChangedFamilyCount = 2,
+            Deltas =
+            [
+                new CutLabMetricDelta { Kind = CutLabMetricKind.KeepableHand, Label = "Keepable", Delta = -8, Unit = CutLabMetricUnit.Percent, IsMeaningful = true },
+                new CutLabMetricDelta { Kind = CutLabMetricKind.Screw, Label = "Screw", Delta = 8, Unit = CutLabMetricUnit.Percent, IsMeaningful = true },
+                new CutLabMetricDelta { Kind = CutLabMetricKind.CommanderOnTime, Label = "Commander", Delta = -4, Unit = CutLabMetricUnit.Percent, IsMeaningful = true },
+            ],
+        }, "Metrics are unavailable.");
+
+        Assert.Contains("Keepable −8pt", actual);
+        Assert.Contains("Commander −4pt", actual);
+        Assert.DoesNotContain("Screw", actual);
+    }
+
+    [Fact]
     public void ComposeProposalGlance_WithoutDeltas_ReturnsDeltaUnavailableMessage()
     {
         Assert.Equal("Metrics are unavailable.", CutLabViewModel.ComposeProposalGlance(null, "Metrics are unavailable."));

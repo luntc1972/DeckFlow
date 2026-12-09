@@ -1,4 +1,5 @@
 using DeckFlow.Web.Models.CutLab;
+using DeckFlow.Web.Services.CutLab;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -43,5 +44,40 @@ public sealed class CutLabMetricsContractTests
     {
         Assert.Equal(1.5, CutLabNoiseFloor.PercentPoints);
         Assert.Equal(1, CutLabNoiseFloor.Cards);
+    }
+
+    /// <summary>Keepable and its Screw mirror count as one changed family.</summary>
+    [Fact]
+    public void From_KeepableAndScrewMirrorMove_CountsOneFamily()
+    {
+        CutLabMetricValue[] before =
+        [
+            new() { Kind = CutLabMetricKind.KeepableHand, Family = CutLabMetricFamily.KeepableHand, Value = 90, Unit = CutLabMetricUnit.Percent },
+            new() { Kind = CutLabMetricKind.Screw, Family = CutLabMetricFamily.FloodScrewCurveRisk, Value = 10, Unit = CutLabMetricUnit.Percent },
+            new() { Kind = CutLabMetricKind.Flood, Family = CutLabMetricFamily.FloodScrewCurveRisk, Value = 3, Unit = CutLabMetricUnit.Cards },
+            new() { Kind = CutLabMetricKind.Curve, Family = CutLabMetricFamily.FloodScrewCurveRisk, Value = 4, Unit = CutLabMetricUnit.Cards },
+        ];
+        CutLabMetricValue[] after = [before[0] with { Value = 82 }, before[1] with { Value = 18 }, before[2], before[3]];
+
+        CutLabMetricDeltaSet actual = CutLabMetricDeltaSet.From(before, after);
+
+        Assert.Equal(1, actual.ChangedFamilyCount);
+        Assert.Contains(actual.Deltas, delta => delta.Kind == CutLabMetricKind.Screw && delta.IsMeaningful && delta.Direction == CutLabMetricDirection.Up);
+    }
+
+    /// <summary>Independent Flood changes still count despite a Screw change.</summary>
+    [Fact]
+    public void From_ScrewAndFloodMove_StillCountsFloodScrewCurveFamily()
+    {
+        CutLabMetricValue[] before =
+        [
+            new() { Kind = CutLabMetricKind.Screw, Family = CutLabMetricFamily.FloodScrewCurveRisk, Value = 10, Unit = CutLabMetricUnit.Percent },
+            new() { Kind = CutLabMetricKind.Flood, Family = CutLabMetricFamily.FloodScrewCurveRisk, Value = 3, Unit = CutLabMetricUnit.Cards },
+        ];
+        CutLabMetricValue[] after = [before[0] with { Value = 18 }, before[1] with { Value = 5 }];
+
+        CutLabMetricDeltaSet actual = CutLabMetricDeltaSet.From(before, after);
+
+        Assert.Equal(1, actual.ChangedFamilyCount);
     }
 }

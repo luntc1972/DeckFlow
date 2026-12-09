@@ -11,6 +11,13 @@ public sealed record CutLabMetricDeltaSet
     /// <summary>How many metric families changed meaningfully.</summary>
     public int ChangedFamilyCount { get; init; }
 
+    /// <summary>Determines whether a metric mirrors Keepable rather than measuring an independent change.</summary>
+    public static bool IsMirrorOfKeepable(CutLabMetricKind kind)
+    {
+        // Why: MulliganTo5Percent = 100 - KeepableHandPercent, so Screw mirrors Keepable.
+        return kind == CutLabMetricKind.Screw;
+    }
+
     /// <summary>Builds the shared delta fold from before and after metric snapshots.</summary>
     public static CutLabMetricDeltaSet From(
         IReadOnlyList<CutLabMetricValue> before,
@@ -32,7 +39,7 @@ public sealed record CutLabMetricDeltaSet
         return new CutLabMetricDeltaSet
         {
             Deltas = deltas,
-            ChangedFamilyCount = deltas.Where(delta => delta.IsMeaningful).Select(delta => delta.Family).Distinct().Count(),
+            ChangedFamilyCount = deltas.Where(delta => delta.IsMeaningful && !IsMirrorOfKeepable(delta.Kind)).Select(delta => delta.Family).Distinct().Count(),
         };
     }
 }
