@@ -708,6 +708,78 @@ Deck
         Assert.NotNull(result);
     }
 
+    [Fact]
+    public async Task BuildAsync_TwoDecks_PopulatesStatTableWithCountersTutorsAndFastMana()
+    {
+        var service = StatTableServiceWithCards(
+            new ScryfallCard("Mana Crypt", "{0}", "Artifact", "{T}: Add {C}{C}.", null, null, [], [], null, null, null));
+        var result = await service.BuildAsync(StatTableRequest(
+            "1 Mana Crypt\n1 Sol Ring\n1 Counterspell", "1 Sol Ring\n1 Arcane Signet\n1 Wrath of God"));
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal(20, table.Rows.Count);
+        Assert.Equal(new DeckComparisonStatRow("Counterspells", "1", "0", "-1"), table.Rows.Single(row => row.Label == "Counterspells"));
+        Assert.Equal(new DeckComparisonStatRow("Fast mana", "1", "0", "-1"), table.Rows.Single(row => row.Label == "Fast mana"));
+        Assert.Equal(new DeckComparisonStatRow("Tutors", "0", "0", "0"), table.Rows.Single(row => row.Label == "Tutors"));
+        Assert.Equal(new DeckComparisonStatRow("Board wipes", "0", "1", "+1"), table.Rows.Single(row => row.Label == "Board wipes"));
+    }
+
+    [Fact]
+    public async Task BuildAsync_StatTable_ClosingPowerIsRawNotComboInflated()
+    {
+        var result = await CreateService(spellbook: new FakeCommanderSpellbookService())
+            .BuildAsync(StatTableRequest("1 Sol Ring", "1 Sol Ring"));
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal("0", table.Rows.Single(row => row.Label == "Closing power").DeckAValue);
+        Assert.Equal("1", table.Rows.Single(row => row.Label == "Combos").DeckAValue);
+        Assert.Contains("closing_power=3", result.ComparisonContextText);
+    }
+
+    [Fact]
+    public async Task BuildAsync_StatTable_CountsSpotRemovalAndProtection()
+    {
+        var service = StatTableServiceWithCards(
+            new ScryfallCard("Swords to Plowshares", "{W}", "Instant", "Exile target creature.", null, null, [], ["W"], null, null, null),
+            new ScryfallCard("Test Protection", "{W}", "Instant", "Target creature gains hexproof until end of turn.", null, null, [], ["W"], null, null, null),
+            new ScryfallCard("Test Land", "", "Land", "Exile target creature. Target creature gains hexproof.", null, null, [], [], null, null, null));
+        var result = await service.BuildAsync(StatTableRequest("3 Swords to Plowshares\n2 Test Protection\n1 Test Land", "1 Sol Ring"));
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal("3", table.Rows.Single(row => row.Label == "Spot removal").DeckAValue);
+        Assert.Equal("2", table.Rows.Single(row => row.Label == "Protection").DeckAValue);
+    }
+
+    [Fact]
+    public async Task BuildAsync_StatTable_CurveZeroToOneExcludesLands()
+    {
+        var service = StatTableServiceWithCards(
+            new ScryfallCard("Forest", "", "Basic Land — Forest", "", null, null, [], ["G"], null, null, null));
+        var result = await service.BuildAsync(StatTableRequest("1 Forest\n1 Sol Ring", "1 Sol Ring"));
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal("1", table.Rows.Single(row => row.Label == "Lands").DeckAValue);
+        Assert.Equal("1", table.Rows.Single(row => row.Label == "MV 0-1 (nonland)").DeckAValue);
+    }
+
+    private static DeckComparisonRequest StatTableRequest(string deckA, string deckB) => new()
+    {
+        WorkflowStep = 2,
+        DeckAName = "Baseline",
+        DeckBName = "Comparison",
+        DeckABracket = "Upgraded",
+        DeckBBracket = "Upgraded",
+        DeckASource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n" + deckA,
+        DeckBSource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n" + deckB
+    };
+
+    private static DeckComparisonService StatTableServiceWithCards(params ScryfallCard[] cards) =>
+        CreateService(executeCollectionAsync: (request, _) => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+        {
+            StatusCode = HttpStatusCode.OK,
+            Data = new ScryfallCollectionResponse(GetDefaultCards().Concat(cards).ToList(), [])
+        }));
+
     private static DeckComparisonService CreateService(
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsync = null,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync = null,

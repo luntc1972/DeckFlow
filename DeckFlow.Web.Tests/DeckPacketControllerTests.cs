@@ -22,6 +22,32 @@ namespace DeckFlow.Web.Tests;
 public sealed class DeckPacketControllerTests
 {
     [Fact]
+    public async Task DeckComparison_Post_CopiesStatTableToViewModel()
+    {
+        var table = new DeckComparisonStatTable("Alpha", "Beta", []);
+        var service = new FakeDeckComparisonService();
+        service.Result = service.Result with { StatTable = table };
+        var controller = new DeckPacketController(
+            new StubDeckAnalysisPacketService(), service, new StubMetaGapService(),
+            new PacketSessionCache(), NullLogger<DeckPacketController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+
+        var result = await controller.DeckComparison(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Upgraded",
+            DeckBBracket = "Upgraded",
+            DeckASource = "Commander\n1 Atraxa, Praetors' Voice",
+            DeckBSource = "Commander\n1 Atraxa, Praetors' Voice"
+        });
+
+        var model = Assert.IsType<DeckComparisonViewModel>(Assert.IsType<ViewResult>(result).Model);
+        Assert.Same(table, model.StatTable);
+    }
+
+    [Fact]
     public void BuildZip_SetsFixedLastWriteTimeOnEveryEntry()
     {
         var bytes = PacketArtifactStore.BuildZip(

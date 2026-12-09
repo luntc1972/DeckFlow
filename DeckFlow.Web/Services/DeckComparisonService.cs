@@ -59,7 +59,8 @@ public sealed record DeckComparisonResult(
     string? TimingSummary,
     string? ResolvedDeckACommander = null,
     string? ResolvedDeckBCommander = null,
-    string? RequestContextText = null);
+    string? RequestContextText = null,
+    DeckComparisonStatTable? StatTable = null);
 
 /// <summary>
 /// Hydrates two decks via Scryfall, queries Commander Spellbook for each, derives the side-by-side comparison context (role counts, mana curves, combo gaps), and composes the JSON-bound comparison prompt artifacts saved to the session zip.
@@ -273,7 +274,8 @@ public sealed class DeckComparisonService : IDeckComparisonService
             timingSummary,
             ResolvedDeckACommander: deckA.CommanderName,
             ResolvedDeckBCommander: deckB.CommanderName,
-            RequestContextText: BuildRequestContextText(request));
+            RequestContextText: BuildRequestContextText(request),
+            StatTable: DeckComparisonStatTableBuilder.Build(deckASummary.Name, deckASummary.TableStats!, deckBSummary.Name, deckBSummary.TableStats!));
 
         // Phase 999.3 cache write. Shared BuildDeckComparisonCacheInputs helper (called from BOTH
         // here AND from TryComputeCacheKeyAsync) guarantees write↔read parity.
@@ -466,6 +468,8 @@ public sealed class DeckComparisonService : IDeckComparisonService
         // creatures / curve / average-mana-value / role tallies to DeckStatAggregator so the analysis
         // and comparison prompts share a single source of truth for those rules.
         var statInputs = new List<DeckStatCardInput>();
+        var spotRemoval = 0;
+        var protection = 0;
         foreach (var entry in mainboardEntries)
         {
             if (!cardLookup.TryGetValue(entry.Name, out var card))
@@ -478,10 +482,24 @@ public sealed class DeckComparisonService : IDeckComparisonService
                 colorIdentity.Add(color);
             }
 
+            var oracleText = NormalizeOracleText(card);
+            if (!CardTypeLine.FrontFace(card.TypeLine ?? string.Empty).Contains("Land", StringComparison.OrdinalIgnoreCase))
+            {
+                if (DeckStatClassifier.IsTargetedRemovalCard(card.TypeLine ?? string.Empty, oracleText))
+                {
+                    spotRemoval += entry.Quantity;
+                }
+
+                if (DeckStatClassifier.IsProtectionCard(card.Name, oracleText))
+                {
+                    protection += entry.Quantity;
+                }
+            }
+
             statInputs.Add(new DeckStatCardInput(
                 entry.Quantity,
                 card.TypeLine ?? string.Empty,
-                NormalizeOracleText(card),
+                oracleText,
                 card.ManaCost ?? string.Empty)
             {
                 FaceOracleTexts = CardFaceOracleTexts.From(card.CardFaces?.Select(face => face.OracleText))
@@ -522,7 +540,30 @@ public sealed class DeckComparisonService : IDeckComparisonService
             comboSummaries,
             almostComboSummaries,
             includedCombos.Count,
-            almostIncludedCombos.Count);
+            almostIncludedCombos.Count)
+        {
+            TableStats = new DeckComparisonDeckStats(
+                Cards: totalMainboardCards,
+                Lands: stats.Lands,
+                Ramp: stats.Ramp,
+                FastMana: stats.FastMana,
+                Draw: stats.Draw,
+                Tutors: stats.Tutors,
+                Counterspells: stats.Counters,
+                SpotRemoval: spotRemoval,
+                Wipes: stats.Wipes,
+                Protection: protection,
+                Recursion: stats.Recursion,
+                ClosingPower: stats.ClosingPower,
+                Combos: includedCombos.Count,
+                Creatures: stats.Creatures,
+                AverageManaValue: stats.AverageManaValue,
+                CurveZeroToOneNonland: stats.ManaCurve["0-1"] - stats.Lands,
+                CurveTwo: stats.ManaCurve["2"],
+                CurveThree: stats.ManaCurve["3"],
+                CurveFour: stats.ManaCurve["4"],
+                CurveFivePlus: stats.ManaCurve["5+"])
+        };
     }
 
     private static string BuildInputSummary(DeckComparisonDeckSummary deckA, DeckComparisonDeckSummary deckB)
@@ -925,7 +966,10 @@ public sealed class DeckComparisonService : IDeckComparisonService
         IReadOnlyList<string> ComboSummaries,
         IReadOnlyList<string> AlmostComboSummaries,
         int IncludedComboCount,
-        int AlmostIncludedComboCount);
+        int AlmostIncludedComboCount)
+    {
+        public DeckComparisonDeckStats? TableStats { get; init; }
+    }
 
     private static string BuildComboArtifactText(DeckComparisonDeckSummary deck)
     {

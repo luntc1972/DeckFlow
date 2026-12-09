@@ -461,6 +461,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 FollowUpPromptText = result.FollowUpPromptText,
                 ComparisonSchemaJson = result.ComparisonSchemaJson,
                 ComparisonResponse = result.ComparisonResponse,
+                StatTable = result.StatTable,
                 TimingSummary = result.TimingSummary
             });
         }
