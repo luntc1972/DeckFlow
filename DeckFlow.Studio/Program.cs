@@ -275,7 +275,7 @@ public partial class Program
         builder.Services.AddSingleton<PublishStateDeriver>();
         builder.Services.AddSingleton<CreatorSuppressionRowFilter>();
         builder.Services.AddScoped<ContentKbOrchestratorSmokeService>();
-        // Why: Publish page orchestration (private-root seed export / artifact copy), extracted
+        // Why: Publish page orchestration (private-root artifact copy), extracted
         // from the page code-behind (H1). Scoped because it depends on the scoped
         // IContentKbOrchestrator — a singleton would capture it (captive dependency).
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.PublishCoordinator>();

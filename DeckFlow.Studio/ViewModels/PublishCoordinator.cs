@@ -66,19 +66,15 @@ public sealed class PublishCoordinator
     }
 
     /// <summary>
-    /// Copies approved artifacts before replacing the approved-only seed in the private KB root. Returns
-    /// a status discriminating seed-export failure and artifact-copy failure from success so the page
-    /// can surface the matching operator copy. Throws
-    /// <see cref="OperationCanceledException"/> on cancellation before seed replacement; other exceptions propagate to the
-    /// page's generic handler.
+    /// Copies approved artifacts into the private KB root and records publish state.
+    /// Cancellation during the snapshot read or copy throws <see cref="OperationCanceledException"/>.
+    /// After the copy, cancellation or failure only affects state recording.
     /// </summary>
     public async Task<PublishExportResult> ExportToPrivateRootAsync(
         string dataRoot,
-        IOrchestratorProgress progress,
         CancellationToken cancellationToken)
     {
         var privateKbRoot = _privateKbRootProvider.GetRoot();
-        var seedAbsPath = privateKbRoot.SeedFile;
 
         // Step 1: Copy approved artifacts from the Studio data root into the private root.
         // CopyArtifactsToRepoAsync containment-guards both ends and throws (publish-blocking)
@@ -104,15 +100,6 @@ public sealed class PublishCoordinator
             return PublishExportResult.ArtifactCopyFailure(artifactPath);
         }
 
-        // Step 2: Write the approved-only LF seed into the private root.
-        var exportResult = await _orchestrator.ExportIndexToFileAsync(seedAbsPath, exportRows, progress, cancellationToken).ConfigureAwait(false);
-        if (!exportResult.Success)
-        {
-            return PublishExportResult.SeedExportFailure(exportResult.Message ?? string.Empty);
-        }
-
-        var writtenPaths = new List<string> { Path.GetRelativePath(privateKbRoot.Root, privateKbRoot.SeedFile) };
-        writtenPaths.AddRange(copiedArtifactPaths);
         var stateRecorded = true;
         try
         {
@@ -125,7 +112,7 @@ public sealed class PublishCoordinator
             stateRecorded = false;
         }
 
-        return PublishExportResult.SuccessResult(writtenPaths.AsReadOnly()) with
+        return PublishExportResult.SuccessResult(copiedArtifactPaths) with
         {
             PublishStateRecorded = stateRecorded,
         };
@@ -144,11 +131,8 @@ public sealed record PublishInitData(
 /// <summary>Discriminates the outcome of the Publish export-and-diff stage.</summary>
 public enum PublishExportStatus
 {
-    /// <summary>Seed export and artifact copy completed.</summary>
+    /// <summary>Approved artifacts were copied.</summary>
     Success,
-
-    /// <summary>The orchestrator reported the seed export itself failed.</summary>
-    SeedExportFailed,
 
     /// <summary>An approved artifact was missing or unreadable during the private-root copy.</summary>
     ArtifactCopyFailed,
@@ -158,11 +142,9 @@ public enum PublishExportStatus
 /// Result of <see cref="PublishCoordinator.ExportToPrivateRootAsync"/>.
 /// </summary>
 /// <param name="Status">Outcome discriminator.</param>
-/// <param name="SeedExportMessage">Seed failure message.</param>
 /// <param name="WrittenPaths">Private-root-relative paths written on success.</param>
 public sealed record PublishExportResult(
     PublishExportStatus Status,
-    string SeedExportMessage,
     IReadOnlyList<string> WrittenPaths)
 {
     /// <summary>Relative failed artifact path; null when unknown or not a copy failure.</summary>
@@ -171,16 +153,9 @@ public sealed record PublishExportResult(
     /// <summary>Whether the local publish state was recorded after export.</summary>
     public bool PublishStateRecorded { get; init; } = true;
 
-    /// <summary>Builds a seed-export-failure result carrying the orchestrator message.</summary>
-    public static PublishExportResult SeedExportFailure(string message) => new(
-        PublishExportStatus.SeedExportFailed,
-        message,
-        Array.Empty<string>());
-
     /// <summary>Builds an artifact-copy-failure result.</summary>
     public static PublishExportResult ArtifactCopyFailure(string? artifactPath = null) => new(
         PublishExportStatus.ArtifactCopyFailed,
-        string.Empty,
         Array.Empty<string>())
     {
         FailedArtifactPath = artifactPath,
@@ -189,6 +164,5 @@ public sealed record PublishExportResult(
     /// <summary>Builds a success result listing every private-root-relative output.</summary>
     public static PublishExportResult SuccessResult(IReadOnlyList<string> writtenPaths) => new(
         PublishExportStatus.Success,
-        string.Empty,
         writtenPaths);
 }

@@ -114,10 +114,17 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
             || (naturalKeyType == ContentSourceType.Podcast && r.RssGuid == naturalKeyValue)));
 
 
+    public Exception? ThrowOnApprovedRead { get; set; }
+
     public Exception? ThrowOnApprovedReadAfterStamp { get; set; }
 
     public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default)
     {
+        if (ThrowOnApprovedRead is not null)
+        {
+            throw ThrowOnApprovedRead;
+        }
+
         if (StampCalls.Count > 0 && ThrowOnApprovedReadAfterStamp is not null)
         {
             throw ThrowOnApprovedReadAfterStamp;

@@ -4,7 +4,7 @@ namespace DeckFlow.Studio.Tests;
 
 /// <summary>
 /// Minimal fake for <see cref="IContentKbOrchestrator"/>.
-/// ExportIndexToFileAsync, GetApprovedExportRowsAsync, ExportIndexAsync, and the three
+/// GetApprovedExportRowsAsync, ExportIndexAsync, and the three
 /// content maintenance methods are wired to canned returns; all other inherited interface
 /// members throw NotImplementedException.
 /// </summary>
@@ -23,10 +23,8 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
     public ContentMaintenanceResult CannedMaintenanceResult { get; set; } = new() { Success = true };
 
     // ── Call recording ──────────────────────────────────────────────────────
-    public List<string> ExportToFilePaths { get; } = new();
     public int ApprovedRowReadCount { get; private set; }
     public Func<int, IReadOnlyList<ContentIndexExportRow>>? ApprovedRowsOnRead { get; set; }
-    public IReadOnlyList<ContentIndexExportRow> SeedRows { get; private set; } = [];
 
     public Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(CancellationToken cancellationToken = default)
     {
@@ -48,30 +46,11 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
 
     public Exception? ThrowOnCopy { get; set; }
 
-    public Exception? ThrowOnExport { get; set; }
 
-    public Action? AfterExport { get; set; }
 
     public Action? OnCopyArtifacts { get; set; }
 
     // ── IContentIndexExporter (exercised by Publish.razor) ──────────────────
-    public Task<ContentIndexExportResult> ExportIndexToFileAsync(
-        string seedPath,
-        IReadOnlyList<ContentIndexExportRow> exportRows,
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        SeedRows = exportRows;
-        ExportToFilePaths.Add(seedPath);
-        if (ThrowOnExport is not null)
-        {
-            throw ThrowOnExport;
-        }
-
-        AfterExport?.Invoke();
-        return Task.FromResult(CannedExportResult);
-    }
-
     public Task<IReadOnlyList<string>> CopyArtifactsToRepoAsync(
         string dataRoot,
         string repoRoot,

@@ -16,30 +16,10 @@ public interface IContentIndexExporter
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Serializes the supplied site-index rows to <paramref name="seedPath"/> with guaranteed
-    /// LF line endings (no CRLF) and the same JSON byte-shape as the CLI export (camelCase,
-    /// 2-space indent, trailing newline). Parent directories are created when absent.
-    /// </summary>
-    /// <param name="seedPath">Absolute path to the seed JSON file to write.</param>
-    /// <param name="exportRows">The approved-row snapshot to serialize without querying the index.</param>
-    /// <param name="progress">Optional synchronous progress sink.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>
-    /// <see cref="ContentIndexExportResult.Success"/> is <see langword="true"/> on success and
-    /// the <see cref="ContentIndexExportResult.RowCount"/> reflects the approved row count;
-    /// <see langword="false"/> with <see cref="ContentIndexExportResult.Message"/> on I/O failure.
-    /// </returns>
-    Task<ContentIndexExportResult> ExportIndexToFileAsync(
-        string seedPath,
-        IReadOnlyList<ContentIndexExportRow> exportRows,
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Fetches the approved, suppression-filtered rows as one export snapshot.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The approved rows to use for artifact copying and seed output.</returns>
+    /// <returns>The approved rows used for artifact copying and publish-state stamping.</returns>
     Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(
         CancellationToken cancellationToken = default);
 
