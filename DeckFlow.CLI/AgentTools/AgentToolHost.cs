@@ -36,7 +36,7 @@ internal static class AgentToolHost
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
         services.AddCliFeatureFlags();
-        var environment = new CliWebHostEnvironment(options.ContentRoot);
+        var environment = new DeckFlow.CLI.CliWebHostEnvironment(options.ContentRoot);
         services.AddSingleton<IWebHostEnvironment>(_ => environment);
         services.AddDeckFlowToolServices();
 

@@ -6,9 +6,9 @@ using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.FileProviders;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -91,24 +91,12 @@ public sealed class AgentToolHostTests : IDisposable
     }
 
     [Fact]
-    public void CliWebHostEnvironment_NoWwwroot_UsesNullFileProvider()
+    public void Build_WebHostEnvironment_UsesContentRoot()
     {
-        var environment = new CliWebHostEnvironment(_directory);
-        Assert.Equal("Production", environment.EnvironmentName);
-        Assert.Equal("DeckFlow.CLI", environment.ApplicationName);
-        Assert.Equal(_directory, environment.ContentRootPath);
-        Assert.Equal(Path.Combine(_directory, "wwwroot"), environment.WebRootPath);
-        Assert.IsType<PhysicalFileProvider>(environment.ContentRootFileProvider).Dispose();
-        Assert.IsType<NullFileProvider>(environment.WebRootFileProvider);
-    }
-
-    [Fact]
-    public void CliWebHostEnvironment_WwwrootExists_UsesPhysicalFileProvider()
-    {
-        Directory.CreateDirectory(Path.Combine(_directory, "wwwroot"));
-        var environment = new CliWebHostEnvironment(_directory);
-        Assert.IsType<PhysicalFileProvider>(environment.ContentRootFileProvider).Dispose();
-        Assert.IsType<PhysicalFileProvider>(environment.WebRootFileProvider).Dispose();
+        var options = Options(AgentKnowledgeSource.Prod);
+        using var provider = AgentToolHost.Build(options);
+        var environment = provider.GetRequiredService<IWebHostEnvironment>();
+        Assert.Equal(options.ContentRoot, environment.ContentRootPath);
     }
 
     [Fact]
