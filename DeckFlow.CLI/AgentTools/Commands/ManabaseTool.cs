@@ -44,20 +44,27 @@ internal static class ManabaseTool
                 SelectedCommander = parsed.GetValueForOption(commander) ?? string.Empty,
                 DeckName = parsed.GetValueForOption(deckName) ?? string.Empty,
             };
+            var requestedMode = request.Mode;
             var result = await services.GetRequiredService<IManabaseRunService>()
                 .RunAsync(request, null, cancellationToken).ConfigureAwait(false);
-            return Map(result);
+            return Map(result, request.Mode, requestedMode);
         });
         return command;
     }
 
-    internal static AgentToolOutcome Map(ManabaseRunResult result)
+    internal static AgentToolOutcome Map(ManabaseRunResult result, ManabaseMode effectiveMode, ManabaseMode requestedMode)
     {
         var analysis = result.Analysis;
         var data = new ManabaseData(analysis.Report, analysis.Verdict, analysis.Budget, analysis.Suggestions,
             analysis.Unresolved, analysis.ImportWarning, analysis.CommanderSelectionRequired, analysis.CommanderChoices,
-            result.NotAppliedOverrides, result.RequestedBracket, result.RequestedBracketSource);
+            result.NotAppliedOverrides, result.RequestedBracket, result.RequestedBracketSource,
+            effectiveMode.ToString().ToLowerInvariant());
         IReadOnlyList<string> warnings = AgentToolOutcome.WarningsFrom(analysis.ImportWarning);
+        if (requestedMode == ManabaseMode.Focused && !result.FocusedTierEnabled)
+        {
+            warnings = [.. warnings, "Focused mode is disabled; Casual mode ran instead."];
+        }
+
         var packet = string.IsNullOrWhiteSpace(analysis.PromptSwapPrompt) ? null : analysis.PromptSwapPrompt;
         return new AgentToolOutcome(data, packet, warnings, null);
     }

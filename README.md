@@ -81,6 +81,8 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 | `diff` | `--moxfield <input>`, `--archidekt <input>` | `--direction MoxfieldToArchidekt\|ArchidektToMoxfield\|MoxfieldToMoxfield\|ArchidektToArchidekt` (default `MoxfieldToArchidekt`), `--mode Loose\|Strict` (default `Loose`), `--category-sync-mode TargetCategories\|SourceTags\|Combined` (default `TargetCategories`). Produces deck-sync differences and import text. |
 | `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`. Recommends cuts; board flags include those cards in the cut pool. |
 
+The `manabase` response includes `data.effectiveMode` (`casual`, `focused`, or `cedh`), reflecting the mode actually run. When focused mode is disabled, `--mode focused` runs Casual and adds the envelope warning "Focused mode is disabled; Casual mode ran instead."
+
 Environment variables:
 
 - `MTG_DATA_DIR`: fallback existing data directory when `--data-dir` is omitted.

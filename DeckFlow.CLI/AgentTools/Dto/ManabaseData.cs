@@ -14,4 +14,5 @@ public sealed record ManabaseData(
     IReadOnlyList<string> CommanderChoices,
     IReadOnlyList<string> NotAppliedOverrides,
     int? RequestedBracket,
-    ManabaseBracketSource? RequestedBracketSource);
+    ManabaseBracketSource? RequestedBracketSource,
+    string EffectiveMode);
