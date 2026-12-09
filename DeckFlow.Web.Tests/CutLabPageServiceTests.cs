@@ -3651,6 +3651,72 @@ public sealed class CutLabPageServiceTests
         Assert.Equal(40, landsRow.InPoolCount);
     }
 
+    [Fact]
+    public async Task ProcessAsync_CardOutsideCommanderIdentity_AddsIdentityWarning()
+    {
+        var entries = BuildPoolEntries(101, "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries)
+            .Select(card => card with { ColorIdentity = card.Name == "Card 001" ? ["U", "B"] : ["G", "W"] })
+            .ToList();
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        var warning = Assert.Single(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+        Assert.Equal("1 card(s) outside your commanders' color identity (WG): Card 001.", warning);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MonoBlueCardInPartnerUnion_NoIdentityWarning()
+    {
+        var entries = BuildPoolEntries(101, "Kediss, Emberclaw Familiar");
+        entries.Add(Entry("Brinelin, the Moon Kraken", "commander"));
+        entries.Add(Entry("Seven of Nine, Unassimilated", "mainboard"));
+        var cards = BuildBasicResolvedCards(1, 101).Select(card => card with { ColorIdentity = ["W"] }).ToList();
+        cards.Add(Spell("Kediss, Emberclaw Familiar", "Legendary Creature") with { ColorIdentity = ["W"] });
+        cards.Add(Spell("Brinelin, the Moon Kraken", "Legendary Creature") with { ColorIdentity = ["U"] });
+        cards.Add(Spell("Seven of Nine, Unassimilated", "Creature") with { ColorIdentity = ["U"] });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_CommanderIdentityUnknown_SkipsIdentityWarning()
+    {
+        var entries = BuildPoolEntries(101, "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries)
+            .Select(card => card with { ColorIdentity = card.Name == "Card 001" ? ["U", "B"] : null })
+            .ToList();
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_CommaNamedOffIdentityCards_JoinsWithSemicolon()
+    {
+        var entries = BuildPoolEntries(101, "Atraxa, Praetors' Voice");
+        entries.Add(Entry("Seven of Nine, Unassimilated", "mainboard"));
+        var cards = BuildResolvedCards(entries)
+            .Select(card => card with { ColorIdentity = card.Name is "Card 001" or "Seven of Nine, Unassimilated" ? ["U"] : ["G", "W"] })
+            .ToList();
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        var warning = Assert.Single(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+        Assert.Equal("2 card(s) outside your commanders' color identity (WG): Card 001; Seven of Nine, Unassimilated.", warning);
+    }
+
     private static List<DeckEntry> BuildPoolEntries(int nonCommanderCount, string commanderName)
     {
         var entries = new List<DeckEntry> { Entry(commanderName, "commander") };

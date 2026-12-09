@@ -1,4 +1,5 @@
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
@@ -396,6 +397,12 @@ internal sealed class CutLabPageService : ICutLabPageService
             warnings.Add(BuildUnresolvedCardsWarning(stillUnresolvedNames));
         }
 
+        string? identityWarning = BuildCommanderIdentityWarning(analyzedEntries, commanderResolution.CommanderNames, finalResolvedCards);
+        if (identityWarning is not null)
+        {
+            warnings.Add(identityWarning);
+        }
+
         bool commanderFloorsEnabled = IsFlagOn(CommanderFloorsFlagKey);
         CutLabState floorResolutionState = CutLabFloorRules.ClampFloors(
             preAnalysisState with { RoleFloors = priorState.RoleFloors },
@@ -736,6 +743,41 @@ internal sealed class CutLabPageService : ICutLabPageService
                 ? entry with { TypeLine = card.TypeLine ?? string.Empty, Card = card }
                 : entry)
             .ToList();
+    }
+
+    private static string? BuildCommanderIdentityWarning(
+        IReadOnlyList<DeckEntry> analyzedEntries,
+        IReadOnlyList<string> commanderNames,
+        IReadOnlyList<ScryfallCardData> finalResolvedCards)
+    {
+        IReadOnlyDictionary<string, ScryfallCardData> resolvedByName = CutLabCardNames.ToLastWinsDictionary(
+            finalResolvedCards,
+            card => card.Name);
+        IReadOnlySet<string>? commanderIdentity = CommanderIdentityUnion.From(
+            commanderNames.Select(name => resolvedByName.TryGetValue(CutLabCardNames.Normalize(name), out ScryfallCardData? card) ? card.ColorIdentity : null));
+        if (commanderIdentity is null)
+        {
+            return null;
+        }
+
+        HashSet<string> commanders = commanderNames.Select(CutLabCardNames.Normalize).ToHashSet(CutLabCardNames.Comparer);
+        string[] illegalNames = analyzedEntries
+            .Select(entry => entry.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(name => !commanders.Contains(CutLabCardNames.Normalize(name))
+                && resolvedByName.TryGetValue(CutLabCardNames.Normalize(name), out ScryfallCardData? card)
+                && CommanderIdentityCheck.IsWithinCommanderIdentity(card.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (illegalNames.Length == 0)
+        {
+            return null;
+        }
+
+        string colors = commanderIdentity.Count == 0
+            ? "colorless"
+            : string.Concat("WUBRG".Where(color => commanderIdentity.Contains(color.ToString())));
+        return $"{illegalNames.Length} card(s) outside your commanders' color identity ({colors}): {string.Join("; ", illegalNames)}.";
     }
 
     /// <summary>
