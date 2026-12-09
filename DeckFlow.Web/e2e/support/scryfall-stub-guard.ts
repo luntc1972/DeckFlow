@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { resolveE2EStubPort } from './e2e-port';
-import type { DeckModulesCompileReport } from './legality-lookup-guard';
+import { compileDeckModules, type DeckModulesCompileReport } from './legality-lookup-guard';
 
 // Why: E2eScryfallStubGuardParityTests pins the attribute to its Razor producer.
 // Why: OutageSentinelPrefix_E2eGuard_MatchesStubHandler pins the browser's failure selector.
@@ -33,8 +33,10 @@ export async function openDeckModulesOnStubServer(page: Page): Promise<void> {
 
 export async function assertScryfallStubServer(page: Page): Promise<void> {
   const panel = page.locator('[data-deck-modules]');
-  const lookup = await panel.getAttribute('data-deck-modules-legality-lookup');
-  const stub = await panel.getAttribute(scryfallStubPageAttribute);
+  const [lookup, stub] = await Promise.all([
+    panel.getAttribute('data-deck-modules-legality-lookup'),
+    panel.getAttribute(scryfallStubPageAttribute),
+  ]);
   if (lookup !== 'on' || stub !== scryfallStubActiveValue) {
     throw new Error(`Expected lookup=on and stub=e2e on port ${resolveE2EStubPort()}, observed lookup=${lookup} and stub=${stub}. The server may have been reused without the stub, or WSLENV may not forward DECKFLOW_E2E_SCRYFALL_STUB. Stop whatever holds the port and rerun.`);
   }
@@ -42,14 +44,7 @@ export async function assertScryfallStubServer(page: Page): Promise<void> {
 
 export async function compileOnStubServer(page: Page, trigger: Locator): Promise<DeckModulesCompileReport> {
   await assertScryfallStubServer(page);
-  const [response] = await Promise.all([
-    page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'),
-    trigger.click(),
-  ]);
-  if (response.status() !== 200) {
-    throw new Error(`Deck Modules compile returned HTTP status ${response.status()}, expected 200.`);
-  }
-  const report = await response.json() as DeckModulesCompileReport;
+  const report = await compileDeckModules(page, trigger);
   if (report.legalityLookupDisabled !== false) {
     throw new Error(`Expected legalityLookupDisabled=false, observed ${report.legalityLookupDisabled}.`);
   }

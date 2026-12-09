@@ -4,23 +4,14 @@
 import { promises as fs } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
-import { addAlternative, pasteImport } from './support/deck-modules-import';
+import { prepareDeck } from './support/deck-modules-import';
 import { blockBrowserScryfall, compileOnStubServer, openDeckModulesOnStubServer, outageSentinelPrefix } from './support/scryfall-stub-guard';
 
 test.use({ enabledTools: ['Deck Modules'], permissions: ['clipboard-read', 'clipboard-write'] });
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
 async function prepareStubDeck(page: Page, deckText: string, rowCount: number): Promise<void> {
-  await openDeckModulesOnStubServer(page);
-  const response = await pasteImport(page, deckText);
-  expect(response.status()).toBe(200);
-  await expect(page.locator('[data-deck-modules-entries="unassigned"] tr')).toHaveCount(rowCount);
-  for (const name of ['Alpha Plan', 'Beta Plan']) {
-    await addAlternative(page, name, 'Casual', `Build around ${name}.`);
-  }
-  await page.locator('[data-deck-modules-select-all="unassigned"]').check();
-  await page.locator('[data-deck-modules-move="unassigned:core"]').click();
-  await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(rowCount);
+  await prepareDeck(page, { deckText, rowCount }, openDeckModulesOnStubServer);
 }
 
 test('lookup on against the Scryfall stub reports banned, over-cap and off-colour cards as findings', async ({ page }) => {

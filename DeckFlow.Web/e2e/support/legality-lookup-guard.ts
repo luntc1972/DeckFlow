@@ -45,6 +45,12 @@ export function assertLegalityLookupOff(report: unknown, raw?: string): void {
 
 export async function compileGuarded(page: Page, trigger: Locator): Promise<DeckModulesCompileReport> {
     await assertPageLegalityLookupOff(page);
+    const report = await compileDeckModules(page, trigger);
+    assertLegalityLookupOff(report);
+    return report;
+}
+
+export async function compileDeckModules(page: Page, trigger: Locator): Promise<DeckModulesCompileReport> {
     const [response] = await Promise.all([
         page.waitForResponse(response => new URL(response.url()).pathname === '/deck-modules/compile'),
         trigger.click(),
@@ -52,9 +58,7 @@ export async function compileGuarded(page: Page, trigger: Locator): Promise<Deck
     if (response.status() !== 200) {
         throw new Error(`Deck Modules compile returned HTTP status ${response.status()}, expected 200.`);
     }
-    const report = await response.json();
-    assertLegalityLookupOff(report);
-    return report as DeckModulesCompileReport;
+    return await response.json() as DeckModulesCompileReport;
 }
 
 export async function stubCompile(page: Page, overrideFor: (callIndex: number) => Record<string, unknown>, options?: { delayMsFor?: (callIndex: number) => number }): Promise<() => Promise<void>> {

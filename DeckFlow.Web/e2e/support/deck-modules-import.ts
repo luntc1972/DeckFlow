@@ -39,15 +39,22 @@ export async function addAlternative(
   await page.locator('[data-deck-modules-add-alternative]').click();
 }
 
-export async function prepareDeck(page: Page, cardNames: readonly string[]) {
-  await page.goto('/deck-modules');
-  const response = await pasteImport(page, `Commander\n1 Krenko, Mob Boss\n\nDeck\n${cardNames.map(name => `1 ${name}`).join('\n')}`);
+export async function prepareDeck(
+  page: Page,
+  deck: readonly string[] | { deckText: string; rowCount: number },
+  navigate: (page: Page) => Promise<unknown> = page => page.goto('/deck-modules'),
+) {
+  await navigate(page);
+  const { deckText, rowCount } = 'deckText' in deck
+    ? deck
+    : { deckText: `Commander\n1 Krenko, Mob Boss\n\nDeck\n${deck.map(name => `1 ${name}`).join('\n')}`, rowCount: deck.length };
+  const response = await pasteImport(page, deckText);
   expect(response.status()).toBe(200);
-  await expect(page.locator('[data-deck-modules-entries="unassigned"] tr')).toHaveCount(cardNames.length);
+  await expect(page.locator('[data-deck-modules-entries="unassigned"] tr')).toHaveCount(rowCount);
   for (const name of ['Alpha Plan', 'Beta Plan']) {
     await addAlternative(page, name, 'Casual', `Build around ${name}.`);
   }
   await page.locator('[data-deck-modules-select-all="unassigned"]').check();
   await page.locator('[data-deck-modules-move="unassigned:core"]').click();
-  await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(cardNames.length);
+  await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(rowCount);
 }
