@@ -28,7 +28,7 @@ internal static class ManabaseTool
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
             var selectedBracket = parsed.GetValueForOption(bracket);
-            if (selectedBracket is < 2 or > 5)
+            if (selectedBracket is int chosenBracket && !ManabaseRunService.IsValidBracket(chosenBracket))
             {
                 throw new AgentToolInputException("Bracket must be between 2 and 5.");
             }

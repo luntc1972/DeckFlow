@@ -134,7 +134,6 @@ public sealed class ManabaseController : DeckToolControllerBase
         request ??= new ManabaseRequest();
         bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
         bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
-        ManabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
 
         return await RunGuardedAsync(request, focusedTierEnabled, baselineEnabled, "analysis",
             "Something went wrong analyzing that deck. Please try again.",
@@ -144,10 +143,10 @@ public sealed class ManabaseController : DeckToolControllerBase
                 var result = run.Analysis;
                 if (result.CommanderSelectionRequired || result.Report is null)
                 {
-                    return View("Manabase", BuildCommanderSelectionViewModel(request, result, focusedTierEnabled, baselineEnabled));
+                    return View("Manabase", BuildCommanderSelectionViewModel(request, result, run.FocusedTierEnabled, run.BaselineEnabled));
                 }
 
-                return View("Manabase", BuildAnalysisViewModel(request, result, run.NotAppliedOverrides, focusedTierEnabled, baselineEnabled));
+                return View("Manabase", BuildAnalysisViewModel(request, result, run.NotAppliedOverrides, run.FocusedTierEnabled, run.BaselineEnabled));
             });
     }
 
@@ -198,7 +197,6 @@ public sealed class ManabaseController : DeckToolControllerBase
         request ??= new ManabaseRequest();
         bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
         bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
-        ManabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
 
         return await RunGuardedAsync(request, focusedTierEnabled, baselineEnabled, "download",
             "Something went wrong analyzing that deck. Please try again.",
@@ -208,7 +206,7 @@ public sealed class ManabaseController : DeckToolControllerBase
                 var result = run.Analysis;
                 if (result.CommanderSelectionRequired || result.Report is null)
                 {
-                    return View("Manabase", BuildCommanderSelectionViewModel(request, result, focusedTierEnabled, baselineEnabled));
+                    return View("Manabase", BuildCommanderSelectionViewModel(request, result, run.FocusedTierEnabled, run.BaselineEnabled));
                 }
 
                 var commanderNames = result.Report.Castability
@@ -277,11 +275,6 @@ public sealed class ManabaseController : DeckToolControllerBase
             });
         }
     }
-
-    // MEDIUM-1: a hand-crafted post can carry an out-of-range enum value (model binding does not
-    // reject unknown ints). Coerce both knobs back to their defaults and write the normalized values
-    // onto the request so every action runs a valid mode AND the view re-renders the correct radios
-    // (an invalid Mode would otherwise drop the castability table and un-check both radios).
 
     // Selecting a commander is a routine interactive prompt, not an error, so this leaves
     // ErrorMessage null (no role="alert" banner) — the picker panel is the sole message.

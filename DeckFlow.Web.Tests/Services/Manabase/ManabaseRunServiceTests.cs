@@ -102,7 +102,7 @@ public sealed class ManabaseRunServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task RunAsync_NullStageTracker_UsesTrackerlessOverload(bool tracked)
+    public async Task RunAsync_WithOrWithoutStageTracker_UsesTrackedOverload(bool tracked)
     {
         var analysis = new CapturingAnalysis();
         var service = new ManabaseRunService(analysis, new FakeFeatureFlagCache(),
@@ -113,7 +113,7 @@ public sealed class ManabaseRunServiceTests
             Mode = ManabaseMode.Focused,
             CostOverridesText = "Counterspell: U\nbroken",
         }, tracked ? new ManabaseStageTracker() : null);
-        Assert.Equal(tracked, analysis.UsedTracker);
+        Assert.True(analysis.UsedTracker);
         Assert.Equal(4, result.RequestedBracket);
         Assert.Equal(ManabaseBracketSource.Override, result.RequestedBracketSource);
         Assert.False(result.BaselineEnabled);
@@ -159,6 +159,32 @@ public sealed class ManabaseRunServiceTests
         Assert.Equal(ManabaseMode.Focused, request.Mode);
         Assert.True(result.FocusedTierEnabled);
         Assert.True(result.BaselineEnabled);
+    }
+
+    [Fact]
+    public async Task Manabase_RunFlagsDifferFromInitialFlags_UsesRunFlagsAndPolicy()
+    {
+        var analysis = new CapturingAnalysis();
+        var runFlags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [ManabaseAnalysisService.FocusedTierFlagKey] = true,
+            [ManabaseAnalysisService.BaselineFlagKey] = true,
+        });
+        var controller = new ManabaseController(analysis, new StubCardSearchService(),
+            new FakeFeatureFlagCache(), new ManabaseRunService(analysis, runFlags,
+                new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
+            NullLogger<ManabaseController>.Instance, new PacketSessionCache())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var request = new ManabaseRequest { DeckUrl = "1 Island", Mode = ManabaseMode.Focused };
+
+        var view = Assert.IsType<ViewResult>(await controller.Manabase(request));
+        var model = Assert.IsType<ManabaseViewModel>(view.Model);
+
+        Assert.Equal(ManabaseMode.Focused, analysis.Options!.Mode);
+        Assert.True(model.ShowFocusedTier);
+        Assert.True(model.ShowCommunityBaseline);
     }
 
     private sealed class CapturingAnalysis : IManabaseAnalysisService
