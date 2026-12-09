@@ -12,24 +12,13 @@ internal static class AgentToolHost
 {
     public static ServiceProvider Build(AgentToolHostOptions options)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        if (!Enum.IsDefined(options.KnowledgeSource))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options));
-        }
-
-        var dataDir = AgentDataDirResolver.Resolve(options.DataDir, _ => null);
+        var dataDir = options.DataDir;
         var knowledgePath = Path.Combine(dataDir, "category-knowledge.db");
         if (options.KnowledgeSource == AgentKnowledgeSource.Local && !File.Exists(knowledgePath))
         {
             throw new CategoryKnowledgeUnavailableException(
                 CategoryKnowledgeUnavailableReason.Unreachable,
                 $"local category-knowledge.db not found at {knowledgePath}");
-        }
-
-        if (options.KnowledgeSource == AgentKnowledgeSource.Prod)
-        {
-            ArgumentNullException.ThrowIfNull(options.Api);
         }
 
         Environment.SetEnvironmentVariable("MTG_DATA_DIR", dataDir);
@@ -47,7 +36,8 @@ internal static class AgentToolHost
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
         services.AddCliFeatureFlags();
-        services.AddSingleton<IWebHostEnvironment, CliWebHostEnvironment>(_ => new CliWebHostEnvironment(options.ContentRoot));
+        var environment = new CliWebHostEnvironment(options.ContentRoot);
+        services.AddSingleton<IWebHostEnvironment>(_ => environment);
         services.AddDeckFlowToolServices();
 
         if (options.KnowledgeSource == AgentKnowledgeSource.Prod)
@@ -56,7 +46,6 @@ internal static class AgentToolHost
         }
         else
         {
-            using var environment = new CliWebHostEnvironment(options.ContentRoot);
             services.AddDeckFlowCategoryKnowledge(environment);
             services.AddCategoryKnowledgeStore();
             services.AddCategoryKnowledgeRoleForwarding();
