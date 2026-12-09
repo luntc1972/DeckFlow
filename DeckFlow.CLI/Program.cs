@@ -150,9 +150,6 @@ var distillDbOption = new Option<FileInfo?>("--db") { Description = "Path to the
 var distillLimitOption = new Option<int>("--limit", () => 5) { Description = "Videos to distill per enabled source." };
 var distillDryRunOption = new Option<bool>("--dry-run", () => false) { Description = "Estimate projected spend over pending videos and process nothing." };
 var distillVideoIdsOption = new Option<string?>("--video-ids") { Description = "Comma-separated natural keys (YouTube video ids or RSS guids) to distill; other pending videos are skipped and --limit is ignored." };
-var contentIndexExportCommand = new Command("content-index-export", "Exports the local content_site_index to a tracked JSON seed file for commit-then-deploy.");
-var contentIndexExportDbOption = new Option<FileInfo?>("--db") { Description = "Path to the content KB database. Defaults to artifacts/content-kb.db." };
-var contentIndexExportOutputOption = new Option<FileInfo?>("--output") { Description = "Path to the JSON seed file. Defaults to DECKFLOW_KB_ROOT/content-kb/seed/index-seed.json." };
 var contentKbCheckCommand = new Command("content-kb-check", "Checks content_site_index rows against local artifact files and reports orphans (read-only; exits 1 when a published orphan exists).");
 var contentKbCheckDbOption = new Option<FileInfo?>("--db") { Description = "Path to the content KB database. Defaults to artifacts/content-kb.db." };
 var contentKbCheckArtifactRootOption = new Option<DirectoryInfo?>("--artifact-root") { Description = "Artifact directory: either the data-root parent of content-kb/ or the content-kb directory itself (both are normalized). Defaults to MTG_DATA_DIR/content-kb, then DECKFLOW_KB_ROOT/content-kb." };
@@ -264,8 +261,6 @@ distillCommand.AddOption(distillDbOption);
 distillCommand.AddOption(distillLimitOption);
 distillCommand.AddOption(distillDryRunOption);
 distillCommand.AddOption(distillVideoIdsOption);
-contentIndexExportCommand.AddOption(contentIndexExportDbOption);
-contentIndexExportCommand.AddOption(contentIndexExportOutputOption);
 contentKbCheckCommand.AddOption(contentKbCheckDbOption);
 contentKbCheckCommand.AddOption(contentKbCheckArtifactRootOption);
 creatorStyleImportStatedCommand.AddOption(creatorStyleImportStatedFileOption);
@@ -340,7 +335,6 @@ foreach (var command in new Command[]
     listBlockedCommand,
     corpusResetCommand,
     distillCommand,
-    contentIndexExportCommand,
     contentKbCheckCommand,
     creatorStyleImportStatedCommand,
     fuseProfileCommand,
@@ -490,11 +484,6 @@ distillCommand.SetHandler((FileInfo? db, int limit, bool dryRun, string? videoId
 {
     Environment.ExitCode = ContentKbCommandRunners.RunDistillAsync(db, limit, dryRun, Log.Logger, CancellationToken.None, ContentKbCommandRunners.ParseVideoIds(videoIds)).GetAwaiter().GetResult();
 }, distillDbOption, distillLimitOption, distillDryRunOption, distillVideoIdsOption);
-
-contentIndexExportCommand.SetHandler((FileInfo? db, FileInfo? output) =>
-{
-    Environment.ExitCode = ContentKbCommandRunners.RunContentIndexExportAsync(db, output).GetAwaiter().GetResult();
-}, contentIndexExportDbOption, contentIndexExportOutputOption);
 
 contentKbCheckCommand.SetHandler((FileInfo? db, DirectoryInfo? artifactRoot) =>
 {

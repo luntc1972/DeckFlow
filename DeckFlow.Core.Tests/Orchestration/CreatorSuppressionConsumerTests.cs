@@ -26,7 +26,7 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
     }
 
     [Fact]
-    public async Task ExportIndexAsync_FactoryFiltersSuppressedCreatorMatchedByArtifactFolderAlias()
+    public async Task GetApprovedExportRowsAsync_FactoryFiltersSuppressedCreatorMatchedByArtifactFolderAlias()
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_databasePath);
         var suppressions = new CreatorSuppressionStore(connection);
@@ -47,10 +47,9 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
             new ThrowingTranscriptSource(),
             new ThrowingFfmpegAudioChunker());
 
-        var result = await orchestrator.ExportIndexAsync();
+        var rows = await orchestrator.GetApprovedExportRowsAsync();
 
-        Assert.True(result.Success, result.Message);
-        var row = Assert.Single(result.Rows);
+        var row = Assert.Single(rows);
         Assert.Equal("control-video", row.NaturalKeyValue);
     }
 

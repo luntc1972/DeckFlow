@@ -725,31 +725,6 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     }
 
     /// <inheritdoc />
-    public async Task<ContentIndexExportResult> ExportIndexAsync(
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var exportRows = await GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
-            return new ContentIndexExportResult
-            {
-                Success = true,
-                Rows = exportRows,
-                RowCount = exportRows.Count,
-            };
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return new ContentIndexExportResult
-            {
-                Success = false,
-                Message = exception.Message,
-            };
-        }
-    }
-
-    /// <inheritdoc />
     public Task<IReadOnlyList<string>> CopyArtifactsToRepoAsync(
         string dataRoot,
         string targetRoot,

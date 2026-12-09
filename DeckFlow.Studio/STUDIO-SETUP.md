@@ -66,14 +66,13 @@ Unsuppress removes only the creator's own canonical-slug entry. If another creat
 
 Run CLI commands from the repository root. Every command below accepts `--db`; without it, the CLI uses `<cwd>/artifacts/content-kb.db`, not Studio's database. Set `--db` explicitly to your Studio database if operating on Studio data. The creator deck cache lives next to that database in `creator-deck-cache.db`.
 
-Set `DECKFLOW_KB_ROOT` to an existing private directory outside the product checkout. The CLI resolves working artifacts to `MTG_DATA_DIR/content-kb` when set, otherwise `DECKFLOW_KB_ROOT/content-kb`; this is independent of `--db`. Studio instead works in its own data directory's `content-kb` subdirectory. When sharing a Studio database with CLI operations that read or write working artifacts, point `MTG_DATA_DIR` at the Studio data directory for those commands only. The default export destination is `DECKFLOW_KB_ROOT/content-kb/seed/index-seed.json`, overridable with `--output`.
+Set `DECKFLOW_KB_ROOT` to an existing private directory outside the product checkout. The CLI resolves working artifacts to `MTG_DATA_DIR/content-kb` when set, otherwise `DECKFLOW_KB_ROOT/content-kb`; this is independent of `--db`. Studio instead works in its own data directory's `content-kb` subdirectory. When sharing a Studio database with CLI operations that read or write working artifacts, point `MTG_DATA_DIR` at the Studio data directory for those commands only.
 
-### Harvest, distill and export
+### Harvest and distill
 
 - `content-source-add` registers a source; `--url` and `--name` are required. `--type` defaults to `youtube_channel`; `podcast_rss` can also be registered, but harvest processes YouTube sources only.
 - `harvest` fetches transcripts for enabled YouTube sources only. No required options; `--limit` defaults to five recent videos per source. `--enable-whisper` enables the optional audio fallback. For explicit `--video-ids`, supply `--source-id` when more than one YouTube source is enabled.
 - `distill` processes harvested transcripts into artifacts. No required options; `--limit` defaults to five per enabled source, `--dry-run` estimates spend without processing, and `--video-ids` selects specific pending entries instead of applying the limit.
-- `content-index-export` writes the index JSON seed for manual review and commit in the private repository. No required options; this is an index export, not the Studio publish workflow.
 
 Example invocations (replace the placeholder URL with the desired channel URL):
 
@@ -81,7 +80,6 @@ Example invocations (replace the placeholder URL with the desired channel URL):
 dotnet run --project DeckFlow.CLI -- content-source-add --url https://www.youtube.com/@ExampleChannel --name "Example Channel"
 dotnet run --project DeckFlow.CLI -- harvest --limit 5
 dotnet run --project DeckFlow.CLI -- distill --limit 5
-dotnet run --project DeckFlow.CLI -- content-index-export
 ```
 
 ### Creator Style seeding

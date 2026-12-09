@@ -4,20 +4,13 @@ namespace DeckFlow.Studio.Tests;
 
 /// <summary>
 /// Minimal fake for <see cref="IContentKbOrchestrator"/>.
-/// GetApprovedExportRowsAsync, ExportIndexAsync, and the three
+/// GetApprovedExportRowsAsync, CopyArtifactsToRepoAsync, and the three
 /// content maintenance methods are wired to canned returns; all other inherited interface
 /// members throw NotImplementedException.
 /// </summary>
 internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
 {
     // ── Canned returns ──────────────────────────────────────────────────────
-    public ContentIndexExportResult CannedExportResult { get; set; } = new()
-    {
-        Success = true,
-        RowCount = 1,
-        Rows = Array.Empty<ContentIndexExportRow>(),
-    };
-
     public BlockedVideoListResult CannedBlockedResult { get; set; } = new();
 
     public ContentMaintenanceResult CannedMaintenanceResult { get; set; } = new() { Success = true };
@@ -68,11 +61,6 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
         // bodies (not a canned set) — the real orchestrator returns the copied paths verbatim.
         return Task.FromResult(artifactPaths);
     }
-
-    public Task<ContentIndexExportResult> ExportIndexAsync(
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default)
-        => Task.FromResult(CannedExportResult);
 
     // ── IHarvestOrchestrator ────────────────────────────────────────────────
     public Task<HarvestResult> HarvestAsync(

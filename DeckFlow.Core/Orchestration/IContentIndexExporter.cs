@@ -1,20 +1,10 @@
 namespace DeckFlow.Core.Orchestration;
 
 /// <summary>
-/// Exports published Content KB site-index rows for host-owned JSON serialization and file output.
+/// Reads the approved export snapshot and copies its artifacts into a target root.
 /// </summary>
 public interface IContentIndexExporter
 {
-    /// <summary>
-    /// Exports published site-index rows.
-    /// </summary>
-    /// <param name="progress">Optional synchronous progress sink.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Structured exported rows and status information.</returns>
-    Task<ContentIndexExportResult> ExportIndexAsync(
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default);
-
     /// <summary>
     /// Fetches the approved, suppression-filtered rows as one export snapshot.
     /// </summary>
