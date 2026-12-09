@@ -175,6 +175,59 @@ Deck
     }
 
     [Fact]
+    public async Task BuildAsync_PartnerCommandersListedInDifferentOrder_BuildsComparison()
+    {
+        var service = CreateService();
+
+        var result = await service.BuildAsync(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Core",
+            DeckBBracket = "Core",
+            DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
+            DeckBSource = "Commander\n1 Thrasios, Triton Hero\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
+        });
+
+        Assert.Equal("Tymna the Weaver", result.ResolvedDeckACommander);
+        Assert.Equal("Thrasios, Triton Hero", result.ResolvedDeckBCommander);
+    }
+
+    [Fact]
+    public async Task BuildAsync_PartnerDeckVersusSingleCommander_ThrowsSameCommanderError()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildAsync(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Core",
+            DeckBBracket = "Core",
+            DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
+            DeckBSource = "Commander\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
+        }));
+
+        Assert.StartsWith("Both decks must share the same commander to be compared.", exception.Message);
+        Assert.Contains("Deck A: \"Tymna the Weaver + Thrasios, Triton Hero\"", exception.Message);
+    }
+
+    [Fact]
+    public async Task BuildAsync_DifferentSingleCommanders_ThrowsExactSameCommanderMessage()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildAsync(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Core",
+            DeckBBracket = "Core",
+            DeckASource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n1 Sol Ring",
+            DeckBSource = "Commander\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
+        }));
+
+        Assert.Equal("Both decks must share the same commander to be compared. Deck A: \"Atraxa, Praetors' Voice\". Deck B: \"Tymna the Weaver\". To compare different commanders, use the Deck Analysis tool on each deck individually.", exception.Message);
+    }
+
+    [Fact]
     public async Task BuildAsync_AcceptsReturnedComparisonJson()
     {
         var service = CreateService();

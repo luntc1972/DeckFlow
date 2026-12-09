@@ -208,7 +208,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
         var deckB = await LoadDeckAsync("Deck B", request.DeckBSource, cancellationToken).ConfigureAwait(false);
         timings.Add(("Deck B load", deckBLoadStopwatch.ElapsedMilliseconds, $"{deckB.PlayableEntries.Sum(entry => entry.Quantity)} cards"));
 
-        ValidateSameCommander(deckA.CommanderName, deckB.CommanderName);
+        ValidateSameCommander(deckA.CommanderNames, deckB.CommanderNames);
 
         var deckAName = ResolveDeckName(request.DeckAName, deckA.CommanderName, "Deck A");
         var deckBName = ResolveDeckName(request.DeckBName, deckB.CommanderName, "Deck B");
@@ -361,7 +361,12 @@ public sealed class DeckComparisonService : IDeckComparisonService
             playableEntries = DeckEntryReflagHelper.ReflagCommanderEntry(playableEntries, commanderName);
         }
 
-        return new LoadedDeck(entries, playableEntries, optionalEntries, commanderName ?? string.Empty);
+        IReadOnlyList<string> commanderNames = hasExplicitCommander
+            ? playableEntries.Where(entry => string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase))
+                .Select(entry => entry.Name.Trim()).ToArray()
+            : [commanderName.Trim()];
+
+        return new LoadedDeck(entries, playableEntries, optionalEntries, commanderName ?? string.Empty, commanderNames);
     }
 
     private async Task<CardLookupResult> LookupCardDetailsAsync(string deckLabel, IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken)
@@ -811,13 +816,20 @@ public sealed class DeckComparisonService : IDeckComparisonService
         "Companion"
     };
 
-    private static void ValidateSameCommander(string? deckACommander, string? deckBCommander)
+    private static void ValidateSameCommander(IReadOnlyList<string> deckACommanders, IReadOnlyList<string> deckBCommanders)
     {
-        ValidateCommanderIsRealCardName(deckACommander, "Deck A");
-        ValidateCommanderIsRealCardName(deckBCommander, "Deck B");
-        if (!string.Equals(deckACommander!.Trim(), deckBCommander!.Trim(), StringComparison.OrdinalIgnoreCase))
+        foreach (var commander in deckACommanders)
         {
-            throw new InvalidOperationException($"Both decks must share the same commander to be compared. Deck A: \"{deckACommander.Trim()}\". Deck B: \"{deckBCommander.Trim()}\". To compare different commanders, use the Deck Analysis tool on each deck individually.");
+            ValidateCommanderIsRealCardName(commander, "Deck A");
+        }
+        foreach (var commander in deckBCommanders)
+        {
+            ValidateCommanderIsRealCardName(commander, "Deck B");
+        }
+        if (!new HashSet<string>(deckACommanders.Select(name => name.Trim()), StringComparer.OrdinalIgnoreCase)
+            .SetEquals(deckBCommanders.Select(name => name.Trim())))
+        {
+            throw new InvalidOperationException($"Both decks must share the same commander to be compared. Deck A: \"{string.Join(" + ", deckACommanders)}\". Deck B: \"{string.Join(" + ", deckBCommanders)}\". To compare different commanders, use the Deck Analysis tool on each deck individually.");
         }
     }
 
@@ -887,7 +899,8 @@ public sealed class DeckComparisonService : IDeckComparisonService
         IReadOnlyList<DeckEntry> AllEntries,
         IReadOnlyList<DeckEntry> PlayableEntries,
         IReadOnlyList<DeckEntry> OptionalEntries,
-        string CommanderName);
+        string CommanderName,
+        IReadOnlyList<string> CommanderNames);
 
     // Internal for test construction — exercised by the AI result contract tests.
     /// <summary>Provides normalized deck counts, themes, and combo metrics to comparison prompts and contract tests.</summary>
