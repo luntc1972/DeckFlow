@@ -36,7 +36,25 @@ public sealed class DeckModulesViewRenderTests
         Assert.Equal(1, html.Split("data-deck-modules-legality-lookup=", StringSplitOptions.None).Length - 1);
     }
 
-    private static async Task<string> RenderDeckModulesAsync(DeckModulesIndexViewModel model, bool lookupEnabled)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeckModulesView_StubStatus_RendersStubAttributeOnlyWhenActive(bool stubActive)
+    {
+        string html = await RenderDeckModulesAsync(new DeckModulesIndexViewModel(), true, stubActive);
+
+        if (stubActive)
+        {
+            Assert.Contains("data-deck-modules-scryfall-stub=\"e2e\"", html);
+            Assert.Equal(1, html.Split("data-deck-modules-scryfall-stub=", StringSplitOptions.None).Length - 1);
+        }
+        else
+        {
+            Assert.DoesNotContain("data-deck-modules-scryfall-stub", html);
+        }
+    }
+
+    private static async Task<string> RenderDeckModulesAsync(DeckModulesIndexViewModel model, bool lookupEnabled, bool stubActive = false)
     {
         var services = new ServiceCollection();
         services.AddSingleton<ObjectPoolProvider, DefaultObjectPoolProvider>();
@@ -46,7 +64,7 @@ public sealed class DeckModulesViewRenderTests
         services.AddSingleton<IHostEnvironment>(sp => sp.GetRequiredService<IWebHostEnvironment>());
         services.AddLogging();
         services.AddSingleton(new DeckModulesLegalityLookupStatus(lookupEnabled));
-        services.AddSingleton(new DeckFlow.Web.Services.Scryfall.E2eStub.E2eScryfallStubStatus(false));
+        services.AddSingleton(new DeckFlow.Web.Services.Scryfall.E2eStub.E2eScryfallStubStatus(stubActive));
         services.AddDataProtection();
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
         services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache());
