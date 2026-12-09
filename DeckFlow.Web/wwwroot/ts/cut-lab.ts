@@ -258,6 +258,7 @@ interface CutLabPatchResponse {
   patch?: CutLabUiPatch | null;
   appliedStrategies?: string[];
   appliedThemes?: string[];
+  thinThemeDataNote?: string | null;
   commanderThemesUnavailable?: boolean;
   appliedArchetype?: string | null;
   appliedGoals?: { commanderByTurn?: number; engineByTurn?: number; representativeLineByTurn?: number } | null;
@@ -4918,6 +4919,12 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       // Why: the patch's state JSON already carries the applied archetype (the server rebuilds the profile before serializing).
       appliedArchetype = archetypeNotice.appliedArchetype;
       applyServerPatch(data.patch, antiForgeryToken);
+      // Why: the note follows the committed patch, even when a newer selection is queued.
+      const thinThemeNote = document.querySelector<HTMLElement>('[data-cut-lab-thin-theme-note]');
+      if (thinThemeNote) {
+        thinThemeNote.textContent = data.thinThemeDataNote ?? '';
+        thinThemeNote.hidden = !data.thinThemeDataNote;
+      }
       syncArchetypePanel(archetypeNotice, planApplyPendingChange);
       if (planApplyPendingChange) {
         deferredArchetypeNotice = archetypeNotice;
