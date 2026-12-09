@@ -32,6 +32,7 @@ function alternativeForm(page: Page) {
     add: page.locator('[data-deck-modules-add-alternative]'),
     chips: page.locator('[data-deck-modules-alternative]'),
     error: page.locator('[data-deck-modules-feedback="configuration"] [data-deck-modules-error]'),
+    editError: page.locator('[data-deck-modules-feedback="alternatives"] [data-deck-modules-error]'),
   };
 }
 
@@ -88,6 +89,40 @@ test('chip selects; Edit details and Done editing edit explicitly', async ({ pag
   await expect(form.chips.and(page.locator('[aria-pressed="true"]'))).toContainText('Plan A2');
   await expect(done).toBeHidden();
   await expect(form.add).toBeVisible();
+});
+
+test('Edit details rejects a blank name with the edit wording and keeps the original name', async ({ page }) => {
+  await page.goto('/deck-modules');
+  await importDeck(page);
+  const form = alternativeForm(page);
+  await addCombatAlternative(page, 'Plan A');
+  await addCombatAlternative(page, 'Plan B');
+  await form.chips.filter({ hasText: 'Plan A' }).click();
+  await page.locator('[data-deck-modules-edit]').click();
+
+  const selected = form.chips.and(page.locator('[aria-pressed="true"]'));
+  const heading = page.getByRole('heading', { name: 'Editing: Plan A', exact: true });
+  const done = page.getByRole('button', { name: 'Done editing', exact: true });
+  for (const name of ['', '   ']) {
+    await form.name.fill(name);
+    await expect(form.editError).toHaveText('Enter a strategy name before saving the alternative.');
+    await expect(form.editError).not.toContainText('before adding');
+    await expect(form.error).toBeEmpty();
+    await expect(heading).toBeVisible();
+    await expect(selected).toContainText('Plan A');
+    await expect(form.chips).toHaveCount(2);
+  }
+
+  await form.name.fill('Plan A');
+  await expect(form.editError).toBeEmpty();
+  await expect(form.editError).not.toContainText('before adding');
+  await form.name.fill('');
+  await expect(form.editError).toHaveText('Enter a strategy name before saving the alternative.');
+  await expect(form.editError).not.toContainText('before adding');
+  await done.click();
+  await expect(form.editError).toBeEmpty();
+  await expect(done).toBeHidden();
+  await expect(selected).toContainText('Plan A');
 });
 
 test('removes an alternative and returns its cards', async ({ page }) => {
