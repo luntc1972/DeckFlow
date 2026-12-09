@@ -91,7 +91,7 @@ public sealed class ManaRampCreditTests
     {
         CardFact card = Fact("Draw Test", 2, "Artifact", oracle);
 
-        // For literal draw the two agree; the budget is a superset (K5).
+        // For literal draw the two agree; the budget also counts connive, Clue tokens, and impulse draw.
         Assert.Equal(isDraw ? 1 : 0, Credit(card, v2: true));
         double drawPieces = ManabaseClassifier
             .Classify(new[] { card }, isSingleton: true, rampCreditV2: true).DrawPieceCount;

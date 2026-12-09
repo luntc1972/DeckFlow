@@ -1824,11 +1824,27 @@ public static class ManabaseClassifier
         @"\b(?:[\w]+['’]s|their|his|her)\s+library\b",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    private static readonly Regex PlayOrCastRegex = new(
+        @"\byou may (?:play|cast)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex OwnLibrarySuffixRegex = new(
+        @"^\s+of your library\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex LibrarySuffixRegex = new(
+        @"^\s+of\b.*\blibrary\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex OwnLibraryRegex = new(
+        @"\byour library\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private static bool IsOwnLibraryImpulseDraw(string oracle)
     {
         foreach (string paragraph in OracleText.StripReminderText(oracle).Split('\n'))
         {
-            if (!Regex.IsMatch(paragraph, @"\byou may (?:play|cast)\b", RegexOptions.IgnoreCase))
+            if (!PlayOrCastRegex.IsMatch(paragraph))
             {
                 continue;
             }
@@ -1843,9 +1859,9 @@ public static class ManabaseClassifier
                 foreach (Match exile in ImpulseExileRegex.Matches(sentence))
                 {
                     string suffix = sentence[(exile.Index + exile.Length)..];
-                    if (Regex.IsMatch(suffix, @"^\s+of your library\b", RegexOptions.IgnoreCase)
-                        || (!Regex.IsMatch(suffix, @"^\s+of\b.*\blibrary\b", RegexOptions.IgnoreCase)
-                            && Regex.IsMatch(sentence[..exile.Index], @"\byour library\b", RegexOptions.IgnoreCase)))
+                    if (OwnLibrarySuffixRegex.IsMatch(suffix)
+                        || (!LibrarySuffixRegex.IsMatch(suffix)
+                            && OwnLibraryRegex.IsMatch(sentence[..exile.Index])))
                     {
                         return true;
                     }
@@ -1872,7 +1888,7 @@ public static class ManabaseClassifier
     private static bool IsRepeatableRampOrDraw(CardFact card)
     {
         // True card draw for YOU (M7 shared literal-draw signal for Karsten credit).
-        // The advisory draw band is a superset (K5).
+        // The advisory draw band counts literal draw, connive, Clue tokens, and impulse draw.
         if (IsYouCardDraw(card))
         {
             return true;

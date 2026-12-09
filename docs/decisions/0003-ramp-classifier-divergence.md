@@ -75,7 +75,7 @@ regex remains shared. The Karsten land credit remains literal-draw only,
 non-land and 99-only (`IsYouCardDraw` delegates to `MatchesYouCardDraw`, never
 the union).
 
-The Manabase draw band uses the K5 superset: literal draw, connive, your own
+The Manabase draw band counts literal draw, connive, your own
 Clue creation or investigate, and impulse draw from your own library. It also
 counts draw on lands and commanders, without ramp credit or overlap splitting
 for those cards. Play-from-top engines remain excluded.

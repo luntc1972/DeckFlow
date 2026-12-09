@@ -2578,9 +2578,6 @@ public static class CastabilitySimulator
 
             bool forced = depth == last;
 
-            // A 2-land keep is only correct with acceleration: gate the low bound on >=1 ramp piece in the
-            // opening hand. Above the low bound the ramp condition does not apply; only computed when it
-            // can matter (a fresh-7 depth sitting exactly on the low bound).
             // Consume exactly one draw for an in-band 4-5 land hand at either hiCap depth,
             // before the color gate, even when that gate would reject the hand.
             bool highLandCountOk = true;
@@ -2591,6 +2588,9 @@ public static class CastabilitySimulator
             }
 
             bool landsOk = lands >= lo && lands <= hi && highLandCountOk
+                // A 2-land keep is only correct with acceleration: gate the low bound on >=1 ramp piece in the
+                // opening hand. Above the low bound the ramp condition does not apply; only computed when it
+                // can matter (a fresh-7 depth sitting exactly on the low bound).
                 && (!rampGate || lands > lo || CountRamp(library, active, shuffled, 7) >= 1);
 
             // MQ-05: a non-forced keep also needs the opening lands to show enough distinct colors.

@@ -22,7 +22,7 @@ public static partial class DeckStatClassifier
     //     those cards do not themselves draw. A real ETB draw ("When this enters, draw a card") has
     //     no "you" between the trigger word and "draw", so it is still matched.
     // Shared literal-draw signal for the v2 Karsten land-target credit (IsRepeatableRampOrDraw).
-    // The Manabase advisory draw band is a superset (K5).
+    // The Manabase advisory draw band counts literal draw, connive, Clue tokens, and impulse draw.
     // Count words also cover "that many" and additional cards, including "an additional card".
     private static readonly Regex YouCardDrawRegex = new(
         @"(?<!(?:opponent|opponents|target player|target opponent|that player|another player|whenever you|when you|would) )\bdraws?\s+(?:(?:a|one|two|three|four|five|six|seven|eight|nine|ten|x|\d+|that many)\s+(?:additional\s+)?cards?|an\s+additional\s+card\b|cards equal to)",
