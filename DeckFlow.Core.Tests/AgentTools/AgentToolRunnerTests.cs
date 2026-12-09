@@ -3,7 +3,6 @@ using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.FeatureFlags;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Registry;
 using Xunit;
@@ -278,7 +277,6 @@ public sealed class AgentToolRunnerTests : IDisposable
 
     public void Dispose()
     {
-        SqliteConnection.ClearAllPools();
         Directory.Delete(_directory, true);
         _stdout.Dispose();
         _stderr.Dispose();

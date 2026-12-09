@@ -1,12 +1,7 @@
-using System.CommandLine;
 using System.Text.Json;
-using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.FeatureFlags;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -122,32 +117,17 @@ public sealed class DiffToolTests
 
     private sealed class DiffFixture : IDisposable, IDeckSyncService
     {
-        private ServiceProvider? _provider;
+        private readonly AgentToolTestHost _host = new();
         public StringWriter Stdout { get; } = new();
         public TextReader Stdin { get; init; } = new StringReader("1 Sol Ring");
         public DeckDiffRequest? Request { get; private set; }
         public int Calls { get; private set; }
         public DeckSyncResult Result { get; init; } = new(new DeckDiff([], [], [], []), new LoadedDecks([], []));
 
-        public Task<int> InvokeAsync(string options = "", string inputs = "--moxfield https://moxfield.com/decks/test --archidekt -") => new RootCommand
-        {
-            AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null,
-                Stdout, new StringWriter(), Stdin),
-        }.InvokeAsync($"tool diff --knowledge-source local {inputs} {options}");
+        public Task<int> InvokeAsync(string options = "", string inputs = "--moxfield https://moxfield.com/decks/test --archidekt -") =>
+            _host.InvokeAsync<IDeckSyncService>($"tool diff --knowledge-source local {inputs} {options}", this, Stdout, Stdin);
 
         public JsonDocument Json() => JsonDocument.Parse(Stdout.ToString());
-
-        private ServiceProvider BuildHost(AgentToolHostOptions options)
-        {
-            var services = new ServiceCollection();
-            services.AddLogging();
-            services.AddSingleton<IFeatureFlagStore, EmptyFlags>();
-            services.AddSingleton<FeatureFlagCache>();
-            services.AddSingleton<IFeatureFlagCache>(sp => sp.GetRequiredService<FeatureFlagCache>());
-            services.AddSingleton<IDeckSyncService>(this);
-            _provider = services.BuildServiceProvider();
-            return _provider;
-        }
 
         public Task<DeckSyncResult> CompareDecksAsync(DeckDiffRequest request, CancellationToken cancellationToken = default)
         {
@@ -158,21 +138,12 @@ public sealed class DiffToolTests
 
         public void Dispose()
         {
-            _provider?.Dispose();
-            SqliteConnection.ClearAllPools();
+            _host.Dispose();
         }
     }
 
     private sealed class UnreadableInput : TextReader
     {
         public override string ReadToEnd() => throw new InvalidOperationException("stdin must remain unread");
-    }
-
-    private sealed class EmptyFlags : IFeatureFlagStore
-    {
-        public Task<IReadOnlyDictionary<string, bool>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool>());
-        public Task SetEnabledAsync(string key, bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

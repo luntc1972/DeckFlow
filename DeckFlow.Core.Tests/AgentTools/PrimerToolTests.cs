@@ -1,11 +1,6 @@
-using System.CommandLine;
 using System.Text.Json;
-using DeckFlow.CLI.AgentTools;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.FeatureFlags;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -113,30 +108,15 @@ public sealed class PrimerToolTests
 
     private sealed class PrimerFixture : IDisposable, IDeckPrimerPacketService
     {
-        private ServiceProvider? _provider;
+        private readonly AgentToolTestHost _host = new();
         public StringWriter Stdout { get; } = new();
         public DeckPrimerRequest? Request { get; private set; }
         public DeckPrimerPacketResult Result { get; set; } = new("summary", "title", "context",
             new Dictionary<string, string> { ["Claude"] = "claude packet", ["ChatGPT"] = "chatgpt packet" },
             null, ResolvedCommanderName: "Commander", DecklistText: "1 Sol Ring", DeckMultisetHash: "hash");
 
-        public Task<int> InvokeAsync(string options, string deck = "-") => new RootCommand
-        {
-            AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null,
-                Stdout, new StringWriter(), new StringReader("1 Sol Ring")),
-        }.InvokeAsync($"tool primer --knowledge-source local --deck {deck} {options}");
-
-        private ServiceProvider BuildHost(AgentToolHostOptions options)
-        {
-            var services = new ServiceCollection();
-            services.AddLogging();
-            services.AddSingleton<IFeatureFlagStore, EmptyFlags>();
-            services.AddSingleton<FeatureFlagCache>();
-            services.AddSingleton<IFeatureFlagCache>(sp => sp.GetRequiredService<FeatureFlagCache>());
-            services.AddSingleton<IDeckPrimerPacketService>(this);
-            _provider = services.BuildServiceProvider();
-            return _provider;
-        }
+        public Task<int> InvokeAsync(string options, string deck = "-") =>
+            _host.InvokeAsync<IDeckPrimerPacketService>($"tool primer --knowledge-source local --deck {deck} {options}", this, Stdout);
 
         public Task<DeckPrimerPacketResult> BuildAsync(DeckPrimerRequest request, CancellationToken cancellationToken = default)
         {
@@ -149,16 +129,7 @@ public sealed class PrimerToolTests
 
         public void Dispose()
         {
-            _provider?.Dispose();
-            SqliteConnection.ClearAllPools();
+            _host.Dispose();
         }
-    }
-
-    private sealed class EmptyFlags : IFeatureFlagStore
-    {
-        public Task<IReadOnlyDictionary<string, bool>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool>());
-        public Task SetEnabledAsync(string key, bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

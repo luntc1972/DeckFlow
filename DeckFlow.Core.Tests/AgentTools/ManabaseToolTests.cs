@@ -1,12 +1,7 @@
-using System.CommandLine;
 using System.Text.Json;
-using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models;
-using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -141,7 +136,7 @@ public sealed class ManabaseToolTests
 
     private sealed class ManabaseFixture : IDisposable, IManabaseRunService
     {
-        private ServiceProvider? _provider;
+        private readonly AgentToolTestHost _host = new();
         public StringWriter Stdout { get; } = new();
         public ManabaseRequest? Request { get; private set; }
         public ManabaseStageTracker? Tracker { get; private set; }
@@ -152,25 +147,10 @@ public sealed class ManabaseToolTests
         public int? RequestedBracket { get; init; } = 3;
         public ManabaseBracketSource? RequestedBracketSource { get; init; } = ManabaseBracketSource.Auto;
 
-        public Task<int> InvokeAsync(string options) => new RootCommand
-        {
-            AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null,
-                Stdout, new StringWriter(), new StringReader("1 Sol Ring")),
-        }.InvokeAsync($"tool manabase --knowledge-source local {options}");
+        public Task<int> InvokeAsync(string options) =>
+            _host.InvokeAsync<IManabaseRunService>($"tool manabase --knowledge-source local {options}", this, Stdout);
 
         public JsonDocument Json() => JsonDocument.Parse(Stdout.ToString());
-
-        private ServiceProvider BuildHost(AgentToolHostOptions options)
-        {
-            var services = new ServiceCollection();
-            services.AddLogging();
-            services.AddSingleton<IFeatureFlagStore, EmptyFlags>();
-            services.AddSingleton<FeatureFlagCache>();
-            services.AddSingleton<IFeatureFlagCache>(sp => sp.GetRequiredService<FeatureFlagCache>());
-            services.AddSingleton<IManabaseRunService>(this);
-            _provider = services.BuildServiceProvider();
-            return _provider;
-        }
 
         public Task<ManabaseRunResult> RunAsync(ManabaseRequest request, ManabaseStageTracker? stageTracker,
             CancellationToken cancellationToken = default)
@@ -189,16 +169,7 @@ public sealed class ManabaseToolTests
 
         public void Dispose()
         {
-            _provider?.Dispose();
-            SqliteConnection.ClearAllPools();
+            _host.Dispose();
         }
-    }
-
-    private sealed class EmptyFlags : IFeatureFlagStore
-    {
-        public Task<IReadOnlyDictionary<string, bool>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool>());
-        public Task SetEnabledAsync(string key, bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

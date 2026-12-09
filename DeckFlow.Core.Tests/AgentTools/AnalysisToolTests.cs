@@ -1,11 +1,6 @@
-using System.CommandLine;
 using System.Text.Json;
-using DeckFlow.CLI.AgentTools;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.FeatureFlags;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -120,30 +115,15 @@ public sealed class AnalysisToolTests
 
     private sealed class AnalysisFixture : IDisposable, IDeckAnalysisPacketService
     {
-        private ServiceProvider? _provider;
+        private readonly AgentToolTestHost _host = new();
         public StringWriter Stdout { get; } = new();
         public DeckAnalysisRequest? Request { get; private set; }
         public DeckAnalysisPacketResult Result { get; set; } = new("summary", "title", "schema",
             "reference", "analysis packet", "set packet", "context", null,
             ResolvedCommanderName: "Commander", DecklistText: "1 Sol Ring");
 
-        public Task<int> InvokeAsync(string options, string deck = "-") => new RootCommand
-        {
-            AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null,
-                Stdout, new StringWriter(), new StringReader("1 Sol Ring")),
-        }.InvokeAsync($"tool analysis --knowledge-source local --deck {deck} {options}");
-
-        private ServiceProvider BuildHost(AgentToolHostOptions options)
-        {
-            var services = new ServiceCollection();
-            services.AddLogging();
-            services.AddSingleton<IFeatureFlagStore, EmptyFlags>();
-            services.AddSingleton<FeatureFlagCache>();
-            services.AddSingleton<IFeatureFlagCache>(sp => sp.GetRequiredService<FeatureFlagCache>());
-            services.AddSingleton<IDeckAnalysisPacketService>(this);
-            _provider = services.BuildServiceProvider();
-            return _provider;
-        }
+        public Task<int> InvokeAsync(string options, string deck = "-") =>
+            _host.InvokeAsync<IDeckAnalysisPacketService>($"tool analysis --knowledge-source local --deck {deck} {options}", this, Stdout);
 
         public Task<DeckAnalysisPacketResult> BuildAsync(DeckAnalysisRequest request, CancellationToken cancellationToken = default)
         {
@@ -156,16 +136,7 @@ public sealed class AnalysisToolTests
 
         public void Dispose()
         {
-            _provider?.Dispose();
-            SqliteConnection.ClearAllPools();
+            _host.Dispose();
         }
-    }
-
-    private sealed class EmptyFlags : IFeatureFlagStore
-    {
-        public Task<IReadOnlyDictionary<string, bool>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool>());
-        public Task SetEnabledAsync(string key, bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

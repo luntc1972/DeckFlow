@@ -1,12 +1,7 @@
-using System.CommandLine;
 using System.Text.Json;
-using DeckFlow.CLI.AgentTools;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.CutLab;
-using DeckFlow.Web.Services.FeatureFlags;
-using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -161,30 +156,15 @@ public sealed class CutLabToolTests
 
     private sealed class CutLabFixture : IDisposable, ICutLabPageService
     {
-        private ServiceProvider? _provider;
+        private readonly AgentToolTestHost _host = new();
         private readonly StringWriter _stdout = new();
         public CutLabRequest? Request { get; private set; }
         public CutLabProcessResult Result { get; init; } = new() { HasResult = true };
 
-        public Task<int> InvokeAsync(string options) => new RootCommand
-        {
-            AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null,
-                _stdout, new StringWriter(), new StringReader("1 Sol Ring")),
-        }.InvokeAsync($"tool cutlab --knowledge-source local {options}");
+        public Task<int> InvokeAsync(string options) =>
+            _host.InvokeAsync<ICutLabPageService>($"tool cutlab --knowledge-source local {options}", this, _stdout);
 
         public JsonDocument Json() => JsonDocument.Parse(_stdout.ToString());
-
-        private ServiceProvider BuildHost(AgentToolHostOptions options)
-        {
-            var services = new ServiceCollection();
-            services.AddLogging();
-            services.AddSingleton<IFeatureFlagStore, EmptyFlags>();
-            services.AddSingleton<FeatureFlagCache>();
-            services.AddSingleton<IFeatureFlagCache>(sp => sp.GetRequiredService<FeatureFlagCache>());
-            services.AddSingleton<ICutLabPageService>(this);
-            _provider = services.BuildServiceProvider();
-            return _provider;
-        }
 
         public Task<CutLabProcessResult> ProcessAsync(CutLabRequest request, CancellationToken cancellationToken = default)
         {
@@ -194,16 +174,7 @@ public sealed class CutLabToolTests
 
         public void Dispose()
         {
-            _provider?.Dispose();
-            SqliteConnection.ClearAllPools();
+            _host.Dispose();
         }
-    }
-
-    private sealed class EmptyFlags : IFeatureFlagStore
-    {
-        public Task<IReadOnlyDictionary<string, bool>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool>());
-        public Task SetEnabledAsync(string key, bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

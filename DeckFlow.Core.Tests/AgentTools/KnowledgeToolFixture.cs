@@ -5,7 +5,6 @@ using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -35,7 +34,7 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
         Options = options;
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IFeatureFlagStore, EmptyFlags>();
+        services.AddSingleton<IFeatureFlagStore>(new FakeFeatureFlagStore(new Dictionary<string, bool> { ["test.enabled"] = true }));
         services.AddSingleton<FeatureFlagCache>();
         services.AddSingleton<IFeatureFlagCache>(sp => sp.GetRequiredService<FeatureFlagCache>());
         services.AddScoped<ICommanderCategoryService>(_ => this);
@@ -67,7 +66,6 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
     public void Dispose()
     {
         Disposed = true;
-        SqliteConnection.ClearAllPools();
     }
 
     private sealed class PreflightHandler(Action onRequest) : HttpMessageHandler
@@ -77,13 +75,5 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
             onRequest();
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
         }
-    }
-
-    private sealed class EmptyFlags : IFeatureFlagStore
-    {
-        public Task<IReadOnlyDictionary<string, bool>> GetAllAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, bool>>(new Dictionary<string, bool> { ["test.enabled"] = true });
-        public Task SetEnabledAsync(string key, bool enabled, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }
