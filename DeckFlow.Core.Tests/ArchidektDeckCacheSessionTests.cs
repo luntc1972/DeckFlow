@@ -74,7 +74,8 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var repository = new CategoryKnowledgeRepository(_databasePath);
         await repository.EnsureSchemaAsync();
         var recentImporter = new ThrowingRecentDecksImporter(() => new ArchidektRateLimitedException("Simulated Archidekt rate limit.", TimeSpan.FromSeconds(120)));
-        var session = new ArchidektDeckCacheSession(repository, new FakeDeckImporter(), recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(1));
+        // Why: fake time keeps the duration budget from expiring mid-drain under load.
+        var session = new ArchidektDeckCacheSession(repository, new FakeDeckImporter(), recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
 
         var result = await session.RunAsync(TimeSpan.FromSeconds(2), fetchBatchSize: 1);
 
@@ -90,7 +91,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         await repository.EnsureSchemaAsync();
         await repository.AddDeckIdsAsync(new[] { "deck-1-ok", "deck-2-rate-limited", "deck-3-ok" });
         var importer = new ThrowingRateLimitedDeckImporter();
-        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(1));
+        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
 
         // Why: the exception derives from HttpRequestException, so without a dedicated catch the session's filters swallow it.
         var result = await session.RunAsync(TimeSpan.FromSeconds(5), fetchBatchSize: 3);
@@ -113,7 +114,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         await repository.EnsureSchemaAsync();
         await repository.AddDeckIdsAsync(new[] { "transient-1", "transient-2", "transient-3" });
         var importer = new ThrowingTransientDeckImporter();
-        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(1));
+        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
 
         var result = await session.RunAsync(TimeSpan.FromSeconds(5), fetchBatchSize: 3);
 
@@ -242,7 +243,8 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
             repository,
             importer,
             new FakeRecentDecksImporter(),
-            idlePollDelay: TimeSpan.FromMilliseconds(5));
+            idlePollDelay: TimeSpan.FromMilliseconds(5),
+            timeProvider: new AdvancingTimeProvider());
 
         // Deterministic stop instead of racing a fixed wall-clock window: the old 300 ms budget made
         // this flaky under CI load (the per-deck duration check broke the loop after only 2 of 3
@@ -280,7 +282,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var recentImporter = new RecordingRecentDecksImporter();
         using var cancellation = new CancellationTokenSource();
 
-        await new ArchidektDeckCacheSession(repository, new FakeDeckImporter(), recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(1))
+        await new ArchidektDeckCacheSession(repository, new FakeDeckImporter(), recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider())
             .RunAsync(TimeSpan.FromSeconds(1), discoveryBacklogThreshold: 1, cancellationToken: cancellation.Token);
 
         Assert.Contains(recentImporter.RequestedPages, page => page > 1);
@@ -299,7 +301,8 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
             repository,
             new FakeDeckImporter(),
             recentImporter,
-            idlePollDelay: TimeSpan.FromMilliseconds(1));
+            idlePollDelay: TimeSpan.FromMilliseconds(1),
+            timeProvider: new AdvancingTimeProvider());
         using var cancellation = new CancellationTokenSource();
         var stopAfterDeck = new SynchronousProgress<int>(_ => cancellation.Cancel());
 
@@ -324,7 +327,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         {
             PageOneRows = new[] { new ArchidektListingDeck("K1", t0), new ArchidektListingDeck("K2", t0) }
         };
-        var session = new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(1));
+        var session = new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
 
         await session.RunAsync(TimeSpan.FromSeconds(1));
         recentImporter.RequestedPages.Clear();
@@ -347,7 +350,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var recentImporter = new FakeListingRecentDecksImporter { PageOneRows = new[] { new ArchidektListingDeck("N", null) } };
 
         // Why: HARV-10's empty timestamp edge still discovers and counts novel deck IDs.
-        var result = await new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromSeconds(1));
+        var result = await new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromSeconds(1));
 
         Assert.Equal(1, result.DecksEnqueued);
         Assert.Equal(1, result.DecksAdded);
@@ -361,7 +364,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var repository = new CategoryKnowledgeRepository(_databasePath);
         var importer = new FakeDeckImporter { Metadata = CreateMetadata(t0) };
         var recentImporter = new FakeListingRecentDecksImporter { PageOneRows = new[] { new ArchidektListingDeck("K", t0) } };
-        var session = new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(1));
+        var session = new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
 
         await session.RunAsync(TimeSpan.FromSeconds(1));
         recentImporter.RequestedPages.Clear();
@@ -387,7 +390,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var recentImporter = new FakeListingRecentDecksImporter { PageOneRows = new[] { new ArchidektListingDeck("L", t0.AddHours(1)) } };
 
         // Why: D-03's seen baseline stops a legacy NULL/NULL row from requeueing forever.
-        var result = await new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromSeconds(1));
+        var result = await new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromSeconds(1));
 
         Assert.Equal(new[] { "L" }, importer.ImportedDeckIds);
         Assert.Equal(0, result.DecksEnqueued);
@@ -402,7 +405,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var repository = new CategoryKnowledgeRepository(_databasePath);
         var importer = new FakeDeckImporter { Metadata = CreateMetadata(t0) };
         var recentImporter = new FakeListingRecentDecksImporter { PageOneRows = new[] { new ArchidektListingDeck("K", t0) } };
-        var session = new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(1));
+        var session = new ArchidektDeckCacheSession(repository, importer, recentImporter, idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
 
         await session.RunAsync(TimeSpan.FromSeconds(1));
         await repository.SetRecentDeckCrawlPageAsync(7);
@@ -427,7 +430,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var importer = new FakeDeckImporter { Metadata = metadata };
         await repository.AddDeckIdsAsync(new[] { "metadata-deck" });
 
-        await new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromMilliseconds(30));
+        await new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(10), timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromMilliseconds(30));
 
         var row = await ReadDeckQueueRowAsync("metadata-deck");
         Assert.Equal(1, importer.ImportCalls);
@@ -447,7 +450,8 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
             repository,
             new UnexpectedFailureDeckImporter(),
             new FakeRecentDecksImporter(),
-            idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromSeconds(5), fetchBatchSize: 5);
+            idlePollDelay: TimeSpan.FromMilliseconds(100),
+            timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromSeconds(5), fetchBatchSize: 5);
 
         Assert.True(result.DecksSkipped >= 1);
     }
@@ -461,7 +465,8 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
             repository,
             new UnexpectedFailureDeckImporter(),
             new FakeRecentDecksImporter(),
-            idlePollDelay: TimeSpan.FromMilliseconds(1));
+            idlePollDelay: TimeSpan.FromMilliseconds(100),
+            timeProvider: new AdvancingTimeProvider());
 
         await Assert.ThrowsAsync<Exception>(() => session.RunAsync(TimeSpan.FromSeconds(1), fetchBatchSize: 3));
 
@@ -480,7 +485,8 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
             repository,
             new SelectiveFailureDeckImporter(),
             new FakeRecentDecksImporter(),
-            idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromSeconds(5), fetchBatchSize: 5);
+            idlePollDelay: TimeSpan.FromMilliseconds(100),
+            timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromSeconds(5), fetchBatchSize: 5);
 
         Assert.Equal(3, result.DecksSkipped);
         Assert.True(await IsDeckSkippedAsync("unexpected-1"));
@@ -499,7 +505,8 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
             repository,
             new SelectiveFailureDeckImporter(),
             new FakeRecentDecksImporter(),
-            idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromSeconds(5), fetchBatchSize: 5));
+            idlePollDelay: TimeSpan.FromMilliseconds(100),
+            timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromSeconds(5), fetchBatchSize: 5));
     }
 
     [Fact]
@@ -512,7 +519,8 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
             repository,
             new ImportOnlyDeckImporter(),
             new FakeRecentDecksImporter(),
-            idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromMilliseconds(30));
+            idlePollDelay: TimeSpan.FromMilliseconds(10),
+            timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromMilliseconds(30));
 
         Assert.True(result.DecksSkipped >= 1);
     }
@@ -525,7 +533,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var second = new ArchidektDeckMetadata(4, 1, false, DateTimeOffset.Parse("2026-01-01T00:00:00Z"), DateTimeOffset.Parse("2026-01-02T00:00:00Z"), DateTimeOffset.Parse("2026-01-02T00:00:00Z"));
         var importer = new FakeDeckImporter { Metadata = first };
         await repository.AddDeckIdsAsync(new[] { "unchanged-deck" });
-        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(1));
+        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(10), timeProvider: new AdvancingTimeProvider());
         await session.RunAsync(TimeSpan.FromMilliseconds(30));
         var before = await ReadDeckQueueRowAsync("unchanged-deck");
         await repository.AddListingRowsAsync(new[] { new ArchidektListingDeck("unchanged-deck", DateTimeOffset.Parse("2026-01-02T00:00:00Z")) });
@@ -569,7 +577,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var updatedUtc = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var metadata = LegalCommanderDeck.ForceCommanderFormat(CreateMetadata(updatedUtc));
         importer.Results.Enqueue(new(LegalCommanderDeck.Complete([]), metadata));
-        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(1));
+        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
 
         await repository.AddListingRowsAsync([new ArchidektListingDeck("301", updatedUtc)]);
         await session.RunAsync(TimeSpan.FromSeconds(1));
@@ -652,7 +660,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var importer = new FakeDeckImporter();
         var updatedUtc = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
         importer.Results.Enqueue(new(LegalCommanderDeck.Complete([]), LegalCommanderDeck.Metadata(updatedUtc)));
-        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(1));
+        var session = new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
         await repository.AddListingRowsAsync([new ArchidektListingDeck("format-changed", updatedUtc)]);
         await session.RunAsync(TimeSpan.FromSeconds(1));
         importer.Results.Enqueue(new(LegalCommanderDeck.Complete([]), LegalCommanderDeck.Metadata(updatedUtc.AddHours(1)) with { DeckFormat = 1 }));
@@ -674,7 +682,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var repository = new CategoryKnowledgeRepository(_databasePath);
         await repository.AddDeckIdsAsync(["fetch-failure"]);
 
-        var result = await new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromSeconds(1));
+        var result = await new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromSeconds(1));
 
         Assert.Equal(DeckSkipReasons.FetchFailure, await ReadSkipReasonAsync("fetch-failure"));
         Assert.Equal(1, result.DecksSkipped);
@@ -696,7 +704,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         var importer = new FakeDeckImporter();
         importer.Results.Enqueue(new(entries, metadata));
         await repository.AddDeckIdsAsync([deckId]);
-        return await new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(1)).RunAsync(TimeSpan.FromSeconds(1));
+        return await new ArchidektDeckCacheSession(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider()).RunAsync(TimeSpan.FromSeconds(1));
     }
 
     private async Task<int> ReadScalarAsync(string sql)
