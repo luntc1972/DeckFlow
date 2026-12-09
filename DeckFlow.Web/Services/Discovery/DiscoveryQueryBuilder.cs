@@ -1,0 +1,68 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace DeckFlow.Web.Services.Discovery;
+
+/// <summary>Builds Scryfall queries from validated discovery filters.</summary>
+public static class DiscoveryQueryBuilder
+{
+    /// <summary>Role keys with corresponding Scryfall oracle-tag clauses.</summary>
+    public static IReadOnlyDictionary<string, string> RoleTags { get; } =
+        new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
+        {
+            ["ramp"] = "otag:ramp",
+            ["draw"] = "otag:draw",
+            ["interaction-targeted"] = "(otag:removal or otag:counterspell)",
+            ["interaction-mass"] = "otag:board-wipe",
+            ["tutor"] = "otag:tutor",
+            ["recursion"] = "otag:recursion"
+        });
+
+    /// <summary>Builds the search query, rejecting invalid type and oracle clauses.</summary>
+    public static string Build(DiscoveryQuery query)
+    {
+        var clauses = new List<string>
+        {
+            "legal:commander -is:extra game:paper",
+            query.ColorIdentity.Count == 0 ? "id:c" : $"id<={string.Concat(query.ColorIdentity).ToLowerInvariant()}"
+        };
+
+        if (query.MinManaValue is double min)
+        {
+            clauses.Add("mv>=" + min.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (query.MaxManaValue is double max)
+        {
+            clauses.Add("mv<=" + max.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (query.TypeLine is not null)
+        {
+            if (!Regex.IsMatch(query.TypeLine, @"\A[A-Za-z-]+\z"))
+            {
+                throw new ArgumentException("Invalid type line.", nameof(query));
+            }
+
+            clauses.Add("t:" + query.TypeLine);
+        }
+
+        if (query.OracleText is not null)
+        {
+            if (query.OracleText.Contains('"') || query.OracleText.Contains('\\'))
+            {
+                throw new ArgumentException("Invalid oracle text.", nameof(query));
+            }
+
+            clauses.Add($"o:\"{query.OracleText}\"");
+        }
+
+        if (query.RoleKey is not null && RoleTags.TryGetValue(query.RoleKey, out var roleTag))
+        {
+            clauses.Add(roleTag);
+        }
+
+        return string.Join(" ", clauses);
+    }
+}

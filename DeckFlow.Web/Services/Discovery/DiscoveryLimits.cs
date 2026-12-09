@@ -1,0 +1,17 @@
+namespace DeckFlow.Web.Services.Discovery;
+
+/// <summary>Bounds for card discovery requests.</summary>
+public static class DiscoveryLimits
+{
+    /// <summary>Maximum Scryfall pages per search.</summary>
+    public const int MaxPages = 2;
+
+    /// <summary>Maximum result limit.</summary>
+    public const int MaxLimit = 50;
+
+    /// <summary>Default result limit.</summary>
+    public const int DefaultLimit = 10;
+
+    /// <summary>Maximum commander count.</summary>
+    public const int MaxCommanders = 2;
+}

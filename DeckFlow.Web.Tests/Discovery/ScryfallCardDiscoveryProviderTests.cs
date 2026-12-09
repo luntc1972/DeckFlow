@@ -1,0 +1,104 @@
+using System.Net;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Discovery;
+using RestSharp;
+using Xunit;
+
+namespace DeckFlow.Web.Tests.Discovery;
+
+public sealed class ScryfallCardDiscoveryProviderTests
+{
+    private static readonly DiscoveryQuery Query = new(["U"], null, null, null, null, null);
+
+    [Fact]
+    public async Task SearchAsync_404_ReturnsEmptyNotTruncated()
+    {
+        var result = await Provider(_ => Response(HttpStatusCode.NotFound)).SearchAsync(Query);
+        Assert.Empty(result.Cards);
+        Assert.False(result.Truncated);
+    }
+
+    [Fact]
+    public async Task SearchAsync_Final429_Throws()
+    {
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            Provider(_ => Response(HttpStatusCode.TooManyRequests)).SearchAsync(Query));
+        Assert.Equal(HttpStatusCode.TooManyRequests, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task SearchAsync_503_Throws()
+    {
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            Provider(_ => Response(HttpStatusCode.ServiceUnavailable)).SearchAsync(Query));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task SearchAsync_200WithNullData_Throws()
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Provider(_ => Response(HttpStatusCode.OK)).SearchAsync(Query));
+        Assert.Equal("Scryfall search returned no data.", exception.Message);
+    }
+
+    [Fact]
+    public async Task SearchAsync_ExecutorThrows_Propagates()
+    {
+        var expected = new TimeoutException();
+        var actual = await Assert.ThrowsAsync<TimeoutException>(() =>
+            Provider(_ => throw expected).SearchAsync(Query));
+        Assert.Same(expected, actual);
+    }
+
+    [Fact]
+    public async Task SearchAsync_HasMoreBeyondCap_StopsAtMaxPagesAndFlagsTruncated()
+    {
+        var requests = new List<RestRequest>();
+        var pages = new Queue<ScryfallSearchResponse>([
+            new([Card("First")], true, "https://api.scryfall.com/cards/search?page=2"),
+            new([Card("Second")], true, "https://api.scryfall.com/cards/search?page=3"),
+            new([Card("Third")])
+        ]);
+        var result = await Provider(request =>
+        {
+            requests.Add(request);
+            return Response(HttpStatusCode.OK, pages.Dequeue());
+        }).SearchAsync(Query);
+
+        Assert.Equal(2, requests.Count);
+        Assert.Equal("https://api.scryfall.com/cards/search", requests[1].Resource);
+        Assert.Contains(requests[1].Parameters, p => p.Name == "page" && Equals(p.Value, "2"));
+        Assert.Equal(new[] { "First", "Second" }, result.Cards.Select(card => card.Name));
+        Assert.True(result.Truncated);
+    }
+
+    [Fact]
+    public async Task SearchAsync_SendsEdhrecOrderAndUniqueCards()
+    {
+        var result = await Provider(request =>
+        {
+            Assert.Equal("cards/search", request.Resource);
+            Assert.Contains(request.Parameters, p => p.Name == "order" && Equals(p.Value, "edhrec"));
+            Assert.Contains(request.Parameters, p => p.Name == "unique" && Equals(p.Value, "cards"));
+            Assert.Contains(request.Parameters, p => p.Name == "include_extras" && Equals(p.Value, "false"));
+            Assert.Contains(request.Parameters, p => p.Name == "include_multilingual" && Equals(p.Value, "false"));
+            Assert.Contains(request.Parameters, p => p.Name == "q" && Equals(p.Value, DiscoveryQueryBuilder.Build(Query)));
+            return Response(HttpStatusCode.OK, new([Card("First")]));
+        }).SearchAsync(Query);
+        Assert.Single(result.Cards);
+        Assert.False(result.Truncated);
+    }
+
+    private static ScryfallCardDiscoveryProvider Provider(Func<RestRequest, RestResponse<ScryfallSearchResponse>> execute)
+        => new(
+            new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
+            new FakeResiliencePipelineProvider(),
+            executeAsyncOverride: (request, _) => Task.FromResult(execute(request)));
+
+    private static RestResponse<ScryfallSearchResponse> Response(HttpStatusCode status, ScryfallSearchResponse? data = null)
+        => new(new RestRequest("cards/search")) { StatusCode = status, Data = data };
+
+    private static ScryfallCard Card(string name)
+        => new(name, null, "Creature", null, null, null, null, null, null, null, null);
+}
