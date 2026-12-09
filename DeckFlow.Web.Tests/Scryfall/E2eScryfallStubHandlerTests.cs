@@ -82,6 +82,36 @@ public sealed class E2eScryfallStubHandlerTests
         Assert.Empty(response.Data.NotFound);
     }
 
+    [Theory]
+    [InlineData("E2E Outage Sentinel Land")]
+    [InlineData("  e2e outage sentinel spell  ")]
+    [InlineData("Sol Ring", "E2E Outage Sentinel Commander")]
+    public async Task SendAsync_OutageSentinelName_ThrowsHttpRequestException(params string[] names)
+    {
+        using var request = CreateRequest(names);
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() => SendAsync(request));
+        Assert.Contains("e2e outage simulation", exception.Message);
+        var entry = Assert.Single(_logger.Entries);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Equal($"E2E Scryfall stub simulating a Scryfall outage for {names.Length} names", entry.Message);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_OutageSentinelThroughRestClient_ReturnsStatusZeroWithHttpRequestException()
+    {
+        using var httpClient = new HttpClient(new E2eScryfallStubHandler(_logger))
+        {
+            BaseAddress = new Uri("https://api.scryfall.com/")
+        };
+        using var restClient = new RestClient(httpClient);
+        var request = new RestRequest("cards/collection", Method.Post)
+            .AddJsonBody(new { identifiers = new[] { new { name = "E2E Outage Sentinel Spell" } } });
+        var response = await restClient.ExecuteAsync<ScryfallCollectionResponse>(request);
+        Assert.Equal((HttpStatusCode)0, response.StatusCode);
+        Assert.IsType<HttpRequestException>(response.ErrorException);
+        Assert.Null(response.Data);
+    }
+
     private static HttpRequestMessage CreateRequest(params string[] names) =>
         new(HttpMethod.Post, CollectionUrl)
         {
