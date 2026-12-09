@@ -1,0 +1,66 @@
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Loading;
+using DeckFlow.Core.Manabase;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Bracket;
+using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.Edhrec;
+using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Web.Services.PromptBuilders.Bracket;
+using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.DependencyInjection;
+using Polly.Registry;
+
+namespace DeckFlow.Web.Extensions;
+
+/// <summary>Registers shared services used by deck tools.</summary>
+public static class ToolServicesServiceCollectionExtensions
+{
+    /// <summary>Registers tool services with their original Web lifetimes and factories.</summary>
+    /// <param name="services">The service collection to configure.</param>
+    /// <returns>The same service collection for chaining.</returns>
+    /// <remarks>
+    /// Callers supply HTTP clients, resilience pipelines, Scryfall services, a Web host
+    /// environment, feature flags, and category knowledge reader and observation writer.
+    /// </remarks>
+    public static IServiceCollection AddDeckFlowToolServices(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<IGameChangerCatalogService, GameChangerCatalogService>();
+        services.AddSingleton<ICedhLandBaselineProvider, CedhLandBaselineProvider>();
+        services.AddSingleton<IRoleFloorBaselineProvider, RoleFloorBaselineProvider>();
+        services.AddSingleton<IManabaseBaselineProvider, ManabaseBaselineProvider>();
+        services.AddSingleton<ICommanderStapleProvider, CommanderStapleProvider>();
+        services.AddDeckFlowPromptVariants();
+        services.AddDeckFlowPacketServices();
+        services.AddSingleton<EdhrecCardLookup>();
+        services.AddSingleton<IEdhrecCardLookup>(sp => new CachingEdhrecCardLookup(sp.GetRequiredService<EdhrecCardLookup>()));
+        services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
+        services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
+        services.AddScoped<IDeckSyncService, DeckSyncService>();
+        services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabPageService, DeckFlow.Web.Services.CutLab.CutLabPageService>();
+        services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
+        services.AddDeckFlowCutLabServices();
+        services.AddSingleton<IEdhrecCommanderThemeService, EdhrecCommanderThemeService>();
+        services.AddScoped<ICutLabPlanAffinityFactory, CutLabPlanAffinityFactory>();
+        services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabWhatifService, DeckFlow.Web.Services.CutLab.CutLabWhatifService>();
+        services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabExportService, DeckFlow.Web.Services.CutLab.CutLabExportService>();
+        services.AddScoped<IDeckConvertService>(sp =>
+            new DeckConvertService(
+                sp.GetRequiredService<IScryfallRestClientFactory>(),
+                sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
+                sp.GetRequiredService<IDeckEntryLoader>()));
+        services.AddDeckFlowDeckImporters();
+        services.AddDeckFlowManabaseServices();
+        services.AddScoped<IBracketClassificationService>(sp =>
+            new BracketClassificationService(
+                sp.GetRequiredService<IDeckEntryLoader>(),
+                sp.GetRequiredService<ICommanderSpellbookService>(),
+                sp.GetRequiredService<IGameChangerCatalogService>(),
+                sp.GetRequiredService<BracketPromptVariantRegistry>(),
+                sp.GetService<ILogger<BracketClassificationService>>()));
+
+        return services;
+    }
+}
