@@ -13,7 +13,7 @@ internal static class CutLabTool
     public static Command Create(AgentToolCommandContext context)
     {
         var command = new Command("cutlab", "Analyze a deck's roles, floors, and initial cut proposals.");
-        var deck = new Option<string>("--deck", "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
+        var deck = AgentToolOptions.Deck("--deck");
         var primaryPlan = new Option<string?>("--primary-plan", "Primary plan for the finished deck.");
         var secondaryPlan = new Option<string?>("--secondary-plan", "Secondary plan for the finished deck.");
         var bracket = new Option<int?>("--bracket", "Commander bracket override (1-5).");

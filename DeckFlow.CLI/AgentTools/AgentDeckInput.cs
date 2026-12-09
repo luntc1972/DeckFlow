@@ -14,7 +14,7 @@ public sealed record AgentDeckInput(DeckInputSource Source, string Url, string T
     /// <returns>The deck input.</returns>
     public static AgentDeckInput Parse(string value, TextReader stdin)
     {
-        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        if (DeckInputReconciler.LooksLikeUrl(value))
         {
             return new AgentDeckInput(DeckInputSource.PublicUrl, value, string.Empty);
         }

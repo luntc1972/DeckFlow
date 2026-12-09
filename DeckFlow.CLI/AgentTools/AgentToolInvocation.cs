@@ -6,4 +6,10 @@ namespace DeckFlow.CLI.AgentTools;
 /// <param name="DataDirOption">Optional data directory override.</param>
 /// <param name="ContentRootOption">Optional content root override.</param>
 /// <param name="Pretty">Whether to indent JSON output.</param>
-public sealed record AgentToolInvocation(string Tool, AgentKnowledgeSource KnowledgeSource, string? DataDirOption, string? ContentRootOption, bool Pretty);
+public sealed record AgentToolInvocation(string Tool, AgentKnowledgeSource KnowledgeSource, string? DataDirOption, string? ContentRootOption, bool Pretty)
+{
+    internal static string DefaultContentRoot => AppContext.BaseDirectory;
+
+    /// <summary>Gets the content root override or the application base directory.</summary>
+    public string ContentRootOption { get; init; } = ContentRootOption ?? DefaultContentRoot;
+}

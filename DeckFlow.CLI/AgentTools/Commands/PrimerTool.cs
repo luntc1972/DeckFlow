@@ -13,10 +13,9 @@ internal static class PrimerTool
     public static Command Create(AgentToolCommandContext context)
     {
         var command = new Command("primer", "Build a deck-primer prompt packet.");
-        var deck = new Option<string>("--deck", "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
+        var deck = AgentToolOptions.Deck("--deck");
         var bracket = new Option<string>("--bracket", "Target Commander bracket.") { IsRequired = true };
-        var platform = new Option<string>("--ai-platform", () => "claude", "Prompt platform: chatgpt or claude.")
-            .FromAmong("chatgpt", "claude");
+        var platform = AgentToolOptions.Platform();
         var format = new Option<string>("--format", () => "Commander", "Target Magic format.");
         var deckName = new Option<string?>("--deck-name", "Optional deck name.");
         command.AddOption(deck);
@@ -26,17 +25,15 @@ internal static class PrimerTool
         command.AddOption(deckName);
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
-            var selectedBracket = CommanderBracketCatalog.Find(parsed.GetValueForOption(bracket))
-                ?? throw new AgentToolInputException($"Unknown bracket. Valid values: {string.Join(", ", CommanderBracketCatalog.Options.Select(option => option.Value))}.");
-            // Normalize expects the case-sensitive keys used by packet dictionaries.
-            var platformKey = AiPlatform.Normalize(parsed.GetValueForOption(platform) == "chatgpt" ? "ChatGPT" : "Claude").Key;
+            var selectedBracket = AgentToolOptions.RequireBracket(parsed.GetValueForOption(bracket));
+            var platformKey = AgentToolOptions.PlatformKey(parsed.GetValueForOption(platform));
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
             var request = new DeckPrimerRequest
             {
                 WorkflowStep = 1,
                 DeckInputSource = input.Source,
-                DeckUrl = input.Url ?? string.Empty,
-                DeckText = input.Text ?? string.Empty,
+                DeckUrl = input.Url,
+                DeckText = input.Text,
                 TargetCommanderBracket = selectedBracket.Value,
                 TargetAiPlatform = platformKey,
                 Format = parsed.GetValueForOption(format)!,
@@ -53,8 +50,8 @@ internal static class PrimerTool
     {
         var data = new PrimerData(result.ResolvedCommanderName, result.DecklistText ?? string.Empty,
             result.DeckMultisetHash ?? string.Empty, result.InputSummary, result.ImportWarning);
-        IReadOnlyList<string> warnings = string.IsNullOrWhiteSpace(result.ImportWarning) ? [] : [result.ImportWarning];
-        if (warnings.Count > 0 && string.IsNullOrWhiteSpace(result.DecklistText))
+        IReadOnlyList<string> warnings = AgentToolOutcome.WarningsFrom(result.ImportWarning);
+        if (AgentToolOutcome.ImportFailed(result.ImportWarning, result.DecklistText))
         {
             return new AgentToolOutcome(data, null, warnings, result.ImportWarning);
         }

@@ -9,6 +9,7 @@ public sealed class AgentDeckInputTests
     [Theory]
     [InlineData("https://example.test/deck")]
     [InlineData("http://example.test/deck")]
+    [InlineData("  https://example.test/deck")]
     public void Parse_HttpsUrl_PublicUrl(string value)
     {
         var result = AgentDeckInput.Parse(value, new StringReader("unused"));

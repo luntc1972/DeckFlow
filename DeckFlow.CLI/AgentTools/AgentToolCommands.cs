@@ -40,7 +40,7 @@ internal static class AgentToolCommands
             IsRequired = true,
         }.FromAmong("prod", "local");
         var dataDir = new Option<string?>("--data-dir", "Local data directory; defaults to MTG_DATA_DIR.");
-        var contentRoot = new Option<string>("--content-root", () => AppContext.BaseDirectory, "Root containing shipped content and baselines.");
+        var contentRoot = new Option<string>("--content-root", () => AgentToolInvocation.DefaultContentRoot, "Root containing shipped content and baselines.");
         var pretty = new Option<bool>("--pretty", "Indent the JSON envelope.");
         command.AddOption(knowledgeSource);
         command.AddOption(dataDir);

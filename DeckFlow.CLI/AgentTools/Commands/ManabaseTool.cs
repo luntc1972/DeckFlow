@@ -14,7 +14,7 @@ internal static class ManabaseTool
     public static Command Create(AgentToolCommandContext context)
     {
         var command = new Command("manabase", "Analyze a deck's mana base and build a land-swap prompt packet.");
-        var deck = new Option<string>("--deck", "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
+        var deck = AgentToolOptions.Deck("--deck");
         var mode = new Option<string>("--mode", () => "casual", "Analysis mode: casual, focused, or cedh.")
             .FromAmong("casual", "focused", "cedh");
         var bracket = new Option<int?>("--bracket", "Commander bracket override (2-5); otherwise auto-classified when enabled.");
@@ -57,7 +57,7 @@ internal static class ManabaseTool
         var data = new ManabaseData(analysis.Report, analysis.Verdict, analysis.Budget, analysis.Suggestions,
             analysis.Unresolved, analysis.ImportWarning, analysis.CommanderSelectionRequired, analysis.CommanderChoices,
             result.NotAppliedOverrides, result.RequestedBracket, result.RequestedBracketSource);
-        IReadOnlyList<string> warnings = string.IsNullOrWhiteSpace(analysis.ImportWarning) ? [] : [analysis.ImportWarning];
+        IReadOnlyList<string> warnings = AgentToolOutcome.WarningsFrom(analysis.ImportWarning);
         var packet = string.IsNullOrWhiteSpace(analysis.PromptSwapPrompt) ? null : analysis.PromptSwapPrompt;
         return new AgentToolOutcome(data, packet, warnings, null);
     }

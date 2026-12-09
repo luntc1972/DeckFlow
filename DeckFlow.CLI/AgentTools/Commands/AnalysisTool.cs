@@ -13,7 +13,7 @@ internal static class AnalysisTool
     public static Command Create(AgentToolCommandContext context)
     {
         var command = new Command("analysis", "Build a deck-analysis prompt packet.");
-        var deck = new Option<string>("--deck", "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
+        var deck = AgentToolOptions.Deck("--deck");
         var bracket = new Option<string>("--bracket", "Target Commander bracket.") { IsRequired = true };
         var questions = new Option<string[]>("--question", "Analysis question identifiers.") { IsRequired = true };
         var cards = new Option<string[]>("--card", "Card names for card-specific questions.");
@@ -21,8 +21,7 @@ internal static class AnalysisTool
         var exportFormat = new Option<string?>("--export-format", "Decklist export format.");
         var strategyNotes = new Option<string?>("--strategy-notes", "Deck strategy notes.");
         var metaNotes = new Option<string?>("--meta-notes", "Local metagame notes.");
-        var platform = new Option<string>("--ai-platform", () => "claude", "Prompt platform: chatgpt or claude.")
-            .FromAmong("chatgpt", "claude");
+        var platform = AgentToolOptions.Platform();
         command.AddOption(deck);
         command.AddOption(bracket);
         command.AddOption(questions);
@@ -34,8 +33,7 @@ internal static class AnalysisTool
         command.AddOption(platform);
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
-            var selectedBracket = CommanderBracketCatalog.Find(parsed.GetValueForOption(bracket))
-                ?? throw new AgentToolInputException($"Unknown bracket. Valid values: {string.Join(", ", CommanderBracketCatalog.Options.Select(option => option.Value))}.");
+            var selectedBracket = AgentToolOptions.RequireBracket(parsed.GetValueForOption(bracket));
             var suppliedQuestions = parsed.GetValueForOption(questions) ?? [];
             var selectedQuestions = AnalysisQuestionCatalog.NormalizeSelections(suppliedQuestions);
             var unknownQuestions = suppliedQuestions.Select(question => question.Trim())
@@ -45,15 +43,14 @@ internal static class AnalysisTool
                 throw new AgentToolInputException($"Unknown question ids: {string.Join(", ", unknownQuestions)}.");
             }
 
-            // Normalize expects the case-sensitive keys used by packet services.
-            var platformKey = AiPlatform.Normalize(parsed.GetValueForOption(platform) == "chatgpt" ? "ChatGPT" : "Claude").Key;
+            var platformKey = AgentToolOptions.PlatformKey(parsed.GetValueForOption(platform));
             var input = AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin);
             var request = new DeckAnalysisRequest
             {
                 WorkflowStep = 2,
                 DeckInputSource = input.Source,
-                DeckUrl = input.Url ?? string.Empty,
-                DeckText = input.Text ?? string.Empty,
+                DeckUrl = input.Url,
+                DeckText = input.Text,
                 TargetCommanderBracket = selectedBracket.Value,
                 TargetAiPlatform = platformKey,
                 SelectedAnalysisQuestions = selectedQuestions.ToList(),
@@ -74,8 +71,8 @@ internal static class AnalysisTool
     {
         var data = new AnalysisData(result.ResolvedCommanderName, result.DecklistText ?? string.Empty,
             result.ReferenceText ?? string.Empty, result.DeckProfileSchemaJson, result.InputSummary, result.ImportWarning);
-        IReadOnlyList<string> warnings = string.IsNullOrWhiteSpace(result.ImportWarning) ? [] : [result.ImportWarning];
-        if (warnings.Count > 0 && string.IsNullOrWhiteSpace(result.DecklistText))
+        IReadOnlyList<string> warnings = AgentToolOutcome.WarningsFrom(result.ImportWarning);
+        if (AgentToolOutcome.ImportFailed(result.ImportWarning, result.DecklistText))
         {
             return new AgentToolOutcome(data, null, warnings, result.ImportWarning);
         }

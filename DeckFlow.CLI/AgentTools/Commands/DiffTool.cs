@@ -14,8 +14,8 @@ internal static class DiffTool
     public static Command Create(AgentToolCommandContext context)
     {
         var command = new Command("diff", "Compare decks and emit sync data and text artifacts.");
-        var moxfield = new Option<string>("--moxfield", "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
-        var archidekt = new Option<string>("--archidekt", "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
+        var moxfield = AgentToolOptions.Deck("--moxfield");
+        var archidekt = AgentToolOptions.Deck("--archidekt");
         var defaults = new DeckDiffRequest();
         var direction = new Option<SyncDirection>("--direction", () => defaults.Direction, "Source and target deck systems.");
         var mode = new Option<MatchMode>("--mode", () => defaults.Mode, "Card matching mode.");
@@ -29,13 +29,7 @@ internal static class DiffTool
         {
             var moxfieldValue = parsed.GetValueForOption(moxfield)!;
             var archidektValue = parsed.GetValueForOption(archidekt)!;
-            if (moxfieldValue == "-" && archidektValue == "-")
-            {
-                throw new AgentToolInputException("Only one of --moxfield and --archidekt may read stdin ('-').");
-            }
-
-            var moxfieldInput = AgentDeckInput.Parse(moxfieldValue, context.Stdin);
-            var archidektInput = AgentDeckInput.Parse(archidektValue, context.Stdin);
+            var (moxfieldInput, archidektInput) = AgentToolOptions.ParseDeckPair(moxfieldValue, archidektValue, context.Stdin, "--moxfield", "--archidekt");
             var request = new DeckDiffRequest
             {
                 MoxfieldInputSource = moxfieldInput.Source,
