@@ -85,4 +85,8 @@
                   Overwrite="true" />
   </Target>
 
+  <ItemGroup>
+    <Content Remove="Services\Scryfall\E2eStub\Fixtures\*.json" />
+    <EmbeddedResource Include="Services\Scryfall\E2eStub\Fixtures\*.json" LogicalName="DeckFlow.Web.E2eScryfallStub.Fixtures.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

@@ -20,3 +20,11 @@ export function resolveE2EPort(rootPath: string = process.cwd()): number {
 
   return E2E_PORT_MIN + hash;
 }
+
+/**
+ * Resolves the separate lookup-on Scryfall stub server port.
+ */
+export function resolveE2EStubPort(rootPath: string = process.cwd()): number {
+  const configuredPort = process.env.DECKFLOW_E2E_STUB_PORT;
+  return configuredPort !== undefined ? Number.parseInt(configuredPort, 10) : resolveE2EPort(rootPath) + 10000;
+}

@@ -46,6 +46,7 @@ public sealed class DeckModulesViewRenderTests
         services.AddSingleton<IHostEnvironment>(sp => sp.GetRequiredService<IWebHostEnvironment>());
         services.AddLogging();
         services.AddSingleton(new DeckModulesLegalityLookupStatus(lookupEnabled));
+        services.AddSingleton(new DeckFlow.Web.Services.Scryfall.E2eStub.E2eScryfallStubStatus(false));
         services.AddDataProtection();
         services.AddSingleton<DeckFlow.Web.Services.Tools.IToolRegistry, DeckFlow.Web.Services.Tools.ToolRegistry>();
         services.AddSingleton<DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache>(new FakeFeatureFlagCache());

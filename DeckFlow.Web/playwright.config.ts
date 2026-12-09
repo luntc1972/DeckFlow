@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
-import { resolveE2EPort } from './e2e/support/e2e-port';
+import { resolveE2EPort, resolveE2EStubPort } from './e2e/support/e2e-port';
 import { effectiveLegalityLookupValue } from './e2e/support/legality-lookup-guard';
 import { createContentKbE2eFixture, getContentKbE2eFixtureSkipReason } from './e2e/support/content-kb-e2e-fixture';
 
@@ -8,6 +8,9 @@ const windowsDotnetPath = '/mnt/c/Program Files/dotnet/dotnet.exe';
 const dotnetCommand = existsSync(windowsDotnetPath) ? `"${windowsDotnetPath}"` : 'dotnet';
 const reuseExistingServer = !process.env.CI || Boolean(process.env.WSL_DISTRO_NAME);
 const e2ePort = resolveE2EPort();
+const stubPort = resolveE2EStubPort();
+const stubSpec = /deck-modules-legality-stub\.spec\.ts/;
+const contentKbIgnore = /content-kb-(notice|public|pending-hidden)\.spec\.ts/;
 // Why: Playwright re-evaluates this config in every worker; reuse the main process's temp copy
 // so specs and the web server share one fixture and teardown removes the only copy.
 const contentKbE2eFixtureSkipReason = process.env.DECKFLOW_E2E_CONTENT_KB_SKIP ?? getContentKbE2eFixtureSkipReason();
@@ -20,13 +23,23 @@ if (contentKbE2eFixtureSkipReason) {
 }
 const contentKbE2eContentBase = process.env.DECKFLOW_E2E_CONTENT_BASE;
 const webServerWslEnv = existsSync(windowsDotnetPath)
-  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}ContentKb__ContentBase/p:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP`
+  ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}ContentKb__ContentBase/p:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP:DECKFLOW_E2E_SCRYFALL_STUB`
   : process.env.WSLENV;
+const baseIgnore = contentKbE2eFixtureSkipReason ? [contentKbIgnore] : [];
+const sharedServerEnv = {
+  ASPNETCORE_ENVIRONMENT: 'Development',
+  DECKFLOW_DISABLE_AUTO_BROWSER: 'true',
+  FEEDBACK_ADMIN_USER: 'admin',
+  FEEDBACK_ADMIN_PASSWORD: 'changeme-local',
+  ContentKb__ContentBase: contentKbE2eContentBase,
+  DECKFLOW_E2E_CONTENT_BASE: contentKbE2eContentBase,
+  WSLENV: webServerWslEnv,
+};
 
 export default defineConfig({
   testDir: './e2e',
   testIgnore: contentKbE2eFixtureSkipReason
-    ? /content-kb-(notice|public|pending-hidden)\.spec\.ts/
+    ? contentKbIgnore
     : undefined,
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
@@ -53,6 +66,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-desktop',
+      testIgnore: [...baseIgnore, stubSpec],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1280, height: 900 },
@@ -60,9 +74,20 @@ export default defineConfig({
     },
     {
       name: 'chromium-mobile',
+      testIgnore: [...baseIgnore, stubSpec],
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 390, height: 844 },
+      },
+    },
+    {
+      name: 'chromium-legality-stub',
+      testMatch: stubSpec,
+      retries: 0,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+        baseURL: `http://localhost:${stubPort}`,
       },
     },
     {
@@ -83,7 +108,10 @@ export default defineConfig({
   // then execute Playwright with CI=1 to mirror CI retries/parallelism. Detect
   // WSL so those local CI-mode runs still reuse the already-running headless
   // server, while real CI keeps owning server startup itself.
-  webServer: {
+  // Why: lookup-on specs need a dedicated fixture server; the primary builds first,
+  // allowing the stub to reuse its binaries with --no-build instead of racing locked files.
+  webServer: [{
+    name: 'primary',
     // Use the http-no-browser launch profile, NOT http. The app's Development
     // auto-open-browser is gated on DECKFLOW_DISABLE_AUTO_BROWSER, but a var set
     // in this `env` block does NOT cross the WSL→Windows boundary into the
@@ -106,14 +134,20 @@ export default defineConfig({
     reuseExistingServer,
     timeout: 120_000,
     env: {
-      ASPNETCORE_ENVIRONMENT: 'Development',
-      DECKFLOW_DISABLE_AUTO_BROWSER: 'true',
+      ...sharedServerEnv,
       DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: effectiveLegalityLookupValue(process.env.DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP),
-      FEEDBACK_ADMIN_USER: 'admin',
-      FEEDBACK_ADMIN_PASSWORD: 'changeme-local',
-      ContentKb__ContentBase: contentKbE2eContentBase,
-      DECKFLOW_E2E_CONTENT_BASE: contentKbE2eContentBase,
-      WSLENV: webServerWslEnv,
+      'DECKFLOW_E2E_SCRYFALL_STUB': '',
     },
-  },
+  }, {
+    name: 'scryfall-stub',
+    command: `${dotnetCommand} run${process.env.GITHUB_ACTIONS ? ' -c Release' : ''} --no-build --launch-profile http-no-browser --urls http://localhost:${stubPort}`,
+    url: `http://localhost:${stubPort}`,
+    reuseExistingServer,
+    timeout: 120_000,
+    env: {
+      ...sharedServerEnv,
+      DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: 'true',
+      'DECKFLOW_E2E_SCRYFALL_STUB': '1',
+    },
+  }],
 });

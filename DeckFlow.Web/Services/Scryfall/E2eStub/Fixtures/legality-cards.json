@@ -1,0 +1,40 @@
+{
+  "object": "list",
+  "not_found": [],
+  "data": [
+    {
+      "object": "card",
+      "name": "Krenko, Mob Boss",
+      "type_line": "Legendary Creature — Goblin Warrior",
+      "oracle_text": "{T}: Create X 1/1 red Goblin creature tokens, where X is the number of Goblins you control.",
+      "color_identity": [
+        "R"
+      ],
+      "legalities": {
+        "commander": "legal"
+      }
+    },
+    {
+      "object": "card",
+      "name": "Mana Crypt",
+      "type_line": "Artifact",
+      "oracle_text": "At the beginning of your upkeep, flip a coin. If you lose the flip, Mana Crypt deals 3 damage to you.\n{T}: Add {C}{C}.",
+      "color_identity": [],
+      "legalities": {
+        "commander": "banned"
+      }
+    },
+    {
+      "object": "card",
+      "name": "Mountain",
+      "type_line": "Basic Land — Mountain",
+      "oracle_text": "({T}: Add {R}.)",
+      "color_identity": [
+        "R"
+      ],
+      "legalities": {
+        "commander": "legal"
+      }
+    }
+  ]
+}

@@ -258,6 +258,8 @@ public partial class Program
         // Pipelines are registered into IResiliencePipelineRegistry<string> via AddResiliencePipeline<...>;
         // services resolve them via ResiliencePipelineProvider<string> (no keyed-services attribute - checker B2).
         builder.Services.AddDeckFlowHttpClients();
+        // Why: the stub gate throws outside Development and must follow named-client registration.
+        builder.Services.AddDeckFlowE2eScryfallStub(builder.Environment);
 
         // Polly v8 pipelines registered into IResiliencePipelineRegistry<string>. Services resolve
         // them via ResiliencePipelineProvider<string>.GetPipeline<RestResponse>(name) - D-05, B2.
