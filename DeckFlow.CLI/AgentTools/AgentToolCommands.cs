@@ -25,6 +25,7 @@ internal static class AgentToolCommands
         command.AddCommand(AnalysisTool.Create(context));
         command.AddCommand(CompareTool.Create(context));
         command.AddCommand(ManabaseTool.Create(context));
+        command.AddCommand(DiffTool.Create(context));
         return command;
     }
 
