@@ -24,8 +24,9 @@ public static partial class DeckStatClassifier
     // Handling "draws?" (with the plural s) is the point: a "…draws two cards" card is now seen the
     // same by the v2 land-target credit (IsRepeatableRampOrDraw) and the budget draw count
     // (IsDrawPieceForBudget), instead of one subsystem crediting it while the other ignores it.
+    // Count words also cover "that many" and additional cards, including "an additional card".
     private static readonly Regex YouCardDrawRegex = new(
-        @"(?<!(?:opponent|opponents|target player|target opponent|that player|another player|whenever you|when you|would) )\bdraws?\s+(?:(?:a|one|two|three|four|five|six|seven|eight|nine|ten|x|\d+)\s+cards?|cards equal to)",
+        @"(?<!(?:opponent|opponents|target player|target opponent|that player|another player|whenever you|when you|would) )\bdraws?\s+(?:(?:a|one|two|three|four|five|six|seven|eight|nine|ten|x|\d+|that many)\s+(?:additional\s+)?cards?|an\s+additional\s+card\b|cards equal to)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     // Why: broad role-tally ramp signal — intentionally distinct from the tuned, flag-gated

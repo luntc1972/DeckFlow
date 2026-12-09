@@ -84,6 +84,9 @@ public sealed class ManaRampCreditTests
     [InlineData("Whenever you draw a card, you gain 1 life.", false)]    // draw-as-trigger payoff, not a draw source
     [InlineData("If you would draw a card this turn, skip that draw instead.", false)] // draw-as-replacement condition
     [InlineData("When this creature enters, draw a card.", true)]        // ETB draw effect: no "you" before draw → kept
+    [InlineData("Whenever you gain life, you may pay that much life. If you do, draw that many cards.", true)]
+    [InlineData("you may draw two additional cards", true)]
+    [InlineData("At the beginning of your draw step, draw an additional card.", true)]
     public void M7_YouAnchoredDraw_V2AndBudgetAgree(string oracle, bool isDraw)
     {
         CardFact card = Fact("Draw Test", 2, "Artifact", oracle);
