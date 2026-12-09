@@ -640,6 +640,12 @@ public sealed record ColorSourceFinding
     /// <summary>The name of the spell with the lowest castability for this color.</summary>
     public string WorstSpell { get; init; } = string.Empty;
 
+    /// <summary>The lowest-castability spell among this finding's surviving demanding cards.</summary>
+    public string WorstDemandingSpell { get; init; } = string.Empty;
+
+    /// <summary>Count of this finding's below-threshold spells that survive structural pruning.</summary>
+    public int DemandingCardCount { get; init; }
+
     /// <summary>
     /// Count of spells actually evaluated for this finding's category. Regular colors usually match
     /// <see cref="ManabaseReport.ColorSpellCounts"/>; special categories carry their own denominator.
@@ -1442,8 +1448,8 @@ public sealed record ManabaseReport
                     Kind = ManabaseFixKind.DemandingCards,
                     Color = weak.Color,
                     DisplayColor = weak.CategoryName,
-                    DemandingCount = weak.UnderSupportedCount,
-                    Spell = weak.WorstSpell,
+                    DemandingCount = weak.DemandingCardCount > 0 ? weak.DemandingCardCount : weak.UnderSupportedCount,
+                    Spell = weak.DemandingCardCount > 0 ? weak.WorstDemandingSpell : weak.WorstSpell,
                 };
             }
 
