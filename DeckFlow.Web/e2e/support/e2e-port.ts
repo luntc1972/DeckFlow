@@ -26,5 +26,13 @@ export function resolveE2EPort(rootPath: string = process.cwd()): number {
  */
 export function resolveE2EStubPort(rootPath: string = process.cwd()): number {
   const configuredPort = process.env.DECKFLOW_E2E_STUB_PORT;
-  return configuredPort !== undefined ? Number.parseInt(configuredPort, 10) : resolveE2EPort(rootPath) + 10000;
+  const primaryPort = resolveE2EPort(rootPath);
+  const stubPort = configuredPort !== undefined ? Number(configuredPort) : primaryPort + 10000;
+  if (!Number.isInteger(stubPort) || stubPort < 1 || stubPort > 65535) {
+    throw new Error(`Invalid Scryfall stub port ${stubPort} (DECKFLOW_E2E_STUB_PORT=${configuredPort ?? 'unset'}): expected an integer from 1 to 65535.`);
+  }
+  if (stubPort === primaryPort) {
+    throw new Error(`Scryfall stub port ${stubPort} must differ from the primary E2E port ${primaryPort}.`);
+  }
+  return stubPort;
 }
