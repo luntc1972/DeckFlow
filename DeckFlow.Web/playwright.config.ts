@@ -8,7 +8,6 @@ const windowsDotnetPath = '/mnt/c/Program Files/dotnet/dotnet.exe';
 const dotnetCommand = existsSync(windowsDotnetPath) ? `"${windowsDotnetPath}"` : 'dotnet';
 const reuseExistingServer = !process.env.CI || Boolean(process.env.WSL_DISTRO_NAME);
 const e2ePort = resolveE2EPort();
-const stubPort = resolveE2EStubPort();
 const stubSpec = /deck-modules-legality-stub\.spec\.ts/;
 const args = process.argv.slice(2);
 const stubProject = 'chromium-legality-stub';
@@ -27,6 +26,8 @@ const wantsStub = process.env.DECKFLOW_E2E_STUB === '1'
       .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i').test(stubProject)))
   || specFilters.some(arg => stubSpec.test(arg))
   || (projectFilters.length === 0 && specFilters.length === 0);
+// Why: unrelated runs must not fail validation of an unused stub port.
+const stubPort = wantsStub ? resolveE2EStubPort() : undefined;
 const contentKbIgnore = /content-kb-(notice|public|pending-hidden)\.spec\.ts/;
 // Why: Playwright re-evaluates this config in every worker; reuse the main process's temp copy
 // so specs and the web server share one fixture and teardown removes the only copy.
