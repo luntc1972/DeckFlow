@@ -77,8 +77,6 @@ test('with the Scryfall stub failing, compile names unverifiable cards and Downl
     await expect(notice).toContainText(name);
   }
   await expect(notices.getByText(unchecked, { exact: true })).toHaveCount(1);
-  const strategy = (await page.locator('[data-deck-modules-report-strategy]').innerText()).trim();
-  const sanitized = strategy.replace(/[^\p{L}\p{N}_-]/gu, '-').replace(/^-+|-+$/g, '') || 'export';
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.locator('[data-deck-modules-export]').click(),
