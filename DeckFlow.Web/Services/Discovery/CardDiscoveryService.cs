@@ -176,7 +176,7 @@ public sealed class CardDiscoveryService(
             throw new CardDiscoveryInputException("Invalid type line.");
         }
 
-        if (request.OracleText is not null && (request.OracleText.Contains('"') || request.OracleText.Contains('\\')))
+        if (request.OracleText is not null && (string.IsNullOrWhiteSpace(request.OracleText) || request.OracleText.Contains('"') || request.OracleText.Contains('\\')))
         {
             throw new CardDiscoveryInputException("Invalid oracle text.");
         }

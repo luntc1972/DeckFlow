@@ -186,6 +186,12 @@ public sealed class CardDiscoveryServiceTests
         Assert.Equal(0, fixture.Resolver.Calls);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task DiscoverAsync_BlankOracleText_ThrowsInputException(string oracleText)
+        => await AssertInvalidAsync(Request with { OracleText = oracleText });
+
     [Fact]
     public async Task DiscoverAsync_OracleTextWithQuote_ThrowsInputException()
         => await AssertInvalidAsync(Request with { OracleText = "draw \"card" });
