@@ -7,6 +7,58 @@ namespace DeckFlow.Core.Tests.AgentTools;
 public sealed class AgentToolCommandsTests
 {
     [Theory]
+    [InlineData("tool manabase --help", true)]
+    [InlineData("tool manabase -h", true)]
+    [InlineData("tool manabase --help --invalid", true)]
+    [InlineData("other --help", true)]
+    [InlineData("other", false)]
+    public async Task ToolInvocation_HelpAndNonToolCommands_PreserveConsoleBehavior(string arguments, bool helpRequested)
+    {
+        var root = new System.CommandLine.RootCommand
+        {
+            new System.CommandLine.Command("tool")
+            {
+                new System.CommandLine.Command("manabase")
+                {
+                    new System.CommandLine.Option<string>("--deck") { IsRequired = true },
+                },
+            },
+            new System.CommandLine.Command("other")
+            {
+                new System.CommandLine.Option<string>("--required") { IsRequired = true },
+            },
+        };
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        int exit;
+        try
+        {
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            exit = await AgentToolCommandLine.InvokeAsync(root,
+                System.CommandLine.Parsing.CommandLineStringSplitter.Instance.Split(arguments).ToArray());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+
+        Assert.NotEmpty(stdout.ToString());
+        if (helpRequested)
+        {
+            Assert.Equal(0, exit);
+        }
+        else
+        {
+            Assert.Equal(1, exit);
+            Assert.NotEmpty(stderr.ToString());
+        }
+    }
+
+    [Theory]
     [InlineData("commander-categories --commander X")]
     [InlineData("category-suggest --card X")]
     [InlineData("commander-categories --knowledge-source local")]
@@ -16,7 +68,25 @@ public sealed class AgentToolCommandsTests
     public async Task Tool_MissingKnowledgeSource_UsageErrorNoEnvelope(string arguments)
     {
         using var fixture = new KnowledgeToolFixture();
-        var exit = await fixture.InvokeAsync($"tool {arguments}");
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        int exit;
+        try
+        {
+            Console.SetOut(stdout);
+            Console.SetError(stderr);
+            exit = await fixture.InvokeAsync($"tool {arguments}");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+
+        Assert.Equal(string.Empty, stdout.ToString());
+        Assert.NotEmpty(stderr.ToString());
         Assert.NotEqual(0, exit);
         Assert.NotEqual(3, exit);
         Assert.NotEqual(4, exit);

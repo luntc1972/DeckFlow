@@ -23,11 +23,11 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
     public CategorySuggestionResult SuggestionResult { get; set; } = CategorySuggestionResult.Empty("Card");
     public Exception? Failure { get; set; }
 
-    public Task<int> InvokeAsync(string arguments, string input = "") => new RootCommand
+    public Task<int> InvokeAsync(string arguments, string input = "") => AgentToolCommandLine.InvokeAsync(new RootCommand
     {
         AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : name == "DECKFLOW_AGENT_API_KEY" ? ApiKey : null,
             Stdout, Stderr, new StringReader(input)),
-    }.InvokeAsync(arguments);
+    }, System.CommandLine.Parsing.CommandLineStringSplitter.Instance.Split(arguments).ToArray());
 
     private ServiceProvider BuildHost(AgentToolHostOptions options)
     {

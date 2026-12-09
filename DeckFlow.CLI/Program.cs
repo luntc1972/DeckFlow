@@ -506,5 +506,5 @@ creatorStyleIndexExportCommand.SetHandler((FileInfo? db, FileInfo? profilesOutpu
     Environment.ExitCode = CreatorStyleCommandRunners.RunCreatorStyleIndexExportAsync(db, profilesOutput, deckCacheOutput).GetAwaiter().GetResult();
 }, creatorStyleIndexExportDbOption, creatorStyleIndexExportProfilesOutputOption, creatorStyleIndexExportDeckCacheOutputOption);
 
-var invokeExitCode = await rootCommand.InvokeAsync(args);
+var invokeExitCode = await DeckFlow.CLI.AgentTools.AgentToolCommandLine.InvokeAsync(rootCommand, args);
 return invokeExitCode == 0 ? Environment.ExitCode : invokeExitCode;
