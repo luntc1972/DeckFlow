@@ -10,6 +10,23 @@ const reuseExistingServer = !process.env.CI || Boolean(process.env.WSL_DISTRO_NA
 const e2ePort = resolveE2EPort();
 const stubPort = resolveE2EStubPort();
 const stubSpec = /deck-modules-legality-stub\.spec\.ts/;
+const args = process.argv.slice(2);
+const stubProject = 'chromium-legality-stub';
+const projectFilters = args.flatMap((arg, index) => {
+  if (arg.startsWith('--project=')) return [arg.slice('--project='.length)];
+  if (arg !== '--project') return [];
+  const values = args.slice(index + 1);
+  const nextOption = values.findIndex(value => value.startsWith('-'));
+  return nextOption === -1 ? values : values.slice(0, nextOption);
+});
+const specFilters = args.filter(arg => /\.spec\.[jt]s(?::\d+)*$/.test(arg));
+// Why: unrelated specs must not depend on a second web server starting successfully.
+const wantsStub = process.env.DECKFLOW_E2E_STUB === '1'
+  || projectFilters.some(filter => filter.toLowerCase() === stubProject
+    || (filter.includes('*') && new RegExp('^' + filter.split('*')
+      .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i').test(stubProject)))
+  || specFilters.some(arg => stubSpec.test(arg))
+  || (projectFilters.length === 0 && specFilters.length === 0);
 const contentKbIgnore = /content-kb-(notice|public|pending-hidden)\.spec\.ts/;
 // Why: Playwright re-evaluates this config in every worker; reuse the main process's temp copy
 // so specs and the web server share one fixture and teardown removes the only copy.
@@ -81,16 +98,6 @@ export default defineConfig({
       },
     },
     {
-      name: 'chromium-legality-stub',
-      testMatch: stubSpec,
-      retries: 0,
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 900 },
-        baseURL: `http://localhost:${stubPort}`,
-      },
-    },
-    {
       name: 'webkit-mobile',
       use: {
         ...devices['iPhone 13'],
@@ -103,6 +110,16 @@ export default defineConfig({
       // CI budget for no added signal.
       testMatch: /(ui-responsive|sibling-pages-mobile|deck-analysis-mobile|home-desktop-directory|content-kb-notice|content-kb-public|content-kb-pending-hidden)\.spec\.ts/,
     },
+    ...(wantsStub ? [{
+      name: stubProject,
+      testMatch: stubSpec,
+      retries: 0,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 900 },
+        baseURL: `http://localhost:${stubPort}`,
+      },
+    }] : []),
   ],
   // NOTE: WSL verification runs start the app first via scripts/run-web-test.sh and
   // then execute Playwright with CI=1 to mirror CI retries/parallelism. Detect
@@ -138,7 +155,7 @@ export default defineConfig({
       DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: effectiveLegalityLookupValue(process.env.DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP),
       'DECKFLOW_E2E_SCRYFALL_STUB': '',
     },
-  }, {
+  }, ...(wantsStub ? [{
     name: 'scryfall-stub',
     command: `${dotnetCommand} run${process.env.GITHUB_ACTIONS ? ' -c Release' : ''} --no-build --launch-profile http-no-browser --urls http://localhost:${stubPort}`,
     url: `http://localhost:${stubPort}`,
@@ -149,5 +166,5 @@ export default defineConfig({
       DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP: 'true',
       'DECKFLOW_E2E_SCRYFALL_STUB': '1',
     },
-  }],
+  }] : [])],
 });

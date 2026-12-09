@@ -20,6 +20,8 @@ Flag writes use the primary server's existing enabledTools fixture. AdminToolsCo
 
 ## Consequences
 
+The stub server and its project are included for unfiltered runs (including CI), explicit stub project or legality-stub spec selections, or when `DECKFLOW_E2E_STUB=1` is set. Other filtered runs start only the primary server, so a stub startup failure cannot block unrelated specs.
+
 The seam is compiled into the production assembly, but an enabled stub cannot start outside Development. Every other Scryfall-backed feature on the stub server receives a logged 400 by design.
 
 The singleton resolver's two-minute outage gate makes the stub spec order-dependent: it runs serially, with outage last and retries disabled. Immediate reruns rely on the Findings names already being in the 24-hour positive cache. A cold-cache Findings compile during an existing outage window fails with an explicit instruction to stop the reused stub server or wait two minutes.
