@@ -275,7 +275,11 @@ public sealed class DeckComparisonService : IDeckComparisonService
             ResolvedDeckACommander: deckA.CommanderName,
             ResolvedDeckBCommander: deckB.CommanderName,
             RequestContextText: BuildRequestContextText(request),
-            StatTable: DeckComparisonStatTableBuilder.Build(deckASummary.Name, deckASummary.TableStats!, deckBSummary.Name, deckBSummary.TableStats!));
+            StatTable: DeckComparisonStatTableBuilder.Build(
+                ResolveDeckName(request.DeckAName, string.Join(" + ", deckA.CommanderNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)), "Deck A"),
+                deckASummary.TableStats!,
+                ResolveDeckName(request.DeckBName, string.Join(" + ", deckB.CommanderNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)), "Deck B"),
+                deckBSummary.TableStats!));
 
         // Phase 999.3 cache write. Shared BuildDeckComparisonCacheInputs helper (called from BOTH
         // here AND from TryComputeCacheKeyAsync) guarantees write↔read parity.

@@ -19,6 +19,59 @@ public sealed class DeckComparisonStatTableBuilderTests
         }, table.Rows.Select(row => row.Label));
     }
 
+    [Fact]
+    public void Build_DistinctStats_MapsEveryFieldToItsLabel()
+    {
+        var table = Build(
+            new(
+                Cards: 1, Lands: 2, Ramp: 3,
+                FastMana: 4, Draw: 5, Tutors: 6,
+                Counterspells: 7, SpotRemoval: 8, Wipes: 9,
+                Protection: 10, Recursion: 11, ClosingPower: 12,
+                Combos: 13, Creatures: 14, AverageManaValue: 1.25m,
+                CurveZeroToOneNonland: 16, CurveTwo: 17, CurveThree: 18,
+                CurveFour: 19, CurveFivePlus: 20),
+            new(
+                Cards: 21, Lands: 22, Ramp: 23,
+                FastMana: 24, Draw: 25, Tutors: 26,
+                Counterspells: 27, SpotRemoval: 28, Wipes: 29,
+                Protection: 30, Recursion: 31, ClosingPower: 32,
+                Combos: 33, Creatures: 34, AverageManaValue: 3.75m,
+                CurveZeroToOneNonland: 36, CurveTwo: 37, CurveThree: 38,
+                CurveFour: 39, CurveFivePlus: 40));
+
+        var expected = new (string Label, string DeckA, string DeckB)[]
+        {
+            ("Cards (main deck)", "1", "21"),
+            ("Lands", "2", "22"),
+            ("Ramp", "3", "23"),
+            ("Fast mana", "4", "24"),
+            ("Draw", "5", "25"),
+            ("Tutors", "6", "26"),
+            ("Counterspells", "7", "27"),
+            ("Spot removal", "8", "28"),
+            ("Board wipes", "9", "29"),
+            ("Protection", "10", "30"),
+            ("Recursion", "11", "31"),
+            ("Closing power", "12", "32"),
+            ("Combos", "13", "33"),
+            ("Creatures", "14", "34"),
+            ("Avg MV (nonland)", "1.25", "3.75"),
+            ("MV 0-1 (nonland)", "16", "36"),
+            ("MV 2", "17", "37"),
+            ("MV 3", "18", "38"),
+            ("MV 4", "19", "39"),
+            ("MV 5+", "20", "40"),
+        };
+        Assert.Equal(expected.Length, table.Rows.Count);
+        foreach (var (label, deckA, deckB) in expected)
+        {
+            var row = Assert.Single(table.Rows, row => row.Label == label);
+            Assert.Equal(deckA, row.DeckAValue);
+            Assert.Equal(deckB, row.DeckBValue);
+        }
+    }
+
     [Theory]
     [InlineData(15, 17, "+2")]
     [InlineData(17, 15, "-2")]

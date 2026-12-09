@@ -193,6 +193,25 @@ Deck
     }
 
     [Fact]
+    public async Task BuildAsync_PartnerCommandersListedInDifferentOrder_UsesSameStatTableLabel()
+    {
+        var service = CreateService();
+
+        var result = await service.BuildAsync(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Core",
+            DeckBBracket = "Core",
+            DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
+            DeckBSource = "Commander\n1 Thrasios, Triton Hero\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
+        });
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal(table.DeckALabel, table.DeckBLabel);
+        Assert.Equal("Thrasios, Triton Hero + Tymna the Weaver", table.DeckALabel);
+    }
+
+    [Fact]
     public async Task BuildAsync_PartnerDeckVersusSingleCommander_ThrowsSameCommanderError()
     {
         var service = CreateService();

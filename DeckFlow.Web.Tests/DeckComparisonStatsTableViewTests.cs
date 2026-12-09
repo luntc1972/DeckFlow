@@ -33,6 +33,10 @@ public sealed class DeckComparisonStatsTableViewTests
     {
         string html = System.Net.WebUtility.HtmlDecode(await RenderAsync(CreateModel()));
         Assert.Contains(StatsHook, html);
+        var table = System.Text.RegularExpressions.Regex.Match(html, @"<table\b[^>]*data-deck-comparison-stats[^>]*>([\s\S]*?)</table>");
+        Assert.True(table.Success, "Stats table absent.");
+        Assert.Contains("<th scope=\"col\">Deck A<br />Baseline</th>", table.Value);
+        Assert.Contains("<th scope=\"col\">Deck B<br />Comparison</th>", table.Value);
         Assert.Contains("Δ (B − A)", html);
         Assert.Contains("Creatures", html);
         Assert.Contains("+2", html);
@@ -58,7 +62,12 @@ public sealed class DeckComparisonStatsTableViewTests
     public async Task DeckComparisonView_WithStatTable_KeepsDeckSummaryPre()
     {
         string html = await RenderAsync(CreateModel());
-        Assert.Contains("<pre class=\"deck-summary-pre\" spellcheck=\"false\">Summary</pre>", html);
+        const string summary = "<pre class=\"deck-summary-pre\" spellcheck=\"false\">Summary</pre>";
+        var table = System.Text.RegularExpressions.Regex.Match(html, @"<table\b[^>]*data-deck-comparison-stats[^>]*>([\s\S]*?)</table>");
+        Assert.True(table.Success, "Stats table absent.");
+        Assert.Contains(summary, html);
+        Assert.True(table.Index + table.Length <= html.IndexOf(summary, StringComparison.Ordinal),
+            "Stats table must appear before the deck summary.");
     }
 
     [Fact]
