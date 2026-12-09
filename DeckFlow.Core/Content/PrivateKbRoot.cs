@@ -56,11 +56,6 @@ public sealed class PrivateKbRoot
     public string ContentKbDir => Path.Combine(Root, "content-kb");
 
     /// <summary>
-    /// Gets the Content KB index seed file path.
-    /// </summary>
-    public string SeedFile => Path.Combine(ContentKbDir, "seed", "index-seed.json");
-
-    /// <summary>
     /// Gets the creator-style seed directory.
     /// </summary>
     public string CreatorStyleSeedDir => Path.Combine(Root, "creator-style-seed");
