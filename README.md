@@ -84,7 +84,8 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 
 Discovery roles: `ramp`, `draw`, `interaction-targeted`, `interaction-mass`,
 `protection`, `engines`, `payoffs`, `wincons`, `tutor`, `recursion`, and `stax`.
-Lands are excluded unless `--type Land`.
+`--type` matches either face; land exclusion uses the front face (transform/MDFC spells with land backs are kept).
+Lands are assigned only the `lands` Cut Lab role, so `--type Land --role ramp` returns no plain lands.
 Discovery uses bounded Scryfall search and category knowledge; results include scanned
 and excluded counts, truncation diagnostics, and ranking evidence. An empty successful
 search returns zero candidates; input, provider, and knowledge failures return error
