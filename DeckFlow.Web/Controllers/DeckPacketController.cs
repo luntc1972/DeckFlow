@@ -461,6 +461,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 FollowUpPromptText = result.FollowUpPromptText,
                 ComparisonSchemaJson = result.ComparisonSchemaJson,
                 ComparisonResponse = result.ComparisonResponse,
+                StatTable = result.StatTable,
                 TimingSummary = result.TimingSummary
             });
         }
@@ -584,8 +585,8 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 result.RequestContextText,
                 deckAOriginalText: PacketArtifactStore.OriginalDeckTextOrNull(request.DeckASource),
                 deckBOriginalText: PacketArtifactStore.OriginalDeckTextOrNull(request.DeckBSource));
-            // BuildAsync now validates both decks share the same commander, so
-            // ResolvedDeckACommander and ResolvedDeckBCommander are equal here.
+            // BuildAsync validates that both decks share the same commander set.
+            // The filename uses Deck A's first commander.
             var fileNameCommander = !string.IsNullOrWhiteSpace(result.ResolvedDeckACommander)
                 ? result.ResolvedDeckACommander!
                 : (!string.IsNullOrWhiteSpace(request.DeckAName) ? request.DeckAName : request.DeckBName);

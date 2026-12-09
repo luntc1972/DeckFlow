@@ -181,7 +181,11 @@ internal static class PacketSizeEstimator
             + (result.TimingSummary?.Length ?? 0)
             + (result.ResolvedDeckACommander?.Length ?? 0)
             + (result.ResolvedDeckBCommander?.Length ?? 0)
-            + (result.RequestContextText?.Length ?? 0);
+            + (result.RequestContextText?.Length ?? 0)
+            + (result.StatTable is { } table
+                ? table.DeckALabel.Length + table.DeckBLabel.Length
+                    + table.Rows.Sum(row => row.Label.Length + row.DeckAValue.Length + row.DeckBValue.Length + row.Delta.Length)
+                : 0);
     }
 
     public static int EstimateSizeBytes(MetaGapResult result)

@@ -429,6 +429,41 @@ Deck B ([DECK B NAME]):
             <button type="submit" class="run-button" data-prompt-comparison-submit-step="2" data-default-action>Generate Comparison Packet</button>
         </div>
 
+        @if (Model.StatTable is { } statTable)
+        {
+            <section class="result-panel nested-panel">
+                <h3>Deck Stats</h3>
+                <div class="table-wrapper" tabindex="0">
+                    <table class="conflicts-table" data-prompt-cedh-reference-table data-deck-comparison-stats>
+                        <thead>
+                            <tr>
+                                <th scope="col">Metric</th>
+                                <th scope="col">Deck A<br />@statTable.DeckALabel</th>
+                                <th scope="col">Deck B<br />@statTable.DeckBLabel</th>
+                                <th scope="col">Δ (B − A)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in statTable.Rows)
+                            {
+                                <tr>
+                                    <td data-label="Metric">@row.Label</td>
+                                    <td data-label="Deck A">@row.DeckAValue</td>
+                                    <td data-label="Deck B">@row.DeckBValue</td>
+                                    <td data-label="Delta">@row.Delta</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p>Rows can overlap (a card may count as both Spot removal and Protection). Mana-base stats come from the Mana Base tool.</p>
+                @if (FlagCache.IsEnabled("tool.manabase.enabled"))
+                {
+                    <p><a href="/manabase">Check each deck's mana base in the Mana Base tool</a></p>
+                }
+            </section>
+        }
+
         @if (!string.IsNullOrWhiteSpace(Model.InputSummary))
         {
             <section class="result-panel nested-panel summary-panel">

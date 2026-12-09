@@ -59,7 +59,8 @@ public sealed record DeckComparisonResult(
     string? TimingSummary,
     string? ResolvedDeckACommander = null,
     string? ResolvedDeckBCommander = null,
-    string? RequestContextText = null);
+    string? RequestContextText = null,
+    DeckComparisonStatTable? StatTable = null);
 
 /// <summary>
 /// Hydrates two decks via Scryfall, queries Commander Spellbook for each, derives the side-by-side comparison context (role counts, mana curves, combo gaps), and composes the JSON-bound comparison prompt artifacts saved to the session zip.
@@ -208,7 +209,7 @@ public sealed class DeckComparisonService : IDeckComparisonService
         var deckB = await LoadDeckAsync("Deck B", request.DeckBSource, cancellationToken).ConfigureAwait(false);
         timings.Add(("Deck B load", deckBLoadStopwatch.ElapsedMilliseconds, $"{deckB.PlayableEntries.Sum(entry => entry.Quantity)} cards"));
 
-        ValidateSameCommander(deckA.CommanderName, deckB.CommanderName);
+        ValidateSameCommander(deckA.CommanderNames, deckB.CommanderNames);
 
         var deckAName = ResolveDeckName(request.DeckAName, deckA.CommanderName, "Deck A");
         var deckBName = ResolveDeckName(request.DeckBName, deckB.CommanderName, "Deck B");
@@ -273,7 +274,12 @@ public sealed class DeckComparisonService : IDeckComparisonService
             timingSummary,
             ResolvedDeckACommander: deckA.CommanderName,
             ResolvedDeckBCommander: deckB.CommanderName,
-            RequestContextText: BuildRequestContextText(request));
+            RequestContextText: BuildRequestContextText(request),
+            StatTable: DeckComparisonStatTableBuilder.Build(
+                ResolveDeckName(request.DeckAName, string.Join(" + ", deckA.CommanderNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)), "Deck A"),
+                deckASummary.TableStats!,
+                ResolveDeckName(request.DeckBName, string.Join(" + ", deckB.CommanderNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)), "Deck B"),
+                deckBSummary.TableStats!));
 
         // Phase 999.3 cache write. Shared BuildDeckComparisonCacheInputs helper (called from BOTH
         // here AND from TryComputeCacheKeyAsync) guarantees write↔read parity.
@@ -361,7 +367,12 @@ public sealed class DeckComparisonService : IDeckComparisonService
             playableEntries = DeckEntryReflagHelper.ReflagCommanderEntry(playableEntries, commanderName);
         }
 
-        return new LoadedDeck(entries, playableEntries, optionalEntries, commanderName ?? string.Empty);
+        IReadOnlyList<string> commanderNames = hasExplicitCommander
+            ? playableEntries.Where(entry => string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase))
+                .Select(entry => entry.Name.Trim()).ToArray()
+            : [commanderName.Trim()];
+
+        return new LoadedDeck(entries, playableEntries, optionalEntries, commanderName ?? string.Empty, commanderNames);
     }
 
     private async Task<CardLookupResult> LookupCardDetailsAsync(string deckLabel, IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken)
@@ -461,6 +472,8 @@ public sealed class DeckComparisonService : IDeckComparisonService
         // creatures / curve / average-mana-value / role tallies to DeckStatAggregator so the analysis
         // and comparison prompts share a single source of truth for those rules.
         var statInputs = new List<DeckStatCardInput>();
+        var spotRemoval = 0;
+        var protection = 0;
         foreach (var entry in mainboardEntries)
         {
             if (!cardLookup.TryGetValue(entry.Name, out var card))
@@ -473,10 +486,24 @@ public sealed class DeckComparisonService : IDeckComparisonService
                 colorIdentity.Add(color);
             }
 
+            var oracleText = NormalizeOracleText(card);
+            if (!CardTypeLine.FrontFace(card.TypeLine ?? string.Empty).Contains("Land", StringComparison.OrdinalIgnoreCase))
+            {
+                if (DeckStatClassifier.IsTargetedRemovalCard(card.TypeLine ?? string.Empty, oracleText))
+                {
+                    spotRemoval += entry.Quantity;
+                }
+
+                if (DeckStatClassifier.IsProtectionCard(card.Name, oracleText))
+                {
+                    protection += entry.Quantity;
+                }
+            }
+
             statInputs.Add(new DeckStatCardInput(
                 entry.Quantity,
                 card.TypeLine ?? string.Empty,
-                NormalizeOracleText(card),
+                oracleText,
                 card.ManaCost ?? string.Empty)
             {
                 FaceOracleTexts = CardFaceOracleTexts.From(card.CardFaces?.Select(face => face.OracleText))
@@ -517,7 +544,30 @@ public sealed class DeckComparisonService : IDeckComparisonService
             comboSummaries,
             almostComboSummaries,
             includedCombos.Count,
-            almostIncludedCombos.Count);
+            almostIncludedCombos.Count)
+        {
+            TableStats = new DeckComparisonDeckStats(
+                Cards: totalMainboardCards,
+                Lands: stats.Lands,
+                Ramp: stats.Ramp,
+                FastMana: stats.FastMana,
+                Draw: stats.Draw,
+                Tutors: stats.Tutors,
+                Counterspells: stats.Counters,
+                SpotRemoval: spotRemoval,
+                Wipes: stats.Wipes,
+                Protection: protection,
+                Recursion: stats.Recursion,
+                ClosingPower: stats.ClosingPower,
+                Combos: includedCombos.Count,
+                Creatures: stats.Creatures,
+                AverageManaValue: stats.AverageManaValue,
+                CurveZeroToOneNonland: stats.ManaCurve["0-1"] - stats.Lands,
+                CurveTwo: stats.ManaCurve["2"],
+                CurveThree: stats.ManaCurve["3"],
+                CurveFour: stats.ManaCurve["4"],
+                CurveFivePlus: stats.ManaCurve["5+"])
+        };
     }
 
     private static string BuildInputSummary(DeckComparisonDeckSummary deckA, DeckComparisonDeckSummary deckB)
@@ -811,13 +861,20 @@ public sealed class DeckComparisonService : IDeckComparisonService
         "Companion"
     };
 
-    private static void ValidateSameCommander(string? deckACommander, string? deckBCommander)
+    private static void ValidateSameCommander(IReadOnlyList<string> deckACommanders, IReadOnlyList<string> deckBCommanders)
     {
-        ValidateCommanderIsRealCardName(deckACommander, "Deck A");
-        ValidateCommanderIsRealCardName(deckBCommander, "Deck B");
-        if (!string.Equals(deckACommander!.Trim(), deckBCommander!.Trim(), StringComparison.OrdinalIgnoreCase))
+        foreach (var commander in deckACommanders)
         {
-            throw new InvalidOperationException($"Both decks must share the same commander to be compared. Deck A: \"{deckACommander.Trim()}\". Deck B: \"{deckBCommander.Trim()}\". To compare different commanders, use the Deck Analysis tool on each deck individually.");
+            ValidateCommanderIsRealCardName(commander, "Deck A");
+        }
+        foreach (var commander in deckBCommanders)
+        {
+            ValidateCommanderIsRealCardName(commander, "Deck B");
+        }
+        if (!new HashSet<string>(deckACommanders.Select(name => name.Trim()), StringComparer.OrdinalIgnoreCase)
+            .SetEquals(deckBCommanders.Select(name => name.Trim())))
+        {
+            throw new InvalidOperationException($"Both decks must share the same commander to be compared. Deck A: \"{string.Join(" + ", deckACommanders)}\". Deck B: \"{string.Join(" + ", deckBCommanders)}\". To compare different commanders, use the Deck Analysis tool on each deck individually.");
         }
     }
 
@@ -887,7 +944,8 @@ public sealed class DeckComparisonService : IDeckComparisonService
         IReadOnlyList<DeckEntry> AllEntries,
         IReadOnlyList<DeckEntry> PlayableEntries,
         IReadOnlyList<DeckEntry> OptionalEntries,
-        string CommanderName);
+        string CommanderName,
+        IReadOnlyList<string> CommanderNames);
 
     // Internal for test construction — exercised by the AI result contract tests.
     /// <summary>Provides normalized deck counts, themes, and combo metrics to comparison prompts and contract tests.</summary>
@@ -912,7 +970,10 @@ public sealed class DeckComparisonService : IDeckComparisonService
         IReadOnlyList<string> ComboSummaries,
         IReadOnlyList<string> AlmostComboSummaries,
         int IncludedComboCount,
-        int AlmostIncludedComboCount);
+        int AlmostIncludedComboCount)
+    {
+        public DeckComparisonDeckStats? TableStats { get; init; }
+    }
 
     private static string BuildComboArtifactText(DeckComparisonDeckSummary deck)
     {
