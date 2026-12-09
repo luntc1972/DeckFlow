@@ -158,6 +158,8 @@ namespace DeckFlow.Web.Services.Http
                     case RetryStrategyOptions<RestResponse> retry:
                         builder.AddRetry(retry);
                         break;
+                    default:
+                        throw new InvalidOperationException($"Unhandled Moxfield fallback strategy type: {strategy.GetType().FullName}.");
                 }
             }
         }

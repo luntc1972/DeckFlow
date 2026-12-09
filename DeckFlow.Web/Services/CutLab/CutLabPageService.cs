@@ -761,12 +761,14 @@ internal sealed class CutLabPageService : ICutLabPageService
         }
 
         HashSet<string> commanders = commanderNames.Select(CutLabCardNames.Normalize).ToHashSet(CutLabCardNames.Comparer);
-        string[] illegalNames = analyzedEntries
+        var illegalEntries = analyzedEntries
+            .Where(entry => !commanders.Contains(CutLabCardNames.Normalize(entry.Name))
+                && resolvedByName.TryGetValue(CutLabCardNames.Normalize(entry.Name), out ScryfallCardData? card)
+                && CommanderIdentityCheck.IsWithinCommanderIdentity(card.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)
+            .ToArray();
+        string[] illegalNames = illegalEntries
             .Select(entry => entry.Name)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(name => !commanders.Contains(CutLabCardNames.Normalize(name))
-                && resolvedByName.TryGetValue(CutLabCardNames.Normalize(name), out ScryfallCardData? card)
-                && CommanderIdentityCheck.IsWithinCommanderIdentity(card.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)
             .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
         if (illegalNames.Length == 0)
@@ -777,7 +779,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         string colors = commanderIdentity.Count == 0
             ? "colorless"
             : string.Concat("WUBRG".Where(color => commanderIdentity.Contains(color.ToString())));
-        return $"{illegalNames.Length} card(s) outside your commanders' color identity ({colors}): {string.Join("; ", illegalNames)}.";
+        return $"{illegalEntries.Sum(entry => entry.Quantity)} card(s) outside your commanders' color identity ({colors}): {string.Join("; ", illegalNames)}.";
     }
 
     /// <summary>

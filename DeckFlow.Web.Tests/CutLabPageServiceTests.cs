@@ -949,6 +949,7 @@ public sealed class CutLabPageServiceTests
 
     [Theory]
     [InlineData(true, false, "sideboard", "considering")]
+    [InlineData(false, true, "considering", "sideboard")]
     [InlineData(true, true, "sideboard and considering", "")]
     [InlineData(false, false, "sideboard and considering", "")]
     public async Task ProcessAsync_FallbackImport_WarnsForRequestedOrAllBoards(bool includeSideboard, bool includeMaybeboard, string expectedBoards, string excludedBoard)
@@ -3649,6 +3650,25 @@ public sealed class CutLabPageServiceTests
         CutLabFloorRowView landsRow = Assert.Single(model.FloorRows, row => row.RoleKey == "lands");
         Assert.Equal(41, model.CurrentCount);
         Assert.Equal(40, landsRow.InPoolCount);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FiveOffIdentityMountains_WarningCountsQuantity()
+    {
+        var entries = BuildPoolEntries(101, "Brinelin, the Moon Kraken");
+        entries.Add(Entry("Mountain", "mainboard") with { Quantity = 5 });
+        var cards = entries
+            .Select(entry => Spell(entry.Name, entry.Name == "Brinelin, the Moon Kraken" ? "Legendary Creature" : entry.Name == "Mountain" ? "Basic Land — Mountain" : "Artifact"))
+            .Select(card => card with { ColorIdentity = card.Name == "Mountain" ? ["R"] : ["U"] })
+            .ToList();
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        var warning = Assert.Single(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+        Assert.StartsWith("5 card(s)", warning, StringComparison.Ordinal);
+        Assert.Equal("5 card(s) outside your commanders' color identity (U): Mountain.", warning);
     }
 
     [Fact]

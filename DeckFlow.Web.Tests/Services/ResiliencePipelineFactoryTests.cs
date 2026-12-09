@@ -49,6 +49,28 @@ public sealed class ResiliencePipelineFactoryTests
     }
 
     [Fact]
+    public async Task MoxfieldFallbackPipeline_EveryOption_IsBuiltIntoPipeline()
+    {
+        var pipeline = BuildProvider().GetPipeline<RestResponse>("moxfield-fallback");
+        int attempts = 0;
+
+        var response = await pipeline.ExecuteAsync(cancellationToken =>
+        {
+            // The timeout must supply a cancellable token even without caller cancellation.
+            Assert.True(cancellationToken.CanBeCanceled);
+            attempts++;
+            return new ValueTask<RestResponse>(new RestResponse
+            {
+                StatusCode = attempts == 1 ? 0 : HttpStatusCode.OK,
+            });
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, attempts);
+        Assert.Equal(2, ResiliencePipelineFactory.GetMoxfieldFallbackStrategyOptions().Count);
+    }
+
+    [Fact]
     public void MoxfieldFallbackPipeline_RegisteredOptions_Has30SecondTotalTimeoutAndNoCircuitBreaker()
     {
         var strategies = ResiliencePipelineFactory.GetMoxfieldFallbackStrategyOptions();

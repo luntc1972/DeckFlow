@@ -28,6 +28,16 @@ public sealed class CutLabPoolValidatorTests
     }
 
     [Fact]
+    public void ValidateCardCount_UnderMinimumWithBothBoardsExcluded_SideboardHintPrecedesConsideringHint()
+    {
+        var selection = new CutLabBoardSelection(false, false, false, 37, 5);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => CutLabPoolValidator.ValidateCardCount(98, boardSelection: selection));
+
+        Assert.Equal("This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead. This deck also has 37 sideboard cards that were left out — tick Include sideboard to add them. This deck also has 5 considering / maybeboard cards that were left out — tick Include considering / maybeboard to add them.", exception.Message);
+    }
+
+    [Fact]
     public void ValidateCardCount_UnderMinimumWithSideboardIncluded_NoSideboardHint()
     {
         var selection = new CutLabBoardSelection(true, false, false, 3, 0);
