@@ -39,13 +39,13 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
         services.AddScoped<IDeckSyncService, DeckSyncService>();
-        services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabPageService, DeckFlow.Web.Services.CutLab.CutLabPageService>();
+        services.AddScoped<ICutLabPageService, CutLabPageService>();
         services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
         services.AddDeckFlowCutLabServices();
         services.AddSingleton<IEdhrecCommanderThemeService, EdhrecCommanderThemeService>();
         services.AddScoped<ICutLabPlanAffinityFactory, CutLabPlanAffinityFactory>();
-        services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabWhatifService, DeckFlow.Web.Services.CutLab.CutLabWhatifService>();
-        services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabExportService, DeckFlow.Web.Services.CutLab.CutLabExportService>();
+        services.AddScoped<ICutLabWhatifService, CutLabWhatifService>();
+        services.AddScoped<ICutLabExportService, CutLabExportService>();
         services.AddScoped<IDeckConvertService>(sp =>
             new DeckConvertService(
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
