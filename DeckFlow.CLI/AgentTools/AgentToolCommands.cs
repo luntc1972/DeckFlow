@@ -22,6 +22,7 @@ internal static class AgentToolCommands
         command.AddCommand(CommanderCategoriesTool.Create(context));
         command.AddCommand(CategorySuggestTool.Create(context));
         command.AddCommand(PrimerTool.Create(context));
+        command.AddCommand(AnalysisTool.Create(context));
         return command;
     }
 
