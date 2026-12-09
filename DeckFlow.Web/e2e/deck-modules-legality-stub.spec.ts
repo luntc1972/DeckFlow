@@ -83,7 +83,7 @@ test('with the Scryfall stub failing, compile names unverifiable cards and Downl
     page.waitForEvent('download'),
     page.locator('[data-deck-modules-export]').click(),
   ]);
-  expect(download.suggestedFilename()).toBe(`deck-modules-${sanitized}.txt`);
+  expect(download.suggestedFilename()).toBe('deck-modules.txt');
   const downloadPath = await download.path();
   expect(downloadPath).not.toBeNull();
   const exported = (await fs.readFile(downloadPath!, 'utf8')).replace(/\r\n/g, '\n');
