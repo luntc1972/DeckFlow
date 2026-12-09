@@ -52,15 +52,20 @@ public sealed class E2eScryfallStubFixtureTests
     {
         var facts = GetFacts(name);
         Assert.Equal(expected, facts.ExceedsCopyLimit(quantity));
-        if (name == "Seven Dwarves")
-        {
-            Assert.Equal(7, facts.MaxCopies);
-        }
-        else if (name == "Mountain")
-        {
-            Assert.True(facts.IsSingletonExempt);
-            Assert.Null(facts.MaxCopies);
-        }
+    }
+
+    [Fact]
+    public void MaxCopies_SevenDwarves_IsSeven()
+    {
+        Assert.Equal(7, GetFacts("Seven Dwarves").MaxCopies);
+    }
+
+    [Fact]
+    public void CopyLimits_Mountain_IsSingletonExemptWithoutMaximum()
+    {
+        var facts = GetFacts("Mountain");
+        Assert.True(facts.IsSingletonExempt);
+        Assert.Null(facts.MaxCopies);
     }
 
     private static ModularCardLegalityFacts GetFacts(string name)

@@ -7,10 +7,12 @@ namespace DeckFlow.Web.Tests;
 
 public sealed class E2eScryfallStubGuardParityTests
 {
+    private static readonly Lazy<string> GuardText = new(() => File.ReadAllText(Path.Combine(RepoPaths.Root(), "DeckFlow.Web/e2e/support/scryfall-stub-guard.ts")));
+
     [Fact]
     public void OutageSentinelPrefix_E2eGuard_MatchesStubHandler()
     {
-        var guard = File.ReadAllText(Path.Combine(RepoPaths.Root(), "DeckFlow.Web/e2e/support/scryfall-stub-guard.ts"));
+        var guard = GuardText.Value;
         var prefix = Regex.Match(guard, @"outageSentinelPrefix\s*=\s*'([^']*)'").Groups[1].Value;
         Assert.NotEmpty(prefix);
         Assert.Equal(E2eScryfallStubHandler.OutageSentinelPrefix, prefix);
@@ -19,7 +21,7 @@ public sealed class E2eScryfallStubGuardParityTests
     [Fact]
     public void StubPageAttribute_E2eGuard_MatchesDeckModulesView()
     {
-        var guard = File.ReadAllText(Path.Combine(RepoPaths.Root(), "DeckFlow.Web/e2e/support/scryfall-stub-guard.ts"));
+        var guard = GuardText.Value;
         var attribute = Regex.Match(guard, @"scryfallStubPageAttribute\s*=\s*'([^']*)'").Groups[1].Value;
         var activeValue = Regex.Match(guard, @"scryfallStubActiveValue\s*=\s*'([^']*)'").Groups[1].Value;
         Assert.NotEmpty(attribute);
