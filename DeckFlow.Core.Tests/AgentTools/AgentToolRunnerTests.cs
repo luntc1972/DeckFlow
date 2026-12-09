@@ -82,6 +82,21 @@ public sealed class AgentToolRunnerTests : IDisposable
         Assert.DoesNotContain(Secret, _stdout.ToString() + _stderr);
     }
 
+    [Theory]
+    [InlineData("diff")]
+    [InlineData("compare")]
+    public async Task RunAsync_WithoutKnowledge_ProdPreflightFailure_DoesNotBlockTool(string tool)
+    {
+        _status = HttpStatusCode.NotFound;
+        var invocation = Invocation() with { Tool = tool, KnowledgeSource = AgentKnowledgeSource.Prod, RequiresKnowledge = false };
+        Assert.Equal(0, await Runner().RunAsync(invocation, Success));
+        Assert.Equal(new[] { "initialize" }, _events);
+        Assert.NotNull(_options!.Api);
+        using var json = JsonDocument.Parse(_stdout.ToString());
+        Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
+        Assert.Empty(json.RootElement.GetProperty("warnings").EnumerateArray());
+    }
+
     [Fact]
     public async Task RunAsync_ProdPreflightFails_Exit3_ToolNeverRuns()
     {

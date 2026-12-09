@@ -45,8 +45,26 @@ public sealed class AgentToolCommandsTests
     }
 
     [Theory]
+    [InlineData("compare --deck-a missing-deck-input --deck-b missing-deck-input --bracket-a 3 --bracket-b 3")]
+    [InlineData("diff --moxfield missing-deck-input --archidekt missing-deck-input")]
+    public async Task Tool_WithoutKnowledge_Prod_ReachesInputValidationWithoutPreflight(string command)
+    {
+        using var fixture = new KnowledgeToolFixture { ApiKey = "unit-test-only" };
+        Assert.Equal(4, await fixture.InvokeAsync($"tool {command} --knowledge-source prod"));
+        using var json = JsonDocument.Parse(fixture.Stdout.ToString());
+        Assert.Equal("input", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+        Assert.NotNull(fixture.Options);
+        Assert.NotNull(fixture.Options.Api);
+        Assert.Equal(0, fixture.PreflightCalls);
+    }
+
+    [Theory]
     [InlineData("commander-categories --commander X")]
     [InlineData("category-suggest --card X")]
+    [InlineData("analysis --deck missing-deck-input --bracket 3 --question invalid")]
+    [InlineData("primer --deck missing-deck-input --bracket 3")]
+    [InlineData("manabase --deck missing-deck-input")]
+    [InlineData("cutlab --deck missing-deck-input")]
     public async Task Tool_MissingProdKey_Exit3(string command)
     {
         using var fixture = new KnowledgeToolFixture();
@@ -54,6 +72,23 @@ public sealed class AgentToolCommandsTests
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());
         Assert.Equal("knowledge-unavailable", json.RootElement.GetProperty("error").GetProperty("code").GetString());
         Assert.Null(fixture.Options);
+    }
+
+    [Theory]
+    [InlineData("commander-categories --commander X")]
+    [InlineData("category-suggest --card X")]
+    [InlineData("analysis --deck missing-deck-input --bracket 3 --question invalid")]
+    [InlineData("primer --deck missing-deck-input --bracket 3")]
+    [InlineData("manabase --deck missing-deck-input")]
+    [InlineData("cutlab --deck missing-deck-input")]
+    public async Task Tool_ProdPreflightFails_Exit3(string command)
+    {
+        using var fixture = new KnowledgeToolFixture { ApiKey = "unit-test-only" };
+        Assert.Equal(3, await fixture.InvokeAsync($"tool {command} --knowledge-source prod"));
+        using var json = JsonDocument.Parse(fixture.Stdout.ToString());
+        Assert.Equal("knowledge-unavailable", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+        Assert.NotNull(fixture.Options);
+        Assert.Equal(1, fixture.PreflightCalls);
     }
 
     [Theory]

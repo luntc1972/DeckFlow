@@ -45,7 +45,7 @@ internal static class DiffTool
             var result = await services.GetRequiredService<IDeckSyncService>()
                 .CompareDecksAsync(request, cancellationToken).ConfigureAwait(false);
             return Map(request, result);
-        });
+        }, requiresKnowledge: false);
         return command;
     }
 

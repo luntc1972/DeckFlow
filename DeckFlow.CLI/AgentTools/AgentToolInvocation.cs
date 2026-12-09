@@ -8,6 +8,9 @@ namespace DeckFlow.CLI.AgentTools;
 /// <param name="Pretty">Whether to indent JSON output.</param>
 public sealed record AgentToolInvocation(string Tool, AgentKnowledgeSource KnowledgeSource, string? DataDirOption, string? ContentRootOption, bool Pretty)
 {
+    /// <summary>Whether this tool reads category knowledge and requires production preflight.</summary>
+    public bool RequiresKnowledge { get; init; } = true;
+
     internal static string DefaultContentRoot => AppContext.BaseDirectory;
 
     /// <summary>Gets the content root override or the application base directory.</summary>

@@ -54,10 +54,13 @@ internal sealed class AgentToolRunner(
             if (invocation.KnowledgeSource == AgentKnowledgeSource.Prod)
             {
                 health = host.GetRequiredService<ICategoryKnowledgeHealth>();
-                var preflight = await host.GetRequiredService<CategoryKnowledgePreflight>().RunAsync(cancellationToken);
-                if (!preflight.Ok)
+                if (invocation.RequiresKnowledge)
                 {
-                    throw new CategoryKnowledgeUnavailableException(preflight.Reason ?? CategoryKnowledgeUnavailableReason.Unreachable, $"{preflight.Reason}: {preflight.Message}");
+                    var preflight = await host.GetRequiredService<CategoryKnowledgePreflight>().RunAsync(cancellationToken);
+                    if (!preflight.Ok)
+                    {
+                        throw new CategoryKnowledgeUnavailableException(preflight.Reason ?? CategoryKnowledgeUnavailableReason.Unreachable, $"{preflight.Reason}: {preflight.Message}");
+                    }
                 }
             }
 

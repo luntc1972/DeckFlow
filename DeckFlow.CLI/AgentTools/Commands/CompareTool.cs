@@ -53,7 +53,7 @@ internal static class CompareTool
             var result = await services.GetRequiredService<IDeckComparisonService>()
                 .BuildAsync(request, cancellationToken).ConfigureAwait(false);
             return Map(result);
-        });
+        }, requiresKnowledge: false);
         return command;
     }
 

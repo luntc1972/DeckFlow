@@ -35,6 +35,8 @@ public sealed class AgentToolHostTests : IDisposable
         Assert.NotNull(services.GetRequiredService<ICategorySuggestionService>());
         Assert.NotNull(services.GetRequiredService<ICommanderCategoryService>());
         Assert.NotNull(services.GetRequiredService<IDeckSyncService>());
+        Assert.NotNull(services.GetRequiredService<IDeckComparisonService>());
+        Assert.NotNull(services.GetRequiredService<IDeckAnalysisPacketService>());
         Assert.NotNull(services.GetRequiredService<ICutLabPageService>());
         Assert.NotNull(services.GetRequiredService<ICutLabWhatifService>());
         Assert.NotNull(services.GetRequiredService<ICutLabExportService>());

@@ -1,5 +1,6 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -16,6 +17,8 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
     public CategorySuggestionRequest? Request { get; private set; }
     public string? Commander { get; private set; }
     public AgentToolHostOptions? Options { get; private set; }
+    public string? ApiKey { get; set; }
+    public int PreflightCalls { get; private set; }
     public bool Disposed { get; private set; }
     public CommanderCategoryResult CommanderResult { get; set; } = new("X", [], [], 0, CardDeckTotals.Empty);
     public CategorySuggestionResult SuggestionResult { get; set; } = CategorySuggestionResult.Empty("Card");
@@ -23,7 +26,7 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
 
     public Task<int> InvokeAsync(string arguments, string input = "") => new RootCommand
     {
-        AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null,
+        AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : name == "DECKFLOW_AGENT_API_KEY" ? ApiKey : null,
             Stdout, Stderr, new StringReader(input)),
     }.InvokeAsync(arguments);
 
@@ -37,6 +40,15 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
         services.AddSingleton<IFeatureFlagCache>(sp => sp.GetRequiredService<FeatureFlagCache>());
         services.AddScoped<ICommanderCategoryService>(_ => this);
         services.AddScoped<ICategorySuggestionService>(_ => this);
+        if (options.Api is not null)
+        {
+            var health = new CategoryKnowledgeHealth();
+            services.AddSingleton<ICategoryKnowledgeHealth>(health);
+            services.AddCategoryKnowledgeApiPipeline();
+            services.AddSingleton(sp => new CategoryKnowledgePreflight(options.Api,
+                sp.GetRequiredService<Polly.Registry.ResiliencePipelineProvider<string>>(), health, null,
+                new PreflightHandler(() => PreflightCalls++)));
+        }
         return services.BuildServiceProvider();
     }
 
@@ -56,6 +68,15 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
     {
         Disposed = true;
         SqliteConnection.ClearAllPools();
+    }
+
+    private sealed class PreflightHandler(Action onRequest) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            onRequest();
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+        }
     }
 
     private sealed class EmptyFlags : IFeatureFlagStore

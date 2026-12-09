@@ -33,7 +33,8 @@ internal static class AgentToolCommands
     internal static void Configure(
         Command command,
         AgentToolCommandContext context,
-        Func<ParseResult, IServiceProvider, CancellationToken, Task<AgentToolOutcome>> execute)
+        Func<ParseResult, IServiceProvider, CancellationToken, Task<AgentToolOutcome>> execute,
+        bool requiresKnowledge = true)
     {
         var knowledgeSource = new Option<AgentKnowledgeSource>("--knowledge-source", "Category knowledge source: prod or local.")
         {
@@ -53,7 +54,8 @@ internal static class AgentToolCommands
                 context.GetEnv, context.Stdout, context.Stderr);
             invocation.ExitCode = await runner.RunAsync(
                 new AgentToolInvocation(command.Name, parsed.GetValueForOption(knowledgeSource),
-                    parsed.GetValueForOption(dataDir), parsed.GetValueForOption(contentRoot), parsed.GetValueForOption(pretty)),
+                    parsed.GetValueForOption(dataDir), parsed.GetValueForOption(contentRoot), parsed.GetValueForOption(pretty))
+                { RequiresKnowledge = requiresKnowledge },
                 (services, cancellationToken) => execute(parsed, services, cancellationToken),
                 invocation.GetCancellationToken()).ConfigureAwait(false);
         });
