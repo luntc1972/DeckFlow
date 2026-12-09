@@ -165,6 +165,11 @@ public static class ManabaseClassifier
                     landClassificationContext,
                     restrictedSourceLandNames,
                     restrictedSourceLandNameSet);
+                if (IsCardAdvantagePieceForBudget(card))
+                {
+                    drawPieces += card.Quantity;
+                }
+
                 continue;
             }
 
@@ -245,7 +250,7 @@ public static class ManabaseClassifier
             SourceCapabilities sourceCapabilities = GetSourceCapabilities(card);
 
             bool isRampPieceForBudget = inNinetyNine && IsRampPieceForBudget(card);
-            bool isDrawPieceForBudget = inNinetyNine && IsDrawPieceForBudget(card);
+            bool isDrawPieceForBudget = IsCardAdvantagePieceForBudget(card);
             if (isRampPieceForBudget)
             {
                 rampPieces += card.Quantity;
@@ -1802,8 +1807,54 @@ public static class ManabaseClassifier
             || IsLandRampToBattlefield(card);
     }
 
-    private static bool IsDrawPieceForBudget(CardFact card) =>
-        IsYouCardDraw(card);
+    private static bool IsCardAdvantagePieceForBudget(CardFact card)
+    {
+        string oracle = card.OracleText ?? string.Empty;
+        return DeckStatClassifier.MatchesYouCardDraw(oracle)
+            || DeckStatClassifier.IsConniveCard(oracle)
+            || TokenFamilyCatalog.MakesToken(oracle, TokenFamilyCatalog.Clue)
+            || IsOwnLibraryImpulseDraw(oracle);
+    }
+
+    private static readonly Regex ImpulseExileRegex = new(
+        @"\bexile the top (?:card|(?:one|two|three|four|five|six|seven|eight|nine|ten|x|\d+) cards)\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex OtherLibraryRegex = new(
+        @"\b(?:[\w]+['’]s|their|his|her)\s+library\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static bool IsOwnLibraryImpulseDraw(string oracle)
+    {
+        foreach (string paragraph in OracleText.StripReminderText(oracle).Split('\n'))
+        {
+            if (!Regex.IsMatch(paragraph, @"\byou may (?:play|cast)\b", RegexOptions.IgnoreCase))
+            {
+                continue;
+            }
+
+            foreach (string sentence in paragraph.Split('.'))
+            {
+                if (OtherLibraryRegex.IsMatch(sentence))
+                {
+                    continue;
+                }
+
+                foreach (Match exile in ImpulseExileRegex.Matches(sentence))
+                {
+                    string suffix = sentence[(exile.Index + exile.Length)..];
+                    if (Regex.IsMatch(suffix, @"^\s+of your library\b", RegexOptions.IgnoreCase)
+                        || (!Regex.IsMatch(suffix, @"^\s+of\b.*\blibrary\b", RegexOptions.IgnoreCase)
+                            && Regex.IsMatch(sentence[..exile.Index], @"\byour library\b", RegexOptions.IgnoreCase)))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
 
     // Shared you-anchored card-draw predicate (M7).
     private static bool IsYouCardDraw(CardFact card) =>
@@ -1820,8 +1871,8 @@ public static class ManabaseClassifier
     //     enchantment ramp (Utopia Sprawl, Wild Growth). The type-gate is what drops one-shot rituals.
     private static bool IsRepeatableRampOrDraw(CardFact card)
     {
-        // True card draw for YOU (M7 shared predicate — same one the budget count uses, so a
-        // "draws two cards" card can't be credited by one subsystem and ignored by the other).
+        // True card draw for YOU (M7 shared literal-draw signal for Karsten credit).
+        // The advisory draw band is a superset (K5).
         if (IsYouCardDraw(card))
         {
             return true;

@@ -91,8 +91,7 @@ public sealed class ManaRampCreditTests
     {
         CardFact card = Fact("Draw Test", 2, "Artifact", oracle);
 
-        // The v2 land-target credit and the budget draw count share one you-anchored predicate, so
-        // they must return the same answer — and opponent-only / symmetric draws earn neither.
+        // For literal draw the two agree; the budget is a superset (K5).
         Assert.Equal(isDraw ? 1 : 0, Credit(card, v2: true));
         double drawPieces = ManabaseClassifier
             .Classify(new[] { card }, isSingleton: true, rampCreditV2: true).DrawPieceCount;

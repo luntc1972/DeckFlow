@@ -503,14 +503,14 @@ public sealed record ManabaseDeck
     public double RampPieceCount { get; init; }
 
     /// <summary>
-    /// Advisory-only draw-piece count over all nonland cards, excluding commanders. Cards that qualify as both draw and
-    /// ramp count as 0.5 here and 0.5 in <see cref="RampPieceCount"/>. Never feeds land target,
+    /// Advisory-only draw-piece count including lands and commanders. Nonland cards in the 99 that qualify as both draw and
+    /// ramp count as 0.5 here and 0.5 in <see cref="RampPieceCount"/>. Lands and commanders count as full draw pieces. Never feeds land target,
     /// color counts, castability, or health.
     /// </summary>
     public double DrawPieceCount { get; init; }
 
     /// <summary>
-    /// Advisory-only overlap count, excluding commanders: cards that qualify as both ramp and draw before the 0.5/0.5
+    /// Advisory-only overlap count, excluding lands and commanders: cards that qualify as both ramp and draw before the 0.5/0.5
     /// split is applied to <see cref="RampPieceCount"/> and <see cref="DrawPieceCount"/>.
     /// Never feeds land target, color counts, castability, or health.
     /// </summary>
