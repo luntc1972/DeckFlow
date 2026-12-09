@@ -158,6 +158,49 @@ public sealed class CardDiscoveryServiceTests
     }
 
     [Fact]
+    public async Task DiscoverAsync_FrontFaceHarvestedRows_PopulateCategoriesAndEvidence()
+    {
+        var fixture = new Fixture(Card("Front // Back") with { CardFaces = [Face("Front"), Face("Back")] });
+        fixture.Knowledge.CommanderRows = [new("Draw", "Front", 3, 2)];
+
+        var candidate = Assert.Single((await fixture.Service.DiscoverAsync(Request)).Candidates);
+
+        Assert.Equal(new[] { "Draw" }, candidate.CommanderCategories);
+        Assert.Equal(3, candidate.CommanderObservationCount);
+        Assert.Equal(2, candidate.MaxCategoryDeckCount);
+        Assert.Contains("commander-category:Draw", candidate.Evidence);
+        Assert.Contains("commander-observations:3", candidate.Evidence);
+    }
+
+    [Fact]
+    public async Task DiscoverAsync_FullNameHarvestedRows_PopulateCategoriesAndEvidence()
+    {
+        var fixture = new Fixture(Card("Front // Back") with { CardFaces = [Face("Front"), Face("Back")] });
+        fixture.Knowledge.CommanderRows = [new("Draw", "Front // Back", 3, 2)];
+
+        var candidate = Assert.Single((await fixture.Service.DiscoverAsync(Request)).Candidates);
+
+        Assert.Equal(new[] { "Draw" }, candidate.CommanderCategories);
+        Assert.Equal(3, candidate.CommanderObservationCount);
+        Assert.Equal(2, candidate.MaxCategoryDeckCount);
+        Assert.Contains("commander-category:Draw", candidate.Evidence);
+        Assert.Contains("commander-observations:3", candidate.Evidence);
+    }
+
+    [Fact]
+    public async Task DiscoverAsync_HarvestedRowMatchesMultipleAliases_CountsRowOnce()
+    {
+        var fixture = new Fixture(Card("Front // Back") with { CardFaces = [Face("Front"), Face("Back")] });
+        fixture.Knowledge.CommanderRows = [new("Draw", "Front // Back", 3, 2)];
+
+        var candidate = Assert.Single((await fixture.Service.DiscoverAsync(Request)).Candidates);
+
+        Assert.Equal(3, candidate.CommanderObservationCount);
+        Assert.Single(candidate.CommanderCategories);
+        Assert.Contains("commander-observations:3", candidate.Evidence);
+    }
+
+    [Fact]
     public async Task DiscoverAsync_CommanderCategories_FeedClassifier()
     {
         var fixture = new Fixture(Card("Crowd Removal") with { OracleText = "Do nothing." });

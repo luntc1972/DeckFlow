@@ -81,7 +81,8 @@ public sealed class CardDiscoveryService(
             warnings.Add("partner evidence is pooled from single-commander harvests, not pair-specific");
         }
 
-        var rowsByCard = rows.ToLookup(row => row.CardName, StringComparer.OrdinalIgnoreCase);
+        var rowsByAlias = rows.SelectMany((row, index) => OracleIdentity.Aliases(row.CardName)
+            .Select(alias => (Alias: alias, Index: index))).ToLookup(match => match.Alias, match => match.Index);
         var excludedCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var candidates = new List<DiscoveryCandidate>();
         var mode = CutLabRoleAssigner.ResolveMode(request.PlayExperience);
@@ -96,7 +97,8 @@ public sealed class CardDiscoveryService(
                 continue;
             }
 
-            var cardRows = rowsByCard[card.Name].ToArray();
+            var cardRows = CardAliases(card).SelectMany(alias => rowsByAlias[alias])
+                .Distinct().Select(index => rows[index]).ToArray();
             var categories = cardRows.Select(row => row.Category).Distinct(StringComparer.Ordinal)
                 .OrderBy(category => category, StringComparer.Ordinal).ToArray();
             var fact = ScryfallCardFactMapper.ToCardFact(ScryfallCardDataMapper.ToCardData(card), 1);
