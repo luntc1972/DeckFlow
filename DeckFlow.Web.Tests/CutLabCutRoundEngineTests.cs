@@ -1044,7 +1044,7 @@ public sealed class CutLabCutRoundEngineTests
     }
 
     [Fact]
-    public void BuildQueue_ComboProtectedCardSortsLastInRound1DespiteRepeatedFindingEvidence()
+    public void BuildQueue_CompleteComboPieceWithRepeatedFindingEvidence_RoutesToRound3()
     {
         IReadOnlyList<CutLabRoundInputCard> workingList =
         [
@@ -1066,7 +1066,7 @@ public sealed class CutLabCutRoundEngineTests
 
         Assert.Equal("Plain Filler", plan.NextProposal!.CardName);
         Assert.Equal(CutLabCutRoundEngine.Round1Key, plan.NextProposal.RoundKey);
-        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Combo Engine").RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, Assert.Single(plan.Queue, item => item.CardName == "Combo Engine").RoundKey);
     }
 
     /// <summary>
@@ -1492,6 +1492,66 @@ public sealed class CutLabCutRoundEngineTests
 
         Assert.Equal("Spell", plan.Queue[0].CardName);
         Assert.All(plan.Queue.Skip(1), item => Assert.Equal(CutLabCutRoundEngine.InfrastructureKey, item.RoundKey));
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_CompleteComboPieceOutsideTheme_RoutesToRound3()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 2), Card("Other", 1)],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo")),
+            [],
+            cardsToCutTarget: 2,
+            planAffinities: Affinities([("Combo", 0), ("Other", 0)], isInCheckedCommanderTheme: false),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, Assert.Single(plan.Queue, item => item.CardName == "Combo").RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Other").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_FallbackMode_CompleteComboPieceWithFindingOffPlan_RoutesToRound3()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 2), Card("Anchor", 1)],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo"),
+                Finding(CutLabFindingKind.StrandedSubtheme, "Combo")),
+            [],
+            cardsToCutTarget: 2,
+            planAffinities: Affinities([("Combo", 0), ("Anchor", 1)], isInCheckedCommanderTheme: false),
+            checkedCommanderThemesAvailable: false);
+
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, Assert.Single(plan.Queue, item => item.CardName == "Combo").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_NeedsPartnerComboPieceOutsideTheme_StaysRound1()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 2), Card("Other", 1)],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.NeedsPartner, "Combo")),
+            [],
+            cardsToCutTarget: 2,
+            planAffinities: Affinities([("Combo", 0), ("Other", 0)], isInCheckedCommanderTheme: false),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Combo").RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Other").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_CompleteComboPieceInThemeWithFinding_StaysRound2()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 2), Card("Other", 1)],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo"),
+                Finding(CutLabFindingKind.StrandedSubtheme, "Combo")),
+            [],
+            cardsToCutTarget: 2,
+            planAffinities: Affinities([("Combo", 0), ("Other", 0)], isInCheckedCommanderTheme: true),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal(CutLabCutRoundEngine.Round2Key, Assert.Single(plan.Queue, item => item.CardName == "Combo").RoundKey);
     }
 
     [Fact]

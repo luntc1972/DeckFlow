@@ -294,7 +294,8 @@ public static class CutLabCutRoundEngine
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Why: ComboProtected is deliberately absent from the tally so it can never promote a card,
         // but that left it with no effect whatsoever — a card sitting in two complete combos could
-        // still lead a round on one unrelated finding. Combo membership is therefore the FIRST
+        // still lead a round on one unrelated finding. Complete combo pieces that would land in
+        // Round 1 are routed to Round 3. Combo membership is also the FIRST
         // ordering key of rounds 1–3, so a combo piece is proposed only after equally-flagged
         // non-combo cards in that same round. In second-pass rounds, combo demotion is a
         // FIRST-APPEARANCE-ONLY rule: cards that have not yet been revisited sort before cards
@@ -346,7 +347,7 @@ public static class CutLabCutRoundEngine
                 && CutLabPlanAffinityResolver.For(planAffinities, card.Name).IsOnPlan);
 
         IReadOnlyList<FirstPassCard> classifiedCards = firstPassCards
-            .Select(entry => ClassifyFirstPassCard(entry.Card, entry.Tally, planAffinities, checkedCommanderThemesAvailable, stapleCardNames, planSignalAvailable, floorByRole, roleCounts))
+            .Select(entry => ClassifyFirstPassCard(entry.Card, entry.Tally, planAffinities, checkedCommanderThemesAvailable, stapleCardNames, planSignalAvailable, floorByRole, roleCounts, comboProtectedCardNames))
             .ToArray();
 
         ILookup<string, FirstPassCard> cardsByRound = classifiedCards.ToLookup(card => card.RoundKey);
@@ -592,7 +593,8 @@ public static class CutLabCutRoundEngine
         IReadOnlySet<string>? stapleCardNames,
         bool planSignalAvailable,
         IReadOnlyDictionary<string, int>? floorByRole,
-        IReadOnlyDictionary<string, int>? roleCounts)
+        IReadOnlyDictionary<string, int>? roleCounts,
+        IReadOnlySet<string> comboProtectedCardNames)
     {
         string? infrastructureReason = InfrastructureReasonFor(card, stapleCardNames);
         bool isInfrastructure = infrastructureReason is not null;
@@ -616,6 +618,11 @@ public static class CutLabCutRoundEngine
                     (false, false) => Round3Key,
                     _ => Round2Key,
                 };
+        if (roundKey == Round1Key && comboProtectedCardNames.Contains(CutLabCardNames.Normalize(card.Name)))
+        {
+            roundKey = Round3Key;
+        }
+
         return new FirstPassCard(card, tally, roundKey, planRank, infrastructureReason);
     }
 
