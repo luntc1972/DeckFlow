@@ -101,7 +101,6 @@ public sealed class ContentSiteIndexReadModel
     /// Gets the awaiting-confirm timestamp, if any.
     /// </summary>
     public DateTimeOffset? AwaitingConfirmUtc { get; init; }
-
 }
 
 /// <summary>

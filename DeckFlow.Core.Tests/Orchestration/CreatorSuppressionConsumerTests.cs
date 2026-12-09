@@ -26,7 +26,7 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
     }
 
     [Fact]
-    public async Task GetApprovedExportRowsAsync_FactoryFiltersSuppressedCreatorMatchedByArtifactFolderAlias()
+    public async Task GetApprovedArtifactsAsync_FactoryFiltersSuppressedCreatorMatchedByArtifactFolderAlias()
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_databasePath);
         var suppressions = new CreatorSuppressionStore(connection);
@@ -47,14 +47,14 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
             new ThrowingTranscriptSource(),
             new ThrowingFfmpegAudioChunker());
 
-        var rows = await orchestrator.GetApprovedExportRowsAsync();
+        var rows = await orchestrator.GetApprovedArtifactsAsync();
 
         var row = Assert.Single(rows);
         Assert.Equal("control-video", row.NaturalKeyValue);
     }
 
     [Fact]
-    public async Task GetApprovedExportRowsAsync_SuppressedCreatorIsNotCopiedAndControlIsCopied()
+    public async Task GetApprovedArtifactsAsync_SuppressedCreatorIsNotCopiedAndControlIsCopied()
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_databasePath);
         var suppressions = new CreatorSuppressionStore(connection);
@@ -104,7 +104,7 @@ public sealed class CreatorSuppressionConsumerTests : IDisposable
     }
 
     [Fact]
-    public async Task GetApprovedExportRowsAsync_ThrowingSuppressionStoreThrowsWithoutCopying()
+    public async Task GetApprovedArtifactsAsync_ThrowingSuppressionStoreThrowsWithoutCopying()
     {
         var connection = RelationalDatabaseConnection.FromSqlitePath(_databasePath);
         var index = new ContentSiteIndexStore(connection);

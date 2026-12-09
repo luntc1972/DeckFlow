@@ -77,14 +77,14 @@ public sealed class PublishCoordinator
         var privateKbRoot = _privateKbRootProvider.GetRoot();
 
         // Step 1: Copy approved artifacts from the Studio data root into the private root.
-        // CopyArtifactsToRepoAsync containment-guards both ends and throws (publish-blocking)
+        // CopyApprovedArtifactsToPrivateKbRootAsync containment-guards both ends and throws (publish-blocking)
         // on a missing source (D-01/D-03/D-10).
         IReadOnlyList<string> copiedArtifactPaths;
-        IReadOnlyList<ContentIndexExportRow> exportRows;
+        IReadOnlyList<ApprovedArtifact> exportRows;
         try
         {
-            exportRows = await _orchestrator.GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
-            copiedArtifactPaths = await _orchestrator.CopyArtifactsToRepoAsync(
+            exportRows = await _orchestrator.GetApprovedArtifactsAsync(cancellationToken).ConfigureAwait(false);
+            copiedArtifactPaths = await _orchestrator.CopyApprovedArtifactsToPrivateKbRootAsync(
                 dataRoot, privateKbRoot.Root, exportRows.Select(row => row.ArtifactPath).ToArray(), cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Tests;
 
 /// <summary>
 /// Pins the copy behavior, missing-source error, and traversal rejection of
-/// <see cref="DeckFlow.Core.Orchestration.IContentIndexExporter.CopyArtifactsToRepoAsync"/>.
+/// <see cref="DeckFlow.Core.Orchestration.IApprovedArtifactPublisher.CopyApprovedArtifactsToPrivateKbRootAsync"/>.
 /// </summary>
 public sealed class ContentArtifactCopyTests : IDisposable
 {
@@ -34,7 +34,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyArtifactsToRepoAsync_CopiesApprovedArtifactIntoRepo()
+    public async Task CopyApprovedArtifactsToPrivateKbRootAsync_CopiesApprovedArtifactIntoRepo()
     {
         // Arrange
         const string slug = "test-source";
@@ -73,7 +73,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyArtifactsToRepoAsync_MissingSource_Throws()
+    public async Task CopyApprovedArtifactsToPrivateKbRootAsync_MissingSource_Throws()
     {
         // Arrange
         const string slug = "test-source";
@@ -99,7 +99,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyArtifactsToRepoAsync_RejectsTraversalPath()
+    public async Task CopyApprovedArtifactsToPrivateKbRootAsync_RejectsTraversalPath()
     {
         // Arrange: build an export row with a ".." traversal in the artifact path and
         // test the containment guard directly.

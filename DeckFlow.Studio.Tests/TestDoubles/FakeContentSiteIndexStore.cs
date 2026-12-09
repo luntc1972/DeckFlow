@@ -215,7 +215,7 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         {
             for (var i = 0; i < Rows.Count; i++)
             {
-                var naturalKey = ContentIndexExportRow.From(Rows[i]);
+                var naturalKey = ApprovedArtifact.From(Rows[i]);
                 if (key.Type != naturalKey.NaturalKeyType || key.Value != naturalKey.NaturalKeyValue)
                 {
                     continue;

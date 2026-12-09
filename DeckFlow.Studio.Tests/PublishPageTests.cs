@@ -130,7 +130,7 @@ public sealed class PublishPageTests : BunitContext
             var rows = new[] { MakeApprovedRow(1, "first") };
             var orchestrator = new FakeContentKbOrchestrator
             {
-                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(rows[0])],
+                ApprovedRowsOnRead = _ => [ApprovedArtifact.From(rows[0])],
             };
             var cut = RenderPublish(root, rows, orchestrator);
 

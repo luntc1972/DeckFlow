@@ -1,6 +1,4 @@
 using DeckFlow.Core.Content;
-using DeckFlow.Core.Orchestration;
-using DeckFlow.Core.Integration;
 using DeckFlow.Studio.Services;
 using DeckFlow.Studio.ViewModels;
 using Microsoft.AspNetCore.Components;
@@ -86,11 +84,9 @@ public partial class Publish
                 }
                 else
                 {
-                    _error = result.Status switch
-                    {
-                        _ when string.IsNullOrEmpty(result.FailedArtifactPath) => "Could not copy approved content bodies to the private KB root.",
-                        _ => $"Could not copy approved content body '{result.FailedArtifactPath}' to the private KB root.",
-                    };
+                    _error = string.IsNullOrEmpty(result.FailedArtifactPath)
+                        ? "Could not copy approved content bodies to the private KB root."
+                        : $"Could not copy approved content body '{result.FailedArtifactPath}' to the private KB root.";
                 }
             }
             catch (OperationCanceledException)

@@ -8,6 +8,6 @@ public interface IContentKbOrchestrator :
     IDistillOrchestrator,
     IContentMaintenanceOrchestrator,
     IContentSourceManager,
-    IContentIndexExporter
+    IApprovedArtifactPublisher
 {
 }

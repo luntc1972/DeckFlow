@@ -161,7 +161,6 @@ public sealed record ContentSiteIndexRow
     /// </summary>
     public DateTimeOffset? AwaitingConfirmUtc { get; init; }
 
-
     /// <summary>Allowlisted archetype tags for filtering and display.</summary>
     public required IReadOnlyList<string> ArchetypeTags { get; init; }
 

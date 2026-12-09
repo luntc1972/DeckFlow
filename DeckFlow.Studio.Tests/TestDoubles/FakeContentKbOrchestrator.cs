@@ -4,7 +4,7 @@ namespace DeckFlow.Studio.Tests;
 
 /// <summary>
 /// Minimal fake for <see cref="IContentKbOrchestrator"/>.
-/// GetApprovedExportRowsAsync, CopyArtifactsToRepoAsync, and the three
+/// GetApprovedArtifactsAsync, CopyApprovedArtifactsToPrivateKbRootAsync, and the three
 /// content maintenance methods are wired to canned returns; all other inherited interface
 /// members throw NotImplementedException.
 /// </summary>
@@ -17,9 +17,9 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
 
     // ── Call recording ──────────────────────────────────────────────────────
     public int ApprovedRowReadCount { get; private set; }
-    public Func<int, IReadOnlyList<ContentIndexExportRow>>? ApprovedRowsOnRead { get; set; }
+    public Func<int, IReadOnlyList<ApprovedArtifact>>? ApprovedRowsOnRead { get; set; }
 
-    public Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<ApprovedArtifact>> GetApprovedArtifactsAsync(CancellationToken cancellationToken = default)
     {
         ApprovedRowReadCount++;
         if (ThrowOnApprovedRowRead is not null)
@@ -39,12 +39,10 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
 
     public Exception? ThrowOnCopy { get; set; }
 
-
-
     public Action? OnCopyArtifacts { get; set; }
 
-    // ── IContentIndexExporter (exercised by Publish.razor) ──────────────────
-    public Task<IReadOnlyList<string>> CopyArtifactsToRepoAsync(
+    // ── IApprovedArtifactPublisher (exercised by Publish.razor) ──────────────────
+    public Task<IReadOnlyList<string>> CopyApprovedArtifactsToPrivateKbRootAsync(
         string dataRoot,
         string repoRoot,
         IReadOnlyList<string> artifactPaths,

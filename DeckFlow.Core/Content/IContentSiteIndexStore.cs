@@ -166,9 +166,4 @@ public interface IContentSiteIndexStore
     /// <returns>The number of rows updated (1 when the row existed with a null hash; otherwise 0).</returns>
     Task<int> SetBodySha256IfNullAsync(long id, string bodySha256, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("This content site-index store does not support body-hash backfill.");
-
-
-
-
-
 }

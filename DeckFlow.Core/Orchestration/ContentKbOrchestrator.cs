@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Text.Json;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
@@ -725,7 +724,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<string>> CopyArtifactsToRepoAsync(
+    public Task<IReadOnlyList<string>> CopyApprovedArtifactsToPrivateKbRootAsync(
         string dataRoot,
         string targetRoot,
         IReadOnlyList<string> artifactPaths,
@@ -822,12 +821,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(
+    public async Task<IReadOnlyList<ApprovedArtifact>> GetApprovedArtifactsAsync(
         CancellationToken cancellationToken = default)
     {
-        await _indexStore.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         var rows = await _indexStore.GetApprovedRowsAsync(cancellationToken).ConfigureAwait(false);
-        return rows.Select(ContentIndexExportRow.From).ToList();
+        return rows.Select(ApprovedArtifact.From).ToList();
     }
 
     private async Task<HarvestResult> HarvestExplicitVideoIdsAsync(

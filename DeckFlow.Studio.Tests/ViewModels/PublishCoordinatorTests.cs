@@ -65,8 +65,8 @@ public sealed class PublishCoordinatorTests
         var root = CreatePrivateRoot();
         try
         {
-            var first = ContentIndexExportRow.From(ApprovedYoutube(1, "first"));
-            var later = ContentIndexExportRow.From(ApprovedYoutube(2, "later"));
+            var first = ApprovedArtifact.From(ApprovedYoutube(1, "first"));
+            var later = ApprovedArtifact.From(ApprovedYoutube(2, "later"));
             var orchestrator = new FakeContentKbOrchestrator
             {
                 ApprovedRowsOnRead = read => read == 1 ? [first] : [first, later],
@@ -108,7 +108,7 @@ public sealed class PublishCoordinatorTests
             var exported = ApprovedYoutube(1, "abc123");
             var orchestrator = new FakeContentKbOrchestrator
             {
-                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
+                ApprovedRowsOnRead = _ => [ApprovedArtifact.From(exported)],
             };
             var store = new FakeContentSiteIndexStore();
             store.Rows.Add(exported);
@@ -149,7 +149,7 @@ public sealed class PublishCoordinatorTests
 
             var orchestrator = new FakeContentKbOrchestrator
             {
-                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(exported)],
+                ApprovedRowsOnRead = _ => [ApprovedArtifact.From(exported)],
             };
             var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, new FakeContentSiteIndexStore());
 
@@ -240,7 +240,7 @@ public sealed class PublishCoordinatorTests
             var logger = new DeckFlow.Studio.Tests.ViewModels.CreatorProfileCoordinatorTests.LevelLogger<PublishCoordinator>();
             var orchestrator = new FakeContentKbOrchestrator
             {
-                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(ApprovedYoutube(1, "copied"))],
+                ApprovedRowsOnRead = _ => [ApprovedArtifact.From(ApprovedYoutube(1, "copied"))],
             };
             var coordinator = Build(new StudioPrivateKbRootProvider(null, root), orchestrator, store, logger: logger);
             var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), CancellationToken.None);
