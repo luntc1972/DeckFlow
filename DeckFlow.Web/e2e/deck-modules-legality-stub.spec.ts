@@ -21,15 +21,26 @@ async function prepareStubDeck(page: Page, deckText: string, rowCount: number): 
   await expect(page.locator('[data-deck-modules-entries="core"] tr')).toHaveCount(rowCount);
 }
 
-test('lookup on against the Scryfall stub reports a banned card as a finding', async ({ page }) => {
+test('lookup on against the Scryfall stub reports banned, over-cap and off-colour cards as findings', async ({ page }) => {
   const attempted = await blockLiveScryfall(page);
-  await prepareStubDeck(page, 'Commander\n1 Krenko, Mob Boss\n\nDeck\n1 Mana Crypt\n98 Mountain', 2);
+  await prepareStubDeck(page, 'Commander\n1 Krenko, Mob Boss\n\nDeck\n2 Sol Ring\n1 Mana Crypt\n1 Counterspell\n8 Seven Dwarves\n87 Mountain', 5);
   const report = await compileOnStubServer(page, page.locator('[data-deck-modules-compile]'));
+  expect(report.diagnostics.map(diagnostic => diagnostic.rule).sort()).toEqual(['BannedCard', 'ColorIdentity', 'Singleton']);
+  expect(report.isVerifiedLegal).toBe(false);
   expect(report.legalityLookupDisabled).toBe(false);
-  await expect(page.locator('[data-deck-modules-feedback="actions"] [data-deck-modules-live]')).toHaveText('Compiled. 1 legality finding.');
+  await expect(page.locator('[data-deck-modules-feedback="actions"] [data-deck-modules-live]')).toHaveText('Compiled. 3 legality findings.');
   const findings = page.locator('[data-deck-modules-diagnostic-group="findings"] li');
-  await expect(findings).toHaveCount(1);
-  await expect(findings).toHaveText('Banned or not legal in Commander: Mana Crypt.');
+  await expect(findings).toHaveCount(3);
+  await expect(findings.getByText('Banned or not legal in Commander: Mana Crypt.', { exact: true })).toHaveCount(1);
+  await expect(findings.getByText('Outside the command zone color identity: Counterspell.', { exact: true })).toHaveCount(1);
+  const singleton = findings.filter({ hasText: 'More copies than Commander allows:' });
+  await expect(singleton).toContainText('Sol Ring');
+  await expect(singleton).toContainText('Seven Dwarves');
+  for (const name of ['Mana Crypt', 'Counterspell', 'Mountain', 'Krenko']) {
+    await expect(singleton).not.toContainText(name);
+  }
+  await expect(page.locator('[data-deck-modules-verified]')).toBeHidden();
+  await expect(page.getByText('Compiled deck has', { exact: false })).toHaveCount(0);
   await expect(page.locator('[data-deck-modules-diagnostic-group="notices"]')).toHaveCount(0);
   await expect(page.locator('[data-deck-modules-report-total]')).toHaveText('100');
   expect(attempted.filter(url => url.startsWith('https://api.scryfall.com/'))).toEqual([]);
