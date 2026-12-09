@@ -14,10 +14,10 @@ namespace DeckFlow.Core.Tests;
 public sealed class ContentSiteIndexReadModelTests
 {
     [Fact]
-    public void SelectList_IncludesAwaitingConfirmAndSeedManaged()
+    public void SelectList_IncludesAwaitingConfirmAndOmitsSeedManaged()
     {
         Assert.Contains("awaiting_confirm_utc", ContentSiteIndexReadColumns.SelectList);
-        Assert.Contains("seed_managed", ContentSiteIndexReadColumns.SelectList);
+        Assert.DoesNotContain("seed_managed", ContentSiteIndexReadColumns.SelectList);
     }
 
     [Fact]

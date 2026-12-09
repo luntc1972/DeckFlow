@@ -4,8 +4,7 @@ using DeckFlow.Core.Knowledge;
 namespace DeckFlow.Core.Orchestration;
 
 /// <summary>
-/// Public content-index seed row contract shared by hosts. The property set and declaration order
-/// intentionally mirror the existing CLI shape so JSON export remains byte-stable.
+/// Approved site-index row snapshot used by Publish for artifact copy and publish-state stamping.
 /// </summary>
 public sealed record ContentIndexExportRow
 {
@@ -45,11 +44,6 @@ public sealed record ContentIndexExportRow
     /// <summary>Gets the SHA-256 hash of the normalized artifact body, when known.</summary>
     public string? BodySha256 { get; init; }
 
-    /// <summary>
-    /// Gets the row-level seed-ownership marker (SYNC-17/D-01). Always <see langword="true"/> on an
-    /// exported row: every row that reaches the seed JSON is, by definition, seed-managed.
-    /// </summary>
-    public bool? SeedManaged { get; init; }
 
     /// <summary>
     /// Creates an export row from one published content site-index row.
@@ -76,9 +70,6 @@ public sealed record ContentIndexExportRow
             BracketTags = row.BracketTags,
             CardCategoryTags = row.CardCategoryTags,
             BodySha256 = row.BodySha256,
-            // SYNC-17/D-01: hardcoded true, NOT row.SeedManaged — every row reaching the export/seed
-            // is definitionally seed-managed regardless of the source row's own classification.
-            SeedManaged = true,
         };
     }
 

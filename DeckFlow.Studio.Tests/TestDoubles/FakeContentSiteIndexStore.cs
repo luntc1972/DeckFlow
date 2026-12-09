@@ -231,9 +231,6 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
     }
 
 
-    // Mirrors the real store: only rows whose CURRENT seed_managed is true are hidden — the ownership
-    // predicate is enforced at write time, so a row flipped to false/null after the caller's snapshot
-    // is protected (never hidden, never counted).
 
 
 

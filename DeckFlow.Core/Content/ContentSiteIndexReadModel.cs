@@ -102,10 +102,6 @@ public sealed class ContentSiteIndexReadModel
     /// </summary>
     public DateTimeOffset? AwaitingConfirmUtc { get; init; }
 
-    /// <summary>
-    /// Gets the seed-managed marker, if any.
-    /// </summary>
-    public bool? SeedManaged { get; init; }
 }
 
 /// <summary>
@@ -116,7 +112,7 @@ public static class ContentSiteIndexReadColumns
     /// <summary>
     /// Gets the canonical read SELECT column list in stable order.
     /// </summary>
-    public const string SelectList = "id, source, title, video_url, artifact_path, published_utc, pushed_to_prod_utc, indexed_utc, archetype_tags, bracket_tags, card_category_tags, natural_key_type, natural_key_value, is_visible, is_hidden, is_evergreen, approval_status, body_sha256, awaiting_confirm_utc, seed_managed";
+    public const string SelectList = "id, source, title, video_url, artifact_path, published_utc, pushed_to_prod_utc, indexed_utc, archetype_tags, bracket_tags, card_category_tags, natural_key_type, natural_key_value, is_visible, is_hidden, is_evergreen, approval_status, body_sha256, awaiting_confirm_utc";
 }
 
 /// <summary>
@@ -165,7 +161,6 @@ public static class ContentSiteIndexRowMapper
             ApprovalStatus = row.ApprovalStatus,
             BodySha256 = row.BodySha256,
             AwaitingConfirmUtc = row.AwaitingConfirmUtc,
-            SeedManaged = row.SeedManaged
         };
     }
 }
