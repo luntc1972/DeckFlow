@@ -14,7 +14,7 @@ public interface ICommanderStapleProvider
     /// <summary>Loads the staple snapshot during application startup.</summary>
     void EnsureLoaded();
 
-    /// <summary>Gets normalized staple card names when exactly one commander resolves.</summary>
+    /// <summary>Gets the read-only union of normalized staple card names for all resolved commanders.</summary>
     /// <param name="commanderNames">Resolved commander names.</param>
     /// <returns>Normalized staple names, or an empty set when unavailable or not applicable.</returns>
     IReadOnlySet<string> GetStapleCardNames(IReadOnlyList<string> commanderNames);
@@ -61,15 +61,18 @@ public sealed class CommanderStapleProvider : ICommanderStapleProvider
     {
         ArgumentNullException.ThrowIfNull(commanderNames);
 
-        if (commanderNames.Count != 1 || string.IsNullOrWhiteSpace(commanderNames[0]))
+        // Why: Partner decks can benefit from staples associated with either commander.
+        HashSet<string> combined = new(StringComparer.Ordinal);
+        foreach (string commanderName in commanderNames)
         {
-            return EmptyStaples;
+            if (!string.IsNullOrWhiteSpace(commanderName) &&
+                _lookup.Value.TryGetValue(CutLabCardNames.Normalize(commanderName), out IReadOnlySet<string>? staples))
+            {
+                combined.UnionWith(staples);
+            }
         }
 
-        string commanderKey = CutLabCardNames.Normalize(commanderNames[0]);
-        return _lookup.Value.TryGetValue(commanderKey, out IReadOnlySet<string>? staples)
-            ? staples
-            : EmptyStaples;
+        return combined.Count == 0 ? EmptyStaples : combined.ToFrozenSet(StringComparer.Ordinal);
     }
 
     private IReadOnlyDictionary<string, IReadOnlySet<string>> LoadLookup()

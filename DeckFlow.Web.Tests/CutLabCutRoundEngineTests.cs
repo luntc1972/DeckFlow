@@ -1044,7 +1044,7 @@ public sealed class CutLabCutRoundEngineTests
     }
 
     [Fact]
-    public void BuildQueue_ComboProtectedCardSortsLastInRound1DespiteRepeatedFindingEvidence()
+    public void BuildQueue_CompleteComboPieceWithRepeatedFindingEvidence_RoutesToRound3()
     {
         IReadOnlyList<CutLabRoundInputCard> workingList =
         [
@@ -1066,7 +1066,7 @@ public sealed class CutLabCutRoundEngineTests
 
         Assert.Equal("Plain Filler", plan.NextProposal!.CardName);
         Assert.Equal(CutLabCutRoundEngine.Round1Key, plan.NextProposal.RoundKey);
-        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Combo Engine").RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, Assert.Single(plan.Queue, item => item.CardName == "Combo Engine").RoundKey);
     }
 
     /// <summary>
@@ -1495,6 +1495,66 @@ public sealed class CutLabCutRoundEngineTests
     }
 
     [Fact]
+    public void BuildQueue_CheckedThemes_CompleteComboPieceOutsideTheme_RoutesToRound3()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 2), Card("Other", 1)],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo")),
+            [],
+            cardsToCutTarget: 2,
+            planAffinities: Affinities([("Combo", 0), ("Other", 0)], isInCheckedCommanderTheme: false),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, Assert.Single(plan.Queue, item => item.CardName == "Combo").RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Other").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_FallbackMode_CompleteComboPieceWithFindingOffPlan_RoutesToRound3()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 2), Card("Anchor", 1)],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo"),
+                Finding(CutLabFindingKind.StrandedSubtheme, "Combo")),
+            [],
+            cardsToCutTarget: 2,
+            planAffinities: Affinities([("Combo", 0), ("Anchor", 1)], isInCheckedCommanderTheme: false),
+            checkedCommanderThemesAvailable: false);
+
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, Assert.Single(plan.Queue, item => item.CardName == "Combo").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_NeedsPartnerComboPieceOutsideTheme_StaysRound1()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 2), Card("Other", 1)],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.NeedsPartner, "Combo")),
+            [],
+            cardsToCutTarget: 2,
+            planAffinities: Affinities([("Combo", 0), ("Other", 0)], isInCheckedCommanderTheme: false),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Combo").RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Other").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_CompleteComboPieceInThemeWithFinding_StaysRound2()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 2), Card("Other", 1)],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo"),
+                Finding(CutLabFindingKind.StrandedSubtheme, "Combo")),
+            [],
+            cardsToCutTarget: 2,
+            planAffinities: Affinities([("Combo", 0), ("Other", 0)], isInCheckedCommanderTheme: true),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal(CutLabCutRoundEngine.Round2Key, Assert.Single(plan.Queue, item => item.CardName == "Combo").RoundKey);
+    }
+
+    [Fact]
     public void BuildQueue_CheckedThemesWithoutPlanAffinities_TreatsNonInfrastructureCardsAsOffTheme()
     {
         CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
@@ -1699,15 +1759,18 @@ public sealed class CutLabCutRoundEngineTests
 
     [Theory]
     [InlineData("interaction-targeted", 4, 4, true, false, "round-3")]
-    [InlineData("interaction-targeted", 4, 5, true, false, "round-1")]
-    [InlineData("interaction-targeted", 4, 4, true, true, "round-2")]
+    [InlineData("interaction-targeted", 4, 5, true, false, "round-3")]
+    [InlineData("interaction-targeted", 4, 4, true, true, "round-3")]
     [InlineData("protection", 4, 3, false, true, "round-2")]
     [InlineData("protection", 4, 3, false, false, "round-3")]
     [InlineData("interaction-mass", 4, 4, true, false, "round-3")]
     [InlineData("protection", 4, 4, true, false, "round-3")]
     [InlineData("INTERACTION-TARGETED", 4, 4, true, false, "round-3")]
-    [InlineData("draw", 4, 4, true, false, "round-1")]
-    [InlineData("interaction-targeted", 0, 0, true, false, "round-1")]
+    [InlineData("draw", 4, 4, true, false, "round-3")]
+    [InlineData("interaction-targeted", 0, 0, true, false, "round-3")]
+    [InlineData("interaction-targeted", 4, 5, false, true, "round-1")]
+    [InlineData("interaction-targeted", 4, 4, false, true, "round-2")]
+    [InlineData("interaction-targeted", 0, 0, false, true, "round-1")]
     public void BuildQueue_InteractionFloor_RoutesByCurrentCount(
         string role, int floor, int count, bool checkedThemes, bool hasFinding, string expectedRound)
     {
@@ -1733,12 +1796,14 @@ public sealed class CutLabCutRoundEngineTests
         Dictionary<string, int> floors = mode == "missing-floor" ? [] : new() { ["protection"] = 3 };
         Dictionary<string, int> counts = mode == "missing-count" ? [] : new() { ["protection"] = 3 };
         CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
-            [Card("Candidate", 4, roles: ["protection"])], Findings(), [], cardsToCutTarget: 1,
+            [Card("Candidate", 4, roles: ["protection"]), Card("Anchor", 1)],
+            Findings(Finding(CutLabFindingKind.StrandedSubtheme, "Candidate")), [], cardsToCutTarget: 1,
             floorByRole: mode == "null-floors" ? null : floors,
             roleCounts: mode == "null-counts" ? null : counts,
-            checkedCommanderThemesAvailable: true);
+            planAffinities: Affinities([("Candidate", 0), ("Anchor", 1)]),
+            checkedCommanderThemesAvailable: false);
 
-        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue).RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, Assert.Single(plan.Queue, item => item.CardName == "Candidate").RoundKey);
     }
 
     [Fact]
@@ -1834,23 +1899,172 @@ public sealed class CutLabCutRoundEngineTests
             [
                 new() { Name = "Candidate", Quantity = count, TypeLine = "Instant" },
                 new() { Name = "Locked filler", Quantity = 100, TypeLine = "Land", IsLocked = true },
+                new() { Name = "Anchor", Quantity = 1, TypeLine = "Artifact", IsLocked = true },
             ];
-            CutLabAnalyzedCard[] analyzed = [new("Candidate", 1, false, ["interaction-targeted"], []) { Quantity = count }];
+            CutLabAnalyzedCard[] analyzed =
+            [
+                new("Candidate", 1, false, ["interaction-targeted"], []) { Quantity = count },
+                new("Anchor", 1, false, [], []) { Quantity = 1 },
+            ];
             CutLabAnalysisContext context = new(
                 analyzed,
-                new Dictionary<string, IReadOnlyList<string>> { ["Candidate"] = analyzed[0].Roles },
-                new Dictionary<string, int> { ["interaction-targeted"] = analyzed.Sum(card => card.Quantity) },
+                new Dictionary<string, IReadOnlyList<string>> { ["Candidate"] = analyzed[0].Roles, ["Anchor"] = analyzed[1].Roles },
+                new Dictionary<string, int> { ["interaction-targeted"] = analyzed[0].Quantity },
                 4, default,
                 new CutLabClassificationContext([], true, true,
                     new Dictionary<string, IReadOnlyList<string>>(), new Dictionary<string, CutLabCardComboMembership>()),
                 []);
 
             var result = CutLabCutRoundEngine.BuildFindingsAndRoundPlan(
-                working, context, floors, [], twinsEnabled: false, checkedCommanderThemesAvailable: true);
+                working, context, floors, [], twinsEnabled: false,
+                planAffinities: Affinities([("Anchor", 1)]), checkedCommanderThemesAvailable: false);
 
-            Assert.Equal(count > floor ? CutLabCutRoundEngine.Round1Key : CutLabCutRoundEngine.Round3Key,
+            Assert.Equal(count > floor ? CutLabCutRoundEngine.Round2Key : CutLabCutRoundEngine.Round3Key,
                 Assert.Single(result.RoundPlan.Queue).RoundKey);
         }
+    }
+
+    [Theory]
+    [InlineData("tutor", false)]
+    [InlineData("tutor", true)]
+    [InlineData("protection", false)]
+    [InlineData("protection", true)]
+    [InlineData("interaction-targeted", false)]
+    [InlineData("interaction-targeted", true)]
+    [InlineData("interaction-mass", false)]
+    [InlineData("interaction-mass", true)]
+    [InlineData("draw", false)]
+    [InlineData("draw", true)]
+    public void BuildQueue_CheckedThemes_OffThemeRolePlayer_RoutesToRound3(string role, bool hasFinding)
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Candidate", 4, roles: [role]), Card("Anchor", 1)],
+            hasFinding ? Findings(Finding(CutLabFindingKind.StrandedSubtheme, "Candidate")) : Findings(),
+            [], cardsToCutTarget: 1,
+            planAffinities: Affinities([("Anchor", 1)], isInCheckedCommanderTheme: true),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal("round-3", plan.Queue.Single(item => item.CardName == "Candidate").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_OffThemeEnginesCard_StaysRound1()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Candidate", 4, roles: ["engines"]), Card("Anchor", 1)],
+            Findings(), [], cardsToCutTarget: 1,
+            planAffinities: Affinities([("Anchor", 1)], isInCheckedCommanderTheme: true),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal("round-1", plan.Queue.Single(item => item.CardName == "Candidate").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_FallbackMode_OffPlanInteractionWithFinding_StaysRound1()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Candidate", 4, roles: ["interaction-targeted"]), Card("Anchor", 1)],
+            Findings(Finding(CutLabFindingKind.StrandedSubtheme, "Candidate")), [], cardsToCutTarget: 1,
+            planAffinities: Affinities([("Candidate", 0), ("Anchor", 1)]));
+
+        Assert.Equal("round-1", plan.Queue.Single(item => item.CardName == "Candidate").RoundKey);
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_FloorHeldOffThemeInteraction_NeverBeforeAboveFloorInteraction()
+    {
+        CutLabRoundPlan plan = OffThemeFloorQueue(0, 0, 4, 4, null, false, false);
+
+        AssertFloorQueueOrder(plan, "Surplus", "Held");
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_InThemeFloorHeldInteractionWithFinding_StaysRound2()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Held", 4, roles: ["protection"]), Card("Anchor", 1)],
+            Findings(Finding(CutLabFindingKind.StrandedSubtheme, "Held")), [], cardsToCutTarget: 1,
+            floorByRole: new Dictionary<string, int> { ["protection"] = 3 },
+            roleCounts: new Dictionary<string, int> { ["protection"] = 3 },
+            planAffinities: Affinities([("Held", 1), ("Anchor", 1)], isInCheckedCommanderTheme: true),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.Equal("round-2", plan.Queue.Single(item => item.CardName == "Held").RoundKey);
+    }
+
+    [Theory]
+    [InlineData(0, 2, 4, 4, false)]
+    [InlineData(1, 1, 4, 4, false)]
+    [InlineData(1, 1, 4, 4, true)]
+    [InlineData(1, 1, 1, 5, false)]
+    public void BuildQueue_CheckedThemes_FloorHeldOffThemeInteraction_SortsAfterAboveFloorWhateverLaterKeys(
+        int heldScore, int surplusScore, double heldManaValue, double surplusManaValue, bool useDeltas)
+    {
+        CutLabRoundPlan plan = OffThemeFloorQueue(heldScore, surplusScore, heldManaValue, surplusManaValue,
+            useDeltas ? new Dictionary<string, double> { ["Held"] = 0.1, ["Surplus"] = 0.9 } : null, false, false);
+
+        AssertFloorQueueOrder(plan, "Surplus", "Held");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BuildQueue_CheckedThemes_ComboProtectionOutranksFloorHoldTier(bool bothComboPieces)
+    {
+        CutLabRoundPlan plan = OffThemeFloorQueue(0, 2, 4, 4, null, bothComboPieces, true);
+
+        AssertFloorQueueOrder(plan, bothComboPieces ? "Surplus" : "Held", bothComboPieces ? "Held" : "Surplus");
+    }
+
+    [Fact]
+    public void BuildQueue_CheckedThemes_Round3UnheldCards_KeepComboThenPlanRankOrder()
+    {
+        CutLabRoundPlan plan = CutLabCutRoundEngine.BuildQueue(
+            [Card("Combo", 4, roles: ["draw"]), Card("Plain", 4, roles: ["draw"])],
+            Findings(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Combo")),
+            [], cardsToCutTarget: 1,
+            planAffinities: Affinities([("Combo", 0), ("Plain", 2)]),
+            checkedCommanderThemesAvailable: true);
+
+        Assert.All(plan.Queue, item => Assert.Equal("round-3", item.RoundKey));
+        Assert.Equal(["Plain", "Combo"], plan.Queue.Select(item => item.CardName).ToArray());
+    }
+
+    private static CutLabRoundPlan OffThemeFloorQueue(
+        int heldScore, int surplusScore, double heldManaValue, double surplusManaValue,
+        IReadOnlyDictionary<string, double>? deltas, bool heldCombo, bool surplusCombo)
+    {
+        List<CutLabFinding> findings = [Finding(CutLabFindingKind.StrandedSubtheme, "Held", "Surplus")];
+        if (heldCombo)
+        {
+            findings.Add(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Held"));
+        }
+
+        if (surplusCombo)
+        {
+            findings.Add(Finding(CutLabFindingKind.ComboProtected, ComboBadgeState.CompletePiece, "Surplus"));
+        }
+
+        return CutLabCutRoundEngine.BuildQueue(
+            [Card("Held", heldManaValue, roles: ["protection"]), Card("Surplus", surplusManaValue, roles: ["interaction-targeted"]), Card("Anchor", 1)],
+            Findings(findings.ToArray()), [], cardsToCutTarget: 1,
+            round3DeltaMagnitudes: deltas,
+            floorByRole: new Dictionary<string, int> { ["protection"] = 3, ["interaction-targeted"] = 2 },
+            roleCounts: new Dictionary<string, int> { ["protection"] = 3, ["interaction-targeted"] = 5 },
+            planAffinities: new Dictionary<string, CutLabPlanAffinity>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Held"] = new([], heldScore, false),
+                ["Surplus"] = new([], surplusScore, false),
+                ["Anchor"] = new([], 1, true),
+            },
+            checkedCommanderThemesAvailable: true);
+    }
+
+    private static void AssertFloorQueueOrder(CutLabRoundPlan plan, string first, string second)
+    {
+        CutLabRoundQueueItem[] cards = plan.Queue.Where(item => item.CardName is "Held" or "Surplus").ToArray();
+        Assert.All(cards, item => Assert.Equal("round-3", item.RoundKey));
+        Assert.Equal([first, second], cards.Select(item => item.CardName).ToArray());
     }
 
     private static CutLabRoundQueueItem PlanAffinityCard(int score, params CutLabFindingKind[] kinds)

@@ -49,6 +49,7 @@ const buildFixture = (): HTMLInputElement => {
       <label><input type="checkbox" name="PlanThemes" value="theme-a" />Theme A</label>
       <label><input type="checkbox" name="PlanThemes" value="theme-b" checked />Theme B</label>
       <label><input type="radio" name="PlanArchetype" value="stax" data-cut-lab-plan-archetype />Stax</label>
+      <p class="cut-lab-plan-panel__themes-thin" data-cut-lab-thin-theme-note hidden></p>
       <p data-cut-lab-plan-zero-notice>With nothing checked</p>
     </div>
     <div class="cutlab-proposal"></div>
@@ -150,6 +151,51 @@ describe('cut-lab plan panel', () => {
     await flush(); await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(document.querySelector<HTMLInputElement>('input[value="kept"]')!.checked).toBe(true);
+  });
+
+  it('plan apply with thinThemeDataNote shows the note text', async () => {
+    const checkbox = buildFixture();
+    const note = document.querySelector<HTMLElement>('[data-cut-lab-thin-theme-note]')!;
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ patch, thinThemeDataNote: 'Thin theme data' }) });
+    checkbox.click(); await flush();
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe('Thin theme data');
+  });
+
+  it('plan apply with null thinThemeDataNote hides and clears the note', async () => {
+    const checkbox = buildFixture();
+    const note = document.querySelector<HTMLElement>('[data-cut-lab-thin-theme-note]')!;
+    note.hidden = false;
+    note.textContent = 'Prior note';
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ patch, thinThemeDataNote: null }) });
+    checkbox.click(); await flush();
+    expect(note.hidden).toBe(true);
+    expect(note.textContent).toBe('');
+  });
+
+  it('failed plan apply keeps the prior note', async () => {
+    const checkbox = buildFixture();
+    const note = document.querySelector<HTMLElement>('[data-cut-lab-thin-theme-note]')!;
+    note.hidden = false;
+    note.textContent = 'Prior note';
+    fetchMock.mockResolvedValueOnce({ ok: false, text: async () => 'failed' });
+    checkbox.click(); await flush();
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe('Prior note');
+  });
+
+  it('queued apply: first succeeds with a note, queued second fails, note shows the first response', async () => {
+    const checkbox = buildFixture();
+    const note = document.querySelector<HTMLElement>('[data-cut-lab-thin-theme-note]')!;
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ patch, thinThemeDataNote: 'First response' }) })
+      .mockResolvedValueOnce({ ok: false, text: async () => 'failed' });
+    checkbox.checked = false; checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector<HTMLInputElement>('input[value="kept"]')!.checked = true;
+    document.querySelector<HTMLInputElement>('input[value="kept"]')!.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush(); await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(note.textContent).toBe('First response');
+    expect(note.hidden).toBe(false);
   });
 
   it('hides the zero-selection notice when checked and restores it when the last checkbox is unchecked', async () => {

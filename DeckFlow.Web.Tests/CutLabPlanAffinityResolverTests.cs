@@ -142,6 +142,118 @@ public sealed class CutLabPlanAffinityResolverTests
         }
     }
 
+    [Fact]
+    public void Resolve_CheckedFoodTheme_FoodSacrificePayoffAbsentFromEdhrecList_IsInCheckedCommanderTheme()
+    {
+        var theme = Theme("food", "Food");
+        var card = LocalCard("Astrid Peth", "Legendary Creature", "Whenever you sacrifice a Clue or Food, Astrid Peth explores.");
+        var affinity = CutLabPlanAffinityResolver.For(Resolve([card], Profile(themes: [theme]), Lists(("food", ["Other"])), [theme]), card.Name);
+
+        Assert.True(affinity.IsInCheckedCommanderTheme);
+        Assert.Equal(1, affinity.Score);
+    }
+
+    [Fact]
+    public void Resolve_CheckedHistoricLegendaryAbsentFromEdhrecList_IsInCheckedCommanderTheme()
+    {
+        var theme = Theme("historic", "Historic");
+        var card = LocalCard("Legend", "Legendary Creature");
+        var affinity = CutLabPlanAffinityResolver.For(Resolve([card], Profile(themes: [theme]), Lists(("historic", ["Other"])), [theme]), card.Name);
+
+        Assert.True(affinity.IsInCheckedCommanderTheme);
+        Assert.Equal(1, affinity.Score);
+    }
+
+    [Fact]
+    public void Resolve_CheckedHistoricSorceryAbsentFromEdhrecList_IsNotInTheme()
+    {
+        var theme = Theme("historic", "Historic");
+        var card = LocalCard("Spell", "Sorcery");
+        var affinity = CutLabPlanAffinityResolver.For(Resolve([card], Profile(themes: [theme]), Lists(("historic", ["Other"])), [theme]), card.Name);
+
+        Assert.False(affinity.IsInCheckedCommanderTheme);
+        Assert.Equal(0, affinity.Score);
+    }
+
+    [Fact]
+    public void Resolve_LocalMatchOnUncheckedTheme_DoesNotAddOffPlanTheme()
+    {
+        var theme = Theme("historic", "Historic");
+        var checkedTheme = Theme("food", "Food");
+        var card = LocalCard("Legend", "Legendary Creature");
+        var affinity = CutLabPlanAffinityResolver.For(Resolve([card], Profile(themes: [checkedTheme]), Lists(("historic", ["Other"])), [theme, checkedTheme]), card.Name);
+
+        Assert.Empty(affinity.OffPlanThemes);
+    }
+
+    [Fact]
+    public void Resolve_EdhrecAndLocalMatchSameTheme_CountsOnce()
+    {
+        var theme = Theme("historic", "Historic");
+        var card = LocalCard("Legend", "Legendary Creature");
+        var affinity = CutLabPlanAffinityResolver.For(Resolve([card], Profile(themes: [theme]), Lists(("historic", [card.Name])), [theme]), card.Name);
+
+        Assert.True(affinity.IsInCheckedCommanderTheme);
+        Assert.Equal(1, affinity.Score);
+    }
+
+    [Fact]
+    public void Resolve_CommanderTextImpliesHistoric_ArtifactIsInThemeWithoutCheckedThemes()
+    {
+        var commander = LocalCard("The Fourth Doctor", "Legendary Creature", "Once each turn, you may play a historic land or cast a historic spell from the top of your library. When you do, create a Food token.") with { IsCommander = true };
+        var artifact = LocalCard("Artifact", "Artifact");
+        var sorcery = LocalCard("Spell", "Sorcery");
+        var result = Resolve([commander, artifact, sorcery], Profile(strategies: ["stax"]), Lists(), []);
+
+        Assert.True(CutLabPlanAffinityResolver.For(result, artifact.Name).IsInCheckedCommanderTheme);
+        Assert.True(CutLabPlanAffinityResolver.For(result, artifact.Name).IsOnPlan);
+        Assert.Equal(CutLabPlanAffinity.Neutral, CutLabPlanAffinityResolver.For(result, sorcery.Name));
+    }
+
+    [Fact]
+    public void Resolve_CommanderImpliedThemeKnownUnchecked_IsNotOffPlan()
+    {
+        var commander = LocalCard("Commander", "Legendary Creature", "Whenever you sacrifice a Food, draw a card.") with { IsCommander = true };
+        var card = Card("X");
+        var food = Theme("food", "Food");
+        var result = Resolve([commander, card], Profile(strategies: ["stax"]), Lists(("food", ["X"])), [food]);
+
+        Assert.DoesNotContain(CutLabPlanAffinityResolver.For(result, card.Name).OffPlanThemes, theme => theme.Slug == "food");
+    }
+
+    [Fact]
+    public void Resolve_CommanderImpliedThemeAlsoChecked_CountsOnce()
+    {
+        var commander = LocalCard("Commander", "Legendary Creature", "Create a Food token.") with { IsCommander = true };
+        var card = LocalCard("X", "Sorcery", "Create a Food token.");
+        var food = Theme("food", "Food");
+        var result = Resolve([commander, card], Profile(themes: [food]), Lists(("food", ["X"])), [food]);
+
+        Assert.True(CutLabPlanAffinityResolver.For(result, card.Name).IsInCheckedCommanderTheme);
+        Assert.Equal(1, CutLabPlanAffinityResolver.For(result, card.Name).Score);
+    }
+
+    [Fact]
+    public void Resolve_EmptyProfile_CommanderImpliedThemesIgnored()
+    {
+        var commander = LocalCard("Commander", "Legendary Creature", "Create a Food token.") with { IsCommander = true };
+        var card = LocalCard("X", "Sorcery", "Create a Food token.");
+        var food = Theme("food", "Food");
+
+        foreach (var profile in new[] { Profile(), null })
+        {
+            var result = Resolve([commander, card], profile, Lists(("food", ["X"])), [food]);
+
+            Assert.All(result.Values, affinity => Assert.Equal(CutLabPlanAffinity.Neutral, affinity));
+        }
+    }
+
+    private static CutLabAnalyzedCard LocalCard(string name, string typeLine, string? oracleText = null) => Card(name) with
+    {
+        TypeLine = typeLine,
+        SemanticProfile = new CutLabSemanticProfile(null, null, typeLine, null, null, null, null, oracleText, null),
+    };
+
     private static CutLabAnalyzedCard Card(string name, params string[] categories) => new(name, 1, false, [], categories);
 
     private static CutLabCommanderTheme Theme(string slug, string displayName) => new() { Slug = slug, DisplayName = displayName, DeckCount = 1 };

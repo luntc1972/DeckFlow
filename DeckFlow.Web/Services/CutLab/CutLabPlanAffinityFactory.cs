@@ -23,7 +23,7 @@ public interface ICutLabPlanAffinityFactory
 
 /// <summary>Contains resolved affinities and whether checked commander-theme evidence is complete.</summary>
 /// <param name="Affinities">Resolved affinities, or <see langword="null"/> when no plan profile exists.</param>
-/// <param name="CheckedCommanderThemesAvailable">Whether all validated checked commander-theme fetches succeeded.</param>
+/// <param name="CheckedCommanderThemesAvailable">Whether all validated checked commander-theme fetches succeeded and meet the minimum deck sample.</param>
 public sealed record CutLabPlanAffinityFactoryResult(
     IReadOnlyDictionary<string, CutLabPlanAffinity>? Affinities,
     bool CheckedCommanderThemesAvailable);
@@ -158,7 +158,9 @@ public sealed class CutLabPlanAffinityFactory : ICutLabPlanAffinityFactory
             planProfile.CommanderThemes.Select(theme => theme.Slug)
                 .Where(slug => themeResult.Themes.Any(theme => string.Equals(theme.Slug, slug, StringComparison.OrdinalIgnoreCase))),
             StringComparer.OrdinalIgnoreCase);
-        bool checkedCommanderThemesAvailable = validatedCheckedSlugs.Count > 0 && validatedCheckedSlugs.All(successfulThemeFetches.Contains);
+        bool checkedCommanderThemesAvailable = validatedCheckedSlugs.Count > 0
+            && validatedCheckedSlugs.All(successfulThemeFetches.Contains)
+            && CutLabThemeEvidence.ThinCheckedThemeDeckCount(validatedCheckedSlugs, themeResult.Themes) is null;
         return new(CutLabPlanAffinityResolver.ResolveAll(analyzedCards, planProfile, themeCardNamesBySlug, themeResult.Themes), checkedCommanderThemesAvailable);
     }
 

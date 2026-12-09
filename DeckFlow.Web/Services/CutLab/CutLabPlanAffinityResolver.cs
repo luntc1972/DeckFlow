@@ -56,6 +56,10 @@ public static class CutLabPlanAffinityResolver
             .Select(theme => knownThemesBySlug.TryGetValue(theme.Slug, out CutLabCommanderTheme? knownTheme)
                 ? knownTheme
                 : new CutLabCommanderTheme { Slug = theme.Slug })
+            // Why: Commander-implied themes supplement a user plan without changing EDHREC evidence availability.
+            .Concat(CutLabLocalThemeMatcher.ImpliedThemes(pool.Where(card => card.IsCommander))
+                .Where(checkedThemeSlugs.Add)
+                .Select(slug => new CutLabCommanderTheme { Slug = slug }))
             .ToArray();
         IReadOnlyList<CutLabCommanderTheme> offPlanThemes = allKnownThemes
             .Where(theme => !checkedThemeSlugs.Contains(theme.Slug))
@@ -102,7 +106,8 @@ public static class CutLabPlanAffinityResolver
         IReadOnlyDictionary<string, HashSet<string>> normalizedThemeCards)
     {
         string normalizedName = CutLabCardNames.Normalize(card.Name);
-        int onPlanThemeCount = checkedThemes.Count(theme => IsThemeMember(theme.Slug, normalizedName, normalizedThemeCards));
+        int onPlanThemeCount = checkedThemes.Count(theme =>
+            IsThemeMember(theme.Slug, normalizedName, normalizedThemeCards) || CutLabLocalThemeMatcher.Matches(theme.Slug, card));
         CutLabPlanAffinityTheme[] resolvedOffPlanThemes = offPlanThemes
             .Where(theme => IsThemeMember(theme.Slug, normalizedName, normalizedThemeCards))
             .Select(theme => new CutLabPlanAffinityTheme(theme.Slug, theme.DisplayName))

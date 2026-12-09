@@ -166,6 +166,15 @@ public static class CutLabCutRoundEngine
         "protection",
     };
 
+    private static readonly IReadOnlySet<string> OffThemeRolePlayerRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "tutor",
+        "protection",
+        "interaction-targeted",
+        "interaction-mass",
+        "draw",
+    };
+
     // Why: headroom (in-pool count minus effective floor) is now the primary locked-overshoot rank, because
     // the old fixed order put wincons first as least-structural even though wincons usually has the least
     // slack against its floor. This array survives as the deterministic tiebreak so the advisory still stays
@@ -294,7 +303,8 @@ public static class CutLabCutRoundEngine
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Why: ComboProtected is deliberately absent from the tally so it can never promote a card,
         // but that left it with no effect whatsoever — a card sitting in two complete combos could
-        // still lead a round on one unrelated finding. Combo membership is therefore the FIRST
+        // still lead a round on one unrelated finding. Complete combo pieces that would land in
+        // Round 1 are routed to Round 3. Combo membership is also the FIRST
         // ordering key of rounds 1–3, so a combo piece is proposed only after equally-flagged
         // non-combo cards in that same round. In second-pass rounds, combo demotion is a
         // FIRST-APPEARANCE-ONLY rule: cards that have not yet been revisited sort before cards
@@ -346,7 +356,7 @@ public static class CutLabCutRoundEngine
                 && CutLabPlanAffinityResolver.For(planAffinities, card.Name).IsOnPlan);
 
         IReadOnlyList<FirstPassCard> classifiedCards = firstPassCards
-            .Select(entry => ClassifyFirstPassCard(entry.Card, entry.Tally, planAffinities, checkedCommanderThemesAvailable, stapleCardNames, planSignalAvailable, floorByRole, roleCounts))
+            .Select(entry => ClassifyFirstPassCard(entry.Card, entry.Tally, planAffinities, checkedCommanderThemesAvailable, stapleCardNames, planSignalAvailable, floorByRole, roleCounts, comboProtectedCardNames))
             .ToArray();
 
         ILookup<string, FirstPassCard> cardsByRound = classifiedCards.ToLookup(card => card.RoundKey);
@@ -592,7 +602,8 @@ public static class CutLabCutRoundEngine
         IReadOnlySet<string>? stapleCardNames,
         bool planSignalAvailable,
         IReadOnlyDictionary<string, int>? floorByRole,
-        IReadOnlyDictionary<string, int>? roleCounts)
+        IReadOnlyDictionary<string, int>? roleCounts,
+        IReadOnlySet<string> comboProtectedCardNames)
     {
         string? infrastructureReason = InfrastructureReasonFor(card, stapleCardNames);
         bool isInfrastructure = infrastructureReason is not null;
@@ -616,7 +627,19 @@ public static class CutLabCutRoundEngine
                     (false, false) => Round3Key,
                     _ => Round2Key,
                 };
-        return new FirstPassCard(card, tally, roundKey, planRank, infrastructureReason);
+        // Why: decision 4 and the strict-ordering default keep off-theme role-players in Round 3 regardless of floor holds or findings.
+        if (checkedCommanderThemesAvailable && !isInfrastructure
+            && affinity?.IsInCheckedCommanderTheme != true && card.Roles.Any(OffThemeRolePlayerRoles.Contains))
+        {
+            roundKey = Round3Key;
+        }
+
+        if (roundKey == Round1Key && comboProtectedCardNames.Contains(CutLabCardNames.Normalize(card.Name)))
+        {
+            roundKey = Round3Key;
+        }
+
+        return new FirstPassCard(card, tally, roundKey, planRank, floorHeld, infrastructureReason);
     }
 
     private static IReadOnlyList<CutLabRoundQueueItem> OrderQueue(
@@ -637,6 +660,8 @@ public static class CutLabCutRoundEngine
         // Why: Plan affinity sits below combo protection and above finding tally deliberately: the user's declared plan is a stronger statement of intent than a structural finding count, but combo membership is a hard structural fact that outranks both.
         return cards
             .OrderBy(entry => ComboProtectionRank(comboProtectedCardNames, entry.Card.Name))
+            // Why: decision 4 and strict floor ordering require unheld cards first within each combo rank; the 18:43 precedence decision keeps combo protection above this tier.
+            .ThenBy(entry => isRound3 && checkedCommanderThemesAvailable && entry.IsFloorHeld ? 1 : 0)
             .ThenBy(entry => isInfrastructure ? 0 : entry.PlanRank)
             .ThenByDescending(entry => isRound1 ? entry.Tally.Count : 0)
             .ThenBy(entry => isRound3 ? Round3DeltaMagnitudeFor(round3DeltaMagnitudes, entry.Card.Name) : 0)
@@ -795,7 +820,7 @@ public static class CutLabCutRoundEngine
             : CutLabRoleAssigner.TypeGroupOrder.Length;
 
     /// <summary>Pairs a cut candidate with its finding tally and plan rank for first-pass round selection.</summary>
-    private sealed record FirstPassCard(CutLabRoundInputCard Card, CardFindingTally Tally, string RoundKey, int PlanRank, string? InfrastructureReason);
+    private sealed record FirstPassCard(CutLabRoundInputCard Card, CardFindingTally Tally, string RoundKey, int PlanRank, bool IsFloorHeld, string? InfrastructureReason);
 
     /// <summary>Summarizes structural finding counts and kinds used to prioritize Cut Lab candidates.</summary>
     private sealed record CardFindingTally(IReadOnlyList<CutLabFindingKind> Kinds)

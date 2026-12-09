@@ -358,9 +358,76 @@ public sealed class CutLabPlanAffinityFactoryTests
         Assert.True(CutLabPlanAffinityResolver.For(result.Affinities!, "TUTOR").IsOnPlan);
     }
 
+    [Fact]
+    public async Task BuildAsync_CheckedThemeBelowDeckSample_ReportsThemesUnavailable()
+    {
+        var theme = Theme("goblins", "Goblins") with { DeckCount = CutLabThemeEvidence.MinThemeDeckSample - 1 };
+        var service = new FakeEdhrecCommanderThemeService
+        {
+            ThemesResult = new([theme], false),
+            CardsBySlug = Lists(("goblins", ["Theme Card"])),
+        };
+
+        var result = await new CutLabPlanAffinityFactory(service).BuildAsync(
+            Profile(themes: [theme]), [Card("Theme Card")], ["Krenko, Mob Boss"]);
+
+        Assert.False(result.CheckedCommanderThemesAvailable);
+        Assert.True(CutLabPlanAffinityResolver.For(result.Affinities!, "Theme Card").IsOnPlan);
+    }
+
+    [Fact]
+    public async Task BuildAsync_OneOfTwoCheckedThemesBelowDeckSample_ReportsThemesUnavailable()
+    {
+        var thin = Theme("goblins", "Goblins") with { DeckCount = CutLabThemeEvidence.MinThemeDeckSample - 1 };
+        var thick = Theme("tokens", "Tokens") with { DeckCount = CutLabThemeEvidence.MinThemeDeckSample };
+        var service = new FakeEdhrecCommanderThemeService
+        {
+            ThemesResult = new([thin, thick], false),
+            CardsBySlug = Lists(("goblins", ["Theme Card"]), ("tokens", ["Token Card"])),
+        };
+
+        var result = await new CutLabPlanAffinityFactory(service).BuildAsync(
+            Profile(themes: [thin, thick]), [Card("Theme Card")], ["Krenko, Mob Boss"]);
+
+        Assert.False(result.CheckedCommanderThemesAvailable);
+    }
+
+    [Fact]
+    public async Task BuildAsync_PostedDeckCountIgnored_UsesFetchedDeckCount()
+    {
+        var fetched = Theme("goblins", "Goblins") with { DeckCount = 2 };
+        var posted = fetched with { DeckCount = 1000 };
+        var service = new FakeEdhrecCommanderThemeService
+        {
+            ThemesResult = new([fetched], false),
+            CardsBySlug = Lists(("goblins", ["Theme Card"])),
+        };
+
+        var result = await new CutLabPlanAffinityFactory(service).BuildAsync(
+            Profile(themes: [posted]), [Card("Theme Card")], ["Krenko, Mob Boss"]);
+
+        Assert.False(result.CheckedCommanderThemesAvailable);
+    }
+
+    [Fact]
+    public async Task BuildAsync_CheckedThemeAtDeckSample_ReportsThemesAvailable()
+    {
+        var theme = Theme("goblins", "Goblins") with { DeckCount = CutLabThemeEvidence.MinThemeDeckSample };
+        var service = new FakeEdhrecCommanderThemeService
+        {
+            ThemesResult = new([theme], false),
+            CardsBySlug = Lists(("goblins", ["Theme Card"])),
+        };
+
+        var result = await new CutLabPlanAffinityFactory(service).BuildAsync(
+            Profile(themes: [theme]), [Card("Theme Card")], ["Krenko, Mob Boss"]);
+
+        Assert.True(result.CheckedCommanderThemesAvailable);
+    }
+
     private static CutLabAnalyzedCard Card(string name, params string[] categories) => new(name, 1, false, [], categories);
 
-    private static CutLabCommanderTheme Theme(string slug, string displayName) => new() { Slug = slug, DisplayName = displayName, DeckCount = 1 };
+    private static CutLabCommanderTheme Theme(string slug, string displayName) => new() { Slug = slug, DisplayName = displayName, DeckCount = CutLabThemeEvidence.MinThemeDeckSample };
 
     private static CutLabPlanProfile Profile(IReadOnlyList<string>? strategies = null, IReadOnlyList<CutLabCommanderTheme>? themes = null) =>
         new() { GenericStrategies = strategies ?? [], CommanderThemes = themes ?? [] };
