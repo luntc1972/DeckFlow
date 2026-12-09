@@ -114,10 +114,17 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
             || (naturalKeyType == ContentSourceType.Podcast && r.RssGuid == naturalKeyValue)));
 
 
+    public Exception? ThrowOnApprovedRead { get; set; }
+
     public Exception? ThrowOnApprovedReadAfterStamp { get; set; }
 
     public Task<IReadOnlyList<ContentSiteIndexRow>> GetApprovedRowsAsync(CancellationToken cancellationToken = default)
     {
+        if (ThrowOnApprovedRead is not null)
+        {
+            throw ThrowOnApprovedRead;
+        }
+
         if (StampCalls.Count > 0 && ThrowOnApprovedReadAfterStamp is not null)
         {
             throw ThrowOnApprovedReadAfterStamp;
@@ -208,7 +215,7 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
         {
             for (var i = 0; i < Rows.Count; i++)
             {
-                var naturalKey = ContentIndexExportRow.From(Rows[i]);
+                var naturalKey = ApprovedArtifact.From(Rows[i]);
                 if (key.Type != naturalKey.NaturalKeyType || key.Value != naturalKey.NaturalKeyValue)
                 {
                     continue;
@@ -224,9 +231,6 @@ internal sealed class FakeContentSiteIndexStore : IContentSiteIndexStore
     }
 
 
-    // Mirrors the real store: only rows whose CURRENT seed_managed is true are hidden — the ownership
-    // predicate is enforced at write time, so a row flipped to false/null after the caller's snapshot
-    // is protected (never hidden, never counted).
 
 
 

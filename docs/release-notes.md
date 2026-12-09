@@ -13,7 +13,6 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Moxfield URL import errors:** Import failures now show inline under the URL field instead of in a browser alert.
 - **DeckFlow Bridge 0.1.4:** When a DeckFlow origin is not allowed, the error offers a button that opens the extension's Options page, plus toolbar steps for older extension versions. Reload the extension from your browser's extensions page after updating.
 - **CLI Moxfield export:** `export-moxfield` now writes the commander section so the file round-trips through Cut Lab's paste import.
-
 - **Cut Lab — guided cuts:** Complete combo pieces otherwise eligible for Round 1 move to Round 3. With checked themes, off-theme non-infrastructure tutors, protection, targeted and mass interaction, and draw move to Round 3; floor-held interaction ranks after other Round 3 cards, with complete combo pieces last.
 - **Cut Lab — theme evidence and staples:** Theme fit uses card type and rules text as well as EDHREC lists, including historic, legends, artifacts, food, clues, treasure and tokens. Commander text can imply historic, food, clues and treasure themes. Checked EDHREC themes with fewer than 20 decks trigger structural cuts and a thin-data note. Partner decks use staples from every commander.
 - **Cut Lab — Ramp:** Food, Clue/investigate and other noncreature artifact-token makers gain Ramp when the pool contains a matching token-to-mana enabler; existing Ramp classifications remain. Creature-only mana grants and token-creation trigger conditions do not establish token ramp.
@@ -31,6 +30,16 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Import — color identity:** Cut Lab warns about off-identity cards without blocking intake.
 - **Import — export validation:** Unknown identity for any commander makes the color-identity check unverifiable instead of flagging cards as illegal.
 - **Import — reliability:** Moxfield API requests use named Polly resilience pipelines.
+
+### 2026.12.7 — Seed-free Studio publish and CLI agent API (2026-12-09)
+
+- **Studio publish:** Publish no longer writes the content-index seed file (`index-seed.json`). It copies approved content bodies into the private root and records the export stamp only after the copy succeeds. This replaces the 2026.12.5 behavior, which also required a successful seed export.
+- **Studio startup:** Studio no longer backfills seed ownership at startup. On first start, existing local databases drop the unused `seed_managed` column; no content rows are changed.
+- **CLI:** The `content-index-export` command is removed.
+- **Agent API:** The site serves read-only category knowledge at `/api/category-knowledge` to callers presenting the agent API key (`DECKFLOW_AGENT_API_KEY`). Requests without a valid key, or with the wrong HTTP method, get 404.
+- **CLI remote knowledge:** With `DECKFLOW_AGENT_API_URL` and `DECKFLOW_AGENT_API_KEY` set, CLI tools read production category knowledge over that API instead of a database connection. These runs never write to the site, and after one API failure every later read in the run fails too.
+- **CLI manabase:** The manabase command runs the same analysis pipeline as the Manabase page, including the community baseline block. `--bracket <2-5>` overrides the bracket.
+- **Commander categories:** Commander category lookups load their rows once instead of twice.
 
 ### 2026.12.6 — Cut Lab lock controls (2026-12-08)
 

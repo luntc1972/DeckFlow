@@ -10,22 +10,6 @@ public sealed class CliPrivateRootDefaultsTests
     private static readonly SemaphoreSlim ConsoleErrorLock = new(1, 1);
 
     [Fact]
-    public async Task ContentIndexExport_DefaultOutputUnsetRoot_FailsClosed()
-    {
-        using var root = new TempDirectory();
-        var contentKbExisted = Directory.Exists(Path.Combine(Directory.GetCurrentDirectory(), "content-kb"));
-
-        var (exitCode, error) = await CaptureStandardErrorAsync(() => ContentKbCommandRunners.RunContentIndexExportAsync(
-            new FileInfo(Path.Combine(root.Path, "content-kb.db")),
-            output: null,
-            environmentVariableGetter: _ => null));
-
-        Assert.NotEqual(0, exitCode);
-        Assert.Contains(PrivateKbRoot.EnvironmentVariableName, error, StringComparison.Ordinal);
-        AssertCurrentDirectoryContentKbUnchanged(contentKbExisted);
-    }
-
-    [Fact]
     public async Task CreatorStyleImportStated_DefaultFileUnsetRoot_FailsClosed()
     {
         using var root = new TempDirectory();

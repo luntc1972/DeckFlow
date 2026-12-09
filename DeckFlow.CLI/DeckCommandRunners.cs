@@ -710,7 +710,7 @@ internal static class DeckCommandRunners
     /// Creates the shared deck loader used by the CLI commands.
     /// </summary>
     /// <returns>A deck loader configured with the CLI's concrete importers and parsers.</returns>
-    private static IDeckEntryLoader CreateDeckEntryLoader()
+    internal static IDeckEntryLoader CreateDeckEntryLoader()
     {
         var services = new ServiceCollection();
         services.AddDeckFlowResiliencePipelines();

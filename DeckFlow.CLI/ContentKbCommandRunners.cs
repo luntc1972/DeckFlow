@@ -315,51 +315,6 @@ internal static class ContentKbCommandRunners
         }
     }
 
-    /// <summary>
-    /// Exports the local Content KB site index to a JSON seed file.
-    /// </summary>
-    /// <param name="db">Optional path to the content KB database.</param>
-    /// <param name="output">Optional destination path for the seed file.</param>
-    /// <param name="environmentVariableGetter">Optional environment-variable lookup override; tests inject one, production reads the process environment.</param>
-    /// <returns>Process exit code.</returns>
-    public static async Task<int> RunContentIndexExportAsync(
-        FileInfo? db,
-        FileInfo? output,
-        Func<string, string?>? environmentVariableGetter = null)
-    {
-        try
-        {
-            var outputPath = output?.FullName
-                ?? (environmentVariableGetter is null
-                    ? PrivateKbRoot.FromEnvironment()
-                    : PrivateKbRoot.FromEnvironment(environmentVariableGetter)).SeedFile;
-            var dbPath = ContentKbCliPaths.ResolveDatabasePath(db);
-            var artifactRoot = NonArtifactOperationRoot;
-            var orchestrator = CreateSqliteOrchestrator(
-                dbPath,
-                artifactRoot,
-                distiller: new ThrowingLlmDistillationService(),
-                lister: new ThrowingYouTubeChannelVideoLister(),
-                transcriptSource: new ThrowingTranscriptSource(),
-                chunker: new ThrowingFfmpegAudioChunker());
-            var result = await orchestrator.ExportIndexAsync().ConfigureAwait(false);
-            if (!result.Success)
-            {
-                Console.Error.WriteLine(result.Message);
-                return 1;
-            }
-
-            Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? Directory.GetCurrentDirectory());
-            await File.WriteAllTextAsync(outputPath, SerializeContentIndexExportRows(result.Rows)).ConfigureAwait(false);
-            Console.WriteLine($"Exported {result.RowCount} rows to {outputPath}");
-            return 0;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            Console.Error.WriteLine(exception.Message);
-            return 1;
-        }
-    }
 
     /// <summary>
     /// Read-only consistency check: classifies each local <c>content_site_index</c> row against the
@@ -498,20 +453,6 @@ internal static class ContentKbCommandRunners
             Console.Error.WriteLine(exception.Message);
             return 1;
         }
-    }
-
-    internal static string SerializeContentIndexExportRows(IReadOnlyList<ContentIndexExportRow> rows)
-    {
-        ArgumentNullException.ThrowIfNull(rows);
-
-        var json = JsonSerializer.Serialize(
-            rows,
-            new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                WriteIndented = true,
-            });
-        return json + "\n";
     }
 
     private static ContentKbOrchestrator CreateSqliteOrchestrator(

@@ -26,7 +26,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDistillOrchestrator>(sp => sp.GetRequiredService<ContentKbOrchestrator>());
         services.AddScoped<IContentMaintenanceOrchestrator>(sp => sp.GetRequiredService<ContentKbOrchestrator>());
         services.AddScoped<IContentSourceManager>(sp => sp.GetRequiredService<ContentKbOrchestrator>());
-        services.AddScoped<IContentIndexExporter>(sp => sp.GetRequiredService<ContentKbOrchestrator>());
+        services.AddScoped<IApprovedArtifactPublisher>(sp => sp.GetRequiredService<ContentKbOrchestrator>());
 
         return services;
     }

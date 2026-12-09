@@ -1,6 +1,4 @@
 using DeckFlow.Core.Content;
-using DeckFlow.Core.Orchestration;
-using DeckFlow.Core.Integration;
 using DeckFlow.Studio.Services;
 using DeckFlow.Studio.ViewModels;
 using Microsoft.AspNetCore.Components;
@@ -74,8 +72,7 @@ public partial class Publish
                     return;
                 }
 
-                var progress = new ActionOrchestratorProgress(_ => Task.CompletedTask);
-                var result = await Coordinator.ExportToPrivateRootAsync(init.DataRoot, progress, Cts.Token);
+                var result = await Coordinator.ExportToPrivateRootAsync(init.DataRoot, Cts.Token);
                 if (result.Status == PublishExportStatus.Success)
                 {
                     _success = true;
@@ -87,12 +84,9 @@ public partial class Publish
                 }
                 else
                 {
-                    _error = result.Status switch
-                    {
-                        PublishExportStatus.SeedExportFailed => $"Seed export failed — {result.SeedExportMessage}",
-                        _ when string.IsNullOrEmpty(result.FailedArtifactPath) => "Could not copy approved content bodies to the private KB root.",
-                        _ => $"Could not copy approved content body '{result.FailedArtifactPath}' to the private KB root.",
-                    };
+                    _error = string.IsNullOrEmpty(result.FailedArtifactPath)
+                        ? "Could not copy approved content bodies to the private KB root."
+                        : $"Could not copy approved content body '{result.FailedArtifactPath}' to the private KB root.";
                 }
             }
             catch (OperationCanceledException)

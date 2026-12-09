@@ -58,6 +58,7 @@ var manabaseCommand = new Command("manabase", "Fetch a public deck and run the K
 var manabaseArchidektUrlOption = new Option<string?>("--archidekt-url") { Description = "Public Archidekt deck URL." };
 var manabaseMoxfieldUrlOption = new Option<string?>("--moxfield-url") { Description = "Public Moxfield deck URL." };
 var manabaseModeOption = new Option<string>("--mode", () => "casual") { Description = "Analysis profile: casual | focused | cedh (focused keeps Casual surfaces with an 85% color bar; cedh lowers the land target)." };
+var manabaseBracketOption = new Option<int?>("--bracket") { Description = "Community baseline bracket: 2 | 3 | 4 | 5 (defaults from --mode)." };
 var manabaseSwapPromptOption = new Option<bool>("--swap-prompt") { Description = "Also print a paste-ready LLM prompt asking for specific land swaps." };
 var edhrecAveragesCommand = new Command("edhrec-averages", "Convert an EDHREC averages.csv dump into the bundled manabase-baseline data file.");
 var edhrecAveragesCsvOption = new Option<string>("--csv") { Description = "Path to the extracted averages.csv dump.", IsRequired = true };
@@ -149,9 +150,6 @@ var distillDbOption = new Option<FileInfo?>("--db") { Description = "Path to the
 var distillLimitOption = new Option<int>("--limit", () => 5) { Description = "Videos to distill per enabled source." };
 var distillDryRunOption = new Option<bool>("--dry-run", () => false) { Description = "Estimate projected spend over pending videos and process nothing." };
 var distillVideoIdsOption = new Option<string?>("--video-ids") { Description = "Comma-separated natural keys (YouTube video ids or RSS guids) to distill; other pending videos are skipped and --limit is ignored." };
-var contentIndexExportCommand = new Command("content-index-export", "Exports the local content_site_index to a tracked JSON seed file for commit-then-deploy.");
-var contentIndexExportDbOption = new Option<FileInfo?>("--db") { Description = "Path to the content KB database. Defaults to artifacts/content-kb.db." };
-var contentIndexExportOutputOption = new Option<FileInfo?>("--output") { Description = "Path to the JSON seed file. Defaults to DECKFLOW_KB_ROOT/content-kb/seed/index-seed.json." };
 var contentKbCheckCommand = new Command("content-kb-check", "Checks content_site_index rows against local artifact files and reports orphans (read-only; exits 1 when a published orphan exists).");
 var contentKbCheckDbOption = new Option<FileInfo?>("--db") { Description = "Path to the content KB database. Defaults to artifacts/content-kb.db." };
 var contentKbCheckArtifactRootOption = new Option<DirectoryInfo?>("--artifact-root") { Description = "Artifact directory: either the data-root parent of content-kb/ or the content-kb directory itself (both are normalized). Defaults to MTG_DATA_DIR/content-kb, then DECKFLOW_KB_ROOT/content-kb." };
@@ -196,6 +194,7 @@ manabaseCommand.AddOption(manabaseArchidektUrlOption);
 manabaseCommand.AddOption(manabaseMoxfieldUrlOption);
 manabaseCommand.AddOption(manabaseModeOption);
 manabaseCommand.AddOption(manabaseSwapPromptOption);
+manabaseCommand.AddOption(manabaseBracketOption);
 edhrecAveragesCommand.AddOption(edhrecAveragesCsvOption);
 edhrecAveragesCommand.AddOption(edhrecAveragesDataFileOption);
 edhrecStaplesCommand.AddOption(edhrecStaplesDataCsvOption);
@@ -262,8 +261,6 @@ distillCommand.AddOption(distillDbOption);
 distillCommand.AddOption(distillLimitOption);
 distillCommand.AddOption(distillDryRunOption);
 distillCommand.AddOption(distillVideoIdsOption);
-contentIndexExportCommand.AddOption(contentIndexExportDbOption);
-contentIndexExportCommand.AddOption(contentIndexExportOutputOption);
 contentKbCheckCommand.AddOption(contentKbCheckDbOption);
 contentKbCheckCommand.AddOption(contentKbCheckArtifactRootOption);
 creatorStyleImportStatedCommand.AddOption(creatorStyleImportStatedFileOption);
@@ -338,7 +335,6 @@ foreach (var command in new Command[]
     listBlockedCommand,
     corpusResetCommand,
     distillCommand,
-    contentIndexExportCommand,
     contentKbCheckCommand,
     creatorStyleImportStatedCommand,
     fuseProfileCommand,
@@ -389,10 +385,10 @@ cardLookupCommand.SetHandler((string cardName) =>
     Environment.ExitCode = DeckCommandRunners.RunCardLookupAsync(cardName).GetAwaiter().GetResult();
 }, cardLookupNameOption);
 
-manabaseCommand.SetHandler((string? archidektUrl, string? moxfieldUrl, string mode, bool swapPrompt) =>
+manabaseCommand.SetHandler((string? archidektUrl, string? moxfieldUrl, string mode, bool swapPrompt, int? bracket) =>
 {
-    Environment.ExitCode = ManabaseCommandRunner.RunAsync(archidektUrl, moxfieldUrl, mode, swapPrompt).GetAwaiter().GetResult();
-}, manabaseArchidektUrlOption, manabaseMoxfieldUrlOption, manabaseModeOption, manabaseSwapPromptOption);
+    Environment.ExitCode = ManabaseCommandRunner.RunAsync(archidektUrl, moxfieldUrl, mode, swapPrompt, bracket).GetAwaiter().GetResult();
+}, manabaseArchidektUrlOption, manabaseMoxfieldUrlOption, manabaseModeOption, manabaseSwapPromptOption, manabaseBracketOption);
 
 edhrecAveragesCommand.SetHandler((string csvPath, string dataFilePath) =>
 {
@@ -488,11 +484,6 @@ distillCommand.SetHandler((FileInfo? db, int limit, bool dryRun, string? videoId
 {
     Environment.ExitCode = ContentKbCommandRunners.RunDistillAsync(db, limit, dryRun, Log.Logger, CancellationToken.None, ContentKbCommandRunners.ParseVideoIds(videoIds)).GetAwaiter().GetResult();
 }, distillDbOption, distillLimitOption, distillDryRunOption, distillVideoIdsOption);
-
-contentIndexExportCommand.SetHandler((FileInfo? db, FileInfo? output) =>
-{
-    Environment.ExitCode = ContentKbCommandRunners.RunContentIndexExportAsync(db, output).GetAwaiter().GetResult();
-}, contentIndexExportDbOption, contentIndexExportOutputOption);
 
 contentKbCheckCommand.SetHandler((FileInfo? db, DirectoryInfo? artifactRoot) =>
 {

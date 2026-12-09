@@ -14,7 +14,7 @@ public sealed class OneSignatureSurfaceGuardTests
 {
     // Matches a static method DEFINITION line: leading whitespace, an access modifier, "static",
     // a return type token, the method name, then "(". Anchored to line-start (Multiline) so call
-    // sites (e.g. "ContentNaturalKey.TryDerive(...)") never match — only declarations do.
+    // sites (e.g. "SomeType.Method(...)") never match — only declarations do.
     private static readonly Regex MethodDefinitionPattern = new(
         @"^\s*(?:public|private|internal|protected)\s+static\s+\S+\s+(\w+)\s*\(",
         RegexOptions.Compiled | RegexOptions.Multiline);

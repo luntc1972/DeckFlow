@@ -147,19 +147,16 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
                 await addAwaitingConfirmUtc.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            if (!columns.Contains("seed_managed"))
+            if (columns.Contains("seed_managed"))
             {
-                // Why: row-level seed-ownership marker (SYNC-17, D-01); dialect-guarded NULLable
-                // like awaiting_confirm_utc — NULL means "unclassified", distinct from FALSE
-                // ("classified prod-owned"), so the D-02 backfill can be re-run safely.
-                await using var addSeedManaged = connection.CreateCommand();
-                addSeedManaged.CommandText = _connectionInfo.IsPostgres
-                    ? "ALTER TABLE content_site_index ADD COLUMN seed_managed BOOLEAN NULL;"
-                    : "ALTER TABLE content_site_index ADD COLUMN seed_managed INTEGER NULL;";
-                await addSeedManaged.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                // Why: seed ownership was retired (D-02), so existing databases drop the column
+                // to match the DDL. It has no index or constraint; SQLite 3.53.4 supports DROP COLUMN.
+                await using var dropLegacyColumn = connection.CreateCommand();
+                dropLegacyColumn.CommandText = "ALTER TABLE content_site_index DROP COLUMN seed_managed;";
+                await dropLegacyColumn.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            // Why: grandfather the already-published seed to approved and re-run safely after
+            // Why: grandfather already-published rows to approved and re-run safely after
             // an ALTER-then-crash; only still-pending visible rows are updated on later passes.
             await using (var grandfatherApprovalStatus = connection.CreateCommand())
             {
@@ -319,23 +316,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
                AND body_sha256 IS NULL;
             """,
             new { bodySha256, id },
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-    }
-
-    /// <inheritdoc />
-    public async Task<int> SetSeedManagedIfNullAsync(long id, bool seedManaged, CancellationToken cancellationToken = default)
-    {
-        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteAsync(new CommandDefinition(
-            """
-            UPDATE content_site_index
-               SET seed_managed = @seedManaged
-             WHERE id = @id
-               AND seed_managed IS NULL;
-            """,
-            new { seedManaged, id },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
@@ -603,10 +583,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
         // Why: body_sha256 (D-01/D-09) is bound here so all three upsert variants can bind it;
         // variants whose SQL doesn't reference @bodySha256 ignore this parameter harmlessly.
         parameters.Add("bodySha256", row.BodySha256);
-        // Why: seed_managed (SYNC-17/D-01) is a per-row bound parameter, never a hardcoded SQL
-        // literal (T-91-01); only the two seed-managed upsert variants reference @seedManaged,
-        // the plain local-distill UpsertSql ignores this parameter harmlessly.
-        parameters.Add("seedManaged", row.SeedManaged);
         return parameters;
     }
 
@@ -785,8 +761,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
           natural_key_type,
           natural_key_value,
           approval_status,
-          body_sha256,
-          seed_managed)
+          body_sha256)
         VALUES (
           @source,
           @title,
@@ -800,8 +775,7 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
           @naturalKeyType,
           @naturalKeyValue,
           @approvalStatus,
-          @bodySha256,
-          @seedManaged)
+          @bodySha256)
         ON CONFLICT (natural_key_type, natural_key_value) DO UPDATE SET
           source             = EXCLUDED.source,
           title              = EXCLUDED.title,
@@ -813,13 +787,10 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
           bracket_tags       = EXCLUDED.bracket_tags,
           card_category_tags = EXCLUDED.card_category_tags,
           approval_status    = EXCLUDED.approval_status,
-          body_sha256        = EXCLUDED.body_sha256,
-          seed_managed       = EXCLUDED.seed_managed;
+          body_sha256        = EXCLUDED.body_sha256;
         -- approval_status is now mirrored from the source row on insert and update (D-01/D-02);
         -- is_visible, is_hidden, is_evergreen remain operator-owned and are intentionally excluded.
         -- body_sha256 is OVERWRITTEN from EXCLUDED (D-09) so a re-distill's new hash always lands.
-        -- seed_managed is OVERWRITTEN from EXCLUDED (SYNC-17/D-01) so a row's classification stays
-        -- current on insert and update through this content-only path.
         """;
 
     private const string PostgresCreateTableSql = """
@@ -843,7 +814,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
           approval_status    TEXT NOT NULL DEFAULT 'pending',
           body_sha256        TEXT NULL,
           awaiting_confirm_utc TIMESTAMPTZ NULL,
-          seed_managed       BOOLEAN NULL,
           UNIQUE (natural_key_type, natural_key_value)
         );
         """;
@@ -869,7 +839,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
           approval_status    TEXT NOT NULL DEFAULT 'pending',
           body_sha256        TEXT NULL,
           awaiting_confirm_utc TEXT NULL,
-          seed_managed       INTEGER NULL,
           UNIQUE (natural_key_type, natural_key_value)
         );
         """;
