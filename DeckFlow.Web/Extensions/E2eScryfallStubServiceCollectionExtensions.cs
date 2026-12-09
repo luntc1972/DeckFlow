@@ -17,24 +17,26 @@ public static class E2eScryfallStubServiceCollectionExtensions
     internal static IServiceCollection AddDeckFlowE2eScryfallStub(this IServiceCollection services, IHostEnvironment environment, string? rawValue)
     {
         string? value = rawValue?.Trim();
-        bool active = !string.IsNullOrEmpty(value);
-        if (active && !environment.IsDevelopment())
+        // Why: the view reads the status even when the stub is inactive.
+        if (string.IsNullOrEmpty(value))
+        {
+            services.AddSingleton(new E2eScryfallStubStatus(false));
+            return services;
+        }
+
+        if (!environment.IsDevelopment())
         {
             throw new InvalidOperationException($"Unset {StubEnvironmentVariable} in {environment.EnvironmentName}; the stub is Development-only.");
         }
 
-        if (active && value != "1" && !string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+        if (value != "1" && !string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException($"Invalid {StubEnvironmentVariable} value '{value}'; accepted values are 1 and true.");
         }
 
-        // Why: the view reads the status even when the stub is inactive.
-        services.AddSingleton(new E2eScryfallStubStatus(active));
-        if (active)
-        {
-            services.AddHttpClient("scryfall-rest").ConfigurePrimaryHttpMessageHandler(sp =>
-                new E2eScryfallStubHandler(sp.GetRequiredService<ILogger<E2eScryfallStubHandler>>()));
-        }
+        services.AddSingleton(new E2eScryfallStubStatus(true));
+        services.AddHttpClient("scryfall-rest").ConfigurePrimaryHttpMessageHandler(sp =>
+            new E2eScryfallStubHandler(sp.GetRequiredService<ILogger<E2eScryfallStubHandler>>()));
 
         return services;
     }
