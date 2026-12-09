@@ -21,6 +21,7 @@ internal static class AgentToolCommands
         var command = new Command("tool", "Run agent tools and emit a single JSON envelope.");
         command.AddCommand(CommanderCategoriesTool.Create(context));
         command.AddCommand(CategorySuggestTool.Create(context));
+        command.AddCommand(PrimerTool.Create(context));
         return command;
     }
 
