@@ -268,7 +268,7 @@ internal static class DeckCommandRunners
             var entries = await CreateDeckEntryLoader().LoadAsync(
                 new DeckLoadRequest(DeckPlatform.Moxfield, DeckInputKind.PublicUrl, url, ExcludeMaybeboard: true));
             Directory.CreateDirectory(output.DirectoryName ?? Directory.GetCurrentDirectory());
-            MoxfieldTextExporter.WriteFile(entries, output.FullName);
+            MoxfieldTextExporter.WriteFile(entries, output.FullName, includeCommanderSection: true);
             Console.WriteLine($"Wrote Moxfield deck file: {output.FullName}");
             var commanders = entries
                 .Where(e => string.Equals(e.Board, "commander", StringComparison.OrdinalIgnoreCase))

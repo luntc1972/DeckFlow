@@ -102,6 +102,76 @@ public sealed class ExporterTests
     }
 
     [Fact]
+    public void ToText_WithCommanderSection_WritesCommanderOnceAndPreservesMainFormatting()
+    {
+        var entries = new List<DeckEntry>
+        {
+            new() { Name = "Tymna the Weaver", NormalizedName = "tymna the weaver", Quantity = 1, Board = "commander" },
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard", SetCode = "cmm", CollectorNumber = "405", Category = "Ramp, Artifact", IsFoil = true }
+        };
+
+        var text = MoxfieldTextExporter.ToText(entries, includeCommanderSection: true);
+        var mainText = MoxfieldTextExporter.ToText([entries[1]]);
+        var expected = string.Join(Environment.NewLine, "Commander:", "1 Tymna the Weaver", "", mainText);
+
+        Assert.Equal(expected, text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ToText_WithCommanderSection_RoundTripsCommanderBoardsAndMainCount(bool hasPartner)
+    {
+        var entries = new List<DeckEntry>
+        {
+            new() { Name = "Tymna the Weaver", NormalizedName = "tymna the weaver", Quantity = 1, Board = "commander" },
+            new() { Name = "Island", NormalizedName = "island", Quantity = 3, Board = "mainboard" },
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }
+        };
+        if (hasPartner)
+        {
+            entries.Add(new DeckEntry { Name = "Thrasios, Triton Hero", NormalizedName = "thrasios triton hero", Quantity = 1, Board = "commander" });
+        }
+
+        var text = MoxfieldTextExporter.ToText(entries, includeCommanderSection: true);
+        var parsed = new MoxfieldParser().ParseText(text);
+
+        Assert.Equal(4, parsed.Where(entry => entry.Board == "mainboard").Sum(entry => entry.Quantity));
+        Assert.Equal(
+            hasPartner ? new[] { "Thrasios, Triton Hero", "Tymna the Weaver" } : new[] { "Tymna the Weaver" },
+            parsed.Where(entry => entry.Board == "commander").Select(entry => entry.Name));
+    }
+
+    [Fact]
+    public void ToText_WithoutCommanders_OptInMatchesDefault()
+    {
+        var entries = new List<DeckEntry>
+        {
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" },
+            new() { Name = "Counterspell", NormalizedName = "counterspell", Quantity = 1, Board = "maybeboard" }
+        };
+
+        Assert.Equal(MoxfieldTextExporter.ToText(entries), MoxfieldTextExporter.ToText(entries, includeCommanderSection: true));
+    }
+
+    [Fact]
+    public void ToText_WithCommanderSection_WritesUnchangedMaybeboardAfterMain()
+    {
+        var entries = new List<DeckEntry>
+        {
+            new() { Name = "Tymna the Weaver", NormalizedName = "tymna the weaver", Quantity = 1, Board = "commander" },
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" },
+            new() { Name = "Counterspell", NormalizedName = "counterspell", Quantity = 1, Board = "maybeboard", SetCode = "mh2", CollectorNumber = "267", Category = "Interaction" }
+        };
+
+        var text = MoxfieldTextExporter.ToText(entries, includeCommanderSection: true);
+        var expectedSuffix = string.Join(Environment.NewLine, "", "1 Sol Ring", "", "Maybeboard:", "1 Counterspell (mh2) 267 #Interaction");
+
+        Assert.EndsWith(expectedSuffix, text);
+        Assert.Equal("maybeboard", new MoxfieldParser().ParseText(text).Single(entry => entry.Name == "Counterspell").Board);
+    }
+
+    [Fact]
     public void FullImportExporter_PreservesArchidektCategoriesForExistingCards()
     {
         var moxfield = new MoxfieldParser().ParseText("""

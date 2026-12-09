@@ -6,6 +6,14 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Cut Lab import errors and DeckFlow Bridge 0.1.4 (2026-12-03)
+
+- **Unmarked commander:** A pool of up to 150 cards with no Commander section now goes to the commander picker instead of being rejected as over 150 cards.
+- **Oversized pools:** The rejection message suggests deselecting the sideboard or considering list only when doing so would bring the pool within 150 cards.
+- **Moxfield URL import errors:** Import failures now show inline under the URL field instead of in a browser alert.
+- **DeckFlow Bridge 0.1.4:** When a DeckFlow origin is not allowed, the error offers a button that opens the extension's Options page, plus toolbar steps for older extension versions. Reload the extension from your browser's extensions page after updating.
+- **CLI Moxfield export:** `export-moxfield` now writes the commander section so the file round-trips through Cut Lab's paste import.
+
 ### 2026.12.6 — Cut Lab lock controls (2026-12-08)
 
 - **Lock controls:** Lock changes affecting the proposal or Kept and Deferred lists refresh them from the server. While that refresh or any decision, Re-run all rounds, what-if, adjustment, plan, or role-override request is pending, lock controls and Delete package are disabled; other Cut Lab requests cannot start while a lock refresh is pending. If the refresh fails, the lock change is undone and "Couldn't apply lock — try again." appears next to the control you used. This replaces the 2026.12.3 behavior where the local lock was retained after a refresh failure, and the 2026.12.4 behavior where lock changes during a pending request were accepted and then reverted.

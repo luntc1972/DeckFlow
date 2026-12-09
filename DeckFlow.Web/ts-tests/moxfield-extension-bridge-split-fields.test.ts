@@ -52,23 +52,29 @@ afterEach(() => {
 });
 
 describe('moxfield extension bridge split-field prompt forms', () => {
-  it('does not throw for prompt deck comparison split fields', () => {
+  it('renders mobile guidance beside both prompt deck comparison URLs', () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const form = document.querySelector<HTMLFormElement>('form[data-cache-key="prompt-deck-comparison"]')!;
 
     expect(() => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     }).not.toThrow();
-    expect(alertSpy).toHaveBeenCalledTimes(1);
+    for (const name of ['DeckAUrl', 'DeckBUrl']) {
+      const input = form.querySelector(`input[name="${name}"]`)!;
+      expect(input.nextElementSibling?.getAttribute('role')).toBe('alert');
+    }
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 
-  it('does not throw for prompt cEDH meta-gap split fields', () => {
+  it('renders mobile guidance beside the prompt cEDH meta-gap URL', () => {
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const form = document.querySelector<HTMLFormElement>('form[data-cache-key="prompt-cedh-meta-gap"]')!;
 
     expect(() => {
       form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     }).not.toThrow();
-    expect(alertSpy).toHaveBeenCalledTimes(1);
+    const input = form.querySelector('input[name="DeckUrl"]')!;
+    expect(input.nextElementSibling?.getAttribute('role')).toBe('alert');
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 });

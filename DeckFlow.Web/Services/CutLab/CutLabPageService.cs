@@ -317,13 +317,10 @@ internal sealed class CutLabPageService : ICutLabPageService
         bool upperBoundValidationDeferred = _analysisContextBuilder.HasUnattemptedCards(resolutionPool);
         var commanderResolution = ResolveCommanderSelection(resolvedEntries, request.SelectedCommander);
 
-        int nonCommanderCardCount = CountNonCommanderCards(analyzedEntries, commanderResolution.CommanderNames);
+        int nonCommanderCardCount;
         try
         {
-            CutLabPoolValidator.ValidateCardCount(
-                nonCommanderCardCount,
-                boardCounts,
-                validateMaximum: !upperBoundValidationDeferred);
+            nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, !upperBoundValidationDeferred);
         }
         catch (InvalidOperationException exception)
         {
@@ -365,12 +362,9 @@ internal sealed class CutLabPageService : ICutLabPageService
                 planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);
             }
 
-            nonCommanderCardCount = CountNonCommanderCards(analyzedEntries, commanderResolution.CommanderNames);
             try
             {
-                CutLabPoolValidator.ValidateCardCount(
-                    nonCommanderCardCount,
-                    boardCounts);
+                nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution);
             }
             catch (InvalidOperationException exception)
             {
@@ -824,7 +818,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         if (commanderChoices.Count > 0)
         {
-            return new CommanderResolution([], commanderChoices, true);
+            return new CommanderResolution([], commanderChoices, true, HasEligibleChoices: true);
         }
 
         var fallbackChoices = entries
@@ -834,14 +828,51 @@ internal sealed class CutLabPageService : ICutLabPageService
         return new CommanderResolution([], fallbackChoices, fallbackChoices.Length > 0);
     }
 
-    private static int CountNonCommanderCards(
+    private static int ValidateAnalyzedPool(
         IReadOnlyList<DeckEntry> entries,
-        IReadOnlyList<string> commanderNames)
+        CommanderResolution commanderResolution,
+        bool validateMaximum = true)
     {
-        var commanderNameSet = commanderNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return entries
-            .Where(entry => !commanderNameSet.Contains(entry.Name))
-            .Sum(entry => entry.Quantity);
+        var commanderNames = commanderResolution.CommanderNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int mainboardCount = 0;
+        int sideboardCount = 0;
+        int maybeboardCount = 0;
+        foreach (DeckEntry entry in entries)
+        {
+            if (commanderNames.Contains(entry.Name))
+            {
+                continue;
+            }
+
+            if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
+            {
+                sideboardCount += entry.Quantity;
+            }
+            else if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
+            {
+                maybeboardCount += entry.Quantity;
+            }
+            else
+            {
+                mainboardCount += entry.Quantity;
+            }
+        }
+
+        var counts = new BoardCounts
+        {
+            MainboardCount = mainboardCount,
+            SideboardCount = sideboardCount,
+            MaybeboardCount = maybeboardCount,
+        };
+        int total = mainboardCount + sideboardCount + maybeboardCount;
+        // Why: the picker accepts one commander. A pair must be marked in the Commander section.
+        bool fitsAfterSelection = commanderResolution.HasEligibleChoices && total == CutLabPoolValidator.MaxPoolCards + 1;
+        CutLabPoolValidator.ValidateCardCount(
+            total,
+            counts,
+            validateMaximum: validateMaximum && !fitsAfterSelection,
+            commanderResolved: commanderNames.Count > 0);
+        return total;
     }
 
     private static IReadOnlySet<string> BuildAnalyzedBoards(CutLabRequest request)
@@ -1249,7 +1280,8 @@ internal sealed class CutLabPageService : ICutLabPageService
     private sealed record CommanderResolution(
         IReadOnlyList<string> CommanderNames,
         IReadOnlyList<string> CommanderChoices,
-        bool SelectionRequired);
+        bool SelectionRequired,
+        bool HasEligibleChoices = false);
 
     /// <summary>Separates analyzed deck entries from board counts before Scryfall resolution and Cut Lab validation.</summary>
     private sealed record EntryAnalysis

@@ -1,4 +1,6 @@
-importScripts('moxfield-deck-parser.js');
+if (typeof importScripts === 'function') {
+  importScripts('moxfield-deck-parser.js');
+}
 
 const API_ENDPOINTS = [
   'https://api.moxfield.com/v2/decks/all/',
@@ -6,6 +8,15 @@ const API_ENDPOINTS = [
 ];
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === 'deckflow-extension-open-options') {
+    const runtime = globalThis.browser?.runtime ?? chrome.runtime;
+    runtime.openOptionsPage().then(
+      () => sendResponse({ ok: true }),
+      () => sendResponse({ ok: false })
+    );
+    return true;
+  }
+
   if (message?.type === 'moxfield-fetch-deck' && typeof message.deckId === 'string') {
     fetchDeckPayload(message.deckId)
       .then((result) => sendResponse(result))

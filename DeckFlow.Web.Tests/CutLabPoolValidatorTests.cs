@@ -41,7 +41,7 @@ public sealed class CutLabPoolValidatorTests
             }));
 
         Assert.Equal(
-            $"This pool has {nonCommanderCardCount} non-commander cards — over Cut Lab's 150 max. Main {nonCommanderCardCount} · Sideboard 0 · Considering/Maybe 0. Deselect the sideboard or considering list to fit.",
+            $"This pool has {nonCommanderCardCount} non-commander cards — over Cut Lab's 150 max. Main {nonCommanderCardCount} · Sideboard 0 · Considering/Maybe 0.",
             exception.Message);
     }
 
@@ -74,6 +74,42 @@ public sealed class CutLabPoolValidatorTests
         Assert.Contains("Main 120", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Sideboard 22", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Considering/Maybe 12", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true, 160, 1, 0, "")]
+    [InlineData(false, 160, 1, 0, "")]
+    [InlineData(true, 150, 2, 3, "Deselect both the sideboard and considering list to fit.")]
+    [InlineData(false, 150, 2, 3, "Deselect both the sideboard and considering list to fit.")]
+    [InlineData(true, 149, 2, 1, "Deselect the sideboard to fit.")]
+    [InlineData(false, 149, 2, 1, "Deselect the sideboard to fit.")]
+    [InlineData(true, 149, 1, 2, "Deselect the considering list to fit.")]
+    [InlineData(false, 149, 1, 2, "Deselect the considering list to fit.")]
+    [InlineData(true, 149, 1, 1, "Deselect the sideboard or considering list to fit.")]
+    [InlineData(false, 149, 1, 1, "Deselect the sideboard or considering list to fit.")]
+    public void ValidateCardCount_OverMaximum_OnlySuggestsRemovalsThatFit(
+        bool commanderResolved,
+        int mainboardCount,
+        int sideboardCount,
+        int consideringCount,
+        string expectedAdvice)
+    {
+        var boardCounts = new BoardCounts
+        {
+            MainboardCount = mainboardCount,
+            SideboardCount = sideboardCount,
+            MaybeboardCount = consideringCount,
+        };
+        var exception = Assert.Throws<InvalidOperationException>(() => CutLabPoolValidator.ValidateCardCount(
+            mainboardCount + sideboardCount + consideringCount,
+            boardCounts,
+            commanderResolved: commanderResolved));
+
+        const string AdvicePrefix = "Deselect ";
+        int adviceStart = exception.Message.IndexOf(AdvicePrefix, StringComparison.Ordinal);
+        string advice = adviceStart < 0 ? string.Empty : exception.Message[adviceStart..];
+
+        Assert.Equal(expectedAdvice, advice);
     }
 
     [Fact]

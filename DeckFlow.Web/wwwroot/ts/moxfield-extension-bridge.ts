@@ -11,6 +11,7 @@
 // which form inputs to wire, never the prompt-packets persistence/reset logic (which stays in
 // deck-sync.ts, see REFACTOR-TRIAGE.md row 1b).
 type MoxfieldImportTask = {
+  field: HTMLInputElement | HTMLTextAreaElement;
   url: string;
   applyImportedText: (deckText: string) => void;
 };
@@ -49,7 +50,6 @@ type ExtensionBridgePingResponse = {
   type: 'deckflow-extension-ping-response';
   requestId: string;
   allowed?: boolean;
-  optionsUrl?: string;
 };
 
 type ExtensionBridgeResponse = ExtensionBridgeSuccessResponse | ExtensionBridgeErrorResponse | ExtensionBridgePingResponse;
@@ -107,7 +107,6 @@ const postExtensionBridgeRequest = async (type: 'deckflow-extension-ping' | 'dec
 type DeckFlowExtensionStatus = {
   installed: boolean;
   allowed: boolean;
-  optionsUrl?: string;
 };
 
 const getDeckFlowExtensionStatus = async (): Promise<DeckFlowExtensionStatus> => {
@@ -119,8 +118,7 @@ const getDeckFlowExtensionStatus = async (): Promise<DeckFlowExtensionStatus> =>
 
     return {
       installed: true,
-      allowed: response.allowed !== false,
-      optionsUrl: response.optionsUrl
+      allowed: response.allowed !== false
     };
   } catch {
     return { installed: false, allowed: false };
@@ -134,22 +132,12 @@ const importMoxfieldDeckTextViaExtension = async (url: string): Promise<string> 
   }
 
   if (!response.ok) {
-    throw new Error(response.error || 'The browser extension could not import this Moxfield deck.');
+    throw Object.assign(new Error(response.error || 'The browser extension could not import this Moxfield deck.'), {
+      optionsUrl: response.optionsUrl,
+    });
   }
 
   return response.deckText;
-};
-
-const promptToConfigureMoxfieldExtensionOrigin = (optionsUrl?: string): boolean => {
-  const shouldOpenOptions = window.confirm(
-    `The DeckFlow extension is installed, but ${window.location.origin} is not allowed yet. Open the extension options to allow this origin?`
-  );
-
-  if (shouldOpenOptions && optionsUrl) {
-    window.open(optionsUrl, '_blank', 'noopener');
-  }
-
-  return shouldOpenOptions;
 };
 
 const resubmitFormBypassingExtension = (form: HTMLFormElement, submitter: HTMLElement | null): void => {
@@ -172,6 +160,7 @@ const createSelectBackedImportTask = (
   }
 
   return {
+    field: urlInput,
     url: urlInput.value.trim(),
     applyImportedText: (deckText: string) => {
       textInput.value = deckText;
@@ -188,6 +177,7 @@ const createTextareaImportTask = (sourceInput: HTMLTextAreaElement): MoxfieldImp
   }
 
   return {
+    field: sourceInput,
     url: sourceInput.value.trim(),
     applyImportedText: (deckText: string) => {
       sourceInput.value = deckText;
@@ -290,7 +280,7 @@ const collectMoxfieldImportTasks = (form: HTMLFormElement): MoxfieldImportTask[]
     }
 
     return [{
-      url: task.url,
+      ...task,
       applyImportedText: (deckText: string) => {
         task.applyImportedText(deckText);
 
@@ -309,12 +299,64 @@ const collectMoxfieldImportTasks = (form: HTMLFormElement): MoxfieldImportTask[]
   return [];
 };
 
+const bridgeErrorSelector = '[data-moxfield-bridge-error]';
+
+const showBridgeFailure = (
+  tasks: readonly MoxfieldImportTask[],
+  message: string,
+  createControl?: () => HTMLElement
+): void => {
+  for (const { field } of tasks) {
+    const error = document.createElement('div');
+    error.className = 'error-banner';
+    error.setAttribute('role', 'alert');
+    error.setAttribute('data-moxfield-bridge-error', '');
+    for (const text of message.split('\n\n')) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      error.append(paragraph);
+    }
+    if (createControl) {
+      error.append(createControl());
+    }
+
+    const previousError = field.nextElementSibling;
+    if (previousError?.matches(bridgeErrorSelector)) {
+      previousError.replaceWith(error);
+    } else {
+      field.after(error);
+    }
+  }
+
+  window.abortBridgeBusy?.();
+};
+
+const showOriginFailure = (tasks: readonly MoxfieldImportTask[]): void => {
+  showBridgeFailure(
+    tasks,
+    `The DeckFlow Bridge extension is installed but ${window.location.origin} is not on its allow list. `
+    + 'Add this origin in extension Options, then retry.\n\n'
+    + 'In your browser toolbar, open the extension menu, select DeckFlow Bridge, then choose Options.',
+    () => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Open extension Options';
+      button.addEventListener('click', () => {
+        window.postMessage({ source: 'deckflow-web', type: 'deckflow-extension-open-options' }, window.location.origin);
+      });
+      return button;
+    }
+  );
+};
+
 const attachMoxfieldExtensionImport = (): void => {
   document.addEventListener('submit', async event => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) {
       return;
     }
+
+    form.querySelectorAll(bridgeErrorSelector).forEach(error => error.remove());
 
     if (form.dataset.extensionBridgeBypass === 'true') {
       delete form.dataset.extensionBridgeBypass;
@@ -330,61 +372,60 @@ const attachMoxfieldExtensionImport = (): void => {
     const submitter = (event as SubmitEvent).submitter as HTMLElement | null;
 
     if (isMobileBrowser()) {
-      window.alert(
+      showBridgeFailure(
+        tasks,
         'Moxfield URLs require the desktop DeckFlow Bridge extension, which is not available on mobile browsers. '
         + 'Open your deck in Moxfield, tap Bulk Edit, copy the Main Deck contents, and paste them into the text field here. '
         + 'Tags are preserved.'
       );
-      window.abortBridgeBusy?.();
       return;
     }
 
     const extensionStatus = await getDeckFlowExtensionStatus();
 
     if (!extensionStatus.installed) {
-      window.alert(
+      showBridgeFailure(
+        tasks,
         'Moxfield URLs require the DeckFlow Bridge extension. '
-        + 'Opening the install page now — come back and retry after installing. '
-        + 'If you cannot install the extension, switch this field to Paste text and use Moxfield Bulk Edit instead.'
+        + 'Come back and retry after installing. '
+        + 'If you cannot install the extension, switch this field to Paste text and use Moxfield Bulk Edit instead.',
+        () => {
+          const anchor = document.createElement('a');
+          anchor.href = getExtensionInstallUrl();
+          anchor.textContent = 'Open the install page';
+          anchor.target = '_blank';
+          anchor.rel = 'noopener';
+          return anchor;
+        }
       );
-      window.open(getExtensionInstallUrl(), '_blank', 'noopener');
-      window.abortBridgeBusy?.();
       return;
     }
 
     if (!extensionStatus.allowed) {
-      window.alert(
-        `The DeckFlow Bridge extension is installed but ${window.location.origin} is not on its allow list. `
-        + 'Opening extension Options now — add this origin, then retry.'
-      );
-      if (extensionStatus.optionsUrl) {
-        window.open(extensionStatus.optionsUrl, '_blank', 'noopener');
-      }
-      window.abortBridgeBusy?.();
+      showOriginFailure(tasks);
       return;
     }
 
-    try {
-      for (const task of tasks) {
+    for (const task of tasks) {
+      try {
         const deckText = await importMoxfieldDeckTextViaExtension(task.url);
         task.applyImportedText(deckText);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const optionsUrl = error && typeof error === 'object' && 'optionsUrl' in error
-        ? String((error as { optionsUrl?: string }).optionsUrl ?? '')
-        : '';
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const optionsUrl = error && typeof error === 'object' && 'optionsUrl' in error
+          ? String(error.optionsUrl ?? '')
+          : '';
 
-      if (optionsUrl && /not allowed/i.test(message)) {
-        promptToConfigureMoxfieldExtensionOrigin(optionsUrl);
-      } else {
-        window.alert(
-          `DeckFlow could not import this Moxfield URL through the browser extension:\n\n${message}\n\nRetry, or switch to Paste text and use Moxfield Bulk Edit.`
-        );
+        if (optionsUrl && /not allowed/i.test(message)) {
+          showOriginFailure([task]);
+        } else {
+          showBridgeFailure(
+            [task],
+            `DeckFlow could not import this Moxfield URL through the browser extension:\n\n${message}\n\nRetry, or switch to Paste text and use Moxfield Bulk Edit.`
+          );
+        }
+        return;
       }
-
-      window.abortBridgeBusy?.();
-      return;
     }
 
     resubmitFormBypassingExtension(form, submitter);
