@@ -27,6 +27,7 @@ internal static class AgentToolCommands
         command.AddCommand(ManabaseTool.Create(context));
         command.AddCommand(DiffTool.Create(context));
         command.AddCommand(CutLabTool.Create(context));
+        command.AddCommand(DiscoverTool.Create(context));
         return command;
     }
 

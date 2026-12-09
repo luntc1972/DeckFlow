@@ -136,6 +136,7 @@ public sealed class AgentToolCommandsTests
     [InlineData("primer --deck missing-deck-input --bracket 3")]
     [InlineData("manabase --deck missing-deck-input")]
     [InlineData("cutlab --deck missing-deck-input")]
+    [InlineData("discover --commander X --role ramp")]
     public async Task Tool_MissingProdKey_Exit3(string command)
     {
         using var fixture = new KnowledgeToolFixture();
