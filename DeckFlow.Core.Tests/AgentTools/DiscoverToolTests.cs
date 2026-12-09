@@ -90,15 +90,36 @@ public sealed class DiscoverToolTests
     [Fact]
     public async Task Discover_ProviderHttp503_Exit4NotEmptySuccess()
     {
-        using var fixture = new DiscoverToolFixture { Failure = new HttpRequestException("unavailable", null, HttpStatusCode.ServiceUnavailable) };
+        using var fixture = new DiscoverToolFixture { Failure = new DiscoverySearchException("unavailable", null, HttpStatusCode.ServiceUnavailable) };
         Assert.Equal(4, await fixture.InvokeAsync(Local));
         AssertError(fixture, "tool-error", "Scryfall search failed: HTTP 503");
     }
 
     [Fact]
+    public async Task Discover_DeckLoadHttpFailure_MessageDoesNotNameScryfall()
+    {
+        using var fixture = new DiscoverToolFixture { Failure = new HttpRequestException("Deck not found", null, HttpStatusCode.NotFound) };
+        Assert.Equal(4, await fixture.InvokeAsync(Local));
+        AssertError(fixture, "tool-error", "Deck not found");
+        using var json = JsonDocument.Parse(fixture.Stdout.ToString());
+        Assert.DoesNotContain("Scryfall", json.RootElement.GetProperty("error").GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Discover_ProviderTransportFailure_ReportsInnerMessage()
+    {
+        using var fixture = new DiscoverToolFixture
+        {
+            Failure = new DiscoverySearchException("Search failed", new HttpRequestException("Connection failed"), null)
+        };
+        Assert.Equal(4, await fixture.InvokeAsync(Local));
+        AssertError(fixture, "tool-error", "Scryfall search failed: Connection failed");
+    }
+
+    [Fact]
     public async Task Discover_ProviderNoData_Exit4NotEmptySuccess()
     {
-        using var fixture = new DiscoverToolFixture { Failure = new InvalidOperationException("No data") };
+        using var fixture = new DiscoverToolFixture { Failure = new DiscoverySearchException("No data", null, null) };
         Assert.Equal(4, await fixture.InvokeAsync(Local));
         AssertError(fixture, "tool-error", "No data");
     }

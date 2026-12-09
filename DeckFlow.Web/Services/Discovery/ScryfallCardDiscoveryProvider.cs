@@ -48,17 +48,25 @@ public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
                 return new DiscoverySearchPage([], false);
             }
 
+            if ((int)response.StatusCode == 0)
+            {
+                throw new DiscoverySearchException(
+                    response.ErrorException?.Message ?? response.ErrorMessage ?? "Scryfall search transport failure.",
+                    response.ErrorException,
+                    null);
+            }
+
             if ((int)response.StatusCode < 200 || (int)response.StatusCode >= 300)
             {
-                throw new HttpRequestException(
+                throw new DiscoverySearchException(
                     $"Scryfall search returned HTTP {(int)response.StatusCode}.",
-                    null,
+                    response.ErrorException,
                     response.StatusCode);
             }
 
             if (response.Data?.Data is null)
             {
-                throw new InvalidOperationException("Scryfall search returned no data.");
+                throw new DiscoverySearchException("Scryfall search returned no data.", response.ErrorException, null);
             }
 
             cards.AddRange(response.Data.Data);

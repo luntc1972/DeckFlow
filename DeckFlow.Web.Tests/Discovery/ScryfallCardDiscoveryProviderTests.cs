@@ -21,7 +21,7 @@ public sealed class ScryfallCardDiscoveryProviderTests
     [Fact]
     public async Task SearchAsync_Final429_Throws()
     {
-        var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+        var exception = await Assert.ThrowsAsync<DiscoverySearchException>(() =>
             Provider(_ => Response(HttpStatusCode.TooManyRequests)).SearchAsync(Query));
         Assert.Equal(HttpStatusCode.TooManyRequests, exception.StatusCode);
     }
@@ -29,7 +29,7 @@ public sealed class ScryfallCardDiscoveryProviderTests
     [Fact]
     public async Task SearchAsync_503_Throws()
     {
-        var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+        var exception = await Assert.ThrowsAsync<DiscoverySearchException>(() =>
             Provider(_ => Response(HttpStatusCode.ServiceUnavailable)).SearchAsync(Query));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, exception.StatusCode);
     }
@@ -37,9 +37,24 @@ public sealed class ScryfallCardDiscoveryProviderTests
     [Fact]
     public async Task SearchAsync_200WithNullData_Throws()
     {
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var exception = await Assert.ThrowsAsync<DiscoverySearchException>(() =>
             Provider(_ => Response(HttpStatusCode.OK)).SearchAsync(Query));
         Assert.Equal("Scryfall search returned no data.", exception.Message);
+    }
+
+    [Fact]
+    public async Task SearchAsync_TransportFailure_ThrowsDiscoverySearchException()
+    {
+        var inner = new HttpRequestException("Connection failed.");
+        var response = Response(default);
+        response.ErrorException = inner;
+        response.ResponseStatus = ResponseStatus.Error;
+        var exception = await Assert.ThrowsAsync<DiscoverySearchException>(() =>
+            Provider(_ => response).SearchAsync(Query));
+        Assert.Same(inner, exception.InnerException);
+        Assert.Null(exception.StatusCode);
+        Assert.Contains(inner.Message, exception.Message);
+        Assert.DoesNotContain("HTTP 0", exception.Message);
     }
 
     [Fact]

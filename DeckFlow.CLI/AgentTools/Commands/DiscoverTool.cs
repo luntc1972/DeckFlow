@@ -78,9 +78,12 @@ internal static class DiscoverTool
             {
                 throw new AgentToolInputException(exception.Message);
             }
-            catch (HttpRequestException exception) when (exception.StatusCode is not null)
+            catch (DiscoverySearchException exception)
             {
-                return new AgentToolOutcome(null, null, [], $"Scryfall search failed: HTTP {(int)exception.StatusCode.Value}");
+                string detail = exception.StatusCode is not null
+                    ? $"HTTP {(int)exception.StatusCode.Value}"
+                    : exception.InnerException?.Message ?? exception.Message;
+                return new AgentToolOutcome(null, null, [], $"Scryfall search failed: {detail}");
             }
 
             var candidates = result.Candidates.Select(candidate => new DiscoveryCandidateData(
