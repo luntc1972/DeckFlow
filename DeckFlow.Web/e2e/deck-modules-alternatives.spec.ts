@@ -91,7 +91,7 @@ test('chip selects; Edit details and Done editing edit explicitly', async ({ pag
   await expect(form.add).toBeVisible();
 });
 
-test('Edit details rejects a blank name with the edit wording and keeps the original name', async ({ page }) => {
+async function editPlanA(page: Page) {
   await page.goto('/deck-modules');
   await importDeck(page);
   const form = alternativeForm(page);
@@ -102,11 +102,15 @@ test('Edit details rejects a blank name with the edit wording and keeps the orig
 
   const selected = form.chips.and(page.locator('[aria-pressed="true"]'));
   const heading = page.getByRole('heading', { name: 'Editing: Plan A', exact: true });
+  return { form, selected, heading };
+}
+
+test('Edit details rejects a blank name with the edit wording and keeps the original name', async ({ page }) => {
+  const { form, selected, heading } = await editPlanA(page);
   const done = page.getByRole('button', { name: 'Done editing', exact: true });
   for (const name of ['', '   ']) {
     await form.name.fill(name);
     await expect(form.editError).toHaveText('Enter a strategy name before saving the alternative.');
-    await expect(form.editError).not.toContainText('before adding');
     await expect(form.error).toBeEmpty();
     await expect(heading).toBeVisible();
     await expect(selected).toContainText('Plan A');
@@ -115,10 +119,8 @@ test('Edit details rejects a blank name with the edit wording and keeps the orig
 
   await form.name.fill('Plan A');
   await expect(form.editError).toBeEmpty();
-  await expect(form.editError).not.toContainText('before adding');
   await form.name.fill('');
   await expect(form.editError).toHaveText('Enter a strategy name before saving the alternative.');
-  await expect(form.editError).not.toContainText('before adding');
   await done.click();
   await expect(form.editError).toBeEmpty();
   await expect(done).toBeHidden();
@@ -126,16 +128,7 @@ test('Edit details rejects a blank name with the edit wording and keeps the orig
 });
 
 test('Edit details rejects a duplicate name and then applies a valid rename', async ({ page }) => {
-  await page.goto('/deck-modules');
-  await importDeck(page);
-  const form = alternativeForm(page);
-  await addCombatAlternative(page, 'Plan A');
-  await addCombatAlternative(page, 'Plan B');
-  await form.chips.filter({ hasText: 'Plan A' }).click();
-  await page.locator('[data-deck-modules-edit]').click();
-
-  const selected = form.chips.and(page.locator('[aria-pressed="true"]'));
-  const heading = page.getByRole('heading', { name: 'Editing: Plan A', exact: true });
+  const { form, selected, heading } = await editPlanA(page);
   await form.name.fill('Plan B');
   await expect(form.editError).toHaveText('An alternative named "Plan B" already exists. Choose a different name.');
   await expect(form.chips.filter({ hasText: 'Plan B' })).toHaveCount(1);
