@@ -44,6 +44,11 @@ const webServerWslEnv = existsSync(windowsDotnetPath)
   ? `${process.env.WSLENV ? `${process.env.WSLENV}:` : ''}ContentKb__ContentBase/p:DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP:DECKFLOW_E2E_SCRYFALL_STUB`
   : process.env.WSLENV;
 const baseIgnore = contentKbE2eFixtureSkipReason ? [contentKbIgnore] : [];
+const primaryIgnore = [...baseIgnore, stubSpec];
+const desktopUse = {
+  ...devices['Desktop Chrome'],
+  viewport: { width: 1280, height: 900 },
+};
 const sharedServerEnv = {
   ASPNETCORE_ENVIRONMENT: 'Development',
   DECKFLOW_DISABLE_AUTO_BROWSER: 'true',
@@ -56,9 +61,7 @@ const sharedServerEnv = {
 
 export default defineConfig({
   testDir: './e2e',
-  testIgnore: contentKbE2eFixtureSkipReason
-    ? contentKbIgnore
-    : undefined,
+  testIgnore: baseIgnore,
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   // Single-worker on CI: the cut-lab decide/tuning specs each drive a
@@ -84,15 +87,12 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium-desktop',
-      testIgnore: [...baseIgnore, stubSpec],
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 900 },
-      },
+      testIgnore: primaryIgnore,
+      use: desktopUse,
     },
     {
       name: 'chromium-mobile',
-      testIgnore: [...baseIgnore, stubSpec],
+      testIgnore: primaryIgnore,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 390, height: 844 },
@@ -116,8 +116,7 @@ export default defineConfig({
       testMatch: stubSpec,
       retries: 0,
       use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1280, height: 900 },
+        ...desktopUse,
         baseURL: `http://localhost:${stubPort}`,
       },
     }] : []),
