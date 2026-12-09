@@ -41,10 +41,21 @@ public sealed class ResiliencePipelineFactoryTests
     [InlineData("scryfall")]
     [InlineData("render")]
     [InlineData("moxfield")]
+    [InlineData("moxfield-fallback")]
     public void EveryNamedPipeline_Resolves(string name)
     {
         var pipeline = Provider.GetPipeline<RestResponse>(name);
         Assert.NotNull(pipeline);
+    }
+
+    [Fact]
+    public void MoxfieldFallbackPipeline_RegisteredOptions_Has30SecondTotalTimeoutAndNoCircuitBreaker()
+    {
+        var strategies = ResiliencePipelineFactory.GetMoxfieldFallbackStrategyOptions();
+
+        Assert.Collection(strategies,
+            strategy => Assert.Equal(System.TimeSpan.FromSeconds(30), Assert.IsType<TimeoutStrategyOptions>(strategy).Timeout),
+            strategy => Assert.Equal(1, Assert.IsType<Polly.Retry.RetryStrategyOptions<RestResponse>>(strategy).MaxRetryAttempts));
     }
 
     [Theory]
