@@ -47,6 +47,64 @@ public sealed class CutLabAnalysisContextBuilderTests
     }
 
     [Fact]
+    public async Task BuildAsync_FoodMakerWithTokenManaEnabler_GrantsRampAndCountsIt()
+    {
+        CutLabAnalysisContext context = await BuildTokenRampContextAsync("Jaheira", "Tokens you control have \"{T}: Add {G}.\"");
+
+        Assert.Contains("ramp", context.RolesByCardName["Rosie"]);
+        Assert.Contains("ramp", context.RolesByCardName["Martha"]);
+        Assert.DoesNotContain("other", context.RolesByCardName["Rosie"]);
+        Assert.Equal(CutLabRoleOverrideRules.CanonicalOrder.Where(context.RolesByCardName["Rosie"].Contains), context.RolesByCardName["Rosie"]);
+        Assert.Equal(3, context.RoleCounts["ramp"]);
+    }
+
+    [Fact]
+    public async Task BuildAsync_FoodOnlyEnabler_GrantsRampToFoodMakerButNotClueMaker()
+    {
+        CutLabAnalysisContext context = await BuildTokenRampContextAsync("The Cabbage Merchant", "Tap two untapped Foods you control: Add one mana of any color.");
+
+        Assert.Contains("ramp", context.RolesByCardName["Rosie"]);
+        Assert.DoesNotContain("ramp", context.RolesByCardName["Martha"]);
+        Assert.Equal(2, context.RoleCounts["ramp"]);
+    }
+
+    [Fact]
+    public async Task BuildAsync_FoodMakerWithoutEnabler_DoesNotGrantRamp()
+    {
+        CutLabAnalysisContext context = await BuildTokenRampContextAsync(null, null);
+
+        Assert.DoesNotContain("ramp", context.RolesByCardName["Rosie"]);
+        Assert.Equal(0, context.RoleCounts.GetValueOrDefault("ramp"));
+    }
+
+    private static async Task<CutLabAnalysisContext> BuildTokenRampContextAsync(string? enablerName, string? enablerText)
+    {
+        List<ScryfallCard> cards =
+        [
+            Spell("Commander", "Legendary Creature"),
+            Spell("Rosie", "Legendary Creature", oracleText: "When Rosie Cotton enters, create a Food token."),
+            Spell("Martha", "Legendary Creature", oracleText: "When Martha Jones enters, investigate."),
+        ];
+        List<CutLabPoolCard> pool =
+        [
+            PoolCard("Commander", "Legendary Creature", isCommander: true),
+            PoolCard("Rosie", "Legendary Creature"),
+            PoolCard("Martha", "Legendary Creature"),
+        ];
+        if (enablerName is not null)
+        {
+            cards.Add(Spell(enablerName, "Legendary Creature", oracleText: enablerText));
+            pool.Add(PoolCard(enablerName, "Legendary Creature"));
+        }
+
+        var resolver = new CountingResolver(cards);
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            new LocalSpellbookService(), new FakeCategoryKnowledgeStore());
+        return await builder.BuildAsync(pool, "Focused", ["Commander"]);
+    }
+
+    [Fact]
     public async Task BuildAsync_ReturnsAnalyzedCardsAndRoleCounts()
     {
         IReadOnlyList<CutLabPoolCard> workingList =
