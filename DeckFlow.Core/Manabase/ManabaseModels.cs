@@ -486,6 +486,9 @@ public sealed record ManabaseDeck
     /// <summary>Mean mana value of the non-land cards.</summary>
     public required double AverageManaValue { get; init; }
 
+    /// <summary>Average mana value capped per spell for mulligan decisions; null falls back to AverageManaValue.</summary>
+    public double? MulliganAverageManaValue { get; init; }
+
     /// <summary>Count of ramp/card-draw spells of mana value 2 or less, excluding commanders.</summary>
     public int RampAndDrawUnderThree { get; init; }
 

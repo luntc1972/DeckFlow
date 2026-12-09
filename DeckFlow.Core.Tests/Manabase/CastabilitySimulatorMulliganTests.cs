@@ -181,6 +181,61 @@ public sealed class CastabilitySimulatorMulliganTests
             $"high-curve should keep more land-heavy 7s (high {high.Kept7Trials} vs normal {normal.Kept7Trials})");
     }
 
+    [Theory]
+    [InlineData("Simulate")]
+    [InlineData("SimulatePlanPresence")]
+    [InlineData("SimulateCurveCoverage")]
+    public void MulliganAverageSet_OverridesAverageManaValue_InEverySimEntryPoint(string entryPoint)
+    {
+        ManabaseDeck low = LandHeavyDeck(2.5) with
+        {
+            Spells = Enumerable.Range(0, 30).Select(i => BlueSpell() with
+            {
+                Name = $"Spell {i}",
+                ManaValue = 1 + i % 5,
+                PlanRoles = PlanRole.Payoff,
+            }).ToArray(),
+        };
+        ManabaseDeck high = low with { AverageManaValue = 3.5 };
+        ManabaseDeck overridden = low with { MulliganAverageManaValue = 3.5 };
+        object Run(ManabaseDeck deck) => entryPoint switch
+        {
+            "Simulate" => Simulate(deck, BlueSpell()),
+            "SimulatePlanPresence" => CastabilitySimulator.SimulatePlanPresence(deck, deck.TotalCards, 4000),
+            _ => CastabilitySimulator.SimulateCurveCoverage(deck, deck.TotalCards, 4000),
+        };
+        string Scalars(object value) => value is double number ? number.ToString("R") : string.Join("|",
+            value.GetType().GetProperties().Where(p => p.PropertyType.IsValueType || p.PropertyType == typeof(string))
+                .Select(p => p.GetValue(value)));
+        Assert.NotEqual(Scalars(Run(low)), Scalars(Run(high)));
+        Assert.Equal(Scalars(Run(high)), Scalars(Run(overridden)));
+        Assert.Equal(Scalars(Run(high)), Scalars(Run(high with { MulliganAverageManaValue = null })));
+    }
+
+    [Fact]
+    public void Simulate_ClassifiedDeckWithMvOutliers_UsesClampedAverageForKeepBand()
+    {
+        ManabaseDeck Classify(int outlierMv) => ManabaseClassifier.Classify(new[]
+        {
+            new CardFact { Name = "Island", Quantity = 45, TypeLine = "Basic Land — Island", HasLandFace = true, ProducedMana = new[] { "U" } },
+        }.Concat(Enumerable.Range(0, 54).Select(i => new CardFact
+        {
+            Name = $"Spell {i}",
+            Quantity = 1,
+            TypeLine = "Creature",
+            ManaValue = i < 35 ? 2 : i < 50 ? 3 : outlierMv,
+            ManaCost = "{U}",
+        })).ToArray());
+        ManabaseDeck a = Classify(16);
+        ManabaseDeck b = Classify(7);
+        Assert.True(a.AverageManaValue >= 3.30);
+        Assert.True(a.MulliganAverageManaValue <= 2.70);
+        Assert.Equal(a.MulliganAverageManaValue, b.MulliganAverageManaValue);
+        CardCastability rowA = Simulate(a, BlueSpell());
+        CardCastability rowB = Simulate(b, BlueSpell());
+        Assert.InRange(System.Math.Abs(rowA.Kept7Trials - rowB.Kept7Trials), 0, CastabilitySimulator.DefaultTrials / 100);
+    }
+
     // ---- builders ---------------------------------------------------------------------------
 
     private static CardCastability Simulate(ManabaseDeck deck, SpellRequirement spell, int effectiveTurn = 3)

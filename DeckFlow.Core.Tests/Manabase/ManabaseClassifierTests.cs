@@ -933,6 +933,26 @@ public sealed class ManabaseClassifierTests
         Assert.Equal(ManabaseRampDrawThresholdSource.CommanderManaValue, budget.ThresholdSource);
     }
 
+    [Fact]
+    public void Classify_HighMvOutlier_MulliganAverageClampsAtSeven()
+    {
+        var cards = Enumerable.Range(0, 9).Select(i => Spell($"Spell {i}", 3, "{2}{U}"))
+            .Append(Spell("Outlier", 12, "{12}"))
+            .Append(Land("Island", 40, "U")).ToArray();
+        ManabaseDeck deck = ManabaseClassifier.Classify(cards);
+        Assert.Equal(3.9, deck.AverageManaValue);
+        Assert.Equal(3.4, deck.MulliganAverageManaValue);
+    }
+
+    [Fact]
+    public void Classify_CommanderAndLands_ExcludedFromMulliganAverage()
+    {
+        var cards = new[] { CommanderCard("Commander", "{8}{U}", 9, "Legendary Creature"),
+            Land("Island", 40, "U"), Spell("Spell", 2, "{1}{U}") };
+        ManabaseDeck deck = ManabaseClassifier.Classify(cards);
+        Assert.Equal(2.0, deck.MulliganAverageManaValue);
+    }
+
     private static CardFact Land(string name, int qty, string color) => new()
     {
         Name = name,

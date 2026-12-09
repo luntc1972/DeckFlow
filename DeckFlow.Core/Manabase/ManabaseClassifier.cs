@@ -125,6 +125,7 @@ public static class ManabaseClassifier
         int totalCards = 0;
         int commanderCount = 0;
         double mvSum = 0;
+        double mulliganMvSum = 0;
         int nonlandCount = 0;
         int rampUnderThree = 0;
         int scrySourceCreditCopies = 0;
@@ -172,6 +173,8 @@ public static class ManabaseClassifier
             if (inNinetyNine)
             {
                 mvSum += card.ManaValue * card.Quantity;
+                // Why: Cap extreme printed costs so one outlier cannot dominate the mulligan keep band.
+                mulliganMvSum += Math.Min(card.ManaValue, 7) * card.Quantity;
                 nonlandCount += card.Quantity;
             }
 
@@ -362,6 +365,7 @@ public static class ManabaseClassifier
             Sources = adjustedSources,
             Spells = spells,
             AverageManaValue = Math.Round(avgMv, 2),
+            MulliganAverageManaValue = Math.Round(nonlandCount > 0 ? mulliganMvSum / nonlandCount : 0, 2),
             RampAndDrawUnderThree = rampUnderThree,
             RampAndDrawNames = rampNames.Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             RampPieceCount = rampPieces - (0.5 * bothPieces),

@@ -30,6 +30,9 @@ namespace DeckFlow.Core.Manabase;
 /// </remarks>
 public static class CastabilitySimulator
 {
+    internal static double MulliganAverage(ManabaseDeck deck) =>
+        deck.MulliganAverageManaValue ?? deck.AverageManaValue;
+
     private const int TrueColorlessBit = 1 << 5;
     private const int SnowBit = 1 << 6;
 
@@ -371,7 +374,7 @@ public static class CastabilitySimulator
             // inert for land-counts, reshuffles the prefix, runs the London mulligan).
             int keptSize = DealHand(
                 library, shuffled, deck0, active, partialIndices, rng,
-                deck.AverageManaValue, prefix, deck.IsSingleton, colorAwareMulligan, deckColorCount);
+                MulliganAverage(deck), prefix, deck.IsSingleton, colorAwareMulligan, deckColorCount);
             // Tiny decks (some unit fixtures) can be smaller than a 7-card opener — clamp the hand.
             int handCount = Math.Min(library.Count, keptSize);
 
@@ -643,7 +646,7 @@ public static class CastabilitySimulator
         {
             int keptSize = DealHand(
                 library, shuffled, deck0, active, partialIndices, rng,
-                deck.AverageManaValue, prefix, deck.IsSingleton, colorAwareMulligan, deckColorCount);
+                MulliganAverage(deck), prefix, deck.IsSingleton, colorAwareMulligan, deckColorCount);
 
             int depthIdx = keptSize switch { 7 => 0, 6 => 1, 5 => 2, _ => -1 };
 
@@ -938,7 +941,7 @@ public static class CastabilitySimulator
         {
             int keptSize = DealHand(
                 library, shuffled, deck0, active, partialIndices, rng,
-                deck.AverageManaValue, prefix, deck.IsSingleton, colorAwareMulligan, deckColorCount);
+                MulliganAverage(deck), prefix, deck.IsSingleton, colorAwareMulligan, deckColorCount);
             int handCount = Math.Min(library.Count, keptSize);
 
             Array.Fill(posInPrefix, -1);

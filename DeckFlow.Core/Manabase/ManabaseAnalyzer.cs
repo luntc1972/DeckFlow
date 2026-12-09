@@ -837,7 +837,7 @@ public static class ManabaseAnalyzer
                 {
                     simNeed = SimRequiredSources(
                         librarySize, totalLands, color, pips, onCurveTurn,
-                        deck.AverageManaValue, deck.IsSingleton, threshold, sourceSearchTrials, sourceSearchBoundaryTrials, searchTiming);
+                        CastabilitySimulator.MulliganAverage(deck), deck.IsSingleton, threshold, sourceSearchTrials, sourceSearchBoundaryTrials, searchTiming);
                     simRequiredCache[sig] = simNeed;
                 }
 
@@ -1054,7 +1054,7 @@ public static class ManabaseAnalyzer
             {
                 simNeed = SimRequiredSpecialSources(
                     librarySize, totalLands, category, categoryPips, onCurveTurn,
-                    deck.AverageManaValue, deck.IsSingleton, threshold, sourceSearchTrials, sourceSearchBoundaryTrials, searchTiming);
+                    CastabilitySimulator.MulliganAverage(deck), deck.IsSingleton, threshold, sourceSearchTrials, sourceSearchBoundaryTrials, searchTiming);
                 simRequiredCache[sig] = simNeed;
             }
 
