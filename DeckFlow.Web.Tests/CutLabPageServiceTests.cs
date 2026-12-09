@@ -2594,34 +2594,40 @@ public sealed class CutLabPageServiceTests
             new() { Name = "Remaining", Quantity = floor, TypeLine = "Instant" },
             new() { Name = "Accepted", Quantity = 1, TypeLine = "Instant" },
             new() { Name = "Locked filler", Quantity = 100, TypeLine = "Land", IsLocked = true },
+            new() { Name = "Anchor", Quantity = 1, TypeLine = "Artifact", IsLocked = true },
         ];
         var resolver = new FakeResolver([
             Spell("Remaining", "Instant", oracleText: "Exile target creature.", cmc: 1),
             Spell("Accepted", "Instant", oracleText: "Exile target creature.", cmc: 1),
             Spell("Locked filler", "Land"),
+            Spell("Anchor", "Artifact"),
         ]);
         var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
         CutLabDecision[] decisions =
         [
             new() { CardName = "Accepted", Kind = CutLabDecisionKind.Accepted,
-                Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 },
+                Round = CutLabCutRoundEngine.Round2Key, Ordinal = 1 },
         ];
+        Dictionary<string, CutLabPlanAffinity> affinities = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Anchor"] = new([], 1),
+        };
         CutLabAnalysisContext before = await builder.BuildAsync(pool, "", []);
         Assert.Equal(floor + 1, before.RoleCounts["interaction-targeted"]);
         var initial = CutLabCutRoundEngine.BuildFindingsAndRoundPlan(
-            pool, before, floors, [], twinsEnabled: false, checkedCommanderThemesAvailable: true);
-        Assert.All(initial.RoundPlan.Queue, item => Assert.Equal(CutLabCutRoundEngine.Round1Key, item.RoundKey));
+            pool, before, floors, [], twinsEnabled: false, planAffinities: affinities, checkedCommanderThemesAvailable: false);
+        Assert.All(initial.RoundPlan.Queue, item => Assert.Equal(CutLabCutRoundEngine.Round2Key, item.RoundKey));
 
         IReadOnlyList<CutLabPoolCard> working = CutLabWorkingList.Derive(pool, decisions);
         CutLabAnalysisContext after = await builder.BuildAsync(working, "", []);
         Assert.Equal(floor, after.RoleCounts["interaction-targeted"]);
         var result = CutLabCutRoundEngine.BuildFindingsAndRoundPlan(
-            working, after, floors, decisions, twinsEnabled: false, checkedCommanderThemesAvailable: true);
+            working, after, floors, decisions, twinsEnabled: false, planAffinities: affinities, checkedCommanderThemesAvailable: false);
 
         CutLabRoundQueueItem remaining = Assert.Single(result.RoundPlan.Queue);
         Assert.Equal("Remaining", remaining.CardName);
-        Assert.NotEqual(CutLabCutRoundEngine.Round1Key, remaining.RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, remaining.RoundKey);
     }
 
     [Fact]
