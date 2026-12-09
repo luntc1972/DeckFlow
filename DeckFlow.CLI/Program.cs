@@ -58,6 +58,7 @@ var manabaseCommand = new Command("manabase", "Fetch a public deck and run the K
 var manabaseArchidektUrlOption = new Option<string?>("--archidekt-url") { Description = "Public Archidekt deck URL." };
 var manabaseMoxfieldUrlOption = new Option<string?>("--moxfield-url") { Description = "Public Moxfield deck URL." };
 var manabaseModeOption = new Option<string>("--mode", () => "casual") { Description = "Analysis profile: casual | focused | cedh (focused keeps Casual surfaces with an 85% color bar; cedh lowers the land target)." };
+var manabaseBracketOption = new Option<int?>("--bracket") { Description = "Community baseline bracket: 2 | 3 | 4 | 5 (defaults from --mode)." };
 var manabaseSwapPromptOption = new Option<bool>("--swap-prompt") { Description = "Also print a paste-ready LLM prompt asking for specific land swaps." };
 var edhrecAveragesCommand = new Command("edhrec-averages", "Convert an EDHREC averages.csv dump into the bundled manabase-baseline data file.");
 var edhrecAveragesCsvOption = new Option<string>("--csv") { Description = "Path to the extracted averages.csv dump.", IsRequired = true };
@@ -196,6 +197,7 @@ manabaseCommand.AddOption(manabaseArchidektUrlOption);
 manabaseCommand.AddOption(manabaseMoxfieldUrlOption);
 manabaseCommand.AddOption(manabaseModeOption);
 manabaseCommand.AddOption(manabaseSwapPromptOption);
+manabaseCommand.AddOption(manabaseBracketOption);
 edhrecAveragesCommand.AddOption(edhrecAveragesCsvOption);
 edhrecAveragesCommand.AddOption(edhrecAveragesDataFileOption);
 edhrecStaplesCommand.AddOption(edhrecStaplesDataCsvOption);
@@ -389,10 +391,10 @@ cardLookupCommand.SetHandler((string cardName) =>
     Environment.ExitCode = DeckCommandRunners.RunCardLookupAsync(cardName).GetAwaiter().GetResult();
 }, cardLookupNameOption);
 
-manabaseCommand.SetHandler((string? archidektUrl, string? moxfieldUrl, string mode, bool swapPrompt) =>
+manabaseCommand.SetHandler((string? archidektUrl, string? moxfieldUrl, string mode, bool swapPrompt, int? bracket) =>
 {
-    Environment.ExitCode = ManabaseCommandRunner.RunAsync(archidektUrl, moxfieldUrl, mode, swapPrompt).GetAwaiter().GetResult();
-}, manabaseArchidektUrlOption, manabaseMoxfieldUrlOption, manabaseModeOption, manabaseSwapPromptOption);
+    Environment.ExitCode = ManabaseCommandRunner.RunAsync(archidektUrl, moxfieldUrl, mode, swapPrompt, bracket).GetAwaiter().GetResult();
+}, manabaseArchidektUrlOption, manabaseMoxfieldUrlOption, manabaseModeOption, manabaseSwapPromptOption, manabaseBracketOption);
 
 edhrecAveragesCommand.SetHandler((string csvPath, string dataFilePath) =>
 {
