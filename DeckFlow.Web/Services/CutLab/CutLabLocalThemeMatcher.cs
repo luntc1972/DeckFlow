@@ -31,6 +31,31 @@ internal static partial class CutLabLocalThemeMatcher
         };
     }
 
+    /// <summary>Returns themes implied by commander rules text in a fixed order.</summary>
+    public static IReadOnlyList<string> ImpliedThemes(IEnumerable<CutLabAnalyzedCard> commanders)
+    {
+        // Why: Commander type lines are usually Legendary, and incidental artifact or token references do not imply those themes.
+        string?[] texts = commanders.Select(commander => commander.SemanticProfile?.OracleText).ToArray();
+        List<string> themes = [];
+        if (texts.Any(text => text is not null && HistoricReference().IsMatch(text)))
+        {
+            themes.Add("historic");
+        }
+        if (texts.Any(text => FitsFamily(text, TokenFamilyCatalog.Food, FoodReference())))
+        {
+            themes.Add("food");
+        }
+        if (texts.Any(text => FitsFamily(text, TokenFamilyCatalog.Clue, ClueReference())))
+        {
+            themes.Add("clues");
+        }
+        if (texts.Any(text => FitsFamily(text, TokenFamilyCatalog.Treasure, TreasureReference())))
+        {
+            themes.Add("treasure");
+        }
+        return themes;
+    }
+
     private static string FrontFace(string typeLine)
     {
         int separator = typeLine.IndexOf(" // ", StringComparison.Ordinal);
@@ -39,6 +64,9 @@ internal static partial class CutLabLocalThemeMatcher
 
     private static bool FitsFamily(string? text, string family, Regex reference) =>
         text is not null && (TokenFamilyCatalog.MakesToken(text, family) || reference.IsMatch(OracleText.StripReminderText(text)));
+
+    [GeneratedRegex(@"\bhistoric\b", PatternOptions)]
+    private static partial Regex HistoricReference();
 
     [GeneratedRegex(@"\b(?:Artifact|Legendary|Saga)\b", PatternOptions)]
     private static partial Regex HistoricType();

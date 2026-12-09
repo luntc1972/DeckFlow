@@ -68,6 +68,44 @@ public sealed class CutLabLocalThemeMatcherTests
         Assert.True(CutLabLocalThemeMatcher.Matches("treasure", card));
     }
 
+    [Fact]
+    public void ImpliedThemes_FourthDoctorText_ReturnsHistoricAndFood()
+    {
+        var commander = Card("Legendary Creature", "Once each turn, you may play a historic land or cast a historic spell from the top of your library. When you do, create a Food token.");
+
+        Assert.Equal(["historic", "food"], CutLabLocalThemeMatcher.ImpliedThemes([commander, commander]));
+    }
+
+    [Fact]
+    public void ImpliedThemes_SarahJaneText_ReturnsHistoricAndClues()
+    {
+        var commander = Card("Legendary Creature", "Whenever you cast a historic spell, investigate.");
+
+        Assert.Equal(["historic", "clues"], CutLabLocalThemeMatcher.ImpliedThemes([commander]));
+    }
+
+    [Fact]
+    public void ImpliedThemes_FoodSacrificePayoffCommander_ReturnsFood()
+    {
+        var commander = Card("Legendary Creature", "Whenever you sacrifice a Food, draw a card.");
+
+        Assert.Equal(["food"], CutLabLocalThemeMatcher.ImpliedThemes([commander]));
+    }
+
+    [Fact]
+    public void ImpliedThemes_LegendaryTypeLineOnly_ReturnsEmpty()
+    {
+        Assert.Empty(CutLabLocalThemeMatcher.ImpliedThemes([Card("Legendary Artifact Creature", null)]));
+    }
+
+    [Fact]
+    public void ImpliedThemes_NullSemanticProfile_ReturnsEmpty()
+    {
+        var commander = Card("Legendary Creature", null) with { SemanticProfile = null };
+
+        Assert.Empty(CutLabLocalThemeMatcher.ImpliedThemes([commander]));
+    }
+
     private static CutLabAnalyzedCard Card(string typeLine, string? text) => new("Card", 1, false, [], [])
     {
         TypeLine = typeLine,
