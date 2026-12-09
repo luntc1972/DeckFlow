@@ -14,6 +14,24 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **DeckFlow Bridge 0.1.4:** When a DeckFlow origin is not allowed, the error offers a button that opens the extension's Options page, plus toolbar steps for older extension versions. Reload the extension from your browser's extensions page after updating.
 - **CLI Moxfield export:** `export-moxfield` now writes the commander section so the file round-trips through Cut Lab's paste import.
 
+- **Cut Lab — guided cuts:** Complete combo pieces otherwise eligible for Round 1 move to Round 3. With checked themes, off-theme non-infrastructure tutors, protection, targeted and mass interaction, and draw move to Round 3; floor-held interaction ranks after other Round 3 cards, with complete combo pieces last.
+- **Cut Lab — theme evidence and staples:** Theme fit uses card type and rules text as well as EDHREC lists, including historic, legends, artifacts, food, clues, treasure and tokens. Commander text can imply historic, food, clues and treasure themes. Checked EDHREC themes with fewer than 20 decks trigger structural cuts and a thin-data note. Partner decks use staples from every commander.
+- **Cut Lab — Ramp:** Food, Clue/investigate and other noncreature artifact-token makers gain Ramp when the pool contains a matching token-to-mana enabler; existing Ramp classifications remain. Creature-only mana grants and token-creation trigger conditions do not establish token ramp.
+- **Cut Lab — Win conditions:** Each piece of a complete qualifying Commander Spellbook combo counts as a Win condition, rather than treating all combos as finishers.
+- **Cut Lab — interaction:** Counterspells count as targeted removal in every play experience.
+- **Cut Lab — proposal metrics:** Screw mirrors Keepable and is no longer counted as a separate moved deck number. Expensive cards have less influence on mulligan numbers, and broader literal draw recognition can increase draw/engines counts.
+- **Mana Base — keepable hands:** Four- and five-land keeps phase in gradually between average mana values 2.75 and 3.25 instead of jumping at 3.0. Cards costing 7+ count as 7 for mulligan purposes.
+- **Mana Base — draw band:** Counts literal card draw (including that-many/additional wording), Clue/investigate, connive and own-library impulse draw, including abilities on commanders and lands.
+- **Mana Base — land target:** More two-mana draw cards, such as Sylvan Library, can earn land-target credit.
+- **Mana Base — biggest fix:** When demanding cards are the issue, the headline names the worst demanding card.
+- **Deck Comparison — Deck Stats:** A side-by-side table shows counts and mana curve with Deck A as baseline and Δ (B − A), plus a Mana Base tool link where available. The text summary and prompts remain unchanged.
+- **Deck Comparison — commander matching:** Partner order no longer matters; both decks must have the same commander set. A partner deck versus a single-commander deck is rejected.
+- **Import — refused pools:** Cut Lab shows intake warnings even when an import is refused.
+- **Import — excluded boards:** Under-101 refusals name excluded sideboard/considering cards; when Moxfield blocks selected boards, a warning explains the block and suggests pasting export text or using DeckFlow Bridge.
+- **Import — color identity:** Cut Lab warns about off-identity cards without blocking intake.
+- **Import — export validation:** Unknown identity for any commander makes the color-identity check unverifiable instead of flagging cards as illegal.
+- **Import — reliability:** Moxfield API requests use named Polly resilience pipelines.
+
 ### 2026.12.6 — Cut Lab lock controls (2026-12-08)
 
 - **Lock controls:** Lock changes affecting the proposal or Kept and Deferred lists refresh them from the server. While that refresh or any decision, Re-run all rounds, what-if, adjustment, plan, or role-override request is pending, lock controls and Delete package are disabled; other Cut Lab requests cannot start while a lock refresh is pending. If the refresh fails, the lock change is undone and "Couldn't apply lock — try again." appears next to the control you used. This replaces the 2026.12.3 behavior where the local lock was retained after a refresh failure, and the 2026.12.4 behavior where lock changes during a pending request were accepted and then reverted.

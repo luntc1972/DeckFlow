@@ -153,6 +153,8 @@ The Deck Comparison page (`/deck-comparison`) generates structured AI prompts fo
 For each deck, choose an **Input method** (public deck URL or paste text — each deck toggles independently) and provide a **Moxfield**/**Archidekt** deck URL or plain-text export, then select a Commander Bracket. Optionally name each deck — the service falls back to the commander name if left blank.
 
 ### Step 2 — Generate Comparison Packet
+The Deck Stats table displays side-by-side classifier counts, mana curve and combo counts, with Deck A as baseline and Δ (B − A). Rows can overlap; closing power is the raw classifier count rather than the combo-adjusted prompt count. Both decks must have the same commander set regardless of partner order.
+
 The service:
 - Parses both decklists, resolving cards via Scryfall `POST /cards/collection` in batches of 75.
 - Falls back to per-card Scryfall search when a submitted name is an alternate-art or Universes Beyond printing that does not round-trip through the collection endpoint cleanly, then labels rendered decklists as `resolved name [printed as: submitted name]`.
