@@ -29,15 +29,35 @@ public static class CutLabPoolValidator
     /// <param name="boardCounts">Loaded per-board counts used for the breakdown display.</param>
     /// <param name="validateMaximum">Whether to reject counts above the maximum before resolution is final.</param>
     /// <param name="commanderResolved">Whether at least one commander has been identified.</param>
+    /// <param name="boardSelection">Loaded board quantities and inclusion choices used for undersized-pool advice.</param>
     public static void ValidateCardCount(
         int nonCommanderCardCount,
         BoardCounts? boardCounts = null,
         bool validateMaximum = true,
-        bool commanderResolved = true)
+        bool commanderResolved = true,
+        CutLabBoardSelection? boardSelection = null)
     {
         if (nonCommanderCardCount < MinPoolCards)
         {
-            throw new InvalidOperationException("This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.");
+            string message = "This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.";
+            if (boardSelection is { BoardsUnavailable: true })
+            {
+                message += " Moxfield blocked our server, so sideboard and considering cards could not be loaded — paste the Moxfield export text or use the DeckFlow Bridge extension.";
+            }
+            else if (boardSelection is not null)
+            {
+                if (!boardSelection.SideboardIncluded && boardSelection.SideboardCount > 0)
+                {
+                    message += $" This deck also has {boardSelection.SideboardCount} sideboard cards that were left out — tick Include sideboard to add them.";
+                }
+
+                if (!boardSelection.MaybeboardIncluded && boardSelection.MaybeboardCount > 0)
+                {
+                    message += $" This deck also has {boardSelection.MaybeboardCount} considering / maybeboard cards that were left out — tick Include considering / maybeboard to add them.";
+                }
+            }
+
+            throw new InvalidOperationException(message);
         }
 
         if (validateMaximum && nonCommanderCardCount > MaxPoolCards)

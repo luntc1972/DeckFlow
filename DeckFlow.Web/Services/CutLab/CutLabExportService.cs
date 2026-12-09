@@ -85,19 +85,11 @@ public sealed class CutLabExportService : ICutLabExportService
             }
         }
 
-        HashSet<string> commanderIdentity = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string commanderName in commanderNames)
+        IReadOnlySet<string>? commanderIdentity = CommanderIdentityUnion.From(
+            commanderNames.Select(name => resolvedByName.TryGetValue(name, out ScryfallCardData? card) ? card.ColorIdentity : null));
+        if (commanderIdentity is null)
         {
-            if (!resolvedByName.TryGetValue(commanderName, out ScryfallCardData? commanderCard)
-                || commanderCard.ColorIdentity is null)
-            {
-                continue;
-            }
-
-            foreach (string color in commanderCard.ColorIdentity)
-            {
-                commanderIdentity.Add(color);
-            }
+            cardIdentitiesByName.Clear();
         }
 
         List<string> warnings = [];
@@ -125,7 +117,7 @@ public sealed class CutLabExportService : ICutLabExportService
         CutLabExportResult result = CutLabExportComposer.Compose(
             finalEntries,
             originalEntries,
-            commanderIdentity,
+            commanderIdentity ?? new HashSet<string>(StringComparer.Ordinal),
             cardIdentitiesByName,
             unverifiedCardNames,
             bannedCardNamesPresent);

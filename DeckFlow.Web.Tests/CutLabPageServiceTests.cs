@@ -907,11 +907,52 @@ public sealed class CutLabPageServiceTests
         Assert.DoesNotContain(result.Warnings, warning => warning.Contains("could not be looked up", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task ProcessAsync_UnderMinimumWithExcludedSideboard_ErrorMentionsSideboardCount()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 98, commanderName: "Atraxa, Praetors' Voice");
+        entries.Add(Entry("Sideboard Card", "sideboard") with { Quantity = 37 });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.False(result.HasResult);
+        Assert.Contains("37 sideboard cards", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Contains("Include sideboard", result.ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_ExcludedSideboardIncluded_PoolAccepted()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 98, commanderName: "Atraxa, Praetors' Voice");
+        entries.Add(Entry("Sideboard Card", "sideboard") with { Quantity = 37 });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool", IncludeSideboard = true });
+
+        Assert.True(result.HasResult);
+        Assert.Null(result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FallbackImportUnderMinimum_ErrorExplainsBlockAndKeepsWarning()
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 98, commanderName: "Atraxa, Praetors' Voice");
+        var service = new CutLabPageService(new FakeLoader(entries, includedBoardsUnavailable: true), new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.False(result.HasResult);
+        Assert.EndsWith(" Moxfield blocked our server, so sideboard and considering cards could not be loaded — paste the Moxfield export text or use the DeckFlow Bridge extension.", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Contains("Moxfield blocked this request, so sideboard and considering cards were not loaded. Paste the Moxfield export text or use the DeckFlow Bridge extension to include them.", result.Warnings);
+    }
+
     [Theory]
     [InlineData(true, false, "sideboard", "considering")]
+    [InlineData(false, true, "considering", "sideboard")]
     [InlineData(true, true, "sideboard and considering", "")]
-    [InlineData(false, false, "", "")]
-    public async Task ProcessAsync_FallbackOmitsIncludedBoards_WarnsOnlyForRequestedBoards(bool includeSideboard, bool includeMaybeboard, string expectedBoards, string excludedBoard)
+    [InlineData(false, false, "sideboard and considering", "")]
+    public async Task ProcessAsync_FallbackImport_WarnsForRequestedOrAllBoards(bool includeSideboard, bool includeMaybeboard, string expectedBoards, string excludedBoard)
     {
         var entries = BuildPoolEntries(nonCommanderCount: 101, commanderName: "Atraxa, Praetors' Voice");
         var service = new CutLabPageService(new FakeLoader(entries, includedBoardsUnavailable: true), new FakeResolver(BuildResolvedCards(entries)), new FakeBanListService([]));
@@ -926,12 +967,6 @@ public sealed class CutLabPageServiceTests
         var result = await service.ProcessAsync(request);
 
         Assert.True(result.HasResult);
-        if (string.IsNullOrEmpty(expectedBoards))
-        {
-            Assert.DoesNotContain(result.Warnings, warning => warning.Contains("Moxfield blocked", StringComparison.Ordinal));
-            return;
-        }
-
         string warning = Assert.Single(result.Warnings, warning => warning.Contains("Moxfield blocked", StringComparison.Ordinal));
         Assert.Contains(expectedBoards, warning, StringComparison.Ordinal);
         Assert.Contains("Paste the Moxfield export text", warning, StringComparison.Ordinal);
@@ -3615,6 +3650,91 @@ public sealed class CutLabPageServiceTests
         CutLabFloorRowView landsRow = Assert.Single(model.FloorRows, row => row.RoleKey == "lands");
         Assert.Equal(41, model.CurrentCount);
         Assert.Equal(40, landsRow.InPoolCount);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FiveOffIdentityMountains_WarningCountsQuantity()
+    {
+        var entries = BuildPoolEntries(101, "Brinelin, the Moon Kraken");
+        entries.Add(Entry("Mountain", "mainboard") with { Quantity = 5 });
+        var cards = entries
+            .Select(entry => Spell(entry.Name, entry.Name == "Brinelin, the Moon Kraken" ? "Legendary Creature" : entry.Name == "Mountain" ? "Basic Land — Mountain" : "Artifact"))
+            .Select(card => card with { ColorIdentity = card.Name == "Mountain" ? ["R"] : ["U"] })
+            .ToList();
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        var warning = Assert.Single(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+        Assert.StartsWith("5 card(s)", warning, StringComparison.Ordinal);
+        Assert.Equal("5 card(s) outside your commanders' color identity (U): Mountain.", warning);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_CardOutsideCommanderIdentity_AddsIdentityWarning()
+    {
+        var entries = BuildPoolEntries(101, "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries)
+            .Select(card => card with { ColorIdentity = card.Name == "Card 001" ? ["U", "B"] : ["G", "W"] })
+            .ToList();
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        var warning = Assert.Single(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+        Assert.Equal("1 card(s) outside your commanders' color identity (WG): Card 001.", warning);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_MonoBlueCardInPartnerUnion_NoIdentityWarning()
+    {
+        var entries = BuildPoolEntries(101, "Kediss, Emberclaw Familiar");
+        entries.Add(Entry("Brinelin, the Moon Kraken", "commander"));
+        entries.Add(Entry("Seven of Nine, Unassimilated", "mainboard"));
+        var cards = BuildBasicResolvedCards(1, 101).Select(card => card with { ColorIdentity = ["W"] }).ToList();
+        cards.Add(Spell("Kediss, Emberclaw Familiar", "Legendary Creature") with { ColorIdentity = ["W"] });
+        cards.Add(Spell("Brinelin, the Moon Kraken", "Legendary Creature") with { ColorIdentity = ["U"] });
+        cards.Add(Spell("Seven of Nine, Unassimilated", "Creature") with { ColorIdentity = ["U"] });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_CommanderIdentityUnknown_SkipsIdentityWarning()
+    {
+        var entries = BuildPoolEntries(101, "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries)
+            .Select(card => card with { ColorIdentity = card.Name == "Card 001" ? ["U", "B"] : null })
+            .ToList();
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_CommaNamedOffIdentityCards_JoinsWithSemicolon()
+    {
+        var entries = BuildPoolEntries(101, "Atraxa, Praetors' Voice");
+        entries.Add(Entry("Seven of Nine, Unassimilated", "mainboard"));
+        var cards = BuildResolvedCards(entries)
+            .Select(card => card with { ColorIdentity = card.Name is "Card 001" or "Seven of Nine, Unassimilated" ? ["U"] : ["G", "W"] })
+            .ToList();
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards), new FakeBanListService([]));
+
+        var result = await service.ProcessAsync(new CutLabRequest { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" });
+
+        Assert.True(result.HasResult);
+        var warning = Assert.Single(result.Warnings, warning => warning.Contains("outside your commanders' color identity", StringComparison.Ordinal));
+        Assert.Equal("2 card(s) outside your commanders' color identity (WG): Card 001; Seven of Nine, Unassimilated.", warning);
     }
 
     private static List<DeckEntry> BuildPoolEntries(int nonCommanderCount, string commanderName)

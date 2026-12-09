@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using RestSharp;
+using Polly.CircuitBreaker;
+using Polly.Registry;
+using Polly.Timeout;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 
@@ -12,17 +15,21 @@ namespace DeckFlow.Core.Integration;
 public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
 {
     private readonly RestClient _restClient;
+    private readonly ResiliencePipelineProvider<string> _pipelineProvider;
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse>> _executeAsync;
 
     /// <summary>
     /// Initializes a new instance with an optional RestClient instance.
     /// </summary>
+    /// <param name="pipelineProvider">Provider for the named HTTP resilience pipelines.</param>
     /// <param name="restClient">Client used for HTTP requests (tests can override).</param>
     /// <param name="executeAsync">Optional request executor delegate used to override HTTP execution in tests.</param>
     public MoxfieldApiDeckImporter(
+        ResiliencePipelineProvider<string> pipelineProvider,
         RestClient? restClient = null,
         Func<RestRequest, CancellationToken, Task<RestResponse>>? executeAsync = null)
     {
+        _pipelineProvider = pipelineProvider ?? throw new ArgumentNullException(nameof(pipelineProvider));
         _restClient = restClient ?? new RestClient(new RestClientOptions
         {
             ThrowOnAnyError = false,
@@ -76,7 +83,7 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
         request.AddHeader("Referer", MoxfieldApiUrl.Referer);
         request.AddHeader("Accept-Language", MoxfieldApiUrl.AcceptLanguage);
 
-        var response = await _executeAsync(request, cancellationToken);
+        var response = await ExecuteRequestAsync("moxfield", request, cancellationToken);
         var body = response.Content ?? string.Empty;
         if (!response.IsSuccessful)
         {
@@ -113,7 +120,7 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
         request.AddHeader("User-Agent", "DeckFlow/1.0 (+https://github.com/luntc1972/DeckFlow)");
         request.AddHeader("Accept", "application/json");
 
-        var response = await _executeAsync(request, cancellationToken);
+        var response = await ExecuteRequestAsync("moxfield-fallback", request, cancellationToken);
         var body = response.Content ?? string.Empty;
         if (!response.IsSuccessful)
         {
@@ -129,6 +136,24 @@ public sealed class MoxfieldApiDeckImporter : IMoxfieldDeckImporter
         AddSpellbookEntries(root, "commanders", "commander", entries);
         AddSpellbookEntries(root, "main", "mainboard", entries);
         return entries;
+    }
+
+    private async Task<RestResponse> ExecuteRequestAsync(string pipelineName, RestRequest request, CancellationToken cancellationToken)
+    {
+        var pipeline = _pipelineProvider.GetPipeline<RestResponse>(pipelineName);
+        try
+        {
+            var response = await pipeline.ExecuteAsync(
+                async token => await _executeAsync(request, token).ConfigureAwait(false),
+                cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return response;
+        }
+        catch (Exception exception) when (exception is TimeoutRejectedException or BrokenCircuitException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new HttpRequestException($"HTTP pipeline {pipelineName} failed.", exception);
+        }
     }
 
     private static bool IsCloudEdgeBlock(HttpRequestException exception)

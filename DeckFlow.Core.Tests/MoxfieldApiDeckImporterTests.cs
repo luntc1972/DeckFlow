@@ -3,6 +3,8 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DeckFlow.Core.Integration;
 using RestSharp;
+using DeckFlow.Core.Tests.TestDoubles;
+using Polly.Timeout;
 using Xunit;
 
 namespace DeckFlow.Core.Tests;
@@ -48,6 +50,7 @@ public sealed class MoxfieldApiDeckImporterTests
         var callCount = 0;
 
         var importer = new MoxfieldApiDeckImporter(
+            new RecordingPipelineProvider(),
             executeAsync: (request, _) =>
             {
                 callCount++;
@@ -96,6 +99,7 @@ public sealed class MoxfieldApiDeckImporterTests
         var callCount = 0;
 
         var importer = new MoxfieldApiDeckImporter(
+            new RecordingPipelineProvider(),
             executeAsync: (request, _) =>
             {
                 callCount++;
@@ -136,6 +140,7 @@ public sealed class MoxfieldApiDeckImporterTests
     public async Task ImportAsync_PreservesSideboardEntriesAsSideboard()
     {
         var importer = new MoxfieldApiDeckImporter(
+            new RecordingPipelineProvider(),
             executeAsync: (_, _) => Task.FromResult(new RestResponse
             {
                 StatusCode = System.Net.HttpStatusCode.OK,
@@ -225,6 +230,7 @@ public sealed class MoxfieldApiDeckImporterTests
     {
         var callCount = 0;
         var importer = new MoxfieldApiDeckImporter(
+            new RecordingPipelineProvider(),
             executeAsync: (_, _) =>
             {
                 callCount++;
@@ -256,8 +262,66 @@ public sealed class MoxfieldApiDeckImporterTests
         Assert.Null(result.DetectedCompanionName);
     }
 
+    [Fact]
+    public async Task ImportWithSourceAsync_DirectFetch_ExecutesThroughMoxfieldPipeline()
+    {
+        var provider = new RecordingPipelineProvider();
+        var importer = new MoxfieldApiDeckImporter(provider, executeAsync: (_, _) =>
+            Task.FromResult(CreateResponse(HttpStatusCode.OK, "{}")));
+
+        await importer.ImportWithSourceAsync("https://www.moxfield.com/decks/test-deck-id");
+
+        Assert.Equal(new[] { "moxfield" }, provider.Requested);
+        Assert.Equal(new[] { "moxfield" }, provider.Executed);
+    }
+
+    [Fact]
+    public async Task ImportWithSourceAsync_CloudEdgeBlock_FallbackExecutesThroughMoxfieldFallbackPipeline()
+    {
+        var provider = new RecordingPipelineProvider();
+        var importer = new MoxfieldApiDeckImporter(provider, executeAsync: (request, _) =>
+            Task.FromResult(request.Resource.StartsWith("https://backend.commanderspellbook.com/", StringComparison.Ordinal)
+                ? CreateResponse(HttpStatusCode.OK, SpellbookOkBody)
+                : CreateResponse(HttpStatusCode.Forbidden, string.Empty)));
+
+        var result = await importer.ImportWithSourceAsync("https://www.moxfield.com/decks/test-deck-id");
+
+        Assert.Equal(new[] { "moxfield", "moxfield-fallback" }, provider.Requested);
+        Assert.Equal(new[] { "moxfield", "moxfield-fallback" }, provider.Executed);
+        Assert.Equal(MoxfieldImportSource.CommanderSpellbookFallback, result.Source);
+    }
+
+    [Fact]
+    public async Task ImportWithSourceAsync_PipelineTimeout_ThrowsHttpRequestException()
+    {
+        var provider = new RecordingPipelineProvider("moxfield");
+        var requests = new List<string>();
+        var importer = new MoxfieldApiDeckImporter(provider, executeAsync: (request, _) =>
+        {
+            requests.Add(request.Resource);
+            return Task.FromResult(CreateResponse(HttpStatusCode.OK, "{}"));
+        });
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            importer.ImportWithSourceAsync("https://www.moxfield.com/decks/test-deck-id"));
+
+        Assert.IsType<TimeoutRejectedException>(exception.InnerException);
+        Assert.Null(exception.StatusCode);
+        Assert.DoesNotContain(requests, resource => resource.StartsWith("https://backend.commanderspellbook.com/", StringComparison.Ordinal));
+        Assert.Equal(new[] { "moxfield" }, provider.Executed);
+    }
+
+    private static RestResponse CreateResponse(HttpStatusCode status, string content) => new()
+    {
+        StatusCode = status,
+        ResponseStatus = ResponseStatus.Completed,
+        IsSuccessStatusCode = status == HttpStatusCode.OK,
+        Content = content,
+    };
+
     private static MoxfieldApiDeckImporter CreateImporterReturning(string body)
         => new(
+            new RecordingPipelineProvider(),
             executeAsync: (_, _) => Task.FromResult(new RestResponse
             {
                 StatusCode = HttpStatusCode.OK,

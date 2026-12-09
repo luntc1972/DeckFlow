@@ -153,6 +153,18 @@
     @Model.ErrorMessage
 </div>
 
+@if (!Model.HasResult && Model.Warnings.Count > 0)
+{
+    <div class="warning-banner" role="status">
+        <ul>
+            @foreach (var warning in Model.Warnings)
+            {
+                <li>@(CutLabCardNames.ToDisplayName(warning))</li>
+            }
+        </ul>
+    </div>
+}
+
 @using (Html.BeginIntakeCard(new IntakeCardOptions(Model.HasResult, Model.IntakeSummaryText)))
 {
 <form method="post" action="@Url.Content("~/cut-lab")" class="result-panel"

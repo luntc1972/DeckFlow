@@ -1,4 +1,5 @@
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
@@ -264,18 +265,24 @@ internal sealed class CutLabPageService : ICutLabPageService
             warnings.Add(load.FallbackNotice);
         }
 
-        if (load.IncludedBoardsUnavailable && (request.IncludeSideboard || request.IncludeMaybeboard))
+        if (load.IncludedBoardsUnavailable)
         {
-            string boards = request.IncludeSideboard && request.IncludeMaybeboard
+            string boards = request.IncludeSideboard == request.IncludeMaybeboard
                 ? "sideboard and considering"
                 : request.IncludeSideboard ? "sideboard" : "considering";
-            warnings.Add($"Moxfield blocked this request, so {boards} cards were not loaded. Paste the Moxfield export text to include them.");
+            warnings.Add($"Moxfield blocked this request, so {boards} cards were not loaded. Paste the Moxfield export text or use the DeckFlow Bridge extension to include them.");
         }
 
         var entries = ReflagInferredCommanders(load.Entries);
         IReadOnlySet<string> analyzedBoards = BuildAnalyzedBoards(request);
         EntryAnalysis analysis = AnalyzeEntries(entries, analyzedBoards);
         BoardCounts boardCounts = analysis.BoardCounts;
+        var boardSelection = new CutLabBoardSelection(
+            request.IncludeSideboard,
+            request.IncludeMaybeboard,
+            load.IncludedBoardsUnavailable,
+            boardCounts.SideboardCount,
+            boardCounts.MaybeboardCount);
         List<DeckEntry> analyzedEntries = analysis.AnalyzedEntries;
 
         if (analyzedEntries.Count == 0)
@@ -320,7 +327,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         int nonCommanderCardCount;
         try
         {
-            nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, !upperBoundValidationDeferred);
+            nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, boardSelection, !upperBoundValidationDeferred);
         }
         catch (InvalidOperationException exception)
         {
@@ -364,7 +371,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
             try
             {
-                nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution);
+                nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, boardSelection);
             }
             catch (InvalidOperationException exception)
             {
@@ -388,6 +395,12 @@ internal sealed class CutLabPageService : ICutLabPageService
         if (stillUnresolvedNames.Count > 0)
         {
             warnings.Add(BuildUnresolvedCardsWarning(stillUnresolvedNames));
+        }
+
+        string? identityWarning = BuildCommanderIdentityWarning(analyzedEntries, commanderResolution.CommanderNames, finalResolvedCards);
+        if (identityWarning is not null)
+        {
+            warnings.Add(identityWarning);
         }
 
         bool commanderFloorsEnabled = IsFlagOn(CommanderFloorsFlagKey);
@@ -732,6 +745,43 @@ internal sealed class CutLabPageService : ICutLabPageService
             .ToList();
     }
 
+    private static string? BuildCommanderIdentityWarning(
+        IReadOnlyList<DeckEntry> analyzedEntries,
+        IReadOnlyList<string> commanderNames,
+        IReadOnlyList<ScryfallCardData> finalResolvedCards)
+    {
+        IReadOnlyDictionary<string, ScryfallCardData> resolvedByName = CutLabCardNames.ToLastWinsDictionary(
+            finalResolvedCards,
+            card => card.Name);
+        IReadOnlySet<string>? commanderIdentity = CommanderIdentityUnion.From(
+            commanderNames.Select(name => resolvedByName.TryGetValue(CutLabCardNames.Normalize(name), out ScryfallCardData? card) ? card.ColorIdentity : null));
+        if (commanderIdentity is null)
+        {
+            return null;
+        }
+
+        HashSet<string> commanders = commanderNames.Select(CutLabCardNames.Normalize).ToHashSet(CutLabCardNames.Comparer);
+        var illegalEntries = analyzedEntries
+            .Where(entry => !commanders.Contains(CutLabCardNames.Normalize(entry.Name))
+                && resolvedByName.TryGetValue(CutLabCardNames.Normalize(entry.Name), out ScryfallCardData? card)
+                && CommanderIdentityCheck.IsWithinCommanderIdentity(card.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)
+            .ToArray();
+        string[] illegalNames = illegalEntries
+            .Select(entry => entry.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (illegalNames.Length == 0)
+        {
+            return null;
+        }
+
+        string colors = commanderIdentity.Count == 0
+            ? "colorless"
+            : string.Concat("WUBRG".Where(color => commanderIdentity.Contains(color.ToString())));
+        return $"{illegalEntries.Sum(entry => entry.Quantity)} card(s) outside your commanders' color identity ({colors}): {string.Join("; ", illegalNames)}.";
+    }
+
     /// <summary>
     /// Builds the user-facing degraded-import warning (W-1, round-1 review) for cards whose facts
     /// could not be looked up. Names up to five affected cards and rolls up the remainder as "and N
@@ -831,6 +881,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     private static int ValidateAnalyzedPool(
         IReadOnlyList<DeckEntry> entries,
         CommanderResolution commanderResolution,
+        CutLabBoardSelection boardSelection,
         bool validateMaximum = true)
     {
         var commanderNames = commanderResolution.CommanderNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -871,7 +922,8 @@ internal sealed class CutLabPageService : ICutLabPageService
             total,
             counts,
             validateMaximum: validateMaximum && !fitsAfterSelection,
-            commanderResolved: commanderNames.Count > 0);
+            commanderResolved: commanderNames.Count > 0,
+            boardSelection: boardSelection);
         return total;
     }
 
