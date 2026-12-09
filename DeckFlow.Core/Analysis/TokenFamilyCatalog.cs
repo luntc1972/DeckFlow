@@ -9,7 +9,7 @@ public static partial class TokenFamilyCatalog
     private const string FamilyNoun = @"Food|Clue|Treasure|Powerstone|Gold|Map|Blood|Incubator|Junk|artifact";
     private const string Count = @"(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|X|\d+|(?:twice )?that many|a number of)";
     private const string Descriptor = @"(?:tapped|untapped|\d+/\d+|[X*]/[X*]|white|blue|black|red|green|colorless|multicolored|legendary|artifact|creature)";
-    private const string Item = @"(?:(?:" + Count + @"\s+)(?:[\w/]+\s+)*?|(?:" + Descriptor + @"\s+)*?(?:" + FamilyNoun + @")\s+)tokens?\b";
+    private const string Item = @"(?:(?:" + Count + @"\s+)(?:(?!(?:opponents?|players?)\b)[\w/]+\s+)*?|(?:" + Descriptor + @"\s+)*?(?:" + FamilyNoun + @")\s+)tokens?\b";
 
     /// <summary>The Food token family.</summary>
     public const string Food = "food";
@@ -36,7 +36,8 @@ public static partial class TokenFamilyCatalog
         {
             foreach (Match verb in MakerVerbRegex().Matches(sentence))
             {
-                if (ExcludedSubjectRegex().IsMatch(sentence[..verb.Index]))
+                if (ExcludedSubjectRegex().IsMatch(sentence[..verb.Index])
+                    || TriggerConditionRegex().IsMatch(sentence[..verb.Index]))
                 {
                     continue;
                 }
@@ -91,6 +92,10 @@ public static partial class TokenFamilyCatalog
 
     [GeneratedRegex(@"\b(?:would|(?:its controller|that player|target opponent|an opponent|each opponent|target player)(?:\s+(?:may|must|also|then))*)\s*$", PatternOptions)]
     private static partial Regex ExcludedSubjectRegex();
+
+    // Why: Verbs before a trigger's comma describe its condition, not its effect.
+    [GeneratedRegex(@"\bwhenever\b[^,;:]*$", PatternOptions)]
+    private static partial Regex TriggerConditionRegex();
 
     [GeneratedRegex(@"\G\s+(?:your choice of\s+)?" + Item, PatternOptions)]
     private static partial Regex FirstItemRegex();

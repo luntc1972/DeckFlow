@@ -44,6 +44,30 @@ public sealed class TokenFamilyCatalogTests
         Assert.Empty(TokenFamilyCatalog.GetMadeTokenFamilies(oracleText));
     }
 
+    [Theory]
+    [InlineData("Create a Soldier creature token and an opponent sacrifices a Food token.")]
+    [InlineData("Create a Soldier creature token and a player sacrifices a Treasure token.")]
+    public void GetMadeTokenFamilies_NewSubjectAfterAnd_ReturnsEmpty(string oracleText)
+    {
+        Assert.Empty(TokenFamilyCatalog.GetMadeTokenFamilies(oracleText));
+    }
+
+    [Theory]
+    [InlineData("Whenever you create one or more Treasure tokens, draw a card.")]
+    [InlineData("Whenever during your turn you create a Food token, draw a card.")]
+    public void GetMadeTokenFamilies_CreateInTriggerCondition_ReturnsEmpty(string oracleText)
+    {
+        Assert.Empty(TokenFamilyCatalog.GetMadeTokenFamilies(oracleText));
+    }
+
+    [Theory]
+    [InlineData("Create a Food token and a Treasure token.", "food,treasure")]
+    [InlineData("Whenever you create a Food token, create a Treasure token.", "treasure")]
+    public void GetMadeTokenFamilies_RealMakerClause_ReturnsMadeFamilies(string oracleText, string expected)
+    {
+        Assert.True(TokenFamilyCatalog.GetMadeTokenFamilies(oracleText).SetEquals(expected.Split(',')));
+    }
+
     [Fact]
     public void MakesToken_FamilyNotMade_ReturnsFalse()
     {
