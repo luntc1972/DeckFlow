@@ -10,7 +10,9 @@ export const scryfallStubPageAttribute = 'data-deck-modules-scryfall-stub';
 // Why: E2eScryfallStubGuardParityTests pins the active value to its Razor producer.
 export const scryfallStubActiveValue = 'e2e';
 
-export async function blockLiveScryfall(page: Page): Promise<string[]> {
+// Why: browser-side defense in depth only; the server-side guarantee is
+// assertScryfallStubServer plus the Scryfall handler swap.
+export async function blockBrowserScryfall(page: Page): Promise<string[]> {
   const attempted: string[] = [];
   await page.context().route(url => /(^|\.)scryfall\.(com|io)$/i.test(url.hostname), async route => {
     attempted.push(route.request().url());

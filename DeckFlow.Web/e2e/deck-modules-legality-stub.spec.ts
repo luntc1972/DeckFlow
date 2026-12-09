@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/admin-fixtures';
 import { addAlternative, pasteImport } from './support/deck-modules-import';
-import { blockLiveScryfall, compileOnStubServer, openDeckModulesOnStubServer, outageSentinelPrefix } from './support/scryfall-stub-guard';
+import { blockBrowserScryfall, compileOnStubServer, openDeckModulesOnStubServer, outageSentinelPrefix } from './support/scryfall-stub-guard';
 
 test.use({ enabledTools: ['Deck Modules'], permissions: ['clipboard-read', 'clipboard-write'] });
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
@@ -24,7 +24,7 @@ async function prepareStubDeck(page: Page, deckText: string, rowCount: number): 
 }
 
 test('lookup on against the Scryfall stub reports banned, over-cap and off-colour cards as findings', async ({ page }) => {
-  const attempted = await blockLiveScryfall(page);
+  const attempted = await blockBrowserScryfall(page);
   await prepareStubDeck(page, 'Commander\n1 Krenko, Mob Boss\n\nDeck\n2 Sol Ring\n1 Mana Crypt\n1 Counterspell\n8 Seven Dwarves\n87 Mountain', 5);
   const report = await compileOnStubServer(page, page.locator('[data-deck-modules-compile]'));
   if (report.diagnostics.some(diagnostic => diagnostic.rule === 'UnverifiableCardFacts')) {
@@ -53,7 +53,7 @@ test('lookup on against the Scryfall stub reports banned, over-cap and off-colou
 
 
 test('with the Scryfall stub failing, compile names unverifiable cards and Download and Copy still deliver the configuration', async ({ page }) => {
-  const attempted = await blockLiveScryfall(page);
+  const attempted = await blockBrowserScryfall(page);
   const commander = `${outageSentinelPrefix} Commander`;
   const land = `${outageSentinelPrefix} Land`;
   const spell = `${outageSentinelPrefix} Spell`;
