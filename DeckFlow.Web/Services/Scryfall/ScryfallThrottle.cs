@@ -70,7 +70,7 @@ internal static class ScryfallThrottle
         Func<CancellationToken, Task<RestResponse<T>>> execute,
         CancellationToken cancellationToken)
     {
-        var response = await ExecuteOnceAsync(endpoint, execute, cancellationToken).ConfigureAwait(false);
+        var response = await ExecutePacedOnceAsync(endpoint, execute, cancellationToken).ConfigureAwait(false);
         for (var attempt = 0; attempt < MaxRetryAttempts && (int)response.StatusCode == 429; attempt++)
         {
             var delay = ResolveRetryDelay(ReadRetryAfter(response));
@@ -80,7 +80,7 @@ internal static class ScryfallThrottle
             }
 
             await Task.Delay(delay.Value, cancellationToken).ConfigureAwait(false);
-            response = await ExecuteOnceAsync(endpoint, execute, cancellationToken).ConfigureAwait(false);
+            response = await ExecutePacedOnceAsync(endpoint, execute, cancellationToken).ConfigureAwait(false);
         }
 
         return response;
@@ -94,7 +94,7 @@ internal static class ScryfallThrottle
         Func<CancellationToken, Task<RestResponse>> execute,
         CancellationToken cancellationToken)
     {
-        var response = await ExecuteOnceAsync(endpoint, execute, cancellationToken).ConfigureAwait(false);
+        var response = await ExecutePacedOnceAsync(endpoint, execute, cancellationToken).ConfigureAwait(false);
         for (var attempt = 0; attempt < MaxRetryAttempts && (int)response.StatusCode == 429; attempt++)
         {
             var delay = ResolveRetryDelay(ReadRetryAfter(response));
@@ -104,13 +104,17 @@ internal static class ScryfallThrottle
             }
 
             await Task.Delay(delay.Value, cancellationToken).ConfigureAwait(false);
-            response = await ExecuteOnceAsync(endpoint, execute, cancellationToken).ConfigureAwait(false);
+            response = await ExecutePacedOnceAsync(endpoint, execute, cancellationToken).ConfigureAwait(false);
         }
 
         return response;
     }
 
-    private static async Task<RestResponse> ExecuteOnceAsync(
+    /// <summary>
+    /// Executes a request with endpoint pacing only, without retrying 429 responses.
+    /// Use when the caller's resilience pipeline owns the retry policy.
+    /// </summary>
+    internal static async Task<RestResponse> ExecutePacedOnceAsync(
         ScryfallEndpoint endpoint,
         Func<CancellationToken, Task<RestResponse>> execute,
         CancellationToken cancellationToken)
@@ -183,7 +187,7 @@ internal static class ScryfallThrottle
         }
     }
 
-    private static async Task<RestResponse<T>> ExecuteOnceAsync<T>(
+    private static async Task<RestResponse<T>> ExecutePacedOnceAsync<T>(
         ScryfallEndpoint endpoint,
         Func<CancellationToken, Task<RestResponse<T>>> execute,
         CancellationToken cancellationToken)

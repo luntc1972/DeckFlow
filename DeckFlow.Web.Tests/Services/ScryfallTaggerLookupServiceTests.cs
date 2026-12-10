@@ -1,5 +1,8 @@
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Http;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
+using Polly.Registry;
 using RichardSzalay.MockHttp;
 using System.Net;
 using System.Net.Http;
@@ -30,7 +33,8 @@ public sealed class ScryfallTaggerLookupServiceTests
     private static ScryfallTaggerLookupService CreateService(
         MockHttpMessageHandler scryfallMock,
         MockHttpMessageHandler taggerMock,
-        ITaggerSessionCache? sessionCache = null)
+        ITaggerSessionCache? sessionCache = null,
+        ResiliencePipelineProvider<string>? pipelineProvider = null)
     {
         var scryfallHttpClient = scryfallMock.ToHttpClient();
         scryfallHttpClient.BaseAddress = new Uri("https://api.scryfall.com/");
@@ -47,7 +51,7 @@ public sealed class ScryfallTaggerLookupServiceTests
             restClientFactory,
             typedTaggerClient,
             cache,
-            new FakeResiliencePipelineProvider(),
+            pipelineProvider ?? new FakeResiliencePipelineProvider(),
             new FakeFeatureFlagCache());
     }
 
@@ -307,6 +311,74 @@ public sealed class ScryfallTaggerLookupServiceTests
         // Graceful degrade: returns empty list, no exception
         Assert.NotNull(tags);
         Assert.Empty(tags);
+    }
+
+    [Fact]
+    public async Task LookupOracleTagsAsync_GraphQlPostRateLimited_DoesNotRetry()
+    {
+        using var scryfallMock = new MockHttpMessageHandler();
+        using var taggerMock = new MockHttpMessageHandler();
+        using var provider = new ServiceCollection().AddDeckFlowResiliencePipelines().BuildServiceProvider();
+
+        scryfallMock
+            .When(HttpMethod.Get, "https://api.scryfall.com/cards/named*")
+            .Respond(HttpStatusCode.OK, "application/json", ScryfallCardJson);
+
+        taggerMock
+            .When(HttpMethod.Get, "https://tagger.scryfall.com/card/lea/161")
+            .Respond(_ =>
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.OK);
+                r.Content = new StringContent(TaggerCsrfHtml, System.Text.Encoding.UTF8, "text/html");
+                r.Headers.Add("Set-Cookie", "_ga=test-cookie; Path=/; HttpOnly");
+                return r;
+            });
+
+        var graphqlRoute = taggerMock
+            .When(HttpMethod.Post, "https://tagger.scryfall.com/graphql")
+            .Respond(_ =>
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                r.Headers.Add("Retry-After", "1");
+                return r;
+            });
+
+        var sut = CreateService(scryfallMock, taggerMock,
+            pipelineProvider: provider.GetRequiredService<ResiliencePipelineProvider<string>>());
+
+        var tags = await sut.LookupOracleTagsAsync("Thrasios, Triton Hero", CancellationToken.None);
+
+        Assert.Empty(tags);
+        Assert.Equal(1, taggerMock.GetMatchCount(graphqlRoute));
+    }
+
+    [Fact]
+    public async Task LookupOracleTagsAsync_PageGetRateLimited_OnlyPipelineRetries()
+    {
+        using var scryfallMock = new MockHttpMessageHandler();
+        using var taggerMock = new MockHttpMessageHandler();
+        using var provider = new ServiceCollection().AddDeckFlowResiliencePipelines().BuildServiceProvider();
+
+        scryfallMock
+            .When(HttpMethod.Get, "https://api.scryfall.com/cards/named*")
+            .Respond(HttpStatusCode.OK, "application/json", ScryfallCardJson);
+
+        var pageRoute = taggerMock
+            .When(HttpMethod.Get, "https://tagger.scryfall.com/card/lea/161")
+            .Respond(_ =>
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                r.Headers.Add("Retry-After", "0");
+                return r;
+            });
+
+        var sut = CreateService(scryfallMock, taggerMock,
+            pipelineProvider: provider.GetRequiredService<ResiliencePipelineProvider<string>>());
+
+        var tags = await sut.LookupOracleTagsAsync("Thrasios, Triton Hero", CancellationToken.None);
+
+        Assert.Empty(tags);
+        Assert.Equal(4, taggerMock.GetMatchCount(pageRoute));
     }
 
     [Fact]

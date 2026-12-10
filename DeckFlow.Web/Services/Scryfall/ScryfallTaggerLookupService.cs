@@ -327,13 +327,13 @@ public sealed class ScryfallTaggerLookupService : IScryfallTaggerLookupService
         return await ExecuteTaggerThrottledAsync(_taggerPostPipeline, taggerRestClient, graphqlRequest, cancellationToken).ConfigureAwait(false);
     }
 
-    // Why: Every tagger.scryfall.com request must go through this helper so pacing is not opt-in per call site.
+    // Why: Pace every tagger request while leaving retries solely to its Polly pipeline (GET retries, POST does not).
     private static Task<RestResponse> ExecuteTaggerThrottledAsync(
         ResiliencePipeline<RestResponse> pipeline,
         RestClient client,
         RestRequest request,
         CancellationToken cancellationToken) =>
-        ScryfallThrottle.ExecuteAsync(
+        ScryfallThrottle.ExecutePacedOnceAsync(
             ScryfallEndpoint.Tagger,
             ct => pipeline.ExecuteAsync(
                 pollyCt => new ValueTask<RestResponse>(client.ExecuteAsync(request, pollyCt)),
