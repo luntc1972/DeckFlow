@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using DeckFlow.Core.Filtering;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
@@ -178,12 +177,12 @@ public sealed class CardDiscoveryService(
             throw new CardDiscoveryInputException("Mana value bounds must be finite, nonnegative, and in ascending order.");
         }
 
-        if (request.TypeLine is not null && !Regex.IsMatch(request.TypeLine, @"\A[A-Za-z-]+\z"))
+        if (request.TypeLine is not null && !DiscoveryFilterValidation.IsValidTypeLine(request.TypeLine))
         {
             throw new CardDiscoveryInputException("Invalid type line.");
         }
 
-        if (request.OracleText is not null && (string.IsNullOrWhiteSpace(request.OracleText) || request.OracleText.Contains('"') || request.OracleText.Contains('\\')))
+        if (request.OracleText is not null && !DiscoveryFilterValidation.IsValidOracleText(request.OracleText))
         {
             throw new CardDiscoveryInputException("Invalid oracle text.");
         }

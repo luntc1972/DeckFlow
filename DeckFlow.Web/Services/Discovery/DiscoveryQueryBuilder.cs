@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using DeckFlow.Web.Services.CutLab;
 
 namespace DeckFlow.Web.Services.Discovery;
@@ -47,7 +46,7 @@ public static class DiscoveryQueryBuilder
 
         if (query.TypeLine is not null)
         {
-            if (!Regex.IsMatch(query.TypeLine, @"\A[A-Za-z-]+\z"))
+            if (!DiscoveryFilterValidation.IsValidTypeLine(query.TypeLine))
             {
                 throw new ArgumentException("Invalid type line.", nameof(query));
             }
@@ -62,7 +61,7 @@ public static class DiscoveryQueryBuilder
 
         if (query.OracleText is not null)
         {
-            if (query.OracleText.Contains('"') || query.OracleText.Contains('\\'))
+            if (!DiscoveryFilterValidation.IsValidOracleText(query.OracleText))
             {
                 throw new ArgumentException("Invalid oracle text.", nameof(query));
             }

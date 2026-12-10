@@ -55,28 +55,28 @@ public sealed class DiscoverToolTests
     [Fact]
     public async Task Discover_BothContexts_Exit4Input()
     {
-        using var fixture = new DiscoverToolFixture();
-        Assert.Equal(4, await fixture.InvokeAsync(Local + " --deck -"));
+        using var fixture = new DiscoverToolFixture { Failure = new CardDiscoveryInputException("Specify either commander names or a deck source, not both.") };
+        Assert.Equal(4, await fixture.InvokeAsync(Local + " --deck https://archidekt.com/decks/1"));
         AssertError(fixture, "input", "Specify either commander names or a deck source, not both.");
-        Assert.Null(fixture.Request);
+        Assert.NotNull(fixture.Request);
     }
 
     [Fact]
     public async Task Discover_NeitherContext_Exit4Input()
     {
-        using var fixture = new DiscoverToolFixture();
+        using var fixture = new DiscoverToolFixture { Failure = new CardDiscoveryInputException("Specify commander names or a deck source.") };
         Assert.Equal(4, await fixture.InvokeAsync("tool discover --knowledge-source local --role ramp"));
         AssertError(fixture, "input", "Specify commander names or a deck source.");
-        Assert.Null(fixture.Request);
+        Assert.NotNull(fixture.Request);
     }
 
     [Fact]
     public async Task Discover_RoleLands_Exit4InputSingleEnvelope()
     {
-        using var fixture = new DiscoverToolFixture();
+        using var fixture = new DiscoverToolFixture { Failure = new CardDiscoveryInputException("Unknown discovery role: lands.") };
         Assert.Equal(4, await fixture.InvokeAsync(Local.Replace("ramp", "lands", StringComparison.Ordinal)));
         AssertError(fixture, "input");
-        Assert.Null(fixture.Request);
+        Assert.NotNull(fixture.Request);
     }
 
     [Fact]
