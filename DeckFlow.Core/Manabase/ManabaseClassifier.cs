@@ -1810,10 +1810,14 @@ public static class ManabaseClassifier
     private static bool IsCardAdvantagePieceForBudget(CardFact card)
     {
         string oracle = card.OracleText ?? string.Empty;
+        // Reminder-text removal can join fragments, so parenthesized text must bypass the cheap gates.
         return DeckStatClassifier.MatchesYouCardDraw(oracle)
             || DeckStatClassifier.IsConniveCard(oracle)
-            || TokenFamilyCatalog.MakesToken(oracle, TokenFamilyCatalog.Clue)
-            || IsOwnLibraryImpulseDraw(oracle);
+            || ((oracle.Contains('(') || oracle.Contains("clue", StringComparison.OrdinalIgnoreCase)
+                || oracle.Contains("investigate", StringComparison.OrdinalIgnoreCase))
+                && TokenFamilyCatalog.MakesToken(oracle, TokenFamilyCatalog.Clue))
+            || ((oracle.Contains('(') || oracle.Contains("top", StringComparison.OrdinalIgnoreCase))
+                && IsOwnLibraryImpulseDraw(oracle));
     }
 
     private static readonly Regex ImpulseExileRegex = new(
@@ -1858,10 +1862,10 @@ public static class ManabaseClassifier
 
                 foreach (Match exile in ImpulseExileRegex.Matches(sentence))
                 {
-                    string suffix = sentence[(exile.Index + exile.Length)..];
+                    ReadOnlySpan<char> suffix = sentence.AsSpan(exile.Index + exile.Length);
                     if (OwnLibrarySuffixRegex.IsMatch(suffix)
                         || (!LibrarySuffixRegex.IsMatch(suffix)
-                            && OwnLibraryRegex.IsMatch(sentence[..exile.Index])))
+                            && OwnLibraryRegex.IsMatch(sentence.AsSpan(0, exile.Index))))
                     {
                         return true;
                     }

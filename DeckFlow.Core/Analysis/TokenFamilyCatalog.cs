@@ -36,8 +36,8 @@ public static partial class TokenFamilyCatalog
         {
             foreach (Match verb in MakerVerbRegex().Matches(sentence))
             {
-                if (ExcludedSubjectRegex().IsMatch(sentence[..verb.Index])
-                    || TriggerConditionRegex().IsMatch(sentence[..verb.Index]))
+                if (ExcludedSubjectRegex().IsMatch(sentence.AsSpan(0, verb.Index))
+                    || TriggerConditionRegex().IsMatch(sentence.AsSpan(0, verb.Index)))
                 {
                     continue;
                 }

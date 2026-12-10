@@ -18,6 +18,9 @@ public readonly record struct DeckStatCardInput(int Quantity, string TypeLine, s
     /// A null or empty list uses <see cref="OracleText"/> for tutors and skips the spell-front tallies.
     /// </summary>
     public IReadOnlyList<string>? FaceOracleTexts { get; init; }
+
+    /// <summary>Card name used for curated protection classifications.</summary>
+    public string Name { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -59,6 +62,12 @@ public sealed record DeckStatSummary(
 
     /// <summary>Count of cards that counter target spells (subset of Interaction).</summary>
     public int Counters { get; init; }
+
+    /// <summary>Count of targeted removal spells, excluding land-front cards.</summary>
+    public int SpotRemoval { get; init; }
+
+    /// <summary>Count of protection spells, excluding land-front cards.</summary>
+    public int Protection { get; init; }
 }
 
 /// <summary>
@@ -102,17 +111,36 @@ public static class DeckStatAggregator
         var fastMana = 0;
         var rampDrawUnderThreeMv = 0;
         var counters = 0;
+        var spotRemoval = 0;
+        var protection = 0;
 
         foreach (var card in cards)
         {
             var quantity = card.Quantity;
+            var typeLine = card.TypeLine ?? string.Empty;
+            var oracleText = card.OracleText ?? string.Empty;
+            var frontTypeLine = CardTypeLine.FrontFace(typeLine);
+
+            // Comparison roles use joined oracle text and full type line for every spell-front card.
+            // Keep this separate from the face-only MDFC roles and the positive-quantity filter.
+            if (!frontTypeLine.Contains("Land", StringComparison.OrdinalIgnoreCase))
+            {
+                if (DeckStatClassifier.IsTargetedRemovalCard(typeLine, oracleText))
+                {
+                    spotRemoval += quantity;
+                }
+
+                if (DeckStatClassifier.IsProtectionCard(card.Name, oracleText))
+                {
+                    protection += quantity;
+                }
+            }
+
             if (quantity <= 0)
             {
                 continue;
             }
 
-            var typeLine = card.TypeLine ?? string.Empty;
-            var oracleText = card.OracleText ?? string.Empty;
             totalCards += quantity;
 
             // Why: land tutors count as in Cut Lab, and IsTutorCard still excludes land-only fetches.
@@ -129,7 +157,6 @@ public static class DeckStatAggregator
                 // Why: a spell-front MDFC is both a land drop and a castable spell. Use only the
                 // front face so the land type and back-face mana ability cannot count as ramp.
                 // Without face data, the joined text cannot isolate the spell.
-                var frontTypeLine = CardTypeLine.FrontFace(typeLine);
                 if (!frontTypeLine.Contains("Land", StringComparison.OrdinalIgnoreCase)
                     && card.FaceOracleTexts is { Count: > 0 } faceOracleTexts)
                 {
@@ -207,6 +234,8 @@ public static class DeckStatAggregator
             FastMana = fastMana,
             RampDrawUnderThreeMv = rampDrawUnderThreeMv,
             Counters = counters,
+            SpotRemoval = spotRemoval,
+            Protection = protection,
         };
 
         void TallySpellRoles(string typeLine, string text, int quantity)

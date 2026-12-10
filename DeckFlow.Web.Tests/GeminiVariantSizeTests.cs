@@ -396,7 +396,8 @@ public sealed class GeminiVariantSizeTests
             ],
             AlmostComboSummaries: ["Missing Tainted Pact -> Win the game"],
             IncludedComboCount: 2,
-            AlmostIncludedComboCount: 1);
+            AlmostIncludedComboCount: 1,
+            TableStats: new DeckComparisonDeckStats());
 
     private static EdhTop16Entry RepresentativeTop16Entry(string player, int standing, string tournament)
         => new()

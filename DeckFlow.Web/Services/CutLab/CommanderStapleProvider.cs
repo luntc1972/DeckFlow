@@ -61,6 +61,15 @@ public sealed class CommanderStapleProvider : ICommanderStapleProvider
     {
         ArgumentNullException.ThrowIfNull(commanderNames);
 
+        if (commanderNames.Count == 1)
+        {
+            string commanderName = commanderNames[0];
+            return !string.IsNullOrWhiteSpace(commanderName)
+                && _lookup.Value.TryGetValue(CutLabCardNames.Normalize(commanderName), out IReadOnlySet<string>? staples)
+                ? staples
+                : EmptyStaples;
+        }
+
         // Why: Partner decks can benefit from staples associated with either commander.
         HashSet<string> combined = new(StringComparer.Ordinal);
         foreach (string commanderName in commanderNames)

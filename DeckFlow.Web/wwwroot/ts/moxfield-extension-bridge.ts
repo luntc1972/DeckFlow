@@ -125,6 +125,12 @@ const getDeckFlowExtensionStatus = async (): Promise<DeckFlowExtensionStatus> =>
   }
 };
 
+class MoxfieldImportError extends Error {
+  constructor(message: string, readonly hasOptionsUrl: boolean) {
+    super(message);
+  }
+}
+
 const importMoxfieldDeckTextViaExtension = async (url: string): Promise<string> => {
   const response = await postExtensionBridgeRequest('deckflow-moxfield-import', { deckUrl: url }, 6000);
   if (response.type !== 'deckflow-moxfield-import-response') {
@@ -132,9 +138,10 @@ const importMoxfieldDeckTextViaExtension = async (url: string): Promise<string> 
   }
 
   if (!response.ok) {
-    throw Object.assign(new Error(response.error || 'The browser extension could not import this Moxfield deck.'), {
-      optionsUrl: response.optionsUrl,
-    });
+    throw new MoxfieldImportError(
+      response.error || 'The browser extension could not import this Moxfield deck.',
+      Boolean(String(response.optionsUrl ?? ''))
+    );
   }
 
   return response.deckText;
@@ -412,11 +419,7 @@ const attachMoxfieldExtensionImport = (): void => {
         task.applyImportedText(deckText);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        const optionsUrl = error && typeof error === 'object' && 'optionsUrl' in error
-          ? String(error.optionsUrl ?? '')
-          : '';
-
-        if (optionsUrl && /not allowed/i.test(message)) {
+        if (error instanceof MoxfieldImportError && error.hasOptionsUrl && /not allowed/i.test(message)) {
           showOriginFailure([task]);
         } else {
           showBridgeFailure(

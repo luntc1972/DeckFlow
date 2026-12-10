@@ -192,5 +192,6 @@ public sealed class ScryfallLookupGuardTests
             ComboSummaries: ["Thassa's Oracle + Demonic Consultation -> Win the game"],
             AlmostComboSummaries: [],
             IncludedComboCount: 1,
-            AlmostIncludedComboCount: 0);
+            AlmostIncludedComboCount: 0,
+            TableStats: new DeckComparisonDeckStats());
 }

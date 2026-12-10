@@ -11,6 +11,24 @@ public sealed class DeckStatAggregatorTests
     private static DeckStatCardInput Card(int qty, string type, string oracle, string mana)
         => new(qty, type, oracle, mana);
 
+    [Fact]
+    public void Compute_ComparisonRolesPreserveJoinedTextAndFrontLandExclusion()
+    {
+        var summary = DeckStatAggregator.Compute(new[]
+        {
+            Card(2, "Instant // Land", "Draw a card.\nDestroy target creature.", "{2}") with
+            {
+                FaceOracleTexts = ["Draw a card.", "Destroy target creature."]
+            },
+            Card(4, "Land // Instant", "Destroy target creature. Target creature gains hexproof.", ""),
+            Card(3, "Instant", "", "{G}") with { Name = "Heroic Intervention" },
+            Card(-1, "Instant", "Destroy target creature.", "{B}"),
+        });
+
+        Assert.Equal(1, summary.SpotRemoval);
+        Assert.Equal(3, summary.Protection);
+    }
+
     [Theory]
     [InlineData(null, 0)]
     [InlineData("", 0)]
