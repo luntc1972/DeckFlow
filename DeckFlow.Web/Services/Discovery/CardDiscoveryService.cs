@@ -97,7 +97,7 @@ public sealed class CardDiscoveryService(
 
         foreach (var card in search.Cards)
         {
-            string? reason = ExclusionReason(card, owned, colors, request);
+            string? reason = ExclusionReason(card, owned, colors, request, query.IncludesLands);
             if (reason is not null)
             {
                 CountExclusion(excludedCounts, reason);
@@ -205,7 +205,7 @@ public sealed class CardDiscoveryService(
         => OracleIdentity.Aliases(card.Name, card.CardFaces?.Select(face => face.Name));
 
     private static string? ExclusionReason(
-        ScryfallCard card, HashSet<string> owned, HashSet<string> colors, CardDiscoveryRequest request)
+        ScryfallCard card, HashSet<string> owned, HashSet<string> colors, CardDiscoveryRequest request, bool includesLands)
     {
         if (owned.Overlaps(CardAliases(card)))
         {
@@ -237,7 +237,7 @@ public sealed class CardDiscoveryService(
             return "mana-value";
         }
 
-        if (!string.Equals(request.TypeLine, "land", StringComparison.OrdinalIgnoreCase) && CutLabLockRules.IsLand(card.TypeLine))
+        if (!includesLands && CutLabLockRules.IsLand(card.TypeLine))
         {
             return "land";
         }

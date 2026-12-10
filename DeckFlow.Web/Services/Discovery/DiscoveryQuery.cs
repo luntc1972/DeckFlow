@@ -7,4 +7,7 @@ public sealed record DiscoveryQuery(
     double? MinManaValue,
     double? MaxManaValue,
     string? TypeLine,
-    string? OracleText);
+    string? OracleText)
+{
+    public bool IncludesLands { get; } = string.Equals(TypeLine, "land", StringComparison.OrdinalIgnoreCase);
+}

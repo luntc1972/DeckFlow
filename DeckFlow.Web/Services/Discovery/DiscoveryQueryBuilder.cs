@@ -54,7 +54,7 @@ public static class DiscoveryQueryBuilder
             clauses.Add("t:" + query.TypeLine);
         }
 
-        if (!string.Equals(query.TypeLine, "land", StringComparison.OrdinalIgnoreCase))
+        if (!query.IncludesLands)
         {
             clauses.Add("(-t:land or is:mdfc or is:transform)");
         }
