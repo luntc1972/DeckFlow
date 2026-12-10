@@ -6,10 +6,12 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
-### Unreleased — Mana Base headline
+### Unreleased
 
 - **Mana Base:** The "Biggest fix" headline no longer names a cheap spell as demanding when the analysis classified every late-casting card as a structural miss.
 - **Mana Base:** Structural turn-1 misses no longer select the weakest color on their own. Under-supported card counts now show surviving demanding cards separately from structural misses in the analysis summary and color details.
+- **CLI card discovery:** `discover --role <key>` with `--commander <name>` (up to two) or `--deck <input>` returns ranked Commander-legal cards within the deck's color identity, with role and category evidence. Narrow results with `--min-mana-value`, `--max-mana-value`, `--type`, `--oracle-text`, `--exclude` and `--play-experience`, and cap them with `--limit` (1-50, default 10). Warnings note when no harvested category evidence exists for the commander or when the search stopped before scanning every match.
+- **Scryfall tagger lookups:** Every tagger page and GraphQL request is now paced through the shared Scryfall throttle. A rate-limited (HTTP 429) tagger request is retried only by its own resilience policy instead of also by the throttle, so retries no longer stack.
 
 ### 2026.12.9 — Deck Modules legality hardening and agent CLI tools (2026-12-10)
 
@@ -24,7 +26,6 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **CLI mana-base mode:** `tool manabase --deck <input>` reports the actual mode in `data.effectiveMode`. If `--mode focused` is requested but Focused is disabled, Casual runs instead and the envelope includes a warning.
 - **CLI prompt packets:** `compare` builds a deck-comparison prompt from `--deck-a`, `--deck-b`, `--bracket-a` and `--bracket-b`; `analysis` builds an analysis prompt from `--deck`, `--bracket` and `--question`; `primer` builds a primer prompt from `--deck` and `--bracket`. All three accept `--ai-platform chatgpt|claude`.
 - **CLI category tools:** `commander-categories --commander <name>` returns commander category knowledge; `category-suggest --card <name>` suggests categories with `--mode cached|reference|tagger|all`. Reference mode requires `--reference-deck <input>`.
-- **CLI card discovery:** `discover --role <key>` with `--commander <name>` (up to two) or `--deck <input>` returns ranked Commander-legal cards within the deck's color identity, with role and category evidence. Narrow results with `--min-mana-value`, `--max-mana-value`, `--type`, `--oracle-text`, `--exclude` and `--play-experience`, and cap them with `--limit` (1-50, default 10). Warnings note when no harvested category evidence exists for the commander or when the search stopped before scanning every match.
 - **CLI production preflight:** Tools that do not need category knowledge (`compare` and `diff`) skip the production knowledge preflight but still return exit 3 in prod mode if `DECKFLOW_AGENT_API_KEY` is missing or `DECKFLOW_AGENT_API_URL` is invalid.
 
 ### 2026.12.8 — Cut Lab, Mana Base and Deck Comparison fixes (2026-12-09)
