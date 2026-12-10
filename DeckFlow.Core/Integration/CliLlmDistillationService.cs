@@ -298,12 +298,12 @@ public sealed class CliLlmDistillationService : ILlmDistillationService
         CancellationToken cancellationToken)
     {
         var spec = BuildCommandSpec(instruction);
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        linkedCts.CancelAfter(_timeout);
-
         Exception? last = null;
         for (var attempt = 0; attempt < MaxRetries; attempt++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            linkedCts.CancelAfter(_timeout);
             try
             {
                 var stdout = await _runProcess(spec, transcript, linkedCts.Token).ConfigureAwait(false);
@@ -313,14 +313,24 @@ public sealed class CliLlmDistillationService : ILlmDistillationService
                     ?? throw new InvalidOperationException("CLI JSON deserialized to null.");
                 return payload;
             }
-            catch (OperationCanceledException) when (linkedCts.IsCancellationRequested)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
+            }
+            catch (OperationCanceledException ex) when (linkedCts.IsCancellationRequested)
+            {
+                last = new TimeoutException($"CLI extraction timed out after {_timeout}.", ex);
             }
             catch (Exception ex)
             {
                 last = ex;
             }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (last is TimeoutException)
+        {
+            throw new TimeoutException($"CLI extraction timed out after {_timeout} per attempt and {MaxRetries} attempts.", last);
         }
 
         throw new InvalidOperationException($"CLI extraction failed after {MaxRetries} attempts.", last);

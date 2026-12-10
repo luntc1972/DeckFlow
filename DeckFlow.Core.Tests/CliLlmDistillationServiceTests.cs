@@ -341,7 +341,9 @@ public sealed class CliLlmDistillationServiceTests
         var completed = await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(2)));
 
         Assert.Same(call, completed);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => call);
+        Assert.Contains("3 attempts", exception.Message);
+        Assert.Contains("00:00:00.020", exception.Message);
     }
 
     [Fact]
@@ -362,7 +364,57 @@ public sealed class CliLlmDistillationServiceTests
         var completed = await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(2)));
 
         Assert.Same(call, completed);
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => call);
+        Assert.Contains("3 attempts", exception.Message);
+        Assert.Contains("00:00:00.020", exception.Message);
+    }
+
+    [Fact]
+    public async Task Summarize_FirstAttemptTimesOut_RetriesWithFreshTimeout()
+    {
+        var attempts = 0;
+        var service = new CliLlmDistillationService(
+            "claude",
+            async (_, _, ct) =>
+            {
+                if (++attempts == 1)
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                }
+
+                ct.ThrowIfCancellationRequested();
+                return ClaudeEnvelope("""{"summary":"Recovered."}""");
+            },
+            TimeSpan.FromMilliseconds(20));
+
+        var call = WithCommandOverrideAsync(ValidOverride, () => service.SummarizeAsync("transcript"));
+        Assert.Same(call, await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(2))));
+        var result = await call;
+        Assert.Equal("Recovered.", result.Summary);
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task Summarize_CallerCancelsHangingRunner_DoesNotRetry()
+    {
+        using var callerCts = new CancellationTokenSource();
+        var attempts = 0;
+        var service = new CliLlmDistillationService(
+            "claude",
+            async (_, _, ct) =>
+            {
+                attempts++;
+                callerCts.Cancel();
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                return string.Empty;
+            },
+            TimeSpan.FromSeconds(10));
+
+        var call = WithCommandOverrideAsync(
+            ValidOverride, () => service.SummarizeAsync("transcript", callerCts.Token));
+        Assert.Same(call, await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(2))));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        Assert.Equal(1, attempts);
     }
 
     [Fact]
