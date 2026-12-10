@@ -3,7 +3,7 @@ using Microsoft.JSInterop;
 
 namespace DeckFlow.Studio.Pages;
 
-/// <summary>Displays the read-only published artifact catalog.</summary>
+/// <summary>Displays and manages published and unpublished artifacts.</summary>
 public sealed partial class Published
 {
     private static readonly (string Key, string Label)[] Dimensions =
@@ -14,6 +14,13 @@ public sealed partial class Published
     private string _query = "";
     private PublishedArtifactSummary? _selected;
     private string? _body;
+    private PublishedArea _area;
+    private int _publishedCount;
+    private int _unpublishedCount;
+    private bool _moving;
+    private bool _confirmUnpublish;
+    private string? _moveMessage;
+    private bool _moveSucceeded;
     private bool _loading;
     private bool _detailLoading;
     private readonly Dictionary<string, Task<string?>> _prompts = new(StringComparer.Ordinal);
@@ -35,9 +42,46 @@ public sealed partial class Published
         ShowNotes();
         _prompts.Clear();
         _body = null;
-        _result = await Catalog.ListAsync(CancellationToken.None);
+        _confirmUnpublish = false;
+        var published = await Catalog.ListAsync(PublishedArea.Published, CancellationToken.None);
+        var unpublished = await Catalog.ListAsync(PublishedArea.Unpublished, CancellationToken.None);
+        _publishedCount = published.Items.Count;
+        _unpublishedCount = unpublished.Items.Count;
+        _result = _area == PublishedArea.Published ? published : unpublished;
         _selectedTags.Clear();
         _loading = false;
+    }
+
+    private async Task SwitchAreaAsync(PublishedArea area)
+    {
+        if (_moving || _loading) return;
+        _area = area;
+        _query = "";
+        await RefreshAsync();
+    }
+
+    private async Task MoveAsync()
+    {
+        if (_moving || _selected is null) return;
+        var item = _selected;
+        _moving = true;
+        _moveMessage = null;
+        try
+        {
+            var result = _area == PublishedArea.Published
+                ? await Mover.UnpublishAsync(item.RelativePath, CancellationToken.None)
+                : await Mover.RestoreAsync(item.RelativePath, CancellationToken.None);
+            _moveSucceeded = result.Success;
+            _moveMessage = result.Success
+                ? $"{item.Title} was {(_area == PublishedArea.Published ? "unpublished" : "restored")}."
+                : result.Message;
+            if (result.Success) await RefreshAsync();
+        }
+        finally
+        {
+            _moving = false;
+            _confirmUnpublish = false;
+        }
     }
 
     private bool HasFilters => _selectedTags.Count > 0 || !string.IsNullOrWhiteSpace(_query);
@@ -65,6 +109,8 @@ public sealed partial class Published
 
     private async Task SelectAsync(PublishedArtifactSummary item)
     {
+        if (_moving) return;
+        _confirmUnpublish = false;
         _selected = item;
         ShowNotes();
         _body = null;

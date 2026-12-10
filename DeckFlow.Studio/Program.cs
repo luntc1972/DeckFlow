@@ -189,6 +189,7 @@ public partial class Program
             privateKbRootEnvironment,
             privateKbRootConfiguration));
         builder.Services.AddSingleton<PublishedArtifactCatalog>();
+        builder.Services.AddSingleton<PublishedArtifactMover>();
         builder.Services.AddStudioContentKbStores(contentKbDatabasePath);
         builder.Services.AddMemoryCache();
         builder.Services.AddDeckFlowHttpClients();

@@ -11,29 +11,35 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
 {
     /// <summary>Lists published Markdown artifacts and parses their metadata.</summary>
     /// <param name="cancellationToken">Token to cancel asynchronous file reads.</param>
-    public async Task<PublishedArtifactCatalogResult> ListAsync(CancellationToken cancellationToken = default)
+    public Task<PublishedArtifactCatalogResult> ListAsync(CancellationToken cancellationToken) => ListAsync(PublishedArea.Published, cancellationToken);
+
+    /// <summary>Lists Markdown artifacts in the selected area.</summary>
+    /// <param name="area">Area to list.</param>
+    /// <param name="cancellationToken">Token to cancel asynchronous file reads.</param>
+    public async Task<PublishedArtifactCatalogResult> ListAsync(PublishedArea area = PublishedArea.Published, CancellationToken cancellationToken = default)
     {
         string? root = null;
         try
         {
             var kb = rootProvider.GetRoot();
             root = kb.Root;
-            if (!Directory.Exists(kb.ContentKbDir) || IsLink(kb.ContentKbDir))
+            var areaDirectory = Path.Combine(root, PublishedArtifactPaths.AreaName(area));
+            if (!Directory.Exists(areaDirectory) || PublishedArtifactPaths.IsLink(areaDirectory))
             {
-                return new(root, true, []);
+                return new(root, area == PublishedArea.Published, []);
             }
 
             var items = new List<PublishedArtifactSummary>();
-            foreach (var directory in Directory.EnumerateDirectories(kb.ContentKbDir))
+            foreach (var directory in Directory.EnumerateDirectories(areaDirectory))
             {
-                if (IsLink(directory))
+                if (PublishedArtifactPaths.IsLink(directory))
                 {
                     continue;
                 }
 
                 foreach (var file in Directory.EnumerateFiles(directory))
                 {
-                    if (!IsMarkdown(file) || IsLink(file)
+                    if (!IsMarkdown(file) || !PublishedArtifactPaths.TryResolve(kb, Path.GetRelativePath(root, file).Replace('\\', '/'), true, out _)
                         || file.EndsWith(ContentKbPromptResolver.PromptSuffix, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
@@ -111,21 +117,10 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
         }
     }
 
-    private static bool TryResolveArtifact(PrivateKbRoot root, string relativePath, out string file)
-    {
-        file = "";
-        return IsMarkdown(relativePath)
-            && ContentKbArtifactPath.TryResolveContained(root.Root, relativePath, out file)
-            && File.Exists(file) && !IsLink(file)
-            && Path.GetDirectoryName(file) is { } sourceDirectory
-            && !IsLink(sourceDirectory)
-            && string.Equals(Path.GetDirectoryName(sourceDirectory), root.ContentKbDir, StringComparison.OrdinalIgnoreCase)
-            && !IsLink(root.ContentKbDir);
-    }
+    private static bool TryResolveArtifact(PrivateKbRoot root, string relativePath, out string file) =>
+        PublishedArtifactPaths.TryResolve(root, relativePath, true, out file);
 
     private static bool IsMarkdown(string path) => string.Equals(Path.GetExtension(path), ".md", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
 
     private static PublishedArtifactSummary Parse(string path, string slug, string raw)
     {

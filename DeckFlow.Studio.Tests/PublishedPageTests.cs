@@ -8,10 +8,91 @@ namespace DeckFlow.Studio.Tests;
 public sealed class PublishedPageTests : BunitContext
 {
     [Fact]
+    public async Task Published_UnpublishConfirmationAndRestore_UpdateBothViews()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "a.md"), "---\ntitle: Artifact A\nsource: Creator\n---\nNotes");
+            Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root.FullName));
+            Services.AddSingleton<PublishedArtifactCatalog>();
+            Services.AddSingleton<PublishedArtifactMover>();
+            var cut = Render<Published>();
+            cut.WaitForAssertion(() => Assert.Contains("Published (1)", cut.Markup));
+            async Task ClickAsync(string label) => await cut.InvokeAsync(() =>
+                cut.FindAll("button").Single(button => button.TextContent.Trim() == label).Click());
+
+            await ClickAsync("Unpublished (0)");
+            cut.WaitForAssertion(() => Assert.Contains("No unpublished artifacts yet.", cut.Markup));
+            await ClickAsync("Published (1)");
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            await ClickAsync("Artifact A");
+            await ClickAsync("Unpublish");
+            Assert.True(File.Exists(Path.Combine(folder.FullName, "a.md")));
+            await ClickAsync("Cancel");
+            Assert.Empty(cut.FindAll("button").Where(button => button.TextContent.Trim() == "Confirm unpublish"));
+            await ClickAsync("Unpublish");
+            await ClickAsync("Confirm unpublish");
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains("Published (0)", cut.Markup);
+                Assert.Contains("Unpublished (1)", cut.Markup);
+                Assert.Empty(cut.FindAll(".list-group-item"));
+                Assert.Contains("Artifact A was unpublished.", cut.Find(".alert-success").TextContent);
+            });
+            Assert.Empty(cut.FindAll(".published-detail-title"));
+            await ClickAsync("Unpublished (1)");
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            await ClickAsync("Artifact A");
+            await ClickAsync("Restore");
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains("Published (1)", cut.Markup);
+                Assert.Contains("Unpublished (0)", cut.Markup);
+                Assert.Contains("Artifact A was restored.", cut.Find(".alert-success").TextContent);
+                Assert.Empty(cut.FindAll(".list-group-item"));
+            });
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Dismiss']").Click());
+            Assert.Empty(cut.FindAll(".alert-success"));
+            await ClickAsync("Published (1)");
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Published_MoveCollision_ShowsDangerAndKeepsSelection()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var published = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            var unpublished = Directory.CreateDirectory(Path.Combine(root.FullName, "unpublished", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(published.FullName, "a.md"), "---\ntitle: Artifact A\n---\nNotes");
+            await File.WriteAllTextAsync(Path.Combine(unpublished.FullName, "a.prompt.md"), "existing");
+            Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root.FullName));
+            Services.AddSingleton<PublishedArtifactCatalog>();
+            Services.AddSingleton<PublishedArtifactMover>();
+            var cut = Render<Published>();
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            await cut.InvokeAsync(() => cut.Find(".list-group-item button").Click());
+            await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent.Trim() == "Unpublish").Click());
+            await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent.Trim() == "Confirm unpublish").Click());
+            cut.WaitForAssertion(() => Assert.Contains("already exists", cut.Find(".alert-danger").TextContent));
+            Assert.Equal("Artifact A", cut.Find(".published-detail-title").TextContent);
+            Assert.True(File.Exists(Path.Combine(published.FullName, "a.md")));
+            Assert.Equal("existing", await File.ReadAllTextAsync(Path.Combine(unpublished.FullName, "a.prompt.md")));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public void Published_MissingRoot_RendersConfigurationGuidance()
     {
         Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, null));
         Services.AddSingleton<PublishedArtifactCatalog>();
+        Services.AddSingleton<PublishedArtifactMover>();
 
         var cut = Render<Published>();
 
@@ -54,6 +135,7 @@ public sealed class PublishedPageTests : BunitContext
                 """);
             Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root.FullName));
             Services.AddSingleton<PublishedArtifactCatalog>();
+            Services.AddSingleton<PublishedArtifactMover>();
             var cut = Render<Published>();
             cut.WaitForAssertion(() => Assert.Contains("2 of 2 artifacts", cut.Markup));
 
@@ -118,6 +200,7 @@ public sealed class PublishedPageTests : BunitContext
             var sibling = Path.Combine(folder.FullName, "a.prompt.md");
             Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root.FullName));
             Services.AddSingleton<PublishedArtifactCatalog>();
+            Services.AddSingleton<PublishedArtifactMover>();
             JSInterop.Mode = JSRuntimeMode.Loose;
             var cut = Render<Published>();
             cut.WaitForAssertion(() => Assert.Contains("2 of 2 artifacts", cut.Markup));

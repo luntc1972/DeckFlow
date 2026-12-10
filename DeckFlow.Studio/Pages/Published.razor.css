@@ -137,3 +137,8 @@
     background: var(--studio-input);
     color: var(--studio-text);
 }
+
+.published-area-switch {
+    margin-bottom: var(--sp-3);
+    gap: var(--sp-1);
+}
