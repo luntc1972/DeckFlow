@@ -45,6 +45,7 @@ public sealed class CardDiscoveryService(
         var commanderCards = await resolver.SearchFallbackCardsAsync(commanderNames, cancellationToken);
         var identities = new List<IReadOnlyList<string>?>();
         var resolvedNames = new List<string>();
+        var uniqueNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in commanderNames)
         {
             var aliases = OracleIdentity.Aliases(name);
@@ -52,6 +53,11 @@ public sealed class CardDiscoveryService(
             if (card is null || card.ColorIdentity is null)
             {
                 throw new CardDiscoveryInputException($"Could not resolve commander or color identity for {name}.");
+            }
+
+            if (!uniqueNames.Add(card.Name))
+            {
+                throw new CardDiscoveryInputException($"Duplicate commander: {card.Name}");
             }
 
             resolvedNames.Add(card.Name);

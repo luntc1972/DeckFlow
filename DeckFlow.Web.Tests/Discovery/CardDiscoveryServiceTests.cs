@@ -398,6 +398,15 @@ public sealed class CardDiscoveryServiceTests
         Assert.Equal(new[] { "Zulu", "Alpha" }, result.Candidates.Select(candidate => candidate.Name));
     }
 
+    [Fact]
+    public async Task DiscoverAsync_DuplicateResolvedCommanders_ThrowsInputException()
+    {
+        var fixture = new Fixture();
+        var exception = await Assert.ThrowsAsync<CardDiscoveryInputException>(() =>
+            fixture.Service.DiscoverAsync(Request with { CommanderNames = ["Leader", "  lEaDeR  "] }));
+        Assert.Equal("Duplicate commander: Leader", exception.Message);
+    }
+
     private static CardDiscoveryRequest DeckRequest => Request with { CommanderNames = [], DeckSource = "deck" };
 
     private static async Task AssertDeckOwnedAsync(string name, ScryfallCard hit)
