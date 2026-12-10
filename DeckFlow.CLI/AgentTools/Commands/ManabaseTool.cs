@@ -48,18 +48,18 @@ internal static class ManabaseTool
             var requestedMode = request.Mode;
             var result = await runService
                 .RunAsync(request, null, cancellationToken).ConfigureAwait(false);
-            return Map(result, request.Mode, requestedMode);
+            return Map(result, requestedMode);
         });
         return command;
     }
 
-    internal static AgentToolOutcome Map(ManabaseRunResult result, ManabaseMode effectiveMode, ManabaseMode requestedMode)
+    internal static AgentToolOutcome Map(ManabaseRunResult result, ManabaseMode requestedMode)
     {
         var analysis = result.Analysis;
         var data = new ManabaseData(analysis.Report, analysis.Verdict, analysis.Budget, analysis.Suggestions,
             analysis.Unresolved, analysis.ImportWarning, analysis.CommanderSelectionRequired, analysis.CommanderChoices,
             result.NotAppliedOverrides, result.RequestedBracket, result.RequestedBracketSource,
-            effectiveMode.ToString().ToLowerInvariant());
+            result.EffectiveMode.ToString().ToLowerInvariant());
         IReadOnlyList<string> warnings = AgentToolOutcome.WarningsFrom(analysis.ImportWarning);
         if (requestedMode == ManabaseMode.Focused && !result.FocusedTierEnabled)
         {

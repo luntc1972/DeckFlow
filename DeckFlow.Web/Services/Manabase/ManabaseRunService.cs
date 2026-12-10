@@ -56,7 +56,7 @@ public sealed class ManabaseRunService : IManabaseRunService
             request.DeckSource, request.DeckName, options, stageTracker ?? new(), cancellationToken);
         return new ManabaseRunResult(analysis,
             parsed.MalformedLines.Concat(analysis.UnmatchedOverrideNames).ToList(),
-            bracket, bracketSource, focusedTierEnabled, baselineEnabled);
+            bracket, bracketSource, focusedTierEnabled, baselineEnabled, request.Mode);
     }
 
     // MEDIUM-1: a hand-crafted post can carry an out-of-range enum value (model binding does not

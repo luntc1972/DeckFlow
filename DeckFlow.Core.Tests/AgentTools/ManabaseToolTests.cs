@@ -132,14 +132,15 @@ public sealed class ManabaseToolTests
     }
 
     [Theory]
-    [InlineData(false, "casual")]
-    [InlineData(true, "focused")]
-    public async Task Manabase_FocusedMode_ReportsEffectiveModeAndDowngrade(bool focusedTierEnabled, string effectiveMode)
+    [InlineData(false, ManabaseMode.Casual, "casual")]
+    [InlineData(true, ManabaseMode.Focused, "focused")]
+    public async Task Manabase_FocusedMode_ReportsEffectiveModeAndDowngrade(bool focusedTierEnabled, ManabaseMode returnedMode, string effectiveMode)
     {
-        using var fixture = new ManabaseFixture { FocusedTierEnabled = focusedTierEnabled };
+        using var fixture = new ManabaseFixture { FocusedTierEnabled = focusedTierEnabled, EffectiveMode = returnedMode };
         Assert.Equal(0, await fixture.InvokeAsync("--deck - --mode focused"));
         using var json = fixture.Json();
         Assert.Equal(effectiveMode, json.RootElement.GetProperty("data").GetProperty("effectiveMode").GetString());
+        Assert.Equal(ManabaseMode.Focused, fixture.Request!.Mode);
         var warnings = json.RootElement.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()).ToArray();
         if (focusedTierEnabled)
         {
@@ -163,6 +164,7 @@ public sealed class ManabaseToolTests
         public CancellationToken CancellationToken { get; private set; }
         public int Calls { get; private set; }
         public bool FocusedTierEnabled { get; init; } = true;
+        public ManabaseMode EffectiveMode { get; init; } = ManabaseMode.Casual;
         public string? ErrorMessage { get; init; }
         public ManabaseAnalysisResult Analysis { get; init; } = ManabaseToolTests.Analysis();
         public int? RequestedBracket { get; init; } = 3;
@@ -191,12 +193,7 @@ public sealed class ManabaseToolTests
                 throw new InvalidOperationException(ErrorMessage);
             }
 
-            if (request.Mode == ManabaseMode.Focused && !FocusedTierEnabled)
-            {
-                request.Mode = ManabaseMode.Casual;
-            }
-
-            return Task.FromResult(new ManabaseRunResult(Analysis, ["ignored override"], RequestedBracket, RequestedBracketSource, FocusedTierEnabled, true));
+            return Task.FromResult(new ManabaseRunResult(Analysis, ["ignored override"], RequestedBracket, RequestedBracketSource, FocusedTierEnabled, true, EffectiveMode));
         }
 
         public void Dispose()

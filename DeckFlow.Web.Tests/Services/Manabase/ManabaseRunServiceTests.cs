@@ -118,6 +118,7 @@ public sealed class ManabaseRunServiceTests
         Assert.Equal(ManabaseBracketSource.Override, result.RequestedBracketSource);
         Assert.False(result.BaselineEnabled);
         Assert.False(result.FocusedTierEnabled);
+        Assert.Equal(ManabaseMode.Casual, result.EffectiveMode);
         Assert.Equal(new[] { "broken", "Unknown spell" }, result.NotAppliedOverrides);
     }
 
@@ -158,6 +159,7 @@ public sealed class ManabaseRunServiceTests
         var result = await service.RunAsync(request, null);
         Assert.Equal(ManabaseMode.Focused, request.Mode);
         Assert.True(result.FocusedTierEnabled);
+        Assert.Equal(ManabaseMode.Focused, result.EffectiveMode);
         Assert.True(result.BaselineEnabled);
     }
 
