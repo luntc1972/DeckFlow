@@ -1,5 +1,8 @@
 using System.Globalization;
 using DeckFlow.CLI;
+using DeckFlow.Core.Bracket;
+using DeckFlow.Web.Services.Bracket;
+using Microsoft.Extensions.Logging.Abstractions;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
@@ -160,6 +163,7 @@ public sealed class ManabaseCommandRunnerTests
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         Assert.IsType<ManabaseAnalysisService>(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
         Assert.NotNull(provider.GetRequiredService<ICedhLandBaselineProvider>());
         Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
         Assert.DoesNotContain(services, x => x.ServiceType == typeof(IWebHostEnvironment));
@@ -209,6 +213,82 @@ public sealed class ManabaseCommandRunnerTests
         using var error = new StringWriter();
         int code = await ManabaseCommandRunner.ExecuteAsync(service, Url, options ?? new(), prompt, output, error);
         return (code, output.ToString(), error.ToString());
+    }
+
+    [Theory]
+    [InlineData(4, 3, 4, ManabaseBracketSource.Override, 0)]
+    [InlineData(null, 3, 3, ManabaseBracketSource.Auto, 1)]
+    [InlineData(null, 1, 2, ManabaseBracketSource.Auto, 1)]
+    public async Task ResolveBracketAsync_UsesOverrideOrClassifier(int? selected, int classified, int expected, ManabaseBracketSource source, int calls)
+    {
+        var options = new ManabaseAnalysisOptions
+        {
+            Bracket = selected,
+            BracketSource = selected.HasValue ? ManabaseBracketSource.Override : null,
+            Mode = ManabaseMode.Focused,
+            CommanderImportance = CommanderImportance.Central
+        };
+        var classifier = new FakeBracketClassifier(classified);
+        var result = await ManabaseCommandRunner.ResolveBracketAsync(options, classifier, Url, NullLogger.Instance);
+        Assert.Equal(expected, result.Bracket);
+        Assert.Equal(source, result.BracketSource);
+        Assert.Equal(options.Mode, result.Mode);
+        Assert.Equal(options.CommanderImportance, result.CommanderImportance);
+        Assert.Equal(calls, classifier.Calls);
+        if (calls > 0)
+        {
+            Assert.Equal(Url, classifier.DeckSource);
+            Assert.Null(classifier.TargetBracket);
+            Assert.Equal("manabase", classifier.Platform);
+        }
+    }
+
+    [Fact]
+    public async Task ResolveBracketAsync_FailureFallsBackButCancellationPropagates()
+    {
+        var options = new ManabaseAnalysisOptions();
+        var classifier = new FakeBracketClassifier(3) { Failure = new InvalidOperationException() };
+        var result = await ManabaseCommandRunner.ResolveBracketAsync(options, classifier, Url, NullLogger.Instance);
+        Assert.Null(result.Bracket);
+        Assert.Null(result.BracketSource);
+        classifier.Failure = new OperationCanceledException();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ManabaseCommandRunner.ResolveBracketAsync(options, classifier, Url, NullLogger.Instance));
+    }
+
+    [Theory]
+    [InlineData(ManabaseBaselineSource.Global, "Community baseline · B3 Upgraded, auto-detected (72,399 decks): ~34.5 lands.")]
+    [InlineData(ManabaseBaselineSource.Commander, "Community baseline · B3 Upgraded, auto-detected: EDHREC decks for The Ur-Dragon average ~34.5 lands (72,399 decks).")]
+    public async Task ExecuteAsync_AutoBaseline_PrintsSource(ManabaseBaselineSource source, string expected)
+    {
+        var result = Result() with
+        {
+            CommunityBaseline = Baseline() with { Bracket = 3, BracketSource = ManabaseBracketSource.Auto, ValueSource = source, CommanderDisplayName = source == ManabaseBaselineSource.Global ? null : "The Ur-Dragon" }
+        };
+        var (code, output, _) = await Execute(result);
+        Assert.Equal(0, code);
+        Assert.Contains(expected, output);
+    }
+
+    private sealed class FakeBracketClassifier(int bracket) : IBracketClassificationService
+    {
+        public int Calls { get; private set; }
+        public string? DeckSource { get; private set; }
+        public int? TargetBracket { get; private set; }
+        public string? Platform { get; private set; }
+        public Exception? Failure { get; set; }
+
+        public Task<BracketClassificationResult> ClassifyAsync(string deckSource, int? targetBracketNumber, string platform, string? deckName, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            DeckSource = deckSource;
+            TargetBracket = targetBracketNumber;
+            Platform = platform;
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+            return Task.FromResult(new BracketClassificationResult(new BracketClassification(bracket, [], [], [], null, false, ""), [], "", null, null));
+        }
     }
 
     private sealed class FakeService(ManabaseAnalysisResult result) : IManabaseAnalysisService

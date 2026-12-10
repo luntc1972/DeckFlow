@@ -4,12 +4,14 @@ using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Extensions;
+using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace DeckFlow.CLI;
 
@@ -33,6 +35,8 @@ internal static class ManabaseCommandRunner
                 Console.Error.WriteLine("Warning: the feature flag store returned no flags; every manabase flag reads OFF, so results may differ from the web app.");
             }
             await using var scope = provider.CreateAsyncScope();
+            options = await ResolveBracketAsync(options, scope.ServiceProvider.GetRequiredService<IBracketClassificationService>(), source,
+                scope.ServiceProvider.GetRequiredService<ILogger<ManabaseRunService>>());
             int code = await ExecuteAsync(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>(), source, options, includeSwapPrompt, Console.Out, Console.Error);
             ScryfallCacheStatisticsReporter.Report(provider.GetRequiredService<ScryfallCollectionCardCache>());
             return code;
@@ -90,10 +94,35 @@ internal static class ManabaseCommandRunner
         services.AddDeckFlowScryfallServices();
         services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
         services.AddSingleton<IDeckEntryLoader>(_ => DeckCommandRunners.CreateDeckEntryLoader());
+        services.AddDeckFlowPromptVariants();
+        services.AddDeckFlowBracketClassification();
         services.AddDeckFlowManabaseServices();
         services.RemoveAll<IFeatureFlagCache>();
         services.AddSingleton<IFeatureFlagCache>(sp => new CliBaselineFlagOverlay(sp.GetRequiredService<FeatureFlagCache>()));
         return services;
+    }
+
+    internal static async Task<ManabaseAnalysisOptions> ResolveBracketAsync(ManabaseAnalysisOptions options, IBracketClassificationService classifier, string deckSource, ILogger logger, CancellationToken cancellationToken = default)
+    {
+        if (options.Bracket.HasValue)
+        {
+            return options;
+        }
+
+        var (bracket, source) = await ManabaseRunService.AutoClassifyBracketAsync(classifier, deckSource, null, logger, cancellationToken);
+        if (!bracket.HasValue)
+        {
+            return options;
+        }
+
+        // Why: TryBuildAnalysisInput sets only these four properties, and options has no copy method.
+        return new ManabaseAnalysisOptions
+        {
+            Mode = options.Mode,
+            CommanderImportance = options.CommanderImportance,
+            Bracket = bracket,
+            BracketSource = source
+        };
     }
 
     internal static async Task<int> ExecuteAsync(IManabaseAnalysisService analysisService, string deckSource, ManabaseAnalysisOptions options, bool includeSwapPrompt, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
@@ -147,7 +176,12 @@ internal static class ManabaseCommandRunner
         if (result.CommunityBaseline is { } baseline)
         {
             string label = $"B{baseline.Bracket} {ManabaseCommunityBaseline.BracketName(baseline.Bracket)}";
-            string source = baseline.BracketSource == ManabaseBracketSource.Override ? ", from --bracket" : ", from --mode";
+            string source = baseline.BracketSource switch
+            {
+                ManabaseBracketSource.Override => ", from --bracket",
+                ManabaseBracketSource.Auto => ", auto-detected",
+                _ => ", from --mode"
+            };
             if (baseline.CommanderDisplayName is null)
             {
                 WriteInvariant(output, $"Community baseline · {label}{source} ({baseline.DeckCount:N0} decks): ~{baseline.AvgLands:F1} lands.");

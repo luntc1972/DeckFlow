@@ -96,20 +96,30 @@ public sealed class ManabaseRunService : IManabaseRunService
             return (null, null);
         }
 
+        return await AutoClassifyBracketAsync(_bracketClassification, request.DeckSource, request.DeckName, _logger, cancellationToken);
+    }
+
+    internal static async Task<(int? Bracket, ManabaseBracketSource? Source)> AutoClassifyBracketAsync(
+        IBracketClassificationService classifier,
+        string deckSource,
+        string? deckName,
+        ILogger logger,
+        CancellationToken cancellationToken)
+    {
         try
         {
-            BracketClassificationResult classification = await _bracketClassification.ClassifyAsync(
-                request.DeckSource,
+            BracketClassificationResult classification = await classifier.ClassifyAsync(
+                deckSource,
                 targetBracketNumber: null,
                 platform: "manabase",
-                deckName: request.DeckName,
+                deckName: deckName,
                 cancellationToken);
             int bracket = Math.Max(2, classification.Classification.BracketNumber);
             return (bracket, ManabaseBracketSource.Auto);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            _logger.LogWarning(exception, "Manabase bracket auto-classification failed; using mode-derived bracket.");
+            logger.LogWarning(exception, "Manabase bracket auto-classification failed; using mode-derived bracket.");
             return (null, null);
         }
     }
