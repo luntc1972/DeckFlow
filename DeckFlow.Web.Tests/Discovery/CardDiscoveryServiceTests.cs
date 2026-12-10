@@ -371,6 +371,33 @@ public sealed class CardDiscoveryServiceTests
         Assert.Contains("no harvested category evidence for Leader", result.Warnings);
     }
 
+    [Fact]
+    public async Task DiscoverAsync_Ranking_MaxCategoryDeckCountBreaksObservationTie()
+    {
+        var fixture = new Fixture(Card("Alpha"), Card("Zulu"));
+        fixture.Knowledge.CommanderRows = [new("Draw", "Alpha", 2, 1), new("Draw", "Zulu", 2, 2)];
+        var result = await fixture.Service.DiscoverAsync(Request);
+        Assert.Equal(new[] { "Zulu", "Alpha" }, result.Candidates.Select(candidate => candidate.Name));
+    }
+
+    [Fact]
+    public async Task DiscoverAsync_Ranking_EvidenceCountBreaksDeckCountTie()
+    {
+        var fixture = new Fixture(Card("Alpha"), Card("Zulu"));
+        fixture.Knowledge.CommanderRows = [new("Draw", "Alpha", 2, 1),
+            new("Draw", "Zulu", 1, 1), new("Value", "Zulu", 1, 1)];
+        var result = await fixture.Service.DiscoverAsync(Request);
+        Assert.Equal(new[] { "Zulu", "Alpha" }, result.Candidates.Select(candidate => candidate.Name));
+    }
+
+    [Fact]
+    public async Task DiscoverAsync_Ranking_ManaValueBreaksEvidenceTie()
+    {
+        var fixture = new Fixture(Card("Alpha") with { Cmc = 2 }, Card("Zulu") with { Cmc = 1 });
+        var result = await fixture.Service.DiscoverAsync(Request);
+        Assert.Equal(new[] { "Zulu", "Alpha" }, result.Candidates.Select(candidate => candidate.Name));
+    }
+
     private static CardDiscoveryRequest DeckRequest => Request with { CommanderNames = [], DeckSource = "deck" };
 
     private static async Task AssertDeckOwnedAsync(string name, ScryfallCard hit)
