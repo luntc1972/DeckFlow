@@ -105,6 +105,37 @@ public sealed class ScryfallCardDiscoveryProviderTests
         Assert.False(result.Truncated);
     }
 
+    [Fact]
+    public async Task SearchAsync_HasMoreWithEmptyNextPage_ThrowsInvalidOperationException()
+    {
+        int calls = 0;
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => Provider(_ =>
+        {
+            calls++;
+            return Response(HttpStatusCode.OK, new([Card("First")], true, ""));
+        }).SearchAsync(Query));
+        Assert.Equal("Scryfall search returned no next page.", exception.Message);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task SearchAsync_404OnSecondPage_ThrowsDiscoverySearchException()
+    {
+        var requests = new List<RestRequest>();
+        var exception = await Assert.ThrowsAsync<DiscoverySearchException>(() => Provider(request =>
+        {
+            requests.Add(request);
+            return requests.Count == 1
+                ? Response(HttpStatusCode.OK, new([Card("First")], true, "https://api.scryfall.com/cards/search?page=2"))
+                : Response(HttpStatusCode.NotFound);
+        }).SearchAsync(Query));
+        Assert.Equal(2, requests.Count);
+        Assert.Equal("https://api.scryfall.com/cards/search", requests[1].Resource);
+        Assert.Contains(requests[1].Parameters, parameter => parameter.Name == "page" && Equals(parameter.Value, "2"));
+        Assert.Equal(HttpStatusCode.NotFound, exception.StatusCode);
+        Assert.Equal("Scryfall search returned HTTP 404.", exception.Message);
+    }
+
     private static ScryfallCardDiscoveryProvider Provider(Func<RestRequest, RestResponse<ScryfallSearchResponse>> execute)
         => new(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
