@@ -174,7 +174,11 @@ public sealed class ManabasePrimaryFixTests
         ManabaseReport report = Report(
             actualLands: 38,
             targetLands: 37.4,
-            Finding(ManaColor.Green, actual: 28.5, required: 14, underSupported: 7, worst: "Avatar Kyoshi"),
+            Finding(ManaColor.Green, actual: 28.5, required: 14, underSupported: 7, worst: "Avatar Kyoshi") with
+            {
+                DemandingCardCount = 7,
+                WorstDemandingSpell = "Avatar Kyoshi",
+            },
             Finding(ManaColor.Red, actual: 23.5, required: 14, underSupported: 0));
 
         ManabasePrimaryFix fix = report.PrimaryFix;
