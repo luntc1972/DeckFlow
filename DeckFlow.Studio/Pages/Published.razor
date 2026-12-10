@@ -90,6 +90,10 @@ else
                                     {
                                         @item.VideoId
                                     }
+                                    @if (item.GeneratedUtc is not null && (SafeUrl(item.Url) || !string.IsNullOrEmpty(item.VideoId)))
+                                    {
+                                        <text> · </text>
+                                    }
                                     @(item.GeneratedUtc?.ToString("yyyy-MM-dd"))
                                 </div>
                             </li>

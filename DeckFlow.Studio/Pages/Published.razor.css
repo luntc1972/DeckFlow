@@ -8,7 +8,8 @@
     font-size: var(--fs-meta);
 }
 
-.published-toolbar .btn {
+.published-toolbar .btn,
+.published-filter-summary .btn {
     min-height: 26px;
     padding: 2px 8px;
 }
@@ -87,7 +88,15 @@
 .list-group-item.active .btn-link,
 .list-group-item.active .published-item-meta,
 .list-group-item.active a {
-    color: var(--studio-input);
+    color: inherit;
+}
+
+.list-group-item.active .btn-link:hover,
+.list-group-item.active .btn-link:focus,
+.list-group-item.active a:hover,
+.list-group-item.active a:focus {
+    color: inherit;
+    text-decoration: underline;
 }
 
 .published-detail-title {
