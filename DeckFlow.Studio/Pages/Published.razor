@@ -1,6 +1,7 @@
 @page "/published"
 @using DeckFlow.Studio.Services
 @inject PublishedArtifactCatalog Catalog
+@inject Microsoft.JSInterop.IJSRuntime JS
 
 <PageTitle>Published</PageTitle>
 <h1>Published</h1>
@@ -105,7 +106,33 @@ else
                 @if (_selected is not null)
                 {
                     <h3 class="published-detail-title">@_selected.Title</h3>
-                    @if (_body is null)
+                    <div class="published-detail-actions">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Artifact view">
+                            <button type="button" class="btn btn-outline-secondary @(!_showPrompt ? "active" : "")" aria-pressed="@(!_showPrompt)" @onclick="ShowNotes">Notes</button>
+                            <button type="button" class="btn btn-outline-secondary @(_showPrompt ? "active" : "")" aria-pressed="@_showPrompt" @onclick="ShowPromptAsync">Prompt</button>
+                        </div>
+                        @if (_showPrompt && _prompt is not null)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="CopyPromptAsync">Copy</button>
+                            <span role="status">@_copyStatus</span>
+                        }
+                    </div>
+                    @if (_showPrompt)
+                    {
+                        @if (_promptLoading)
+                        {
+                            <p>Loading prompt…</p>
+                        }
+                        else if (_prompt is null)
+                        {
+                            <p>No prompt available.</p>
+                        }
+                        else
+                        {
+                            <pre class="published-prompt">@_prompt</pre>
+                        }
+                    }
+                    else if (_body is null)
                     {
                         <p>@(_detailLoading ? "Loading artifact…" : "Artifact unavailable.")</p>
                     }

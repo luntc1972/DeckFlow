@@ -33,7 +33,8 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
 
                 foreach (var file in Directory.EnumerateFiles(directory))
                 {
-                    if (!IsMarkdown(file) || IsLink(file))
+                    if (!IsMarkdown(file) || IsLink(file)
+                        || file.EndsWith(ContentKbPromptResolver.PromptSuffix, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
@@ -71,13 +72,7 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
         try
         {
             var root = rootProvider.GetRoot();
-            if (!IsMarkdown(relativePath)
-                || !ContentKbArtifactPath.TryResolveContained(root.Root, relativePath, out var file)
-                || !File.Exists(file) || IsLink(file)
-                || Path.GetDirectoryName(file) is not { } sourceDirectory
-                || IsLink(sourceDirectory)
-                || !string.Equals(Path.GetDirectoryName(sourceDirectory), root.ContentKbDir, StringComparison.OrdinalIgnoreCase)
-                || IsLink(root.ContentKbDir))
+            if (!TryResolveArtifact(root, relativePath, out var file))
             {
                 return null;
             }
@@ -88,6 +83,44 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
         {
             return null;
         }
+    }
+
+    /// <summary>Reads the baked prompt or reconstructs it from the published notes.</summary>
+    /// <param name="item">Published artifact metadata and relative path.</param>
+    /// <param name="cancellationToken">Token to cancel asynchronous file reads.</param>
+    public async Task<string?> GetPromptAsync(PublishedArtifactSummary item, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var root = rootProvider.GetRoot();
+            if (!TryResolveArtifact(root, item.RelativePath, out var file))
+            {
+                return null;
+            }
+
+            var notesRaw = await File.ReadAllTextAsync(file, cancellationToken);
+            var siblingPath = ContentKbPromptResolver.PromptPathFor(item.RelativePath);
+            var sibling = siblingPath is not null && TryResolveArtifact(root, siblingPath, out var siblingFile)
+                ? await File.ReadAllTextAsync(siblingFile, cancellationToken)
+                : null;
+            return ContentKbPromptResolver.BuildOrReconstruct(sibling, notesRaw, item.Title, item.Source, item.Url ?? "");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryResolveArtifact(PrivateKbRoot root, string relativePath, out string file)
+    {
+        file = "";
+        return IsMarkdown(relativePath)
+            && ContentKbArtifactPath.TryResolveContained(root.Root, relativePath, out file)
+            && File.Exists(file) && !IsLink(file)
+            && Path.GetDirectoryName(file) is { } sourceDirectory
+            && !IsLink(sourceDirectory)
+            && string.Equals(Path.GetDirectoryName(sourceDirectory), root.ContentKbDir, StringComparison.OrdinalIgnoreCase)
+            && !IsLink(root.ContentKbDir);
     }
 
     private static bool IsMarkdown(string path) => string.Equals(Path.GetExtension(path), ".md", StringComparison.OrdinalIgnoreCase);

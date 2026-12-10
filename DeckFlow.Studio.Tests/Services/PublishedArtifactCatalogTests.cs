@@ -29,6 +29,8 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
         await WriteAsync("second/b.md", "---\nsource: Creator Two\ntitle: Podcast\n---\nPodcast body");
         await WriteAsync("second/bad.md", "---\ntitle: Broken");
         await WriteAsync("first/ignore.txt", "ignored");
+        await WriteAsync("first/a.prompt.md", "baked prompt");
+        await WriteAsync("second/b.PROMPT.MD", "ignored prompt");
         await WriteAsync("first/deeper/ignore.md", "ignored");
         var result = await Catalog.ListAsync(CancellationToken.None);
 
@@ -73,6 +75,35 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
         Assert.Null(await Catalog.GetBodyAsync("content-kb/first/../first/a.md"));
         Assert.Null(await Catalog.GetBodyAsync(Path.Combine(_root, "content-kb", "first", "a.md")));
         Assert.Null(await Catalog.GetBodyAsync("content-kb/first/a.txt"));
+    }
+
+    [Fact]
+    public async Task GetPromptAsync_PrefersBakedSiblingAndReconstructsWhenAbsent()
+    {
+        await WriteAsync("first/a.md", "---\ntitle: Artifact A\nsource: Creator\n---\nNotes body");
+        var item = Assert.Single((await Catalog.ListAsync()).Items);
+        var reconstructed = await Catalog.GetPromptAsync(item);
+        Assert.Contains("Notes body", reconstructed);
+        Assert.Contains("Artifact A", reconstructed);
+
+        await WriteAsync("first/a.prompt.md", "Exact baked prompt\n");
+        Assert.Equal("Exact baked prompt\n", await Catalog.GetPromptAsync(item));
+    }
+
+    [Fact]
+    public async Task GetPromptAsync_RejectsUnsafePathsAndMissingNotes()
+    {
+        await WriteAsync("first/a.md", "notes");
+        await WriteAsync("first/a.prompt.md", "prompt");
+        var item = Assert.Single((await Catalog.ListAsync()).Items);
+        var outside = Path.Combine(_root, "outside", "first");
+        Directory.CreateDirectory(outside);
+        await File.WriteAllTextAsync(Path.Combine(outside, "a.md"), "outside notes");
+        Assert.Null(await Catalog.GetPromptAsync(item with { RelativePath = "outside/first/a.md" }));
+        Assert.Null(await Catalog.GetPromptAsync(item with { RelativePath = "content-kb/first/../first/a.md" }));
+        Assert.Null(await Catalog.GetPromptAsync(item with { RelativePath = Path.Combine(outside, "a.md") }));
+        File.Delete(Path.Combine(_root, "content-kb", "first", "a.md"));
+        Assert.Null(await Catalog.GetPromptAsync(item));
     }
 
     [Fact]

@@ -106,4 +106,42 @@ public sealed class PublishedPageTests : BunitContext
             root.Delete(true);
         }
     }
+    [Fact]
+    public async Task Published_PromptIsLazyCachedAndCopyUsesClipboard()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "a.md"), "---\ntitle: Artifact A\n---\nNotes A");
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "b.md"), "---\ntitle: Artifact B\n---\nNotes B");
+            var sibling = Path.Combine(folder.FullName, "a.prompt.md");
+            Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root.FullName));
+            Services.AddSingleton<PublishedArtifactCatalog>();
+            JSInterop.Mode = JSRuntimeMode.Loose;
+            var cut = Render<Published>();
+            cut.WaitForAssertion(() => Assert.Contains("2 of 2 artifacts", cut.Markup));
+            await cut.InvokeAsync(() => cut.FindAll(".list-group-item button").Single(button => button.TextContent.Trim() == "Artifact A").Click());
+            cut.WaitForAssertion(() => Assert.Contains("Notes A", cut.Find(".published-body").TextContent));
+            Assert.Empty(cut.FindAll(".published-prompt"));
+            await File.WriteAllTextAsync(sibling, "Paste-ready <prompt>");
+
+            await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Prompt").Click());
+            cut.WaitForAssertion(() => Assert.Equal("Paste-ready <prompt>", cut.Find(".published-prompt").TextContent));
+            await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Copy").Click());
+            var invocation = Assert.Single(JSInterop.Invocations["navigator.clipboard.writeText"]);
+            Assert.Equal("Paste-ready <prompt>", Assert.Single(invocation.Arguments));
+
+            await File.WriteAllTextAsync(sibling, "Changed prompt");
+            await cut.InvokeAsync(() => cut.FindAll(".list-group-item button").Single(button => button.TextContent.Trim() == "Artifact B").Click());
+            cut.WaitForAssertion(() => Assert.Contains("Notes B", cut.Find(".published-body").TextContent));
+            await cut.InvokeAsync(() => cut.FindAll(".list-group-item button").Single(button => button.TextContent.Trim() == "Artifact A").Click());
+            await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Prompt").Click());
+            cut.WaitForAssertion(() => Assert.Equal("Paste-ready <prompt>", cut.Find(".published-prompt").TextContent));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
 }

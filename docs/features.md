@@ -64,7 +64,7 @@ The public site no longer hosts the content knowledge base or creator admin page
 - **Creator Style (`/creator-style`):** local Studio page for comparing a deck against a creator style profile.
 - **Creator Profile (`/creator-profile`):** local Studio page for crawling public Archidekt or Moxfield decks and reporting deck tendencies.
 - **YouTube Export (`/youtube-export`):** local Studio page for exporting YouTube content.
-- **Published (`/published`):** read-only viewer for exported private KB artifacts, with creator grouping, tag filters, keyword search, and Markdown previews.
+- **Published (`/published`):** read-only viewer for exported private KB artifacts, with creator grouping, tag filters, keyword search, and Markdown previews. Switch to Prompt to view and copy a paste-ready AI prompt.
 
 ### Deck harvest (admin-only)
 

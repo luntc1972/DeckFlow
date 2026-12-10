@@ -118,3 +118,22 @@
 .published-body ::deep h6 {
     font-size: var(--fs-body);
 }
+
+.published-detail-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-3);
+}
+
+.published-prompt {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: monospace;
+    max-height: 60vh;
+    overflow: auto;
+    padding: var(--sp-3);
+    border: 1px solid var(--studio-border);
+    background: var(--studio-input);
+    color: var(--studio-text);
+}
