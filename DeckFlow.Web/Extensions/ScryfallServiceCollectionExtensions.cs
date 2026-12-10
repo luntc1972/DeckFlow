@@ -1,4 +1,5 @@
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Caching.Memory;
@@ -46,6 +47,10 @@ public static class ScryfallServiceCollectionExtensions
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
                 sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
                 sp.GetRequiredService<IMemoryCache>()));
+        services.AddSingleton<ICardDiscoveryProvider>(sp =>
+            new ScryfallCardDiscoveryProvider(
+                sp.GetRequiredService<IScryfallRestClientFactory>(),
+                sp.GetRequiredService<ResiliencePipelineProvider<string>>()));
         services.AddSingleton<CardLookupCache>();
         services.AddSingleton<ICardLookupService>(sp =>
             new ScryfallCardLookupService(

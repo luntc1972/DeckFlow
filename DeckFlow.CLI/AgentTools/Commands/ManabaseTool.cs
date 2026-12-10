@@ -27,8 +27,9 @@ internal static class ManabaseTool
         command.AddOption(deckName);
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
+            var runService = services.GetRequiredService<IManabaseRunService>();
             var selectedBracket = parsed.GetValueForOption(bracket);
-            if (selectedBracket is int chosenBracket && !ManabaseRunService.IsValidBracket(chosenBracket))
+            if (selectedBracket is int chosenBracket && !runService.IsValidBracket(chosenBracket))
             {
                 throw new AgentToolInputException("Bracket must be between 2 and 5.");
             }
@@ -45,20 +46,20 @@ internal static class ManabaseTool
                 DeckName = parsed.GetValueForOption(deckName) ?? string.Empty,
             };
             var requestedMode = request.Mode;
-            var result = await services.GetRequiredService<IManabaseRunService>()
+            var result = await runService
                 .RunAsync(request, null, cancellationToken).ConfigureAwait(false);
-            return Map(result, request.Mode, requestedMode);
+            return Map(result, requestedMode);
         });
         return command;
     }
 
-    internal static AgentToolOutcome Map(ManabaseRunResult result, ManabaseMode effectiveMode, ManabaseMode requestedMode)
+    internal static AgentToolOutcome Map(ManabaseRunResult result, ManabaseMode requestedMode)
     {
         var analysis = result.Analysis;
         var data = new ManabaseData(analysis.Report, analysis.Verdict, analysis.Budget, analysis.Suggestions,
             analysis.Unresolved, analysis.ImportWarning, analysis.CommanderSelectionRequired, analysis.CommanderChoices,
             result.NotAppliedOverrides, result.RequestedBracket, result.RequestedBracketSource,
-            effectiveMode.ToString().ToLowerInvariant());
+            result.EffectiveMode.ToString().ToLowerInvariant());
         IReadOnlyList<string> warnings = AgentToolOutcome.WarningsFrom(analysis.ImportWarning);
         if (requestedMode == ManabaseMode.Focused && !result.FocusedTierEnabled)
         {

@@ -116,6 +116,20 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
                 addApprovalStatus.CommandText =
                     "ALTER TABLE content_site_index ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'pending';";
                 await addApprovalStatus.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+                // Why: grandfather published rows only when adding approval_status. An ALTER-then-crash
+                // leaves rows pending for operator review; later starts must not approve re-distilled content.
+                await using (var grandfatherApprovalStatus = connection.CreateCommand())
+                {
+                    grandfatherApprovalStatus.CommandText = """
+                        UPDATE content_site_index
+                           SET approval_status = 'approved'
+                         WHERE approval_status = 'pending'
+                           AND is_visible = @visible;
+                        """;
+                    RelationalDatabaseConnection.AddParameter(grandfatherApprovalStatus, "@visible", true);
+                    await grandfatherApprovalStatus.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
 
             if (!columns.Contains("pushed_to_prod_utc"))
@@ -154,20 +168,6 @@ public sealed class ContentSiteIndexStore : IContentSiteIndexStore
                 await using var dropLegacyColumn = connection.CreateCommand();
                 dropLegacyColumn.CommandText = "ALTER TABLE content_site_index DROP COLUMN seed_managed;";
                 await dropLegacyColumn.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            // Why: grandfather already-published rows to approved and re-run safely after
-            // an ALTER-then-crash; only still-pending visible rows are updated on later passes.
-            await using (var grandfatherApprovalStatus = connection.CreateCommand())
-            {
-                grandfatherApprovalStatus.CommandText = """
-                    UPDATE content_site_index
-                       SET approval_status = 'approved'
-                     WHERE approval_status = 'pending'
-                       AND is_visible = @visible;
-                    """;
-                RelationalDatabaseConnection.AddParameter(grandfatherApprovalStatus, "@visible", true);
-                await grandfatherApprovalStatus.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
             _schemaReady = true;

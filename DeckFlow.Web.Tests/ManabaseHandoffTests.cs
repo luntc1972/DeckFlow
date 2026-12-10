@@ -111,7 +111,6 @@ public sealed class ManabaseHandoffTests
         => new(
             service,
             new StubCardSearchService(),
-            new FakeFeatureFlagCache(),
             new ManabaseRunService(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             cache)

@@ -103,6 +103,7 @@ public sealed class AgentToolCommandsTests
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());
         var root = json.RootElement;
         Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.True(fixture.FlagsInitialized);
         Assert.Equal("commander-categories", root.GetProperty("tool").GetString());
         Assert.Equal("local", root.GetProperty("knowledgeSource").GetString());
         Assert.Equal("Tymna the Weaver", root.GetProperty("data").GetProperty("commanderName").GetString());
@@ -136,6 +137,7 @@ public sealed class AgentToolCommandsTests
     [InlineData("primer --deck missing-deck-input --bracket 3")]
     [InlineData("manabase --deck missing-deck-input")]
     [InlineData("cutlab --deck missing-deck-input")]
+    [InlineData("discover --commander X --role ramp")]
     public async Task Tool_MissingProdKey_Exit3(string command)
     {
         using var fixture = new KnowledgeToolFixture();

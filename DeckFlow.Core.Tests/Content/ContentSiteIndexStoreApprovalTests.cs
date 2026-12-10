@@ -92,6 +92,30 @@ public sealed class ContentSiteIndexStoreApprovalTests : IDisposable
     }
 
     [Fact]
+    public async Task EnsureSchemaAsync_RedistilledVisibleRow_RemainsPendingAfterRestart()
+    {
+        const string key = "yt-redistilled-visible";
+        await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(key));
+        Assert.Equal(1, await _store.SetApprovalStatusAsync(ContentSourceType.Youtube, key, "approved"));
+        Assert.Equal(1, await _store.MarkExportedAsync(
+            new[] { (ContentSourceType.Youtube, key) }, DateTimeOffset.UtcNow));
+        await _store.UpsertContentColumnsOnlyAsync(CreateYoutubeRow(key, approvalStatus: "pending"));
+
+        var beforeRestart = await _store.GetByNaturalKeyAsync(ContentSourceType.Youtube, key);
+        Assert.NotNull(beforeRestart);
+        Assert.True(beforeRestart.IsVisible);
+        Assert.Equal("pending", beforeRestart.ApprovalStatus);
+
+        var restartedStore = new ContentSiteIndexStore(_dbPath);
+        await restartedStore.EnsureSchemaAsync();
+        var row = await restartedStore.GetByNaturalKeyAsync(ContentSourceType.Youtube, key);
+
+        Assert.NotNull(row);
+        Assert.True(row.IsVisible);
+        Assert.Equal("pending", row.ApprovalStatus);
+    }
+
+    [Fact]
     public async Task UpsertContentColumnsOnlyAsync_NewRow_MirrorsSourceApproval()
     {
         // D-01: the insert now mirrors the source row's approval_status instead of a hardcoded 'pending'.

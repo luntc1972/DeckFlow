@@ -10,6 +10,15 @@ public static class CutLabRoleKeys
     /// <summary>Role key for lands.</summary>
     public const string Lands = "lands";
 
+    /// <summary>Mana acceleration role key.</summary>
+    public const string Ramp = "ramp";
+    /// <summary>Repeatable value engines role key.</summary>
+    public const string Engines = "engines";
+    /// <summary>Synergy payoffs role key.</summary>
+    public const string Payoffs = "payoffs";
+    /// <summary>Win conditions role key.</summary>
+    public const string Wincons = "wincons";
+
     /// <summary>Role key for graveyard recursion.</summary>
     public const string Recursion = "recursion";
 

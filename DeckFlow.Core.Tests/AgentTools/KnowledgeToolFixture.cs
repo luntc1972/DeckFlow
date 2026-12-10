@@ -19,13 +19,18 @@ internal sealed class KnowledgeToolFixture : IDisposable, ICommanderCategoryServ
     public string? ApiKey { get; set; }
     public int PreflightCalls { get; private set; }
     public bool Disposed { get; private set; }
+    public bool FlagsInitialized { get; private set; }
     public CommanderCategoryResult CommanderResult { get; set; } = new("X", [], [], 0, CardDeckTotals.Empty);
     public CategorySuggestionResult SuggestionResult { get; set; } = CategorySuggestionResult.Empty("Card");
     public Exception? Failure { get; set; }
 
     public Task<int> InvokeAsync(string arguments, string input = "") => AgentToolCommandLine.InvokeAsync(new RootCommand
     {
-        AgentToolCommands.Build(BuildHost, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : name == "DECKFLOW_AGENT_API_KEY" ? ApiKey : null,
+        AgentToolCommands.Build(BuildHost, async (provider, token) =>
+        {
+            await provider.GetRequiredService<FeatureFlagCache>().StartAsync(token);
+            FlagsInitialized = true;
+        }, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : name == "DECKFLOW_AGENT_API_KEY" ? ApiKey : null,
             Stdout, Stderr, new StringReader(input)),
     }, System.CommandLine.Parsing.CommandLineStringSplitter.Instance.Split(arguments).ToArray());
 

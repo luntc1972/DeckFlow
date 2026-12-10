@@ -9,9 +9,7 @@ using CoreScryfallCollectionIdentifier = DeckFlow.Core.Normalization.ScryfallCol
 
 namespace DeckFlow.Web.Services.Scryfall;
 
-/// <summary>
-/// Resolves Scryfall card references for packet services.
-/// </summary>
+/// <summary>Resolves Scryfall card references for packet services.</summary>
 public interface IScryfallCardResolver
 {
     /// <summary>

@@ -36,8 +36,8 @@ public sealed class ManabaseRunService : IManabaseRunService
         ManabaseStageTracker? stageTracker,
         CancellationToken cancellationToken = default)
     {
-        bool focusedTierEnabled = IsFocusedTierEnabled(_featureFlags);
-        bool baselineEnabled = IsBaselineFlagEnabled(_featureFlags);
+        bool focusedTierEnabled = IsFocusedTierEnabled();
+        bool baselineEnabled = IsBaselineFlagEnabled();
         NormalizeKnobs(request, focusedTierEnabled);
         var parsed = ManabaseCostOverrideParser.ParseWithDiagnostics(request.CostOverridesText);
         (int? bracket, ManabaseBracketSource? bracketSource) =
@@ -56,14 +56,15 @@ public sealed class ManabaseRunService : IManabaseRunService
             request.DeckSource, request.DeckName, options, stageTracker ?? new(), cancellationToken);
         return new ManabaseRunResult(analysis,
             parsed.MalformedLines.Concat(analysis.UnmatchedOverrideNames).ToList(),
-            bracket, bracketSource, focusedTierEnabled, baselineEnabled);
+            bracket, bracketSource, focusedTierEnabled, baselineEnabled, request.Mode);
     }
 
     // MEDIUM-1: a hand-crafted post can carry an out-of-range enum value (model binding does not
     // reject unknown ints). Coerce both knobs back to their defaults and write the normalized values
     // onto the request so every action runs a valid mode AND the view re-renders the correct radios
     // (an invalid Mode would otherwise drop the castability table and un-check both radios).
-    internal static void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled)
+    /// <inheritdoc />
+    public void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled)
     {
         request.Mode = Enum.IsDefined(typeof(ManabaseMode), request.Mode) ? request.Mode : ManabaseMode.Casual;
         if (request.Mode == ManabaseMode.Focused && !focusedTierEnabled)
@@ -77,7 +78,8 @@ public sealed class ManabaseRunService : IManabaseRunService
         request.Bracket = request.Bracket is int bracket && IsValidBracket(bracket) ? request.Bracket : null;
     }
 
-    internal static bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
+    /// <inheritdoc />
+    public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
 
     private async Task<(int? Bracket, ManabaseBracketSource? Source)> ResolveEffectiveBracketAsync(
         ManabaseRequest request,
@@ -112,11 +114,13 @@ public sealed class ManabaseRunService : IManabaseRunService
         }
     }
 
-    internal static bool IsBaselineFlagEnabled(IFeatureFlagCache featureFlags)
-        => featureFlags.Snapshot().TryGetValue(ManabaseAnalysisService.BaselineFlagKey, out bool enabled)
+    /// <inheritdoc />
+    public bool IsBaselineFlagEnabled()
+        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisService.BaselineFlagKey, out bool enabled)
             && enabled;
 
-    internal static bool IsFocusedTierEnabled(IFeatureFlagCache featureFlags)
-        => featureFlags.Snapshot().TryGetValue(ManabaseAnalysisService.FocusedTierFlagKey, out bool enabled)
+    /// <inheritdoc />
+    public bool IsFocusedTierEnabled()
+        => _featureFlags.Snapshot().TryGetValue(ManabaseAnalysisService.FocusedTierFlagKey, out bool enabled)
             && enabled;
 }

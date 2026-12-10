@@ -9,4 +9,5 @@ public sealed record ManabaseRunResult(
     int? RequestedBracket,
     ManabaseBracketSource? RequestedBracketSource,
     bool FocusedTierEnabled,
-    bool BaselineEnabled);
+    bool BaselineEnabled,
+    ManabaseMode EffectiveMode);

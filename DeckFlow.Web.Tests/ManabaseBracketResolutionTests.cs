@@ -424,7 +424,6 @@ public sealed class ManabaseBracketResolutionTests
         var controller = new ManabaseController(
             service,
             new StubCardSearchService(),
-            featureFlags ?? new FakeFeatureFlagCache(),
             new ManabaseRunService(service, featureFlags ?? new FakeFeatureFlagCache(), bracketClassificationService ?? new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())

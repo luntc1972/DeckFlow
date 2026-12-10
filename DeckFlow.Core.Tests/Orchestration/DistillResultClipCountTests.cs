@@ -135,6 +135,28 @@ public sealed class DistillResultClipCountTests
     }
 
     [Fact]
+    public async Task DistillAsync_ExtractionTimeout_MarksFailedAndContinuesToNextVideo()
+    {
+        var videoStore = new ClipCountTestVideoStore();
+        videoStore.AddPendingYoutube(SourceId, videoId: 41, youtubeVideoId: "yt-timeout", "timeout");
+        videoStore.AddPendingYoutube(SourceId, videoId: 42, youtubeVideoId: "yt-next", Transcript);
+        var distiller = new ConfigurableDistillationService(clipCount: 6, timeoutTranscript: "timeout");
+
+        var result = await CreateOrchestrator(videoStore, distiller).DistillAsync(
+            limit: 10,
+            dryRun: false,
+            isSubscriptionProvider: true,
+            progress: null,
+            cancellationToken: CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Contains("yt-timeout", result.FailedVideoIds);
+        Assert.Equal(DistillationValidation.DistillStatusFailed, await videoStore.GetDistillStatusAsync(41));
+        Assert.Equal(DistillationValidation.DistillStatusDistilled, await videoStore.GetDistillStatusAsync(42));
+        Assert.Equal("yt-next", Assert.Single(result.DistilledVideos).NaturalKeyValue);
+    }
+
+    [Fact]
     public async Task DistillAsync_DryRun_HasEmptyDistilledVideos()
     {
         var videoStore = new ClipCountTestVideoStore();
@@ -185,12 +207,14 @@ internal sealed class ConfigurableDistillationService : ILlmDistillationService
     private readonly int _clipCount;
     private readonly string _verdict;
     private readonly bool _throwOnClips;
+    private readonly string? _timeoutTranscript;
 
-    public ConfigurableDistillationService(int clipCount, string verdict = "keep", bool throwOnClips = false)
+    public ConfigurableDistillationService(int clipCount, string verdict = "keep", bool throwOnClips = false, string? timeoutTranscript = null)
     {
         _clipCount = clipCount;
         _verdict = verdict;
         _throwOnClips = throwOnClips;
+        _timeoutTranscript = timeoutTranscript;
     }
 
     public Task<SummaryResult> SummarizeAsync(string transcript, CancellationToken cancellationToken = default)
@@ -215,6 +239,11 @@ internal sealed class ConfigurableDistillationService : ILlmDistillationService
 
     public Task<CombinedExtractionResult> ExtractCombinedAsync(string transcript, CancellationToken cancellationToken = default)
     {
+        if (transcript == _timeoutTranscript)
+        {
+            throw new TimeoutException("CLI extraction timed out (test injection).");
+        }
+
         if (_throwOnClips)
         {
             throw new InvalidOperationException("clip extraction failed (test injection)");

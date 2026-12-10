@@ -5,9 +5,7 @@ using DeckFlow.Core.Parsing;
 
 namespace DeckFlow.Core.Loading;
 
-/// <summary>
-/// Loads deck entries from the supported platforms and validates Commander deck size.
-/// </summary>
+/// <summary>Loads and validates deck entries.</summary>
 public interface IDeckEntryLoader
 {
     /// <summary>

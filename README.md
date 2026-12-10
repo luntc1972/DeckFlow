@@ -80,6 +80,20 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 | `manabase` | `--deck <input>` | `--mode casual\|focused\|cedh` (default `casual`), `--bracket <2-5>` (otherwise auto-classified when enabled), `--commander <name>` (when selection is required), `--deck-name <name>`. Analyzes the manabase. |
 | `diff` | `--moxfield <input>`, `--archidekt <input>` | `--direction MoxfieldToArchidekt\|ArchidektToMoxfield\|MoxfieldToMoxfield\|ArchidektToArchidekt` (default `MoxfieldToArchidekt`), `--mode Loose\|Strict` (default `Loose`), `--category-sync-mode TargetCategories\|SourceTags\|Combined` (default `TargetCategories`). Produces deck-sync differences and import text. |
 | `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`. Recommends cuts; board flags include those cards in the cut pool. |
+| `discover` | `--role <key>` and either `--commander <name>` (repeatable, max 2) or `--deck <input>` | `--min-mana-value <number>`, `--max-mana-value <number>`, `--type <type>`, `--oracle-text <phrase>`, `--exclude <name>` (repeatable), `--play-experience casual\|focused\|cedh`, `--limit <1-50>` (default `10`). Finds ranked Commander-legal cards within the deck color identity, with role and category evidence. |
+
+Discovery roles: `ramp`, `draw`, `interaction-targeted`, `interaction-mass`,
+`protection`, `engines`, `payoffs`, `wincons`, `tutor`, `recursion`, and `stax`.
+`--type` matches either face; land exclusion uses the front face (transform/MDFC spells with land backs are kept).
+Lands are assigned only the `lands` Cut Lab role, so `--type Land --role ramp` returns no plain lands.
+Discovery uses bounded Scryfall search and category knowledge; results include scanned
+and excluded counts, truncation diagnostics, and ranking evidence. An empty successful
+search returns zero candidates; input, provider, and knowledge failures return error
+envelopes, not empty successes. The envelope's `packet` is null.
+
+```bash
+dotnet run --project DeckFlow.CLI -- tool discover --commander "Kinnan, Bonder Prodigy" --role ramp --type Artifact --knowledge-source local --limit 5
+```
 
 The `manabase` response includes `data.effectiveMode` (`casual`, `focused`, or `cedh`), reflecting the mode actually run. When focused mode is disabled, `--mode focused` runs Casual and adds the envelope warning "Focused mode is disabled; Casual mode ran instead."
 
