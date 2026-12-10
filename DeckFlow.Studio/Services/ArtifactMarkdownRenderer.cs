@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace DeckFlow.Studio.Services;
 
+/// <summary>Renders artifact Markdown for Studio previews.</summary>
 public static class ArtifactMarkdownRenderer
 {
     // ── Notes markdown rendering ────────────────────────────────────────────
@@ -14,6 +15,8 @@ public static class ArtifactMarkdownRenderer
     private static readonly MarkdownPipeline NotesPipeline =
         new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
 
+    /// <summary>Renders artifact Markdown after removing its metadata header.</summary>
+    /// <param name="markdown">Artifact Markdown, optionally including a metadata header.</param>
     public static MarkupString Render(string? markdown)
     {
         if (string.IsNullOrEmpty(markdown))
@@ -27,5 +30,7 @@ public static class ArtifactMarkdownRenderer
         return RenderBody(body);
     }
 
+    /// <summary>Renders a Markdown body with raw HTML disabled.</summary>
+    /// <param name="body">Markdown body without a metadata header.</param>
     public static MarkupString RenderBody(string body) => (MarkupString)Markdown.ToHtml(body, NotesPipeline);
 }

@@ -5,18 +5,13 @@ using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Studio.Services;
 
-public sealed record PublishedArtifactSummary(
-    string RelativePath, string SourceSlug, string Source, string Title, string? Url,
-    string? VideoId, DateTimeOffset? GeneratedUtc, IReadOnlyList<string> Archetype,
-    IReadOnlyList<string> Bracket, IReadOnlyList<string> CardCategory, string SearchText,
-    bool ParseWarning);
-
-public sealed record PublishedArtifactCatalogResult(
-    string? Root, bool NotConfigured, IReadOnlyList<PublishedArtifactSummary> Items, string? Error = null);
-
+/// <summary>Reads the local published artifact catalog without modifying it.</summary>
+/// <param name="rootProvider">Provider for the private knowledge base root.</param>
 public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider)
 {
-    public async Task<PublishedArtifactCatalogResult> ListAsync()
+    /// <summary>Lists published Markdown artifacts and parses their metadata.</summary>
+    /// <param name="cancellationToken">Token to cancel asynchronous file reads.</param>
+    public async Task<PublishedArtifactCatalogResult> ListAsync(CancellationToken cancellationToken = default)
     {
         string? root = null;
         try
@@ -47,7 +42,7 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
                     var slug = Path.GetFileName(directory);
                     try
                     {
-                        items.Add(Parse(relativePath, slug, await File.ReadAllTextAsync(file)));
+                        items.Add(Parse(relativePath, slug, await File.ReadAllTextAsync(file, cancellationToken)));
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
@@ -68,7 +63,10 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
         }
     }
 
-    public async Task<string?> GetBodyAsync(string relativePath)
+    /// <summary>Reads the Markdown body of a published artifact, or returns null if unavailable.</summary>
+    /// <param name="relativePath">Artifact path relative to the knowledge base root.</param>
+    /// <param name="cancellationToken">Token to cancel the asynchronous file read.</param>
+    public async Task<string?> GetBodyAsync(string relativePath, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -84,7 +82,7 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
                 return null;
             }
 
-            return ContentArtifactParser.SplitHeader(await File.ReadAllTextAsync(file)).Body;
+            return ContentArtifactParser.SplitHeader(await File.ReadAllTextAsync(file, cancellationToken)).Body;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {

@@ -30,7 +30,7 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
         await WriteAsync("second/bad.md", "---\ntitle: Broken");
         await WriteAsync("first/ignore.txt", "ignored");
         await WriteAsync("first/deeper/ignore.md", "ignored");
-        var result = await Catalog.ListAsync();
+        var result = await Catalog.ListAsync(CancellationToken.None);
 
         Assert.False(result.NotConfigured);
         Assert.Equal(3, result.Items.Count);
@@ -53,7 +53,7 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
         Assert.Empty(b.Archetype);
         Assert.False(b.ParseWarning);
         Assert.True(Assert.Single(result.Items, i => i.Title == "bad").ParseWarning);
-        Assert.Contains("searchable body", await Catalog.GetBodyAsync(a.RelativePath));
+        Assert.Contains("searchable body", await Catalog.GetBodyAsync(a.RelativePath, CancellationToken.None));
     }
 
     [Fact]
@@ -73,6 +73,17 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
         Assert.Null(await Catalog.GetBodyAsync("content-kb/first/../first/a.md"));
         Assert.Null(await Catalog.GetBodyAsync(Path.Combine(_root, "content-kb", "first", "a.md")));
         Assert.Null(await Catalog.GetBodyAsync("content-kb/first/a.txt"));
+    }
+
+    [Fact]
+    public async Task Reads_PropagateCancellation()
+    {
+        await WriteAsync("first/a.md", "body");
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Catalog.ListAsync(source.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Catalog.GetBodyAsync("content-kb/first/a.md", source.Token));
     }
 
     private async Task WriteAsync(string relative, string text)

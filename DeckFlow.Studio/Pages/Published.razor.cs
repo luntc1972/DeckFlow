@@ -2,6 +2,7 @@ using DeckFlow.Studio.Services;
 
 namespace DeckFlow.Studio.Pages;
 
+/// <summary>Displays the read-only published artifact catalog.</summary>
 public partial class Published
 {
     private static readonly (string Key, string Label)[] Dimensions =
@@ -17,6 +18,7 @@ public partial class Published
 
     private IReadOnlyList<PublishedArtifactSummary> Filtered => PublishedArtifactFilter.Apply(_result.Items, _selectedTags, _query);
 
+    /// <inheritdoc />
     protected override Task OnInitializedAsync() => RefreshAsync();
 
     private async Task RefreshAsync()
@@ -24,7 +26,7 @@ public partial class Published
         _loading = true;
         _selected = null;
         _body = null;
-        _result = await Catalog.ListAsync();
+        _result = await Catalog.ListAsync(CancellationToken.None);
         _selectedTags.Clear();
         _loading = false;
     }
@@ -48,7 +50,7 @@ public partial class Published
         _selected = item;
         _body = null;
         _detailLoading = true;
-        var body = await Catalog.GetBodyAsync(item.RelativePath);
+        var body = await Catalog.GetBodyAsync(item.RelativePath, CancellationToken.None);
         if (ReferenceEquals(_selected, item))
         {
             _body = body;
