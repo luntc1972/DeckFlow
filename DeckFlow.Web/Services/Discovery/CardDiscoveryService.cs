@@ -126,16 +126,10 @@ public sealed class CardDiscoveryService(
         }
 
         // A printing is selected independently of provider order before comparing different cards.
-        var ranked = candidates
+        var ranked = DiscoveryRanking.Rank(candidates
             .GroupBy(candidate => OracleIdentity.DedupeKey(candidate.OracleId, candidate.Name), StringComparer.Ordinal)
             .Select(group => group.OrderBy(candidate => candidate.ScryfallId is null)
-                .ThenBy(candidate => candidate.ScryfallId, StringComparer.Ordinal).First())
-            .OrderByDescending(candidate => candidate.CommanderObservationCount)
-            .ThenByDescending(candidate => candidate.MaxCategoryDeckCount)
-            .ThenByDescending(candidate => candidate.Evidence.Count)
-            .ThenBy(candidate => candidate.ManaValue)
-            .ThenBy(candidate => candidate.Name, StringComparer.Ordinal)
-            .ThenBy(candidate => candidate.ScryfallId, StringComparer.Ordinal)
+                .ThenBy(candidate => candidate.ScryfallId, StringComparer.Ordinal).First()))
             .Take(request.Limit)
             .ToArray();
 
