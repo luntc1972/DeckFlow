@@ -13,20 +13,14 @@ public sealed class CommanderColorIdentityTests
     }
 
     [Fact]
-    public void Union_AnyNull_ReturnsNull()
+    public void Union_Empty_ReturnsEmpty()
     {
-        Assert.Null(CommanderColorIdentity.Union([["G"], null]));
-    }
-
-    [Fact]
-    public void Union_Empty_ReturnsNull()
-    {
-        Assert.Null(CommanderColorIdentity.Union([]));
+        Assert.Empty(CommanderColorIdentity.Union([]));
     }
 
     [Fact]
     public void Union_Colorless_ReturnsEmpty()
     {
-        Assert.Empty(CommanderColorIdentity.Union([[], []])!);
+        Assert.Empty(CommanderColorIdentity.Union([[], []]));
     }
 }

@@ -44,7 +44,7 @@ public sealed class CardDiscoveryService(
         }
 
         var commanderCards = await resolver.SearchFallbackCardsAsync(commanderNames, cancellationToken);
-        var identities = new List<IReadOnlyList<string>?>();
+        var identities = new List<IReadOnlyList<string>>();
         var resolvedNames = new List<string>();
         var uniqueNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in commanderNames)
@@ -66,8 +66,7 @@ public sealed class CardDiscoveryService(
         }
 
         commanderNames = resolvedNames;
-        var identity = CommanderColorIdentity.Union(identities)
-            ?? throw new CardDiscoveryInputException("Could not determine commander color identity.");
+        var identity = CommanderColorIdentity.Union(identities);
 
         var query = new DiscoveryQuery(identity, request.RoleKey, request.MinManaValue, request.MaxManaValue,
             request.TypeLine, request.OracleText);
