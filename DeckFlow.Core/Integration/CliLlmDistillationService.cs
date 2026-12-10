@@ -299,6 +299,7 @@ public sealed class CliLlmDistillationService : ILlmDistillationService
     {
         var spec = BuildCommandSpec(instruction);
         Exception? last = null;
+        var lastAttemptTimedOut = false;
         for (var attempt = 0; attempt < MaxRetries; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -319,16 +320,18 @@ public sealed class CliLlmDistillationService : ILlmDistillationService
             }
             catch (OperationCanceledException ex) when (linkedCts.IsCancellationRequested)
             {
-                last = new TimeoutException($"CLI extraction timed out after {_timeout}.", ex);
+                last = ex;
+                lastAttemptTimedOut = true;
             }
             catch (Exception ex)
             {
                 last = ex;
+                lastAttemptTimedOut = false;
             }
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (last is TimeoutException)
+        if (lastAttemptTimedOut)
         {
             throw new TimeoutException($"CLI extraction timed out after {_timeout} per attempt and {MaxRetries} attempts.", last);
         }

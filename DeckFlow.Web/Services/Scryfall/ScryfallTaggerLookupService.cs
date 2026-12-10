@@ -213,12 +213,7 @@ public sealed class ScryfallTaggerLookupService : IScryfallTaggerLookupService
         // and doesn't need this).
         pageRequest.AddHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8");
 
-        var pageResponse = await ScryfallThrottle.ExecuteAsync(
-            ScryfallEndpoint.Tagger,
-            ct => _taggerPipeline.ExecuteAsync(
-                async pollyCt => await taggerRestClient.ExecuteAsync(pageRequest, pollyCt).ConfigureAwait(false),
-                ct).AsTask(),
-            cancellationToken).ConfigureAwait(false);
+        var pageResponse = await ExecuteTaggerThrottledAsync(_taggerPipeline, taggerRestClient, pageRequest, cancellationToken).ConfigureAwait(false);
 
         if (!pageResponse.IsSuccessful || string.IsNullOrEmpty(pageResponse.Content))
         {
@@ -329,13 +324,21 @@ public sealed class ScryfallTaggerLookupService : IScryfallTaggerLookupService
         });
         graphqlRequest.AddStringBody(payload, ContentType.Json);
 
-        return await ScryfallThrottle.ExecuteAsync(
-            ScryfallEndpoint.Tagger,
-            ct => _taggerPostPipeline.ExecuteAsync(
-                async pollyCt => await taggerRestClient.ExecuteAsync(graphqlRequest, pollyCt).ConfigureAwait(false),
-                ct).AsTask(),
-            cancellationToken).ConfigureAwait(false);
+        return await ExecuteTaggerThrottledAsync(_taggerPostPipeline, taggerRestClient, graphqlRequest, cancellationToken).ConfigureAwait(false);
     }
+
+    // Why: Every tagger.scryfall.com request must go through this helper so pacing is not opt-in per call site.
+    private static Task<RestResponse> ExecuteTaggerThrottledAsync(
+        ResiliencePipeline<RestResponse> pipeline,
+        RestClient client,
+        RestRequest request,
+        CancellationToken cancellationToken) =>
+        ScryfallThrottle.ExecuteAsync(
+            ScryfallEndpoint.Tagger,
+            ct => pipeline.ExecuteAsync(
+                pollyCt => new ValueTask<RestResponse>(client.ExecuteAsync(request, pollyCt)),
+                ct).AsTask(),
+            cancellationToken);
 
     /// <summary>
     /// HIGH-1 fix: On 403 from the tagger-post pipeline, invalidates the cached session,
