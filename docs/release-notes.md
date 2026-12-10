@@ -6,6 +6,14 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### 2026.12.8 — Deck Modules legality hardening and report (2026-12-09)
+
+- **Deck Modules lookup limits:** Compile and export requests now have a per-client lookup quota. Excess requests receive HTTP 429 with a Retry-After header and a readable JSON message. Cross-origin requests are rejected without using the quota. IPv6 addresses in the same /64 share a quota, and IPv4-mapped IPv6 addresses count as IPv4.
+- **Scryfall availability:** When a card lookup runs out of time after starting upstream work, Deck Modules temporarily backs off further lookups. Time spent waiting for the shared lookup gate does not trigger that back-off, and ordinary request errors no longer count as upstream outages.
+- **Legality report:** Findings and notices appear in separate groups with distinct status rails. An all-clear panel appears only when legality has been verified without findings or notices. Long lists of cards that could not be verified have a keyboard-accessible expandable section for the remaining cards. Screen readers announce finding and notice counts, and recompiling shows progress without hiding the current report.
+- **Legality exports:** Downloaded and copied compiled lists include applicable legality findings and notices, including cards that could not be verified, or indicate whether the configuration was verified legal or legality was not checked. Downloads check legality again before generating the file.
+- **Feedback form:** Cross-origin submissions are rejected without using the sender’s submission quota.
+
 ### 2026.12.7 — Seed-free Studio publish and CLI agent API (2026-12-09)
 
 - **Studio publish:** Publish no longer writes the content-index seed file (`index-seed.json`). It copies approved content bodies into the private root and records the export stamp only after the copy succeeds. This replaces the 2026.12.5 behavior, which also required a successful seed export.
