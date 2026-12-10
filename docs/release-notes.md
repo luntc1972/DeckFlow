@@ -9,6 +9,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 ### Unreleased — Mana Base headline
 
 - **Mana Base:** The "Biggest fix" headline no longer names a cheap spell as demanding when the analysis classified every late-casting card as a structural miss.
+- **Mana Base:** Structural turn-1 misses no longer select the weakest color on their own. Under-supported card counts now show surviving demanding cards separately from structural misses in the analysis summary and color details.
 
 ### 2026.12.9 — Deck Modules legality hardening and agent CLI tools (2026-12-10)
 
