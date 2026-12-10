@@ -296,6 +296,53 @@ public sealed class CutLabExportServiceTests
         Assert.Contains("3 Island", result.ArchidektPatchText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task BuildExportAsync_OneCommanderIdentityUnknown_ReportsNoIllegalColorIdentity()
+    {
+        CutLabExportView result = await BuildPartnerExportAsync(null);
+
+        Assert.Empty(result.IllegalColorIdentity);
+        Assert.Contains("Seven of Nine, Unassimilated", result.UnverifiedColorIdentity);
+    }
+
+    [Fact]
+    public async Task BuildExportAsync_PartnerUnionCoversCard_NotIllegal()
+    {
+        CutLabExportView result = await BuildPartnerExportAsync(["U"]);
+
+        Assert.Empty(result.IllegalColorIdentity);
+        Assert.DoesNotContain("Seven of Nine, Unassimilated", result.UnverifiedColorIdentity);
+    }
+
+    private static async Task<CutLabExportView> BuildPartnerExportAsync(IReadOnlyList<string>? partnerIdentity)
+    {
+        var service = CreateService(new FakeAnalysisContextBuilder
+        {
+            Result = BuildAnalysisContext(
+                CreateResolvedCard("First Commander", "Legendary Creature", ["W"]),
+                CreateResolvedCard("Second Commander", "Legendary Creature", partnerIdentity),
+                CreateResolvedCard("Seven of Nine, Unassimilated", "Legendary Creature", ["U"]))
+        });
+        var state = CreateState() with
+        {
+            Commander = "First Commander",
+            Pool =
+            [
+                CreatePoolCard("First Commander", "Legendary Creature", isCommander: true, isLocked: true),
+                CreatePoolCard("Second Commander", "Legendary Creature", isCommander: true, isLocked: true),
+                CreatePoolCard("Seven of Nine, Unassimilated", "Legendary Creature"),
+            ],
+            OriginalEntries =
+            [
+                CreateOriginalEntry("First Commander", 1, "commander"),
+                CreateOriginalEntry("Second Commander", 1, "commander"),
+                CreateOriginalEntry("Seven of Nine, Unassimilated", 1, "mainboard"),
+            ],
+        };
+
+        return await service.BuildExportAsync(state, "Focused", ["First Commander", "Second Commander"], CancellationToken.None);
+    }
+
     private static CutLabExportService CreateService(
         FakeAnalysisContextBuilder? contextBuilder = null,
         ICommanderBanListService? banListService = null)

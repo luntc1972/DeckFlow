@@ -35,11 +35,34 @@ public sealed class CommanderStapleProviderTests : IDisposable
     }
 
     [Fact]
-    public void GetStapleCardNames_TwoCommanders_ReturnsEmpty()
+    public void GetStapleCardNames_TwoKnownCommanders_ReturnsUnion()
+    {
+        WriteFile("""{ "commanders": [{ "name": "Atraxa", "staples": ["Sol Ring", "Arcane Signet"] }, { "name": "Thrasios", "staples": ["Sol Ring", "Mystic Remora"] }] }""");
+
+        IReadOnlySet<string> staples = CreateProvider().GetStapleCardNames(["Atraxa", "Thrasios"]);
+
+        Assert.Equal(["arcane signet", "mystic remora", "sol ring"], staples.OrderBy(name => name, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void GetStapleCardNames_OneKnownOneUnknownCommander_ReturnsKnownStaples()
     {
         WriteFile("""{ "commanders": [{ "name": "Atraxa", "staples": ["Sol Ring"] }] }""");
 
-        Assert.Empty(CreateProvider().GetStapleCardNames(["Atraxa", "Thrasios"]));
+        IReadOnlySet<string> staples = CreateProvider().GetStapleCardNames(["Unknown", "Atraxa"]);
+
+        Assert.Equal(["sol ring"], staples);
+    }
+
+    [Fact]
+    public void GetStapleCardNames_TwoCommanders_ReturnsReadOnlySet()
+    {
+        WriteFile("""{ "commanders": [{ "name": "Atraxa", "staples": ["Sol Ring"] }, { "name": "Thrasios", "staples": ["Mystic Remora"] }] }""");
+
+        IReadOnlySet<string> staples = CreateProvider().GetStapleCardNames(["Atraxa", "Thrasios"]);
+
+        Assert.Equal(2, staples.Count);
+        Assert.True(((ICollection<string>)staples).IsReadOnly);
     }
 
     [Theory]

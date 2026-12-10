@@ -20,6 +20,68 @@ namespace DeckFlow.Web.Tests;
 public sealed class CutLabApiControllerTests
 {
     [Fact]
+    public async Task PlanApply_CheckedThemeBelowSample_ReturnsThinThemeDataNote()
+    {
+        FakeEdhrecCommanderThemeService themeService = new()
+        {
+            ThemesResult = new EdhrecThemeResult([new CutLabCommanderTheme { Slug = "theme-a", DeckCount = 2 }], false),
+        };
+        CutLabApiController controller = CreateController(
+            new FakeAnalysisContextBuilder(_ => CreateAnalysisContext()),
+            new FakeSimulationService(),
+            new TrackingPatchBuilder(),
+            themeService: themeService);
+        CutLabState baseState = CreateState();
+        CutLabState state = baseState with
+        {
+            Intent = baseState.Intent with
+            {
+                PlanProfile = new CutLabPlanProfile { CommanderThemes = [new CutLabCommanderTheme { Slug = "theme-a" }] },
+            },
+        };
+
+        ActionResult<CutLabPlanApplyApiResponse> response = await controller.PostPlanApplyAsync(
+            new CutLabPlanApplyApiRequest { CutLabStateJson = CutLabStateSerializer.Serialize(state) },
+            CancellationToken.None);
+
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(response.Result);
+        CutLabPlanApplyApiResponse body = Assert.IsType<CutLabPlanApplyApiResponse>(ok.Value);
+        Assert.Equal(["theme-a"], body.AppliedThemes);
+        Assert.Equal("Theme data too thin (2 decks) — using structural cuts.", body.ThinThemeDataNote);
+    }
+
+    [Fact]
+    public async Task PlanApply_CheckedThemeAtSample_ReturnsNullThinThemeDataNote()
+    {
+        FakeEdhrecCommanderThemeService themeService = new()
+        {
+            ThemesResult = new EdhrecThemeResult([new CutLabCommanderTheme { Slug = "theme-a", DeckCount = 20 }], false),
+        };
+        CutLabApiController controller = CreateController(
+            new FakeAnalysisContextBuilder(_ => CreateAnalysisContext()),
+            new FakeSimulationService(),
+            new TrackingPatchBuilder(),
+            themeService: themeService);
+        CutLabState baseState = CreateState();
+        CutLabState state = baseState with
+        {
+            Intent = baseState.Intent with
+            {
+                PlanProfile = new CutLabPlanProfile { CommanderThemes = [new CutLabCommanderTheme { Slug = "theme-a" }] },
+            },
+        };
+
+        ActionResult<CutLabPlanApplyApiResponse> response = await controller.PostPlanApplyAsync(
+            new CutLabPlanApplyApiRequest { CutLabStateJson = CutLabStateSerializer.Serialize(state) },
+            CancellationToken.None);
+
+        OkObjectResult ok = Assert.IsType<OkObjectResult>(response.Result);
+        CutLabPlanApplyApiResponse body = Assert.IsType<CutLabPlanApplyApiResponse>(ok.Value);
+        Assert.Equal(["theme-a"], body.AppliedThemes);
+        Assert.Null(body.ThinThemeDataNote);
+    }
+
+    [Fact]
     public void TryBuildAfterPreResolvedCards_ReturnContract_IsNonNullable()
     {
         var method = typeof(CutLabApiController).GetMethod("TryBuildAfterPreResolvedCards",

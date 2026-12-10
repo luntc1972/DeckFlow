@@ -16,6 +16,8 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.DeckModules;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Http;
+using Polly.Registry;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -224,7 +226,12 @@ public sealed class DeckModulesPageServiceTests
                 "maybeboard": [{ "card": "Lightning Bolt", "quantity": 1 }]
             }
             """;
-        var importer = new MoxfieldApiDeckImporter(executeAsync: (request, _) =>
+        var services = new ServiceCollection();
+        services.AddDeckFlowResiliencePipelines();
+        using var serviceProvider = services.BuildServiceProvider();
+        var importer = new MoxfieldApiDeckImporter(
+            serviceProvider.GetRequiredService<ResiliencePipelineProvider<string>>(),
+            executeAsync: (request, _) =>
             Task.FromResult(request.Resource.StartsWith("https://backend.commanderspellbook.com/", StringComparison.Ordinal)
                 ? new RestResponse
                 {

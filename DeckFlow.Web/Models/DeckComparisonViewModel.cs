@@ -6,6 +6,11 @@ namespace DeckFlow.Web.Models;
 public sealed class DeckComparisonViewModel
 {
     /// <summary>
+    /// Gets the display-ready statistical comparison table.
+    /// </summary>
+    public DeckComparisonStatTable? StatTable { get; init; }
+
+    /// <summary>
     /// Gets the active tab for the shared deck tool navigation.
     /// </summary>
     public DeckPageTab ActiveTab { get; init; } = DeckPageTab.DeckComparison;

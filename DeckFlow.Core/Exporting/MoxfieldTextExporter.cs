@@ -14,10 +14,19 @@ public static class MoxfieldTextExporter
     /// <param name="entries">Deck entries to serialize.</param>
     /// <param name="outputPath">Path to the output file.</param>
     public static void WriteFile(List<DeckEntry> entries, string outputPath)
+        => WriteFile(entries, outputPath, includeCommanderSection: false);
+
+    /// <summary>
+    /// Writes deck entries to <paramref name="outputPath"/> using Moxfield plain text.
+    /// </summary>
+    /// <param name="entries">Deck entries to serialize.</param>
+    /// <param name="outputPath">Path to the output file.</param>
+    /// <param name="includeCommanderSection">Whether to write commanders in a separate section.</param>
+    public static void WriteFile(List<DeckEntry> entries, string outputPath, bool includeCommanderSection)
     {
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
-        File.WriteAllText(outputPath, ToText(entries));
+        File.WriteAllText(outputPath, ToText(entries, includeCommanderSection));
     }
 
     /// <summary>
@@ -26,6 +35,15 @@ public static class MoxfieldTextExporter
     /// <param name="entries">Deck entries to serialize.</param>
     /// <returns>The serialized Moxfield import text.</returns>
     public static string ToText(List<DeckEntry> entries)
+        => ToText(entries, includeCommanderSection: false);
+
+    /// <summary>
+    /// Converts deck entries to Moxfield plain-text import format.
+    /// </summary>
+    /// <param name="entries">Deck entries to serialize.</param>
+    /// <param name="includeCommanderSection">Whether to write commanders in a separate section.</param>
+    /// <returns>The serialized deck text.</returns>
+    public static string ToText(List<DeckEntry> entries, bool includeCommanderSection)
     {
         ArgumentNullException.ThrowIfNull(entries);
         if (entries.Count == 0)
@@ -34,7 +52,13 @@ public static class MoxfieldTextExporter
         }
 
         var builder = new StringBuilder();
-        AppendSection(builder, null, entries.Where(entry => string.Equals(NormalizeBoard(entry.Board), "mainboard", StringComparison.OrdinalIgnoreCase)).ToList());
+        if (includeCommanderSection)
+        {
+            AppendSection(builder, "Commander", entries.Where(entry => IsCommanderBoard(entry.Board)).ToList());
+        }
+
+        AppendSection(builder, null, entries.Where(entry => string.Equals(entry.Board, "mainboard", StringComparison.OrdinalIgnoreCase)
+            || (!includeCommanderSection && IsCommanderBoard(entry.Board))).ToList());
         AppendSection(builder, "Maybeboard", entries.Where(entry => string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase)).ToList());
         return builder.ToString().TrimEnd();
     }
@@ -88,10 +112,6 @@ public static class MoxfieldTextExporter
         return line.ToString();
     }
 
-    private static string NormalizeBoard(string board)
-    {
-        return string.Equals(board, "commander", StringComparison.OrdinalIgnoreCase)
-            ? "mainboard"
-            : board;
-    }
+    private static bool IsCommanderBoard(string board)
+        => string.Equals(board, "commander", StringComparison.OrdinalIgnoreCase);
 }

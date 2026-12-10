@@ -15,6 +15,17 @@ namespace DeckFlow.Web.Tests;
 public sealed class PacketSizeEstimatorTests
 {
     [Fact]
+    public void EstimateSizeBytes_DeckComparisonWithStatTable_AddsRowLengths()
+    {
+        var result = new DeckComparisonResult("", "", "", "", "", "", "", "", "", null, null);
+        var table = new DeckFlow.Web.Models.DeckComparisonStatTable("Alpha", "Beta",
+            [new DeckFlow.Web.Models.DeckComparisonStatRow("Cards", "10", "12", "+2")]);
+
+        Assert.Equal(20, PacketSizeEstimator.EstimateSizeBytes(result with { StatTable = table })
+            - PacketSizeEstimator.EstimateSizeBytes(result));
+    }
+
+    [Fact]
     public void EstimateSizeBytes_ConfigurationAnalysisResult_CountsDeclaredDisclosureText()
     {
         var withoutDeclared = Analysis(declared: null);

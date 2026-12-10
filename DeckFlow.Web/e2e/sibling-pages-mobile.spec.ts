@@ -83,5 +83,10 @@ test('deck-comparison result state does not overflow horizontally on mobile afte
   const ok = await generateComparison(page);
   test.skip(!ok, 'comparison packet unavailable (Scryfall not reachable in this environment)');
 
+  const stats = page.locator('[data-deck-comparison-stats]');
+  await expect(stats).toBeVisible();
+  const deckACell = stats.locator('tbody tr').first().locator('td').nth(1);
+  expect(await deckACell.evaluate(cell => getComputedStyle(cell, '::before').content)).toBe('"Deck A"');
+
   await expectNoHorizontalOverflow(page);
 });

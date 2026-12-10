@@ -109,6 +109,24 @@ public sealed class MetaGapAndCutLabViewRegressionTests
         Assert.Contains("grid-template-columns: 1fr;", css, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void CutLabIntakeHelp_DescribesCounterspellsAsTargetedRemovalInEveryMode()
+    {
+        string view = ReadWebFile("Views", "Deck", "CutLab.cshtml");
+
+        Assert.DoesNotContain("only in cEDH", view, StringComparison.Ordinal);
+        Assert.Contains("Counterspells count as targeted removal in every play experience", view, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CutLabTargetedRemovalHelp_DescribesCounterspellsInEveryPlayExperience()
+    {
+        string view = ReadWebFile("Views", "Deck", "CutLab.cshtml");
+
+        Assert.DoesNotContain("only for a cEDH play experience", view, StringComparison.Ordinal);
+        Assert.Contains("<p class=\"cutlab-role-group__help\">One-shot removal aimed at a single permanent or spell. Counterspells count here in every play experience.</p>", view, StringComparison.Ordinal);
+    }
+
     private static string ReadWebFile(params string[] pathSegments)
         => File.ReadAllText(Path.Combine([AppContext.BaseDirectory, "..", "..", "..", "..", "DeckFlow.Web", .. pathSegments]));
 }

@@ -26,11 +26,12 @@ public sealed class CutLabPlanReorderTests
     }
 
     [Fact]
-    public void Round1_ComboPieceStillLast_EvenWhenOffPlan()
+    public void Round1_OffThemeComboPiece_RoutesToRound3AfterRound1Cards()
     {
         CutLabStructuralFindingsResult findings = Findings(("Combo", CutLabFindingKind.ComboProtected), ("Combo", CutLabFindingKind.StrandedSubtheme), ("Plan", CutLabFindingKind.StrandedSubtheme));
         CutLabRoundPlan plan = Queue(["Combo", "Plan"], findings, Affinities(("Plan", 3)), checkedThemes: true);
-        Assert.All(plan.Queue, item => Assert.Equal(CutLabCutRoundEngine.Round1Key, item.RoundKey));
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, plan.Queue[0].RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, plan.Queue[1].RoundKey);
         Assert.Equal(["Plan", "Combo"], plan.Queue.Select(item => item.CardName));
     }
 
@@ -153,7 +154,8 @@ public sealed class CutLabPlanReorderTests
 
         CutLabRoundPlan plan = Queue(["Combo", "Plan"], findings, Affinities(("Plan", CutLabPlanAffinityResolver.OnPlanScoreCap)), checkedThemes: true);
 
-        Assert.All(plan.Queue, item => Assert.Equal(CutLabCutRoundEngine.Round1Key, item.RoundKey));
+        Assert.Equal(CutLabCutRoundEngine.Round1Key, plan.Queue[0].RoundKey);
+        Assert.Equal(CutLabCutRoundEngine.Round3Key, plan.Queue[1].RoundKey);
         Assert.Equal("Plan", plan.Queue[0].CardName);
         Assert.Equal("Combo", plan.Queue[1].CardName);
     }

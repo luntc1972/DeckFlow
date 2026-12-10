@@ -15,7 +15,7 @@ Start from a public URL or paste the pool directly. Cut Lab expects a commander 
 
 You can independently choose whether to fold in the sideboard, the considering / maybeboard, or both when those boards are where the real candidate cards live. After import, the page shows a Main / Sideboard / Considering breakdown so you can see exactly where the pool size came from.
 
-If the selected boards push the pool out of range, Cut Lab does not fail vaguely. It tells you that the pool is too large and names the per-board counts in the error so you know what to trim or deselect before moving on.
+Pools under 101 cards are refused with per-board counts and advice to tick **Include sideboard** or **Include considering / maybeboard** when those excluded boards contain cards. Pools over 150 are refused separately; deselect a board only when doing so brings the pool within 150. A pool with no Commander section goes to the commander picker. If Moxfield blocks the server and selected boards cannot be loaded, paste the Moxfield export text or use the DeckFlow Bridge extension. Intake warnings remain visible even on refusal; cards outside the commanders’ color identity are warned about, not blocked.
 
 ## Declare build intent
 
@@ -37,7 +37,7 @@ Beside the Constraints packages count, a **Manage packages** link switches to **
 
 Use this step to remove "not up for debate" cards from the trimming conversation before the cut engine starts surfacing options.
 
-If a pool card is part of a known Commander Spellbook combo, Cut Lab also marks it with a **Combo piece** badge and an inline disclosure describing which combo it belongs to and what that combo does. This is advisory decision-support, not an automatic lock and not a hidden engine rule: the card can still be considered for cuts, but the workspace makes the combo context explicit so you do not cut one half unknowingly.
+If a pool card is part of a known Commander Spellbook combo, Cut Lab also marks it with a **Combo piece** badge and an inline disclosure describing which combo it belongs to and what that combo does. This is advisory decision-support, not an automatic lock: the card can still be considered for cuts, but the workspace makes the combo context explicit so you do not cut one half unknowingly. Complete combo pieces otherwise eligible for Round 1 move to Round 3; qualifying combos also add the Win conditions role described below.
 
 ## See the pool's structure
 
@@ -47,7 +47,7 @@ The pool view is also explorable in several lighter-weight ways: a **By type** s
 
 You can also set configurable minimums per role. The default ramp floor scales with the commander's mana value; the default draw floor is the low end of the Command Zone template's draw band (10), and both can be raised by commander data or plan strategies. Those floors become hard guardrails for the trimming process, so the deck does not accidentally cut below the baseline you want to preserve for lands, ramp, targeted removal, mass removal, tutors, or any other tracked role.
 
-Role counts are deliberately generous, since they are a decision aid rather than a verdict: ramp includes mana-symbol producers (rocks and dorks, not just "add one mana" text), draw counts you-anchored card draw of any size plus clue/connive card-advantage, and the engines role is limited to repeatable permanents so a one-shot "draw two" spell is not mistaken for an engine. These Cut Lab role tallies are intentionally separate from the Commander Mana Base Analyzer tool's mana-source math, which is tuned for castability rather than counting. In Cut Lab, a land front face or a modal double-faced card with a land back face counts as a land and is excluded from the nonland mana curve. A transforming card with a land back face does not count as a land solely because of that back face.
+Role counts are deliberately generous, since they are a decision aid rather than a verdict: ramp includes mana-symbol producers (rocks and dorks, not just "add one mana" text), draw counts you-anchored card draw of any size (including “draw that many” and “additional card” wording) plus clue/connive card-advantage, and the engines role is limited to repeatable permanents so a one-shot "draw two" spell is not mistaken for an engine. These Cut Lab role tallies are intentionally separate from the Commander Mana Base Analyzer tool's mana-source math, which is tuned for castability rather than counting. In Cut Lab, a land front face or a modal double-faced card with a land back face counts as a land and is excluded from the nonland mana curve. A transforming card with a land back face does not count as a land solely because of that back face. Treasure makers remain Ramp; Food, Clue/investigate and other noncreature artifact-token makers also count as Ramp when the pool can convert that token family into mana. Jaheira and Urza enable all such families; The Cabbage Merchant, Bilbo, Fellow Conspirator and Nuka-Cola Vending Machine enable Food; Academy Manufactor enables Food and Clue. A creature-only mana grant or a “Whenever you create … tokens” trigger condition does not establish token ramp. Every piece of a complete Commander Spellbook combo that wins or produces a qualifying non-mana infinite counts as a Win condition (two pieces count twice); infinite mana, Treasure, Powerstone, opponent-benefiting infinites, game draws and game losses do not qualify. Counterspells count as Targeted removal in every play experience.
 
 ### Recursion, Stax, and Enablers
 
@@ -75,13 +75,15 @@ When no non-commander cards are locked, **Cut** shows a callout explaining lock 
 
 Cut Lab then walks you through iterative cut rounds. As you make decisions, the simulation and metrics engine recalculates the deck's consistency numbers so the workspace stays current instead of showing stale advice from the opening snapshot. The cut count and current proposal controls stay visible as you scroll through the evidence. Open **Lands right now** to see the current land count and target, or consult Role floors, Structural findings, and Constraints without leaving the cut step.
 
-Non-infrastructure cards with targeted interaction, mass interaction, or protection stay out of the early off-plan round when one of their own interaction roles is at or below that role’s positive floor in your current working list. They appear in Round 2 when they have a counted finding, otherwise Round 3. When no commander themes are checked and there is no plan signal, rounds stay unchanged. Within a round, they rank as on-plan. Above the floor, surplus interaction remains eligible for early cuts; after an accepted cut reaches the floor, the remaining cards are held on the next queue build.
+With checked commander themes and sufficient theme evidence, non-infrastructure tutors, protection, targeted and mass interaction, and card draw outside those themes are proposed in Round 3, with interaction held at its positive floor after other Round 3 cards and complete combo pieces last. In structural mode, non-infrastructure interaction at or below its positive floor stays out of the early round, appearing in Round 2 with a counted finding or otherwise Round 3; surplus interaction can remain eligible for early cuts. With no checked themes and no plan signal, rounds stay unchanged.
 
 The important part is the stance: the tool does not tell you that a card is bad. It shows the measurable tradeoff of removing that card. You see what each proposed cut changes in the deck's numbers, which makes Cut Lab a decision-support workspace rather than a judgment engine.
 
+Theme fit also reads card type and rules text for historic, legends, artifacts, food, clues, treasure and tokens, alongside EDHREC lists. Food, clues and treasure fit when a card makes or mentions that token. Commander rules text can imply historic, food, clues or treasure themes. When a checked EDHREC theme has fewer than 20 decks, the round becomes **Round 1 · Structural cuts** instead of **Round 1 · Off-theme cuts**, and Commander themes shows “Theme data too thin (N decks) — using structural cuts.”
+
 ### Commander staples
 
-For a deck with one commander, Cut Lab recognizes commander-specific staples from bundled EDHREC data. It routes those cards into the **Mana base & staples** infrastructure round alongside lands and ramp, so they are proposed only after the other first-pass rounds rather than being treated as ordinary early cut candidates. Commander staple data is provided by EDHREC.
+Cut Lab recognizes commander-specific staples from every commander, including partners, from bundled EDHREC data. It routes those cards into the **Mana base & staples** infrastructure round alongside lands and ramp, so they are proposed only after the other first-pass rounds rather than being treated as ordinary early cut candidates. Commander staple data is provided by EDHREC.
 
 ## How it works
 
@@ -95,6 +97,8 @@ The loop is straightforward once the pool is loaded:
 Lock changes affecting the proposal or Kept and Deferred lists refresh them from the server. While that refresh or any decision, **Re-run all rounds**, what-if, adjustment, plan, or role-override request is pending, lock controls and **Delete package** are disabled; other Cut Lab requests cannot start while a lock refresh is pending. If the refresh fails, the lock change is undone and "Couldn't apply lock — try again." appears next to the control you used.
 
 Structural findings also use two combo-related labels that mean different things. **Combo-protected** means all pieces for that combo line are present, so the workspace is warning you that the card is part of a currently live line. **Enabler-starved** means that specific line is missing a partner, but the card may still be fully live in another combo or still show up elsewhere as combo-protected. Near-combo suggestions omit known lines outside the commanders’ combined color identity.
+
+Proposal metrics show Screw as the mirror of Keepable; it is not counted as a separate moved deck number.
 
 ## Goals and what-if swaps
 
@@ -116,6 +120,6 @@ Singleton legality is still enforced, so this tuning step helps you finish the l
 
 ## Export
 
-Once the deck is a validated 100, export the finished list plus an add / cut patch in both Moxfield and Archidekt text formats. That makes the last step practical: copy the final list or patch straight back into your builder instead of manually reconstructing the cuts.
+Once the deck is a validated 100, export the finished list plus an add / cut patch in both Moxfield and Archidekt text formats. That makes the last step practical: copy the final list or patch straight back into your builder instead of manually reconstructing the cuts. If any commander’s color identity is unknown, export treats color identity as unverifiable rather than flagging cards as illegal.
 
 Cut Lab is behind the `tool.cut-lab.enabled` feature flag. Across screen sizes, the workspace sections collapse into expandable panels so the workspace stays usable without dropping the shipped functionality. The shipped workspace is also verified readable and keyboard-accessible across all supported guild themes.

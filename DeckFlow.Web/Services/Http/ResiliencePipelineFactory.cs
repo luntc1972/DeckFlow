@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using System.Collections.Generic;
 using System.Net.Http;
 using DeckFlow.Core.Integration;
 using Microsoft.Extensions.DependencyInjection;
@@ -43,6 +44,7 @@ namespace DeckFlow.Web.Services.Http
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "scryfall", builder => BuildScryfall(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "archidekt", builder => BuildArchidekt(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "moxfield", builder => BuildMoxfield(builder));
+            DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "moxfield-fallback", builder => BuildMoxfieldFallback(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "render", builder => BuildRenderApi(builder));
             return services;
         }
@@ -124,6 +126,43 @@ namespace DeckFlow.Web.Services.Http
                         && (response.ResponseStatus == ResponseStatus.Error || response.ResponseStatus == ResponseStatus.TimedOut))
                     .Handle<Exception>(static ex => IsTransientException(ex)),
             });
+
+        // The fallback is isolated from combo lookups and has a single total budget.
+        internal static IReadOnlyList<ResilienceStrategyOptions> GetMoxfieldFallbackStrategyOptions() =>
+        [
+            new TimeoutStrategyOptions
+            {
+                Timeout = TimeSpan.FromSeconds(30),
+                Name = "moxfield-fallback-total",
+            },
+            new RetryStrategyOptions<RestResponse>
+            {
+                MaxRetryAttempts = 1,
+                BackoffType = DelayBackoffType.Exponential,
+                UseJitter = true,
+                ShouldHandle = new PredicateBuilder<RestResponse>()
+                    .HandleResult(static response => response.StatusCode == 0 || (int)response.StatusCode is >= 500 and <= 599)
+                    .Handle<Exception>(static ex => IsTransientException(ex)),
+            },
+        ];
+
+        private static void BuildMoxfieldFallback(ResiliencePipelineBuilder<RestResponse> builder)
+        {
+            foreach (var strategy in GetMoxfieldFallbackStrategyOptions())
+            {
+                switch (strategy)
+                {
+                    case TimeoutStrategyOptions timeout:
+                        builder.AddTimeout(timeout);
+                        break;
+                    case RetryStrategyOptions<RestResponse> retry:
+                        builder.AddRetry(retry);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unhandled Moxfield fallback strategy type: {strategy.GetType().FullName}.");
+                }
+            }
+        }
 
         /// <summary>Spellbook: Retry(3, exponential+jitter), AttemptTimeout(10s), CB(50% / 30s).</summary>
         private static void BuildSpellbook(ResiliencePipelineBuilder<RestResponse> builder) => builder

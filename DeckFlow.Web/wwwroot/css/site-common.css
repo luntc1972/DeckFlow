@@ -5734,7 +5734,7 @@ input[data-cut-lab-goal] {
   color: var(--muted, inherit);
 }
 
-.cut-lab-plan-panel__themes-unavailable {
+.cut-lab-plan-panel__themes-unavailable, .cut-lab-plan-panel__themes-thin {
   grid-column: 1 / -1;
   margin: 0;
   color: var(--muted, inherit);
@@ -6453,6 +6453,32 @@ html {
 .error-banner {
   padding: 0.9rem 1rem;
   margin-bottom: 1rem;
+}
+
+.error-banner[data-moxfield-bridge-error] p {
+  margin: 0;
+}
+
+.error-banner[data-moxfield-bridge-error] p + p {
+  margin-block-start: 0.5rem;
+}
+
+.error-banner[data-moxfield-bridge-error] :is(a, button) {
+  display: inline-block;
+  margin-block-start: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #fff;
+  border-radius: 0.25rem;
+  background: #fff;
+  color: #671919;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.error-banner[data-moxfield-bridge-error] :is(a, button):focus-visible {
+  outline: 2px solid var(--on-accent);
+  outline-offset: 3px;
 }
 
 .timing-summary summary {

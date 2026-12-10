@@ -265,7 +265,7 @@ public sealed class ManabaseRampDrawBucketTests
     }
 
     [Fact]
-    public void Classify_CommanderDrawText_IsExcludedFromBudget()
+    public void Classify_CommanderDrawText_CountsTowardDrawBandOnly()
     {
         CardFact commander = Nonland("Bello, Bard of the Brambles", 3, "Legendary Creature — Raccoon Bard",
             "During your turn, each non-Equipment artifact and non-Aura enchantment you control with mana value 4 or greater is a 4/4 Elemental creature in addition to its other types and has indestructible, haste, and \"Whenever this creature deals combat damage to a player, draw a card.\"")
@@ -279,7 +279,8 @@ public sealed class ManabaseRampDrawBucketTests
             Nonland("Divination", 3, "Sorcery", "Draw two cards."),
         });
 
-        Assert.Equal(1.0, deck.DrawPieceCount);
+        Assert.Equal(2.0, deck.DrawPieceCount);
+        Assert.Equal(0, deck.RampAndDrawUnderThree);
     }
 
     [Theory]
@@ -305,11 +306,24 @@ public sealed class ManabaseRampDrawBucketTests
     }
 
     [Fact]
-    public void Classify_CommanderRampAndDraw_IsExcludedFromBothCount()
+    public void Classify_CommanderRampAndDraw_CountsDrawWithoutOverlapSplit()
     {
         CardFact commander = Nonland("Overlap Commander", 3, "Legendary Creature — Elf Druid", "{T}: Add {G}.\n{2}, {T}: Draw a card.", "G") with { IsCommander = true };
         ManabaseDeck deck = ManabaseClassifier.Classify(new[] { commander }, rampCreditV2: true);
 
-        Assert.Equal((0.0, 0.0, 0), (deck.RampPieceCount, deck.DrawPieceCount, deck.RampDrawBothCount));
+        Assert.Equal((0.0, 1.0, 0), (deck.RampPieceCount, deck.DrawPieceCount, deck.RampDrawBothCount));
+        Assert.Equal(0, deck.RampAndDrawUnderThree);
+    }
+    [Fact]
+    public void Classify_LandWithDrawAbility_CountsTowardDrawBandOnly()
+    {
+        CardFact land = Land("Minas Tirith", "Minas Tirith enters tapped unless you control a legendary creature.\n{T}: Add {W}.\n{1}{W}, {T}: Draw a card. Activate only if you attacked with two or more creatures this turn.", "W") with { TypeLine = "Legendary Land" };
+        ManabaseDeck deck = ManabaseClassifier.Classify(new[] { land }, rampCreditV2: true);
+
+        Assert.Equal(1.0, deck.DrawPieceCount);
+        Assert.Equal(0.0, deck.RampPieceCount);
+        Assert.Equal(0, deck.RampDrawBothCount);
+        Assert.Equal(0, deck.RampAndDrawUnderThree);
+        Assert.Contains(deck.Sources, source => source.Name == "Minas Tirith" && source.Produces.Contains(ManaColor.White));
     }
 }

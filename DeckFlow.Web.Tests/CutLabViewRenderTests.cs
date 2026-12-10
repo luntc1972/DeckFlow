@@ -31,6 +31,44 @@ public sealed class CutLabViewRenderTests
     private static readonly IReadOnlyDictionary<string, CutLabCardTextView> EmptyCardTextByCardName = new Dictionary<string, CutLabCardTextView>(StringComparer.OrdinalIgnoreCase);
 
     [Fact]
+    public async Task ResultView_ThinCheckedTheme_RendersThinThemeNote()
+    {
+        CutLabCommanderTheme theme = new() { Slug = "theme-a", DeckCount = 2 };
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            PlanPanel = CutLabViewModel.BuildPlanPanel(new CutLabPlanProfile { CommanderThemes = [theme] }, [theme], false),
+        };
+
+        string html = await RenderAsync(model);
+
+        Match note = Regex.Match(html, @"<p([^>]*data-cut-lab-thin-theme-note[^>]*)>(.*?)</p>");
+        Assert.True(note.Success);
+        Assert.Contains("cut-lab-plan-panel__themes-thin", note.Groups[1].Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("cut-lab-plan-panel__themes-unavailable", note.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Equal("Theme data too thin (2 decks) — using structural cuts.", System.Net.WebUtility.HtmlDecode(note.Groups[2].Value));
+        Assert.DoesNotContain("hidden", note.Groups[1].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ResultView_NoThinTheme_RendersHiddenEmptyThinThemeNote()
+    {
+        CutLabCommanderTheme theme = new() { Slug = "theme-a", DeckCount = 20 };
+        CutLabViewModel model = BuildTwinBadgeModel() with
+        {
+            PlanPanel = CutLabViewModel.BuildPlanPanel(new CutLabPlanProfile { CommanderThemes = [theme] }, [theme], false),
+        };
+
+        string html = await RenderAsync(model);
+
+        Match note = Regex.Match(html, @"<p([^>]*data-cut-lab-thin-theme-note[^>]*)>(.*?)</p>");
+        Assert.True(note.Success);
+        Assert.Contains("cut-lab-plan-panel__themes-thin", note.Groups[1].Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("cut-lab-plan-panel__themes-unavailable", note.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Empty(note.Groups[2].Value);
+        Assert.Contains("hidden", note.Groups[1].Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ImportInstructions_EmptyPool_RenderInsideImportFormOnly()
     {
         const string instructions = "Paste a Moxfield or Archidekt URL, or paste your decklist text, then choose Import pool. Cut Lab is for an oversized pool — 101 to 150 cards plus your commander.";
@@ -198,6 +236,37 @@ public sealed class CutLabViewRenderTests
         Assert.Contains("<div class=\"cutlab-intake cutlab-intake--empty\">", html, StringComparison.Ordinal);
         Assert.DoesNotContain("cutlab-intake-summary", html, StringComparison.Ordinal);
         Assert.DoesNotContain("data-cut-lab-intake-summary", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Render_ErrorResultWithWarnings_RendersWarningBanner()
+    {
+        const string warning = "Moxfield blocked this request, so sideboard and considering cards were not loaded. Paste the Moxfield export text or use the DeckFlow Bridge extension to include them.";
+        string html = await RenderAsync(new CutLabViewModel
+        {
+            HasResult = false,
+            ErrorMessage = "This pool already has 100 cards or fewer — Cut Lab is for trimming an oversized pool down to 100. Try Deck Sync or Deck Analysis instead.",
+            Warnings = [warning],
+        });
+
+        Assert.Contains("class=\"warning-banner\"", html, StringComparison.Ordinal);
+        Assert.Contains(warning, html, StringComparison.Ordinal);
+        int errorIndex = html.IndexOf("class=\"error-banner", StringComparison.Ordinal);
+        int warningIndex = html.IndexOf("class=\"warning-banner\"", StringComparison.Ordinal);
+        Assert.True(errorIndex >= 0 && warningIndex > errorIndex);
+    }
+
+    [Fact]
+    public async Task Render_SuccessResultWithWarnings_RendersSingleWarningBanner()
+    {
+        const string warning = "Moxfield blocked this request, so sideboard and considering cards were not loaded. Paste the Moxfield export text or use the DeckFlow Bridge extension to include them.";
+        string html = await RenderAsync(new CutLabViewModel
+        {
+            HasResult = true,
+            Warnings = [warning],
+        });
+
+        Assert.Single(Regex.Matches(html, Regex.Escape(warning)));
     }
 
     [Fact]

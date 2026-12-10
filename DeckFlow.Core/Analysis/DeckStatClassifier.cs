@@ -21,11 +21,11 @@ public static partial class DeckStatClassifier
     //     ("whenever/when you draw a card, …" payoffs; "if you would draw a card, …" replacements) —
     //     those cards do not themselves draw. A real ETB draw ("When this enters, draw a card") has
     //     no "you" between the trigger word and "draw", so it is still matched.
-    // Handling "draws?" (with the plural s) is the point: a "…draws two cards" card is now seen the
-    // same by the v2 land-target credit (IsRepeatableRampOrDraw) and the budget draw count
-    // (IsDrawPieceForBudget), instead of one subsystem crediting it while the other ignores it.
+    // Shared literal-draw signal for the v2 Karsten land-target credit (IsRepeatableRampOrDraw).
+    // The Manabase advisory draw band counts literal draw, connive, Clue tokens, and impulse draw.
+    // Count words also cover "that many" and additional cards, including "an additional card".
     private static readonly Regex YouCardDrawRegex = new(
-        @"(?<!(?:opponent|opponents|target player|target opponent|that player|another player|whenever you|when you|would) )\bdraws?\s+(?:(?:a|one|two|three|four|five|six|seven|eight|nine|ten|x|\d+)\s+cards?|cards equal to)",
+        @"(?<!(?:opponent|opponents|target player|target opponent|that player|another player|whenever you|when you|would) )\bdraws?\s+(?:(?:a|one|two|three|four|five|six|seven|eight|nine|ten|x|\d+|that many)\s+(?:additional\s+)?cards?|an\s+additional\s+card\b|cards equal to)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     // Why: broad role-tally ramp signal — intentionally distinct from the tuned, flag-gated
@@ -80,7 +80,10 @@ public static partial class DeckStatClassifier
     public static bool IsDrawCard(string oracleText)
         => MatchesYouCardDraw(oracleText)
             || oracleText.Contains("investigate", StringComparison.OrdinalIgnoreCase)
-            || oracleText.Contains("connive", StringComparison.OrdinalIgnoreCase);
+            || IsConniveCard(oracleText);
+
+    internal static bool IsConniveCard(string oracleText)
+        => oracleText.Contains("connive", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Returns <see langword="true"/> when the card is an interaction piece: an instant, or a

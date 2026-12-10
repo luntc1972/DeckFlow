@@ -11,13 +11,15 @@ The Deck Comparison page (`/deck-comparison`) generates structured AI prompts fo
 
 ## Step 1 — Deck Setup
 
-Paste two decklists (Moxfield / Archidekt URL or Moxfield, Archidekt, or MTG Arena export text) and select a Commander Bracket for each deck. Optionally name each deck — the service falls back to the commander name if left blank.
+Paste two decklists (Moxfield / Archidekt URL or Moxfield, Archidekt, or MTG Arena export text) and select a Commander Bracket for each deck. Optionally name each deck — the service falls back to the commander name if left blank. Both decks must have the same commander set; partner order does not matter.
 
 ## Step 2 — Generate Comparison Packet
 
 The service builds a comparison context document with bracket definitions, role counts (ramp, draw, interaction, wipes, recursion, closing power), mana curves, color identity, category overlap, and combo gaps. It generates a structured comparison prompt with sections for task, rules, comparison axes, output format, deck sections, and comparison context. The prompt instructs your AI to produce both a human-readable comparison and a fenced `json` block matching a `deck_comparison` schema. A follow-up prompt is also generated for iterative refinement.
 
 Comparison axes include: commander role and game plan, speed and setup tempo, ramp, draw, spot interaction, sweepers, recursion, closing power (including combos), resilience, consistency, mana stability, commander dependence, table fit, major overlap/differences, and five concrete cards or packages that best explain the gap.
+
+The **Deck Stats** table compares Deck A (the baseline) with Deck B; Δ (B − A) is the difference. Rows are Cards (main deck), Lands, Ramp, Fast mana, Draw, Tutors, Counterspells, Spot removal, Board wipes, Protection, Recursion, Closing power, Combos, Creatures, Avg MV (nonland), MV 0-1 (nonland), MV 2, MV 3, MV 4 and MV 5+. Rows can overlap; Closing power is the raw classifier count, while prompt context also includes combos. MV 0-1 excludes lands. When the Mana Base tool is enabled, follow its link to check each deck's mana base. The text Deck Summary and prompts are unchanged.
 
 ## Step 3 — Review Results
 

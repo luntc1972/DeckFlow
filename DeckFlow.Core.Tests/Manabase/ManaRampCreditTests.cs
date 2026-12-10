@@ -84,12 +84,14 @@ public sealed class ManaRampCreditTests
     [InlineData("Whenever you draw a card, you gain 1 life.", false)]    // draw-as-trigger payoff, not a draw source
     [InlineData("If you would draw a card this turn, skip that draw instead.", false)] // draw-as-replacement condition
     [InlineData("When this creature enters, draw a card.", true)]        // ETB draw effect: no "you" before draw → kept
+    [InlineData("Whenever you gain life, you may pay that much life. If you do, draw that many cards.", true)]
+    [InlineData("you may draw two additional cards", true)]
+    [InlineData("At the beginning of your draw step, draw an additional card.", true)]
     public void M7_YouAnchoredDraw_V2AndBudgetAgree(string oracle, bool isDraw)
     {
         CardFact card = Fact("Draw Test", 2, "Artifact", oracle);
 
-        // The v2 land-target credit and the budget draw count share one you-anchored predicate, so
-        // they must return the same answer — and opponent-only / symmetric draws earn neither.
+        // For literal draw the two agree; the budget also counts connive, Clue tokens, and impulse draw.
         Assert.Equal(isDraw ? 1 : 0, Credit(card, v2: true));
         double drawPieces = ManabaseClassifier
             .Classify(new[] { card }, isSingleton: true, rampCreditV2: true).DrawPieceCount;

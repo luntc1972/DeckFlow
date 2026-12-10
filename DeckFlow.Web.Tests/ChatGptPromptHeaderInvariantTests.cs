@@ -142,7 +142,8 @@ public sealed class ChatGptPromptHeaderInvariantTests
             ComboSummaries: Array.Empty<string>(),
             AlmostComboSummaries: Array.Empty<string>(),
             IncludedComboCount: 0,
-            AlmostIncludedComboCount: 0);
+            AlmostIncludedComboCount: 0,
+            TableStats: new DeckComparisonDeckStats());
 
     private static DeckEntry CreateDeckEntry(string name)
         => new()

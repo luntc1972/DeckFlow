@@ -183,7 +183,8 @@ public sealed class AiPlatformExtensionTests
             ComboSummaries: [],
             AlmostComboSummaries: [],
             IncludedComboCount: 0,
-            AlmostIncludedComboCount: 0);
+            AlmostIncludedComboCount: 0,
+            TableStats: new DeckComparisonDeckStats());
         var deckB = new DeckComparisonService.DeckComparisonDeckSummary(
             Name: "Deck B",
             CommanderName: "Kraum",
@@ -205,7 +206,8 @@ public sealed class AiPlatformExtensionTests
             ComboSummaries: [],
             AlmostComboSummaries: [],
             IncludedComboCount: 0,
-            AlmostIncludedComboCount: 0);
+            AlmostIncludedComboCount: 0,
+            TableStats: new DeckComparisonDeckStats());
 
         var registry = new ComparisonPromptVariantRegistry(new IComparisonPromptVariant[]
         {

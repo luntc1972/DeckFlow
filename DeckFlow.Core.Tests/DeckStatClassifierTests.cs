@@ -58,6 +58,9 @@ public sealed class DeckStatClassifierTests
     [InlineData("Connive.", true)]
     [InlineData("Draw a card.", true)]
     [InlineData("When this enters, draw a card.", true)]
+    [InlineData("Whenever you gain life, you may pay that much life. If you do, draw that many cards.", true)]
+    [InlineData("you may draw two additional cards", true)]
+    [InlineData("At the beginning of your draw step, draw an additional card.", true)]
     public void IsDrawCard_TrueCases(string oracleText, bool expected)
     {
         Assert.Equal(expected, DeckStatClassifier.IsDrawCard(oracleText));
@@ -69,6 +72,9 @@ public sealed class DeckStatClassifierTests
     [InlineData("Destroy target creature.", false)]
     [InlineData("Search your library for a basic land card.", false)]
     [InlineData("Raugrin Triome enters the battlefield tapped.\n{T}: Add {R}, {U}, or {W}.\nCycling {3} ({3}, Discard this card: Draw a card.)", false)]
+    [InlineData("Target player draws that many cards.", false)]
+    [InlineData("that player draws an additional card", false)]
+    [InlineData("Each opponent draws that many cards.", false)]
     public void IsDrawCard_FalseCases(string oracleText, bool expected)
     {
         Assert.Equal(expected, DeckStatClassifier.IsDrawCard(oracleText));

@@ -175,6 +175,78 @@ Deck
     }
 
     [Fact]
+    public async Task BuildAsync_PartnerCommandersListedInDifferentOrder_BuildsComparison()
+    {
+        var service = CreateService();
+
+        var result = await service.BuildAsync(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Core",
+            DeckBBracket = "Core",
+            DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
+            DeckBSource = "Commander\n1 Thrasios, Triton Hero\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
+        });
+
+        Assert.Equal("Tymna the Weaver", result.ResolvedDeckACommander);
+        Assert.Equal("Thrasios, Triton Hero", result.ResolvedDeckBCommander);
+    }
+
+    [Fact]
+    public async Task BuildAsync_PartnerCommandersListedInDifferentOrder_UsesSameStatTableLabel()
+    {
+        var service = CreateService();
+
+        var result = await service.BuildAsync(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Core",
+            DeckBBracket = "Core",
+            DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
+            DeckBSource = "Commander\n1 Thrasios, Triton Hero\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
+        });
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal(table.DeckALabel, table.DeckBLabel);
+        Assert.Equal("Thrasios, Triton Hero + Tymna the Weaver", table.DeckALabel);
+    }
+
+    [Fact]
+    public async Task BuildAsync_PartnerDeckVersusSingleCommander_ThrowsSameCommanderError()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildAsync(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Core",
+            DeckBBracket = "Core",
+            DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
+            DeckBSource = "Commander\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
+        }));
+
+        Assert.StartsWith("Both decks must share the same commander to be compared.", exception.Message);
+        Assert.Contains("Deck A: \"Tymna the Weaver + Thrasios, Triton Hero\"", exception.Message);
+    }
+
+    [Fact]
+    public async Task BuildAsync_DifferentSingleCommanders_ThrowsExactSameCommanderMessage()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildAsync(new DeckComparisonRequest
+        {
+            WorkflowStep = 2,
+            DeckABracket = "Core",
+            DeckBBracket = "Core",
+            DeckASource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n1 Sol Ring",
+            DeckBSource = "Commander\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
+        }));
+
+        Assert.Equal("Both decks must share the same commander to be compared. Deck A: \"Atraxa, Praetors' Voice\". Deck B: \"Tymna the Weaver\". To compare different commanders, use the Deck Analysis tool on each deck individually.", exception.Message);
+    }
+
+    [Fact]
     public async Task BuildAsync_AcceptsReturnedComparisonJson()
     {
         var service = CreateService();
@@ -654,6 +726,78 @@ Deck
 
         Assert.NotNull(result);
     }
+
+    [Fact]
+    public async Task BuildAsync_TwoDecks_PopulatesStatTableWithCountersTutorsAndFastMana()
+    {
+        var service = StatTableServiceWithCards(
+            new ScryfallCard("Mana Crypt", "{0}", "Artifact", "{T}: Add {C}{C}.", null, null, [], [], null, null, null));
+        var result = await service.BuildAsync(StatTableRequest(
+            "1 Mana Crypt\n1 Sol Ring\n1 Counterspell", "1 Sol Ring\n1 Arcane Signet\n1 Wrath of God"));
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal(20, table.Rows.Count);
+        Assert.Equal(new DeckComparisonStatRow("Counterspells", "1", "0", "-1"), table.Rows.Single(row => row.Label == "Counterspells"));
+        Assert.Equal(new DeckComparisonStatRow("Fast mana", "1", "0", "-1"), table.Rows.Single(row => row.Label == "Fast mana"));
+        Assert.Equal(new DeckComparisonStatRow("Tutors", "0", "0", "0"), table.Rows.Single(row => row.Label == "Tutors"));
+        Assert.Equal(new DeckComparisonStatRow("Board wipes", "0", "1", "+1"), table.Rows.Single(row => row.Label == "Board wipes"));
+    }
+
+    [Fact]
+    public async Task BuildAsync_StatTable_ClosingPowerIsRawNotComboInflated()
+    {
+        var result = await CreateService(spellbook: new FakeCommanderSpellbookService())
+            .BuildAsync(StatTableRequest("1 Sol Ring", "1 Sol Ring"));
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal("0", table.Rows.Single(row => row.Label == "Closing power").DeckAValue);
+        Assert.Equal("1", table.Rows.Single(row => row.Label == "Combos").DeckAValue);
+        Assert.Contains("closing_power=3", result.ComparisonContextText);
+    }
+
+    [Fact]
+    public async Task BuildAsync_StatTable_CountsSpotRemovalAndProtection()
+    {
+        var service = StatTableServiceWithCards(
+            new ScryfallCard("Swords to Plowshares", "{W}", "Instant", "Exile target creature.", null, null, [], ["W"], null, null, null),
+            new ScryfallCard("Test Protection", "{W}", "Instant", "Target creature gains hexproof until end of turn.", null, null, [], ["W"], null, null, null),
+            new ScryfallCard("Test Land", "", "Land", "Exile target creature. Target creature gains hexproof.", null, null, [], [], null, null, null));
+        var result = await service.BuildAsync(StatTableRequest("3 Swords to Plowshares\n2 Test Protection\n1 Test Land", "1 Sol Ring"));
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal("3", table.Rows.Single(row => row.Label == "Spot removal").DeckAValue);
+        Assert.Equal("2", table.Rows.Single(row => row.Label == "Protection").DeckAValue);
+    }
+
+    [Fact]
+    public async Task BuildAsync_StatTable_CurveZeroToOneExcludesLands()
+    {
+        var service = StatTableServiceWithCards(
+            new ScryfallCard("Forest", "", "Basic Land — Forest", "", null, null, [], ["G"], null, null, null));
+        var result = await service.BuildAsync(StatTableRequest("1 Forest\n1 Sol Ring", "1 Sol Ring"));
+
+        var table = Assert.IsType<DeckComparisonStatTable>(result.StatTable);
+        Assert.Equal("1", table.Rows.Single(row => row.Label == "Lands").DeckAValue);
+        Assert.Equal("1", table.Rows.Single(row => row.Label == "MV 0-1 (nonland)").DeckAValue);
+    }
+
+    private static DeckComparisonRequest StatTableRequest(string deckA, string deckB) => new()
+    {
+        WorkflowStep = 2,
+        DeckAName = "Baseline",
+        DeckBName = "Comparison",
+        DeckABracket = "Upgraded",
+        DeckBBracket = "Upgraded",
+        DeckASource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n" + deckA,
+        DeckBSource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n" + deckB
+    };
+
+    private static DeckComparisonService StatTableServiceWithCards(params ScryfallCard[] cards) =>
+        CreateService(executeCollectionAsync: (request, _) => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+        {
+            StatusCode = HttpStatusCode.OK,
+            Data = new ScryfallCollectionResponse(GetDefaultCards().Concat(cards).ToList(), [])
+        }));
 
     private static DeckComparisonService CreateService(
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsync = null,

@@ -810,6 +810,37 @@ public sealed class CutLabSimulationServiceTests
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    [Fact]
+    public async Task ComputeProposalDeltas_CuttingUncastableHighMvCard_DoesNotLowerKeepable()
+    {
+        const string outlier = "High MV Outlier";
+        List<CutLabPoolCard> workingList = [PoolCard("Island", "Basic Land — Island", quantity: 45)];
+        List<ScryfallCard> cards = [Spell("Island", "Basic Land — Island", oracleText: "{T}: Add {U}.", producedMana: ["U"])];
+        for (int i = 0; i < 95; i++)
+        {
+            string name = $"Spell {i}";
+            int mv = i < 9 ? 2 : 3;
+            workingList.Add(PoolCard(name, "Creature"));
+            cards.Add(Spell(name, "Creature", manaCost: mv == 2 ? "{1}{U}" : "{2}{U}", cmc: mv));
+        }
+        workingList.Add(PoolCard(outlier, "Artifact"));
+        cards.Add(Spell(outlier, "Artifact", manaCost: "{12}", cmc: 12));
+        ManabaseDeck before = BuildDirectProjection(workingList, "cEDH", 4000, cards).Deck;
+        ManabaseDeck after = BuildDirectProjection(workingList.Where(c => c.Name != outlier).ToArray(), "cEDH", 4000, cards).Deck;
+        Assert.InRange(before.AverageManaValue, 3.00, 3.079);
+        Assert.True(after.AverageManaValue < 3.00);
+        Assert.True(before.MulliganAverageManaValue < 3.00);
+        var service = CreateService(new FakeResolver(cards));
+        CutLabProposalDeltas result = await service.ComputeProposalDeltas(workingList, outlier, "cEDH",
+            trialsOverride: ICutLabSimulationService.InLoopTrials);
+        CutLabMetricDelta keepable = Assert.Single(result.Deltas, d => d.Kind == CutLabMetricKind.KeepableHand);
+        CutLabMetricDelta screw = Assert.Single(result.Deltas, d => d.Kind == CutLabMetricKind.Screw);
+        // Before the simulator uses the clamped average, KeepableHand is -13 (meaningful, Down).
+        Assert.False(keepable.IsMeaningful && keepable.Direction == CutLabMetricDirection.Down,
+            $"KeepableHand: {keepable.Delta}, {keepable.IsMeaningful}, {keepable.Direction}");
+        Assert.False(screw.IsMeaningful && screw.Direction == CutLabMetricDirection.Up);
+    }
+
     private static CutLabSimulationService CreateService(FakeResolver resolver)
         => new(
             new CutLabResolvedCardCache(),

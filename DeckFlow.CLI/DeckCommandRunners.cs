@@ -11,7 +11,10 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Core.Storage;
+using DeckFlow.Web.Services.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Polly.Registry;
 using RestSharp;
 using Serilog;
 
@@ -268,7 +271,7 @@ internal static class DeckCommandRunners
             var entries = await CreateDeckEntryLoader().LoadAsync(
                 new DeckLoadRequest(DeckPlatform.Moxfield, DeckInputKind.PublicUrl, url, ExcludeMaybeboard: true));
             Directory.CreateDirectory(output.DirectoryName ?? Directory.GetCurrentDirectory());
-            MoxfieldTextExporter.WriteFile(entries, output.FullName);
+            MoxfieldTextExporter.WriteFile(entries, output.FullName, includeCommanderSection: true);
             Console.WriteLine($"Wrote Moxfield deck file: {output.FullName}");
             var commanders = entries
                 .Where(e => string.Equals(e.Board, "commander", StringComparison.OrdinalIgnoreCase))
@@ -708,11 +711,16 @@ internal static class DeckCommandRunners
     /// </summary>
     /// <returns>A deck loader configured with the CLI's concrete importers and parsers.</returns>
     internal static IDeckEntryLoader CreateDeckEntryLoader()
-        => new DeckEntryLoader(
-            new MoxfieldApiDeckImporter(),
+    {
+        var services = new ServiceCollection();
+        services.AddDeckFlowResiliencePipelines();
+        using var serviceProvider = services.BuildServiceProvider();
+        return new DeckEntryLoader(
+            new MoxfieldApiDeckImporter(serviceProvider.GetRequiredService<ResiliencePipelineProvider<string>>()),
             new ArchidektApiDeckImporter(),
             new MoxfieldParser(),
             new ArchidektParser());
+    }
 
     /// <summary>Maps Scryfall card fields into the CLI card-inspection response.</summary>
     private record ScryfallCardDto(

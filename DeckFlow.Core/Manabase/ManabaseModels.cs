@@ -486,6 +486,9 @@ public sealed record ManabaseDeck
     /// <summary>Mean mana value of the non-land cards.</summary>
     public required double AverageManaValue { get; init; }
 
+    /// <summary>Average mana value capped per spell for mulligan decisions; null falls back to AverageManaValue.</summary>
+    public double? MulliganAverageManaValue { get; init; }
+
     /// <summary>Count of ramp/card-draw spells of mana value 2 or less, excluding commanders.</summary>
     public int RampAndDrawUnderThree { get; init; }
 
@@ -500,14 +503,14 @@ public sealed record ManabaseDeck
     public double RampPieceCount { get; init; }
 
     /// <summary>
-    /// Advisory-only draw-piece count over all nonland cards, excluding commanders. Cards that qualify as both draw and
-    /// ramp count as 0.5 here and 0.5 in <see cref="RampPieceCount"/>. Never feeds land target,
+    /// Advisory-only draw-piece count including lands and commanders. Nonland cards in the 99 that qualify as both draw and
+    /// ramp count as 0.5 here and 0.5 in <see cref="RampPieceCount"/>. Lands and commanders count as full draw pieces. Never feeds land target,
     /// color counts, castability, or health.
     /// </summary>
     public double DrawPieceCount { get; init; }
 
     /// <summary>
-    /// Advisory-only overlap count, excluding commanders: cards that qualify as both ramp and draw before the 0.5/0.5
+    /// Advisory-only overlap count, excluding lands and commanders: cards that qualify as both ramp and draw before the 0.5/0.5
     /// split is applied to <see cref="RampPieceCount"/> and <see cref="DrawPieceCount"/>.
     /// Never feeds land target, color counts, castability, or health.
     /// </summary>
@@ -636,6 +639,12 @@ public sealed record ColorSourceFinding
 
     /// <summary>The name of the spell with the lowest castability for this color.</summary>
     public string WorstSpell { get; init; } = string.Empty;
+
+    /// <summary>The lowest-castability spell among this finding's surviving demanding cards.</summary>
+    public string WorstDemandingSpell { get; init; } = string.Empty;
+
+    /// <summary>Count of this finding's below-threshold spells that survive structural pruning.</summary>
+    public int DemandingCardCount { get; init; }
 
     /// <summary>
     /// Count of spells actually evaluated for this finding's category. Regular colors usually match
@@ -1439,8 +1448,8 @@ public sealed record ManabaseReport
                     Kind = ManabaseFixKind.DemandingCards,
                     Color = weak.Color,
                     DisplayColor = weak.CategoryName,
-                    DemandingCount = weak.UnderSupportedCount,
-                    Spell = weak.WorstSpell,
+                    DemandingCount = weak.DemandingCardCount > 0 ? weak.DemandingCardCount : weak.UnderSupportedCount,
+                    Spell = weak.DemandingCardCount > 0 ? weak.WorstDemandingSpell : weak.WorstSpell,
                 };
             }
 

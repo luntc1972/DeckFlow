@@ -6,13 +6,38 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
-### 2026.12.8 — Deck Modules legality hardening and report (2026-12-09)
+### 2026.12.9 — Deck Modules legality hardening and report (2026-12-09)
 
 - **Deck Modules lookup limits:** Compile and export requests now have a per-client lookup quota. Excess requests receive HTTP 429 with a Retry-After header and a readable JSON message. Cross-origin requests are rejected without using the quota. IPv6 addresses in the same /64 share a quota, and IPv4-mapped IPv6 addresses count as IPv4.
 - **Scryfall availability:** When a card lookup runs out of time after starting upstream work, Deck Modules temporarily backs off further lookups. Time spent waiting for the shared lookup gate does not trigger that back-off, and ordinary request errors no longer count as upstream outages.
 - **Legality report:** Findings and notices appear in separate groups with distinct status rails. An all-clear panel appears only when legality has been verified without findings or notices. Long lists of cards that could not be verified have a keyboard-accessible expandable section for the remaining cards. Screen readers announce finding and notice counts, and recompiling shows progress without hiding the current report.
 - **Legality exports:** Downloaded and copied compiled lists include applicable legality findings and notices, including cards that could not be verified, or indicate whether the configuration was verified legal or legality was not checked. Downloads check legality again before generating the file.
 - **Feedback form:** Cross-origin submissions are rejected without using the sender’s submission quota.
+
+### 2026.12.8 — Cut Lab, Mana Base and Deck Comparison fixes (2026-12-09)
+
+- **Unmarked commander:** A pool of up to 150 cards with no Commander section now goes to the commander picker instead of being rejected as over 150 cards.
+- **Oversized pools:** The rejection message suggests deselecting the sideboard or considering list only when doing so would bring the pool within 150 cards.
+- **Moxfield URL import errors:** Import failures now show inline under the URL field instead of in a browser alert.
+- **DeckFlow Bridge 0.1.4:** When a DeckFlow origin is not allowed, the error offers a button that opens the extension's Options page, plus toolbar steps for older extension versions. Reload the extension from your browser's extensions page after updating.
+- **CLI Moxfield export:** `export-moxfield` now writes the commander section so the file round-trips through Cut Lab's paste import.
+- **Cut Lab — guided cuts:** Complete combo pieces otherwise eligible for Round 1 move to Round 3. With checked themes, off-theme non-infrastructure tutors, protection, targeted and mass interaction, and draw move to Round 3; floor-held interaction ranks after other Round 3 cards, with complete combo pieces last.
+- **Cut Lab — theme evidence and staples:** Theme fit uses card type and rules text as well as EDHREC lists, including historic, legends, artifacts, food, clues, treasure and tokens. Commander text can imply historic, food, clues and treasure themes. Checked EDHREC themes with fewer than 20 decks trigger structural cuts and a thin-data note. Partner decks use staples from every commander.
+- **Cut Lab — Ramp:** Food, Clue/investigate and other noncreature artifact-token makers gain Ramp when the pool contains a matching token-to-mana enabler; existing Ramp classifications remain. Creature-only mana grants and token-creation trigger conditions do not establish token ramp.
+- **Cut Lab — Win conditions:** Each piece of a complete qualifying Commander Spellbook combo counts as a Win condition, rather than treating all combos as finishers.
+- **Cut Lab — interaction:** Counterspells count as targeted removal in every play experience.
+- **Cut Lab — proposal metrics:** Screw mirrors Keepable and is no longer counted as a separate moved deck number. Expensive cards have less influence on mulligan numbers, and broader literal draw recognition can increase draw/engines counts.
+- **Mana Base — keepable hands:** Four- and five-land keeps phase in gradually between average mana values 2.75 and 3.25 instead of jumping at 3.0. Cards costing 7+ count as 7 for mulligan purposes.
+- **Mana Base — draw band:** Counts literal card draw (including that-many/additional wording), Clue/investigate, connive and own-library impulse draw, including abilities on commanders and lands.
+- **Mana Base — land target:** More two-mana draw cards, such as Sylvan Library, can earn land-target credit.
+- **Mana Base — biggest fix:** When demanding cards are the issue, the headline names the worst demanding card.
+- **Deck Comparison — Deck Stats:** A side-by-side table shows counts and mana curve with Deck A as baseline and Δ (B − A), plus a Mana Base tool link where available. The text summary and prompts remain unchanged.
+- **Deck Comparison — commander matching:** Partner order no longer matters; both decks must have the same commander set. A partner deck versus a single-commander deck is rejected.
+- **Import — refused pools:** Cut Lab shows intake warnings even when an import is refused.
+- **Import — excluded boards:** Under-101 refusals name excluded sideboard/considering cards; when Moxfield blocks selected boards, a warning explains the block and suggests pasting export text or using DeckFlow Bridge.
+- **Import — color identity:** Cut Lab warns about off-identity cards without blocking intake.
+- **Import — export validation:** Unknown identity for any commander makes the color-identity check unverifiable instead of flagging cards as illegal.
+- **Import — reliability:** Moxfield API requests use named Polly resilience pipelines.
 
 ### 2026.12.7 — Seed-free Studio publish and CLI agent API (2026-12-09)
 

@@ -1208,6 +1208,61 @@ public sealed class ManabaseAnalyzerTests
         Assert.Contains(lens.Rows, row => row.Name == "Counterspell");
     }
 
+    [Fact]
+    public void PrimaryFix_StructuralCheapWorstSpell_NamesWorstDemandingCard()
+    {
+        ManabaseReport report = AnalyzeDemandingHeadlineDeck(30);
+
+        Assert.Equal(ManabaseFixKind.DemandingCards, report.PrimaryFix.Kind);
+        Assert.Equal("Cheap Spell", report.WeakestColor!.WorstSpell);
+        Assert.Equal("Expensive Spell", Assert.Single(report.DemandingCards).Name);
+        Assert.Equal(report.DemandingCards[0].Name, report.PrimaryFix.Spell);
+    }
+
+    [Fact]
+    public void PrimaryFix_DemandingCount_MatchesSurvivingDemandingCardsForColor()
+    {
+        ManabaseReport report = AnalyzeDemandingHeadlineDeck(30);
+
+        Assert.Single(report.DemandingCards);
+        Assert.Equal(report.DemandingCards.Count, report.PrimaryFix.DemandingCount);
+    }
+
+    [Fact]
+    public void Analyze_SourceFixableCheapSpell_StaysInDemandingCards_AndColorShortageStillLeadsHeadline()
+    {
+        ManabaseReport report = AnalyzeDemandingHeadlineDeck(10);
+
+        Assert.Contains(report.DemandingCards, card => card.Name == "Cheap Spell");
+        ColorSourceFinding blue = Assert.Single(report.ColorFindings);
+        Assert.True(blue.Deficit > 1);
+        Assert.Equal(ManabaseFixKind.ColorSources, report.PrimaryFix.Kind);
+        Assert.Equal(blue.DrivingSpell, report.PrimaryFix.Spell);
+    }
+
+    private static ManabaseReport AnalyzeDemandingHeadlineDeck(int blueSources)
+    {
+        var deck = new ManabaseDeck
+        {
+            TotalCards = 100,
+            CommanderCount = 1,
+            AverageManaValue = 2.0,
+            Sources = Enumerable.Range(0, 40).Select(i => new ManaSource
+            {
+                Name = i < blueSources ? "Island" : "Wastes",
+                Produces = new[] { i < blueSources ? ManaColor.Blue : ManaColor.Colorless },
+                EntersUntapped = i >= blueSources,
+            }).ToList(),
+            Spells = new List<SpellRequirement>
+            {
+                new() { Name = "Cheap Spell", ManaValue = 2, Pips = Pip((ManaColor.Blue, 2)) },
+                new() { Name = "Expensive Spell", ManaValue = 6, Pips = Pip((ManaColor.Blue, 1)) },
+            },
+        };
+
+        return ManabaseAnalyzer.Analyze(deck);
+    }
+
     private static ManabaseDeck BuildReducerDeck(bool withReducer)
     {
         var sources = new List<ManaSource>();
@@ -1542,7 +1597,7 @@ public sealed class ManabaseAnalyzerTests
     public void Analyze_FreeOverride_ZeroesMv_DropsColorDriver_AndMarksRow()
     {
         var spell = new SpellRequirement { Name = "Force of Will", ManaValue = 5, Pips = Pip((ManaColor.Blue, 2)) };
-        ManabaseDeck deck = SingleSpellDeck(spell, ManaColor.Blue);
+        ManabaseDeck deck = SingleSpellDeck(spell, ManaColor.Blue) with { MulliganAverageManaValue = 3.5 };
         var overrides = new Dictionary<string, string> { ["Force of Will"] = "0" };
 
         ManabaseReport report = ManabaseAnalyzer.Analyze(deck, ManabaseMode.Casual, CommanderImportance.Standard, overrides);

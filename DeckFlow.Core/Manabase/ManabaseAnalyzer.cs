@@ -762,7 +762,7 @@ public static class ManabaseAnalyzer
         Action<ManabaseAnalysisTiming>? timingHook)
     {
         var searchTiming = timingHook is null ? null : new SearchTiming();
-        var findings = new List<ColorSourceFinding>();
+        var findings = new List<(ColorSourceFinding Finding, HashSet<string> BelowThresholdNames)>();
         var commanderColors = CommanderColors(deck);
 
         // Spells whose only shortfall is a cheap turn-1 color miss in a color the base already supplies
@@ -797,6 +797,7 @@ public static class ManabaseAnalyzer
             double worstDeficit = double.NegativeInfinity;
 
             int underSupported = 0;
+            var belowThresholdNames = new HashSet<string>(StringComparer.Ordinal);
             int colorLimitedUnderSupported = 0;
             double castSum = 0;
             int castCount = 0;
@@ -837,7 +838,7 @@ public static class ManabaseAnalyzer
                 {
                     simNeed = SimRequiredSources(
                         librarySize, totalLands, color, pips, onCurveTurn,
-                        deck.AverageManaValue, deck.IsSingleton, threshold, sourceSearchTrials, sourceSearchBoundaryTrials, searchTiming);
+                        CastabilitySimulator.MulliganAverage(deck), deck.IsSingleton, threshold, sourceSearchTrials, sourceSearchBoundaryTrials, searchTiming);
                     simRequiredCache[sig] = simNeed;
                 }
 
@@ -877,6 +878,7 @@ public static class ManabaseAnalyzer
                     // Honest display count: every card below the bar, mana- OR color-limited. (Drives
                     // the "N of M" readout and the everyColorClear gate.)
                     underSupported++;
+                    belowThresholdNames.Add(spell.Name);
 
                     bool colorLimited = IsColorLimited(row?.LimitingFactor, color);
 
@@ -935,7 +937,7 @@ public static class ManabaseAnalyzer
             // deficit/verdict no longer trip on a phantom double-pip shortfall.
             (double direct, double shared, double conditional) = SourceBreakdown(deck, color);
 
-            findings.Add(new ColorSourceFinding
+            findings.Add((new ColorSourceFinding
             {
                 Color = color,
                 // MEDIUM-4: ActualSources is the color's full weighted source count (all sources).
@@ -955,7 +957,7 @@ public static class ManabaseAnalyzer
                 // TAP-01: the RAW (un-rounded) untapped weight for this color. ActualSources above is
                 // rounded for display; tap math must divide by the raw total, so keep this un-rounded.
                 UntappedSources = untappedSources,
-            });
+            }, belowThresholdNames));
         }
 
         if (colorlessSnow)
@@ -997,11 +999,28 @@ public static class ManabaseAnalyzer
             }
         }
 
+        // Intersect each finding's own below-threshold population with the post-prune list.
+        var prunedFindings = new List<ColorSourceFinding>(findings.Count);
+        foreach (var (finding, belowThresholdNames) in findings)
+        {
+            var survivingNames = belowThresholdNames
+                .Where(demandingByName.ContainsKey)
+                .OrderBy(name => demandingByName[name])
+                .ThenBy(name => name, StringComparer.Ordinal)
+                .ToList();
+
+            prunedFindings.Add(finding with
+            {
+                WorstDemandingSpell = survivingNames.FirstOrDefault() ?? string.Empty,
+                DemandingCardCount = survivingNames.Count,
+            });
+        }
+
         searchTiming?.Report(timingHook!);
-        return OrderFindings(findings, deck, mode, importance, commanderColors);
+        return OrderFindings(prunedFindings, deck, mode, importance, commanderColors);
     }
     private static void AddSpecialCategoryFinding(
-        List<ColorSourceFinding> findings,
+        List<(ColorSourceFinding Finding, HashSet<string> BelowThresholdNames)> findings,
         ManabaseDeck deck,
         int librarySize,
         int totalLands,
@@ -1024,6 +1043,7 @@ public static class ManabaseAnalyzer
         string driver = "(none)";
         double worstDeficit = double.NegativeInfinity;
         int underSupported = 0;
+        var belowThresholdNames = new HashSet<string>(StringComparer.Ordinal);
         int colorLimitedUnderSupported = 0;
         double castSum = 0;
         int castCount = 0;
@@ -1054,7 +1074,7 @@ public static class ManabaseAnalyzer
             {
                 simNeed = SimRequiredSpecialSources(
                     librarySize, totalLands, category, categoryPips, onCurveTurn,
-                    deck.AverageManaValue, deck.IsSingleton, threshold, sourceSearchTrials, sourceSearchBoundaryTrials, searchTiming);
+                    CastabilitySimulator.MulliganAverage(deck), deck.IsSingleton, threshold, sourceSearchTrials, sourceSearchBoundaryTrials, searchTiming);
                 simRequiredCache[sig] = simNeed;
             }
 
@@ -1078,6 +1098,7 @@ public static class ManabaseAnalyzer
             if (castPercent < threshold)
             {
                 underSupported++;
+                belowThresholdNames.Add(spell.Name);
                 bool colorLimited = IsSpecialCategoryLimited(row?.LimitingFactor, category);
                 bool sourceFixable = colorLimited && deficit > 0;
                 if (sourceFixable)
@@ -1103,7 +1124,7 @@ public static class ManabaseAnalyzer
             return;
         }
 
-        findings.Add(new ColorSourceFinding
+        findings.Add((new ColorSourceFinding
         {
             Color = ManaColor.Colorless,
             DisplayColor = category.DisplayLabel(),
@@ -1120,7 +1141,7 @@ public static class ManabaseAnalyzer
             ConditionalSources = 0.0,
             EvaluatedCardCount = castCount,
             UntappedSources = untappedSources,
-        });
+        }, belowThresholdNames));
     }
 
     // Reduced trial count for the per-color source-requirement search (binary search runs several

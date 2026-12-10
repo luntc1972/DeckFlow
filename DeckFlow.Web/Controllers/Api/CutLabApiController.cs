@@ -588,6 +588,7 @@ public sealed class CutLabApiController : ControllerBase
                 Patch = patch,
                 AppliedStrategies = rebuiltProfile.GenericStrategies,
                 AppliedThemes = rebuiltProfile.CommanderThemes.Select(theme => theme.Slug).ToArray(),
+                ThinThemeDataNote = CutLabThemeEvidence.ThinThemeNote(rebuiltProfile.CommanderThemes.Select(theme => theme.Slug), planThemeResult.Themes),
                 CommanderThemesUnavailable = rebuiltProfile.CommanderThemesUnavailable,
                 AppliedArchetype = rebuiltProfile.Archetype,
                 AppliedGoals = goals,

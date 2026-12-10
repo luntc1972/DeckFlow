@@ -707,6 +707,7 @@ public sealed record CutLabViewModel
             ArchetypeRows = archetypeRows,
             ChosenArchetypeName = archetypeRows.FirstOrDefault(row => row.IsChecked && row.Slug.Length > 0)?.DisplayName,
             CommanderThemesUnavailable = commanderThemesUnavailable,
+            ThinThemeDataNote = commanderThemesUnavailable ? null : CutLabThemeEvidence.ThinThemeNote(checkedThemeSlugs, availableThemes),
             ZeroSelectionNotice = zeroSelectionNotice,
         };
     }
@@ -921,7 +922,7 @@ public sealed record CutLabViewModel
         }
 
         IReadOnlyList<CutLabMetricDelta> largestDeltas = proposalDeltas.Deltas
-            .Where(delta => delta.IsMeaningful)
+            .Where(delta => delta.IsMeaningful && !CutLabMetricDeltaSet.IsMirrorOfKeepable(delta.Kind))
             .OrderByDescending(delta => Math.Abs(delta.Delta))
             .Take(2)
             .ToArray();
@@ -1353,6 +1354,9 @@ public sealed record CutLabPlanPanelView
 
     /// <summary>True when the EDHREC commander-theme lookup failed or no commander is known.</summary>
     public bool CommanderThemesUnavailable { get; init; }
+
+    /// <summary>Explains the structural-cut fallback when a checked commander theme has thin evidence.</summary>
+    public string? ThinThemeDataNote { get; init; }
 
     /// <summary>True when nothing at all is checked, so the panel must state the engine is a no-op.</summary>
     public bool ZeroSelectionNotice { get; init; }

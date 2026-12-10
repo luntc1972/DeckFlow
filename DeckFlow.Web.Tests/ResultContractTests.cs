@@ -514,6 +514,7 @@ public sealed class ResultContractTests
             ComboSummaries: [],
             AlmostComboSummaries: [],
             IncludedComboCount: 0,
-            AlmostIncludedComboCount: 0);
+            AlmostIncludedComboCount: 0,
+            TableStats: new DeckComparisonDeckStats());
     }
 }

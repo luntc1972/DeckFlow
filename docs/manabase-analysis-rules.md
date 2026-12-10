@@ -81,11 +81,11 @@ Entry: `ManabaseClassifier.Classify(cards, isSingleton=true, rampCreditV2=false,
 - Known approximation: the fetched land is modeled as a delayed source once the ramp resolves, but the simulator does **not** thin that land out of the library. That slightly overstates later draw density while slightly understating the resolved ramp's deck-compression benefit; over the short castability window those errors partially offset.
 
 ### 1.7 Ramp/draw budget piece counting (`rampCreditV2` flag)
-Both the land-target credit and the budget piece counts exclude commanders, matching the 99-card population used by AverageManaValue.
+The land-target credit excludes commanders; the draw budget counts commanders and lands. The ramp budget excludes commanders.
 - **Land-target credit** `RampAndDrawUnderThree`: `+Quantity` when `ManaValue <= 2` and the ramp/draw predicate matches — `Cls:191-195`.
   - `rampCreditV2` **off** → broad `IsRampOrDraw` (search-land, "Add ", "create a Treasure", draw-a/two) — `Cls:808-818`.
   - `rampCreditV2` **on** (prod) → narrowed `IsRepeatableRampOrDraw` = you-draw OR land-ramp-to-battlefield OR (permanent AND non-one-shot front "Add"); "permanent" here tests the **whole** type line (any spell face disqualifies) — `Cls:847-873`. Drops one-shot rituals/Treasure from the land credit.
-- **Budget piece counts** (independent of the ≤2 gate): `IsRampPieceForBudget` strips parenthesized reminder text before checking search-land, "Add ", and "create <count> [tapped] Treasure/Lander/Powerstone/Gold token(s)" clauses, alongside rock/dork and land-ramp checks. `IsLandRampToBattlefield` also strips reminder text and explicitly recognizes Lander makers, preserving their simulation sources and <=2 MV land credit; Powerstone and Gold makers are not land ramp — `Cls:1895-1902`. `IsDrawPieceForBudget` checks you-draw — `Cls:1787-1801`. Final: `RampPieceCount = rampPieces − 0.5·both`, `DrawPieceCount = drawPieces − 0.5·both` (a dual-purpose card splits half/half) — `Cls:366-367`.
+- **Budget piece counts** (independent of the ≤2 gate): `IsRampPieceForBudget` strips parenthesized reminder text before checking search-land, "Add ", and "create <count> [tapped] Treasure/Lander/Powerstone/Gold token(s)" clauses, alongside rock/dork and land-ramp checks. `IsLandRampToBattlefield` also strips reminder text and explicitly recognizes Lander makers, preserving their simulation sources and <=2 MV land credit; Powerstone and Gold makers are not land ramp — `Cls:1895-1902`. `ManabaseClassifier.IsCardAdvantagePieceForBudget` counts literal you-draw (including additional and that-many wording), connive, Clue makers/investigate and own-library impulse draw. Final: `RampPieceCount = rampPieces − 0.5·both`, `DrawPieceCount = drawPieces − 0.5·both` (a dual-purpose card splits half/half) — `Cls:366-367`.
 
 ### 1.8 Cost reducers & alt/reduced-cost
 - **`DetectCostReducer`** (always-on static generic reducers): needs `(<scope>) spells you cast cost {N} less`; excluded if oracle has "for each / less for / affinity / improvise / convoke / delve / opponent(s)"; amount > 0 — `Cls:938-987`. `ReductionScope` (whole-word): empty→All, instant/sorcery→InstantSorcery, creature→Creature, artifact→Artifact, anything else → dropped — `Cls:1120-1154`.
@@ -177,7 +177,7 @@ count as real lands, §1.4 — so the old `MdfcCommonCredit`/`MdfcMythicCredit` 
 - **Mask extensions** (`analysis.manabase.colorless-snow`): the historic source mask stays W/U/B/R/G = bits `0..4`. When the flag is ON only, bit `5` means "this source can pay true `{C}`" (`ProducesColorless`) and bit `6` means "this source is snow" (`IsSnow`). Snow permanents keep their normal color bits AND add bit `6`. The flag-off path keeps the old behavior byte-for-byte, including dropping colorless-folded pips from the pip requirement array entirely.
 
 ### 4.3 London mulligan
-- **`hiCap = avgMV >= 3.0 ? 5 : 3`** — high-curve keeps up to 5 lands, normal-curve 2–3; sweet spot 3 — `CS:1688-1692`.
+- **Keep band:** `CastabilitySimulator` phases in 4–5 land keeps linearly as `MulliganAverage` rises from 2.75 to 3.25; `ManabaseClassifier` caps each nonland card’s MV at 7 for `MulliganAverageManaValue`. The sweet spot remains 3.
 - Schedule `(Keep, Bottom, Lo, Hi, RampGate)`:
   - Singleton (`CS:1701-1708`): depth0 `(7,0,2,hiCap,true)`; **depth1 Commander free mulligan `(7,0,2,hiCap,true)`** (keeps 7, bottoms 0); depth2 `(6,1,2,hiCap,false)`; depth3 forced `(5,2,1,4,false)`.
   - Non-singleton (`CS:1709-1714`): depth0 `(7,…)`; depth1 `(6,1,…)`; depth2 forced `(5,2,1,4)`.
@@ -243,7 +243,7 @@ count as real lands, §1.4 — so the old `MdfcCommonCredit`/`MdfcMythicCredit` 
 ### 5.1 Ramp/draw budget (advisory — never touches target/color/health)
 - **Threshold** (`RDB:141-168`): highest commander MV if a commander exists, else the 75th-percentile MV of non-mana spells (`min(count−1, ceil(count·0.75))`), else 4.0.
 - **TargetRamp** (`RDB:128-139`): `≤2→8`; `≤4→8+2(t−2)`; `≤6→12+(t−4)`; `>6→14`. The threshold affects ramp only.
-- **Draw band** (`RDB:74-82`, `RDB:115-116`): 10-12 draw pieces, inclusive and threshold-independent, from the Command Zone deckbuilding template. `ManabaseRampDrawBudgetCalculator.DrawBandMin` / `DrawBandMax` are the canonical code source; the record exposes `TargetDrawMin` / `TargetDrawMax`.
+- **Draw band** (`RDB:74-82`, `RDB:115-116`): 10-12 draw pieces, inclusive and threshold-independent, from the Command Zone deckbuilding template. `ManabaseRampDrawBudgetCalculator.DrawBandMin` / `DrawBandMax` are the canonical code source; the record exposes `TargetDrawMin` / `TargetDrawMax`. The draw band counts card draw (including “draw that many” and “additional card”), Clue/investigate, connive and impulse draw from your own library, including draw abilities on lands and commanders.
 - **IsBalanced** (`RDB:96-105`) = `|rampDelta| ≤ 2 AND 10 ≤ DrawCount ≤ 12`. `IsRampLight/Heavy` = `rampDelta </> ±2`; `RampShort = ceil(−rampDelta)` when ramp-light. `IsDrawLight` means below the minimum; `DrawShort = ceil(minimum − DrawCount)` when draw-light, otherwise zero. `IsDrawHeavy` means above the maximum.
 
 ### 5.2 Tap analysis (`ComputeTapAnalysis`, `MA:916-962`) — flag `tap-analyzer`
