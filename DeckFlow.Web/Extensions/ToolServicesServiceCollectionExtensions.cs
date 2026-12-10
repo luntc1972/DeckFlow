@@ -28,10 +28,8 @@ public static class ToolServicesServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IGameChangerCatalogService, GameChangerCatalogService>();
-        services.AddSingleton<ICedhLandBaselineProvider, CedhLandBaselineProvider>();
+        services.AddDeckFlowBundledDataProviders();
         services.AddSingleton<IRoleFloorBaselineProvider, RoleFloorBaselineProvider>();
-        services.AddSingleton<IManabaseBaselineProvider, ManabaseBaselineProvider>();
         services.AddSingleton<ICommanderStapleProvider, CommanderStapleProvider>();
         services.AddDeckFlowPromptVariants();
         services.AddDeckFlowPacketServices();

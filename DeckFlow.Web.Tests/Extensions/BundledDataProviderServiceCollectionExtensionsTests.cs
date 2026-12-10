@@ -5,6 +5,8 @@ using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Extensions;
@@ -30,6 +32,34 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         Assert.NotEmpty(provider.GetRequiredService<IGameChangerCatalogService>().GetCatalog().GameChangers);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Register_UsesWebHostContentRoot(bool hasBundledData)
+    {
+        var services = new ServiceCollection();
+        services.AddMemoryCache();
+        services.AddDeckFlowBundledDataProviders();
+        var root = hasBundledData ? AppContext.BaseDirectory : Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(root));
+
+        using var provider = services.BuildServiceProvider();
+        var cedh = provider.GetRequiredService<ICedhLandBaselineProvider>();
+        var manabase = provider.GetRequiredService<IManabaseBaselineProvider>();
+        var catalog = provider.GetRequiredService<IGameChangerCatalogService>();
+        Assert.Equal(hasBundledData, cedh.TryGetBaseline(["Kinnan, Bonder Prodigy"], out _, out _, out _, out _));
+        if (hasBundledData)
+        {
+            Assert.NotNull(manabase.TryGetBracketBaseline(4));
+            Assert.NotEmpty(catalog.GetCatalog().GameChangers);
+        }
+        else
+        {
+            Assert.Null(manabase.TryGetBracketBaseline(4));
+            Assert.Throws<DirectoryNotFoundException>(() => catalog.GetCatalog());
+        }
+    }
+
     [Fact]
     public void DataFilePaths_MatchBundledPaths()
     {
@@ -45,5 +75,20 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         var services = new ServiceCollection();
         Assert.Throws<ArgumentNullException>(() => services.AddDeckFlowBundledDataProviders(null!));
         Assert.Throws<ArgumentException>(() => services.AddDeckFlowBundledDataProviders(" "));
+    }
+
+    private sealed class StubWebHostEnvironment(string contentRootPath) : IWebHostEnvironment
+    {
+        public string WebRootPath { get; set; } = contentRootPath;
+
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+
+        public string ApplicationName { get; set; } = "DeckFlow.Web.Tests";
+
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+
+        public string ContentRootPath { get; set; } = contentRootPath;
+
+        public string EnvironmentName { get; set; } = Environments.Production;
     }
 }

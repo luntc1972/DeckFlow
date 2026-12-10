@@ -14,16 +14,28 @@ public static class BundledDataProviderServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
+        return AddBundledDataProviders(services, _ => contentRootPath);
+    }
+
+    /// <summary>Registers bundled-data providers using the web host's content root.</summary>
+    public static IServiceCollection AddDeckFlowBundledDataProviders(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return AddBundledDataProviders(services, sp => sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath);
+    }
+
+    private static IServiceCollection AddBundledDataProviders(IServiceCollection services, Func<IServiceProvider, string> getContentRootPath)
+    {
         services.AddSingleton<ICedhLandBaselineProvider>(sp => new CedhLandBaselineProvider(
-            CedhLandBaselineProvider.DataFilePathFor(contentRootPath),
+            CedhLandBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
             sp.GetRequiredService<IMemoryCache>(),
             sp.GetService<ILogger<CedhLandBaselineProvider>>()));
         services.AddSingleton<IManabaseBaselineProvider>(sp => new ManabaseBaselineProvider(
-            ManabaseBaselineProvider.DataFilePathFor(contentRootPath),
+            ManabaseBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
             sp.GetRequiredService<IMemoryCache>(),
             sp.GetService<ILogger<ManabaseBaselineProvider>>()));
         services.AddSingleton<IGameChangerCatalogService>(sp => new GameChangerCatalogService(
-            GameChangerCatalogService.DataFilePathFor(contentRootPath),
+            GameChangerCatalogService.DataFilePathFor(getContentRootPath(sp)),
             sp.GetRequiredService<IMemoryCache>()));
         return services;
     }
