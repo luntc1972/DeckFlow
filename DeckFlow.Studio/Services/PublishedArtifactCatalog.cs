@@ -9,10 +9,6 @@ namespace DeckFlow.Studio.Services;
 /// <param name="rootProvider">Provider for the private knowledge base root.</param>
 public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider)
 {
-    /// <summary>Lists published Markdown artifacts and parses their metadata.</summary>
-    /// <param name="cancellationToken">Token to cancel asynchronous file reads.</param>
-    public Task<PublishedArtifactCatalogResult> ListAsync(CancellationToken cancellationToken) => ListAsync(PublishedArea.Published, cancellationToken);
-
     /// <summary>Lists Markdown artifacts in the selected area.</summary>
     /// <param name="area">Area to list.</param>
     /// <param name="cancellationToken">Token to cancel asynchronous file reads.</param>
@@ -39,13 +35,13 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
 
                 foreach (var file in Directory.EnumerateFiles(directory))
                 {
-                    if (!IsMarkdown(file) || !PublishedArtifactPaths.TryResolve(kb, Path.GetRelativePath(root, file).Replace('\\', '/'), true, out _)
-                        || file.EndsWith(ContentKbPromptResolver.PromptSuffix, StringComparison.OrdinalIgnoreCase))
+                    var relativePath = Path.GetRelativePath(root, file).Replace('\\', '/');
+                    if (!PublishedArtifactPaths.IsNotesArtifact(relativePath)
+                        || !PublishedArtifactPaths.TryResolve(kb, relativePath, true, out _))
                     {
                         continue;
                     }
 
-                    var relativePath = Path.GetRelativePath(root, file).Replace('\\', '/');
                     var slug = Path.GetFileName(directory);
                     try
                     {
@@ -120,7 +116,6 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
     private static bool TryResolveArtifact(PrivateKbRoot root, string relativePath, out string file) =>
         PublishedArtifactPaths.TryResolve(root, relativePath, true, out file);
 
-    private static bool IsMarkdown(string path) => string.Equals(Path.GetExtension(path), ".md", StringComparison.OrdinalIgnoreCase);
 
     private static PublishedArtifactSummary Parse(string path, string slug, string raw)
     {

@@ -7,8 +7,8 @@
 <PageTitle>Published</PageTitle>
 <h1>Published</h1>
 <div class="btn-group published-area-switch" role="group" aria-label="Publication area">
-    <button class="btn btn-outline-primary @(_area == PublishedArea.Published ? "active" : "")" aria-pressed="@(_area == PublishedArea.Published)" disabled="@(_moving || _loading)" @onclick="() => SwitchAreaAsync(PublishedArea.Published)">Published (@_publishedCount)</button>
-    <button class="btn btn-outline-primary @(_area == PublishedArea.Unpublished ? "active" : "")" aria-pressed="@(_area == PublishedArea.Unpublished)" disabled="@(_moving || _loading)" @onclick="() => SwitchAreaAsync(PublishedArea.Unpublished)">Unpublished (@_unpublishedCount)</button>
+    <button class="btn btn-outline-primary @(_area == PublishedArea.Published ? "active" : "")" aria-pressed="@(_area == PublishedArea.Published)" disabled="@(_moving || _loading)" @onclick="() => SwitchAreaAsync(PublishedArea.Published)">Published (@_published.Items.Count)</button>
+    <button class="btn btn-outline-primary @(_area == PublishedArea.Unpublished ? "active" : "")" aria-pressed="@(_area == PublishedArea.Unpublished)" disabled="@(_moving || _loading)" @onclick="() => SwitchAreaAsync(PublishedArea.Unpublished)">Unpublished (@_unpublished.Items.Count)</button>
 </div>
 @if (_moveMessage is not null)
 {
@@ -19,7 +19,7 @@
 }
 <div class="published-toolbar text-muted">
     <span class="published-root">Private KB root: @_result.Root</span>
-    <span role="status">@Filtered.Count of @_result.Items.Count artifacts</span>
+    <span role="status">@_filtered.Count of @_result.Items.Count artifacts</span>
     <button class="btn btn-sm btn-outline-secondary" @onclick="RefreshAsync" disabled="@(_loading || _moving)">Refresh</button>
 </div>
 @if (_loading)
@@ -42,18 +42,18 @@ else
     }
     else
     {
-        var filtered = Filtered;
+        var filtered = _filtered;
         <div class="published-search">
             <label for="published-search" class="form-label">Search published artifacts</label>
             <input id="published-search" class="form-control" type="search" placeholder="Search title, creator, summary, clips"
-                   @bind="_query" @bind:event="oninput" />
+                   @bind="_query" @bind:event="oninput" @bind:after="RecomputeFilters" />
         </div>
         @foreach (var dimension in Dimensions)
         {
             <div class="published-dimension" role="group" aria-labelledby="@($"published-{dimension.Key}")">
                 <strong id="@($"published-{dimension.Key}")">@dimension.Label</strong>
                 <div class="published-chips">
-                    @foreach (var tag in PublishedArtifactFacets.GetCounts(_result.Items, filtered, dimension.Key))
+                    @foreach (var tag in _facetCounts[dimension.Key])
                     {
                         var selected = _selectedTags.Contains((dimension.Key, tag.Value));
                         <button class="published-chip @(selected ? "is-selected" : "")"
@@ -163,7 +163,7 @@ else
                     }
                     else
                     {
-                        <div class="published-body">@ArtifactMarkdownRenderer.RenderBody(_body)</div>
+                        <div class="published-body">@_renderedBody</div>
                     }
                 }
                 else

@@ -90,20 +90,7 @@ public sealed class PublishCoordinator
         try
         {
             exportRows = await _orchestrator.GetApprovedArtifactsAsync(cancellationToken).ConfigureAwait(false);
-            var remainingRows = new List<ApprovedArtifact>();
-            foreach (var row in exportRows)
-            {
-                if (PublishedArtifactPaths.TryResolveUnpublished(privateKbRoot, row.ArtifactPath, out var unpublishedFile)
-                    && File.Exists(unpublishedFile))
-                {
-                    skippedUnpublishedPaths.Add(row.ArtifactPath);
-                }
-                else
-                {
-                    remainingRows.Add(row);
-                }
-            }
-            exportRows = remainingRows;
+            (exportRows, skippedUnpublishedPaths) = PartitionUnpublished(privateKbRoot, exportRows);
             if (skippedUnpublishedPaths.Count > 0)
             {
                 _logger.LogInformation("Skipped {SkippedUnpublishedCount} unpublished artifacts during export.", skippedUnpublishedPaths.Count);
@@ -144,6 +131,23 @@ public sealed class PublishCoordinator
             PublishStateRecorded = stateRecorded,
             SkippedUnpublishedPaths = skippedUnpublishedPaths.ToArray(),
         };
+    }
+
+    private static (IReadOnlyList<ApprovedArtifact> remaining, List<string> skipped) PartitionUnpublished(
+        PrivateKbRoot privateKbRoot, IReadOnlyList<ApprovedArtifact> rows)
+    {
+        // Why: Skipped rows deliberately stay unexported so an ordinary publish cannot restore unpublished notes.
+        var remaining = new List<ApprovedArtifact>();
+        var skipped = new List<string>();
+        foreach (var row in rows)
+        {
+            if (PublishedArtifactPaths.TryResolveUnpublished(privateKbRoot, row.ArtifactPath, out var unpublishedFile)
+                && File.Exists(unpublishedFile))
+                skipped.Add(row.ArtifactPath);
+            else
+                remaining.Add(row);
+        }
+        return (remaining, skipped);
     }
 }
 

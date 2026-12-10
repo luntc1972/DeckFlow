@@ -1,3 +1,5 @@
+using DeckFlow.Core.Knowledge;
+
 namespace DeckFlow.Studio.Services;
 
 /// <summary>Filters published artifacts by tags and search text.</summary>
@@ -21,9 +23,9 @@ public static class PublishedArtifactFilter
     /// <param name="dimension">Tag dimension name.</param>
     public static IReadOnlyList<string> GetTags(PublishedArtifactSummary item, string dimension) => dimension.ToLowerInvariant() switch
     {
-        "archetype" => item.Archetype,
-        "bracket" => item.Bracket,
-        "card_category" => item.CardCategory,
+        ContentTagDimension.Archetype => item.Archetype,
+        ContentTagDimension.Bracket => item.Bracket,
+        ContentTagDimension.CardCategory => item.CardCategory,
         _ => [],
     };
 }

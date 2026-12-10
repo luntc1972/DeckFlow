@@ -28,16 +28,16 @@ public sealed class PublishedArtifactMover(IPrivateKbRootProvider rootProvider, 
             var root = rootProvider.GetRoot();
             if (!PublishedArtifactPaths.TryResolve(root, relativePath, false, out var source)
                 || !relativePath.StartsWith(PublishedArtifactPaths.AreaName(from) + "/", StringComparison.Ordinal)
-                || relativePath.EndsWith(ContentKbPromptResolver.PromptSuffix, StringComparison.OrdinalIgnoreCase))
+                || !PublishedArtifactPaths.IsNotesArtifact(relativePath))
                 return Failure(relativePath, "The artifact path is unsafe or belongs to the wrong area.");
             if (!File.Exists(source)) return Failure(relativePath, "The source notes file is missing.");
 
-            var destinationPath = PublishedArtifactPaths.AreaName(from == PublishedArea.Published
-                ? PublishedArea.Unpublished : PublishedArea.Published) + relativePath[relativePath.IndexOf('/')..];
+            var to = from == PublishedArea.Published ? PublishedArea.Unpublished : PublishedArea.Published;
+            if (!PublishedArtifactPaths.TryMapArea(root, relativePath, from, to, out var destinationPath, out var destination))
+                return Failure(relativePath, "The notes or prompt path is unsafe or contains a link.");
             var sourcePromptPath = ContentKbPromptResolver.PromptPathFor(relativePath)!;
             var destinationPromptPath = ContentKbPromptResolver.PromptPathFor(destinationPath)!;
-            if (!PublishedArtifactPaths.TryResolve(root, destinationPath, false, out var destination)
-                || !PublishedArtifactPaths.TryResolve(root, sourcePromptPath, false, out var sourcePrompt)
+            if (!PublishedArtifactPaths.TryResolve(root, sourcePromptPath, false, out var sourcePrompt)
                 || !PublishedArtifactPaths.TryResolve(root, destinationPromptPath, false, out var destinationPrompt))
                 return Failure(relativePath, "The notes or prompt path is unsafe or contains a link.");
             if (File.Exists(destination) || Directory.Exists(destination)
@@ -45,9 +45,8 @@ public sealed class PublishedArtifactMover(IPrivateKbRootProvider rootProvider, 
                 return Failure(relativePath, "The destination notes or prompt already exists. Nothing was moved.");
 
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            // Recheck after directory creation; never overwrite an existing artifact.
-            if (!PublishedArtifactPaths.TryResolve(root, destinationPath, false, out _)
-                || !PublishedArtifactPaths.TryResolve(root, destinationPromptPath, false, out _))
+            // Recheck the slug directory created above; File.Move still refuses to overwrite files.
+            if (PublishedArtifactPaths.IsLink(Path.GetDirectoryName(destination)!))
                 return Failure(relativePath, "The destination path contains a link.");
             File.Move(source, destination);
             try

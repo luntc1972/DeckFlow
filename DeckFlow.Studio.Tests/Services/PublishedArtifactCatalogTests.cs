@@ -32,7 +32,7 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
         await WriteAsync("first/a.prompt.md", "baked prompt");
         await WriteAsync("second/b.PROMPT.MD", "ignored prompt");
         await WriteAsync("first/deeper/ignore.md", "ignored");
-        var result = await Catalog.ListAsync(CancellationToken.None);
+        var result = await Catalog.ListAsync(cancellationToken: CancellationToken.None);
 
         Assert.False(result.NotConfigured);
         Assert.Equal(3, result.Items.Count);
@@ -113,7 +113,7 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
         using var source = new CancellationTokenSource();
         source.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Catalog.ListAsync(source.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Catalog.ListAsync(cancellationToken: source.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Catalog.GetBodyAsync("content-kb/first/a.md", source.Token));
     }
 

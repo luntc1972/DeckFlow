@@ -1,4 +1,6 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Studio.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace DeckFlow.Studio.Pages;
@@ -7,16 +9,17 @@ namespace DeckFlow.Studio.Pages;
 public sealed partial class Published
 {
     private static readonly (string Key, string Label)[] Dimensions =
-        [("archetype", "Archetype"), ("bracket", "Bracket"), ("card_category", "Card category")];
+        [(ContentTagDimension.Archetype, "Archetype"), (ContentTagDimension.Bracket, "Bracket"), (ContentTagDimension.CardCategory, "Card category")];
 
     private PublishedArtifactCatalogResult _result = new(null, false, []);
     private readonly HashSet<(string Dimension, string Value)> _selectedTags = [];
     private string _query = "";
     private PublishedArtifactSummary? _selected;
     private string? _body;
+    private MarkupString _renderedBody;
     private PublishedArea _area;
-    private int _publishedCount;
-    private int _unpublishedCount;
+    private PublishedArtifactCatalogResult _published = new(null, false, []);
+    private PublishedArtifactCatalogResult _unpublished = new(null, false, []);
     private bool _moving;
     private bool _confirmUnpublish;
     private string? _moveMessage;
@@ -30,7 +33,15 @@ public sealed partial class Published
     private string? _copyStatus;
     private int _copyVersion;
 
-    private IReadOnlyList<PublishedArtifactSummary> Filtered => PublishedArtifactFilter.Apply(_result.Items, _selectedTags, _query);
+    private IReadOnlyList<PublishedArtifactSummary> _filtered = [];
+    private readonly Dictionary<string, IReadOnlyList<(string Value, int Count)>> _facetCounts = [];
+
+    private void RecomputeFilters()
+    {
+        _filtered = PublishedArtifactFilter.Apply(_result.Items, _selectedTags, _query);
+        foreach (var dimension in Dimensions)
+            _facetCounts[dimension.Key] = PublishedArtifactFacets.GetCounts(_result.Items, _filtered, dimension.Key);
+    }
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => RefreshAsync();
@@ -43,12 +54,14 @@ public sealed partial class Published
         _prompts.Clear();
         _body = null;
         _confirmUnpublish = false;
-        var published = await Catalog.ListAsync(PublishedArea.Published, CancellationToken.None);
-        var unpublished = await Catalog.ListAsync(PublishedArea.Unpublished, CancellationToken.None);
-        _publishedCount = published.Items.Count;
-        _unpublishedCount = unpublished.Items.Count;
-        _result = _area == PublishedArea.Published ? published : unpublished;
+        var results = await Task.WhenAll(
+            Catalog.ListAsync(PublishedArea.Published, CancellationToken.None),
+            Catalog.ListAsync(PublishedArea.Unpublished, CancellationToken.None));
+        _published = results[0];
+        _unpublished = results[1];
+        _result = _area == PublishedArea.Published ? _published : _unpublished;
         _selectedTags.Clear();
+        RecomputeFilters();
         _loading = false;
     }
 
@@ -97,14 +110,14 @@ public sealed partial class Published
     {
         _selectedTags.Clear();
         _query = "";
+        RecomputeFilters();
     }
 
     private void Toggle(string dimension, string value)
     {
-        if (!_selectedTags.Add((dimension, value)))
-        {
-            _selectedTags.Remove((dimension, value));
-        }
+        var tag = (dimension, value);
+        if (!_selectedTags.Remove(tag)) _selectedTags.Add(tag);
+        RecomputeFilters();
     }
 
     private async Task SelectAsync(PublishedArtifactSummary item)
@@ -119,6 +132,7 @@ public sealed partial class Published
         if (ReferenceEquals(_selected, item))
         {
             _body = body;
+            _renderedBody = body is null ? default : ArtifactMarkdownRenderer.RenderBody(body);
             _detailLoading = false;
         }
     }
@@ -185,6 +199,7 @@ public sealed partial class Published
         if (version == _copyVersion)
         {
             _copyStatus = null;
+            await InvokeAsync(StateHasChanged);
         }
     }
 
