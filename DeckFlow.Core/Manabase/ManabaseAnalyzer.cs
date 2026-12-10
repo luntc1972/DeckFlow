@@ -280,7 +280,7 @@ public static class ManabaseAnalyzer
             baselineRangeHigh = baselineMean + baselineSd;
         }
 
-        string summary = BuildSummary(actualLands, targetLands, findings, castability, colorSpellCounts, mode, importance);
+        string summary = BuildSummary(actualLands, targetLands, findings, castability, colorSpellCounts, mode, importance, demandingByName);
 
         // Plan-presence: a dedicated single deck-level pass, run ONLY when the deck carries plan-tagged
         // spells (the Web layer tags them only when the plan-presence flag is on). No tags → null, so
@@ -1017,7 +1017,7 @@ public static class ManabaseAnalyzer
         }
 
         searchTiming?.Report(timingHook!);
-        return OrderFindings(prunedFindings, deck, mode, importance, commanderColors);
+        return OrderFindings(prunedFindings, deck, mode, importance, commanderColors, demandingByName);
     }
     private static void AddSpecialCategoryFinding(
         List<(ColorSourceFinding Finding, HashSet<string> BelowThresholdNames)> findings,
@@ -1471,15 +1471,21 @@ public static class ManabaseAnalyzer
         ManabaseDeck deck,
         ManabaseMode mode,
         CommanderImportance importance,
-        IReadOnlySet<ManaColor> commanderColors)
+        IReadOnlySet<ManaColor> commanderColors,
+        IReadOnlyDictionary<string, int> demandingByName)
     {
+        double WorstSurvivingCast(ColorSourceFinding f) => f.DemandingCardCount > 0
+            ? demandingByName[f.WorstDemandingSpell]
+            : f.UnderSupportedCount > 0 ? 100 : f.WorstSpellCastPercent;
+
         bool central = importance == CommanderImportance.Central;
         return findings
-            .OrderByDescending(f => central && commanderColors.Contains(f.Color)
-                && f.WorstSpellCastPercent < ColorThreshold(f.Color, mode, importance, commanderColors))
+            .OrderByDescending(f => f.IsCompositeProblem)
+            .ThenByDescending(f => central && commanderColors.Contains(f.Color)
+                && WorstSurvivingCast(f) < ColorThreshold(f.Color, mode, importance, commanderColors))
             .ThenByDescending(f => f.ColorLimitedUnderSupportedCount)
             .ThenByDescending(f => f.Deficit)
-            .ThenBy(f => f.WorstSpellCastPercent)
+            .ThenBy(WorstSurvivingCast)
             .ThenBy(f => f.AverageCastPercent)
             .ToList();
     }
@@ -1881,7 +1887,8 @@ public static class ManabaseAnalyzer
         IReadOnlyList<CardCastability> castability,
         IReadOnlyDictionary<ManaColor, int> colorSpellCounts,
         ManabaseMode mode,
-        CommanderImportance importance)
+        CommanderImportance importance,
+        IReadOnlyDictionary<string, int> demandingByName)
     {
         var sb = new StringBuilder();
 
@@ -1912,8 +1919,14 @@ public static class ManabaseAnalyzer
             string addClause = addSources > 0 ? $" (add ~{addSources})" : string.Empty;
             sb.Append(CultureInfo.InvariantCulture,
                 $"Weakest color: {weakest.CategoryName} — {weakest.ActualSources:F1} sources vs {weakest.RequiredSources} needed for {weakest.DrivingSpell}{addClause}. ");
+            int structuralCount = weakest.UnderSupportedCount - weakest.DemandingCardCount;
+            string population = structuralCount > 0
+                ? $"{weakest.DemandingCardCount} of {weakest.DisplayEvaluatedCardCount} under-supported (+{structuralCount} turn-1 structural)"
+                : $"{weakest.DemandingCardCount} of {weakest.DisplayEvaluatedCardCount} {weakest.CategoryName} cards under-supported";
+            string worstSpell = weakest.DemandingCardCount > 0 ? weakest.WorstDemandingSpell : weakest.WorstSpell;
+            double worstCast = weakest.DemandingCardCount > 0 ? demandingByName[worstSpell] : weakest.WorstSpellCastPercent;
             sb.Append(CultureInfo.InvariantCulture,
-                $"{weakest.UnderSupportedCount} of {weakest.DisplayEvaluatedCardCount} {weakest.CategoryName} cards under-supported; worst cast: {weakest.WorstSpell} (~{weakest.WorstSpellCastPercent:F0}%).");
+                $"{population}; worst cast: {worstSpell} (~{worstCast:F0}%).");
         }
 
         // Surface the deck's single hardest payoff to cast (commander weighted heaviest at Central).

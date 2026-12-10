@@ -705,12 +705,12 @@ public sealed record ColorSourceFinding
 
     /// <summary>
     /// True when this color is under-supported by the tail-risk composite (the same signal that
-    /// orders <see cref="ManabaseReport.ColorFindings"/>): any spell below its mode threshold
-    /// (<see cref="UnderSupportedCount"/> &gt; 0) OR a raw source deficit. Used by
+    /// orders <see cref="ManabaseReport.ColorFindings"/>): any surviving demanding spell
+    /// (<see cref="DemandingCardCount"/> &gt; 0) OR a raw source deficit. Used by
     /// <see cref="ManabaseReport.WeakestColor"/> / <see cref="ManabaseReport.IsHealthy"/> so the
     /// verdict never reverts to raw deficit and drops a composite-worst color.
     /// </summary>
-    public bool IsCompositeProblem => UnderSupportedCount > 0 || Deficit > 0;
+    public bool IsCompositeProblem => DemandingCardCount > 0 || Deficit > 0;
 
     /// <summary>Resolved display label for the finding's category.</summary>
     public string CategoryName => string.IsNullOrEmpty(DisplayColor) ? Color.ToString() : DisplayColor;
@@ -1174,10 +1174,10 @@ public sealed record ManabaseReport
             }
 
             // The simulation's verdict that the base actually fails a meaningful slice of the
-            // deck — counting ALL under-supported cards (mana- or color-limited), since a base
+            // deck — counting surviving demanding cards (mana- or color-limited), since a base
             // genuinely too thin shows up as widespread mana-limited misses. Used only to
             // corroborate a raw land-count shortfall.
-            if (f.UnderSupportedCount > tolerance)
+            if (f.DemandingCardCount > tolerance)
             {
                 broadUnderSupport = true;
             }
