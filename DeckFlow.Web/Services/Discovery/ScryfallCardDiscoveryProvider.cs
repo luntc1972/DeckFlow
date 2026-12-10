@@ -32,8 +32,9 @@ public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
     /// <inheritdoc />
     public async Task<DiscoverySearchPage> SearchAsync(DiscoveryQuery query, CancellationToken cancellationToken = default)
     {
+        string scryfallQuery = DiscoveryQueryBuilder.Build(query);
         var request = new RestRequest("cards/search", Method.Get);
-        request.AddQueryParameter("q", DiscoveryQueryBuilder.Build(query));
+        request.AddQueryParameter("q", scryfallQuery);
         request.AddQueryParameter("order", "edhrec");
         request.AddQueryParameter("unique", "cards");
         request.AddQueryParameter("include_extras", "false");
@@ -45,7 +46,7 @@ public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
             var response = await _executeAsync(request, cancellationToken);
             if (page == 0 && (int)response.StatusCode == 404)
             {
-                return new DiscoverySearchPage([], false);
+                return new DiscoverySearchPage([], false, scryfallQuery);
             }
 
             if ((int)response.StatusCode == 0)
@@ -72,12 +73,12 @@ public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
             cards.AddRange(response.Data.Data);
             if (!response.Data.HasMore)
             {
-                return new DiscoverySearchPage(cards, false);
+                return new DiscoverySearchPage(cards, false, scryfallQuery);
             }
 
             if (page + 1 == DiscoveryLimits.MaxPages)
             {
-                return new DiscoverySearchPage(cards, true);
+                return new DiscoverySearchPage(cards, true, scryfallQuery);
             }
 
             if (string.IsNullOrWhiteSpace(response.Data.NextPage))
@@ -88,6 +89,6 @@ public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
             request = new RestRequest(response.Data.NextPage, Method.Get);
         }
 
-        return new DiscoverySearchPage(cards, false);
+        return new DiscoverySearchPage(cards, false, scryfallQuery);
     }
 }

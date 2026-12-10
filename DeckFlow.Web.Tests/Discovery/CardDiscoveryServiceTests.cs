@@ -15,6 +15,15 @@ public sealed class CardDiscoveryServiceTests
     private static CardDiscoveryRequest Request => new() { CommanderNames = ["Leader"], RoleKey = "draw" };
 
     [Fact]
+    public async Task DiscoverAsync_ReportsProviderQuery()
+    {
+        var fixture = new Fixture();
+        fixture.Provider.ExecutedQuery = "provider executed query";
+        var result = await fixture.Service.DiscoverAsync(Request);
+        Assert.Equal(fixture.Provider.ExecutedQuery, result.ScryfallQuery);
+    }
+
+    [Fact]
     public async Task DiscoverAsync_PartnerCommanders_QueriesUnionIdentity()
     {
         var fixture = new Fixture();
@@ -490,10 +499,11 @@ public sealed class CardDiscoveryServiceTests
     {
         public DiscoveryQuery? Query { get; private set; }
         public bool Truncated { get; set; }
+        public string? ExecutedQuery { get; set; }
         public Task<DiscoverySearchPage> SearchAsync(DiscoveryQuery query, CancellationToken cancellationToken = default)
         {
             Query = query;
-            return Task.FromResult(new DiscoverySearchPage(hits, Truncated));
+            return Task.FromResult(new DiscoverySearchPage(hits, Truncated, ExecutedQuery ?? DiscoveryQueryBuilder.Build(query)));
         }
     }
 

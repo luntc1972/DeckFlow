@@ -7,6 +7,13 @@ public sealed class DiscoveryQueryBuilderTests
 {
     private static readonly DiscoveryQuery Empty = new([], null, null, null, null, null);
 
+    [Theory]
+    [InlineData("draw", "scryfall-otag:draw")]
+    [InlineData("interaction-targeted", "scryfall-otag:(removal or counterspell)")]
+    [InlineData("engines", null)]
+    public void EvidenceTag_PreservesEvidence(string role, string? expected)
+        => Assert.Equal(expected, DiscoveryQueryBuilder.EvidenceTag(role));
+
     [Fact]
     public void Build_PartnerIdentity_EmitsIdLessOrEqual()
         => Assert.Contains("id<=wug", DiscoveryQueryBuilder.Build(Empty with { ColorIdentity = ["W", "U", "G"] }));

@@ -20,6 +20,12 @@ public static class DiscoveryQueryBuilder
             [CutLabRoleKeys.Recursion] = "otag:recursion"
         });
 
+    /// <summary>Formats oracle-tag evidence while preserving alternative query clauses.</summary>
+    public static string? EvidenceTag(string role)
+        => RoleTags.TryGetValue(role, out var tag)
+            ? "scryfall-otag:" + tag.Replace("otag:", "", StringComparison.Ordinal)
+            : null;
+
     /// <summary>Builds the search query, rejecting invalid type and oracle clauses.</summary>
     public static string Build(DiscoveryQuery query)
     {

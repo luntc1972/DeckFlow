@@ -103,6 +103,7 @@ public sealed class ScryfallCardDiscoveryProviderTests
         }).SearchAsync(Query);
         Assert.Single(result.Cards);
         Assert.False(result.Truncated);
+        Assert.Equal(DiscoveryQueryBuilder.Build(Query), result.ScryfallQuery);
     }
 
     [Fact]

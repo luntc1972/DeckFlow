@@ -70,7 +70,6 @@ public sealed class CardDiscoveryService(
 
         var query = new DiscoveryQuery(identity, request.RoleKey, request.MinManaValue, request.MaxManaValue,
             request.TypeLine, request.OracleText);
-        string scryfallQuery = DiscoveryQueryBuilder.Build(query);
         var search = await provider.SearchAsync(query, cancellationToken);
         var warnings = new List<string>();
         var rows = new List<CategoryKnowledgeRow>();
@@ -145,7 +144,7 @@ public sealed class CardDiscoveryService(
             warnings.Add($"search stopped at {DiscoveryLimits.MaxPages} pages; results are not exhaustive");
         }
 
-        return new CardDiscoveryResult(commanderNames, identity, request.RoleKey, scryfallQuery, ranked,
+        return new CardDiscoveryResult(commanderNames, identity, request.RoleKey, search.ScryfallQuery, ranked,
             search.Cards.Count, excludedCounts, search.Truncated, warnings);
     }
 
@@ -264,10 +263,9 @@ public sealed class CardDiscoveryService(
     private static IReadOnlyList<string> BuildEvidence(string role, IReadOnlyList<string> categories, int observations)
     {
         var evidence = new List<string>();
-        if (DiscoveryQueryBuilder.RoleTags.TryGetValue(role, out var tag))
+        if (DiscoveryQueryBuilder.EvidenceTag(role) is { } tag)
         {
-            // Preserve the alternative query clause without claiming which individual tag matched.
-            evidence.Add("scryfall-otag:" + tag.Replace("otag:", "", StringComparison.Ordinal));
+            evidence.Add(tag);
         }
 
         evidence.Add("classifier:" + role);
