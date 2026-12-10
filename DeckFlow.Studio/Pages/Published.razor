@@ -1,0 +1,90 @@
+@page "/published"
+@using DeckFlow.Studio.Services
+@inject PublishedArtifactCatalog Catalog
+
+<PageTitle>Published</PageTitle>
+<h1>Published</h1>
+<button class="btn btn-outline-secondary mb-3" @onclick="RefreshAsync" disabled="@_loading">Refresh</button>
+@if (_loading)
+{
+    <p>Loading published artifacts…</p>
+}
+else if (_result.NotConfigured)
+{
+    <p>Set DECKFLOW_KB_ROOT to the private KB root containing the content-kb folder.</p>
+}
+else if (_result.Error is not null)
+{
+    <p class="alert alert-warning">@_result.Error</p>
+}
+else
+{
+    <p>Private KB root: @_result.Root</p>
+    <p>@Filtered.Count of @_result.Items.Count artifacts</p>
+    @if (_result.Items.Count == 0)
+    {
+        <p>No published artifacts yet.</p>
+    }
+    else
+    {
+        <label for="published-search">Search published artifacts</label>
+        <input id="published-search" class="form-control mb-3" type="search" @bind="_query" @bind:event="oninput" />
+        @foreach (var dimension in Dimensions)
+        {
+            <div class="mb-2">
+                <strong>@dimension.Label:</strong>
+                @foreach (var tag in Tags(dimension.Key))
+                {
+                    var selected = _selectedTags.Contains((dimension.Key, tag.Value));
+                    <button class="btn btn-sm @(selected ? "btn-primary" : "btn-outline-secondary") me-1"
+                            aria-pressed="@(selected ? "true" : "false")" @onclick="() => Toggle(dimension.Key, tag.Value)">
+                        @tag.Value (@tag.Count)
+                    </button>
+                }
+            </div>
+        }
+        <div class="row mt-3">
+            <div class="col-lg-5">
+                @if (Filtered.Count == 0)
+                {
+                    <p>No matching artifacts.</p>
+                }
+                @foreach (var group in Filtered.GroupBy(item => item.Source, StringComparer.OrdinalIgnoreCase).OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    <h2 class="h5">@group.Key</h2>
+                    <ul class="list-group mb-3">
+                        @foreach (var item in group.OrderByDescending(item => item.GeneratedUtc).ThenBy(item => item.Title))
+                        {
+                            <li class="list-group-item">
+                                <button class="btn btn-link p-0 text-start" @onclick="() => SelectAsync(item)">@item.Title</button>
+                                @if (item.ParseWarning)
+                                {
+                                    <span class="badge bg-warning text-dark">Parse warning</span>
+                                }
+                                <div class="small text-muted">@item.VideoId @(item.GeneratedUtc?.ToString("yyyy-MM-dd"))</div>
+                                @if (SafeUrl(item.Url))
+                                {
+                                    <a href="@item.Url" target="_blank" rel="noopener noreferrer">Original source</a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+            <div class="col-lg-7">
+                @if (_selected is not null)
+                {
+                    <h2>@_selected.Title</h2>
+                    @if (_body is null)
+                    {
+                        <p>@(_detailLoading ? "Loading artifact…" : "Artifact unavailable.")</p>
+                    }
+                    else
+                    {
+                        <div style="overflow-wrap:anywhere">@ArtifactMarkdownRenderer.RenderBody(_body)</div>
+                    }
+                }
+            </div>
+        </div>
+    }
+}

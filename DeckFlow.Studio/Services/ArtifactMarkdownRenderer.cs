@@ -24,6 +24,8 @@ public static class ArtifactMarkdownRenderer
         // Strip the YAML frontmatter before rendering the local Studio preview. Otherwise the
         // source/title/tags metadata block renders as visible text at the top of the preview.
         var (_, body) = ContentArtifactParser.SplitHeader(markdown);
-        return (MarkupString)Markdown.ToHtml(body, NotesPipeline);
+        return RenderBody(body);
     }
+
+    public static MarkupString RenderBody(string body) => (MarkupString)Markdown.ToHtml(body, NotesPipeline);
 }
