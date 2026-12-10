@@ -31,7 +31,7 @@ public sealed class PublishedPageTests : BunitContext
             await ClickAsync("Unpublish");
             Assert.True(File.Exists(Path.Combine(folder.FullName, "a.md")));
             await ClickAsync("Cancel");
-            Assert.Empty(cut.FindAll("button").Where(button => button.TextContent.Trim() == "Confirm unpublish"));
+            Assert.DoesNotContain(cut.FindAll("button"), button => button.TextContent.Trim() == "Confirm unpublish");
             await ClickAsync("Unpublish");
             await ClickAsync("Confirm unpublish");
             cut.WaitForAssertion(() =>

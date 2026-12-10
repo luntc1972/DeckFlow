@@ -1,5 +1,4 @@
 using DeckFlow.Core.Content;
-using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Studio.Services;
 
@@ -20,9 +19,18 @@ internal static class PublishedArtifactPaths
         if (parts.Length != 3 || parts[0] is not ("content-kb" or "unpublished")
             || parts.Any(part => !SafeSegment(part))
             || !string.Equals(Path.GetExtension(parts[2]), ".md", StringComparison.OrdinalIgnoreCase)
-            || !ContentKbArtifactPath.TryResolveContained(root.Root, relativePath, out file)) return false;
+            || Path.IsPathRooted(relativePath)) return false;
+
+        var rootFull = Path.GetFullPath(root.Root);
+        var areaFull = Path.GetFullPath(Path.Combine(rootFull, parts[0])) + Path.DirectorySeparatorChar;
+        var candidate = Path.GetFullPath(Path.Combine(rootFull, parts[0], parts[1], parts[2]));
+        if (!candidate.StartsWith(areaFull, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(Path.GetDirectoryName(Path.GetDirectoryName(candidate)),
+                Path.TrimEndingDirectorySeparator(areaFull), StringComparison.OrdinalIgnoreCase)) return false;
+
+        file = candidate;
         return (!requireFile || File.Exists(file))
-            && !IsLink(Path.Combine(root.Root, parts[0]))
+            && !IsLink(Path.Combine(rootFull, parts[0]))
             && !IsLink(Path.GetDirectoryName(file)!) && !IsLink(file);
     }
 
