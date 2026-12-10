@@ -15,40 +15,18 @@ namespace DeckFlow.Web.Services.CutLab;
 /// </summary>
 public static class CutLabRoleAssigner
 {
-    private const string LandsRole = "lands";
-    /// <summary>Ramp role key.</summary>
-    private const string RampRole = CutLabRoleKeys.Ramp;
-    /// <summary>Card draw role key.</summary>
-    private const string DrawRole = CutLabRoleKeys.Draw;
-    private const string TutorRole = "tutor";
-    /// <summary>Targeted interaction role key.</summary>
-    private const string InteractionTargetedRole = CutLabRoleKeys.InteractionTargeted;
-    /// <summary>Mass interaction role key.</summary>
-    private const string InteractionMassRole = CutLabRoleKeys.InteractionMass;
-    /// <summary>Protection role key.</summary>
-    private const string ProtectionRole = CutLabRoleKeys.Protection;
-    /// <summary>Engines role key.</summary>
-    private const string EnginesRole = CutLabRoleKeys.Engines;
-    /// <summary>Payoffs role key.</summary>
-    private const string PayoffsRole = CutLabRoleKeys.Payoffs;
-    /// <summary>Win conditions role key.</summary>
-    private const string WinconsRole = CutLabRoleKeys.Wincons;
-    private const string RecursionRole = CutLabRoleKeys.Recursion;
-    private const string StaxRole = CutLabRoleKeys.Stax;
-    private const string OtherRole = CutLabRoleKeys.Residual;
-
     private static readonly string[] RoleKeys =
     [
-        LandsRole,
-        RampRole,
-        DrawRole,
-        InteractionTargetedRole,
-        InteractionMassRole,
-        ProtectionRole,
-        EnginesRole,
-        PayoffsRole,
-        WinconsRole,
-        TutorRole,
+        CutLabRoleKeys.Lands,
+        CutLabRoleKeys.Ramp,
+        CutLabRoleKeys.Draw,
+        CutLabRoleKeys.InteractionTargeted,
+        CutLabRoleKeys.InteractionMass,
+        CutLabRoleKeys.Protection,
+        CutLabRoleKeys.Engines,
+        CutLabRoleKeys.Payoffs,
+        CutLabRoleKeys.Wincons,
+        CutLabRoleKeys.Tutor,
     ];
 
     // Shared primary-type order used both for UI grouping and deterministic service-side ranking.
@@ -146,7 +124,7 @@ public static class CutLabRoleAssigner
 
         if (isLand)
         {
-            assigned.Add(LandsRole);
+            assigned.Add(CutLabRoleKeys.Lands);
         }
 
         // Why: DeckStatClassifier.IsRampCard first returns true for every type line containing
@@ -154,17 +132,17 @@ public static class CutLabRoleAssigner
         // role counts. Lands and ramp stay disjoint by construction.
         if (!isLand && DeckStatClassifier.IsRampCard(typeLine, oracle))
         {
-            assigned.Add(RampRole);
+            assigned.Add(CutLabRoleKeys.Ramp);
         }
 
         if (DeckStatClassifier.IsDrawCard(oracle))
         {
-            assigned.Add(DrawRole);
+            assigned.Add(CutLabRoleKeys.Draw);
         }
 
         if (roles.HasFlag(PlanRole.TutorCombo))
         {
-            assigned.Add(TutorRole);
+            assigned.Add(CutLabRoleKeys.Tutor);
         }
 
         // Why: targeted/mass are mutually exclusive; the !isMass gate makes that structural
@@ -181,17 +159,17 @@ public static class CutLabRoleAssigner
                 || (isLand && (oracleRoles.HasFlag(PlanRole.Interaction)
                     || DeckStatClassifier.IsPseudoRemovalCard("Land", oracle)))))
         {
-            assigned.Add(InteractionTargetedRole);
+            assigned.Add(CutLabRoleKeys.InteractionTargeted);
         }
 
         if (isMass)
         {
-            assigned.Add(InteractionMassRole);
+            assigned.Add(CutLabRoleKeys.InteractionMass);
         }
 
         if (DeckStatClassifier.IsProtectionCard(fact.Name, oracle))
         {
-            assigned.Add(ProtectionRole);
+            assigned.Add(CutLabRoleKeys.Protection);
         }
 
         // Why: the shared PlanRoleClassifier keeps Engine on one-shot card advantage for the manabase
@@ -202,35 +180,35 @@ public static class CutLabRoleAssigner
             && !CardTypeLine.IsNonPermanentFront(typeLine)
             && DeckStatClassifier.IsDrawCard(oracle))
         {
-            assigned.Add(EnginesRole);
+            assigned.Add(CutLabRoleKeys.Engines);
         }
 
         if ((isLand ? oracleRoles : roles).HasFlag(PlanRole.Payoff))
         {
-            assigned.Add(PayoffsRole);
+            assigned.Add(CutLabRoleKeys.Payoffs);
         }
 
         // Why: AssignRoles identifies intrinsic closing power; the builder adds wincons for qualifying complete combos.
         if (DeckStatClassifier.IsClosingPowerCard(typeLine, oracle))
         {
-            assigned.Add(WinconsRole);
+            assigned.Add(CutLabRoleKeys.Wincons);
         }
 
         if (DeckStatClassifier.IsRecursionCard(oracle)
             || HasRecursionCategoryTag(categories))
         {
-            assigned.Add(RecursionRole);
+            assigned.Add(CutLabRoleKeys.Recursion);
         }
 
-        if (categories.Contains(StaxRole, StringComparer.OrdinalIgnoreCase)
+        if (categories.Contains(CutLabRoleKeys.Stax, StringComparer.OrdinalIgnoreCase)
             || DeckStatClassifier.IsStaxCard(fact.Name, oracle))
         {
-            assigned.Add(StaxRole);
+            assigned.Add(CutLabRoleKeys.Stax);
         }
 
         if (assigned.Count == 0)
         {
-            assigned.Add(OtherRole);
+            assigned.Add(CutLabRoleKeys.Residual);
         }
 
         return assigned;
@@ -238,7 +216,7 @@ public static class CutLabRoleAssigner
 
     private static bool HasRecursionCategoryTag(IReadOnlyList<string> categories)
     {
-        return categories.Contains(RecursionRole, StringComparer.OrdinalIgnoreCase);
+        return categories.Contains(CutLabRoleKeys.Recursion, StringComparer.OrdinalIgnoreCase);
     }
 
     private static bool HasWipeCategoryTag(IReadOnlyList<string> categories)
