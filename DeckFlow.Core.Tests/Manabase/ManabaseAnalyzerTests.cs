@@ -452,7 +452,7 @@ public sealed class ManabaseAnalyzerTests
 
         string summary = (string)typeof(ManabaseAnalyzer)
             .GetMethod("BuildSummary", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-            .Invoke(null, [36, 37.05, findings, castability, colorSpellCounts, ManabaseMode.Casual, CommanderImportance.Standard])!;
+            .Invoke(null, [36, 37.05, findings, castability, colorSpellCounts, ManabaseMode.Casual, CommanderImportance.Standard, new Dictionary<string, int>()])!;
 
         Assert.Contains("Lands: 36 vs ~37.0 target (add ~1 land).", summary);
         Assert.DoesNotContain("(s)", summary, StringComparison.Ordinal);
