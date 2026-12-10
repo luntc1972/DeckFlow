@@ -7,6 +7,17 @@ public sealed class DiscoveryQueryBuilderTests
 {
     private static readonly DiscoveryQuery Empty = new([], null, null, null, null, null);
 
+    [Fact]
+    public void IncludesLands_WithExpressionChangingTypeLineToLand_ReturnsTrue()
+    {
+        var original = new DiscoveryQuery([], null, null, null, "Artifact", null);
+
+        var updated = original with { TypeLine = "land" };
+
+        Assert.False(original.IncludesLands);
+        Assert.True(updated.IncludesLands);
+    }
+
     [Theory]
     [InlineData("draw", "scryfall-otag:draw")]
     [InlineData("interaction-targeted", "scryfall-otag:(removal or counterspell)")]
