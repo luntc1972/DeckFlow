@@ -100,7 +100,29 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
     {
         var (header, body) = ContentArtifactParser.SplitHeader(raw);
         var warning = header.Count == 0;
-        string? Value(string key) => header.TryGetValue(key, out var value) ? value.Trim().Trim('"', '\'') : null;
+        string? Value(string key)
+        {
+            if (!header.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
+            {
+                return null;
+            }
+
+            if (!value.StartsWith('"'))
+            {
+                return value.Trim('\'');
+            }
+
+            try
+            {
+                return JsonSerializer.Deserialize<string>(value);
+            }
+            catch (JsonException)
+            {
+                warning = true;
+                return value.Trim('"');
+            }
+        }
+
         IReadOnlyList<string> Tags(string key)
         {
             if (!header.TryGetValue(key, out var value))
@@ -110,7 +132,13 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
 
             try
             {
-                return JsonSerializer.Deserialize<string[]>(value) ?? [];
+                var tags = JsonSerializer.Deserialize<string?[]>(value);
+                if (tags is null || tags.Any(string.IsNullOrWhiteSpace))
+                {
+                    warning = true;
+                }
+
+                return tags?.OfType<string>().Where(tag => !string.IsNullOrWhiteSpace(tag)).ToArray() ?? [];
             }
             catch (JsonException)
             {
@@ -119,8 +147,11 @@ public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider
             }
         }
 
-        var source = Value("source") ?? slug;
-        var title = Value("title") ?? Path.GetFileNameWithoutExtension(path);
+        var source = Value("source");
+        var title = Value("title");
+        warning |= string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(title);
+        source = string.IsNullOrWhiteSpace(source) ? slug : source;
+        title = string.IsNullOrWhiteSpace(title) ? Path.GetFileNameWithoutExtension(path) : title;
         var date = Value("generated_utc");
         DateTimeOffset? generated = DateTimeOffset.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : null;
         warning |= date is not null && generated is null;
