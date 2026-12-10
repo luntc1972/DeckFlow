@@ -15,7 +15,7 @@ mana support, then compiles exactly one 100-card configuration at a time so you 
 checks find, what it changes, and how it plays.
 
 Everything here is session-only: there is no saved project, no share link, and no collaboration
-surface. Import, assign, compile, and export happen inside one browser session over data you hold —
+surface. Import, assign, compile, download, and copy happen inside one browser session over data you hold —
 nothing is written server-side.
 
 ## Import
@@ -74,7 +74,7 @@ beyond the existing 100-card count, or printing or set legality.
 The "could not be verified" line means that card data was unavailable, not that there is a finding
 about the deck. It appears when Scryfall is slow, down, or does not know a card name. It names up to
 ten cards, with the rest behind "Show the other N card(s)", which opens the hidden names as a list.
-Download, Copy and Export still work.
+Download and Copy still work.
 
 When the commander cannot be verified, the color identity check does not run and the report says
 so. If lookup is turned off, the report says legality was not checked. Only a verified configuration
@@ -114,7 +114,7 @@ with that configuration's decklist — no re-resolution, no manual copy/paste. T
 short-lived (minutes, not a saved or shareable link): once it expires, following it lands on the
 ordinary empty Mana Base form with a notice instead of an error.
 
-## Export
+## Download and copy
 
 Copy or download the selected configuration's complete list alongside its IN/OUT/reset swap
 checklist, ready to paste back into Moxfield or Archidekt. Both include a legality section when
