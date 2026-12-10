@@ -30,6 +30,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 - **Import — color identity:** Cut Lab warns about off-identity cards without blocking intake.
 - **Import — export validation:** Unknown identity for any commander makes the color-identity check unverifiable instead of flagging cards as illegal.
 - **Import — reliability:** Moxfield API requests use named Polly resilience pipelines.
+- **Studio — publish root:** Publish refuses to run when `DECKFLOW_KB_ROOT` resolves to Studio's own data directory, and names the folder so you can point it at a separate one and restart Studio.
 
 ### 2026.12.7 — Seed-free Studio publish and CLI agent API (2026-12-09)
 
