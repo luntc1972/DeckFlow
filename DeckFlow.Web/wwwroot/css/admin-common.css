@@ -542,7 +542,7 @@ a:hover { text-decoration: underline; }
 .admin-shell .admin-filter { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-md); align-items: flex-end; margin-bottom: var(--space-md); }
 .admin-shell .admin-filter-search { flex: 1 1 16rem; }
 .admin-shell .admin-filter-chips { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
-.admin-shell .admin-filter-chips__chip { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 999px; background: transparent; text-decoration: none; padding: var(--space-xs) var(--space-md); color: var(--muted); cursor: pointer; font: inherit; }
+.admin-shell .admin-filter-chips__chip { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 999px; background: transparent; text-decoration: none; padding: var(--space-xs) var(--space-md); color: var(--muted); cursor: pointer; font: inherit; }
 .admin-shell .admin-filter-chips__chip:hover { color: var(--text); text-decoration: none; }
 .admin-shell .admin-filter-chips__chip.is-active { background: var(--accent-tint); border-color: var(--accent); color: var(--text); }
 .admin-shell .admin-filter-chips__chip:disabled, .admin-shell .admin-filter-chips__chip[aria-disabled="true"] { cursor: not-allowed; color: var(--muted); }
