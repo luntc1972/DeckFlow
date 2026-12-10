@@ -25,15 +25,8 @@ internal static class CutLabThemeEvidence
         IReadOnlyList<CutLabCommanderTheme> knownThemes)
     {
         HashSet<string> checkedSet = new(checkedSlugs, StringComparer.OrdinalIgnoreCase);
-        int? smallest = null;
-        foreach (CutLabCommanderTheme theme in knownThemes)
-        {
-            if (checkedSet.Contains(theme.Slug) && theme.DeckCount < MinThemeDeckSample)
-            {
-                smallest = smallest.HasValue ? Math.Min(smallest.Value, theme.DeckCount) : theme.DeckCount;
-            }
-        }
-
-        return smallest;
+        return knownThemes
+            .Where(theme => checkedSet.Contains(theme.Slug) && theme.DeckCount < MinThemeDeckSample)
+            .Min(theme => (int?)theme.DeckCount);
     }
 }

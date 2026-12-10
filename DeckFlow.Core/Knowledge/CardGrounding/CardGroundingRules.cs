@@ -8,7 +8,8 @@ namespace DeckFlow.Core.Knowledge.CardGrounding;
 /// </summary>
 public static partial class CardGroundingRules
 {
-    private const string ColoredManaPips = "WUBRG";
+    /// <summary>Canonical order of colored mana pips.</summary>
+    public const string ColoredManaPips = "WUBRG";
 
     [GeneratedRegex(@"\{([^}]+)\}", RegexOptions.CultureInvariant)]
     private static partial Regex ManaSymbolRegex();

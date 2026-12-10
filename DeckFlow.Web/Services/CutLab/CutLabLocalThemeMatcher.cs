@@ -8,8 +8,18 @@ internal static partial class CutLabLocalThemeMatcher
 {
     private const RegexOptions PatternOptions = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
+    private static readonly (string Slug, string Family, Regex Reference)[] FamilyThemes =
+    [
+        ("food", TokenFamilyCatalog.Food, FoodReference()),
+        ("clues", TokenFamilyCatalog.Clue, ClueReference()),
+        ("treasure", TokenFamilyCatalog.Treasure, TreasureReference()),
+    ];
+
     /// <summary>Returns whether the card fits the given theme independently of EDHREC membership.</summary>
     public static bool Matches(string slug, CutLabAnalyzedCard card)
+        => Matches(slug, card, TokenFamilyCatalog.GetMadeTokenFamilies(card.SemanticProfile?.OracleText));
+
+    internal static bool Matches(string slug, CutLabAnalyzedCard card, IReadOnlySet<string> madeFamilies)
     {
         string typeLine = FrontFace(card.TypeLine);
         if (string.IsNullOrEmpty(typeLine))
@@ -18,14 +28,23 @@ internal static partial class CutLabLocalThemeMatcher
         }
 
         string? text = card.SemanticProfile?.OracleText;
-        return slug.ToLowerInvariant() switch
+        string normalizedSlug = slug.ToLowerInvariant();
+        if (normalizedSlug == "treasures")
+        {
+            normalizedSlug = "treasure";
+        }
+        foreach (var theme in FamilyThemes)
+        {
+            if (theme.Slug == normalizedSlug)
+            {
+                return FitsFamily(text, madeFamilies, theme.Family, theme.Reference);
+            }
+        }
+        return normalizedSlug switch
         {
             "historic" => HistoricType().IsMatch(typeLine),
             "legends" => LegendaryType().IsMatch(typeLine),
             "artifacts" => ArtifactType().IsMatch(typeLine),
-            "food" => FitsFamily(text, TokenFamilyCatalog.Food, FoodReference()),
-            "clues" => FitsFamily(text, TokenFamilyCatalog.Clue, ClueReference()),
-            "treasure" or "treasures" => FitsFamily(text, TokenFamilyCatalog.Treasure, TreasureReference()),
             "tokens" => text is not null && TokenCreation().IsMatch(text),
             _ => false,
         };
@@ -41,17 +60,13 @@ internal static partial class CutLabLocalThemeMatcher
         {
             themes.Add("historic");
         }
-        if (texts.Any(text => FitsFamily(text, TokenFamilyCatalog.Food, FoodReference())))
+        var parsedTexts = texts.Select(text => (Text: text, Families: TokenFamilyCatalog.GetMadeTokenFamilies(text))).ToArray();
+        foreach (var theme in FamilyThemes)
         {
-            themes.Add("food");
-        }
-        if (texts.Any(text => FitsFamily(text, TokenFamilyCatalog.Clue, ClueReference())))
-        {
-            themes.Add("clues");
-        }
-        if (texts.Any(text => FitsFamily(text, TokenFamilyCatalog.Treasure, TreasureReference())))
-        {
-            themes.Add("treasure");
+            if (parsedTexts.Any(parsed => FitsFamily(parsed.Text, parsed.Families, theme.Family, theme.Reference)))
+            {
+                themes.Add(theme.Slug);
+            }
         }
         return themes;
     }
@@ -62,8 +77,8 @@ internal static partial class CutLabLocalThemeMatcher
         return separator < 0 ? typeLine : typeLine[..separator];
     }
 
-    private static bool FitsFamily(string? text, string family, Regex reference) =>
-        text is not null && (TokenFamilyCatalog.MakesToken(text, family) || reference.IsMatch(OracleText.StripReminderText(text)));
+    private static bool FitsFamily(string? text, IReadOnlySet<string> madeFamilies, string family, Regex reference) =>
+        text is not null && (madeFamilies.Contains(family) || reference.IsMatch(OracleText.StripReminderText(text)));
 
     [GeneratedRegex(@"\bhistoric\b", PatternOptions)]
     private static partial Regex HistoricReference();

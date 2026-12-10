@@ -36,9 +36,22 @@ public static partial class CutLabComboWinconPass
         bool comboDataAvailable,
         CutLabCardComboMembership? membership,
         IReadOnlyList<string> roles)
+        => Apply(comboDataAvailable, membership, roles, combo => combo.Results.Any(IsQualifyingResult));
+
+    internal static IReadOnlySet<SpellbookCombo> QualifyingCombos(CutLabClassificationContext classification)
+        => classification.ComboDataAvailable
+            ? classification.CardComboMembership.Values.SelectMany(membership => membership.CompleteCombos)
+                .Distinct().Where(combo => combo.Results.Any(IsQualifyingResult)).ToHashSet()
+            : new HashSet<SpellbookCombo>();
+
+    internal static IReadOnlyList<string> Apply(
+        bool comboDataAvailable,
+        CutLabCardComboMembership? membership,
+        IReadOnlyList<string> roles,
+        Func<SpellbookCombo, bool> isQualifyingCombo)
     {
         if (!comboDataAvailable || membership is null || roles.Contains("wincons")
-            || !membership.CompleteCombos.Any(combo => combo.Results.Any(IsQualifyingResult)))
+            || !membership.CompleteCombos.Any(isQualifyingCombo))
         {
             return roles;
         }

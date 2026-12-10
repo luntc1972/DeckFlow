@@ -106,8 +106,9 @@ public static class CutLabPlanAffinityResolver
         IReadOnlyDictionary<string, HashSet<string>> normalizedThemeCards)
     {
         string normalizedName = CutLabCardNames.Normalize(card.Name);
+        IReadOnlySet<string> madeFamilies = TokenFamilyCatalog.GetMadeTokenFamilies(card.SemanticProfile?.OracleText);
         int onPlanThemeCount = checkedThemes.Count(theme =>
-            IsThemeMember(theme.Slug, normalizedName, normalizedThemeCards) || CutLabLocalThemeMatcher.Matches(theme.Slug, card));
+            IsThemeMember(theme.Slug, normalizedName, normalizedThemeCards) || CutLabLocalThemeMatcher.Matches(theme.Slug, card, madeFamilies));
         CutLabPlanAffinityTheme[] resolvedOffPlanThemes = offPlanThemes
             .Where(theme => IsThemeMember(theme.Slug, normalizedName, normalizedThemeCards))
             .Select(theme => new CutLabPlanAffinityTheme(theme.Slug, theme.DisplayName))

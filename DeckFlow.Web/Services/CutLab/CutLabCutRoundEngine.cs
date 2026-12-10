@@ -168,11 +168,11 @@ public static class CutLabCutRoundEngine
 
     private static readonly IReadOnlySet<string> OffThemeRolePlayerRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "tutor",
-        "protection",
-        "interaction-targeted",
-        "interaction-mass",
-        "draw",
+        CutLabRoleKeys.Tutor,
+        CutLabRoleKeys.Protection,
+        CutLabRoleKeys.InteractionTargeted,
+        CutLabRoleKeys.InteractionMass,
+        CutLabRoleKeys.Draw,
     };
 
     // Why: headroom (in-pool count minus effective floor) is now the primary locked-overshoot rank, because
@@ -628,13 +628,11 @@ public static class CutLabCutRoundEngine
                     _ => Round2Key,
                 };
         // Why: decision 4 and the strict-ordering default keep off-theme role-players in Round 3 regardless of floor holds or findings.
-        if (checkedCommanderThemesAvailable && !isInfrastructure
-            && affinity?.IsInCheckedCommanderTheme != true && card.Roles.Any(OffThemeRolePlayerRoles.Contains))
-        {
-            roundKey = Round3Key;
-        }
-
-        if (roundKey == Round1Key && comboProtectedCardNames.Contains(CutLabCardNames.Normalize(card.Name)))
+        bool offThemeRolePlayer = checkedCommanderThemesAvailable && !isInfrastructure
+            && affinity?.IsInCheckedCommanderTheme != true && card.Roles.Any(OffThemeRolePlayerRoles.Contains);
+        bool protectedRoundOneCombo = roundKey == Round1Key && !offThemeRolePlayer
+            && comboProtectedCardNames.Contains(CutLabCardNames.Normalize(card.Name));
+        if (offThemeRolePlayer || protectedRoundOneCombo)
         {
             roundKey = Round3Key;
         }

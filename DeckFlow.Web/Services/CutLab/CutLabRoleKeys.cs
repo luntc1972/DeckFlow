@@ -19,6 +19,18 @@ public static class CutLabRoleKeys
     /// <summary>Role key for cards that search for other cards.</summary>
     public const string Tutor = "tutor";
 
+    /// <summary>Role key for protecting cards.</summary>
+    public const string Protection = "protection";
+
+    /// <summary>Role key for targeted interaction.</summary>
+    public const string InteractionTargeted = "interaction-targeted";
+
+    /// <summary>Role key for mass interaction.</summary>
+    public const string InteractionMass = "interaction-mass";
+
+    /// <summary>Role key for card draw.</summary>
+    public const string Draw = "draw";
+
     /// <summary>Cards that fire an active commander trigger family.</summary>
     public const string Enablers = "enablers";
 

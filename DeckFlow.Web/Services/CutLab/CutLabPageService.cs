@@ -1,5 +1,6 @@
 using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Exporting;
+using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
@@ -778,7 +779,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         string colors = commanderIdentity.Count == 0
             ? "colorless"
-            : string.Concat("WUBRG".Where(color => commanderIdentity.Contains(color.ToString())));
+            : string.Concat(CardGroundingRules.ColoredManaPips.Where(color => commanderIdentity.Contains(color.ToString())));
         return $"{illegalEntries.Sum(entry => entry.Quantity)} card(s) outside your commanders' color identity ({colors}): {string.Join("; ", illegalNames)}.";
     }
 

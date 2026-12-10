@@ -65,8 +65,9 @@ public static partial class CutLabTokenRampPass
         }
 
         IReadOnlySet<string> madeFamilies = TokenFamilyCatalog.GetMadeTokenFamilies(oracleText);
-        if (!madeFamilies.Any(family => enabledFamilies.Contains(AnyArtifact)
-            || enabledFamilies.Contains(family is TokenFamilyCatalog.Food or TokenFamilyCatalog.Clue ? family : AnyArtifact)))
+        bool anyArtifactEnabled = enabledFamilies.Contains(AnyArtifact);
+        if (!madeFamilies.Any(family => anyArtifactEnabled
+            || ((family is TokenFamilyCatalog.Food or TokenFamilyCatalog.Clue) && enabledFamilies.Contains(family))))
         {
             return roles;
         }
