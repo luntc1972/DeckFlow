@@ -275,7 +275,7 @@ public sealed class ManabaseCommandRunnerTests
     [InlineData(ManabaseMode.Focused, null, true)]
     [InlineData(ManabaseMode.Casual, false, false)]
     [InlineData(ManabaseMode.Cedh, false, false)]
-    public void FocusedTierNote_MatchesWebsiteFlag(ManabaseMode mode, bool? enabled, bool expected)
+    public async Task FocusedTierNote_MatchesWebsiteFlag(ManabaseMode mode, bool? enabled, bool expected)
     {
         var flags = new CliBaselineFlagOverlayTests.FakeCache();
         if (enabled.HasValue)
@@ -283,7 +283,14 @@ public sealed class ManabaseCommandRunnerTests
             flags.Flags[ManabaseAnalysisService.FocusedTierFlagKey] = enabled.Value;
         }
 
-        Assert.Equal(expected ? ManabaseCommandRunner.WebsiteFocusedTierNote : null, ManabaseCommandRunner.FocusedTierNote(mode, new CliBaselineFlagOverlay(flags)));
+        var services = ManabaseCommandRunner.CreateManabaseServices();
+        services.RemoveAll<IFeatureFlagCache>();
+        services.AddSingleton<IFeatureFlagCache>(new CliBaselineFlagOverlay(flags));
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        bool focusedTierEnabled = scope.ServiceProvider.GetRequiredService<IManabaseRunService>().IsFocusedTierEnabled();
+
+        Assert.Equal(expected ? ManabaseCommandRunner.WebsiteFocusedTierNote : null, ManabaseCommandRunner.FocusedTierNote(mode, focusedTierEnabled));
     }
 
     private sealed class FakeBracketClassifier(int bracket) : IBracketClassificationService

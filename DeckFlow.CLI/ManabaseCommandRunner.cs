@@ -37,7 +37,7 @@ internal static class ManabaseCommandRunner
             await using var scope = provider.CreateAsyncScope();
             options = await ResolveBracketAsync(options, scope.ServiceProvider.GetRequiredService<IBracketClassificationService>(), source,
                 scope.ServiceProvider.GetRequiredService<ILogger<ManabaseRunService>>());
-            string? focusedTierNote = FocusedTierNote(options.Mode, scope.ServiceProvider.GetRequiredService<IFeatureFlagCache>());
+            string? focusedTierNote = FocusedTierNote(options.Mode, scope.ServiceProvider.GetRequiredService<IManabaseRunService>().IsFocusedTierEnabled());
             if (focusedTierNote is not null)
             {
                 Console.Error.WriteLine(focusedTierNote);
@@ -102,6 +102,8 @@ internal static class ManabaseCommandRunner
         services.AddDeckFlowPromptVariants();
         services.AddDeckFlowBracketClassification();
         services.AddDeckFlowManabaseServices();
+        // Why: share the website's focused-tier flag decision without changing CLI analysis mode.
+        services.AddScoped<IManabaseRunService, ManabaseRunService>();
         services.RemoveAll<IFeatureFlagCache>();
         services.AddSingleton<IFeatureFlagCache>(sp => new CliBaselineFlagOverlay(sp.GetRequiredService<FeatureFlagCache>()));
         return services;
@@ -125,8 +127,8 @@ internal static class ManabaseCommandRunner
 
     internal const string WebsiteFocusedTierNote = "Note: the website would show Casual results for this deck because analysis.manabase.focused-tier is off; the CLI still runs --mode focused.";
 
-    internal static string? FocusedTierNote(ManabaseMode mode, IFeatureFlagCache featureFlags) =>
-        mode == ManabaseMode.Focused && !ManabaseRunService.IsFocusedTierEnabled(featureFlags)
+    internal static string? FocusedTierNote(ManabaseMode mode, bool focusedTierEnabled) =>
+        mode == ManabaseMode.Focused && !focusedTierEnabled
             ? WebsiteFocusedTierNote
             : null;
 
