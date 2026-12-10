@@ -140,7 +140,7 @@ public sealed class ManabasePrimaryFixTests
     }
 
     [Fact]
-    public void AllUnderSupportedPrunedAsStructural_FallsBackToWorstSpell()
+    public void AllUnderSupportedPrunedAsStructural_ReturnsNone()
     {
         ManabaseReport report = Report(38, 37.4,
             Finding(ManaColor.Green, 28.5, 14, underSupported: 2, worst: "X") with
@@ -148,8 +148,8 @@ public sealed class ManabasePrimaryFixTests
                 DemandingCardCount = 0,
             });
 
-        Assert.Equal("X", report.PrimaryFix.Spell);
-        Assert.Equal(2, report.PrimaryFix.DemandingCount);
+        Assert.Equal(ManabaseFixKind.None, report.PrimaryFix.Kind);
+        Assert.Empty(report.PrimaryFix.Spell);
     }
 
     [Fact]

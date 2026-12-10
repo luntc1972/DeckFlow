@@ -1240,8 +1240,25 @@ public sealed class ManabaseAnalyzerTests
         Assert.Equal(blue.DrivingSpell, report.PrimaryFix.Spell);
     }
 
-    private static ManabaseReport AnalyzeDemandingHeadlineDeck(int blueSources)
+    [Fact]
+    public void PrimaryFix_AllDemandingPrunedAsStructural_NamesNoCard()
     {
+        ManabaseReport report = AnalyzeDemandingHeadlineDeck(30, includeExpensiveSpell: false);
+
+        Assert.Empty(report.DemandingCards);
+        Assert.True(report.WeakestColor!.UnderSupportedCount > 0);
+        Assert.Equal(ManabaseFixKind.None, report.PrimaryFix.Kind);
+    }
+
+    private static ManabaseReport AnalyzeDemandingHeadlineDeck(int blueSources, bool includeExpensiveSpell = true)
+    {
+        var spells = new List<SpellRequirement>
+        {
+            new() { Name = "Cheap Spell", ManaValue = 2, Pips = Pip((ManaColor.Blue, 2)) },
+        };
+        if (includeExpensiveSpell)
+            spells.Add(new() { Name = "Expensive Spell", ManaValue = 6, Pips = Pip((ManaColor.Blue, 1)) });
+
         var deck = new ManabaseDeck
         {
             TotalCards = 100,
@@ -1253,11 +1270,7 @@ public sealed class ManabaseAnalyzerTests
                 Produces = new[] { i < blueSources ? ManaColor.Blue : ManaColor.Colorless },
                 EntersUntapped = i >= blueSources,
             }).ToList(),
-            Spells = new List<SpellRequirement>
-            {
-                new() { Name = "Cheap Spell", ManaValue = 2, Pips = Pip((ManaColor.Blue, 2)) },
-                new() { Name = "Expensive Spell", ManaValue = 6, Pips = Pip((ManaColor.Blue, 1)) },
-            },
+            Spells = spells,
         };
 
         return ManabaseAnalyzer.Analyze(deck);
