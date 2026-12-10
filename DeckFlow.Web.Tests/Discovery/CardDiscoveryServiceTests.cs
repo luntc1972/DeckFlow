@@ -82,6 +82,18 @@ public sealed class CardDiscoveryServiceTests
         AssertExcluded(await fixture.Service.DiscoverAsync(Request with { Exclude = ["exclude me"] }), "owned");
     }
 
+    [Theory]
+    [InlineData("LEGAL")]
+    [InlineData("Legal")]
+    public async Task DiscoverAsync_CommanderLegality_IsCaseInsensitive(string status)
+    {
+        var result = await DiscoverAsync(Card("Legal Card") with
+        {
+            Legalities = new Dictionary<string, string> { ["commander"] = status }
+        });
+        Assert.Single(result.Candidates);
+    }
+
     [Fact]
     public async Task DiscoverAsync_MissingLegalities_ExcludedNotLegal()
         => AssertExcluded(await DiscoverAsync(Card("Illegal") with { Legalities = null }), "not-legal");

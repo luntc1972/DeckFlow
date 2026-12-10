@@ -1,5 +1,7 @@
 using System.Globalization;
+using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Filtering;
+using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Normalization;
@@ -212,17 +214,18 @@ public sealed class CardDiscoveryService(
             return "owned";
         }
 
-        if (card.Legalities is null || !card.Legalities.TryGetValue("commander", out string? legality) || legality != "legal")
+        if (!CardGroundingRules.IsLegalForCommander(card.Legalities))
         {
             return "not-legal";
         }
 
-        if (card.ColorIdentity is null)
+        var identityCheck = CommanderIdentityCheck.IsWithinCommanderIdentity(card.ColorIdentity, colors);
+        if (identityCheck == CommanderIdentityCheckResult.Unverified)
         {
             return "no-color-identity";
         }
 
-        if (!colors.IsSupersetOf(card.ColorIdentity))
+        if (identityCheck == CommanderIdentityCheckResult.Illegal)
         {
             return "off-color";
         }
