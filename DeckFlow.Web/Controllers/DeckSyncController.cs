@@ -146,7 +146,7 @@ public sealed class DeckSyncController : DeckToolControllerBase
                 request.Direction,
                 request.MoxfieldUrl,
                 request.ArchidektUrl);
-                return View("DeckSync", new DeckDiffViewModel
+            return View("DeckSync", new DeckDiffViewModel
             {
                 ActiveTab = DeckPageTab.Sync,
                 Request = request,
