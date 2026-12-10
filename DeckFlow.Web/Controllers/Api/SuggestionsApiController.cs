@@ -80,19 +80,12 @@ public sealed class SuggestionsApiController : ControllerBase
         try
         {
             var result = await _categorySuggestionService.SuggestAsync(request, cancellationToken);
-            var weighted = CategorySuggestionReporter.MergeWeighted(
-                result.ExactCategories,
-                result.InferredCategories,
-                result.EdhrecCategories,
-                result.TaggerCategories);
-            // Why: ranked display rows drive both the weighted table and plain copy text so they agree on screen.
-            IReadOnlyList<CategoryWeightRow> rankedDisplayRows = CategoryWeightRowFactory.Build(
-                weighted, result.CategoryDeckCounts, result.CardDeckTotals.TotalDeckCount);
+            var presentation = CategorySuggestionPresentation.Build(result);
             var response = new CategorySuggestionApiResponse
             {
                 CardName = result.CardName,
-                MergedCategoriesText = CategorySuggestionReporter.ToText(rankedDisplayRows.Select(row => row.Category), result.CardName),
-                WeightedCategories = rankedDisplayRows,
+                MergedCategoriesText = presentation.MergedCategoriesText,
+                WeightedCategories = presentation.RankedRows,
                 ExactCategoriesText = CategorySuggestionReporter.ToText(result.ExactCategories, result.CardName),
                 ExactSuggestionContextText = "These are exact card-name matches found in the Archidekt reference deck you provided.",
                 InferredCategoriesText = CategorySuggestionReporter.ToText(result.InferredCategories, result.CardName),
@@ -107,7 +100,7 @@ public sealed class SuggestionsApiController : ControllerBase
                 HasTaggerCategories = result.TaggerCategories.Count > 0,
                 SuggestionSourceSummary = result.UsedSources.Count == 0 ? null : $"Source used: {string.Join(" + ", result.UsedSources)}",
                 NoSuggestionsFound = result.NothingFound,
-                NoSuggestionsMessage = result.NothingFound ? CategorySuggestionMessageBuilder.BuildNoSuggestionsMessage(result.CardName, result.CardDeckTotals) : null,
+                NoSuggestionsMessage = presentation.NoSuggestionsMessage,
                 CardDeckTotals = result.CardDeckTotals
             };
             return Ok(response);

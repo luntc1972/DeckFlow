@@ -109,24 +109,13 @@ public sealed class DeckCategoriesController : DeckToolControllerBase
             using var timeoutCts = CreateTimeoutScope(SuggestionTimeout);
             var cancellationToken = timeoutCts.Token;
             var result = await _categorySuggestionService.SuggestAsync(request, cancellationToken);
-            // Why: ranked display rows drive both the weighted table and plain copy text so they agree on screen.
-            var weighted = CategorySuggestionReporter.MergeWeighted(
-                result.ExactCategories,
-                result.InferredCategories,
-                result.EdhrecCategories,
-                result.TaggerCategories);
-            IReadOnlyList<CategoryWeightRow> rankedDisplayRows = CategoryWeightRowFactory.Build(
-                weighted, result.CategoryDeckCounts, result.CardDeckTotals.TotalDeckCount);
-            var lookupMessage = result.NothingFound
-                ? CategorySuggestionMessageBuilder.BuildNoSuggestionsMessage(result.CardName, result.CardDeckTotals)
-                : null;
+            var presentation = CategorySuggestionPresentation.Build(result);
             var viewModel = new DeckDiffViewModel
             {
                 ActiveTab = DeckPageTab.SuggestCategories,
                 SuggestionRequest = request,
-                MergedCategoriesText = CategorySuggestionReporter.ToText(
-                    rankedDisplayRows.Select(row => row.Category), result.CardName),
-                WeightedCategories = rankedDisplayRows,
+                MergedCategoriesText = presentation.MergedCategoriesText,
+                WeightedCategories = presentation.RankedRows,
                 ExactSuggestedCategoriesText = CategorySuggestionReporter.ToText(result.ExactCategories, result.CardName),
                 ExactSuggestionContextText = "These are exact card-name matches found in the Archidekt reference deck you provided.",
                 InferredCategoriesText = CategorySuggestionReporter.ToText(result.InferredCategories, result.CardName),
@@ -136,7 +125,7 @@ public sealed class DeckCategoriesController : DeckToolControllerBase
                 TaggerCategoriesText = CategorySuggestionReporter.ToText(result.TaggerCategories, result.CardName),
                 TaggerSuggestionContextText = "These are community-curated functional tags from Scryfall Tagger.",
                 NoSuggestionsFound = result.NothingFound,
-                NoSuggestionsMessage = lookupMessage,
+                NoSuggestionsMessage = presentation.NoSuggestionsMessage,
                 SuggestionSourceSummary = result.UsedSources.Count == 0
                     ? null
                     : $"Source used: {string.Join(" + ", result.UsedSources)}",

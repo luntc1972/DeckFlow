@@ -223,7 +223,7 @@ public sealed class ManabaseControllerModeTests
             service,
             cardSearchService ?? new StubCardSearchService(),
             new FakeFeatureFlagCache(),
-            new FakeBracketClassificationService(),
+            new ManabaseRunService(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {

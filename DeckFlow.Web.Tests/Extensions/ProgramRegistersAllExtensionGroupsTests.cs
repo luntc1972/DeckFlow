@@ -12,7 +12,8 @@ namespace DeckFlow.Web.Tests.Extensions;
 /// <remarks>
 /// Reads source text rather than booting the app, matching the <c>CarveOutGuardTests</c> house style.
 /// A <c>WebApplicationFactory</c> approach would need <c>Microsoft.AspNetCore.Mvc.Testing</c>, a new
-/// dependency this guard does not justify.
+/// dependency this guard does not justify. Follows calls inside reachable registration groups
+/// transitively, so groups may compose other groups without requiring duplicate root calls.
 /// </remarks>
 public sealed class ProgramRegistersAllExtensionGroupsTests
 {
@@ -23,25 +24,79 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
         var webProject = Path.Combine(repoRoot, "DeckFlow.Web");
         var programPath = Path.Combine(webProject, "Program.cs");
 
-        var declared = EnumerateProjectSources(webProject)
+        var groups = EnumerateProjectSources(webProject)
             .Where(path => !string.Equals(path, programPath, StringComparison.OrdinalIgnoreCase))
-            .SelectMany(path => Regex.Matches(
-                File.ReadAllText(path),
-                @"public static IServiceCollection\s+(AddDeckFlow\w+)\s*\("))
-            .Select(match => match.Groups[1].Value)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
+            .SelectMany(path =>
+            {
+                var source = StripComments(File.ReadAllText(path));
+                return Regex.Matches(source, @"public static IServiceCollection\s+(AddDeckFlow\w+)\s*\([^)]*\)")
+                    .Select(match => new
+                    {
+                        Name = match.Groups[1].Value,
+                        Body = ReadBody(source, match.Index + match.Length)
+                    });
+            })
+            .ToLookup(group => group.Name, group => group.Body, StringComparer.Ordinal);
+        var declared = groups.Select(group => group.Key).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        var reachable = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Queue<string>();
+        pending.Enqueue(StripComments(File.ReadAllText(programPath)));
 
-        var programText = StripComments(File.ReadAllText(programPath));
-        var uncalled = declared
-            .Where(name => !programText.Contains(name + "(", StringComparison.Ordinal))
-            .ToArray();
+        // Why: registration groups can compose other groups; follow only bodies reached from
+        // Program.cs so an orphan group (including an orphan cycle) cannot satisfy the guard.
+        while (pending.TryDequeue(out var body))
+        {
+            foreach (var name in declared)
+            {
+                if (Regex.IsMatch(body, @"\b" + Regex.Escape(name) + @"\s*\(") && reachable.Add(name))
+                {
+                    foreach (var groupBody in groups[name])
+                    {
+                        pending.Enqueue(groupBody);
+                    }
+                }
+            }
+        }
+
+        var uncalled = declared.Where(name => !reachable.Contains(name)).ToArray();
 
         Assert.NotEmpty(declared);
         Assert.True(
             uncalled.Length == 0,
-            $"Declared but never called from Program.cs: {string.Join(", ", uncalled)}");
+            $"Declared but unreachable from Program.cs: {string.Join(", ", uncalled)}");
+    }
+
+    private static string ReadBody(string source, int start)
+    {
+        while (char.IsWhiteSpace(source[start]))
+        {
+            start++;
+        }
+
+        if (source.AsSpan(start).StartsWith("=>", StringComparison.Ordinal))
+        {
+            return source[start..source.IndexOf(';', start)];
+        }
+
+        Assert.Equal('{', source[start]);
+        var depth = 1;
+        var end = start + 1;
+        while (end < source.Length && depth > 0)
+        {
+            if (source[end] == '{')
+            {
+                depth++;
+            }
+            else if (source[end] == '}')
+            {
+                depth--;
+            }
+
+            end++;
+        }
+
+        Assert.Equal(0, depth);
+        return source[(start + 1)..(end - 1)];
     }
 
     // Why: a commented-out call still contains the method name, so a raw Contains check passes on

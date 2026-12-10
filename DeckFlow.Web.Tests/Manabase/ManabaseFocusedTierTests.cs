@@ -203,7 +203,10 @@ public sealed class ManabaseFocusedTierTests
             {
                 [ManabaseAnalysisService.FocusedTierFlagKey] = focusedTierEnabled,
             }),
-            new FakeBracketClassificationService(),
+            new ManabaseRunService(service, new FakeFeatureFlagCache(new Dictionary<string, bool>
+            {
+                [ManabaseAnalysisService.FocusedTierFlagKey] = focusedTierEnabled,
+            }), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {

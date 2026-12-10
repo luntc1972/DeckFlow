@@ -21,9 +21,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Analytics;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
-using DeckFlow.Web.Services.Edhrec;
 using DeckFlow.Web.Services.Harvest;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
@@ -241,11 +239,6 @@ public partial class Program
         builder.Services.AddDeckFlowCategoryKnowledge(builder.Environment);
 
         builder.Services.AddSingleton<IHelpContentService, HelpContentService>();
-        builder.Services.AddSingleton<IGameChangerCatalogService, GameChangerCatalogService>();
-        builder.Services.AddSingleton<ICedhLandBaselineProvider, CedhLandBaselineProvider>();
-        builder.Services.AddSingleton<IRoleFloorBaselineProvider, RoleFloorBaselineProvider>();
-        builder.Services.AddSingleton<IManabaseBaselineProvider, ManabaseBaselineProvider>();
-        builder.Services.AddSingleton<ICommanderStapleProvider, CommanderStapleProvider>();
         builder.Services.AddSingleton<IVersionService, VersionService>();
         builder.Services.AddSingleton<IFeedbackStore, FeedbackStore>();
         // Why: foundation-only store registration for Phase 1; no consumer until Phase 3/4.
@@ -299,43 +292,16 @@ public partial class Program
                 options.IncludeXmlComments(xmlPath);
             }
         });
-        builder.Services.AddDeckFlowPromptVariants();
+        builder.Services.AddDeckFlowToolServices();
         builder.Services.AddCategoryKnowledgeStore();
         builder.Services.AddCategoryKnowledgeRoleForwarding();
-        builder.Services.AddDeckFlowPacketServices();
         builder.Services.AddSingleton<ArchidektCacheJobService>();
         builder.Services.AddSingleton<IArchidektCacheJobService>(sp => sp.GetRequiredService<ArchidektCacheJobService>());
         builder.Services.AddHostedService(sp => sp.GetRequiredService<ArchidektCacheJobService>());
-        builder.Services.AddSingleton<EdhrecCardLookup>();
-        builder.Services.AddSingleton<IEdhrecCardLookup>(sp => new CachingEdhrecCardLookup(sp.GetRequiredService<EdhrecCardLookup>()));
-        builder.Services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
-        builder.Services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
-        builder.Services.AddScoped<IDeckSyncService, DeckSyncService>();
         builder.Services.AddScoped<IDeckHistoryPageService, DeckHistoryPageService>();
-        builder.Services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabPageService, DeckFlow.Web.Services.CutLab.CutLabPageService>();
-        builder.Services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
-        builder.Services.AddDeckFlowCutLabServices();
-        builder.Services.AddSingleton<IEdhrecCommanderThemeService, EdhrecCommanderThemeService>();
-        builder.Services.AddScoped<ICutLabPlanAffinityFactory, CutLabPlanAffinityFactory>();
-        builder.Services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabWhatifService, DeckFlow.Web.Services.CutLab.CutLabWhatifService>();
-        builder.Services.AddScoped<DeckFlow.Web.Services.CutLab.ICutLabExportService, DeckFlow.Web.Services.CutLab.CutLabExportService>();
         builder.Services.AddScoped<IDeckModulesPageService, DeckModulesPageService>();
         builder.Services.AddDeckFlowDeckModulesAnalysisServices();
         builder.Services.AddDeckFlowDeckModulesLegalityServices();
-        builder.Services.AddScoped<IDeckConvertService>(sp =>
-            new DeckConvertService(
-                sp.GetRequiredService<IScryfallRestClientFactory>(),
-                sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
-                sp.GetRequiredService<IDeckEntryLoader>()));
-        builder.Services.AddDeckFlowDeckImporters();
-        builder.Services.AddDeckFlowManabaseServices();
-        builder.Services.AddScoped<IBracketClassificationService>(sp =>
-            new BracketClassificationService(
-                sp.GetRequiredService<IDeckEntryLoader>(),
-                sp.GetRequiredService<ICommanderSpellbookService>(),
-                sp.GetRequiredService<IGameChangerCatalogService>(),
-                sp.GetRequiredService<BracketPromptVariantRegistry>(),
-                sp.GetService<ILogger<BracketClassificationService>>()));
 
         var app = builder.Build();
 

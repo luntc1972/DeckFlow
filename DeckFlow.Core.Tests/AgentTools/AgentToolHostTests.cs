@@ -1,0 +1,129 @@
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Bracket;
+using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Web.Services.Manabase;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace DeckFlow.Core.Tests.AgentTools;
+
+public sealed class AgentToolHostTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+    private readonly Dictionary<string, string?> _environment = new[]
+    {
+        "MTG_DATA_DIR", "DECKFLOW_DATABASE_PROVIDER", "DECKFLOW_DATABASE_CONNECTION_STRING"
+    }.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+
+    public AgentToolHostTests() => Directory.CreateDirectory(_directory);
+
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_ResolvesAllEightToolServicesAndManabaseRun(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        using var scope = provider.CreateScope();
+        var services = scope.ServiceProvider;
+        Assert.NotNull(services.GetRequiredService<ICategorySuggestionService>());
+        Assert.NotNull(services.GetRequiredService<ICommanderCategoryService>());
+        Assert.NotNull(services.GetRequiredService<IDeckSyncService>());
+        Assert.NotNull(services.GetRequiredService<IDeckComparisonService>());
+        Assert.NotNull(services.GetRequiredService<IDeckAnalysisPacketService>());
+        Assert.NotNull(services.GetRequiredService<ICutLabPageService>());
+        Assert.NotNull(services.GetRequiredService<ICutLabWhatifService>());
+        Assert.NotNull(services.GetRequiredService<ICutLabExportService>());
+        Assert.NotNull(services.GetRequiredService<IDeckConvertService>());
+        Assert.NotNull(services.GetRequiredService<IBracketClassificationService>());
+        Assert.NotNull(services.GetRequiredService<IManabaseRunService>());
+    }
+
+    [Fact]
+    public void Build_Prod_RegistersNoCategoryKnowledgeRepository()
+    {
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
+        Assert.Null(provider.GetService<CategoryKnowledgeRepository>());
+        Assert.Null(provider.GetService<ICategoryKnowledgeStore>());
+    }
+
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_BothModes_ObservationWriterIsNoOp(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        Assert.IsType<NoOpCategoryObservationWriter>(provider.GetRequiredService<ICategoryObservationWriter>());
+    }
+
+    [Fact]
+    public void Build_Local_MissingKnowledgeDb_ThrowsUnavailableWithPath()
+    {
+        var exception = Assert.Throws<CategoryKnowledgeUnavailableException>(() => AgentToolHost.Build(Options(AgentKnowledgeSource.Local)));
+        Assert.Equal(CategoryKnowledgeUnavailableReason.Unreachable, exception.Reason);
+        Assert.Contains(Path.Combine(_directory, "category-knowledge.db"), exception.Message);
+    }
+
+    [Fact]
+    public void Build_SetsMtgDataDirToResolvedValue()
+    {
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
+        Assert.Equal(_directory, Environment.GetEnvironmentVariable("MTG_DATA_DIR"));
+    }
+
+    [Fact]
+    public async Task Build_ClearsDatabaseProviderOverrides()
+    {
+        Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER", "Postgres");
+        Environment.SetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING", "invalid-test-connection");
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
+        Assert.Null(Environment.GetEnvironmentVariable("DECKFLOW_DATABASE_PROVIDER"));
+        Assert.Null(Environment.GetEnvironmentVariable("DECKFLOW_DATABASE_CONNECTION_STRING"));
+        await provider.GetRequiredService<IFeatureFlagStore>().GetAllAsync();
+        Assert.True(File.Exists(Path.Combine(_directory, "feedback.db")));
+    }
+
+    [Fact]
+    public void Build_WebHostEnvironment_UsesContentRoot()
+    {
+        var options = Options(AgentKnowledgeSource.Prod);
+        using var provider = AgentToolHost.Build(options);
+        var environment = provider.GetRequiredService<IWebHostEnvironment>();
+        Assert.Equal(options.ContentRoot, environment.ContentRootPath);
+    }
+
+    [Fact]
+    public void ContentRoot_ContainsWebBaselineData()
+    {
+        Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Data", "manabase-baseline", "latest.json")));
+        Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Data", "bracket-data.json")));
+    }
+
+    private AgentToolHostOptions Options(AgentKnowledgeSource source) => new(
+        source, _directory, AppContext.BaseDirectory,
+        source == AgentKnowledgeSource.Prod
+            ? new CategoryKnowledgeApiClientOptions { BaseUrl = new Uri("https://example.invalid"), ApiKey = "unit-test-only" }
+            : null);
+
+    private Task CreateKnowledgeAsync() =>
+        new CategoryKnowledgeRepository(Path.Combine(_directory, "category-knowledge.db")).EnsureSchemaAsync();
+
+    public void Dispose()
+    {
+        foreach (var variable in _environment)
+        {
+            Environment.SetEnvironmentVariable(variable.Key, variable.Value);
+        }
+
+        // SQLite retains pooled connections after disposal, locking temp databases on Windows.
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_directory, true);
+    }
+}

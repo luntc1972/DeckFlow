@@ -51,6 +51,85 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 
 ---
 
+## Agent CLI
+
+Run `dotnet run --project DeckFlow.CLI -- tool <name> [options]` to call a site
+service and print one JSON envelope. Run one tool command at a time.
+Use `dotnet run --project DeckFlow.CLI -- tool <name> --help` for command help.
+
+Every command accepts these common options:
+
+| Option | Meaning |
+| --- | --- |
+| `--knowledge-source prod\|local` | **Required.** Read category knowledge from the live API (`prod`) or local `category-knowledge.db` (`local`). |
+| `--data-dir <path>` | Existing local data directory; overrides `MTG_DATA_DIR`. Required through this option or the environment in **both** knowledge modes. Local mode also requires `category-knowledge.db` in this directory. |
+| `--content-root <path>` | Root containing shipped content and baselines; defaults to the CLI application's base directory (`AppContext.BaseDirectory`). |
+| `--pretty` | Indent the JSON envelope; otherwise output is compact. |
+
+Command-specific options follow. Required options are listed separately; all others
+are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
+`--moxfield`, `--archidekt`) accept a public deck URL, a text-file path, or `-` for stdin.
+
+| Command | Required options | Optional options |
+| --- | --- | --- |
+| `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
+| `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. |
+| `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`. Builds a primer prompt packet. |
+| `analysis` | `--deck <input>`, `--bracket <bracket>`, `--question <identifier>` | `--card <name>`, `--budget <amount>`, `--export-format <format>`, `--strategy-notes <text>`, `--meta-notes <text>`, `--ai-platform chatgpt\|claude` (default `claude`). `--question` and `--card` accept multiple values via repeated options. Builds an analysis prompt packet. |
+| `compare` | `--deck-a <input>`, `--deck-b <input>`, `--bracket-a <bracket>`, `--bracket-b <bracket>` | `--deck-a-name <name>`, `--deck-b-name <name>`, `--ai-platform chatgpt\|claude` (default `claude`). Builds a deck-comparison prompt packet. |
+| `manabase` | `--deck <input>` | `--mode casual\|focused\|cedh` (default `casual`), `--bracket <2-5>` (otherwise auto-classified when enabled), `--commander <name>` (when selection is required), `--deck-name <name>`. Analyzes the manabase. |
+| `diff` | `--moxfield <input>`, `--archidekt <input>` | `--direction MoxfieldToArchidekt\|ArchidektToMoxfield\|MoxfieldToMoxfield\|ArchidektToArchidekt` (default `MoxfieldToArchidekt`), `--mode Loose\|Strict` (default `Loose`), `--category-sync-mode TargetCategories\|SourceTags\|Combined` (default `TargetCategories`). Produces deck-sync differences and import text. |
+| `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`. Recommends cuts; board flags include those cards in the cut pool. |
+
+The `manabase` response includes `data.effectiveMode` (`casual`, `focused`, or `cedh`), reflecting the mode actually run. When focused mode is disabled, `--mode focused` runs Casual and adds the envelope warning "Focused mode is disabled; Casual mode ran instead."
+
+Environment variables:
+
+- `MTG_DATA_DIR`: fallback existing data directory when `--data-dir` is omitted.
+- `DECKFLOW_AGENT_API_URL`: prod API base URL; defaults to `https://www.deckflow.gg`
+  when unset or blank. Must be an absolute HTTP or HTTPS URL; surrounding whitespace is trimmed.
+- `DECKFLOW_AGENT_API_KEY`: required in prod mode, matching the site's configured key;
+  surrounding whitespace is trimmed. Set it securely in the environment, never in a
+  command argument or a committed file. Local mode does not require an API URL or key.
+
+For example, with `MTG_DATA_DIR` pointing to an existing directory containing local knowledge:
+
+```bash
+dotnet run --project DeckFlow.CLI -- tool commander-categories --commander "Kinnan, Bonder Prodigy" --knowledge-source local --pretty
+```
+
+The envelope uses camelCase names and includes null fields. Shape (illustrative data):
+
+```json
+{
+  "schemaVersion": 1,
+  "tool": "commander-categories",
+  "ok": true,
+  "knowledgeSource": "local",
+  "enabledFlags": [],
+  "data": {},
+  "packet": null,
+  "warnings": [],
+  "error": null
+}
+```
+
+`enabledFlags` lists enabled feature flag names in ordinal order. `data` contains
+tool-specific structured output; `packet` contains an optional prompt packet.
+Failures set `ok` to `false` and `error` to `{ "code": "...", "message": "..." }`.
+Error codes include `input`, `knowledge-unavailable`, `tool-error`, and `serialization`.
+
+The shared tool runner returns these process exit codes:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Tool completed successfully. |
+| `3` | Category knowledge unavailable, including prod preflight/health failures or a missing local knowledge database. |
+| `4` | Input, tool execution, or envelope serialization error. |
+
+These codes describe invocations handled by the runner; CLI argument parsing and
+help are handled before tool execution.
+
 ## Agent CLI: prod category knowledge
 
 CLI tools can read the live site's category knowledge (category counts per card and per commander)

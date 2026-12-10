@@ -36,7 +36,7 @@ internal static class DeckInputReconciler
             : (DeckInputSource.PasteText, url, source, source);
     }
 
-    private static bool LooksLikeUrl(string value)
+    internal static bool LooksLikeUrl(string value)
     {
         var trimmed = value.Trim();
         return trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase)

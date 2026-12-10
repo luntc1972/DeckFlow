@@ -1,8 +1,6 @@
 using System.Linq;
-using DeckFlow.Core.Exporting;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
-using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.Api;
@@ -77,14 +75,13 @@ public sealed class DeckSyncApiController : ControllerBase
             var sourceSystem = DeckSyncSupport.GetSourceSystem(deckRequest.Direction);
             var targetSystem = DeckSyncSupport.GetTargetSystem(deckRequest.Direction);
             var diff = syncResult.Diff;
-            var sourceEntries = DeckSyncSupport.GetSourceEntries(deckRequest.Direction, syncResult.LoadedDecks);
-            var targetEntries = DeckSyncSupport.GetTargetEntries(deckRequest.Direction, syncResult.LoadedDecks);
+            var outputs = DeckSyncOutputBuilder.Build(deckRequest, syncResult);
 
             var response = new DeckSyncApiResponse(
-                ReconciliationReporter.ToText(diff, sourceSystem, targetSystem),
-                DeltaExporter.ToText(diff.ToAdd.ToList(), targetSystem),
-                FullImportExporter.ToText(sourceEntries, targetEntries, deckRequest.Mode, targetSystem, diff.PrintingConflicts, deckRequest.CategorySyncMode),
-                ReconciliationReporter.GetInstructions(targetSystem),
+                outputs.ReportText,
+                outputs.DeltaText,
+                outputs.FullImportText,
+                outputs.InstructionsText,
                 sourceSystem,
                 targetSystem,
                 new DeckSyncApiDiffSummary(
