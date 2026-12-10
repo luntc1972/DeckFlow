@@ -36,8 +36,8 @@ public sealed class PublishedPageTests : BunitContext
                 url: https://example.com/a
                 video_id: video-a
                 tags:
-                  archetype: [Aggro, Control]
-                  bracket: [Core]
+                  archetype: ["Aggro", "Control"]
+                  bracket: ["Core"]
                 ---
                 ## Summary
                 Alpha clip
@@ -47,8 +47,8 @@ public sealed class PublishedPageTests : BunitContext
                 source: Creator
                 title: Artifact B
                 tags:
-                  archetype: [Aggro]
-                  bracket: [Upgraded]
+                  archetype: ["Aggro"]
+                  bracket: ["Upgraded"]
                 ---
                 Beta clip
                 """);
