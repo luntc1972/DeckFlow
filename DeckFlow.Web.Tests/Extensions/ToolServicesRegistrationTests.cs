@@ -193,6 +193,9 @@ public sealed class ToolServicesRegistrationTests
         public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
             RestRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
 
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
+            RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted) => throw new NotSupportedException();
+
         public Task<ScryfallCard?> SearchFallbackCardAsync(
             string cardName, CancellationToken cancellationToken) => throw new NotSupportedException();
 
