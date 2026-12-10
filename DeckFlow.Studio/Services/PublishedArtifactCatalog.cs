@@ -1,0 +1,133 @@
+using System.Globalization;
+using System.Text.Json;
+using DeckFlow.Core.Content;
+using DeckFlow.Core.Knowledge;
+
+namespace DeckFlow.Studio.Services;
+
+public sealed record PublishedArtifactSummary(
+    string RelativePath, string SourceSlug, string Source, string Title, string? Url,
+    string? VideoId, DateTimeOffset? GeneratedUtc, IReadOnlyList<string> Archetype,
+    IReadOnlyList<string> Bracket, IReadOnlyList<string> CardCategory, string SearchText,
+    bool ParseWarning);
+
+public sealed record PublishedArtifactCatalogResult(
+    string? Root, bool NotConfigured, IReadOnlyList<PublishedArtifactSummary> Items, string? Error = null);
+
+public sealed class PublishedArtifactCatalog(IPrivateKbRootProvider rootProvider)
+{
+    public async Task<PublishedArtifactCatalogResult> ListAsync()
+    {
+        string? root = null;
+        try
+        {
+            var kb = rootProvider.GetRoot();
+            root = kb.Root;
+            if (!Directory.Exists(kb.ContentKbDir) || IsLink(kb.ContentKbDir))
+            {
+                return new(root, true, []);
+            }
+
+            var items = new List<PublishedArtifactSummary>();
+            foreach (var directory in Directory.EnumerateDirectories(kb.ContentKbDir))
+            {
+                if (IsLink(directory))
+                {
+                    continue;
+                }
+
+                foreach (var file in Directory.EnumerateFiles(directory))
+                {
+                    if (!IsMarkdown(file) || IsLink(file))
+                    {
+                        continue;
+                    }
+
+                    var relativePath = Path.GetRelativePath(root, file).Replace('\\', '/');
+                    var slug = Path.GetFileName(directory);
+                    try
+                    {
+                        items.Add(Parse(relativePath, slug, await File.ReadAllTextAsync(file)));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        items.Add(Parse(relativePath, slug, ""));
+                    }
+                }
+            }
+
+            return new(root, false, items);
+        }
+        catch (InvalidOperationException)
+        {
+            return new(root, true, []);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(root, false, [], "Unable to read published artifacts.");
+        }
+    }
+
+    public async Task<string?> GetBodyAsync(string relativePath)
+    {
+        try
+        {
+            var root = rootProvider.GetRoot();
+            if (!IsMarkdown(relativePath)
+                || !ContentKbArtifactPath.TryResolveContained(root.Root, relativePath, out var file)
+                || !File.Exists(file) || IsLink(file)
+                || Path.GetDirectoryName(file) is not { } sourceDirectory
+                || IsLink(sourceDirectory)
+                || !string.Equals(Path.GetDirectoryName(sourceDirectory), root.ContentKbDir, StringComparison.OrdinalIgnoreCase)
+                || IsLink(root.ContentKbDir))
+            {
+                return null;
+            }
+
+            return ContentArtifactParser.SplitHeader(await File.ReadAllTextAsync(file)).Body;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsMarkdown(string path) => string.Equals(Path.GetExtension(path), ".md", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+
+    private static PublishedArtifactSummary Parse(string path, string slug, string raw)
+    {
+        var (header, body) = ContentArtifactParser.SplitHeader(raw);
+        var warning = header.Count == 0;
+        string? Value(string key) => header.TryGetValue(key, out var value) ? value.Trim().Trim('"', '\'') : null;
+        IReadOnlyList<string> Tags(string key)
+        {
+            if (!header.TryGetValue(key, out var value))
+            {
+                return [];
+            }
+
+            try
+            {
+                return JsonSerializer.Deserialize<string[]>(value) ?? [];
+            }
+            catch (JsonException)
+            {
+                warning = true;
+                return [];
+            }
+        }
+
+        var source = Value("source") ?? slug;
+        var title = Value("title") ?? Path.GetFileNameWithoutExtension(path);
+        var date = Value("generated_utc");
+        DateTimeOffset? generated = DateTimeOffset.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed) ? parsed : null;
+        warning |= date is not null && generated is null;
+        var archetype = Tags("archetype");
+        var bracket = Tags("bracket");
+        var category = Tags("card_category");
+        return new(path, slug, source, title, Value("url"), Value("video_id"), generated,
+            archetype, bracket, category, $"{title} {source} {body}", warning);
+    }
+}
