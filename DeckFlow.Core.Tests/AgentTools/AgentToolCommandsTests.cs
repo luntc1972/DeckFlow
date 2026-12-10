@@ -103,6 +103,7 @@ public sealed class AgentToolCommandsTests
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());
         var root = json.RootElement;
         Assert.True(root.GetProperty("ok").GetBoolean());
+        Assert.True(fixture.FlagsInitialized);
         Assert.Equal("commander-categories", root.GetProperty("tool").GetString());
         Assert.Equal("local", root.GetProperty("knowledgeSource").GetString());
         Assert.Equal("Tymna the Weaver", root.GetProperty("data").GetProperty("commanderName").GetString());

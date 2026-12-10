@@ -12,12 +12,13 @@ internal static class AgentToolCommands
     /// <summary>Creates the tool group with injected host and console dependencies.</summary>
     public static Command Build(
         Func<AgentToolHostOptions, ServiceProvider> hostFactory,
+        Func<IServiceProvider, CancellationToken, Task> initializeFeatureFlags,
         Func<string, string?> getEnv,
         TextWriter stdout,
         TextWriter stderr,
         TextReader stdin)
     {
-        var context = new AgentToolCommandContext(hostFactory, getEnv, stdout, stderr, stdin);
+        var context = new AgentToolCommandContext(hostFactory, initializeFeatureFlags, getEnv, stdout, stderr, stdin);
         var command = new Command("tool", "Run agent tools and emit a single JSON envelope.");
         command.AddCommand(CommanderCategoriesTool.Create(context));
         command.AddCommand(CategorySuggestTool.Create(context));
@@ -51,7 +52,7 @@ internal static class AgentToolCommands
         command.SetHandler(async (InvocationContext invocation) =>
         {
             var parsed = invocation.ParseResult;
-            var runner = new AgentToolRunner(context.HostFactory, CliFeatureFlagServices.InitializeFeatureFlagsAsync,
+            var runner = new AgentToolRunner(context.HostFactory, context.InitializeFeatureFlags,
                 context.GetEnv, context.Stdout, context.Stderr);
             invocation.ExitCode = await runner.RunAsync(
                 new AgentToolInvocation(command.Name, parsed.GetValueForOption(knowledgeSource),

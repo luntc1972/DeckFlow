@@ -14,7 +14,7 @@ internal sealed class AgentToolTestHost : IDisposable
     public Task<int> InvokeAsync<TService>(string arguments, TService service, TextWriter stdout, TextReader? stdin = null)
         where TService : class => new RootCommand
         {
-            AgentToolCommands.Build(_ => BuildHost(service), name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null,
+            AgentToolCommands.Build(_ => BuildHost(service), (_, _) => Task.CompletedTask, name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : null,
                 stdout, new StringWriter(), stdin ?? new StringReader("1 Sol Ring")),
         }.InvokeAsync(arguments);
 
@@ -22,9 +22,6 @@ internal sealed class AgentToolTestHost : IDisposable
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IFeatureFlagStore, FakeFeatureFlagStore>();
-        services.AddSingleton<FeatureFlagCache>();
-        services.AddSingleton<IFeatureFlagCache>(sp => sp.GetRequiredService<FeatureFlagCache>());
         services.AddSingleton<TService>(service);
         _provider = services.BuildServiceProvider();
         return _provider;
@@ -39,6 +36,7 @@ internal sealed class AgentToolTestHost : IDisposable
         TextWriter stdout, TextWriter stderr, TextReader stdin) where TService : class => new RootCommand
         {
             AgentToolCommands.Build(options => BuildKnowledgeHost(service, options),
+                (provider, token) => provider.GetRequiredService<FeatureFlagCache>().StartAsync(token),
                 name => name == "MTG_DATA_DIR" ? Path.GetTempPath() : name == "DECKFLOW_AGENT_API_KEY" ? ApiKey : null,
                 stdout, stderr, stdin),
         }.InvokeAsync(arguments);
