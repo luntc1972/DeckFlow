@@ -17,9 +17,9 @@ public sealed class PublishCoordinatorTests
     }
 
     [Fact]
-    public void PublishExportResult_PublicProperties_AreStatusWrittenPathsFailedArtifactPathAndPublishStateRecorded()
+    public void PublishExportResult_PublicProperties_AreStatusWrittenPathsFailedArtifactPathPublishStateRecordedAndSkippedUnpublishedPaths()
     {
-        Assert.Equal(new[] { "FailedArtifactPath", "PublishStateRecorded", "Status", "WrittenPaths" },
+        Assert.Equal(new[] { "FailedArtifactPath", "PublishStateRecorded", "SkippedUnpublishedPaths", "Status", "WrittenPaths" },
             typeof(PublishExportResult).GetProperties().Select(property => property.Name).OrderBy(name => name));
     }
 

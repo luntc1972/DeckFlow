@@ -173,7 +173,8 @@ public sealed class PublishPageTests : BunitContext
             }
 
             var orchestrator = new FakeContentKbOrchestrator { ApprovedRowsOnRead = _ => approved };
-            RenderPublish(root, rows, orchestrator);
+            var loggerProvider = new CapturingLoggerProvider();
+            RenderPublish(root, rows, orchestrator, loggerProvider);
             var coordinator = Services.GetRequiredService<PublishCoordinator>();
             var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), CancellationToken.None);
             var remaining = unpublished ? approved[1..] : approved;
@@ -184,6 +185,16 @@ public sealed class PublishPageTests : BunitContext
             Assert.Equal(expectedPaths, result.WrittenPaths);
             Assert.Equal(remaining.Select(row => (row.NaturalKeyType, row.NaturalKeyValue)), Assert.Single(_lastStore.StampCalls).Keys);
             Assert.Equal(unpublished ? new[] { approved[0].ArtifactPath } : Array.Empty<string>(), result.SkippedUnpublishedPaths);
+            var skipLogs = loggerProvider.Logger.Entries.Where(entry => entry.Level == LogLevel.Information &&
+                entry.Message.StartsWith("Skipped ") && entry.Message.EndsWith(" unpublished artifacts during export."));
+            if (unpublished)
+            {
+                Assert.Equal("Skipped 1 unpublished artifacts during export.", Assert.Single(skipLogs).Message);
+            }
+            else
+            {
+                Assert.Empty(skipLogs);
+            }
         }
         finally
         {

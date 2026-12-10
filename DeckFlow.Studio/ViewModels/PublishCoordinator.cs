@@ -104,7 +104,10 @@ public sealed class PublishCoordinator
                 }
             }
             exportRows = remainingRows;
-            _logger.LogInformation("Skipped {SkippedUnpublishedCount} unpublished artifacts during export.", skippedUnpublishedPaths.Count);
+            if (skippedUnpublishedPaths.Count > 0)
+            {
+                _logger.LogInformation("Skipped {SkippedUnpublishedCount} unpublished artifacts during export.", skippedUnpublishedPaths.Count);
+            }
             copiedArtifactPaths = await _orchestrator.CopyApprovedArtifactsToPrivateKbRootAsync(
                 dataRoot, privateKbRoot.Root, exportRows.Select(row => row.ArtifactPath).ToArray(), cancellationToken).ConfigureAwait(false);
         }
