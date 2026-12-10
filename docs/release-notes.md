@@ -6,6 +6,16 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### 2026.12.7 — Seed-free Studio publish and CLI agent API (2026-12-09)
+
+- **Studio publish:** Publish no longer writes the content-index seed file (`index-seed.json`). It copies approved content bodies into the private root and records the export stamp only after the copy succeeds. This replaces the 2026.12.5 behavior, which also required a successful seed export.
+- **Studio startup:** Studio no longer backfills seed ownership at startup. On first start, existing local databases drop the unused `seed_managed` column; no content rows are changed.
+- **CLI:** The `content-index-export` command is removed.
+- **Agent API:** The site serves read-only category knowledge at `/api/category-knowledge` to callers presenting the agent API key (`DECKFLOW_AGENT_API_KEY`). Requests without a valid key, or with the wrong HTTP method, get 404.
+- **CLI remote knowledge:** With `DECKFLOW_AGENT_API_URL` and `DECKFLOW_AGENT_API_KEY` set, CLI tools read production category knowledge over that API instead of a database connection. These runs never write to the site, and after one API failure every later read in the run fails too.
+- **CLI manabase:** The manabase command runs the same analysis pipeline as the Manabase page, including the community baseline block. `--bracket <2-5>` overrides the bracket.
+- **Commander categories:** Commander category lookups load their rows once instead of twice.
+
 ### 2026.12.6 — Cut Lab lock controls (2026-12-08)
 
 - **Lock controls:** Lock changes affecting the proposal or Kept and Deferred lists refresh them from the server. While that refresh or any decision, Re-run all rounds, what-if, adjustment, plan, or role-override request is pending, lock controls and Delete package are disabled; other Cut Lab requests cannot start while a lock refresh is pending. If the refresh fails, the lock change is undone and "Couldn't apply lock — try again." appears next to the control you used. This replaces the 2026.12.3 behavior where the local lock was retained after a refresh failure, and the 2026.12.4 behavior where lock changes during a pending request were accepted and then reverted.

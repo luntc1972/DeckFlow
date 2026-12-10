@@ -20,7 +20,7 @@ public sealed class AddContentKbOrchestratorDiTests
         var distill = scope.ServiceProvider.GetRequiredService<IDistillOrchestrator>();
         var maintenance = scope.ServiceProvider.GetRequiredService<IContentMaintenanceOrchestrator>();
         var sourceManager = scope.ServiceProvider.GetRequiredService<IContentSourceManager>();
-        var exporter = scope.ServiceProvider.GetRequiredService<IContentIndexExporter>();
+        var exporter = scope.ServiceProvider.GetRequiredService<IApprovedArtifactPublisher>();
 
         Assert.Same(concrete, facade);
         Assert.Same(concrete, harvest);

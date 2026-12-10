@@ -89,12 +89,6 @@ public partial class Program
             await app.Services.GetRequiredService<ContentBodyHashBackfill>().RunAsync();
             Log.Information("Content KB body-hash backfill completed for the local content-kb.db store.");
 
-            // Why (SYNC-17/D-02): seed_managed backfill against the SAME local content-kb.db
-            // store, using the private KB root's seed. Skips entirely (zero writes) when the
-            // private root is unset or the seed file can't be read (T-91-07) - never crashes startup.
-            await app.Services.GetRequiredService<SeedManagedBackfill>().RunAsync();
-            Log.Information("Content KB seed_managed backfill completed for the local content-kb.db store.");
-
             if (!app.Environment.IsDevelopment())
             {
                 app.UseExceptionHandler("/Error");
@@ -205,11 +199,6 @@ public partial class Program
         // Why: run the local content database backfill at startup.
         builder.Services.AddSingleton<IContentArtifactBodyResolver, StudioContentArtifactBodyResolver>();
         builder.Services.AddSingleton<ContentBodyHashBackfill>();
-        // Why (SYNC-17/D-02): host-agnostic seed_managed backfill, bound to the SAME local
-        // content-kb.db store above. StudioSeedKeyMembershipSource resolves the private
-        // content-kb/seed/index-seed.json for local Studio use.
-        builder.Services.AddSingleton<ISeedKeyMembershipSource, StudioSeedKeyMembershipSource>();
-        builder.Services.AddSingleton<SeedManagedBackfill>();
         builder.Services.AddSingleton<IBlockedVideoStore>(_ => new BlockedVideoStore(contentKbDatabasePath));
         // Why: curated creator list (SRC-01) + skipped-candidate list (HSEL-02/03) live in
         // content-kb.db beside the blocked list; schema is ensured lazily on first use.
@@ -275,7 +264,7 @@ public partial class Program
         builder.Services.AddSingleton<PublishStateDeriver>();
         builder.Services.AddSingleton<CreatorSuppressionRowFilter>();
         builder.Services.AddScoped<ContentKbOrchestratorSmokeService>();
-        // Why: Publish page orchestration (private-root seed export / artifact copy), extracted
+        // Why: Publish page orchestration (private-root artifact copy), extracted
         // from the page code-behind (H1). Scoped because it depends on the scoped
         // IContentKbOrchestrator — a singleton would capture it (captive dependency).
         builder.Services.AddScoped<DeckFlow.Studio.ViewModels.PublishCoordinator>();

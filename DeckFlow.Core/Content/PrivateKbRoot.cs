@@ -12,6 +12,16 @@ public sealed class PrivateKbRoot
         : StringComparison.Ordinal;
 
     /// <summary>
+    /// Determines whether two paths identify the same directory after path normalization.
+    /// </summary>
+    internal static bool IsSameDirectory(string first, string second)
+    {
+        // Why: equivalent root spellings must not cause artifacts to be copied onto themselves.
+        return string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)), PathComparison);
+    }
+
+    /// <summary>
     /// The environment variable that supplies the private KB root.
     /// </summary>
     public const string EnvironmentVariableName = "DECKFLOW_KB_ROOT";
@@ -54,11 +64,6 @@ public sealed class PrivateKbRoot
     /// Gets the Content KB artifact directory.
     /// </summary>
     public string ContentKbDir => Path.Combine(Root, "content-kb");
-
-    /// <summary>
-    /// Gets the Content KB index seed file path.
-    /// </summary>
-    public string SeedFile => Path.Combine(ContentKbDir, "seed", "index-seed.json");
 
     /// <summary>
     /// Gets the creator-style seed directory.

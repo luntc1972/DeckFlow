@@ -130,7 +130,7 @@ public sealed class PublishPageTests : BunitContext
             var rows = new[] { MakeApprovedRow(1, "first") };
             var orchestrator = new FakeContentKbOrchestrator
             {
-                ApprovedRowsOnRead = _ => [ContentIndexExportRow.From(rows[0])],
+                ApprovedRowsOnRead = _ => [ApprovedArtifact.From(rows[0])],
             };
             var cut = RenderPublish(root, rows, orchestrator);
 
@@ -140,7 +140,7 @@ public sealed class PublishPageTests : BunitContext
 
             cut.WaitForAssertion(() =>
             {
-                Assert.Single(orchestrator.ExportToFilePaths);
+                Assert.Single(orchestrator.CopyArtifactsCalls);
                 Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
                 Assert.Single(_lastStore.StampCalls);
                 Assert.Empty(cut.FindAll(".badge.bg-secondary"));
@@ -170,7 +170,7 @@ public sealed class PublishPageTests : BunitContext
 
             cut.WaitForAssertion(() =>
             {
-                Assert.Single(orchestrator.ExportToFilePaths);
+                Assert.Single(orchestrator.CopyArtifactsCalls);
                 Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
                 Assert.Equal("Exported, but the publish state could not be recorded.", cut.Find(".alert-warning").TextContent);
                 Assert.Empty(cut.FindAll(".alert-danger"));
@@ -217,34 +217,6 @@ public sealed class PublishPageTests : BunitContext
     }
 
     [Fact]
-    public async Task ExportToPrivateRoot_SeedExportFailure_ShowsPrefixedMessage()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        try
-        {
-            var orchestrator = new FakeContentKbOrchestrator
-            {
-                CannedExportResult = new ContentIndexExportResult
-                {
-                    Success = false,
-                    Message = "seed unavailable",
-                },
-            };
-            var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "first") }, orchestrator);
-
-            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
-            await cut.ClickAsync("button.btn-primary");
-
-            cut.WaitForAssertion(() => Assert.Equal("Seed export failed — seed unavailable", cut.Find(".alert-danger").TextContent));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
     public async Task ExportToPrivateRoot_ReloadFindsNoApprovedRows_ShowsMessageAndDisablesExport()
     {
         var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
@@ -262,7 +234,7 @@ public sealed class PublishPageTests : BunitContext
             {
                 Assert.Contains("Nothing is approved for export.", cut.Markup);
                 Assert.True(cut.Find("button.btn-primary").HasAttribute("disabled"));
-                Assert.Empty(orchestrator.ExportToFilePaths);
+                Assert.Empty(orchestrator.CopyArtifactsCalls);
             });
         }
         finally
@@ -330,9 +302,10 @@ public sealed class PublishPageTests : BunitContext
         {
             var loggerProvider = new CapturingLoggerProvider();
             var exception = new InvalidOperationException("connection string password=hunter2");
-            var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "first") }, new FakeContentKbOrchestrator { ThrowOnExport = exception }, loggerProvider);
+            var cut = RenderPublish(root, new[] { MakeApprovedRow(1, "first") }, new FakeContentKbOrchestrator(), loggerProvider);
 
             cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            _lastStore.ThrowOnApprovedRead = exception;
             await cut.ClickAsync("button.btn-primary");
 
             cut.WaitForAssertion(() =>

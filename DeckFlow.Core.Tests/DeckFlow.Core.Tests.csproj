@@ -21,10 +21,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="Orchestration/Fixtures/index-seed.golden.json">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <TargetPath>Fixtures/index-seed.golden.json</TargetPath>
-    </None>
     <None Include="StatedRulesExtraction/Fixtures/bramble-hollow-transcript.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <TargetPath>Fixtures/bramble-hollow-transcript.txt</TargetPath>

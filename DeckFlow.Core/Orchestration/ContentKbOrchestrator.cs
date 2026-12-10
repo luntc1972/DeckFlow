@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Text.Json;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
@@ -29,7 +28,6 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly string _artifactRoot;
     private readonly ILogger<ContentKbOrchestrator> _logger;
-    private readonly Func<string, string, CancellationToken, Task> _writeTextAsync = File.WriteAllTextAsync;
 
     /// <summary>
     /// Initializes a new Content KB orchestrator from the host-provided stores, services, and artifact-root options.
@@ -93,29 +91,6 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         _artifactRoot = options.ArtifactRoot;
         ArgumentException.ThrowIfNullOrWhiteSpace(_artifactRoot);
         _logger = logger ?? NullLogger<ContentKbOrchestrator>.Instance;
-    }
-
-    // Allows tests to interrupt a seed write after bytes have reached disk.
-    internal ContentKbOrchestrator(
-        IContentSourceStore sourceStore,
-        IContentVideoStore videoStore,
-        IContentSiteIndexStore indexStore,
-        IBlockedVideoStore blockedVideoStore,
-        IContentHarvestRunStore runStore,
-        ILlmSpendLedger llmLedger,
-        IWhisperSpendLedger whisperLedger,
-        ILlmDistillationService distiller,
-        IYouTubeChannelVideoLister lister,
-        ITranscriptSource transcriptSource,
-        IFfmpegAudioChunker chunker,
-        Func<DateTimeOffset> utcNow,
-        ContentKbOrchestratorOptions options,
-        ILogger<ContentKbOrchestrator>? logger,
-        Func<string, string, CancellationToken, Task> writeTextAsync)
-        : this(sourceStore, videoStore, indexStore, blockedVideoStore, runStore, llmLedger,
-            whisperLedger, distiller, lister, transcriptSource, chunker, utcNow, options, logger)
-    {
-        _writeTextAsync = writeTextAsync ?? throw new ArgumentNullException(nameof(writeTextAsync));
     }
 
     /// <inheritdoc />
@@ -749,91 +724,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     }
 
     /// <inheritdoc />
-    public async Task<ContentIndexExportResult> ExportIndexAsync(
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var exportRows = await GetApprovedExportRowsAsync(cancellationToken).ConfigureAwait(false);
-            return new ContentIndexExportResult
-            {
-                Success = true,
-                Rows = exportRows,
-                RowCount = exportRows.Count,
-            };
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return new ContentIndexExportResult
-            {
-                Success = false,
-                Message = exception.Message,
-            };
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task<ContentIndexExportResult> ExportIndexToFileAsync(
-        string seedPath,
-        IReadOnlyList<ContentIndexExportRow> exportRows,
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(seedPath);
-        ArgumentNullException.ThrowIfNull(exportRows);
-        try
-        {
-            var json = JsonSerializer.Serialize(
-                exportRows,
-                new JsonSerializerOptions
-                {
-                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                    WriteIndented = true,
-                });
-
-            // Why: WriteIndented on Windows may emit \r\n; D-13 / SC5 require pure LF so a
-            // Windows-run Studio never commits a CRLF seed file into the repo.
-            var body = json.Replace("\r\n", "\n") + "\n";
-
-            var dir = Path.GetDirectoryName(seedPath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            var temporaryPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(seedPath))!,
-                "." + Path.GetFileName(seedPath) + "." + Guid.NewGuid().ToString("N") + ".tmp");
-            try
-            {
-                await _writeTextAsync(temporaryPath, body, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporaryPath, seedPath, overwrite: true);
-            }
-            finally
-            {
-                File.Delete(temporaryPath);
-            }
-
-            return new ContentIndexExportResult
-            {
-                Success = true,
-                Rows = exportRows,
-                RowCount = exportRows.Count,
-            };
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return new ContentIndexExportResult
-            {
-                Success = false,
-                Message = exception.Message,
-            };
-        }
-    }
-
-    /// <inheritdoc />
-    public Task<IReadOnlyList<string>> CopyArtifactsToRepoAsync(
+    public Task<IReadOnlyList<string>> CopyApprovedArtifactsToPrivateKbRootAsync(
         string dataRoot,
         string targetRoot,
         IReadOnlyList<string> artifactPaths,
@@ -845,6 +736,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
         var dataRootFull = Path.GetFullPath(dataRoot);
         var targetRootFull = Path.GetFullPath(targetRoot);
+
+        if (PrivateKbRoot.IsSameDirectory(dataRootFull, targetRootFull))
+        {
+            throw new ArgumentException("The target root must be a different directory from the data root.", nameof(targetRoot));
+        }
 
         var copiedPaths = new List<string>(artifactPaths.Count);
         foreach (var artifactPath in artifactPaths)
@@ -859,7 +755,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                 var destFull = ResolveContainedPath(targetRootFull, artifactPath);
 
                 // Why: missing/unreadable source is a publish-blocking error (D-10); never
-                // silently skip — callers must not commit a seed referencing absent files.
+                // silently skip — callers must not publish absent files.
                 if (!File.Exists(sourceFull))
                 {
                     throw new InvalidOperationException(
@@ -930,12 +826,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(
+    public async Task<IReadOnlyList<ApprovedArtifact>> GetApprovedArtifactsAsync(
         CancellationToken cancellationToken = default)
     {
-        await _indexStore.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         var rows = await _indexStore.GetApprovedRowsAsync(cancellationToken).ConfigureAwait(false);
-        return rows.Select(ContentIndexExportRow.From).ToList();
+        return rows.Select(ApprovedArtifact.From).ToList();
     }
 
     private async Task<HarvestResult> HarvestExplicitVideoIdsAsync(

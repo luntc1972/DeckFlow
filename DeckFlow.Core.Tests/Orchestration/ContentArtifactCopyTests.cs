@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Tests;
 
 /// <summary>
 /// Pins the copy behavior, missing-source error, and traversal rejection of
-/// <see cref="DeckFlow.Core.Orchestration.IContentIndexExporter.CopyArtifactsToRepoAsync"/>.
+/// <see cref="DeckFlow.Core.Orchestration.IApprovedArtifactPublisher.CopyApprovedArtifactsToPrivateKbRootAsync"/>.
 /// </summary>
 public sealed class ContentArtifactCopyTests : IDisposable
 {
@@ -34,7 +34,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyArtifactsToRepoAsync_CopiesApprovedArtifactIntoRepo()
+    public async Task CopyApprovedArtifactsToPrivateKbRootAsync_CopiesApprovedArtifactIntoRepo()
     {
         // Arrange
         const string slug = "test-source";
@@ -73,7 +73,22 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyArtifactsToRepoAsync_MissingSource_Throws()
+    public async Task CopyApprovedArtifactsToPrivateKbRootAsync_TargetRootSameAsDataRoot_ThrowsArgumentExceptionAndLeavesSourceUnchanged()
+    {
+        const string artifactPath = "content-kb/test-source/yt-copy-same.md";
+        var sourceFile = Path.Combine(_tempDir, artifactPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(sourceFile)!);
+        var body = new byte[] { 65, 13, 10, 66 };
+        await File.WriteAllBytesAsync(sourceFile, body);
+        var orchestrator = CreateOrchestrator(_indexStore);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => orchestrator.CopyApprovedArtifactsToPrivateKbRootAsync(
+            _tempDir, _tempDir + Path.DirectorySeparatorChar, [artifactPath]));
+        Assert.Equal(body, await File.ReadAllBytesAsync(sourceFile));
+    }
+
+    [Fact]
+    public async Task CopyApprovedArtifactsToPrivateKbRootAsync_MissingSource_Throws()
     {
         // Arrange
         const string slug = "test-source";
@@ -99,7 +114,7 @@ public sealed class ContentArtifactCopyTests : IDisposable
     }
 
     [Fact]
-    public async Task CopyArtifactsToRepoAsync_RejectsTraversalPath()
+    public async Task CopyApprovedArtifactsToPrivateKbRootAsync_RejectsTraversalPath()
     {
         // Arrange: build an export row with a ".." traversal in the artifact path and
         // test the containment guard directly.

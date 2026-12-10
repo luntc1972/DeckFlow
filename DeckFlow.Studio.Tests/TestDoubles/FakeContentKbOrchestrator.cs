@@ -4,31 +4,22 @@ namespace DeckFlow.Studio.Tests;
 
 /// <summary>
 /// Minimal fake for <see cref="IContentKbOrchestrator"/>.
-/// ExportIndexToFileAsync, GetApprovedExportRowsAsync, ExportIndexAsync, and the three
+/// GetApprovedArtifactsAsync, CopyApprovedArtifactsToPrivateKbRootAsync, and the three
 /// content maintenance methods are wired to canned returns; all other inherited interface
 /// members throw NotImplementedException.
 /// </summary>
 internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
 {
     // ── Canned returns ──────────────────────────────────────────────────────
-    public ContentIndexExportResult CannedExportResult { get; set; } = new()
-    {
-        Success = true,
-        RowCount = 1,
-        Rows = Array.Empty<ContentIndexExportRow>(),
-    };
-
     public BlockedVideoListResult CannedBlockedResult { get; set; } = new();
 
     public ContentMaintenanceResult CannedMaintenanceResult { get; set; } = new() { Success = true };
 
     // ── Call recording ──────────────────────────────────────────────────────
-    public List<string> ExportToFilePaths { get; } = new();
     public int ApprovedRowReadCount { get; private set; }
-    public Func<int, IReadOnlyList<ContentIndexExportRow>>? ApprovedRowsOnRead { get; set; }
-    public IReadOnlyList<ContentIndexExportRow> SeedRows { get; private set; } = [];
+    public Func<int, IReadOnlyList<ApprovedArtifact>>? ApprovedRowsOnRead { get; set; }
 
-    public Task<IReadOnlyList<ContentIndexExportRow>> GetApprovedExportRowsAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<ApprovedArtifact>> GetApprovedArtifactsAsync(CancellationToken cancellationToken = default)
     {
         ApprovedRowReadCount++;
         if (ThrowOnApprovedRowRead is not null)
@@ -48,31 +39,10 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
 
     public Exception? ThrowOnCopy { get; set; }
 
-    public Exception? ThrowOnExport { get; set; }
-
-    public Action? AfterExport { get; set; }
-
     public Action? OnCopyArtifacts { get; set; }
 
-    // ── IContentIndexExporter (exercised by Publish.razor) ──────────────────
-    public Task<ContentIndexExportResult> ExportIndexToFileAsync(
-        string seedPath,
-        IReadOnlyList<ContentIndexExportRow> exportRows,
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default)
-    {
-        SeedRows = exportRows;
-        ExportToFilePaths.Add(seedPath);
-        if (ThrowOnExport is not null)
-        {
-            throw ThrowOnExport;
-        }
-
-        AfterExport?.Invoke();
-        return Task.FromResult(CannedExportResult);
-    }
-
-    public Task<IReadOnlyList<string>> CopyArtifactsToRepoAsync(
+    // ── IApprovedArtifactPublisher (exercised by Publish.razor) ──────────────────
+    public Task<IReadOnlyList<string>> CopyApprovedArtifactsToPrivateKbRootAsync(
         string dataRoot,
         string repoRoot,
         IReadOnlyList<string> artifactPaths,
@@ -89,11 +59,6 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
         // bodies (not a canned set) — the real orchestrator returns the copied paths verbatim.
         return Task.FromResult(artifactPaths);
     }
-
-    public Task<ContentIndexExportResult> ExportIndexAsync(
-        IOrchestratorProgress? progress = null,
-        CancellationToken cancellationToken = default)
-        => Task.FromResult(CannedExportResult);
 
     // ── IHarvestOrchestrator ────────────────────────────────────────────────
     public Task<HarvestResult> HarvestAsync(

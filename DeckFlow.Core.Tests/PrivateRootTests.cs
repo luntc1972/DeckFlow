@@ -29,7 +29,6 @@ public sealed class PrivateRootTests
 
         Assert.Equal(Path.GetFullPath(root.Path), result.Root);
         Assert.Equal(Path.Combine(result.Root, "content-kb"), result.ContentKbDir);
-        Assert.Equal(Path.Combine(result.Root, "content-kb", "seed", "index-seed.json"), result.SeedFile);
         Assert.Equal(Path.Combine(result.Root, "creator-style-seed"), result.CreatorStyleSeedDir);
     }
 

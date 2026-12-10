@@ -54,9 +54,9 @@ already-distilled video** in that DB. If empty, browse a channel + distill one v
 
 Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profile`), and YouTube Export (`/youtube-export`). The Creators page (`/creators`) allows local Suppress and Unsuppress actions; Harvest and Review honor them immediately without purging content.
 
-Set `DECKFLOW_KB_ROOT` to the private directory containing `content-kb/`. Studio uses this before the optional `ContentKb:PrivateRoot` configuration setting. Publish exports to this private root for manual review and commit. Published means exported locally, not deployed. The public site no longer serves the corpus. Studio no longer synchronizes with production.
+Set `DECKFLOW_KB_ROOT` to the private directory containing `content-kb/`. Studio uses this before the optional `ContentKb:PrivateRoot` configuration setting. Publish exports to this private root for manual review and commit. The private root must be a different folder from Studio's data directory; Publish refuses to run when they are the same. Published means exported locally, not deployed. The public site no longer serves the corpus. Studio no longer synchronizes with production.
 
-Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after both the seed export and artifact copy succeed. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. If a body copy fails part-way through, bodies copied before the failure are already updated, while the previous seed (and its body hashes) is kept until the next successful export. After a fully successful export and stamp, Publish removes stale Markdown bodies no longer referenced by the seed and leaves empty directories in place.
+Home and Review show four publish states: **Never published** (no export stamp), **Published-hidden** (previously exported but currently hidden), **Local-newer** (visible, with a local index newer than the export stamp), and **Published** (visible and up to date). Home no longer displays a production connection indicator. Publish records the export stamp for exported index entries only after the artifact copy succeeds. If recording fails after successful file writes, Studio warns “Exported, but the publish state could not be recorded.” The files remain exported. If a body copy fails part-way through, bodies copied before the failure are already updated, and no export stamp is recorded. Export never deletes files in the private root.
 
 Unsuppress removes only the creator's own canonical-slug entry. If another creator's entry matches, the Creators page shows “Suppressed by another creator's entry.” Harvest includes current Creators display names in the representations passed to its suppression filter.
 
@@ -66,14 +66,13 @@ Unsuppress removes only the creator's own canonical-slug entry. If another creat
 
 Run CLI commands from the repository root. Every command below accepts `--db`; without it, the CLI uses `<cwd>/artifacts/content-kb.db`, not Studio's database. Set `--db` explicitly to your Studio database if operating on Studio data. The creator deck cache lives next to that database in `creator-deck-cache.db`.
 
-Set `DECKFLOW_KB_ROOT` to an existing private directory outside the product checkout. The CLI resolves working artifacts to `MTG_DATA_DIR/content-kb` when set, otherwise `DECKFLOW_KB_ROOT/content-kb`; this is independent of `--db`. Studio instead works in its own data directory's `content-kb` subdirectory. When sharing a Studio database with CLI operations that read or write working artifacts, point `MTG_DATA_DIR` at the Studio data directory for those commands only. The default export destination is `DECKFLOW_KB_ROOT/content-kb/seed/index-seed.json`, overridable with `--output`.
+Set `DECKFLOW_KB_ROOT` to an existing private directory outside the product checkout. The CLI resolves working artifacts to `MTG_DATA_DIR/content-kb` when set, otherwise `DECKFLOW_KB_ROOT/content-kb`; this is independent of `--db`. Studio instead works in its own data directory's `content-kb` subdirectory. When sharing a Studio database with CLI operations that read or write working artifacts, point `MTG_DATA_DIR` at the Studio data directory for those commands only.
 
-### Harvest, distill and export
+### Harvest and distill
 
 - `content-source-add` registers a source; `--url` and `--name` are required. `--type` defaults to `youtube_channel`; `podcast_rss` can also be registered, but harvest processes YouTube sources only.
 - `harvest` fetches transcripts for enabled YouTube sources only. No required options; `--limit` defaults to five recent videos per source. `--enable-whisper` enables the optional audio fallback. For explicit `--video-ids`, supply `--source-id` when more than one YouTube source is enabled.
 - `distill` processes harvested transcripts into artifacts. No required options; `--limit` defaults to five per enabled source, `--dry-run` estimates spend without processing, and `--video-ids` selects specific pending entries instead of applying the limit.
-- `content-index-export` writes the index JSON seed for manual review and commit in the private repository. No required options; this is an index export, not the Studio publish workflow.
 
 Example invocations (replace the placeholder URL with the desired channel URL):
 
@@ -81,7 +80,6 @@ Example invocations (replace the placeholder URL with the desired channel URL):
 dotnet run --project DeckFlow.CLI -- content-source-add --url https://www.youtube.com/@ExampleChannel --name "Example Channel"
 dotnet run --project DeckFlow.CLI -- harvest --limit 5
 dotnet run --project DeckFlow.CLI -- distill --limit 5
-dotnet run --project DeckFlow.CLI -- content-index-export
 ```
 
 ### Creator Style seeding
