@@ -467,7 +467,7 @@
             @if (Model.CommunityBaseline is { } baseline)
             {
                 var bracketLabel = ManabaseWording.BracketLabel(baseline.Bracket);
-                var detected = baseline.BracketSource == ManabaseBracketSource.Auto ? " (auto-detected)" : null;
+                var detected = baseline.BracketSource == ManabaseBracketSource.Auto ? $" ({ManabaseWording.AutoDetected})" : null;
                 var fromEdhrec = baseline.ValueSource is ManabaseBaselineSource.Commander or ManabaseBaselineSource.Blended;
                 <p class="manabase-summary-lands manabase-community-baseline">
                     @if (baseline.CommanderDisplayName is { } commanderName)

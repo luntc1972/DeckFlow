@@ -269,8 +269,6 @@ public sealed class ManabaseCommandRunnerTests
         Assert.Contains(expected, output);
     }
 
-    private const string ExpectedFocusedTierNote = "Note: the website would show Casual results for this deck because analysis.manabase.focused-tier is off; the CLI still runs --mode focused.";
-
     [Theory]
     [InlineData(ManabaseMode.Focused, false, true)]
     [InlineData(ManabaseMode.Focused, true, false)]
@@ -285,26 +283,7 @@ public sealed class ManabaseCommandRunnerTests
             flags.Flags[ManabaseAnalysisService.FocusedTierFlagKey] = enabled.Value;
         }
 
-        Assert.Equal(expected ? ExpectedFocusedTierNote : null, ManabaseCommandRunner.FocusedTierNote(mode, new CliBaselineFlagOverlay(flags)));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ExecuteAsync_FocusedTierNote_OnlyWritesErrorAndPreservesMode(bool enabled)
-    {
-        var flags = new CliBaselineFlagOverlayTests.FakeCache();
-        flags.Flags[ManabaseAnalysisService.FocusedTierFlagKey] = enabled;
-        var options = new ManabaseAnalysisOptions { Mode = ManabaseMode.Focused };
-        var fake = new FakeService(Result());
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        var note = ManabaseCommandRunner.FocusedTierNote(options.Mode, new CliBaselineFlagOverlay(flags));
-        int code = await ManabaseCommandRunner.ExecuteAsync(fake, Url, options, false, output, error, focusedTierNote: note);
-        Assert.Equal(0, code);
-        Assert.Equal(enabled ? string.Empty : ExpectedFocusedTierNote + Environment.NewLine, error.ToString());
-        Assert.DoesNotContain(ExpectedFocusedTierNote, output.ToString());
-        Assert.Equal(ManabaseMode.Focused, fake.Options!.Mode);
+        Assert.Equal(expected ? ManabaseCommandRunner.WebsiteFocusedTierNote : null, ManabaseCommandRunner.FocusedTierNote(mode, new CliBaselineFlagOverlay(flags)));
     }
 
     private sealed class FakeBracketClassifier(int bracket) : IBracketClassificationService

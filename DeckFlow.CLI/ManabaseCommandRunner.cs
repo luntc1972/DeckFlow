@@ -38,7 +38,11 @@ internal static class ManabaseCommandRunner
             options = await ResolveBracketAsync(options, scope.ServiceProvider.GetRequiredService<IBracketClassificationService>(), source,
                 scope.ServiceProvider.GetRequiredService<ILogger<ManabaseRunService>>());
             string? focusedTierNote = FocusedTierNote(options.Mode, scope.ServiceProvider.GetRequiredService<IFeatureFlagCache>());
-            int code = await ExecuteAsync(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>(), source, options, includeSwapPrompt, Console.Out, Console.Error, focusedTierNote);
+            if (focusedTierNote is not null)
+            {
+                Console.Error.WriteLine(focusedTierNote);
+            }
+            int code = await ExecuteAsync(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>(), source, options, includeSwapPrompt, Console.Out, Console.Error);
             ScryfallCacheStatisticsReporter.Report(provider.GetRequiredService<ScryfallCollectionCardCache>());
             return code;
         }
@@ -116,32 +120,20 @@ internal static class ManabaseCommandRunner
             return options;
         }
 
-        // Why: TryBuildAnalysisInput sets only these four properties, and options has no copy method.
-        return new ManabaseAnalysisOptions
-        {
-            Mode = options.Mode,
-            CommanderImportance = options.CommanderImportance,
-            Bracket = bracket,
-            BracketSource = source
-        };
+        return options with { Bracket = bracket, BracketSource = source };
     }
 
-    private const string WebsiteFocusedTierNote = "Note: the website would show Casual results for this deck because analysis.manabase.focused-tier is off; the CLI still runs --mode focused.";
+    internal const string WebsiteFocusedTierNote = "Note: the website would show Casual results for this deck because analysis.manabase.focused-tier is off; the CLI still runs --mode focused.";
 
     internal static string? FocusedTierNote(ManabaseMode mode, IFeatureFlagCache featureFlags) =>
         mode == ManabaseMode.Focused && !ManabaseRunService.IsFocusedTierEnabled(featureFlags)
             ? WebsiteFocusedTierNote
             : null;
 
-    internal static async Task<int> ExecuteAsync(IManabaseAnalysisService analysisService, string deckSource, ManabaseAnalysisOptions options, bool includeSwapPrompt, TextWriter output, TextWriter error, string? focusedTierNote = null, CancellationToken cancellationToken = default)
+    internal static async Task<int> ExecuteAsync(IManabaseAnalysisService analysisService, string deckSource, ManabaseAnalysisOptions options, bool includeSwapPrompt, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         try
         {
-            if (focusedTierNote is not null)
-            {
-                error.WriteLine(focusedTierNote);
-            }
-
             var result = await analysisService.AnalyzeAsync(deckSource, deckName: null, options, cancellationToken);
             if (result.CommanderSelectionRequired || result.Report is null)
             {
@@ -192,7 +184,7 @@ internal static class ManabaseCommandRunner
             string source = baseline.BracketSource switch
             {
                 ManabaseBracketSource.Override => ", from --bracket",
-                ManabaseBracketSource.Auto => ", auto-detected",
+                ManabaseBracketSource.Auto => $", {ManabaseWording.AutoDetected}",
                 _ => ", from --mode"
             };
             if (baseline.CommanderDisplayName is null)

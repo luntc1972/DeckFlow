@@ -58,7 +58,7 @@ public interface IManabaseAnalysisService
 /// one object so the parameter list does not telescope as more modes are added. Defaults keep the
 /// historic Casual / Standard behavior for any caller that omits them.
 /// </summary>
-public sealed class ManabaseAnalysisOptions
+public sealed record ManabaseAnalysisOptions
 {
     /// <summary>The analysis profile (Casual default, cEDH lowers the land target).</summary>
     public ManabaseMode Mode { get; init; } = ManabaseMode.Casual;
