@@ -55,6 +55,8 @@ cards plus its linked mana support, laid over the immutable command zone from th
 looks up each card in the selected configuration using Scryfall card data through DeckFlow's shared
 Scryfall rate limit. It remembers found cards for a day and names Scryfall reports as not found for
 an hour; other unresolved names are not remembered.
+Compile and Download share a per-client lookup limit. If you exceed it, the request returns HTTP
+429 and you see "Too many Deck Modules requests. Wait a minute and try again."
 
 The report covers three Commander checks:
 
@@ -75,8 +77,9 @@ ten cards, with the rest behind "Show the other N card(s)", which opens the hidd
 Download, Copy and Export still work.
 
 When the commander cannot be verified, the color identity check does not run and the report says
-so. When every check passed for every card, the report shows **No legality findings.** followed by
-the "Checked with Scryfall card data" sentence.
+so. If lookup is turned off, the report says legality was not checked. Only a verified configuration
+with no findings or notices shows **No legality findings.** followed by the "Checked with Scryfall
+card data" sentence.
 
 While a compile runs, the Compile button reads "Compiling…", and the previous report stays on
 screen until the new one replaces it, unless the configuration was edited in the meantime or the
@@ -88,7 +91,7 @@ Compile also reports:
 
 ## Per-configuration analysis
 
-Once a configuration compiles clean, run analysis to see what it actually changes, compared against
+Once alternatives are balanced, run analysis to see what it actually changes, compared against
 your existing Mana Base and Bracket/Game Changer signals rather than a new invented score:
 
 - **Mana-base deltas** — how this configuration's linked mana support shifts land count and
@@ -114,7 +117,11 @@ ordinary empty Mana Base form with a notice instead of an error.
 ## Export
 
 Copy or download the selected configuration's complete list alongside its IN/OUT/reset swap
-checklist, ready to paste back into Moxfield or Archidekt.
+checklist, ready to paste back into Moxfield or Archidekt. Both include a legality section when
+applicable, with findings and notices (including unverified cards), verified clearance or a statement
+that lookup was turned off. Download checks legality again before producing the file; Copy uses the
+current report. If the downloaded result differs, a notice tells you to compile again to update the
+report and Copy.
 
 Deck Modules is behind the `tool.deck-modules.enabled` feature flag and lives in the Analyze section
 of the tools nav.
