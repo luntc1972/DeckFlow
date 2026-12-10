@@ -407,6 +407,17 @@ public sealed class CardDiscoveryServiceTests
         Assert.Equal("Duplicate commander: Leader", exception.Message);
     }
 
+    [Theory]
+    [InlineData(false, "Specify commander names or a deck source.")]
+    [InlineData(true, "Specify either commander names or a deck source, not both.")]
+    public async Task DiscoverAsync_InvalidContext_UsesSpecificMessage(bool both, string message)
+    {
+        var fixture = new Fixture();
+        var request = both ? Request with { DeckSource = "deck" } : Request with { CommanderNames = [] };
+        var exception = await Assert.ThrowsAsync<CardDiscoveryInputException>(() => fixture.Service.DiscoverAsync(request));
+        Assert.Equal(message, exception.Message);
+    }
+
     private static CardDiscoveryRequest DeckRequest => Request with { CommanderNames = [], DeckSource = "deck" };
 
     private static async Task AssertDeckOwnedAsync(string name, ScryfallCard hit)

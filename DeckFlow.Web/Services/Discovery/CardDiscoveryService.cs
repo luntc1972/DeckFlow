@@ -158,7 +158,12 @@ public sealed class CardDiscoveryService(
 
         bool hasCommanders = request.CommanderNames.Count > 0;
         bool hasDeck = !string.IsNullOrWhiteSpace(request.DeckSource);
-        if (hasCommanders == hasDeck)
+        if (!hasCommanders && !hasDeck)
+        {
+            throw new CardDiscoveryInputException("Specify commander names or a deck source.");
+        }
+
+        if (hasCommanders && hasDeck)
         {
             throw new CardDiscoveryInputException("Specify either commander names or a deck source, not both.");
         }

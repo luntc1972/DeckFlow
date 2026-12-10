@@ -38,7 +38,12 @@ internal static class DiscoverTool
         {
             var commanders = parsed.GetValueForOption(commander) ?? [];
             var deckValue = parsed.GetValueForOption(deck);
-            if ((commanders.Length > 0) == (deckValue is not null))
+            if (commanders.Length == 0 && deckValue is null)
+            {
+                throw new AgentToolInputException("Specify commander names or a deck source.");
+            }
+
+            if (commanders.Length > 0 && deckValue is not null)
             {
                 throw new AgentToolInputException("Specify either commander names or a deck source, not both.");
             }

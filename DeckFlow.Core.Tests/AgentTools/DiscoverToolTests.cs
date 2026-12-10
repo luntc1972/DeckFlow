@@ -57,7 +57,7 @@ public sealed class DiscoverToolTests
     {
         using var fixture = new DiscoverToolFixture();
         Assert.Equal(4, await fixture.InvokeAsync(Local + " --deck -"));
-        AssertError(fixture, "input");
+        AssertError(fixture, "input", "Specify either commander names or a deck source, not both.");
         Assert.Null(fixture.Request);
     }
 
@@ -66,7 +66,7 @@ public sealed class DiscoverToolTests
     {
         using var fixture = new DiscoverToolFixture();
         Assert.Equal(4, await fixture.InvokeAsync("tool discover --knowledge-source local --role ramp"));
-        AssertError(fixture, "input");
+        AssertError(fixture, "input", "Specify commander names or a deck source.");
         Assert.Null(fixture.Request);
     }
 
