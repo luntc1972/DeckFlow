@@ -211,7 +211,12 @@ public sealed class PublishedPageTests : BunitContext
 
             await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Prompt").Click());
             cut.WaitForAssertion(() => Assert.Equal("Paste-ready <prompt>", cut.Find(".published-prompt").TextContent));
-            await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Copy").Click());
+            var copyTask = cut.FindAll("button").Single(button => button.TextContent == "Copy")
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            cut.WaitForAssertion(() => Assert.Contains(cut.FindAll("[role=status]"), status => status.TextContent == "Copied"));
+            cut.WaitForAssertion(() => Assert.DoesNotContain(cut.FindAll("[role=status]"), status => status.TextContent == "Copied"),
+                TimeSpan.FromSeconds(5));
+            await copyTask;
             var invocation = Assert.Single(JSInterop.Invocations["navigator.clipboard.writeText"]);
             Assert.Equal("Paste-ready <prompt>", Assert.Single(invocation.Arguments));
 

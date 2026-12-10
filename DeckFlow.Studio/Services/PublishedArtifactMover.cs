@@ -31,6 +31,10 @@ public sealed class PublishedArtifactMover(IPrivateKbRootProvider rootProvider, 
                 || !PublishedArtifactPaths.IsNotesArtifact(relativePath))
                 return Failure(relativePath, "The artifact path is unsafe or belongs to the wrong area.");
             if (!File.Exists(source)) return Failure(relativePath, "The source notes file is missing.");
+            var sourceName = Path.GetFileName(source);
+            if (!new DirectoryInfo(Path.GetDirectoryName(source)!).EnumerateFiles()
+                .Any(file => string.Equals(file.Name, sourceName, StringComparison.Ordinal)))
+                return Failure(relativePath, "The artifact path does not match the file on disk.");
 
             var to = from == PublishedArea.Published ? PublishedArea.Unpublished : PublishedArea.Published;
             if (!PublishedArtifactPaths.TryMapArea(root, relativePath, from, to, out var destinationPath, out var destination))
@@ -45,8 +49,9 @@ public sealed class PublishedArtifactMover(IPrivateKbRootProvider rootProvider, 
                 return Failure(relativePath, "The destination notes or prompt already exists. Nothing was moved.");
 
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            // Recheck the slug directory created above; File.Move still refuses to overwrite files.
-            if (PublishedArtifactPaths.IsLink(Path.GetDirectoryName(destination)!))
+            // Recheck both paths after creating the destination directory.
+            if (!PublishedArtifactPaths.TryResolve(root, destinationPath, requireFile: false, out destination)
+                || !PublishedArtifactPaths.TryResolve(root, destinationPromptPath, requireFile: false, out destinationPrompt))
                 return Failure(relativePath, "The destination path contains a link.");
             File.Move(source, destination);
             try

@@ -86,6 +86,36 @@ public sealed class PublishedArtifactMoverTests : IDisposable
         Assert.True(File.Exists(Full("content-kb/creator/a.md")));
     }
 
+    [Theory]
+    [InlineData(false, "unpublished/creator/a.md")]
+    [InlineData(true, "unpublished/creator/../creator/a.md")]
+    [InlineData(true, "unpublished/creator/a.prompt.md")]
+    public async Task InvalidUnpublishedPaths_LeaveBothFilesUntouched(bool restore, string path)
+    {
+        await WriteAsync("unpublished/creator/a.md", "notes");
+        await WriteAsync("unpublished/creator/a.prompt.md", "prompt");
+        var result = restore ? await Mover.RestoreAsync(path) : await Mover.UnpublishAsync(path);
+        Assert.False(result.Success);
+        Assert.Equal("notes", await File.ReadAllTextAsync(Full("unpublished/creator/a.md")));
+        Assert.Equal("prompt", await File.ReadAllTextAsync(Full("unpublished/creator/a.prompt.md")));
+        Assert.False(Directory.Exists(Full("content-kb/creator")));
+    }
+
+    [Fact]
+    public async Task AlternateCaseSource_LeavesBothFilesUntouched()
+    {
+        await WriteAsync("content-kb/creator/a.md", "notes");
+        await WriteAsync("content-kb/creator/a.prompt.md", "prompt");
+        var caseInsensitive = File.Exists(Full("content-kb/creator/A.md"));
+        var result = await Mover.UnpublishAsync("content-kb/creator/A.md");
+        Assert.False(result.Success);
+        Assert.Equal(caseInsensitive ? "The artifact path does not match the file on disk."
+            : "The source notes file is missing.", result.Message);
+        Assert.Equal("notes", await File.ReadAllTextAsync(Full("content-kb/creator/a.md")));
+        Assert.Equal("prompt", await File.ReadAllTextAsync(Full("content-kb/creator/a.prompt.md")));
+        Assert.False(Directory.Exists(Full("unpublished/creator")));
+    }
+
     [Fact]
     public async Task NoSibling_MovesNotesAndPreservesNonemptySourceDirectory()
     {
