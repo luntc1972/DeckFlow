@@ -150,8 +150,10 @@ public sealed class ManabaseViewRenderTests
         Assert.Contains("Data from <a href=\"https://edhrec.com\" target=\"_blank\" rel=\"noopener noreferrer\">EDHREC</a>", html, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task CommunityBaseline_GlobalSource_RendersBracketCopy_WithoutAttribution()
+    [Theory]
+    [InlineData(3, ManabaseBracketSource.Fallback, "B3 Upgraded (")]
+    [InlineData(4, ManabaseBracketSource.Auto, "B4 Optimized (auto-detected)")]
+    public async Task CommunityBaseline_GlobalSource_RendersBracketCopy_WithoutAttribution(int bracket, ManabaseBracketSource source, string label)
     {
         string html = await RenderManabaseViewAsync(
             BuildPopulatedModel(
@@ -159,16 +161,16 @@ public sealed class ManabaseViewRenderTests
                 showCommunityBaseline: true,
                 communityBaseline: new ManabaseCommunityBaseline
                 {
-                    Bracket = 2,
+                    Bracket = bracket,
                     AvgLands = 35.9,
                     DeckCount = 124221,
                     Source = "edhrec-pilot-aggregate",
-                    BracketSource = ManabaseBracketSource.Fallback,
+                    BracketSource = source,
                     ValueSource = ManabaseBaselineSource.Global,
                 }));
 
         Assert.Contains("Community baseline", html, StringComparison.Ordinal);
-        Assert.Contains("Core", html, StringComparison.Ordinal);
+        Assert.Contains("Community baseline</strong> · " + label, html, StringComparison.Ordinal);
         Assert.DoesNotContain("Data from EDHREC", html, StringComparison.Ordinal);
         Assert.DoesNotContain("EDHREC decks for", html, StringComparison.Ordinal);
     }

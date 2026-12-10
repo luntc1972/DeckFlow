@@ -7,6 +7,11 @@ namespace DeckFlow.Core.Manabase;
 /// </summary>
 public static class ManabaseWording
 {
+    /// <summary>Returns the shared bracket label for CLI and web community baseline surfaces.</summary>
+    public static string BracketLabel(int bracket) => bracket is >= 2 and <= 5
+        ? string.Create(CultureInfo.InvariantCulture, $"B{bracket} {ManabaseCommunityBaseline.BracketName(bracket)}")
+        : string.Create(CultureInfo.InvariantCulture, $"B{bracket}");
+
     /// <summary>
     /// Convert a fractional advisory shortfall into the displayed "~N" count shown on manabase surfaces.
     /// </summary>
