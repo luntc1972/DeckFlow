@@ -197,6 +197,7 @@ public sealed class ManabaseHealthBandRegressionTests
                 WorstSpell = "Sim weak",
                 WorstSpellCastPercent = 70,
                 UnderSupportedCount = 1,
+                DemandingCardCount = 1,
                 ColorLimitedUnderSupportedCount = 1,
             },
             new ColorSourceFinding

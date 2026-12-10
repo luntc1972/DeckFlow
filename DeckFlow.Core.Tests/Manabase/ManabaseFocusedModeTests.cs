@@ -283,6 +283,7 @@ public sealed class ManabaseFocusedModeTests
                 RequiredSources = 24,
                 DrivingSpell = "Grand Abolisher",
                 UnderSupportedCount = 1,
+                DemandingCardCount = 1,
                 ColorLimitedUnderSupportedCount = 1,
                 WorstSpell = "Grand Abolisher",
                 WorstSpellCastPercent = 82,
