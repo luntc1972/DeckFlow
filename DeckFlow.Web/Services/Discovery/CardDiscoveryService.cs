@@ -44,6 +44,7 @@ public sealed class CardDiscoveryService(
 
         var commanderCards = await resolver.SearchFallbackCardsAsync(commanderNames, cancellationToken);
         var identities = new List<IReadOnlyList<string>?>();
+        var resolvedNames = new List<string>();
         foreach (var name in commanderNames)
         {
             var aliases = OracleIdentity.Aliases(name);
@@ -53,9 +54,11 @@ public sealed class CardDiscoveryService(
                 throw new CardDiscoveryInputException($"Could not resolve commander or color identity for {name}.");
             }
 
+            resolvedNames.Add(card.Name);
             identities.Add(card.ColorIdentity);
         }
 
+        commanderNames = resolvedNames;
         var identity = CommanderColorIdentity.Union(identities)
             ?? throw new CardDiscoveryInputException("Could not determine commander color identity.");
 

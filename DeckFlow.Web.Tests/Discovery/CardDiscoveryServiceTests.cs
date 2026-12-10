@@ -1,3 +1,4 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
@@ -360,6 +361,16 @@ public sealed class CardDiscoveryServiceTests
         Assert.Equal(2, (await fixture.Service.DiscoverAsync(DeckRequest)).Candidates.Count);
     }
 
+    [Fact]
+    public async Task DiscoverAsync_CommanderInput_UsesResolvedName()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.DiscoverAsync(Request with { CommanderNames = ["  lEaDeR  "] });
+        Assert.Equal(new[] { "Leader" }, fixture.Knowledge.RequestedNames);
+        Assert.Equal(new[] { "Leader" }, result.CommanderNames);
+        Assert.Contains("no harvested category evidence for Leader", result.Warnings);
+    }
+
     private static CardDiscoveryRequest DeckRequest => Request with { CommanderNames = [], DeckSource = "deck" };
 
     private static async Task AssertDeckOwnedAsync(string name, ScryfallCard hit)
@@ -397,6 +408,27 @@ public sealed class CardDiscoveryServiceTests
             Cmc: 1, Legalities: new Dictionary<string, string> { ["commander"] = "legal" });
 
     private static ScryfallCardFace Face(string name) => new(name, null, null, null, null, null);
+
+    private sealed class FakeCategoryKnowledgeReader : ICategoryKnowledgeReader
+    {
+        public IReadOnlyList<CategoryKnowledgeRow> CommanderRows { get; set; } = [];
+        public List<string> RequestedNames { get; } = [];
+        public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
+        {
+            RequestedNames.Add(commanderName);
+            return Task.FromResult(CommanderRows);
+        }
+        public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, int maxRows, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> GetProcessedDeckCountAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> GetCommanderDeckCountAsync(string commanderName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<string>> GetCategoriesAsync(string cardName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsAsync(string cardName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CategoryLookupOptions options, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
 
     private sealed class Fixture(params ScryfallCard[] hits)
     {
