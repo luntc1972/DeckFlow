@@ -2,7 +2,6 @@ using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Studio.Services;
 using DeckFlow.Studio.ViewModels;
-using Markdig;
 using Microsoft.AspNetCore.Components;
 
 namespace DeckFlow.Studio.Pages;
@@ -290,27 +289,6 @@ public partial class Review
         _promptCache[vm.NaturalKeyValue] = prompt;
 
         await SafeStateHasChangedAsync();
-    }
-
-    // ── Notes markdown rendering ────────────────────────────────────────────
-    // Why: the review preview showed raw markdown (## Summary, - **[mm:ss]** …) in a <pre>; render
-    // it to HTML so reviewers read the notes the same way a KB visitor does on /content-kb. Mirrors
-    // the public detail page's pipeline exactly, including DisableHtml() — the notes are transcript-
-    // derived, so raw/embedded HTML must be escaped, never executed.
-    private static readonly MarkdownPipeline NotesPipeline =
-        new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
-
-    private static MarkupString RenderNotesHtml(string? markdown)
-    {
-        if (string.IsNullOrEmpty(markdown))
-        {
-            return default;
-        }
-
-        // Strip the YAML frontmatter before rendering the local Studio preview. Otherwise the
-        // source/title/tags metadata block renders as visible text at the top of the preview.
-        var (_, body) = ContentArtifactParser.SplitHeader(markdown);
-        return (MarkupString)Markdown.ToHtml(body, NotesPipeline);
     }
 
     // ── Artifact missing detection (D-10) ──────────────────────────────────

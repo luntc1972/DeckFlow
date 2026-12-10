@@ -207,7 +207,7 @@
                                         {
                                             <h3 class="h6 fw-semibold mb-1">Content Preview</h3>
                                             <div class="bg-white border rounded p-2 kb-notes-preview"
-                                                 style="max-height:400px; overflow-y:auto; overflow-x:hidden; overflow-wrap:anywhere; font-size:0.9rem">@RenderNotesHtml(cachedText)</div>
+                                                 style="max-height:400px; overflow-y:auto; overflow-x:hidden; overflow-wrap:anywhere; font-size:0.9rem">@ArtifactMarkdownRenderer.Render(cachedText)</div>
 
                                             @if (hasPrompt && !string.IsNullOrEmpty(promptText))
                                             {
