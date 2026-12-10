@@ -25,6 +25,7 @@ public sealed class ManabasePrimaryFixTests
             RequiredSources = required,
             DrivingSpell = driving,
             UnderSupportedCount = underSupported,
+            DemandingCardCount = underSupported,
             WorstSpell = worst,
         };
 
@@ -40,6 +41,19 @@ public sealed class ManabasePrimaryFixTests
             Summary = "test",
             ColorSpellCounts = new Dictionary<ManaColor, int> { [ManaColor.Green] = 44, [ManaColor.Red] = 10 },
         };
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void CompositeProblem_UsesSurvivingDemandingCount(int demandingCount, bool expected)
+    {
+        ColorSourceFinding finding = Finding(ManaColor.Blue, 30, 20, underSupported: 2) with
+        {
+            DemandingCardCount = demandingCount,
+        };
+
+        Assert.Equal(expected, finding.IsCompositeProblem);
+    }
 
     [Fact]
     public void RawColorDeficit_RecommendsAddingSources()

@@ -174,6 +174,7 @@ public sealed class ManabaseReportTextBuilderTests
                 // (broadUnderSupport requires UnderSupportedCount > tolerance).
                 // Instead, give it a ColorLimitedUnderSupportedCount so BroadUnderSupport fires.
                 UnderSupportedCount = 10,
+                DemandingCardCount = 10,
             },
         },
         Mode = ManabaseMode.Casual,

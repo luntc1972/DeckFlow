@@ -783,6 +783,33 @@ public sealed class ManabaseViewRenderTests
         Assert.Contains("0 of 1 under-supported", html, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task ColorPopulations_SplitStructuralMisses(int demandingCount)
+    {
+        string html = await RenderManabaseViewAsync(BuildPopulatedModel(
+            showTapAnalyzer: false,
+            colorFindings: new List<ColorSourceFinding>
+            {
+                new()
+                {
+                    Color = ManaColor.Blue,
+                    ActualSources = 30,
+                    RequiredSources = 20,
+                    DrivingSpell = "Test Spell",
+                    UnderSupportedCount = demandingCount + 1,
+                    DemandingCardCount = demandingCount,
+                    EvaluatedCardCount = 2,
+                },
+            }));
+
+        html = System.Net.WebUtility.HtmlDecode(html);
+        string count = $"{demandingCount} of 2 under-supported (+1 turn-1 structural)";
+        Assert.Contains($"data-label=\"Population\">{count}</td>", html, StringComparison.Ordinal);
+        Assert.Contains($"{count} · mean cast", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Intake_EmptyState_RendersOpenEmptyCardWithoutSummary()
     {

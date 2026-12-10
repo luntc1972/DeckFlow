@@ -1246,18 +1246,47 @@ public sealed class ManabaseAnalyzerTests
         ManabaseReport report = AnalyzeDemandingHeadlineDeck(30, includeExpensiveSpell: false);
 
         Assert.Empty(report.DemandingCards);
-        Assert.True(report.WeakestColor!.UnderSupportedCount > 0);
+        Assert.True(Assert.Single(report.ColorFindings).UnderSupportedCount > 0);
+        Assert.Null(report.WeakestColor);
+        Assert.Equal(ManabaseHealth.Functional, report.Health);
+        Assert.Contains("Colors: every color adequately supported.", report.Summary);
+        Assert.DoesNotContain("Weakest color:", report.Summary);
+        Assert.DoesNotContain("under-supported", report.Summary);
+        Assert.Contains("Colors: every color adequately supported.", ManabaseReportTextBuilder.Build(report, null, null));
         Assert.Equal(ManabaseFixKind.None, report.PrimaryFix.Kind);
     }
 
-    private static ManabaseReport AnalyzeDemandingHeadlineDeck(int blueSources, bool includeExpensiveSpell = true)
+    [Fact]
+    public void Analyze_MixedStructuralAndDemandingMisses_SummarySplitsPopulation()
+    {
+        ManabaseReport report = AnalyzeDemandingHeadlineDeck(30);
+
+        string count = "1 of 2 under-supported (+1 turn-1 structural); worst cast: Expensive Spell";
+        Assert.Contains(count, report.Summary);
+        Assert.Contains(count, ManabaseReportTextBuilder.Build(report, null, null));
+    }
+
+    [Fact]
+    public void Analyze_StructuralOnlyColor_OrdersAfterSurvivingDemandingColor()
+    {
+        ManabaseReport report = AnalyzeDemandingHeadlineDeck(30, splitColors: true);
+        ColorSourceFinding blue = Assert.Single(report.ColorFindings, f => f.Color == ManaColor.Blue);
+        ColorSourceFinding red = Assert.Single(report.ColorFindings, f => f.Color == ManaColor.Red);
+
+        Assert.Equal(0, blue.DemandingCardCount);
+        Assert.Equal(1, red.DemandingCardCount);
+        Assert.True(blue.WorstSpellCastPercent < red.WorstSpellCastPercent);
+        Assert.Equal(red, report.ColorFindings[0]);
+    }
+
+    private static ManabaseReport AnalyzeDemandingHeadlineDeck(int blueSources, bool includeExpensiveSpell = true, bool splitColors = false)
     {
         var spells = new List<SpellRequirement>
         {
             new() { Name = "Cheap Spell", ManaValue = 2, Pips = Pip((ManaColor.Blue, 2)) },
         };
         if (includeExpensiveSpell)
-            spells.Add(new() { Name = "Expensive Spell", ManaValue = 6, Pips = Pip((ManaColor.Blue, 1)) });
+            spells.Add(new() { Name = "Expensive Spell", ManaValue = 6, Pips = Pip((splitColors ? ManaColor.Red : ManaColor.Blue, 1)) });
 
         var deck = new ManabaseDeck
         {
@@ -1267,7 +1296,9 @@ public sealed class ManabaseAnalyzerTests
             Sources = Enumerable.Range(0, 40).Select(i => new ManaSource
             {
                 Name = i < blueSources ? "Island" : "Wastes",
-                Produces = new[] { i < blueSources ? ManaColor.Blue : ManaColor.Colorless },
+                Produces = splitColors
+                    ? new[] { i < blueSources ? ManaColor.Blue : ManaColor.Colorless, ManaColor.Red }
+                    : new[] { i < blueSources ? ManaColor.Blue : ManaColor.Colorless },
                 EntersUntapped = i >= blueSources,
             }).ToList(),
             Spells = spells,
