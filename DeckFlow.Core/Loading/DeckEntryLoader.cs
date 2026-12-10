@@ -5,18 +5,6 @@ using DeckFlow.Core.Parsing;
 
 namespace DeckFlow.Core.Loading;
 
-/// <summary>
-/// Loads deck entries from the supported platforms and validates Commander deck size.
-/// </summary>
-public interface IDeckCommanderLoader
-{
-    /// <summary>Loads a deck from a URL or pasted export text.</summary>
-    Task<DeckSourceLoadResult> LoadFromSourceAsync(
-        string deckSource,
-        UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
-        CancellationToken cancellationToken = default);
-}
-
 /// <summary>Loads and validates deck entries.</summary>
 public interface IDeckEntryLoader
 {
@@ -77,7 +65,7 @@ public enum UnrecognizedPasteBehavior
 /// <summary>
 /// Default implementation of <see cref="IDeckEntryLoader"/>.
 /// </summary>
-public sealed class DeckEntryLoader : IDeckEntryLoader, IDeckCommanderLoader
+public sealed class DeckEntryLoader : IDeckEntryLoader
 {
     private readonly IMoxfieldDeckImporter _moxfieldDeckImporter;
     private readonly IArchidektDeckImporter _archidektDeckImporter;

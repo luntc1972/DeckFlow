@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using RestSharp;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Extensions;
@@ -93,8 +94,10 @@ public sealed class ToolServicesRegistrationTests
         }
     }
 
-    [Fact]
-    public void AddDeckFlowToolServices_ComposesWithCliPrerequisites()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddDeckFlowToolServices_ComposesWithCliPrerequisites(bool useWideOnlyFakes)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -107,12 +110,13 @@ public sealed class ToolServicesRegistrationTests
         services.AddSingleton<ICategoryObservationWriter>(new FakeCategoryObservationWriter());
         services.AddSingleton<IFeatureFlagCache>(new FakeFeatureFlagCache());
         services.AddDeckFlowToolServices();
+        if (useWideOnlyFakes)
+        {
+            services.AddSingleton<IScryfallCardResolver>(new FakeScryfallCardResolver());
+            services.AddScoped<IDeckEntryLoader>(_ => new FakeDeckEntryLoader());
+        }
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();
-        Assert.Same(scope.ServiceProvider.GetRequiredService<IScryfallCardResolver>(),
-            scope.ServiceProvider.GetRequiredService<ICommanderCardSearch>());
-        Assert.Same(scope.ServiceProvider.GetRequiredService<IDeckEntryLoader>(),
-            scope.ServiceProvider.GetRequiredService<IDeckCommanderLoader>());
         using var otherScope = provider.CreateScope();
         Assert.Same(scope.ServiceProvider.GetRequiredService<ICommanderCardSearch>(),
             otherScope.ServiceProvider.GetRequiredService<ICommanderCardSearch>());
@@ -147,6 +151,79 @@ public sealed class ToolServicesRegistrationTests
             var descriptor = Assert.Single(services, descriptor => descriptor.ServiceType == serviceType);
             Assert.Equal(lifetime, descriptor.Lifetime);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddDeckFlowToolServices_AdaptersForwardArgumentsAndResults(bool nullCards)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var token = cancellation.Token;
+        IReadOnlyList<string> names = ["Commander"];
+        var resolver = new FakeScryfallCardResolver { Cards = nullCards ? null : [] };
+        var loader = new FakeDeckEntryLoader();
+        ICommanderCardSearch search = new CommanderCardSearchAdapter(resolver);
+        IDeckCommanderLoader deckLoader = new DeckCommanderLoaderAdapter(loader);
+
+        Assert.Same(resolver.Cards, await search.SearchFallbackCardsAsync(names, token));
+        Assert.Same(names, resolver.Names);
+        Assert.Equal(token, resolver.Token);
+        Assert.Same(loader.Result, await deckLoader.LoadFromSourceAsync(
+            "deck source", UnrecognizedPasteBehavior.PropagateParseException, token));
+        Assert.Equal("deck source", loader.Source);
+        Assert.Equal(UnrecognizedPasteBehavior.PropagateParseException, loader.Behavior);
+        Assert.Equal(token, loader.Token);
+    }
+
+    private sealed class FakeScryfallCardResolver : IScryfallCardResolver
+    {
+        public IReadOnlyList<ScryfallCard>? Cards { get; init; } = [];
+        public IReadOnlyList<string>? Names { get; private set; }
+        public CancellationToken Token { get; private set; }
+
+        public Task<IReadOnlyList<ScryfallCard>?> SearchFallbackCardsAsync(
+            IReadOnlyList<string> cardNames, CancellationToken cancellationToken)
+        {
+            Names = cardNames;
+            Token = cancellationToken;
+            return Task.FromResult(Cards);
+        }
+
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
+            RestRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ScryfallCard?> SearchFallbackCardAsync(
+            string cardName, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(
+            string cardName, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<ScryfallCard?> ResolveSingleAsync(
+            string cardName, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeDeckEntryLoader : IDeckEntryLoader
+    {
+        public DeckSourceLoadResult Result { get; } = new([], "import notice");
+        public string? Source { get; private set; }
+        public UnrecognizedPasteBehavior Behavior { get; private set; }
+        public CancellationToken Token { get; private set; }
+
+        public Task<DeckSourceLoadResult> LoadFromSourceAsync(
+            string deckSource, UnrecognizedPasteBehavior unrecognizedBehavior, CancellationToken cancellationToken)
+        {
+            Source = deckSource;
+            Behavior = unrecognizedBehavior;
+            Token = cancellationToken;
+            return Task.FromResult(Result);
+        }
+
+        public Task<List<DeckEntry>> LoadAsync(
+            DeckLoadRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public void ValidateCommanderDeckSize(
+            string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100) => throw new NotSupportedException();
     }
 
     private sealed class StubWebHostEnvironment(string contentRootPath) : IWebHostEnvironment

@@ -38,10 +38,8 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddSingleton<EdhrecCardLookup>();
         services.AddSingleton<IEdhrecCardLookup>(sp => new CachingEdhrecCardLookup(sp.GetRequiredService<EdhrecCardLookup>()));
         services.AddScoped<ICategorySuggestionService, CategorySuggestionService>();
-        services.AddSingleton<ICommanderCardSearch>(sp =>
-            (ICommanderCardSearch)sp.GetRequiredService<IScryfallCardResolver>());
-        services.AddScoped<IDeckCommanderLoader>(sp =>
-            (IDeckCommanderLoader)sp.GetRequiredService<IDeckEntryLoader>());
+        services.AddSingleton<ICommanderCardSearch, CommanderCardSearchAdapter>();
+        services.AddScoped<IDeckCommanderLoader, DeckCommanderLoaderAdapter>();
         services.AddScoped<ICardDiscoveryService, CardDiscoveryService>();
         services.AddScoped<ICommanderCategoryService, CommanderCategoryService>();
         services.AddScoped<IDeckSyncService, DeckSyncService>();
