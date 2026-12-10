@@ -124,7 +124,7 @@ The shared tool runner returns these process exit codes:
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Tool completed successfully. |
-| `3` | Category knowledge unavailable, including prod preflight/health failures or a missing local knowledge database. |
+| `3` | Category knowledge unavailable, including prod preflight/health failures, a missing `DECKFLOW_AGENT_API_KEY` or invalid `DECKFLOW_AGENT_API_URL` in prod mode (even for `compare` and `diff`), or a missing local knowledge database. |
 | `4` | Input, tool execution, or envelope serialization error. |
 
 These codes describe invocations handled by the runner; CLI argument parsing and
@@ -141,9 +141,10 @@ through a private, read-only JSON API instead of a local database. Nothing is wr
   in `DeckFlow.CLI/CategoryKnowledgeApi/`.
 - **404 means "not for you":** a wrong or missing key, an unset site key, or a rate-limited caller all get a
   plain 404, so the routes stay invisible. Unknown cards or commanders return 200 with empty results.
-- **Fail loud:** run `CategoryKnowledgePreflight` first; it waits up to 90 s for a Render cold start. Every
-  later failure, including a timeout a caller swallows, is recorded on `ICategoryKnowledgeHealth`. Check
-  `HasFailed` before trusting a run's output.
+- **Fail loud:** the `tool` runner runs `CategoryKnowledgePreflight` for prod knowledge tools (up to 90 s
+  for a Render cold start) and checks `ICategoryKnowledgeHealth.HasFailed` after tool execution, returning
+  exit 3 on failure, including a timeout a caller swallows. Custom hosts must run the preflight
+  and check `HasFailed` themselves.
 
 ## UI Notes
 - The floating back-to-top control uses inline SVG in the shared layout, not the old `chevron-up.png` bitmap.

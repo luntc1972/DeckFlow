@@ -15,8 +15,8 @@ mana support, then compiles exactly one 100-card configuration at a time so you 
 checks find, what it changes, and how it plays.
 
 Everything here is session-only: there is no saved project, no share link, and no collaboration
-surface. Import, assign, compile, download, and copy happen inside one browser session over data you hold —
-nothing is written server-side.
+surface. The draft lives in this browser tab only. The server keeps only short-lived in-memory
+caches for card lookups and analysis handoffs; no decks are stored.
 
 ## Import
 
@@ -29,33 +29,36 @@ every configuration. If Moxfield blocks the request, the import falls back to Co
 which cannot supply the maybeboard or sideboard: paste the Moxfield export text instead to include
 them.
 
+An import stays valid for 30 minutes. After that, re-import the deck to continue compiling,
+downloading or analyzing configurations.
+
 ## Guided first-run setup
 
 The first import walks you through naming the imported baseline strategy and manually placing its
 cards into three groups:
 
-- **Core** — the shared cards every configuration keeps, including the fixed command zone.
+- **Core** — the shared cards every configuration keeps. The fixed command zone is separate from Core.
 - **Strategy (the first alternative)** — the cards specific to that named game plan.
 - **Linked Mana Support** — the mana base tied to that specific strategy, since a different plan can
   need a different manabase.
 
 From there you create additional alternatives (2-4 total, each a manually curated, equal-card-count
-strategy) the same way, giving each a one-sentence play plan and a target profile — casual, bracket 4
-/ high power, or cEDH.
+strategy) the same way, giving each a one-sentence play plan and a **Declared profile** — Casual,
+Bracket 4 High Power, or cEDH.
 
 That profile is not only a label: it also selects the mana-base mode used when you analyze the
-compiled configuration. cEDH maps to the cEDH mode and bracket 4 / high power to Focused, both of
+compiled configuration. cEDH maps to the cEDH mode and Bracket 4 High Power to Focused, both of
 which use tighter land targets and a higher colour-support bar than Casual. The equal-card-count
 balance check counts each alternative's strategy cards only — linked mana support is excluded.
 
 ## Compile one configuration
 
-Pick exactly one alternative and Deck Modules compiles it immediately: Core plus that alternative's
+Select one alternative, then choose **Compile modules**. Deck Modules compiles Core plus that alternative's
 cards plus its linked mana support, laid over the immutable command zone from the import. Compile
 looks up each card in the selected configuration using Scryfall card data through DeckFlow's shared
 Scryfall rate limit. It remembers found cards for a day and names Scryfall reports as not found for
 an hour; other unresolved names are not remembered.
-Compile and Download share a per-client lookup limit. If you exceed it, the request returns HTTP
+Compile and Download share a limit of 30 requests a minute per client. If you exceed it, the request returns HTTP
 429 and you see "Too many Deck Modules requests. Wait a minute and try again."
 
 The report covers three Commander checks:
@@ -72,7 +75,8 @@ Compile does not check commander eligibility, partner or Background pairing, com
 beyond the existing 100-card count, or printing or set legality.
 
 The "could not be verified" line means that card data was unavailable, not that there is a finding
-about the deck. It appears when Scryfall is slow, down, or does not know a card name. It names up to
+about the deck. It appears when Scryfall is slow, down, does not know a card name, or upstream lookups
+are paused for two minutes after a Scryfall outage. It names up to
 ten cards, with the rest behind "Show the other N card(s)", which opens the hidden names as a list.
 Download and Copy still work.
 
@@ -81,7 +85,8 @@ so. If lookup is turned off, the report says legality was not checked. Only a ve
 with no findings or notices shows **No legality findings.** followed by the "Checked with Scryfall
 card data" sentence.
 
-While a compile runs, the Compile button reads "Compiling…", and the previous report stays on
+While a compile runs, the **Compile modules** button reads "Compiling…" and **Download compiled text**
+and **Copy compiled text** are disabled until it finishes. The previous report stays on
 screen until the new one replaces it, unless the configuration was edited in the meantime or the
 compile fails.
 
@@ -99,9 +104,9 @@ your existing Mana Base and Bracket/Game Changer signals rather than a new inven
   full Mana Base page uses.
 - **Interaction and signal deltas by module** — what each assigned module adds or removes, broken out
   so a strategy swap's actual mana/interaction cost is visible instead of buried in one final total.
-- **Comparison table** — compare two compiled configurations side by side. Every metric is tracked as
-  present, absent, or unchanged rather than defaulting a missing side to zero, so a configuration that
-  hasn't been analyzed yet reads as "not analyzed," not as a false regression.
+- **Comparison table** — compare two analyzed configurations side by side. If one has not been analyzed,
+  the page asks you to `Analyse <name> first.` Every metric is tracked as present, absent, or unchanged;
+  missing metrics read as "Not analysed" rather than zero.
 
 Deck Modules deliberately shows compact status and deltas here, then hands you to the existing full
 Mana Base report for the deep read rather than duplicating its per-card castability table, tap
