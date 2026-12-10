@@ -213,8 +213,11 @@ public sealed class ScryfallTaggerLookupService : IScryfallTaggerLookupService
         // and doesn't need this).
         pageRequest.AddHeader("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8");
 
-        var pageResponse = await _taggerPipeline.ExecuteAsync(
-            async ct => await taggerRestClient.ExecuteAsync(pageRequest, ct).ConfigureAwait(false),
+        var pageResponse = await ScryfallThrottle.ExecuteAsync(
+            ScryfallEndpoint.Tagger,
+            ct => _taggerPipeline.ExecuteAsync(
+                async pollyCt => await taggerRestClient.ExecuteAsync(pageRequest, pollyCt).ConfigureAwait(false),
+                ct).AsTask(),
             cancellationToken).ConfigureAwait(false);
 
         if (!pageResponse.IsSuccessful || string.IsNullOrEmpty(pageResponse.Content))
@@ -326,8 +329,11 @@ public sealed class ScryfallTaggerLookupService : IScryfallTaggerLookupService
         });
         graphqlRequest.AddStringBody(payload, ContentType.Json);
 
-        return await _taggerPostPipeline.ExecuteAsync(
-            async ct => await taggerRestClient.ExecuteAsync(graphqlRequest, ct).ConfigureAwait(false),
+        return await ScryfallThrottle.ExecuteAsync(
+            ScryfallEndpoint.Tagger,
+            ct => _taggerPostPipeline.ExecuteAsync(
+                async pollyCt => await taggerRestClient.ExecuteAsync(graphqlRequest, pollyCt).ConfigureAwait(false),
+                ct).AsTask(),
             cancellationToken).ConfigureAwait(false);
     }
 

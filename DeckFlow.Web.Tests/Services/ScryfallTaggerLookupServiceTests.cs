@@ -90,6 +90,45 @@ public sealed class ScryfallTaggerLookupServiceTests
     }
 
     [Fact]
+    public async Task LookupOracleTagsAsync_ColdFlow_AdvancesTaggerThrottleForBothRequests()
+    {
+        using var scryfallMock = new MockHttpMessageHandler();
+        using var taggerMock = new MockHttpMessageHandler();
+        var beforePage = DateTime.MinValue;
+        var beforePost = DateTime.MinValue;
+
+        scryfallMock.When(HttpMethod.Get, "https://api.scryfall.com/cards/named*")
+            .Respond(HttpStatusCode.OK, "application/json", ScryfallCardJson);
+        taggerMock.When(HttpMethod.Get, "https://tagger.scryfall.com/card/lea/161")
+            .Respond(_ =>
+            {
+                beforePage = ScryfallThrottle.GetLastCallUtc(ScryfallEndpoint.Tagger);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(TaggerCsrfHtml, System.Text.Encoding.UTF8, "text/html"),
+                };
+            });
+        taggerMock.When(HttpMethod.Post, "https://tagger.scryfall.com/graphql")
+            .Respond(_ =>
+            {
+                beforePost = ScryfallThrottle.GetLastCallUtc(ScryfallEndpoint.Tagger);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(TaggerGraphQlJson, System.Text.Encoding.UTF8, "application/json"),
+                };
+            });
+
+        var sut = CreateService(scryfallMock, taggerMock);
+
+        var tags = await sut.LookupOracleTagsAsync("Thrasios, Triton Hero", CancellationToken.None);
+
+        Assert.Contains("Ramp", tags!);
+        Assert.True(beforePost > beforePage, "The tagger page GET must advance the throttle gate.");
+        Assert.True(ScryfallThrottle.GetLastCallUtc(ScryfallEndpoint.Tagger) > beforePost,
+            "The tagger GraphQL POST must advance the throttle gate.");
+    }
+
+    [Fact]
     public async Task LookupOracleTagsAsync_WarmCache_SkipsCsrfAndRestLegs_RefetchesGraphQL()
     {
         using var scryfallMock = new MockHttpMessageHandler();

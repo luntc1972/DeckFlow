@@ -41,7 +41,7 @@ internal static class ScryfallThrottle
 
     /// <summary>
     /// Per-endpoint pacing state: an independent one-permit semaphore and last-call timestamp.
-    /// The <see cref="ScryfallEndpoint"/> key space is a closed 5-member enum, so this dictionary
+    /// The <see cref="ScryfallEndpoint"/> key space is a closed 6-member enum, so this dictionary
     /// cannot grow unboundedly from untrusted input.
     /// </summary>
     private sealed class EndpointGate
@@ -52,6 +52,9 @@ internal static class ScryfallThrottle
     }
 
     private static readonly ConcurrentDictionary<ScryfallEndpoint, EndpointGate> Gates = new();
+
+    internal static DateTime GetLastCallUtc(ScryfallEndpoint endpoint) =>
+        Gates.TryGetValue(endpoint, out var gate) ? gate.LastCallUtc : DateTime.MinValue;
 
     /// <summary>
     /// Executes a Scryfall request under that endpoint's own throttle gate. If the response is
