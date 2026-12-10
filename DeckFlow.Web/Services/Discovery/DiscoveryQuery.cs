@@ -9,5 +9,6 @@ public sealed record DiscoveryQuery(
     string? TypeLine,
     string? OracleText)
 {
-    public bool IncludesLands { get; } = string.Equals(TypeLine, "land", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Gets whether the current type filter includes lands.</summary>
+    public bool IncludesLands => string.Equals(TypeLine, "land", StringComparison.OrdinalIgnoreCase);
 }
