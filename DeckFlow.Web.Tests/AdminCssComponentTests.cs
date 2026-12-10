@@ -76,6 +76,12 @@ public sealed class AdminCssComponentTests
     }
 
     [Fact]
+    public void FilterChip_SeparatesLabelFromCount()
+    {
+        AssertDeclares(".admin-shell .admin-filter-chips__chip", "gap", "var(--space-xs)");
+    }
+
+    [Fact]
     public void Tabs_DeclarePaddingCursorFontAndStripGap()
     {
         AssertDeclares(".admin-shell .admin-tabs__tab", "padding", "var(--space-sm) var(--space-md)");
