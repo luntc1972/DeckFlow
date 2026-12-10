@@ -1358,6 +1358,19 @@ describe('DeckFlowDeckModules', () => {
         expect(feedback('actions', 'live').textContent).toBe('');
     });
 
+    it.each([
+        ['Your Deck Modules session has expired or is invalid. Re-import the deck to continue.', 'Your Deck Modules session has expired or is invalid. Re-import the deck to continue.'],
+        ['Session expired.', 'Session expired. Import again to continue.'],
+        ['Session expired. IMPORT the deck again.', 'Session expired. IMPORT the deck again.'],
+    ])('compile_ExpiredSession_ShowsSingleImportHint (%s)', async (message, expected) => {
+        deckModulesApi().initialize();
+        await importDraft();
+        addTwoAlternatives();
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, json: async () => ({ message }) }));
+        document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!.click();
+        await vi.waitFor(() => expect(feedback('actions', 'error').textContent).toBe(expected));
+    });
+
     it('restart_WritesDraftClearedToImportZone', async () => {
         deckModulesApi().initialize();
         await importDraft();

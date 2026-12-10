@@ -448,7 +448,7 @@ interface Window {
         } catch (exception) {
             if (!isCurrent()) return;
             const message = exception instanceof Error ? exception.message : 'Deck Modules compilation failed.';
-            error(message.includes('expired') ? `${message} Import again to continue.` : message, 'actions');
+            error(message.includes('expired') && !message.toLowerCase().includes('import') ? `${message} Import again to continue.` : message, 'actions');
         } finally {
             compiling = false;
             reportRetained = false;
