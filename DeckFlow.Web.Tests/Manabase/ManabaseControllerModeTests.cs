@@ -222,7 +222,6 @@ public sealed class ManabaseControllerModeTests
         var controller = new ManabaseController(
             service,
             cardSearchService ?? new StubCardSearchService(),
-            new FakeFeatureFlagCache(),
             new ManabaseRunService(service, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())

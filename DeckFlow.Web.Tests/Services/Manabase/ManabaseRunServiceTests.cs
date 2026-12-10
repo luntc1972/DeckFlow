@@ -36,7 +36,7 @@ public sealed class ManabaseRunServiceTests
         {
             [ManabaseAnalysisService.BaselineFlagKey] = baseline,
         });
-        var controller = new ManabaseController(analysis, new StubCardSearchService(), flags,
+        var controller = new ManabaseController(analysis, new StubCardSearchService(),
             new ManabaseRunService(analysis, flags, classifier, NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance, new PacketSessionCache())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -87,8 +87,7 @@ public sealed class ManabaseRunServiceTests
     public async Task Manabase_InvalidOrDisabledMode_NormalizesRequest(int mode)
     {
         var analysis = new CapturingAnalysis();
-        var controller = new ManabaseController(analysis, new StubCardSearchService(),
-            new FakeFeatureFlagCache(), new ManabaseRunService(analysis, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
+        var controller = new ManabaseController(analysis, new StubCardSearchService(), new ManabaseRunService(analysis, new FakeFeatureFlagCache(), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance, new PacketSessionCache())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
@@ -172,8 +171,7 @@ public sealed class ManabaseRunServiceTests
             [ManabaseAnalysisService.FocusedTierFlagKey] = true,
             [ManabaseAnalysisService.BaselineFlagKey] = true,
         });
-        var controller = new ManabaseController(analysis, new StubCardSearchService(),
-            new FakeFeatureFlagCache(), new ManabaseRunService(analysis, runFlags,
+        var controller = new ManabaseController(analysis, new StubCardSearchService(), new ManabaseRunService(analysis, runFlags,
                 new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance),
             NullLogger<ManabaseController>.Instance, new PacketSessionCache())
         {
@@ -227,7 +225,7 @@ public sealed class ManabaseRunServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Manabase_UsesRunFlagSnapshot_EvenWhenDownloadRenderingFails(bool download)
+    public async Task Manabase_ErrorUsesRequestStartFlags_WhenDownloadRenderingFails(bool download)
     {
         var flags = new ChangingFlags();
         var analysis = new CapturingAnalysis();
@@ -239,8 +237,7 @@ public sealed class ManabaseRunServiceTests
                 new Microsoft.AspNetCore.Http.Features.HttpResponseFeature { Headers = null! });
         }
 
-        var controller = new ManabaseController(analysis, new StubCardSearchService(),
-            flags, new ManabaseRunService(analysis, flags, new FakeBracketClassificationService(),
+        var controller = new ManabaseController(analysis, new StubCardSearchService(), new ManabaseRunService(analysis, flags, new FakeBracketClassificationService(),
                 NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance,
             new PacketSessionCache())
         {
@@ -249,13 +246,37 @@ public sealed class ManabaseRunServiceTests
         var request = new ManabaseRequest { DeckUrl = "1 Island" };
         var action = download ? await controller.Download(request) : await controller.Manabase(request);
         var model = Assert.IsType<ManabaseViewModel>(Assert.IsType<ViewResult>(action).Model);
-        Assert.True(model.ShowFocusedTier);
-        Assert.True(model.ShowCommunityBaseline);
-        Assert.Equal(2, flags.SnapshotCalls);
+        Assert.Equal(download, model.ShowFocusedTier);
+        Assert.Equal(download, model.ShowCommunityBaseline);
+        // Controller snapshots each flag once; the run independently reads its flags.
+        Assert.Equal(4, flags.SnapshotCalls);
         if (download)
         {
             Assert.False(string.IsNullOrWhiteSpace(model.ErrorMessage));
         }
+    }
+
+    [Fact]
+    public async Task Load_ErrorReadsEachFlagOnce_AndRendersManabaseView()
+    {
+        var flags = new ChangingFlags();
+        var analysis = new CapturingAnalysis();
+        var controller = new ManabaseController(analysis, new StubCardSearchService(),
+            new ManabaseRunService(analysis, flags, new FakeBracketClassificationService(),
+                NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance,
+            new PacketSessionCache())
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        // CapturingAnalysis.LoadAsync throws, exercising the guarded error path.
+        var view = Assert.IsType<ViewResult>(await controller.Load(new ManabaseRequest { DeckUrl = "1 Island" }));
+        var model = Assert.IsType<ManabaseViewModel>(view.Model);
+        Assert.Equal("Manabase", view.ViewName);
+        Assert.Equal("Something went wrong loading that deck. Please try again.", model.ErrorMessage);
+        Assert.True(model.ShowFocusedTier);
+        Assert.True(model.ShowCommunityBaseline);
+        Assert.Equal(2, flags.SnapshotCalls);
     }
 
     private sealed class ChangingFlags : DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache
