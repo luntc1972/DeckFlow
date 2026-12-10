@@ -44,13 +44,14 @@ public sealed class CardDiscoveryService(
         }
 
         var commanderCards = await resolver.SearchFallbackCardsAsync(commanderNames, cancellationToken);
+        var commanderMatches = commanderCards?.Select(card => (Card: card, Aliases: CardAliases(card))).ToArray();
         var identities = new List<IReadOnlyList<string>>();
         var resolvedNames = new List<string>();
         var uniqueNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in commanderNames)
         {
             var aliases = OracleIdentity.Aliases(name);
-            var card = commanderCards?.FirstOrDefault(card => aliases.Overlaps(CardAliases(card)));
+            var card = commanderMatches?.FirstOrDefault(match => aliases.Overlaps(match.Aliases)).Card;
             if (card is null || card.ColorIdentity is null)
             {
                 throw new CardDiscoveryInputException($"Could not resolve commander or color identity for {name}.");
@@ -89,7 +90,9 @@ public sealed class CardDiscoveryService(
             warnings.Add("partner evidence is pooled from single-commander harvests, not pair-specific");
         }
 
-        var rowsByAlias = rows.SelectMany((row, index) => OracleIdentity.Aliases(row.CardName)
+        var aliasesByName = rows.Select(row => row.CardName).Distinct(StringComparer.Ordinal)
+            .ToDictionary(name => name, name => OracleIdentity.Aliases(name), StringComparer.Ordinal);
+        var rowsByAlias = rows.SelectMany((row, index) => aliasesByName[row.CardName]
             .Select(alias => (Alias: alias, Index: index))).ToLookup(match => match.Alias, match => match.Index);
         var excludedCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         var candidates = new List<DiscoveryCandidate>();
@@ -98,14 +101,15 @@ public sealed class CardDiscoveryService(
 
         foreach (var card in search.Cards)
         {
-            string? reason = ExclusionReason(card, owned, colors, request, query.IncludesLands);
+            var aliases = CardAliases(card);
+            string? reason = ExclusionReason(card, aliases, owned, colors, request, query.IncludesLands);
             if (reason is not null)
             {
                 CountExclusion(excludedCounts, reason);
                 continue;
             }
 
-            var cardRows = CardAliases(card).SelectMany(alias => rowsByAlias[alias])
+            var cardRows = aliases.SelectMany(alias => rowsByAlias[alias])
                 .Distinct().Select(index => rows[index]).ToArray();
             var categories = cardRows.Select(row => row.Category).Distinct(StringComparer.Ordinal)
                 .OrderBy(category => category, StringComparer.Ordinal).ToArray();
@@ -206,9 +210,9 @@ public sealed class CardDiscoveryService(
         => OracleIdentity.Aliases(card.Name, card.CardFaces?.Select(face => face.Name));
 
     private static string? ExclusionReason(
-        ScryfallCard card, HashSet<string> owned, HashSet<string> colors, CardDiscoveryRequest request, bool includesLands)
+        ScryfallCard card, IReadOnlySet<string> aliases, HashSet<string> owned, HashSet<string> colors, CardDiscoveryRequest request, bool includesLands)
     {
-        if (owned.Overlaps(CardAliases(card)))
+        if (owned.Overlaps(aliases))
         {
             return "owned";
         }
