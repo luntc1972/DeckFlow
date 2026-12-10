@@ -27,8 +27,9 @@ internal static class ManabaseTool
         command.AddOption(deckName);
         AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
         {
+            var runService = services.GetRequiredService<IManabaseRunService>();
             var selectedBracket = parsed.GetValueForOption(bracket);
-            if (selectedBracket is int chosenBracket && !ManabaseRunService.IsValidBracket(chosenBracket))
+            if (selectedBracket is int chosenBracket && !runService.IsValidBracket(chosenBracket))
             {
                 throw new AgentToolInputException("Bracket must be between 2 and 5.");
             }
@@ -45,7 +46,7 @@ internal static class ManabaseTool
                 DeckName = parsed.GetValueForOption(deckName) ?? string.Empty,
             };
             var requestedMode = request.Mode;
-            var result = await services.GetRequiredService<IManabaseRunService>()
+            var result = await runService
                 .RunAsync(request, null, cancellationToken).ConfigureAwait(false);
             return Map(result, request.Mode, requestedMode);
         });

@@ -21,7 +21,6 @@ public sealed class ManabaseController : DeckToolControllerBase
 {
     private readonly IManabaseAnalysisService _manabaseAnalysisService;
     private readonly ICardSearchService _cardSearchService;
-    private readonly IFeatureFlagCache _featureFlags;
     private readonly IManabaseRunService _manabaseRunService;
     private readonly PacketSessionCache _packetSessionCache;
     private readonly ILogger<ManabaseController> _logger;
@@ -44,7 +43,6 @@ public sealed class ManabaseController : DeckToolControllerBase
 
         _manabaseAnalysisService = manabaseAnalysisService;
         _cardSearchService = cardSearchService;
-        _featureFlags = featureFlags;
         _manabaseRunService = manabaseRunService;
         _logger = logger;
         _packetSessionCache = packetSessionCache;
@@ -55,8 +53,8 @@ public sealed class ManabaseController : DeckToolControllerBase
     [FeatureFlagGate("tool.manabase.enabled")]
     public IActionResult Manabase(string? handoff = null)
     {
-        bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
-        bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
+        bool focusedTierEnabled = _manabaseRunService.IsFocusedTierEnabled();
+        bool baselineEnabled = _manabaseRunService.IsBaselineFlagEnabled();
         if (!string.IsNullOrWhiteSpace(handoff))
         {
             if (_packetSessionCache.TryGet<ManabaseHandoffPayload>(handoff, out var payload) && payload is not null)
@@ -69,7 +67,7 @@ public sealed class ManabaseController : DeckToolControllerBase
                     DeckName = payload.DeckName,
                     Mode = payload.Mode,
                 };
-                ManabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
+                _manabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
                 return View("Manabase", BuildAnalysisViewModel(request, payload.Result, [], focusedTierEnabled, baselineEnabled));
             }
 
@@ -100,11 +98,11 @@ public sealed class ManabaseController : DeckToolControllerBase
     public async Task<IActionResult> Load(ManabaseRequest request)
     {
         request ??= new ManabaseRequest();
-        bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
-        bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
-        ManabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
+        bool focusedTierEnabled = _manabaseRunService.IsFocusedTierEnabled();
+        bool baselineEnabled = _manabaseRunService.IsBaselineFlagEnabled();
+        _manabaseRunService.NormalizeKnobs(request, focusedTierEnabled);
 
-        return await RunGuardedAsync(request, focusedTierEnabled, baselineEnabled, "load",
+        return await RunGuardedAsync(request, "load",
             "Something went wrong loading that deck. Please try again.",
             async (token, _) =>
             {
@@ -132,14 +130,12 @@ public sealed class ManabaseController : DeckToolControllerBase
     public async Task<IActionResult> Manabase(ManabaseRequest request)
     {
         request ??= new ManabaseRequest();
-        bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
-        bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
-
-        return await RunGuardedAsync(request, focusedTierEnabled, baselineEnabled, "analysis",
+        ManabaseRunResult? completedRun = null;
+        return await RunGuardedAsync(request, "analysis",
             "Something went wrong analyzing that deck. Please try again.",
             async (token, tracker) =>
             {
-                var run = await _manabaseRunService.RunAsync(request, tracker, token);
+                var run = completedRun = await _manabaseRunService.RunAsync(request, tracker, token);
                 var result = run.Analysis;
                 if (result.CommanderSelectionRequired || result.Report is null)
                 {
@@ -147,7 +143,7 @@ public sealed class ManabaseController : DeckToolControllerBase
                 }
 
                 return View("Manabase", BuildAnalysisViewModel(request, result, run.NotAppliedOverrides, run.FocusedTierEnabled, run.BaselineEnabled));
-            });
+            }, () => completedRun);
     }
 
     private static ManabaseViewModel BuildAnalysisViewModel(
@@ -195,14 +191,12 @@ public sealed class ManabaseController : DeckToolControllerBase
     public async Task<IActionResult> Download(ManabaseRequest request)
     {
         request ??= new ManabaseRequest();
-        bool focusedTierEnabled = ManabaseRunService.IsFocusedTierEnabled(_featureFlags);
-        bool baselineEnabled = ManabaseRunService.IsBaselineFlagEnabled(_featureFlags);
-
-        return await RunGuardedAsync(request, focusedTierEnabled, baselineEnabled, "download",
+        ManabaseRunResult? completedRun = null;
+        return await RunGuardedAsync(request, "download",
             "Something went wrong analyzing that deck. Please try again.",
             async (token, tracker) =>
             {
-                var run = await _manabaseRunService.RunAsync(request, tracker, token);
+                var run = completedRun = await _manabaseRunService.RunAsync(request, tracker, token);
                 var result = run.Analysis;
                 if (result.CommanderSelectionRequired || result.Report is null)
                 {
@@ -237,7 +231,7 @@ public sealed class ManabaseController : DeckToolControllerBase
                     Encoding.UTF8.GetBytes(text),
                     "text/plain; charset=utf-8",
                     fileName);
-            });
+            }, () => completedRun);
     }
 
     private static string SanitizeFileSegment(string value)
@@ -311,11 +305,10 @@ public sealed class ManabaseController : DeckToolControllerBase
     /// </summary>
     private async Task<IActionResult> RunGuardedAsync(
         ManabaseRequest request,
-        bool focusedTierEnabled,
-        bool baselineEnabled,
         string operation,
         string unexpectedMessage,
-        Func<CancellationToken, ManabaseStageTracker, Task<IActionResult>> body)
+        Func<CancellationToken, ManabaseStageTracker, Task<IActionResult>> body,
+        Func<ManabaseRunResult?>? getRun = null)
     {
         Stopwatch requestStopwatch = Stopwatch.StartNew();
         using var timeoutScope = CreateTimeoutScope(LookupTimeout);
@@ -337,8 +330,8 @@ public sealed class ManabaseController : DeckToolControllerBase
             {
                 Request = request,
                 ErrorMessage = "The deck took too long to load. Try again in a moment.",
-                ShowFocusedTier = focusedTierEnabled,
-                ShowCommunityBaseline = baselineEnabled,
+                ShowFocusedTier = getRun?.Invoke()?.FocusedTierEnabled ?? _manabaseRunService.IsFocusedTierEnabled(),
+                ShowCommunityBaseline = getRun?.Invoke()?.BaselineEnabled ?? _manabaseRunService.IsBaselineFlagEnabled(),
             });
         }
         catch (InvalidOperationException exception)
@@ -348,8 +341,8 @@ public sealed class ManabaseController : DeckToolControllerBase
             {
                 Request = request,
                 ErrorMessage = exception.Message,
-                ShowFocusedTier = focusedTierEnabled,
-                ShowCommunityBaseline = baselineEnabled,
+                ShowFocusedTier = getRun?.Invoke()?.FocusedTierEnabled ?? _manabaseRunService.IsFocusedTierEnabled(),
+                ShowCommunityBaseline = getRun?.Invoke()?.BaselineEnabled ?? _manabaseRunService.IsBaselineFlagEnabled(),
             });
         }
         catch (HttpRequestException exception)
@@ -359,8 +352,8 @@ public sealed class ManabaseController : DeckToolControllerBase
             {
                 Request = request,
                 ErrorMessage = UpstreamErrorMessageBuilder.BuildScryfallMessage(exception),
-                ShowFocusedTier = focusedTierEnabled,
-                ShowCommunityBaseline = baselineEnabled,
+                ShowFocusedTier = getRun?.Invoke()?.FocusedTierEnabled ?? _manabaseRunService.IsFocusedTierEnabled(),
+                ShowCommunityBaseline = getRun?.Invoke()?.BaselineEnabled ?? _manabaseRunService.IsBaselineFlagEnabled(),
             });
         }
         catch (Exception exception)
@@ -372,8 +365,8 @@ public sealed class ManabaseController : DeckToolControllerBase
             {
                 Request = request,
                 ErrorMessage = unexpectedMessage,
-                ShowFocusedTier = focusedTierEnabled,
-                ShowCommunityBaseline = baselineEnabled,
+                ShowFocusedTier = getRun?.Invoke()?.FocusedTierEnabled ?? _manabaseRunService.IsFocusedTierEnabled(),
+                ShowCommunityBaseline = getRun?.Invoke()?.BaselineEnabled ?? _manabaseRunService.IsBaselineFlagEnabled(),
             });
         }
     }

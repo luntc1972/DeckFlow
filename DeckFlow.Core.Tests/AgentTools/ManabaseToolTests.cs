@@ -173,6 +173,12 @@ public sealed class ManabaseToolTests
 
         public JsonDocument Json() => JsonDocument.Parse(Stdout.ToString());
 
+        public bool IsFocusedTierEnabled() => FocusedTierEnabled;
+        public bool IsBaselineFlagEnabled() => true;
+        public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
+        public void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled)
+            => throw new NotSupportedException();
+
         public Task<ManabaseRunResult> RunAsync(ManabaseRequest request, ManabaseStageTracker? stageTracker,
             CancellationToken cancellationToken = default)
         {

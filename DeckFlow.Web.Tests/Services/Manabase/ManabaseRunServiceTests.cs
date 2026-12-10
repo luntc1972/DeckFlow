@@ -187,6 +187,90 @@ public sealed class ManabaseRunServiceTests
         Assert.True(model.ShowCommunityBaseline);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Manabase_PolicyMembers_ApplyAvailabilityAndNormalizeKnobs(bool enabled)
+    {
+        IManabaseRunService service = new ManabaseRunService(new CapturingAnalysis(),
+            new FakeFeatureFlagCache(new Dictionary<string, bool>
+            {
+                [ManabaseAnalysisService.FocusedTierFlagKey] = enabled,
+                [ManabaseAnalysisService.BaselineFlagKey] = enabled,
+            }), new FakeBracketClassificationService(), NullLogger<ManabaseRunService>.Instance);
+        Assert.Equal(enabled, service.IsFocusedTierEnabled());
+        Assert.Equal(enabled, service.IsBaselineFlagEnabled());
+        for (int bracket = 1; bracket <= 6; bracket++)
+        {
+            Assert.Equal(bracket is >= 2 and <= 5, service.IsValidBracket(bracket));
+        }
+
+        var request = new ManabaseRequest
+        {
+            Mode = ManabaseMode.Focused,
+            CommanderImportance = (CommanderImportance)999,
+            Bracket = 1,
+        };
+        service.NormalizeKnobs(request, enabled);
+        Assert.Equal(enabled ? ManabaseMode.Focused : ManabaseMode.Casual, request.Mode);
+        Assert.Equal(CommanderImportance.Standard, request.CommanderImportance);
+        Assert.Null(request.Bracket);
+        request.Mode = (ManabaseMode)999;
+        request.Bracket = 5;
+        service.NormalizeKnobs(request, enabled);
+        Assert.Equal(ManabaseMode.Casual, request.Mode);
+        Assert.Equal(5, request.Bracket);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Manabase_UsesRunFlagSnapshot_EvenWhenDownloadRenderingFails(bool download)
+    {
+        var flags = new ChangingFlags();
+        var analysis = new CapturingAnalysis();
+        var context = new DefaultHttpContext();
+        if (download)
+        {
+            // Force download rendering to fail after the run has completed.
+            context.Features.Set<Microsoft.AspNetCore.Http.Features.IHttpResponseFeature>(
+                new Microsoft.AspNetCore.Http.Features.HttpResponseFeature { Headers = null! });
+        }
+
+        var controller = new ManabaseController(analysis, new StubCardSearchService(),
+            flags, new ManabaseRunService(analysis, flags, new FakeBracketClassificationService(),
+                NullLogger<ManabaseRunService>.Instance), NullLogger<ManabaseController>.Instance,
+            new PacketSessionCache())
+        {
+            ControllerContext = new ControllerContext { HttpContext = context },
+        };
+        var request = new ManabaseRequest { DeckUrl = "1 Island" };
+        var action = download ? await controller.Download(request) : await controller.Manabase(request);
+        var model = Assert.IsType<ManabaseViewModel>(Assert.IsType<ViewResult>(action).Model);
+        Assert.True(model.ShowFocusedTier);
+        Assert.True(model.ShowCommunityBaseline);
+        Assert.Equal(2, flags.SnapshotCalls);
+        if (download)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(model.ErrorMessage));
+        }
+    }
+
+    private sealed class ChangingFlags : DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache
+    {
+        public int SnapshotCalls { get; private set; }
+        public bool IsEnabled(string key) => true;
+        public IReadOnlyDictionary<string, bool> Snapshot()
+        {
+            bool enabled = ++SnapshotCalls <= 2;
+            return new Dictionary<string, bool>
+            {
+                [ManabaseAnalysisService.FocusedTierFlagKey] = enabled,
+                [ManabaseAnalysisService.BaselineFlagKey] = enabled,
+            };
+        }
+    }
+
     private sealed class CapturingAnalysis : IManabaseAnalysisService
     {
         public ManabaseAnalysisOptions? Options { get; private set; }
