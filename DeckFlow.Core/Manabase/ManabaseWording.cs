@@ -18,6 +18,12 @@ public static class ManabaseWording
     /// </summary>
     public static string Pluralize(string singular, int count) => count == 1 ? singular : singular + "s";
 
+    /// <summary>Format surviving under-supported cards, with structural misses or an optional population noun.</summary>
+    public static string UnderSupportedPopulation(int survivingCount, int total, int structuralCount, string? noun = null) =>
+        structuralCount > 0
+            ? $"{survivingCount} of {total} under-supported (+{structuralCount} turn-1 structural)"
+            : $"{survivingCount} of {total}{(string.IsNullOrEmpty(noun) ? string.Empty : $" {noun}")} under-supported";
+
     /// <summary>
     /// Format a "~N noun" phrase with count-driven singular/plural.
     /// </summary>

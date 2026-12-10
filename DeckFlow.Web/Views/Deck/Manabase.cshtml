@@ -496,7 +496,7 @@
                     <p class="manabase-summary-fix"><strong>Biggest fix:</strong> add ~@primaryFix.Amount more <strong>@(primaryFix.Amount == 1 ? "land" : "lands")</strong> — each color is individually well-supported, but the base is ~@primaryFix.Amount @(primaryFix.Amount == 1 ? "land" : "lands") short of the curve.</p>
                     break;
                 case ManabaseFixKind.DemandingCards:
-                    <p class="manabase-summary-fix"><strong>Biggest fix:</strong> lands and colored sources are adequate, but @primaryFix.DemandingCount demanding <strong>@primaryFix.CategoryName</strong> @(primaryFix.DemandingCount == 1 ? "card" : "cards") still cast late (worst: @primaryFix.Spell) — trim the top end or add early ramp.</p>
+                    <p class="manabase-summary-fix"><strong>Biggest fix:</strong> lands and colored sources are adequate, but @primaryFix.DemandingCount demanding <strong>@primaryFix.CategoryName</strong> @(ManabaseWording.Pluralize("card", primaryFix.DemandingCount)) still cast late (worst: @primaryFix.Spell) — trim the top end or add early ramp.</p>
                     break;
                 default:
                     <p class="manabase-summary-fix"><strong>Colors:</strong> every color is adequately supported.</p>
@@ -509,7 +509,7 @@
                     ? "Full list in the castability table below."
                     : "See the color findings table below.";
                 <p class="manabase-summary-demanding">
-                    @report.DemandingCards.Count demanding @(report.DemandingCards.Count == 1 ? "card" : "cards") — hardest: <strong>@worst.Name</strong> (@worst.CastPercent%).
+                    @report.DemandingCards.Count demanding @(ManabaseWording.Pluralize("card", report.DemandingCards.Count)) — hardest: <strong>@worst.Name</strong> (@worst.CastPercent%).
                     <span class="manabase-summary-demanding-hint">@followUpText</span>
                 </p>
                 @if (showPlainLanguage)
@@ -1028,7 +1028,7 @@
                                     }
                                 </td>
                                 <td data-label="Needed">@f.RequiredSources</td>
-                                <td data-label="Population">@(f.UnderSupportedCount > f.DemandingCardCount ? $"{f.DemandingCardCount} of {f.DisplayEvaluatedCardCount} under-supported (+{f.UnderSupportedCount - f.DemandingCardCount} turn-1 structural)" : $"{f.DemandingCardCount} of {f.DisplayEvaluatedCardCount} under-supported")</td>
+                                <td data-label="Population">@(ManabaseWording.UnderSupportedPopulation(f.DemandingCardCount, f.DisplayEvaluatedCardCount, f.UnderSupportedCount - f.DemandingCardCount))</td>
                                 <td data-label="Short by (heuristic guidance)">@(f.IsAdequate ? "OK" : $"{f.Deficit.ToString("0.0")} ⚠")</td>
                                 <td data-label="Driving spell">@f.DrivingSpell</td>
                             </tr>
@@ -1168,7 +1168,7 @@
                         <strong>@f.CategoryName</strong>: @f.ActualSources.ToString("F1") sources
                         (@f.DirectSources.ToString("F1") direct + @f.SharedSources.ToString("F1") shared + @f.ConditionalSources.ToString("F1") conditional) ·
                         needs @f.RequiredSources for @f.DrivingSpell ·
-                        @(f.UnderSupportedCount > f.DemandingCardCount ? $"{f.DemandingCardCount} of {f.DisplayEvaluatedCardCount} under-supported (+{f.UnderSupportedCount - f.DemandingCardCount} turn-1 structural)" : $"{f.DemandingCardCount} of {f.DisplayEvaluatedCardCount} {(f.DisplayEvaluatedCardCount == 1 ? "card" : "cards")} under-supported") · mean cast @f.AverageCastPercent.ToString("F0")%
+                        @(ManabaseWording.UnderSupportedPopulation(f.DemandingCardCount, f.DisplayEvaluatedCardCount, f.UnderSupportedCount - f.DemandingCardCount, ManabaseWording.Pluralize("card", f.DisplayEvaluatedCardCount))) · mean cast @f.AverageCastPercent.ToString("F0")%
                     </li>
                 }
             </ul>

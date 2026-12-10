@@ -1466,6 +1466,12 @@ public static class ManabaseAnalyzer
     // deficit, then worst single-spell cast % (tail risk), then mean cast %. This mirrors a
     // marginal-value read (which color's extra source removes the most delay) rather than
     // worst-single-card alone.
+    private static (string Spell, double CastPercent) WorstSurvivingSpell(
+        ColorSourceFinding finding, IReadOnlyDictionary<string, int> demandingByName) =>
+        finding.DemandingCardCount > 0
+            ? (finding.WorstDemandingSpell, demandingByName[finding.WorstDemandingSpell])
+            : (finding.WorstSpell, finding.WorstSpellCastPercent);
+
     private static IReadOnlyList<ColorSourceFinding> OrderFindings(
         List<ColorSourceFinding> findings,
         ManabaseDeck deck,
@@ -1474,9 +1480,9 @@ public static class ManabaseAnalyzer
         IReadOnlySet<ManaColor> commanderColors,
         IReadOnlyDictionary<string, int> demandingByName)
     {
-        double WorstSurvivingCast(ColorSourceFinding f) => f.DemandingCardCount > 0
-            ? demandingByName[f.WorstDemandingSpell]
-            : f.UnderSupportedCount > 0 ? 100 : f.WorstSpellCastPercent;
+        double WorstSurvivingCast(ColorSourceFinding f) => f.DemandingCardCount <= 0 && f.UnderSupportedCount > 0
+            ? 100
+            : WorstSurvivingSpell(f, demandingByName).CastPercent;
 
         bool central = importance == CommanderImportance.Central;
         return findings
@@ -1919,12 +1925,10 @@ public static class ManabaseAnalyzer
             string addClause = addSources > 0 ? $" (add ~{addSources})" : string.Empty;
             sb.Append(CultureInfo.InvariantCulture,
                 $"Weakest color: {weakest.CategoryName} — {weakest.ActualSources:F1} sources vs {weakest.RequiredSources} needed for {weakest.DrivingSpell}{addClause}. ");
-            int structuralCount = weakest.UnderSupportedCount - weakest.DemandingCardCount;
-            string population = structuralCount > 0
-                ? $"{weakest.DemandingCardCount} of {weakest.DisplayEvaluatedCardCount} under-supported (+{structuralCount} turn-1 structural)"
-                : $"{weakest.DemandingCardCount} of {weakest.DisplayEvaluatedCardCount} {weakest.CategoryName} cards under-supported";
-            string worstSpell = weakest.DemandingCardCount > 0 ? weakest.WorstDemandingSpell : weakest.WorstSpell;
-            double worstCast = weakest.DemandingCardCount > 0 ? demandingByName[worstSpell] : weakest.WorstSpellCastPercent;
+            string population = ManabaseWording.UnderSupportedPopulation(weakest.DemandingCardCount,
+                weakest.DisplayEvaluatedCardCount, weakest.UnderSupportedCount - weakest.DemandingCardCount,
+                $"{weakest.CategoryName} cards");
+            var (worstSpell, worstCast) = WorstSurvivingSpell(weakest, demandingByName);
             sb.Append(CultureInfo.InvariantCulture,
                 $"{population}; worst cast: {worstSpell} (~{worstCast:F0}%).");
         }
