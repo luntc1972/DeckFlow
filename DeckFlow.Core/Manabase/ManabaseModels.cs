@@ -1174,10 +1174,10 @@ public sealed record ManabaseReport
             }
 
             // The simulation's verdict that the base actually fails a meaningful slice of the
-            // deck — counting surviving demanding cards (mana- or color-limited), since a base
-            // genuinely too thin shows up as widespread mana-limited misses. Used only to
-            // corroborate a raw land-count shortfall.
-            if (f.DemandingCardCount > tolerance)
+            // deck — counting all under-supported cards (mana- or color-limited).
+            // Why: structural turn-1 misses corroborate a land shortfall because a thin base
+            // can also cause widespread mana-limited misses.
+            if (f.UnderSupportedCount > tolerance)
             {
                 broadUnderSupport = true;
             }
