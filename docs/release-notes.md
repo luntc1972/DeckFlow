@@ -6,6 +6,10 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
+### Unreleased — Mana Base headline
+
+- **Mana Base:** The "Biggest fix" headline no longer names a cheap spell as demanding when the analysis classified every late-casting card as a structural miss.
+
 ### 2026.12.9 — Deck Modules legality hardening and agent CLI tools (2026-12-10)
 
 - **Deck Modules lookup limits:** Compile and Download requests now have a per-client lookup quota. Excess requests receive HTTP 429 with a Retry-After header and a readable JSON message. Cross-origin requests are rejected without using the quota. IPv6 addresses in the same /64 share a quota, and IPv4-mapped IPv6 addresses count as IPv4.
