@@ -250,6 +250,7 @@ interface Window {
         }
         if (action === 'compile') return compiling ? 'Compilation is running.' : '';
         if (action === 'analyze') return analyzing ? 'Analysis is running.' : '';
+        if (action === 'export' && compilation?.isStructurallyValid === false) return 'Resolve the compilation diagnostics before downloading compiled text.';
         return compilation ? '' : 'Compile first — there is nothing to download yet.';
     };
     const noAlternativeMessage = 'Add a strategy alternative before moving cards to Strategy or Mana Support.';
@@ -281,7 +282,7 @@ interface Window {
         const actions: Array<{ action: 'compile' | 'analyze' | 'export' | 'copy'; disabled: boolean }> = [
             { action: 'compile', disabled: !okay || compiling },
             { action: 'analyze', disabled: !okay || analyzing },
-            { action: 'export', disabled: !okay || !compilation },
+            { action: 'export', disabled: !okay || !compilation || compilation.isStructurallyValid === false },
             { action: 'copy', disabled: !okay || !compilation },
         ];
         let summaryReason = '';

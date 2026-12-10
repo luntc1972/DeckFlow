@@ -127,6 +127,8 @@ applicable, with findings and notices (including unverified cards), verified cle
 that lookup was turned off. Download checks legality again before producing the file; Copy uses the
 current report. If the downloaded result differs, a notice tells you to compile again to update the
 report and Copy.
+Download is unavailable until compilation has no structural diagnostics (such as failing the 100-card
+count), while Copy still copies the current report.
 
 Deck Modules is behind the `tool.deck-modules.enabled` feature flag and lives in the Analyze section
 of the tools nav.

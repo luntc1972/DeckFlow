@@ -1117,6 +1117,49 @@ describe('DeckFlowDeckModules', () => {
         expect(document.querySelector('[data-deck-modules-blocked="export"]')!.textContent).toBe('Compile first — there is nothing to download yet.');
     });
 
+    it('renderBalance_StructurallyInvalidCompilation_BlocksDownloadButAllowsCopy', async () => {
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ isStructurallyValid: false, diagnostics: [{ rule: 'TotalCardCount' }] }) });
+        vi.stubGlobal('fetch', fetchMock);
+        const compile = document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!;
+        const exportButton = document.querySelector<HTMLButtonElement>('[data-deck-modules-export]')!;
+        const copy = document.querySelector<HTMLButtonElement>('[data-deck-modules-copy]')!;
+        compile.click();
+        await vi.waitFor(() => expect(compile.getAttribute('aria-disabled')).toBe('false'));
+        expect(exportButton.getAttribute('aria-disabled')).toBe('true');
+        expect(exportButton.getAttribute('aria-describedby')).toBe('deck-modules-export-blocked');
+        expect(document.querySelector('[data-deck-modules-blocked="export"]')!.textContent).toBe('Resolve the compilation diagnostics before downloading compiled text.');
+        expect(copy.getAttribute('aria-disabled')).toBe('false');
+        exportButton.click();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).not.toHaveBeenCalledWith('/deck-modules/export', expect.anything());
+    });
+
+    it('renderBalance_StructurallyValidCompilationWithBannedCard_AllowsDownload', async () => {
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ isStructurallyValid: true, diagnostics: [{ rule: 'BannedCard' }] }) }));
+        const compile = document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!;
+        compile.click();
+        await vi.waitFor(() => expect(compile.getAttribute('aria-disabled')).toBe('false'));
+        expect(document.querySelector('[data-deck-modules-export]')!.getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('renderBalance_RecompileToStructurallyValid_ReenablesDownload', async () => {
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
+        vi.stubGlobal('fetch', vi.fn()
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ isStructurallyValid: false, diagnostics: [{ rule: 'TotalCardCount' }] }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ isStructurallyValid: true, diagnostics: [] }) }));
+        const compile = document.querySelector<HTMLButtonElement>('[data-deck-modules-compile]')!;
+        const exportButton = document.querySelector<HTMLButtonElement>('[data-deck-modules-export]')!;
+        compile.click();
+        await vi.waitFor(() => expect(compile.getAttribute('aria-disabled')).toBe('false'));
+        expect(exportButton.getAttribute('aria-disabled')).toBe('true');
+        compile.click();
+        await vi.waitFor(() => expect(compile.getAttribute('aria-disabled')).toBe('false'));
+        expect(exportButton.getAttribute('aria-disabled')).toBe('false');
+        expect(exportButton.hasAttribute('aria-describedby')).toBe(false);
+    });
+
     it('renderBalance_UnbalancedAlternatives_PunctuatesBlockedSummary', async () => {
         deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
         const stored = JSON.parse(window.sessionStorage.getItem('deckflow.deck-modules.v1')!);

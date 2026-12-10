@@ -163,7 +163,9 @@ test('imports, assigns, compiles, and remains usable at the current viewport', a
   await expect(page.locator('[data-deck-modules-swap="reset"]')).toBeAttached();
   await expect(page.locator('[data-deck-modules-swap="remove"] li')).not.toHaveCount(0);
   await expect(page.locator('[data-deck-modules-copy]')).toBeEnabled();
-  await expect(page.locator('[data-deck-modules-export]')).toBeEnabled();
+  // Why: the 3-card compile is structurally invalid, so Download is blocked client-side (export would 400).
+  await expect(page.locator('[data-deck-modules-export]')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('[data-deck-modules-blocked="export"]')).toHaveText('Resolve the compilation diagnostics before downloading compiled text.');
 
   await page.screenshot({ path: testInfo.outputPath(`deck-modules-${testInfo.project.name}.png`), fullPage: true });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
