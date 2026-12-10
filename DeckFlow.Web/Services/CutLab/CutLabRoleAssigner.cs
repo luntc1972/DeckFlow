@@ -17,22 +17,22 @@ public static class CutLabRoleAssigner
 {
     private const string LandsRole = "lands";
     /// <summary>Ramp role key.</summary>
-    public const string RampRole = "ramp";
+    private const string RampRole = CutLabRoleKeys.Ramp;
     /// <summary>Card draw role key.</summary>
-    public const string DrawRole = "draw";
+    private const string DrawRole = CutLabRoleKeys.Draw;
     private const string TutorRole = "tutor";
     /// <summary>Targeted interaction role key.</summary>
-    public const string InteractionTargetedRole = "interaction-targeted";
+    private const string InteractionTargetedRole = CutLabRoleKeys.InteractionTargeted;
     /// <summary>Mass interaction role key.</summary>
-    public const string InteractionMassRole = "interaction-mass";
+    private const string InteractionMassRole = CutLabRoleKeys.InteractionMass;
     /// <summary>Protection role key.</summary>
-    public const string ProtectionRole = "protection";
+    private const string ProtectionRole = CutLabRoleKeys.Protection;
     /// <summary>Engines role key.</summary>
-    public const string EnginesRole = "engines";
+    private const string EnginesRole = CutLabRoleKeys.Engines;
     /// <summary>Payoffs role key.</summary>
-    public const string PayoffsRole = "payoffs";
+    private const string PayoffsRole = CutLabRoleKeys.Payoffs;
     /// <summary>Win conditions role key.</summary>
-    public const string WinconsRole = "wincons";
+    private const string WinconsRole = CutLabRoleKeys.Wincons;
     private const string RecursionRole = CutLabRoleKeys.Recursion;
     private const string StaxRole = CutLabRoleKeys.Stax;
     private const string OtherRole = CutLabRoleKeys.Residual;

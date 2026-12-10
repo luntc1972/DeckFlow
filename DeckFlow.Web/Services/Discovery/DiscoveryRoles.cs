@@ -8,14 +8,14 @@ public static class DiscoveryRoles
     /// <summary>Supported roles in discovery order.</summary>
     public static IReadOnlyList<string> All { get; } = Array.AsReadOnly(new[]
     {
-        CutLabRoleAssigner.RampRole,
-        CutLabRoleAssigner.DrawRole,
-        CutLabRoleAssigner.InteractionTargetedRole,
-        CutLabRoleAssigner.InteractionMassRole,
-        CutLabRoleAssigner.ProtectionRole,
-        CutLabRoleAssigner.EnginesRole,
-        CutLabRoleAssigner.PayoffsRole,
-        CutLabRoleAssigner.WinconsRole,
+        CutLabRoleKeys.Ramp,
+        CutLabRoleKeys.Draw,
+        CutLabRoleKeys.InteractionTargeted,
+        CutLabRoleKeys.InteractionMass,
+        CutLabRoleKeys.Protection,
+        CutLabRoleKeys.Engines,
+        CutLabRoleKeys.Payoffs,
+        CutLabRoleKeys.Wincons,
         CutLabRoleKeys.Tutor,
         CutLabRoleKeys.Recursion,
         CutLabRoleKeys.Stax

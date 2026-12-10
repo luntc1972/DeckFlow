@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using DeckFlow.Web.Services.CutLab;
 
 namespace DeckFlow.Web.Services.Discovery;
 
@@ -11,12 +12,12 @@ public static class DiscoveryQueryBuilder
     public static IReadOnlyDictionary<string, string> RoleTags { get; } =
         new ReadOnlyDictionary<string, string>(new Dictionary<string, string>
         {
-            ["ramp"] = "otag:ramp",
-            ["draw"] = "otag:draw",
-            ["interaction-targeted"] = "(otag:removal or otag:counterspell)",
-            ["interaction-mass"] = "otag:board-wipe",
-            ["tutor"] = "otag:tutor",
-            ["recursion"] = "otag:recursion"
+            [CutLabRoleKeys.Ramp] = "otag:ramp",
+            [CutLabRoleKeys.Draw] = "otag:draw",
+            [CutLabRoleKeys.InteractionTargeted] = "(otag:removal or otag:counterspell)",
+            [CutLabRoleKeys.InteractionMass] = "otag:board-wipe",
+            [CutLabRoleKeys.Tutor] = "otag:tutor",
+            [CutLabRoleKeys.Recursion] = "otag:recursion"
         });
 
     /// <summary>Builds the search query, rejecting invalid type and oracle clauses.</summary>
