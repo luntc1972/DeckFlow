@@ -12,6 +12,13 @@ namespace DeckFlow.Web.Services.Scryfall;
 /// <summary>
 /// Resolves Scryfall card references for packet services.
 /// </summary>
+public interface ICommanderCardSearch
+{
+    /// <summary>Resolves commander names using the shared fallback search.</summary>
+    Task<IReadOnlyList<ScryfallCard>?> SearchFallbackCardsAsync(IReadOnlyList<string> cardNames, CancellationToken cancellationToken);
+}
+
+/// <summary>Resolves Scryfall card references for packet services.</summary>
 public interface IScryfallCardResolver
 {
     /// <summary>
@@ -77,7 +84,7 @@ public interface IScryfallCardResolver
 /// <summary>
 /// Executes Scryfall collection and fallback-search requests through the shared throttle and resilience pipeline.
 /// </summary>
-public sealed class ScryfallCardResolver : IScryfallCardResolver
+public sealed class ScryfallCardResolver : IScryfallCardResolver, ICommanderCardSearch
 {
     // Why 60, not the collection path's 75: cards/search is a GET, so the batch is bounded by URL
     // length rather than the collection endpoint's JSON body. See docs/decisions/0004 and 06-CONTEXT.md.

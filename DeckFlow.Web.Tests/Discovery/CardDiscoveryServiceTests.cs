@@ -5,7 +5,6 @@ using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.Scryfall;
-using RestSharp;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Discovery;
@@ -507,7 +506,7 @@ public sealed class CardDiscoveryServiceTests
         }
     }
 
-    private sealed class FakeResolver : IScryfallCardResolver
+    private sealed class FakeResolver : ICommanderCardSearch
     {
         public IReadOnlyList<ScryfallCard>? Cards { get; set; } = [Card("Leader")];
         public int Calls { get; private set; }
@@ -517,21 +516,9 @@ public sealed class CardDiscoveryServiceTests
             Calls++;
             return Task.FromResult(Cards);
         }
-
-        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
-
-        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
-            => throw new NotSupportedException();
     }
 
-    private sealed class FakeLoader : IDeckEntryLoader
+    private sealed class FakeLoader : IDeckCommanderLoader
     {
         public List<DeckEntry> Entries { get; set; } = [];
         public int Calls { get; private set; }
@@ -541,11 +528,5 @@ public sealed class CardDiscoveryServiceTests
             Calls++;
             return Task.FromResult(new DeckSourceLoadResult(Entries, null));
         }
-
-        public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
-            => throw new NotSupportedException();
     }
 }

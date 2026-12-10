@@ -14,8 +14,8 @@ namespace DeckFlow.Web.Services.Discovery;
 /// <summary>Combines Scryfall search hits with Cut Lab roles and harvested commander evidence.</summary>
 public sealed class CardDiscoveryService(
     ICardDiscoveryProvider provider,
-    IScryfallCardResolver resolver,
-    IDeckEntryLoader deckLoader,
+    ICommanderCardSearch resolver,
+    IDeckCommanderLoader deckLoader,
     ICategoryKnowledgeReader knowledgeReader) : ICardDiscoveryService
 {
     /// <inheritdoc />

@@ -8,6 +8,7 @@ using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Web.Services.Scryfall;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
@@ -108,12 +109,22 @@ public sealed class ToolServicesRegistrationTests
         services.AddDeckFlowToolServices();
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();
+        Assert.Same(scope.ServiceProvider.GetRequiredService<IScryfallCardResolver>(),
+            scope.ServiceProvider.GetRequiredService<ICommanderCardSearch>());
+        Assert.Same(scope.ServiceProvider.GetRequiredService<IDeckEntryLoader>(),
+            scope.ServiceProvider.GetRequiredService<IDeckCommanderLoader>());
+        using var otherScope = provider.CreateScope();
+        Assert.Same(scope.ServiceProvider.GetRequiredService<ICommanderCardSearch>(),
+            otherScope.ServiceProvider.GetRequiredService<ICommanderCardSearch>());
+        Assert.NotSame(scope.ServiceProvider.GetRequiredService<IDeckCommanderLoader>(),
+            otherScope.ServiceProvider.GetRequiredService<IDeckCommanderLoader>());
         Type[] toolServices =
         [
             typeof(IDeckPrimerPacketService), typeof(IDeckAnalysisPacketService),
             typeof(ICutLabPageService), typeof(IManabaseAnalysisService), typeof(IManabaseRunService),
             typeof(IDeckComparisonService), typeof(IDeckSyncService),
-            typeof(ICommanderCategoryService), typeof(ICategorySuggestionService), typeof(ICardDiscoveryService)
+            typeof(ICommanderCategoryService), typeof(ICategorySuggestionService), typeof(ICardDiscoveryService),
+            typeof(ICommanderCardSearch), typeof(IDeckCommanderLoader)
         ];
         foreach (var serviceType in toolServices)
         {
