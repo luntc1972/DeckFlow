@@ -8,7 +8,6 @@ using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -89,9 +88,7 @@ internal static class ManabaseCommandRunner
         services.AddDeckFlowResiliencePipelines();
         services.AddCliFeatureFlags();
         services.AddDeckFlowScryfallServices();
-        services.AddSingleton<IWebHostEnvironment>(new CliWebHostEnvironment(AppContext.BaseDirectory));
-        services.AddSingleton<ICedhLandBaselineProvider, CedhLandBaselineProvider>();
-        services.AddSingleton<IManabaseBaselineProvider, ManabaseBaselineProvider>();
+        services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
         services.AddSingleton<IDeckEntryLoader>(_ => DeckCommandRunners.CreateDeckEntryLoader());
         services.AddDeckFlowManabaseServices();
         services.RemoveAll<IFeatureFlagCache>();

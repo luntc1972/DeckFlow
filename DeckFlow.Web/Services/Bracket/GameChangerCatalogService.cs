@@ -28,9 +28,12 @@ public sealed class GameChangerCatalogService : IGameChangerCatalogService
     /// <param name="env">Web host environment (<c>ContentRootPath</c> must be set).</param>
     /// <param name="cache">Application-level memory cache.</param>
     public GameChangerCatalogService(IWebHostEnvironment env, IMemoryCache cache)
-        : this(Path.Combine(env.ContentRootPath, "Data", "bracket-data.json"), cache)
+        : this(DataFilePathFor(env.ContentRootPath), cache)
     {
     }
+
+    internal static string DataFilePathFor(string contentRootPath) =>
+        Path.Combine(contentRootPath, "Data", "bracket-data.json");
 
     /// <summary>
     /// Test-seam constructor — accepts an explicit data file path so tests can point

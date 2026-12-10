@@ -162,7 +162,7 @@ public sealed class ManabaseCommandRunnerTests
         Assert.IsType<ManabaseAnalysisService>(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>());
         Assert.NotNull(provider.GetRequiredService<ICedhLandBaselineProvider>());
         Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
-        Assert.Equal(AppContext.BaseDirectory, provider.GetRequiredService<IWebHostEnvironment>().ContentRootPath);
+        Assert.DoesNotContain(services, x => x.ServiceType == typeof(IWebHostEnvironment));
     }
 
     [Fact]

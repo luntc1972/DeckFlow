@@ -43,11 +43,14 @@ public sealed class CedhLandBaselineProvider : ICedhLandBaselineProvider
         IMemoryCache cache,
         ILogger<CedhLandBaselineProvider>? logger = null)
         : this(
-            Path.Combine(env.ContentRootPath, "Data", "cedh-land-baseline", "latest.json"),
+            DataFilePathFor(env.ContentRootPath),
             cache,
             logger)
     {
     }
+
+    internal static string DataFilePathFor(string contentRootPath) =>
+        Path.Combine(contentRootPath, "Data", "cedh-land-baseline", "latest.json");
 
     /// <summary>Test-seam constructor with an explicit baseline path.</summary>
     internal CedhLandBaselineProvider(string dataFilePath, IMemoryCache cache, ILogger? logger = null)
