@@ -4,7 +4,7 @@ DeckFlow feature highlights.
 
 ## Local-only Knowledge Base and creator tools
 
-Studio’s Published page offers reversible Unpublish/Restore for notes and their optional prompt sibling, moving them between `<kbRoot>/content-kb/<slug>/` and `<kbRoot>/unpublished/<slug>/` without deleting files.
+Studio’s Published page offers reversible Unpublish/Restore for notes and their optional prompt sibling, moving them between `<kbRoot>/content-kb/<slug>/` and `<kbRoot>/unpublished/<slug>/` without deleting files. Publish skips unpublished artifacts until they are restored on the Published page.
 
 The public site no longer hosts the content knowledge base or creator admin pages. Local Studio hosts Creator Style (`/creator-style`), Creator Profile (`/creator-profile`), and YouTube Export (`/youtube-export`). The Creators page (`/creators`) provides local Suppress and Unsuppress actions; Harvest and Review honor changes without purging content. Unsuppress removes only the creator’s own entry; Harvest matches current Creators display names. Studio publishes only to the private artifact root, with no production sync. Export never deletes files in the private root. Home and Review show Never published, Published-hidden, Published and Local-newer; the publish stamp is recorded after a successful artifact copy. A stamp failure warns without undoing exported files.
 

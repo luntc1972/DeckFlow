@@ -59,6 +59,10 @@
                 Approved content exported to the private KB root.
             </div>
         }
+        @if (_success && _skippedUnpublishedCount > 0)
+        {
+            <div class="alert alert-info py-2 mt-3">@_skippedUnpublishedCount unpublished item(s) were skipped. Restore them on the Published page to publish again.</div>
+        }
         <button class="btn btn-primary mt-3" disabled="@(_inFlight || _approvedCount == 0)" @onclick="ExportToPrivateRootAsync">
             @(_inFlight ? "Exporting…" : "Export to private KB root")
         </button>

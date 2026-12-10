@@ -11,6 +11,17 @@ internal static class PublishedArtifactPaths
         _ => throw new ArgumentOutOfRangeException(nameof(area))
     };
 
+    /// <summary>Maps a safe published artifact path to its unpublished counterpart.</summary>
+    internal static bool TryResolveUnpublished(PrivateKbRoot root, string relativePath, out string file)
+    {
+        file = "";
+        const string prefix = "content-kb/";
+        if (string.IsNullOrEmpty(relativePath) || !relativePath.StartsWith(prefix, StringComparison.Ordinal)
+            || !TryResolve(root, relativePath, requireFile: false, out _)) return false;
+
+        return TryResolve(root, "unpublished/" + relativePath[prefix.Length..], requireFile: false, out file);
+    }
+
     internal static bool TryResolve(PrivateKbRoot root, string relativePath, bool requireFile, out string file)
     {
         file = "";

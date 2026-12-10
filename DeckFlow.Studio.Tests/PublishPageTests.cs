@@ -143,9 +143,84 @@ public sealed class PublishPageTests : BunitContext
                 Assert.Single(orchestrator.CopyArtifactsCalls);
                 Assert.Contains("Approved content exported to the private KB root.", cut.Markup);
                 Assert.Single(_lastStore.StampCalls);
+                Assert.DoesNotContain("unpublished item(s) were skipped", cut.Markup);
                 Assert.Empty(cut.FindAll(".badge.bg-secondary"));
                 Assert.Equal("1", cut.Find(".badge.bg-success + .text-muted").TextContent);
             });
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExportToPrivateRoot_SkipsUnpublishedRowsOnlyWhenFileExists(bool unpublished)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var rows = new[] { MakeApprovedRow(1, "first"), MakeApprovedRow(2, "second") };
+            var approved = rows.Select(ApprovedArtifact.From).ToArray();
+            if (unpublished)
+            {
+                var folder = Path.Combine(root, "unpublished", "test-channel");
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "first.md"), "Unpublished content");
+            }
+
+            var orchestrator = new FakeContentKbOrchestrator { ApprovedRowsOnRead = _ => approved };
+            RenderPublish(root, rows, orchestrator);
+            var coordinator = Services.GetRequiredService<PublishCoordinator>();
+            var result = await coordinator.ExportToPrivateRootAsync(Path.GetTempPath(), CancellationToken.None);
+            var remaining = unpublished ? approved[1..] : approved;
+            var expectedPaths = remaining.Select(row => row.ArtifactPath).ToArray();
+
+            Assert.Equal(PublishExportStatus.Success, result.Status);
+            Assert.Equal(expectedPaths, Assert.Single(orchestrator.CopyArtifactsCalls));
+            Assert.Equal(expectedPaths, result.WrittenPaths);
+            Assert.Equal(remaining.Select(row => (row.NaturalKeyType, row.NaturalKeyValue)), Assert.Single(_lastStore.StampCalls).Keys);
+            Assert.Equal(unpublished ? new[] { approved[0].ArtifactPath } : Array.Empty<string>(), result.SkippedUnpublishedPaths);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("content-kb/test-channel/../first.md")]
+    [InlineData("content-kb/../first.md")]
+    [InlineData("content-kb/test-channel/first.txt")]
+    [InlineData("unpublished/test-channel/first.md")]
+    [InlineData("content-kb/test-channel/first.md/")]
+    [InlineData("content-kb\\test-channel\\first.md")]
+    public void TryResolveUnpublished_RejectsOddPaths(string artifactPath)
+    {
+        var root = new PrivateKbRoot(Path.GetTempPath());
+        Assert.False(PublishedArtifactPaths.TryResolveUnpublished(root, artifactPath, out _));
+    }
+
+    [Fact]
+    public async Task ExportToPrivateRoot_UnpublishedRow_ShowsSkippedInfo()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "deckflow-private-root-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(root, "unpublished", "test-channel");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "first.md"), "Unpublished content");
+            var rows = new[] { MakeApprovedRow(1, "first"), MakeApprovedRow(2, "second") };
+            var orchestrator = new FakeContentKbOrchestrator { ApprovedRowsOnRead = _ => rows.Select(ApprovedArtifact.From).ToArray() };
+            var cut = RenderPublish(root, rows, orchestrator);
+            cut.WaitForAssertion(() => Assert.False(cut.Find("button.btn-primary").HasAttribute("disabled")));
+            await cut.ClickAsync("button.btn-primary");
+
+            cut.WaitForAssertion(() => Assert.Contains(
+                "1 unpublished item(s) were skipped. Restore them on the Published page to publish again.", cut.Markup));
         }
         finally
         {

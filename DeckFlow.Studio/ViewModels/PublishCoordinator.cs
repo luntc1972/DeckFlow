@@ -86,9 +86,25 @@ public sealed class PublishCoordinator
         // on a missing source (D-01/D-03/D-10).
         IReadOnlyList<string> copiedArtifactPaths;
         IReadOnlyList<ApprovedArtifact> exportRows;
+        var skippedUnpublishedPaths = new List<string>();
         try
         {
             exportRows = await _orchestrator.GetApprovedArtifactsAsync(cancellationToken).ConfigureAwait(false);
+            var remainingRows = new List<ApprovedArtifact>();
+            foreach (var row in exportRows)
+            {
+                if (PublishedArtifactPaths.TryResolveUnpublished(privateKbRoot, row.ArtifactPath, out var unpublishedFile)
+                    && File.Exists(unpublishedFile))
+                {
+                    skippedUnpublishedPaths.Add(row.ArtifactPath);
+                }
+                else
+                {
+                    remainingRows.Add(row);
+                }
+            }
+            exportRows = remainingRows;
+            _logger.LogInformation("Skipped {SkippedUnpublishedCount} unpublished artifacts during export.", skippedUnpublishedPaths.Count);
             copiedArtifactPaths = await _orchestrator.CopyApprovedArtifactsToPrivateKbRootAsync(
                 dataRoot, privateKbRoot.Root, exportRows.Select(row => row.ArtifactPath).ToArray(), cancellationToken).ConfigureAwait(false);
         }
@@ -102,7 +118,10 @@ public sealed class PublishCoordinator
                 ? copyException.RelativeArtifactPath
                 : null;
             _logger.LogError(exception, "Could not copy approved content artifact {ArtifactPath} to the private KB root.", artifactPath);
-            return PublishExportResult.ArtifactCopyFailure(artifactPath);
+            return PublishExportResult.ArtifactCopyFailure(artifactPath) with
+            {
+                SkippedUnpublishedPaths = skippedUnpublishedPaths.ToArray(),
+            };
         }
 
         var stateRecorded = true;
@@ -120,6 +139,7 @@ public sealed class PublishCoordinator
         return PublishExportResult.SuccessResult(copiedArtifactPaths) with
         {
             PublishStateRecorded = stateRecorded,
+            SkippedUnpublishedPaths = skippedUnpublishedPaths.ToArray(),
         };
     }
 }
@@ -152,6 +172,9 @@ public sealed record PublishExportResult(
     PublishExportStatus Status,
     IReadOnlyList<string> WrittenPaths)
 {
+    /// <summary>Approved artifact paths skipped because they are unpublished.</summary>
+    public IReadOnlyList<string> SkippedUnpublishedPaths { get; init; } = Array.Empty<string>();
+
     /// <summary>Relative failed artifact path; null when unknown or not a copy failure.</summary>
     public string? FailedArtifactPath { get; init; }
 
