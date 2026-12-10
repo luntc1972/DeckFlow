@@ -1439,17 +1439,18 @@ public sealed record ManabaseReport
                 };
             }
 
-            // 3. Lands and sources adequate, but the weakest color still has demanding spells that
-            //    cast late — point at the top end / early ramp rather than raw source count.
-            if (WeakestColor is { } weak && weak.UnderSupportedCount > 0)
+            // 3. Lands and sources adequate, but the weakest color still has post-prune demanding
+            //    spells that cast late. Pruned structural misses do not drive the headline because
+            //    the demanding-cards detail excludes them.
+            if (WeakestColor is { } weak && weak.DemandingCardCount > 0)
             {
                 return new ManabasePrimaryFix
                 {
                     Kind = ManabaseFixKind.DemandingCards,
                     Color = weak.Color,
                     DisplayColor = weak.CategoryName,
-                    DemandingCount = weak.DemandingCardCount > 0 ? weak.DemandingCardCount : weak.UnderSupportedCount,
-                    Spell = weak.DemandingCardCount > 0 ? weak.WorstDemandingSpell : weak.WorstSpell,
+                    DemandingCount = weak.DemandingCardCount,
+                    Spell = weak.WorstDemandingSpell,
                 };
             }
 
