@@ -261,6 +261,7 @@ public sealed class ManabaseRunServiceTests
     private sealed class ChangingFlags : DeckFlow.Web.Services.FeatureFlags.IFeatureFlagCache
     {
         public int SnapshotCalls { get; private set; }
+        public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public bool IsEnabled(string key) => true;
         public IReadOnlyDictionary<string, bool> Snapshot()
         {
