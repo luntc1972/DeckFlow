@@ -4,7 +4,11 @@
 
 <PageTitle>Published</PageTitle>
 <h1>Published</h1>
-<button class="btn btn-outline-secondary mb-3" @onclick="RefreshAsync" disabled="@_loading">Refresh</button>
+<div class="published-toolbar text-muted">
+    <span class="published-root">Private KB root: @_result.Root</span>
+    <span role="status">@Filtered.Count of @_result.Items.Count artifacts</span>
+    <button class="btn btn-sm btn-outline-secondary" @onclick="RefreshAsync" disabled="@_loading">Refresh</button>
+</div>
 @if (_loading)
 {
     <p>Loading published artifacts…</p>
@@ -19,53 +23,75 @@ else if (_result.Error is not null)
 }
 else
 {
-    <p>Private KB root: @_result.Root</p>
-    <p>@Filtered.Count of @_result.Items.Count artifacts</p>
     @if (_result.Items.Count == 0)
     {
         <p>No published artifacts yet.</p>
     }
     else
     {
-        <label for="published-search">Search published artifacts</label>
-        <input id="published-search" class="form-control mb-3" type="search" @bind="_query" @bind:event="oninput" />
+        var filtered = Filtered;
+        <div class="published-search">
+            <label for="published-search" class="form-label">Search published artifacts</label>
+            <input id="published-search" class="form-control" type="search" placeholder="Search title, creator, summary, clips"
+                   @bind="_query" @bind:event="oninput" />
+        </div>
         @foreach (var dimension in Dimensions)
         {
-            <div class="mb-2">
-                <strong>@dimension.Label:</strong>
-                @foreach (var tag in Tags(dimension.Key))
-                {
-                    var selected = _selectedTags.Contains((dimension.Key, tag.Value));
-                    <button class="btn btn-sm @(selected ? "btn-primary" : "btn-outline-secondary") me-1"
-                            aria-pressed="@(selected ? "true" : "false")" @onclick="() => Toggle(dimension.Key, tag.Value)">
-                        @tag.Value (@tag.Count)
-                    </button>
-                }
+            <div class="published-dimension" role="group" aria-labelledby="@($"published-{dimension.Key}")">
+                <strong id="@($"published-{dimension.Key}")">@dimension.Label</strong>
+                <div class="published-chips">
+                    @foreach (var tag in PublishedArtifactFacets.GetCounts(_result.Items, filtered, dimension.Key))
+                    {
+                        var selected = _selectedTags.Contains((dimension.Key, tag.Value));
+                        <button class="published-chip @(selected ? "is-selected" : "")"
+                                aria-pressed="@(selected ? "true" : "false")" disabled="@(!selected && tag.Count == 0)"
+                                @onclick="() => Toggle(dimension.Key, tag.Value)">
+                            @if (selected)
+                            {
+                                <span aria-hidden="true">✓</span>
+                            }
+                            @tag.Value (@tag.Count)
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+        @if (HasFilters)
+        {
+            <div class="published-filter-summary">
+                <span role="status">Active filters (all must match): @FilterSummary</span>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="ClearFilters">Clear filters</button>
             </div>
         }
         <div class="row mt-3">
             <div class="col-lg-5">
-                @if (Filtered.Count == 0)
+                @if (filtered.Count == 0)
                 {
                     <p>No matching artifacts.</p>
                 }
-                @foreach (var group in Filtered.GroupBy(item => item.Source, StringComparer.OrdinalIgnoreCase).OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
+                @foreach (var group in filtered.GroupBy(item => item.Source, StringComparer.OrdinalIgnoreCase).OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase))
                 {
                     <h2 class="h5">@group.Key</h2>
                     <ul class="list-group mb-3">
                         @foreach (var item in group.OrderByDescending(item => item.GeneratedUtc).ThenBy(item => item.Title))
                         {
-                            <li class="list-group-item">
+                            <li class="list-group-item @(ReferenceEquals(_selected, item) ? "active" : "")">
                                 <button class="btn btn-link p-0 text-start" @onclick="() => SelectAsync(item)">@item.Title</button>
                                 @if (item.ParseWarning)
                                 {
                                     <span class="badge bg-warning text-dark">Parse warning</span>
                                 }
-                                <div class="small text-muted">@item.VideoId @(item.GeneratedUtc?.ToString("yyyy-MM-dd"))</div>
-                                @if (SafeUrl(item.Url))
-                                {
-                                    <a href="@item.Url" target="_blank" rel="noopener noreferrer">Original source</a>
-                                }
+                                <div class="small published-item-meta">
+                                    @if (SafeUrl(item.Url))
+                                    {
+                                        <a href="@item.Url" target="_blank" rel="noopener noreferrer">@(item.VideoId ?? "Source")</a>
+                                    }
+                                    else
+                                    {
+                                        @item.VideoId
+                                    }
+                                    @(item.GeneratedUtc?.ToString("yyyy-MM-dd"))
+                                </div>
                             </li>
                         }
                     </ul>
@@ -74,15 +100,19 @@ else
             <div class="col-lg-7">
                 @if (_selected is not null)
                 {
-                    <h2>@_selected.Title</h2>
+                    <h3 class="published-detail-title">@_selected.Title</h3>
                     @if (_body is null)
                     {
                         <p>@(_detailLoading ? "Loading artifact…" : "Artifact unavailable.")</p>
                     }
                     else
                     {
-                        <div style="overflow-wrap:anywhere">@ArtifactMarkdownRenderer.RenderBody(_body)</div>
+                        <div class="published-body">@ArtifactMarkdownRenderer.RenderBody(_body)</div>
                     }
+                }
+                else
+                {
+                    <p class="text-muted">Select an artifact to read it.</p>
                 }
             </div>
         </div>

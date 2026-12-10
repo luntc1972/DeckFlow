@@ -1,0 +1,111 @@
+.published-toolbar,
+.published-filter-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-3);
+    font-size: var(--fs-meta);
+}
+
+.published-toolbar .btn {
+    min-height: 26px;
+    padding: 2px 8px;
+}
+
+.published-root {
+    overflow-wrap: anywhere;
+}
+
+.published-search {
+    max-width: 600px;
+    margin-bottom: var(--sp-3);
+}
+
+.published-dimension {
+    margin-bottom: var(--sp-2);
+    font-size: var(--fs-meta);
+}
+
+.published-dimension > strong {
+    display: block;
+    margin-bottom: var(--sp-1);
+}
+
+.published-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+}
+
+.published-chip {
+    border: 1px solid var(--studio-border);
+    border-radius: 999px;
+    padding: 2px 10px;
+    min-height: 26px;
+    font-size: var(--fs-meta);
+    line-height: 1.4;
+    background: var(--studio-input);
+    color: var(--studio-text);
+}
+
+.published-chip.is-selected {
+    background: var(--studio-accent);
+    border-color: var(--studio-accent);
+    color: var(--studio-input);
+}
+
+.published-chip:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--studio-accent) 10%, var(--studio-input));
+    color: var(--studio-text);
+}
+
+.published-chip:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.published-chip:focus {
+    outline: none;
+}
+
+.published-chip:focus-visible {
+    outline: 2px solid var(--studio-focus);
+    outline-offset: 2px;
+}
+
+.published-item-meta {
+    color: var(--studio-muted);
+}
+
+.list-group-item.active {
+    background: var(--studio-accent);
+    border-color: var(--studio-accent);
+    color: var(--studio-input);
+}
+
+.list-group-item.active .btn-link,
+.list-group-item.active .published-item-meta,
+.list-group-item.active a {
+    color: var(--studio-input);
+}
+
+.published-detail-title {
+    font-size: var(--fs-display);
+}
+
+.published-body {
+    overflow-wrap: anywhere;
+}
+
+.published-body ::deep h1,
+.published-body ::deep h2 {
+    font-size: var(--fs-title);
+}
+
+.published-body ::deep h3,
+.published-body ::deep h4,
+.published-body ::deep h5,
+.published-body ::deep h6 {
+    font-size: var(--fs-body);
+}

@@ -22,4 +22,53 @@ public sealed class PublishedArtifactFilterTests
     [Fact]
     public void Apply_EmptySelectionsReturnAll()
         => Assert.Equal(Items, PublishedArtifactFilter.Apply(Items, [], "  "));
+
+    [Fact]
+    public void GetCounts_UsesCurrentAndResultIncludingSearchAndZeroCounts()
+    {
+        var items = new[]
+        {
+            Items[0] with { Archetype = ["Aggro", "Control", "control"], Bracket = ["Core"] },
+            Items[1] with { Archetype = ["Aggro"], Bracket = ["Upgraded"] },
+            Items[2] with { Archetype = ["Control"], Bracket = ["Core"] },
+        };
+        var filtered = PublishedArtifactFilter.Apply(items,
+            [("archetype", "aggro"), ("archetype", "control"), ("bracket", "core")], "beta");
+
+        Assert.Equal(items[0], Assert.Single(filtered));
+        Assert.Equal(new[] { ("Aggro", 1), ("Control", 1) },
+            PublishedArtifactFacets.GetCounts(items, filtered, "archetype"));
+        Assert.Equal(new[] { ("Core", 1), ("Upgraded", 0) },
+            PublishedArtifactFacets.GetCounts(items, filtered, "bracket"));
+        Assert.All(PublishedArtifactFacets.GetCounts(items,
+            PublishedArtifactFilter.Apply(items, [], "no-match"), "bracket"), tag => Assert.Equal(0, tag.Count));
+    }
+
+    [Fact]
+    public void GetCounts_CountsArtifactsAndHandlesEmptyCatalog()
+    {
+        Assert.Equal(new[] { ("Core", 2), ("Other", 1) },
+            PublishedArtifactFacets.GetCounts(Items, Items, "bracket"));
+        Assert.Empty(PublishedArtifactFacets.GetCounts([], [], "bracket"));
+    }
+
+    [Fact]
+    public void GetCounts_OrdersBracketsThenUnknownValuesAlphabetically()
+    {
+        var items = new[] { Items[0] with { Bracket = ["Zulu", "cEDH", "Optimized", "Upgraded", "Core", "Exhibition", "alpha"] } };
+
+        Assert.Equal(new[] { "Exhibition", "Core", "Upgraded", "Optimized", "cEDH", "alpha", "Zulu" },
+            PublishedArtifactFacets.GetCounts(items, items, "BRACKET").Select(tag => tag.Value));
+    }
+
+    [Theory]
+    [InlineData("archetype")]
+    [InlineData("card_category")]
+    public void GetCounts_OrdersOtherDimensionsAlphabetically(string dimension)
+    {
+        var items = new[] { Items[0] with { Archetype = ["Zulu", "alpha"], CardCategory = ["Zulu", "alpha"] } };
+
+        Assert.Equal(new[] { "alpha", "Zulu" },
+            PublishedArtifactFacets.GetCounts(items, items, dimension).Select(tag => tag.Value));
+    }
 }

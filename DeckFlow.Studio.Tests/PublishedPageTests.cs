@@ -21,4 +21,89 @@ public sealed class PublishedPageTests : BunitContext
             Assert.Contains("content-kb", cut.Markup);
         });
     }
+
+    [Fact]
+    public async Task Published_FiltersShowLiveCountsAndClearRestoresCatalog()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "a.md"), """
+                ---
+                source: Creator
+                title: Artifact A
+                url: https://example.com/a
+                video_id: video-a
+                tags:
+                  archetype: [Aggro, Control]
+                  bracket: [Core]
+                ---
+                ## Summary
+                Alpha clip
+                """);
+            await File.WriteAllTextAsync(Path.Combine(folder.FullName, "b.md"), """
+                ---
+                source: Creator
+                title: Artifact B
+                tags:
+                  archetype: [Aggro]
+                  bracket: [Upgraded]
+                ---
+                Beta clip
+                """);
+            Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root.FullName));
+            Services.AddSingleton<PublishedArtifactCatalog>();
+            var cut = Render<Published>();
+            cut.WaitForAssertion(() => Assert.Contains("2 of 2 artifacts", cut.Markup));
+
+            Assert.Equal("Search published artifacts", cut.Find("label[for='published-search']").TextContent);
+            Assert.Equal("Search title, creator, summary, clips", cut.Find("#published-search").GetAttribute("placeholder"));
+            Assert.Contains("Select an artifact to read it.", cut.Markup);
+            Assert.DoesNotContain(cut.FindAll("button"), button => button.TextContent == "Clear filters");
+            var source = cut.Find("a[href='https://example.com/a']");
+            Assert.Equal("video-a", source.TextContent);
+            Assert.Equal("_blank", source.GetAttribute("target"));
+            Assert.Equal("noopener noreferrer", source.GetAttribute("rel"));
+            Assert.DoesNotContain("Original source", cut.Markup);
+
+            await cut.InvokeAsync(() => Chip("Control").Click());
+            await cut.InvokeAsync(() => Chip("Aggro").Click());
+            Assert.Contains("1 of 2 artifacts", cut.Markup);
+            Assert.Equal("true", Chip("Control").GetAttribute("aria-pressed"));
+            Assert.Contains("✓", Chip("Control").TextContent);
+            Assert.True(Chip("Upgraded").HasAttribute("disabled"));
+            Assert.Contains("(0)", Chip("Upgraded").TextContent);
+            Assert.Contains("all must match", cut.Find(".published-filter-summary").TextContent);
+
+            await cut.InvokeAsync(() => cut.Find(".list-group-item button").Click());
+            cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".published-body h2")));
+            Assert.Equal("Artifact A", cut.Find("h3.published-detail-title").TextContent);
+            Assert.Single(cut.FindAll(".list-group-item.active"));
+
+            await cut.InvokeAsync(() => cut.Find("#published-search").Input("no-match"));
+            Assert.Contains("0 of 2 artifacts", cut.Markup);
+            Assert.Contains("(0)", Chip("Control").TextContent);
+            Assert.False(Chip("Control").HasAttribute("disabled"));
+            await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Clear filters").Click());
+            Assert.Contains("2 of 2 artifacts", cut.Markup);
+            Assert.Equal("", cut.Find("#published-search").GetAttribute("value") ?? "");
+            Assert.Empty(cut.FindAll(".published-filter-summary"));
+            Assert.All(cut.FindAll(".published-chip"), chip => Assert.Equal("false", chip.GetAttribute("aria-pressed")));
+
+            await cut.InvokeAsync(() => cut.Find("#published-search").Input("Beta"));
+            Assert.Contains("1 of 2 artifacts", cut.Markup);
+            Assert.Contains("Search: Beta", cut.Find(".published-filter-summary").TextContent);
+            Assert.True(Chip("Core").HasAttribute("disabled"));
+            await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent == "Clear filters").Click());
+            Assert.Contains("2 of 2 artifacts", cut.Markup);
+
+            AngleSharp.Dom.IElement Chip(string tag) => cut.FindAll(".published-chip")
+                .Single(button => button.TextContent.Contains($"{tag} (", StringComparison.Ordinal));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
 }

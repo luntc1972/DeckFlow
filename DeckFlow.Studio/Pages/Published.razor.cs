@@ -31,11 +31,20 @@ public partial class Published
         _loading = false;
     }
 
-    private IEnumerable<(string Value, int Count)> Tags(string dimension) => _result.Items
-        .SelectMany(item => PublishedArtifactFilter.GetTags(item, dimension).Distinct(StringComparer.OrdinalIgnoreCase))
-        .GroupBy(tag => tag, StringComparer.OrdinalIgnoreCase)
-        .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
-        .Select(group => (group.Key, group.Count()));
+    private bool HasFilters => _selectedTags.Count > 0 || !string.IsNullOrWhiteSpace(_query);
+
+    private string FilterSummary => string.Join("; ",
+        Dimensions.SelectMany(dimension => _selectedTags
+            .Where(tag => tag.Dimension == dimension.Key)
+            .OrderBy(tag => tag.Value, StringComparer.OrdinalIgnoreCase)
+            .Select(tag => $"{dimension.Label}: {tag.Value}"))
+            .Concat(string.IsNullOrWhiteSpace(_query) ? [] : new[] { $"Search: {_query}" }));
+
+    private void ClearFilters()
+    {
+        _selectedTags.Clear();
+        _query = "";
+    }
 
     private void Toggle(string dimension, string value)
     {
