@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Deck Modules downloads:** Download compiled text is disabled, with the reason shown, when the compiled configuration has structural problems such as a card count other than 100. Copy compiled text remains available. Legality-only findings, such as a banned card, do not block Download.
 - **Mana Base:** The "Biggest fix" headline no longer names a cheap spell as demanding when the analysis classified every late-casting card as a structural miss.
 - **Mana Base:** Structural turn-1 misses no longer select the weakest color on their own. Under-supported card counts now show surviving demanding cards separately from structural misses in the analysis summary and color details.
 - **CLI card discovery:** `discover --role <key>` with `--commander <name>` (up to two) or `--deck <input>` returns ranked Commander-legal cards within the deck's color identity, with role and category evidence. Narrow results with `--min-mana-value`, `--max-mana-value`, `--type`, `--oracle-text`, `--exclude` and `--play-experience`, and cap them with `--limit` (1-50, default 10). Warnings note when no harvested category evidence exists for the commander or when the search stopped before scanning every match.
