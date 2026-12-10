@@ -75,6 +75,11 @@ public sealed class PublishCoordinator
         CancellationToken cancellationToken)
     {
         var privateKbRoot = _privateKbRootProvider.GetRoot();
+        if (PrivateKbRoot.IsSameDirectory(dataRoot, privateKbRoot.Root))
+        {
+            throw new InvalidOperationException(
+                $"{PrivateKbRoot.EnvironmentVariableName} resolves to Studio's data directory: {privateKbRoot.Root}. Point it at a separate folder and restart Studio.");
+        }
 
         // Step 1: Copy approved artifacts from the Studio data root into the private root.
         // CopyApprovedArtifactsToPrivateKbRootAsync containment-guards both ends and throws (publish-blocking)

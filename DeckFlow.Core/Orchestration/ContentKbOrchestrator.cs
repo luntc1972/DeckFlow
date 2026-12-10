@@ -737,6 +737,11 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         var dataRootFull = Path.GetFullPath(dataRoot);
         var targetRootFull = Path.GetFullPath(targetRoot);
 
+        if (PrivateKbRoot.IsSameDirectory(dataRootFull, targetRootFull))
+        {
+            throw new ArgumentException("The target root must be a different directory from the data root.", nameof(targetRoot));
+        }
+
         var copiedPaths = new List<string>(artifactPaths.Count);
         foreach (var artifactPath in artifactPaths)
         {
