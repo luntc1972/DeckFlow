@@ -57,7 +57,7 @@ internal static class OracleTagShadowReportCommandRunner
             }
 
             var mapped = map.Entries.Select(entry => entry.RoleKey).Distinct(StringComparer.Ordinal).ToArray();
-            if (mapped.Any(role => role == CutLabRoleKeys.Residual || !CutLabRoleKeys.Display.Contains(role)))
+            if (mapped.Any(role => !CutLabRoleKeys.Scorable.Contains(role)))
             {
                 stderr.WriteLine("Role map contains an invalid role key.");
                 return 2;

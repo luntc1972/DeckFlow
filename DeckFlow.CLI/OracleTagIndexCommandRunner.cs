@@ -40,7 +40,7 @@ internal static class OracleTagIndexCommandRunner
         try
         {
             var map = OracleTagRoleMap.Parse(await File.ReadAllTextAsync(mapPath, cancellationToken));
-            var roleOrder = CutLabRoleKeys.Display.Where(role => role != CutLabRoleKeys.Residual).ToArray();
+            var roleOrder = CutLabRoleKeys.Scorable;
             var (path, entry) = await ScryfallBulkCache.EnsureAsync(client, "oracle_tags",
                 cacheDirectory, refresh, cancellationToken);
             var tags = OracleTagBulkParser.ParseGzipFile(path);

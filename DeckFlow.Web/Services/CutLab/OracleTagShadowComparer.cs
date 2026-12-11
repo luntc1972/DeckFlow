@@ -39,7 +39,7 @@ public static class OracleTagShadowComparer
                 .ThenBy(card => card.EdhrecRank).ThenBy(card => card.Name, StringComparer.Ordinal).ToArray());
         var roles = keys.Select((key, i) =>
             new OracleTagShadowRoleComparison(key, both[i], Rank(handOnly[i]), Rank(tagOnly[i]))).ToArray();
-        var unmapped = CutLabRoleKeys.Display.Where(key => key != CutLabRoleKeys.Residual && !keys.Contains(key)).ToArray();
+        var unmapped = CutLabRoleKeys.Scorable.Where(key => !keys.Contains(key)).ToArray();
         return new OracleTagShadowComparison(count, missing, Array.AsReadOnly(roles), Array.AsReadOnly(unmapped));
     }
 }

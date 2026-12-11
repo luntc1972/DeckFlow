@@ -19,8 +19,7 @@ public sealed class TagRoleMapTests
         Assert.NotEmpty(map.Entries);
         Assert.All(map.Entries, entry =>
         {
-            Assert.Contains(entry.RoleKey, CutLabRoleKeys.Display);
-            Assert.NotEqual(CutLabRoleKeys.Residual, entry.RoleKey);
+            Assert.Contains(entry.RoleKey, CutLabRoleKeys.Scorable);
         });
         Assert.Equal(map.Entries.Count, map.Entries.Select(entry => entry.TagId).Distinct().Count());
     }
