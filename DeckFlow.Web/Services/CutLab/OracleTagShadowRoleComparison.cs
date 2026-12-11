@@ -8,6 +8,9 @@ namespace DeckFlow.Web.Services.CutLab;
 public sealed record OracleTagShadowRoleComparison(string Role, int Both,
     IReadOnlyList<OracleTagShadowCard> HandOnlyDisagreements, IReadOnlyList<OracleTagShadowCard> TagOnlyDisagreements)
 {
+    /// <summary>All ranked cards assigned by both sources.</summary>
+    public IReadOnlyList<OracleTagShadowCard> BothCards { get; init; } = [];
+
     /// <summary>Gets the count assigned only by the hand-written assigner.</summary>
     public int HandOnly => HandOnlyDisagreements.Count;
 

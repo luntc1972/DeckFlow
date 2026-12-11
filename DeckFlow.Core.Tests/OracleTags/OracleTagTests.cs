@@ -223,5 +223,130 @@ public sealed class OracleTagTests
         Assert.Equal(7, map.Version);
         Assert.Equal(new OracleTagRoleMapEntry(Guid.Parse("00000000-0000-0000-0000-000000000001"), "draw", "draw", true), Assert.Single(map.Entries));
         Assert.Equal(Guid.Parse("00000000-0000-0000-0000-000000000002"), Assert.Single(map.DenyTagIds));
+        Assert.Empty(Assert.Single(map.Entries).ExcludeTagIds);
+        Assert.Empty(map.RoleOverrides);
+    }
+
+    [Fact]
+    public void BuildAttribution_ExclusionPrunesOnlyItsBranchAndEntry()
+    {
+        var aCard = Guid.NewGuid();
+        var dCard = Guid.NewGuid();
+        var c = new OracleTag(Guid.NewGuid(), "c", [], [], [new(SylvanLibrary, "median")]);
+        var d = new OracleTag(Guid.NewGuid(), "d", [], [], [new(dCard, "median")]);
+        var a = new OracleTag(Guid.NewGuid(), "a", [], [c.Id, d.Id], [new(aCard, "median")]);
+        var b = new OracleTag(Guid.NewGuid(), "b", [], [c.Id], []);
+        var root = new OracleTag(Guid.NewGuid(), "root", [], [a.Id, b.Id], []);
+        var map = new OracleTagRoleMap(7, [Entry(root) with { ExcludeTagIds = [a.Id] },
+            Entry(a, descendants: false, role: "removal")], []);
+
+        var sources = OracleTagRoleIndexBuilder.BuildAttribution([root, a, b, c, d], map, Order).Sources;
+        Assert.Equal(c.Id, Assert.Single(sources[SylvanLibrary]["draw"]));
+        Assert.False(sources.ContainsKey(dCard));
+        Assert.False(sources[aCard].ContainsKey("draw"));
+        Assert.Equal(a.Id, Assert.Single(sources[aCard]["removal"]));
+    }
+
+    [Fact]
+    public void BuildAttribution_DiamondCreditsAllMatchingTagsAndProjectsIndex()
+    {
+        var c = new OracleTag(Guid.NewGuid(), "c", [], [], [new(SylvanLibrary, "median")]);
+        var a = new OracleTag(Guid.NewGuid(), "a", [], [c.Id], [new(SylvanLibrary, "median")]);
+        var b = new OracleTag(Guid.NewGuid(), "b", [], [c.Id], [new(SylvanLibrary, "median")]);
+        var root = new OracleTag(Guid.NewGuid(), "root", [], [a.Id, b.Id], []);
+        OracleTag[] tags = [root, a, b, c];
+        var map = new OracleTagRoleMap(7, [Entry(root)], []);
+
+        var attribution = OracleTagRoleIndexBuilder.BuildAttribution(tags, map, Order);
+        Assert.Equal(new Guid?[] { a.Id, b.Id, c.Id }.Order(), attribution.Sources[SylvanLibrary]["draw"]);
+        var projection = attribution.ToIndex(Order, "generated", "source", 7);
+        var built = OracleTagRoleIndexBuilder.Build(tags, map, Order, "generated", "source");
+        Assert.Equal(OracleTagRoleIndexJson.Serialize(built), OracleTagRoleIndexJson.Serialize(projection));
+    }
+
+    [Fact]
+    public void BuildAttribution_MissingExclusionThrows()
+    {
+        var tag = Sample()[0];
+        var excluded = Guid.NewGuid();
+        var error = Assert.Throws<OracleTagMapException>(() =>
+            Build([tag], [Entry(tag) with { ExcludeTagIds = [excluded] }]));
+        Assert.Contains(excluded.ToString("D"), error.Message);
+    }
+
+    [Fact]
+    public void BuildAttribution_OverridesRemoveSourcesAndAddUntaggedCard()
+    {
+        var removedCard = Guid.NewGuid();
+        var addedCard = Guid.NewGuid();
+        var tag = new OracleTag(Guid.NewGuid(), "draw", [], [],
+            [new(SylvanLibrary, "median"), new(removedCard, "median")]);
+        var retained = new OracleTag(Guid.NewGuid(), "removal", [], [], [new(SylvanLibrary, "median")]);
+        var map = new OracleTagRoleMap(7, [Entry(tag), Entry(retained, role: "removal")], [])
+        {
+            RoleOverrides = [
+                new(SylvanLibrary, "A", [], ["draw"], "Remove draw"),
+                new(removedCard, "B", [], ["draw"], "Remove the only role"),
+                new(addedCard, "C", ["removal"], [], "Add a role")]
+        };
+
+        var result = OracleTagRoleIndexBuilder.BuildAttribution([tag, retained], map, Order);
+        Assert.Equal(retained.Id, Assert.Single(result.Sources[SylvanLibrary]["removal"]));
+        Assert.False(result.Sources[SylvanLibrary].ContainsKey("draw"));
+        Assert.False(result.Sources.ContainsKey(removedCard));
+        Assert.Null(Assert.Single(result.Sources[addedCard]["removal"]));
+        Assert.False(result.ToIndex(Order, "generated", "source", 7).Roles.ContainsKey(removedCard));
+    }
+
+    [Theory]
+    [InlineData("unknown-add")]
+    [InlineData("unknown-remove")]
+    [InlineData("duplicate")]
+    [InlineData("overlap")]
+    public void BuildAttribution_InvalidOverrideThrows(string problem)
+    {
+        var change = new OracleTagRoleOverride(SylvanLibrary, "Card", ["draw"], [], "Reason");
+        var map = new OracleTagRoleMap(7, [], [])
+        {
+            RoleOverrides = problem switch
+            {
+                "unknown-add" => [change with { Add = ["unknown"] }],
+                "unknown-remove" => [change with { Remove = ["unknown"] }],
+                "duplicate" => [change, change],
+                _ => [change with { Remove = ["draw"] }]
+            }
+        };
+        Assert.Throws<OracleTagMapException>(() => OracleTagRoleIndexBuilder.BuildAttribution([], map, Order));
+    }
+
+    [Fact]
+    public void MapParse_ExclusionsAndOverridesRoundTrip()
+    {
+        var tag = Sample()[0];
+        var map = new OracleTagRoleMap(7, [Entry(tag) with { ExcludeTagIds = [tag.Id] }], [])
+        {
+            RoleOverrides = [new(SylvanLibrary, "Card", ["draw"], ["removal"], "Reason")]
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(map, System.Text.Json.JsonSerializerOptions.Web);
+        var restored = OracleTagRoleMap.Parse(json);
+        Assert.Equal(tag.Id, Assert.Single(Assert.Single(restored.Entries).ExcludeTagIds));
+        var change = Assert.Single(restored.RoleOverrides);
+        Assert.Equal(SylvanLibrary, change.OracleId);
+        Assert.Equal("Card", change.Name);
+        Assert.Equal("draw", Assert.Single(change.Add));
+        Assert.Equal("removal", Assert.Single(change.Remove));
+        Assert.Equal("Reason", change.Reason);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{broken")]
+    [InlineData("""{"version":7,"entries":[{"tagId":"bad-guid"}],"denyTagIds":[]}""")]
+    [InlineData("""{"version":7,"entries":{},"denyTagIds":[]}""")]
+    [InlineData("""{"version":0,"entries":[],"denyTagIds":[]}""")]
+    public void MapParse_InvalidInputWrapsInnerException(string json)
+    {
+        var error = Assert.Throws<OracleTagMapException>(() => OracleTagRoleMap.Parse(json));
+        Assert.NotNull(error.InnerException);
     }
 }

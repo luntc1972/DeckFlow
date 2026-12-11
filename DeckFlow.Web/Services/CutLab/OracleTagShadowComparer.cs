@@ -13,7 +13,7 @@ public static class OracleTagShadowComparer
         Func<Guid, IReadOnlyList<string>> getRoles, IReadOnlyCollection<string> mappedRoleKeys)
     {
         var keys = mappedRoleKeys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        var both = new int[keys.Length];
+        var both = keys.Select(_ => new List<OracleTagShadowCard>()).ToArray();
         var handOnly = keys.Select(_ => new List<OracleTagShadowCard>()).ToArray();
         var tagOnly = keys.Select(_ => new List<OracleTagShadowCard>()).ToArray();
         var count = 0;
@@ -28,7 +28,7 @@ public static class OracleTagShadowComparer
             {
                 var h = hand.Contains(keys[i]);
                 var t = tags.Contains(keys[i]);
-                if (h && t) both[i]++;
+                if (h && t) both[i].Add(card);
                 else if (h) handOnly[i].Add(card);
                 else if (t) tagOnly[i].Add(card);
             }
@@ -38,7 +38,10 @@ public static class OracleTagShadowComparer
             Array.AsReadOnly(bucket.OrderBy(card => card.EdhrecRank is null)
                 .ThenBy(card => card.EdhrecRank).ThenBy(card => card.Name, StringComparer.Ordinal).ToArray());
         var roles = keys.Select((key, i) =>
-            new OracleTagShadowRoleComparison(key, both[i], Rank(handOnly[i]), Rank(tagOnly[i]))).ToArray();
+            new OracleTagShadowRoleComparison(key, both[i].Count, Rank(handOnly[i]), Rank(tagOnly[i]))
+            {
+                BothCards = Rank(both[i])
+            }).ToArray();
         var unmapped = CutLabRoleKeys.Scorable.Where(key => !keys.Contains(key)).ToArray();
         return new OracleTagShadowComparison(count, missing, Array.AsReadOnly(roles), Array.AsReadOnly(unmapped));
     }

@@ -11,7 +11,12 @@ public static class OracleTagRoleIndexBuilder
         OracleTagRoleMap map,
         IReadOnlyList<string> roleOrder,
         string generated,
-        string sourceUpdatedAt)
+        string sourceUpdatedAt) =>
+        BuildAttribution(tags, map, roleOrder).ToIndex(roleOrder, generated, sourceUpdatedAt, map.Version);
+
+    /// <summary>Collects each tag and role override that contributes to the projected index.</summary>
+    public static OracleTagRoleAttribution BuildAttribution(
+        IReadOnlyList<OracleTag> tags, OracleTagRoleMap map, IReadOnlyList<string> roleOrder)
     {
         var byId = new Dictionary<Guid, OracleTag>();
         foreach (var tag in tags)
@@ -28,8 +33,15 @@ public static class OracleTagRoleIndexBuilder
             throw new OracleTagMapException($"Mapped tags not found: {string.Join(", ", missing)}.");
         }
 
+        var missingExclusions = map.Entries.SelectMany(entry => entry.ExcludeTagIds)
+            .Where(id => !byId.ContainsKey(id)).Distinct().ToArray();
+        if (missingExclusions.Length > 0)
+        {
+            throw new OracleTagMapException($"Excluded tags not found: {string.Join(", ", missingExclusions)}.");
+        }
+
         var knownRoles = roleOrder.ToHashSet(StringComparer.Ordinal);
-        var unknownRoles = map.Entries.Select(entry => entry.RoleKey)
+        var unknownRoles = map.GetMappedRoles().Concat(map.RoleOverrides.SelectMany(item => item.Remove))
             .Where(role => !knownRoles.Contains(role)).Distinct(StringComparer.Ordinal).ToArray();
         if (unknownRoles.Length > 0)
         {
@@ -37,15 +49,33 @@ public static class OracleTagRoleIndexBuilder
         }
 
         var denied = map.DenyTagIds.ToHashSet();
-        var roles = new Dictionary<Guid, HashSet<string>>();
+        var sources = new Dictionary<Guid, Dictionary<string, HashSet<Guid?>>>();
+
+        void AddSource(Guid oracleId, string role, Guid? source)
+        {
+            if (!sources.TryGetValue(oracleId, out var roles))
+            {
+                roles = new Dictionary<string, HashSet<Guid?>>(StringComparer.Ordinal);
+                sources.Add(oracleId, roles);
+            }
+
+            if (!roles.TryGetValue(role, out var tagsForRole))
+            {
+                tagsForRole = [];
+                roles.Add(role, tagsForRole);
+            }
+
+            tagsForRole.Add(source);
+        }
         foreach (var entry in map.Entries)
         {
+            var excluded = entry.ExcludeTagIds.ToHashSet();
             var pending = new Stack<Guid>();
             var visited = new HashSet<Guid>();
             pending.Push(entry.TagId);
             while (pending.TryPop(out var id))
             {
-                if (!visited.Add(id) || !byId.TryGetValue(id, out var tag))
+                if (excluded.Contains(id) || !visited.Add(id) || !byId.TryGetValue(id, out var tag))
                 {
                     continue;
                 }
@@ -54,13 +84,7 @@ public static class OracleTagRoleIndexBuilder
                 {
                     foreach (var tagging in tag.Taggings)
                     {
-                        if (!roles.TryGetValue(tagging.OracleId, out var assigned))
-                        {
-                            assigned = new HashSet<string>(StringComparer.Ordinal);
-                            roles.Add(tagging.OracleId, assigned);
-                        }
-
-                        assigned.Add(entry.RoleKey);
+                        AddSource(tagging.OracleId, entry.RoleKey, id);
                     }
                 }
 
@@ -74,9 +98,43 @@ public static class OracleTagRoleIndexBuilder
             }
         }
 
-        var ordered = roles.ToDictionary(
-            pair => pair.Key,
-            pair => (IReadOnlyList<string>)roleOrder.Where(pair.Value.Contains).Distinct(StringComparer.Ordinal).ToArray());
-        return new OracleTagRoleIndex(OracleTagRoleIndex.CurrentFormatVersion, generated, sourceUpdatedAt, map.Version, ordered);
+        var overridden = new HashSet<Guid>();
+        foreach (var item in map.RoleOverrides)
+        {
+            if (!overridden.Add(item.OracleId))
+            {
+                throw new OracleTagMapException($"Duplicate role override for {item.OracleId:D}.");
+            }
+
+            if (item.Add.Intersect(item.Remove, StringComparer.Ordinal).Any())
+            {
+                throw new OracleTagMapException($"Role override for {item.OracleId:D} adds and removes the same role.");
+            }
+
+            if (sources.TryGetValue(item.OracleId, out var roles))
+            {
+                foreach (var role in item.Remove)
+                {
+                    roles.Remove(role);
+                }
+
+                if (roles.Count == 0)
+                {
+                    sources.Remove(item.OracleId);
+                }
+            }
+
+            foreach (var role in item.Add)
+            {
+                AddSource(item.OracleId, role, null);
+            }
+        }
+
+        return new OracleTagRoleAttribution(sources.ToDictionary(
+            card => card.Key,
+            card => (IReadOnlyDictionary<string, IReadOnlyList<Guid?>>)card.Value.ToDictionary(
+                role => role.Key,
+                role => (IReadOnlyList<Guid?>)role.Value.Order().ToArray(),
+                StringComparer.Ordinal)));
     }
 }

@@ -87,7 +87,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
     [Theory]
     [InlineData(typeof(IOException))]
     [InlineData(typeof(UnauthorizedAccessException))]
-    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(ScryfallBulkTypeNotFoundException))]
     public async Task Run_InputFailure_Returns2_WritesNothing(Type exceptionType)
     {
         var exception = (Exception)Activator.CreateInstance(exceptionType, "Input failure.")!;
@@ -95,6 +95,55 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
         Assert.Equal(2, await Run("2026-12-10", client: FakeBulkClient.ForOracleFixture("oracle_tags", downloadError: exception), stderr: stderr));
         Assert.Contains(exception.Message, stderr.ToString());
         Assert.False(Directory.Exists(Output));
+    }
+
+    [Fact]
+    public async Task Run_UnexpectedException_Propagates()
+    {
+        var failure = new InvalidOperationException("Unexpected failure.");
+        var client = FakeBulkClient.ForOracleFixture("oracle_tags", downloadError: failure);
+        Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(() => Run("2026-12-10", client: client)));
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("oracle_tags.jsonl.gz")]
+    [InlineData("oracle_tags.updated_at")]
+    public async Task Run_Offline_UsesCacheOnlyAndNamesMissingFile(string? missing)
+    {
+        var cache = Path.Combine(_root, "cache");
+        await ScryfallBulkCache.EnsureAsync(FakeBulkClient.ForOracleFixture("oracle_tags"), "oracle_tags", cache, false);
+        if (missing is not null)
+            File.Delete(Path.Combine(cache, missing));
+
+        var noNetwork = new FakeBulkClient(new("oracle_tags", "unused", "unused", null)) { FailOnAnyCall = true };
+        using var stderr = new StringWriter();
+        Assert.Equal(missing is null ? 0 : 2, await Run("2026-12-10", client: noNetwork, stderr: stderr, offline: true));
+        if (missing is not null)
+            Assert.Contains(missing, stderr.ToString());
+        Assert.Equal(missing is null, File.Exists(Path.Combine(Output, "latest.json")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_CorruptCachedGzip_Returns2WithRefreshDiagnostic(bool offline)
+    {
+        const string filename = "oracle_tags.jsonl.gz";
+        var cache = Path.Combine(_root, "cache");
+        var fixture = FakeBulkClient.ForOracleFixture("oracle_tags");
+        await ScryfallBulkCache.EnsureAsync(fixture, "oracle_tags", cache, false);
+        File.WriteAllText(Path.Combine(cache, filename), "not a gzip file");
+
+        var client = offline
+            ? new FakeBulkClient(new("oracle_tags", "unused", "unused", null)) { FailOnAnyCall = true }
+            : fixture;
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await Run("2026-12-10", client: client, stderr: stderr, offline: offline));
+        Assert.Contains(filename, stderr.ToString());
+        Assert.Contains("refresh the cache", stderr.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(Path.Combine(Output, "latest.json")));
     }
 
     [Fact]
@@ -118,7 +167,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
     }
 
     private Task<int> Run(string? generated, string tag = DrawTag, string role = "draw", bool includeWincons = false,
-        string? mapJson = null, IScryfallBulkDataClient? client = null, TextWriter? stderr = null)
+        string? mapJson = null, IScryfallBulkDataClient? client = null, TextWriter? stderr = null, bool offline = false)
     {
         Directory.CreateDirectory(_root);
         var mapPath = Path.Combine(_root, "map.json");
@@ -130,7 +179,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
         }
         File.WriteAllText(mapPath, mapJson ?? JsonSerializer.Serialize(new { version = 7, entries, denyTagIds = Array.Empty<string>() }));
         return OracleTagIndexCommandRunner.RunAsync(generated, mapPath, Output, Path.Combine(_root, "cache"),
-            false, client ?? FakeBulkClient.ForOracleFixture("oracle_tags"), TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None);
+            false, client ?? FakeBulkClient.ForOracleFixture("oracle_tags"), TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None, offline);
     }
 
     public void Dispose()

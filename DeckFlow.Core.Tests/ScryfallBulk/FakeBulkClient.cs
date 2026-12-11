@@ -11,6 +11,8 @@ internal sealed class FakeBulkClient(ScryfallBulkEntry entry, string? fixtureNam
     /// <summary>Gets whether bulk metadata was requested.</summary>
     public bool Called { get; private set; }
 
+    public bool FailOnAnyCall { get; init; }
+
     /// <summary>Gets the number of attempted downloads.</summary>
     public int Downloads { get; private set; }
 
@@ -34,6 +36,7 @@ internal sealed class FakeBulkClient(ScryfallBulkEntry entry, string? fixtureNam
     /// <inheritdoc />
     public Task<ScryfallBulkEntry> GetEntryAsync(string type, CancellationToken cancellationToken = default)
     {
+        Assert.False(FailOnAnyCall, "Unexpected metadata request.");
         Called = true;
         Assert.Equal(entry.Type, type);
         return Task.FromResult(entry);
@@ -42,6 +45,7 @@ internal sealed class FakeBulkClient(ScryfallBulkEntry entry, string? fixtureNam
     /// <inheritdoc />
     public async Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)
     {
+        Assert.False(FailOnAnyCall, "Unexpected download request.");
         Downloads++;
         if (DownloadError != null)
             throw DownloadError;

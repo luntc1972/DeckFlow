@@ -31,22 +31,32 @@ public sealed class ScryfallBulkDataClient : IScryfallBulkDataClient, IDisposabl
     {
         var response = await ExecuteAsync(_ => new RestRequest("https://api.scryfall.com/bulk-data"), cancellationToken);
         EnsureSuccess(response);
-        using var document = JsonDocument.Parse(response.Content!);
-        foreach (var entry in document.RootElement.GetProperty("data").EnumerateArray())
+        try
         {
-            if (entry.GetProperty("type").GetString() == type)
+            using var document = JsonDocument.Parse(response.Content ?? "");
+            foreach (var entry in document.RootElement.GetProperty("data").EnumerateArray())
             {
-                return new ScryfallBulkEntry(
-                    type,
-                    entry.GetProperty("updated_at").GetString()!,
-                    entry.GetProperty("jsonl_download_uri").GetString()!,
-                    entry.TryGetProperty("compressed_size", out var size) && size.ValueKind != JsonValueKind.Null
-                        ? size.GetInt64() : null);
+                if (RequiredString(entry, "type") == type)
+                {
+                    return new ScryfallBulkEntry(
+                        type,
+                        RequiredString(entry, "updated_at"),
+                        RequiredString(entry, "jsonl_download_uri"),
+                        entry.TryGetProperty("compressed_size", out var size) && size.ValueKind != JsonValueKind.Null
+                            ? size.GetInt64() : null);
+                }
             }
         }
+        catch (Exception exception) when (OracleTagCommandFailures.IsInvalidJson(exception))
+        {
+            throw new FormatException($"Malformed Scryfall bulk metadata (/bulk-data): {exception.Message}", exception);
+        }
 
-        throw new InvalidOperationException($"Unknown Scryfall bulk data type: {type}");
+        throw new ScryfallBulkTypeNotFoundException(type);
     }
+
+    private static string RequiredString(JsonElement entry, string property) =>
+        entry.GetProperty(property).GetString() ?? throw new FormatException($"Expected a non-null {property}.");
 
     /// <inheritdoc />
     public async Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)

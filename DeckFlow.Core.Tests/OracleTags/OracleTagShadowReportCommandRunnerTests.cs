@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text.Json;
+using DeckFlow.CLI.ScryfallBulk;
 using DeckFlow.CLI;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Core.Tests.ScryfallBulk;
@@ -13,6 +15,10 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     private string Map => Path.Combine(_root, "map.json");
     private string Staples => Path.Combine(_root, "staples.json");
     private string Output => Path.Combine(_root, "out");
+    private string Cache => Path.Combine(_root, "cache");
+    private static readonly Guid CounterTag = Guid.Parse("dfc20fb1-8980-4343-ab97-53e567677acb");
+    private static readonly Guid SecondTag = Guid.Parse("2c531add-3d1d-4ab0-81db-34800f0797c4");
+    private const string TagTimestamp = "2026-12-08T00:00:00Z";
     private readonly FakeBulkClient _client = FakeBulkClient.ForOracleFixture("oracle_cards");
 
     public OracleTagShadowReportCommandRunnerTests()
@@ -22,21 +28,45 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         {
             version = 7,
             entries = new[] {
-            new { tagId = Guid.NewGuid(), slug = "counter", roleKey = "interaction-targeted", includeDescendants = false }
+            new { tagId = CounterTag, slug = "counter", roleKey = "interaction-targeted", includeDescendants = false }
         },
             denyTagIds = Array.Empty<string>()
         }));
         File.WriteAllText(Staples, """{"commanders":[{"name":"Test","staples":["counterspell"]}]}""");
+        WriteTags();
         WriteIndex();
     }
 
-    private void WriteIndex(int format = 1, int version = 7) => File.WriteAllText(Index,
-        OracleTagRoleIndexJson.Serialize(new OracleTagRoleIndex(format, "2026-12-10", "source", version,
-            new Dictionary<Guid, IReadOnlyList<string>>())));
+    private void WriteTags(params Guid[] counterCards) => WriteTagCache((CounterTag, "counter", counterCards));
 
-    private Task<int> Run(int examples = 25, TextWriter? stderr = null) => OracleTagShadowReportCommandRunner.RunAsync(
-        Index, Map, Staples, Output, Path.Combine(_root, "cache"), false, examples,
-        _client, TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None);
+    private void WriteTagCache(params (Guid Id, string Slug, Guid[] Cards)[] tags)
+    {
+        Directory.CreateDirectory(Cache);
+        File.WriteAllText(Path.Combine(Cache, "oracle_tags.updated_at"), TagTimestamp);
+        using var file = File.Create(Path.Combine(Cache, "oracle_tags.jsonl.gz"));
+        using var gzip = new GZipStream(file, CompressionMode.Compress);
+        using var writer = new StreamWriter(gzip);
+        foreach (var (id, slug, cards) in tags)
+        {
+            writer.WriteLine(JsonSerializer.Serialize(new
+            {
+                id,
+                slug,
+                parent_ids = Array.Empty<Guid>(),
+                child_ids = Array.Empty<Guid>(),
+                taggings = cards.Select(oracleId => new { oracle_id = oracleId, weight = "median" })
+            }));
+        }
+    }
+
+    private void WriteIndex(int format = 1, int version = 7, Dictionary<Guid, IReadOnlyList<string>>? roles = null) =>
+        File.WriteAllText(Index, OracleTagRoleIndexJson.Serialize(
+            new OracleTagRoleIndex(format, "2026-12-10", TagTimestamp, version, roles ?? new())));
+
+    private Task<int> Run(int examples = 25, TextWriter? stderr = null, bool offline = false,
+        IScryfallBulkDataClient? client = null) => OracleTagShadowReportCommandRunner.RunAsync(
+        Index, Map, Staples, Output, Cache, false, examples,
+        client ?? _client, TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None, offline);
 
     [Fact]
     public async Task Run_SampleBulk_WritesMarkdownAndCsv()
@@ -54,7 +84,7 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Assert.DoesNotContain("untagged", markdown);
         Assert.DoesNotContain("\r", markdown);
         Assert.DoesNotContain("\r", csv);
-        Assert.StartsWith("slice,role,bucket,oracle_id,name,edhrec_rank\n", csv);
+        Assert.StartsWith("slice,role,bucket,oracle_id,name,edhrec_rank,tag_sources\n", csv);
         Assert.Contains(",Counterspell,16", csv);
         Assert.Contains("cEDH staples,interaction-targeted,hand-only", csv);
     }
@@ -78,12 +108,12 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
             Line(handId, "Extra Counter", "Counter target spell.", 1000),
             Line(firstTagId, "First Tag", "Draw two cards.", 1),
             Line(secondTagId, "Second Tag", "Draw two cards.", 2));
-        File.WriteAllText(Index, OracleTagRoleIndexJson.Serialize(new OracleTagRoleIndex(1, "2026-12-10", "source", 7,
-            new Dictionary<Guid, IReadOnlyList<string>>
-            {
-                [firstTagId] = ["interaction-targeted"],
-                [secondTagId] = ["interaction-targeted"]
-            })));
+        WriteTags(firstTagId, secondTagId);
+        WriteIndex(roles: new()
+        {
+            [firstTagId] = ["interaction-targeted"],
+            [secondTagId] = ["interaction-targeted"]
+        });
         File.WriteAllText(Staples, """{"commanders":[{"name":"Test","staples":["Counterspell","Extra Counter","First Tag","Second Tag"]}]}""");
 
         Assert.Equal(0, await Run());
@@ -105,6 +135,115 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Assert.Equal(0, await Run(examples: 0));
         Assert.Equal(fullCsv, File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
         Assert.DoesNotContain("- First Tag (", File.ReadAllText(Path.Combine(Output, "report.md")));
+    }
+
+    [Fact]
+    public async Task Run_AttributionAndLabelSample_CoverBothSlicesAndAllBuckets()
+    {
+        const string role = "interaction-targeted";
+        var firstTagOnly = Guid.NewGuid();
+        var secondTagOnly = Guid.NewGuid();
+        var firstHandOnly = Guid.NewGuid();
+        var secondHandOnly = Guid.NewGuid();
+        var bothAlpha = Guid.NewGuid();
+        var bothBeta = Guid.NewGuid();
+        var bothUnranked = Guid.NewGuid();
+        var commanderOnly = Guid.NewGuid();
+        var overridden = Guid.NewGuid();
+        const string counter = "Counter target spell.";
+        const string draw = "Draw two cards.";
+
+        string Card(Guid id, string name, string text, int? rank) => JsonSerializer.Serialize(new
+        {
+            name,
+            oracle_id = id,
+            type_line = "Instant",
+            oracle_text = text,
+            edhrec_rank = rank,
+            legalities = new { commander = "legal" }
+        });
+        var faceCard = JsonSerializer.Serialize(new
+        {
+            name = "=Override",
+            oracle_id = overridden,
+            edhrec_rank = 1,
+            legalities = new { commander = "legal" },
+            card_faces = new[]
+            {
+                new { type_line = "Instant", oracle_text = "=Draw two cards." },
+                new { type_line = "Sorcery", oracle_text = "Draw a card." }
+            }
+        });
+        var client = FakeBulkClient.ForOracleFixture("oracle_cards", string.Join('\n',
+            Card(secondTagOnly, "Second Tag", draw, 12),
+            Card(firstTagOnly, "First Tag", draw, 2),
+            Card(secondHandOnly, "Second Hand", counter, null),
+            Card(firstHandOnly, "First Hand", counter, 3),
+            Card(bothUnranked, "Both Unranked", counter, null),
+            Card(bothBeta, "Both Beta", counter, 7),
+            Card(bothAlpha, "Both Alpha", counter, 7),
+            Card(commanderOnly, "Commander Only", counter, 1),
+            faceCard));
+        WriteTagCache(
+            (CounterTag, "counter", [firstTagOnly, secondTagOnly, bothAlpha, bothBeta, bothUnranked, commanderOnly]),
+            (SecondTag, "another-counter", [firstTagOnly, bothAlpha, commanderOnly]));
+        File.WriteAllText(Map, JsonSerializer.Serialize(new
+        {
+            version = 7,
+            denyTagIds = Array.Empty<Guid>(),
+            entries = new[] { CounterTag, SecondTag }.Select(tagId => new
+            {
+                tagId,
+                slug = "informational",
+                roleKey = role,
+                includeDescendants = false
+            }),
+            roleOverrides = new[]
+            {
+                new { oracleId = overridden, name = "=Override", add = new[] { "ramp" }, remove = Array.Empty<string>(), reason = "Fixture" }
+            }
+        }));
+        WriteIndex(roles: new()
+        {
+            [firstTagOnly] = [role],
+            [secondTagOnly] = [role],
+            [bothAlpha] = [role],
+            [bothBeta] = [role],
+            [bothUnranked] = [role],
+            [commanderOnly] = [role],
+            [overridden] = ["ramp"]
+        });
+        File.WriteAllText(Staples, """
+            {"commanders":[{"staples":["First Tag","Second Tag","First Hand","Second Hand","Both Alpha","Both Beta","Both Unranked","=Override"]}]}
+            """);
+
+        Assert.Equal(0, await Run(examples: 0, client: client));
+        var sections = File.ReadAllText(Path.Combine(Output, "report.md")).Split("## cEDH staples", StringSplitOptions.None);
+        Assert.Equal(2, sections.Length);
+        Assert.Contains($"| interaction-targeted | counter | {CounterTag:D} | 4 | 2 |", sections[0]);
+        Assert.Contains($"| interaction-targeted | another-counter | {SecondTag:D} | 2 | 1 |", sections[0]);
+        Assert.Contains($"| interaction-targeted | counter | {CounterTag:D} | 3 | 2 |", sections[1]);
+        Assert.Contains($"| interaction-targeted | another-counter | {SecondTag:D} | 1 | 1 |", sections[1]);
+        Assert.All(sections, section =>
+        {
+            Assert.Contains("| role | tag slug | tag id | both | tag-only |", section);
+            Assert.Contains("| ramp | override |  | 0 | 1 |", section);
+            Assert.Contains("| ramp | 0 | 0 | 1 | 0.00% |", section);
+        });
+
+        var disagreements = File.ReadAllLines(Path.Combine(Output, "disagreements.csv")).Skip(1).ToArray();
+        Assert.Equal(10, disagreements.Length);
+        Assert.Equal(2, disagreements.Count(row => row.Contains($"{firstTagOnly},First Tag,2,another-counter;counter")));
+        Assert.Equal(2, disagreements.Count(row => row.Contains($"ramp,tag-only,{overridden},'=Override,1,override")));
+
+        var sample = File.ReadAllText(Path.Combine(Output, "label-sample.csv"));
+        Assert.StartsWith("role,bucket,oracle_id,name,edhrec_rank,tag_sources,type_line,oracle_text,label,reason\n", sample);
+        var sampledIds = sample.Split('\n').Where(row => row.StartsWith(role, StringComparison.Ordinal))
+            .Select(row => Guid.Parse(row.Split(',')[2]));
+        Assert.Equal(new[] { firstTagOnly, secondTagOnly, firstHandOnly, secondHandOnly, bothAlpha, bothBeta, bothUnranked }, sampledIds);
+        Assert.Contains($"ramp,tag-only,{overridden},'=Override,1,override,\"Instant\n//\nSorcery\",\"'=Draw two cards.\n//\nDraw a card.\",,\n", sample);
+        Assert.All(sample.Split('\n').Where(row => row.StartsWith(role, StringComparison.Ordinal)),
+            row => Assert.EndsWith(",,", row));
     }
 
     [Fact]
@@ -153,7 +292,7 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         });
 
         Assert.Equal(0, await Run());
-        Assert.Contains($"Commander-legal,interaction-targeted,hand-only,{id},{csvField},1000\n",
+        Assert.Contains($"Commander-legal,interaction-targeted,hand-only,{id},{csvField},1000,\n",
             File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
         Assert.Contains($"- {name.Replace('\r', ' ')} ({id}; EDHREC rank: 1000)",
             File.ReadAllText(Path.Combine(Output, "report.md")));
@@ -182,11 +321,101 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Assert.StartsWith("cEDH staples,", Assert.Single(rows));
     }
 
-    [Fact]
-    public async Task Run_InvalidBulk_Returns2_WritesNothing()
+    [Theory]
+    [InlineData("{broken")]
+    [InlineData("{}")]
+    public async Task Run_InvalidBulk_Returns2_WritesNothing(string line)
     {
-        _client.ExtraLine = "{broken";
-        Assert.Equal(2, await Run());
+        _client.ExtraLine = line;
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await Run(stderr: stderr));
+        Assert.Contains("Malformed oracle_cards JSONL", stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Theory]
+    [InlineData("{broken")]
+    [InlineData("{}")]
+    [InlineData("{\"commanders\":[{}]}")]
+    public async Task Run_InvalidStaples_Returns2WithContext(string json)
+    {
+        File.WriteAllText(Staples, json);
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await Run(stderr: stderr));
+        Assert.Contains($"Malformed staples JSON in {Staples}", stderr.ToString());
+        Assert.False(_client.Called);
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("oracle_cards.jsonl.gz")]
+    [InlineData("oracle_cards.updated_at")]
+    public async Task Run_Offline_UsesCacheOnlyAndNamesMissingFile(string? missing)
+    {
+        await ScryfallBulkCache.EnsureAsync(_client, "oracle_cards", Cache, false);
+        if (missing is not null)
+            File.Delete(Path.Combine(Cache, missing));
+
+        var noNetwork = new FakeBulkClient(new("oracle_cards", "unused", "unused", null)) { FailOnAnyCall = true };
+        using var stderr = new StringWriter();
+        Assert.Equal(missing is null ? 0 : 2, await Run(stderr: stderr, offline: true, client: noNetwork));
+        if (missing is not null)
+            Assert.Contains(missing, stderr.ToString());
+        Assert.Equal(missing is null, Directory.Exists(Output));
+    }
+
+    [Theory]
+    [InlineData("oracle_tags.jsonl.gz", false)]
+    [InlineData("oracle_tags.jsonl.gz", true)]
+    [InlineData("oracle_cards.jsonl.gz", false)]
+    [InlineData("oracle_cards.jsonl.gz", true)]
+    public async Task Run_CorruptCachedGzip_Returns2WithRefreshDiagnostic(string filename, bool offline)
+    {
+        await ScryfallBulkCache.EnsureAsync(_client, "oracle_cards", Cache, false);
+        File.WriteAllText(Path.Combine(Cache, filename), "not a gzip file");
+
+        var client = offline
+            ? new FakeBulkClient(new("oracle_cards", "unused", "unused", null)) { FailOnAnyCall = true }
+            : _client;
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await Run(stderr: stderr, offline: offline, client: client));
+        Assert.Contains(filename, stderr.ToString());
+        Assert.Contains("refresh the cache", stderr.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Theory]
+    [InlineData("timestamp")]
+    [InlineData("oracle_tags.jsonl.gz")]
+    [InlineData("oracle_tags.updated_at")]
+    [InlineData("map")]
+    [InlineData("roles")]
+    public async Task Run_StaleIndex_Returns2WithRebuildDiagnostic(string mismatch)
+    {
+        switch (mismatch)
+        {
+            case "timestamp":
+                File.WriteAllText(Path.Combine(Cache, "oracle_tags.updated_at"), "different");
+                break;
+            case "map":
+                WriteIndex(version: 8);
+                break;
+            case "roles":
+                var mismatchedCard = Guid.NewGuid();
+                WriteTags(mismatchedCard);
+                WriteIndex(roles: new() { [mismatchedCard] = ["draw"] });
+                break;
+            default:
+                File.Delete(Path.Combine(Cache, mismatch));
+                break;
+        }
+
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await Run(stderr: stderr));
+        Assert.Contains("Rebuild the index", stderr.ToString());
+        Assert.False(_client.Called);
+        Assert.Equal(0, _client.Downloads);
         Assert.False(Directory.Exists(Output));
     }
 
@@ -196,7 +425,7 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         File.Move(Map, Path.Combine(_root, "tag-role-map.json"));
         Assert.Equal(0, await OracleTagShadowReportCommandRunner.RunAsync(Index, null, Staples, Output,
             Path.Combine(_root, "cache"), false, 0, _client, TextWriter.Null, TextWriter.Null, CancellationToken.None));
-        Assert.StartsWith("slice,role,bucket,oracle_id,name,edhrec_rank\n", File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
+        Assert.StartsWith("slice,role,bucket,oracle_id,name,edhrec_rank,tag_sources\n", File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
     }
 
     [Fact]

@@ -95,6 +95,7 @@ var oracleTagShadowStaplesOption = new Option<string>("--staples", () => Path.Co
 var oracleTagShadowOutOption = new Option<string>("--out", () => Path.Combine("artifacts", "oracle-tag-shadow", DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
 var oracleTagShadowCacheOption = new Option<string>("--cache-dir", () => Path.Combine("artifacts", "scryfall-bulk"));
 var oracleTagShadowRefreshOption = new Option<bool>("--refresh");
+var oracleTagShadowOfflineOption = new Option<bool>("--offline") { Description = "Use cached bulk data without contacting Scryfall." };
 var oracleTagShadowExamplesOption = new Option<int>("--examples", () => 25);
 oracleTagShadowCommand.AddOption(oracleTagShadowIndexOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowMapOption);
@@ -102,6 +103,7 @@ oracleTagShadowCommand.AddOption(oracleTagShadowStaplesOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowOutOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowCacheOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowRefreshOption);
+oracleTagShadowCommand.AddOption(oracleTagShadowOfflineOption);
 oracleTagShadowCommand.AddOption(oracleTagShadowExamplesOption);
 var oracleTagIndexCommand = new Command("oracle-tag-index", "Build the Cut Lab oracle tag role index. Exit codes: 0 = written; 1 = bad arguments; 2 = missing or unresolved role map, or invalid role key.");
 var oracleTagGeneratedOption = new Option<string>("--generated") { Description = "Snapshot date stamp in YYYY-MM-DD format.", IsRequired = true };
@@ -239,6 +241,8 @@ oracleTagIndexCommand.AddOption(oracleTagMapOption);
 oracleTagIndexCommand.AddOption(oracleTagOutOption);
 oracleTagIndexCommand.AddOption(oracleTagCacheDirOption);
 oracleTagIndexCommand.AddOption(oracleTagRefreshOption);
+var oracleTagOfflineOption = new Option<bool>("--offline") { Description = "Use cached bulk data without contacting Scryfall." };
+oracleTagIndexCommand.AddOption(oracleTagOfflineOption);
 
 roleFloorBaselineCommand.AddOption(roleFloorBaselineFindingsOption);
 roleFloorBaselineCommand.AddOption(roleFloorBaselineOutOption);
@@ -445,15 +449,15 @@ cedhLandBaselineCommand.SetHandler((string dataDirectory, string outputDirectory
     Environment.ExitCode = CedhBaselineCommandRunner.RunAsync(dataDirectory, outputDirectory, month, thresholdsPath).GetAwaiter().GetResult();
 }, cedhLandBaselineDataOption, cedhLandBaselineOutOption, cedhLandBaselineMonthOption, cedhLandBaselineThresholdsOption);
 
-oracleTagShadowCommand.SetHandler((string indexPath, string? mapPath, string staplesPath, string outputDirectory, string cacheDirectory, bool refresh, int examples) =>
+oracleTagShadowCommand.SetHandler((string indexPath, string? mapPath, string staplesPath, string outputDirectory, string cacheDirectory, bool refresh, int examples, bool offline) =>
 {
-    Environment.ExitCode = OracleTagShadowReportCommandRunner.RunAsync(indexPath, mapPath, staplesPath, outputDirectory, cacheDirectory, refresh, examples).GetAwaiter().GetResult();
-}, oracleTagShadowIndexOption, oracleTagShadowMapOption, oracleTagShadowStaplesOption, oracleTagShadowOutOption, oracleTagShadowCacheOption, oracleTagShadowRefreshOption, oracleTagShadowExamplesOption);
+    Environment.ExitCode = OracleTagShadowReportCommandRunner.RunAsync(indexPath, mapPath, staplesPath, outputDirectory, cacheDirectory, refresh, examples, offline).GetAwaiter().GetResult();
+}, oracleTagShadowIndexOption, oracleTagShadowMapOption, oracleTagShadowStaplesOption, oracleTagShadowOutOption, oracleTagShadowCacheOption, oracleTagShadowRefreshOption, oracleTagShadowExamplesOption, oracleTagShadowOfflineOption);
 
-oracleTagIndexCommand.SetHandler((string generated, string mapPath, string outputDirectory, string cacheDirectory, bool refresh) =>
+oracleTagIndexCommand.SetHandler((string generated, string mapPath, string outputDirectory, string cacheDirectory, bool refresh, bool offline) =>
 {
-    Environment.ExitCode = OracleTagIndexCommandRunner.RunAsync(generated, mapPath, outputDirectory, cacheDirectory, refresh).GetAwaiter().GetResult();
-}, oracleTagGeneratedOption, oracleTagMapOption, oracleTagOutOption, oracleTagCacheDirOption, oracleTagRefreshOption);
+    Environment.ExitCode = OracleTagIndexCommandRunner.RunAsync(generated, mapPath, outputDirectory, cacheDirectory, refresh, offline).GetAwaiter().GetResult();
+}, oracleTagGeneratedOption, oracleTagMapOption, oracleTagOutOption, oracleTagCacheDirOption, oracleTagRefreshOption, oracleTagOfflineOption);
 
 roleFloorBaselineCommand.SetHandler((string findingsPath, string outputDirectory, string generated, string thresholdsPath) =>
 {

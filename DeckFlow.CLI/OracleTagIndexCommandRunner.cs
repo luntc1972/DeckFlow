@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using DeckFlow.CLI.ScryfallBulk;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Web.Services.CutLab;
@@ -10,18 +9,18 @@ namespace DeckFlow.CLI;
 internal static class OracleTagIndexCommandRunner
 {
     public static async Task<int> RunAsync(string? generated, string mapPath, string outputDirectory,
-        string cacheDirectory, bool refresh)
+        string cacheDirectory, bool refresh, bool offline = false)
     {
         var services = new ServiceCollection();
         services.AddScryfallBulkPipeline();
         using var provider = services.BuildServiceProvider();
         return await RunAsync(generated, mapPath, outputDirectory, cacheDirectory, refresh,
-            provider.GetRequiredService<IScryfallBulkDataClient>(), Console.Out, Console.Error, CancellationToken.None);
+            provider.GetRequiredService<IScryfallBulkDataClient>(), Console.Out, Console.Error, CancellationToken.None, offline);
     }
 
     internal static async Task<int> RunAsync(string? generated, string mapPath, string outputDirectory,
         string cacheDirectory, bool refresh, IScryfallBulkDataClient client, TextWriter stdout,
-        TextWriter stderr, CancellationToken cancellationToken)
+        TextWriter stderr, CancellationToken cancellationToken, bool offline = false)
     {
         if (!DateOnly.TryParseExact(generated, "yyyy-MM-dd", CultureInfo.InvariantCulture,
                 DateTimeStyles.None, out _))
@@ -41,14 +40,13 @@ internal static class OracleTagIndexCommandRunner
         {
             var map = OracleTagRoleMap.Parse(await File.ReadAllTextAsync(mapPath, cancellationToken));
             var roleOrder = CutLabRoleKeys.Scorable;
-            var (path, entry) = await ScryfallBulkCache.EnsureAsync(client, "oracle_tags",
-                cacheDirectory, refresh, cancellationToken);
+            var (path, updatedAt) = await ScryfallBulkCache.GetAsync(client, "oracle_tags",
+                cacheDirectory, refresh, offline, cancellationToken);
             var tags = OracleTagBulkParser.ParseGzipFile(path);
-            var index = OracleTagRoleIndexBuilder.Build(tags, map, roleOrder, generated!, entry.UpdatedAt);
+            var index = OracleTagRoleIndexBuilder.Build(tags, map, roleOrder, generated!, updatedAt);
             json = OracleTagRoleIndexJson.Serialize(index);
         }
-        catch (Exception exception) when (exception is OracleTagMapException or JsonException or FormatException
-            or IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
+        catch (Exception exception) when (OracleTagCommandFailures.IsExpected(exception))
         {
             stderr.WriteLine(exception.Message);
             return 2;
