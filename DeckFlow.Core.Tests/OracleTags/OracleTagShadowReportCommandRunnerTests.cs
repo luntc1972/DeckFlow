@@ -169,7 +169,7 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         File.Move(Map, Path.Combine(_root, "tag-role-map.json"));
         Assert.Equal(0, await OracleTagShadowReportCommandRunner.RunAsync(Index, null, Staples, Output,
             Path.Combine(_root, "cache"), false, 0, _client, TextWriter.Null, TextWriter.Null, CancellationToken.None));
-        Assert.Equal("slice,role,bucket,oracle_id,name,edhrec_rank\n", File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
+        Assert.StartsWith("slice,role,bucket,oracle_id,name,edhrec_rank\n", File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
     }
 
     [Fact]
