@@ -75,7 +75,7 @@ public sealed class ModularDeckCompiler
         }
 
         var totalCardCount = entries.Sum(entry => entry.Quantity);
-        if (totalCardCount != 100)
+        if (totalCardCount != DeckLegality.CommanderDeckSize)
         {
             AddDiagnostic(
                 diagnostics,
@@ -135,7 +135,7 @@ public sealed class ModularDeckCompiler
         return entries;
     }
 
-    private void AddLegalityDiagnostics(
+    internal void AddLegalityDiagnostics(
         IReadOnlyList<DeckEntry> entries,
         IReadOnlyList<DeckEntry> commandZone,
         List<ModularDeckDiagnostic> diagnostics)
@@ -146,7 +146,7 @@ public sealed class ModularDeckCompiler
         AddDiagnostic(
             diagnostics,
             ModularDeckDiagnosticRule.UnverifiableCardFacts,
-            DistinctNames(entries.Where(entry => factsByName[entry.NormalizedName] is null)));
+            DistinctNames(entries.Where(entry => factsByName[entry.NormalizedName]?.ColorIdentity is null)));
 
         AddDiagnostic(
             diagnostics,
@@ -163,7 +163,7 @@ public sealed class ModularDeckCompiler
                     ?.ExceedsCopyLimit(group.Sum(entry => entry.Quantity)) == true)
                 .Select(group => group.First().Name));
 
-        var unknownCommanders = DistinctNames(commandZone.Where(entry => factsByName[entry.NormalizedName] is null)).ToArray();
+        var unknownCommanders = DistinctNames(commandZone.Where(entry => factsByName[entry.NormalizedName]?.ColorIdentity is null)).ToArray();
         if (unknownCommanders.Length > 0)
         {
             AddDiagnostic(
@@ -186,7 +186,7 @@ public sealed class ModularDeckCompiler
             diagnostics,
             ModularDeckDiagnosticRule.ColorIdentity,
             DistinctNames(entries
-                .Where(entry => factsByName[entry.NormalizedName] is not null)
+                .Where(entry => factsByName[entry.NormalizedName]?.ColorIdentity is not null)
                 .Where(entry => CommanderIdentityCheck.IsWithinCommanderIdentity(factsByName[entry.NormalizedName]!.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)));
     }
 

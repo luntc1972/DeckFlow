@@ -42,6 +42,39 @@ public sealed class AgentRunContractTests
         });
         Assert.Equal(AgentErrorCode.InvalidRunInput, duplicateLocks.Error);
         Assert.Null(duplicateLocks.Spec);
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        {
+            Constraints = new AgentConstraints { LockedCards = [Entry(Card, 0), Entry(Card, 1)] }
+        }).Error);
+
+        var main = Entry(Card, 1);
+        var command = Entry(Card, 2, AgentZone.CommandZone);
+        var package = new AgentRequiredPackage { Id = "first", Cards = [main, command] };
+        Assert.NotNull(Init(Request() with
+        {
+            Constraints = new AgentConstraints
+            {
+                LockedCards = [main, command],
+                RequiredPackages = [package, new AgentRequiredPackage { Id = "second", Cards = [main] }]
+            }
+        }).Spec);
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        {
+            Constraints = new AgentConstraints { RequiredPackages = [package with { Cards = [main, main] }] }
+        }).Error);
+        Assert.Equal(AgentErrorCode.ContradictoryConstraints, Init(Request() with
+        {
+            Constraints = new AgentConstraints { LockedCards = [Entry(Card, 2)], RequiredPackages = [package] }
+        }).Error);
+        Assert.Equal(AgentErrorCode.ContradictoryConstraints, Init(Request() with
+        {
+            Constraints = new AgentConstraints
+            {
+                RequiredPackages = [package, new AgentRequiredPackage { Id = "second", Cards = [Entry(Card, 2)] }]
+            }
+        }).Error);
     }
 
     [Fact]

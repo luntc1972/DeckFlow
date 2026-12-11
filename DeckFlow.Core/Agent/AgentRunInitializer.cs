@@ -50,17 +50,12 @@ public static class AgentRunInitializer
             return Reject(AgentErrorCode.InvalidRunInput);
         }
 
-        if (request.Constraints.LockedCards.GroupBy(entry => (entry.CardId, entry.Zone))
-            .Any(group => group.Select(entry => entry.Quantity).Distinct().Count() > 1))
-        {
-            return Reject(AgentErrorCode.ContradictoryConstraints);
-        }
-
         if (HasInvalidQuantities(request.InitialDeck) || HasInvalidQuantities(request.ApprovedPool)
-            || HasInvalidQuantities(request.Constraints.LockedCards)
+            || request.Constraints.LockedCards.Any(entry => entry.Quantity <= 0)
+            || request.Constraints.LockedCards.GroupBy(entry => (entry.CardId, entry.Zone))
+                .Any(group => group.GroupBy(entry => entry.Quantity).Any(quantity => quantity.Count() > 1))
             || HasInvalidQuantities(request.Constraints.LegalQuantityExceptions)
-            || request.Constraints.RequiredPackages.Any(package => package.Cards.Any(card => card.Quantity <= 0)
-                || package.Cards.GroupBy(card => card.CardId).Any(group => group.Count() > 1))
+            || request.Constraints.RequiredPackages.Any(package => HasInvalidQuantities(package.Cards))
             || request.Commanders.Count == 0
             || request.Commanders.Any(commander => commander.Slot is < 1 or > 2)
             || request.Commanders.GroupBy(commander => commander.Slot).Any(group => group.Count() > 1)
@@ -70,6 +65,12 @@ public static class AgentRunInitializer
                     entry.CardId == commander.CardId && entry.Zone == AgentZone.CommandZone))))
         {
             return Reject(AgentErrorCode.InvalidRunInput);
+        }
+
+        if (request.Constraints.LockedCards.GroupBy(entry => (entry.CardId, entry.Zone))
+            .Any(group => group.Select(entry => entry.Quantity).Distinct().Count() > 1))
+        {
+            return Reject(AgentErrorCode.ContradictoryConstraints);
         }
 
         if (request.KnowledgeSource is not (AgentProvider.Local or AgentProvider.ProductionCategories)
@@ -230,6 +231,9 @@ public static class AgentRunInitializer
         if (constraints.GameChangerCap < 0
             || constraints.LockedCards.Any(card => prohibited.Contains(card.CardId))
             || constraints.RequiredPackages.Any(package => package.Cards.Any(card => prohibited.Contains(card.CardId)))
+            || constraints.LockedCards.Concat(constraints.RequiredPackages.SelectMany(package => package.Cards))
+                .GroupBy(entry => (entry.CardId, entry.Zone))
+                .Any(group => group.Select(entry => entry.Quantity).Distinct().Count() > 1)
             || request.CardIntents.Any(intent => intent.Authority == AgentAuthority.User && intent.Required
                 && prohibited.Contains(intent.CardId) && !constraints.RemovableRequiredIntentCards.Contains(intent.CardId))
             || request.Goals.Any(goal => goal.Floor > goal.Ceiling))

@@ -12,6 +12,8 @@ public static class DeckLegality
     /// <summary>Archidekt's Commander deck-format identifier.</summary>
     public const int CommanderDeckFormat = 3;
 
+    internal const int CommanderDeckSize = 100;
+
     /// <summary>Evaluates metadata, commander presence, and Commander card count in that order.</summary>
     public static DeckLegalityResult Evaluate(IReadOnlyList<DeckEntry> entries, ArchidektDeckMetadata? metadata)
     {
@@ -25,7 +27,7 @@ public static class DeckLegality
             return new DeckLegalityResult(false, DeckSkipReasons.NoCommander);
         }
 
-        return DeckEntryLoader.CountCommanderDeckCards(entries) == 100
+        return DeckEntryLoader.CountCommanderDeckCards(entries) == CommanderDeckSize
             ? new DeckLegalityResult(true, null)
             : new DeckLegalityResult(false, DeckSkipReasons.WrongSize);
     }

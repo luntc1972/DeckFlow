@@ -1,0 +1,17 @@
+namespace DeckFlow.Core.Agent;
+
+/// <summary>Validation result retaining both known violations and missing evidence.</summary>
+public sealed record AgentDeckValidationResult
+{
+    /// <summary>The overall outcome; missing required evidence blocks verification.</summary>
+    public required AgentDeckValidationStatus Status { get; init; }
+
+    /// <summary>The deck's total quantity, including command-zone cards.</summary>
+    public required long TotalCardCount { get; init; }
+
+    /// <summary>Known rule and constraint violations.</summary>
+    public required IReadOnlyList<AgentDeckValidationIssue> Failures { get; init; }
+
+    /// <summary>Checks that could not be verified from the supplied facts.</summary>
+    public required IReadOnlyList<AgentDeckValidationIssue> Unknowns { get; init; }
+}
