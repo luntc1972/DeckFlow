@@ -11,6 +11,7 @@ public static class ScryfallBulkPipeline
 {
     /// <summary>The shared registry key and named HTTP client.</summary>
     public const string Name = "scryfall-bulk";
+    internal const int TotalTimeoutMinutes = 10;
 
     /// <summary>Registers bulk transport with a ten-minute total timeout.</summary>
     public static IServiceCollection AddScryfallBulkPipeline(this IServiceCollection services)
@@ -23,16 +24,14 @@ public static class ScryfallBulkPipeline
             client.DefaultRequestHeaders.Accept.ParseAdd("application/json;q=0.9,*/*;q=0.8");
         });
         services.AddResiliencePipeline<string, RestResponse>(Name, builder => builder
-            .AddTimeout(TimeSpan.FromMinutes(10))
+            .AddTimeout(TimeSpan.FromMinutes(TotalTimeoutMinutes))
             .AddRetry(new RetryStrategyOptions<RestResponse>
             {
                 MaxRetryAttempts = 2,
                 Delay = TimeSpan.FromSeconds(1),
                 BackoffType = DelayBackoffType.Exponential,
                 ShouldHandle = new PredicateBuilder<RestResponse>()
-                    .HandleResult(response => response.StatusCode == 0 || (int)response.StatusCode >= 500)
-                    .Handle<HttpRequestException>(exception => exception.StatusCode is null || (int)exception.StatusCode >= 500)
-                    .Handle<TimeoutRejectedException>(),
+                    .HandleResult(response => response.StatusCode == 0 || (int)response.StatusCode >= 500),
             }));
         return services;
     }

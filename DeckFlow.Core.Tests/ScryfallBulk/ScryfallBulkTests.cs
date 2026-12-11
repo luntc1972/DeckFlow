@@ -35,11 +35,77 @@ public sealed class ScryfallBulkTests : IDisposable
     }
 
     [Fact]
+    public async Task GetEntry_UsesThrottleBulkDataEndpoint()
+    {
+        using var services = Services();
+        using var rest = Rest(_ => Reply(HttpStatusCode.OK,
+            """{"data":[{"type":"oracle_tags","updated_at":"now","jsonl_download_uri":"https://data.scryfall.io/tags.gz"}]}"""));
+        var before = ScryfallThrottle.GetLastCallUtc(ScryfallEndpoint.BulkData);
+        await Client(rest, services).GetEntryAsync(Entry.Type);
+        Assert.True(ScryfallThrottle.GetLastCallUtc(ScryfallEndpoint.BulkData) > before);
+    }
+
+    [Fact]
     public async Task GetEntry_UnknownType_Throws()
     {
         using var services = Services();
         using var rest = Rest(_ => Reply(HttpStatusCode.OK, """{"object":"list","data":[]}"""));
         await Assert.ThrowsAsync<InvalidOperationException>(() => Client(rest, services).GetEntryAsync("missing"));
+    }
+
+    [Fact]
+    public async Task Download_StreamsWithoutHttpClientBuffering()
+    {
+        using var services = Services();
+        byte[] body = [0x1f, 0x8b, 0xff];
+        using var content = new StreamingContent(new MemoryStream(body), body);
+        using var rest = Rest(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        await Client(rest, services).DownloadAsync(Entry, Target);
+        Assert.False(content.Buffered);
+        Assert.Equal(body, File.ReadAllBytes(Target));
+    }
+
+    [Fact]
+    public async Task Download_MidBodyFailure_IsNotRetriedAndPreservesTarget()
+    {
+        File.WriteAllText(Target, "existing");
+        using var services = Services();
+        var attempts = 0;
+        using var rest = Rest(_ =>
+        {
+            attempts++;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StreamingContent(new FailingStream(), [1, 2, 3]),
+            };
+        });
+        await Assert.ThrowsAnyAsync<IOException>(() => Client(rest, services).DownloadAsync(Entry, Target));
+        Assert.Equal(1, attempts);
+        Assert.Equal("existing", File.ReadAllText(Target));
+        Assert.False(File.Exists(Target + ".partial"));
+    }
+
+    [Fact]
+    public async Task Download_ReplacesExistingTarget()
+    {
+        File.WriteAllText(Target, "existing long body");
+        using var services = Services();
+        using var rest = Rest(_ => Reply(HttpStatusCode.OK, "new"));
+        await Client(rest, services).DownloadAsync(Entry, Target);
+        Assert.Equal("new", File.ReadAllText(Target));
+    }
+
+    [Fact]
+    public async Task Download_TransportFailureThenOk_PipelineRetries()
+    {
+        using var services = Services();
+        var attempts = 0;
+        using var rest = Rest(_ => ++attempts == 1
+            ? throw new HttpRequestException("Transport failed")
+            : Reply(HttpStatusCode.OK, "ok"));
+        await Client(rest, services).DownloadAsync(Entry, Target);
+        Assert.Equal(2, attempts);
+        Assert.Equal("ok", File.ReadAllText(Target));
     }
 
     [Fact]
@@ -62,6 +128,7 @@ public sealed class ScryfallBulkTests : IDisposable
         Assert.Null(capture.Response.RawBytes);
         Assert.Null(capture.Response.Content);
         Assert.Equal(HttpStatusCode.OK, capture.Response.StatusCode);
+        Assert.Equal(TimeSpan.FromMinutes(10), capture.Response.Request.Timeout);
         Assert.Contains(capture.Response.Headers!, h => h.Name == "X-Test");
         Assert.False(File.Exists(Target + ".partial"));
     }
@@ -141,6 +208,40 @@ public sealed class ScryfallBulkTests : IDisposable
         Assert.False(File.Exists(Target + ".partial"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Cache_FailedDownload_DoesNotWriteSidecar(bool existing)
+    {
+        var sidecar = Path.Combine(_dir, "oracle_tags.updated_at");
+        if (existing)
+        {
+            File.WriteAllText(Target, "existing");
+            File.WriteAllText(sidecar, "stale");
+        }
+        var client = new CacheClient { FailDownload = true };
+        await Assert.ThrowsAsync<IOException>(() =>
+            ScryfallBulkCache.EnsureAsync(client, Entry.Type, _dir, false));
+        Assert.Equal(1, client.Downloads);
+        if (existing)
+            Assert.Equal("stale", File.ReadAllText(sidecar));
+        else
+            Assert.False(File.Exists(sidecar));
+    }
+
+    [Fact]
+    public async Task Cache_StaleUpdatedAt_Downloads()
+    {
+        File.WriteAllText(Target, "existing");
+        var sidecar = Path.Combine(_dir, "oracle_tags.updated_at");
+        File.WriteAllText(sidecar, "stale");
+        var client = new CacheClient();
+        await ScryfallBulkCache.EnsureAsync(client, Entry.Type, _dir, false);
+        Assert.Equal(1, client.Downloads);
+        Assert.Equal("downloaded", File.ReadAllText(Target));
+        Assert.Equal(Entry.UpdatedAt, File.ReadAllText(sidecar));
+    }
+
     [Fact]
     public async Task Cache_SameUpdatedAt_SkipsDownload()
     {
@@ -171,6 +272,7 @@ public sealed class ScryfallBulkTests : IDisposable
         Assert.NotNull(services.GetRequiredService<ResiliencePipelineProvider<string>>().GetPipeline<RestResponse>("scryfall-bulk"));
         using var http = services.GetRequiredService<IHttpClientFactory>().CreateClient("scryfall-bulk");
         Assert.Equal(TimeSpan.FromMinutes(10), http.Timeout);
+        Assert.Equal(10, ScryfallBulkPipeline.TotalTimeoutMinutes);
     }
 
     private static ServiceProvider Services() => new ServiceCollection().AddScryfallBulkPipeline().BuildServiceProvider();
@@ -209,13 +311,47 @@ public sealed class ScryfallBulkTests : IDisposable
         }
     }
 
+    private sealed class StreamingContent(Stream stream, byte[] body) : HttpContent
+    {
+        public bool Buffered { get; private set; }
+
+        protected override Task SerializeToStreamAsync(Stream target, TransportContext? context)
+        {
+            Buffered = true;
+            return target.WriteAsync(body).AsTask();
+        }
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult(stream);
+
+        protected override Task<Stream> CreateContentReadStreamAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(stream);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
+    private sealed class FailingStream : MemoryStream
+    {
+        public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            await destination.WriteAsync(new byte[] { 1, 2 }, cancellationToken);
+            throw new IOException("Mid-body failure");
+        }
+    }
+
     private sealed class CacheClient : IScryfallBulkDataClient
     {
         public int Downloads { get; private set; }
+        public bool FailDownload { get; init; }
         public Task<ScryfallBulkEntry> GetEntryAsync(string type, CancellationToken cancellationToken = default) => Task.FromResult(Entry);
         public Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)
         {
             Downloads++;
+            if (FailDownload)
+                throw new IOException("Download failed");
             File.WriteAllText(targetPath, "downloaded");
             return Task.CompletedTask;
         }

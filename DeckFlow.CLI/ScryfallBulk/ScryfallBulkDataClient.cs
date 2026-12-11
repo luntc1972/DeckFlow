@@ -63,6 +63,9 @@ public sealed class ScryfallBulkDataClient : IScryfallBulkDataClient, IDisposabl
 
                 return new RestRequest(entry.JsonlDownloadUri)
                 {
+                    CompletionOption = HttpCompletionOption.ResponseHeadersRead,
+                    // Why: Body-copy failures propagate without retry; the partial is discarded
+                    // and the existing target is preserved rather than retrying local I/O failures.
                     ResponseWriter = stream =>
                     {
                         using var output = File.Create(partial);
