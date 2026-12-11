@@ -1806,8 +1806,9 @@ namespace DeckFlow.Studio.Tests
             {
                 var links = cut.FindAll("nav.harvest-section-nav a");
                 Assert.Equal(4, links.Count);
+                // Why: base href="/" makes a bare "#id" resolve to the site root.
                 Assert.Equal(
-                    new[] { "#harvest-browse", "#harvest-queue", "#harvest-run", "#harvest-distill" },
+                    new[] { "harvest#harvest-browse", "harvest#harvest-queue", "harvest#harvest-run", "harvest#harvest-distill" },
                     links.Select(l => l.GetAttribute("href")).ToArray());
             });
         }
