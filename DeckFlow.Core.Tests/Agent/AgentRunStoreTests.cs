@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using DeckFlow.Core.Agent;
 using Xunit;
@@ -109,6 +111,43 @@ public sealed class AgentRunStoreTests : IDisposable
         Assert.Equal(AgentErrorCode.StateCorrupt, store.Open(runId).Error);
         Assert.Equal(AgentErrorCode.StateCorrupt, store.Save(committed, [blob.RootElement]).Error);
         Assert.Equal("{}", File.ReadAllText(blobPath));
+
+        var (authorizedRunId, spec, initial) = CreateAuthorizedRun(store);
+        var authorizedRunDirectory = Path.Combine(_root, "agent-runs", authorizedRunId);
+        if (OperatingSystem.IsWindows())
+        {
+            var acl = new DirectoryInfo(authorizedRunDirectory).GetAccessControl(AccessControlSections.Access);
+            using var identity = WindowsIdentity.GetCurrent();
+            var user = Assert.IsType<SecurityIdentifier>(identity.User);
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var principals = new HashSet<IdentityReference>();
+            Assert.True(acl.AreAccessRulesProtected);
+            var rules = acl.GetAccessRules(includeExplicit: true, includeInherited: true, targetType: typeof(SecurityIdentifier));
+            foreach (FileSystemAccessRule rule in rules)
+            {
+                principals.Add(rule.IdentityReference);
+                Assert.False(rule.IsInherited);
+                Assert.Equal(AccessControlType.Allow, rule.AccessControlType);
+                Assert.Equal(FileSystemRights.FullControl, rule.FileSystemRights);
+            }
+
+            Assert.DoesNotContain(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), principals);
+            Assert.DoesNotContain(new SecurityIdentifier(WellKnownSidType.WorldSid, null), principals);
+            Assert.True(principals.SetEquals([user, system]));
+        }
+
+        Assert.Null(store.Reserve(authorizedRunId, AgentOperation.Observe).Error);
+        var charged = Assert.IsType<AgentRunState>(store.Open(authorizedRunId).Value);
+        Assert.Equal(1, charged.GetChargedCost().Observations);
+        var statePath = Path.Combine(authorizedRunDirectory, "state.json");
+        var originalState = File.ReadAllBytes(statePath);
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, store.Save(charged with { Reservations = [] }).Error);
+        Assert.Equal(originalState, File.ReadAllBytes(statePath));
+        Assert.Equal(AgentErrorCode.RunAlreadyExists, store.Create(spec, initial).Error);
+        Assert.Equal(originalState, File.ReadAllBytes(statePath));
+        var stillCharged = Assert.IsType<AgentRunState>(store.Open(authorizedRunId).Value);
+        Assert.Equal(charged.GetChargedCost(), stillCharged.GetChargedCost());
     }
 
     /// <summary>Recovers the committed state and preserves a corrupted state for diagnosis.</summary>
@@ -121,9 +160,16 @@ public sealed class AgentRunStoreTests : IDisposable
         var runId = state.RunId.ToString("D");
         Assert.Null(store.Save(state).Error);
         state = state with { CurrentRevisionId = Guid.NewGuid() };
-        Assert.Null(store.Save(state).Error);
+        using var blob = JsonDocument.Parse("""{"evidence":1}""");
+        var committed = Assert.IsType<AgentRunState>(store.Save(state, [blob.RootElement]).Value);
 
-        var statePath = Path.Combine(_root, "agent-runs", runId, "state.json");
+        var runDirectory = Path.Combine(_root, "agent-runs", runId);
+        var statePath = Path.Combine(runDirectory, "state.json");
+        var committedBytes = File.ReadAllBytes(statePath);
+        var blobPath = Path.Combine(runDirectory, "blobs", Assert.Single(committed.BlobHashes) + ".json");
+        var blobBytes = File.ReadAllBytes(blobPath);
+        var blobTempPath = blobPath + ".tmp-" + Guid.NewGuid().ToString("D");
+        File.WriteAllText(blobTempPath, "{");
         var tempPath = statePath + ".tmp-" + Guid.NewGuid().ToString("D");
         File.WriteAllText(tempPath, """{"payload":""");
         var lockPath = Path.Combine(_root, "agent-runs", runId, "run.lock");
@@ -132,12 +178,21 @@ public sealed class AgentRunStoreTests : IDisposable
             Assert.Equal(AgentErrorCode.RunLocked, store.Open(runId).Error);
             Assert.Equal(AgentErrorCode.RunLocked, store.Save(state).Error);
             Assert.True(File.Exists(tempPath));
+            Assert.True(File.Exists(blobTempPath));
         }
 
         var recovered = store.Open(runId);
         Assert.Null(recovered.Error);
         Assert.Equal(state.CurrentRevisionId, recovered.Value?.CurrentRevisionId);
         Assert.False(File.Exists(tempPath));
+        Assert.False(File.Exists(blobTempPath));
+        Assert.Equal(committedBytes, File.ReadAllBytes(statePath));
+        Assert.Equal(blobBytes, File.ReadAllBytes(blobPath));
+
+        File.WriteAllText(blobTempPath, "{");
+        Assert.Null(store.Save(committed).Error);
+        Assert.False(File.Exists(blobTempPath));
+        Assert.Equal(blobBytes, File.ReadAllBytes(blobPath));
 
         var original = File.ReadAllText(statePath);
         var edited = original.Replace(state.CurrentRevisionId.ToString("D"), Guid.NewGuid().ToString("D"), StringComparison.Ordinal);
@@ -228,12 +283,29 @@ public sealed class AgentRunStoreTests : IDisposable
         {
             RunId = childId,
             ParentRunId = spec.RunId,
-            Authorization = authorization with { RunFamilyId = childId },
+            Authorization = authorization with
+            {
+                RunFamilyId = childId,
+                Budget = authorization.Budget with { Limits = authorization.Budget.Limits with { Observations = 2 } },
+            },
         };
         Assert.Equal(AgentErrorCode.UserAuthorizationRequired, store.Create(child with { Authorization = child.Authorization with { AuthorizedBy = AgentAuthority.Model } }, initial).Error);
-        var created = Assert.IsType<AgentRunState>(store.Create(child, initial).Value);
+        var childInitial = initial with { RevisionId = Guid.NewGuid() };
+        Assert.Equal(AgentErrorCode.ParentRunNotFound, store.Create(child with { ParentRunId = Guid.NewGuid() }, childInitial).Error);
+
+        var tamperedParent = original.Replace(spec.RunId.ToString("D"), childId.ToString("D"), StringComparison.Ordinal);
+        Assert.NotEqual(original, tamperedParent);
+        File.WriteAllText(statePath, tamperedParent);
+        Assert.Equal(AgentErrorCode.ParentRunNotFound, store.Create(child, childInitial).Error);
+        Assert.Equal(AgentErrorCode.StateMissing, store.Open(childId.ToString("D")).Error);
+        File.WriteAllText(statePath, original);
+
+        var created = Assert.IsType<AgentRunState>(store.Create(child, childInitial).Value);
         Assert.Equal(spec.RunId, created.RunSpec.ParentRunId);
+        Assert.Equal(child.Authorization.Budget, created.RunSpec.Authorization.Budget);
+        Assert.Equal(childInitial.RevisionId, Assert.Single(created.RevisionHashes).Key);
         Assert.Empty(created.Reservations);
+        Assert.Equal(original, File.ReadAllText(statePath));
     }
 
     /// <summary>Restores a snapshot after exhaustion without reducing any charge.</summary>

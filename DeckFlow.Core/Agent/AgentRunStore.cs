@@ -1,13 +1,17 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Security;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Persists private agent runs and their immutable, content-addressed JSON blobs.</summary>
 /// <remarks>
-/// Configure a private data directory outside the public checkout, with filesystem permissions
-/// that restrict access to the intended users. Integrity hashes detect corruption, not tampering.
+/// Configure a private data directory outside the public checkout. Windows run directories are
+/// created with a protected ACL granting FullControl to the current user and Local SYSTEM.
+/// Integrity hashes detect corruption and assume a trusted filesystem.
 /// </remarks>
 public sealed class AgentRunStore
 {
@@ -112,6 +116,16 @@ public sealed class AgentRunStore
                 || blobs?.Any(blob => blob.ValueKind == JsonValueKind.Undefined) == true)
             {
                 throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            if (runSpec.ParentRunId is { } parentId)
+            {
+                var parent = WithRun(parentId.ToString("D"), (parentDirectory, parentRunId) =>
+                    AgentRunStoreResult<AgentRunState?>.Success(ReadCommittedState(parentDirectory, parentRunId)));
+                if (parent.Value is null)
+                {
+                    throw new StoreException(AgentErrorCode.ParentRunNotFound);
+                }
             }
 
             return CommitState(runDirectory, StoreRevision(runDirectory, state, initialRevision), blobs, replace: false);
@@ -312,7 +326,7 @@ public sealed class AgentRunStore
         {
             if (create)
             {
-                Directory.CreateDirectory(runDirectory);
+                CreateRunDirectory(runDirectory);
             }
             else if (!Directory.Exists(runDirectory))
             {
@@ -527,6 +541,41 @@ public sealed class AgentRunStore
         }
     }
 
+    private static void CreateRunDirectory(string runDirectory)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(runDirectory);
+            return;
+        }
+
+        if (Directory.Exists(runDirectory))
+        {
+            return;
+        }
+
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var user = identity.User ?? throw new StoreException(AgentErrorCode.RunStorageFailure);
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            const InheritanceFlags inheritance = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl, inheritance,
+                PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inheritance,
+                PropagationFlags.None, AccessControlType.Allow));
+
+            Directory.CreateDirectory(Path.GetDirectoryName(runDirectory)!);
+            new DirectoryInfo(runDirectory).Create(security);
+        }
+        catch (Exception exception) when (exception is SecurityException or NotSupportedException)
+        {
+            throw new StoreException(AgentErrorCode.RunStorageFailure);
+        }
+    }
+
     private FileStream AcquireLock(string runDirectory)
     {
         var path = ChildPath(runDirectory, "run.lock");
@@ -540,6 +589,27 @@ public sealed class AgentRunStore
             File.Delete(ChildPath(runDirectory, Path.GetFileName(path)));
         }
 
+        var blobDirectory = ChildPath(runDirectory, "blobs");
+        if (Directory.Exists(blobDirectory))
+        {
+            const string blobTempSuffix = ".json" + TempSuffix;
+            foreach (var path in Directory.EnumerateFiles(blobDirectory, "*" + blobTempSuffix + "*"))
+            {
+                var fileName = Path.GetFileName(path);
+                var suffixIndex = fileName.IndexOf(blobTempSuffix, StringComparison.Ordinal);
+                if (suffixIndex >= 0 && IsHash(fileName[..suffixIndex])
+                    && Guid.TryParseExact(fileName[(suffixIndex + blobTempSuffix.Length)..], "D", out _))
+                {
+                    File.Delete(ChildPath(blobDirectory, fileName));
+                }
+            }
+        }
+
+        return ReadCommittedState(runDirectory, runId);
+    }
+
+    private static AgentRunState? ReadCommittedState(string runDirectory, Guid runId)
+    {
         var statePath = ChildPath(runDirectory, StateFileName);
         if (GetAttributes(statePath) is null)
         {

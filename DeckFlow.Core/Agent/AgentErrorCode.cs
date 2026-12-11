@@ -75,5 +75,8 @@ public enum AgentErrorCode
     RevisionNotFound = 22,
 
     /// <summary>The requested reservation does not exist in the run.</summary>
-    ReservationNotFound = 23
+    ReservationNotFound = 23,
+
+    /// <summary>The parent run has no valid committed state in the same run root.</summary>
+    ParentRunNotFound = 24
 }
