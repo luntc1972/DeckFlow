@@ -22,7 +22,10 @@ public sealed class CreatorProfilePickerTests : BunitContext
         _fixtures.Resolver.Identities["Alpha"] = new CreatorIdentity("alpha", [], [], []);
         _fixtures.Sources.Sources["sample"] = new CreatorProfileSource
         {
-            Slug = "sample", Platform = "moxfield", ProfileUsername = "saved-user", UpdatedUtc = DateTimeOffset.UtcNow,
+            Slug = "sample",
+            Platform = "moxfield",
+            ProfileUsername = "saved-user",
+            UpdatedUtc = DateTimeOffset.UtcNow,
         };
         _fixtures.Register(Services);
         Services.AddSingleton(CreatorProfileCoordinatorTests.Build());

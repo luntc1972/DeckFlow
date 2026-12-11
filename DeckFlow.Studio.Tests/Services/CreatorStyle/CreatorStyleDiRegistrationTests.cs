@@ -60,6 +60,7 @@ public sealed class CreatorStyleDiRegistrationTests
 
     private static readonly HashSet<Type> ScopedCreatorStyleServices =
     [
+        typeof(DeckFlow.Studio.Services.CreatorProfileLinkService),
         typeof(IArchidektOwnerClient),
         typeof(IMoxfieldOwnerClient),
         typeof(CreatorProfileDeckCrawler),

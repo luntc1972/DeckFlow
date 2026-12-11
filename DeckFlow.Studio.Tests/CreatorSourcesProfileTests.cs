@@ -116,6 +116,9 @@ public sealed class CreatorSourcesProfileTests : BunitContext
 
     private static CreatorProfileSource Source(string slug) => new()
     {
-        Slug = slug, Platform = "moxfield", ProfileUsername = "saved-user", UpdatedUtc = Timestamp,
+        Slug = slug,
+        Platform = "moxfield",
+        ProfileUsername = "saved-user",
+        UpdatedUtc = Timestamp,
     };
 }

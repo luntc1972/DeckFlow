@@ -21,7 +21,10 @@ public sealed class CreatorProfileLinkServiceTests
         {
             sources.Sources["sample"] = new CreatorProfileSource
             {
-                Slug = "sample", Platform = "moxfield", ProfileUsername = "user", UpdatedUtc = timestamp,
+                Slug = "sample",
+                Platform = "moxfield",
+                ProfileUsername = "user",
+                UpdatedUtc = timestamp,
                 LastCrawledUtc = timestamp,
             };
         }
