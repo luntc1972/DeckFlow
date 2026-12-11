@@ -12,7 +12,14 @@ public static class OracleTagRoleIndexBuilder
         string generated,
         string sourceUpdatedAt)
     {
-        var byId = tags.ToDictionary(tag => tag.Id);
+        var byId = new Dictionary<Guid, OracleTag>();
+        foreach (var tag in tags)
+        {
+            if (!byId.TryAdd(tag.Id, tag))
+            {
+                throw new FormatException($"Duplicate oracle tag id {tag.Id:D}.");
+            }
+        }
         var missing = map.Entries.Where(entry => !byId.ContainsKey(entry.TagId))
             .Select(entry => $"{entry.TagId:D} ({entry.Slug})").ToArray();
         if (missing.Length > 0)

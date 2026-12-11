@@ -42,7 +42,7 @@ public sealed class OracleTagTests
     {
         using var reader = new StringReader("\n  \n{invalid}");
         var error = Assert.Throws<FormatException>(() => OracleTagBulkParser.Parse(reader));
-        Assert.Contains("3", error.Message);
+        Assert.Contains("line 3", error.Message);
     }
 
     /// <summary>Verifies parse gzip file sample file returns same tags.</summary>
@@ -116,31 +116,70 @@ public sealed class OracleTagTests
 
     /// <summary>Verifies build cyclic hierarchy terminates.</summary>
     [Fact]
-    public void Build_CyclicHierarchy_Terminates()
+    public async Task Build_CyclicHierarchy_Terminates()
     {
         var a = Guid.Parse("00000000-0000-0000-0000-000000000001");
         var b = Guid.Parse("00000000-0000-0000-0000-000000000002");
         OracleTag first = new(a, "a", [b], [b, Guid.Empty], []);
         OracleTag second = new(b, "b", [a], [a], [new(SylvanLibrary, "strong")]);
-        Assert.Equal(new[] { "draw" }, Build([first, second], [Entry(first)]).Roles[SylvanLibrary]);
+        var index = await Task.Run(() => Build([first, second], [Entry(first)]))
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(new[] { "draw" }, index.Roles[SylvanLibrary]);
     }
 
     /// <summary>Verifies build output sorted and deterministic.</summary>
     [Fact]
     public void Build_Output_SortedAndDeterministic()
     {
-        var tags = Sample();
-        var draw = tags.Single(t => t.Slug == "draw");
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var third = Guid.Parse("00000000-0000-0000-0000-000000000003");
+        OracleTag draw = new(Guid.Parse("00000000-0000-0000-0000-000000000004"), "draw", [], [],
+            [new(third, "strong"), new(first, "strong"), new(second, "strong")]);
+        OracleTag[] tags = [draw];
         OracleTagRoleMapEntry[] entries = [Entry(draw), Entry(draw, role: "removal"), Entry(draw)];
         var index = Build(tags, entries);
-        Assert.Equal(Order, index.Roles[SylvanLibrary]);
+        Assert.Equal(3, index.Roles.Count);
+        Assert.All(index.Roles.Values, roles => Assert.Equal(Order, roles));
         var json = OracleTagRoleIndexJson.Serialize(index);
-        Assert.Equal(json, OracleTagRoleIndexJson.Serialize(Build(tags.Reverse().ToArray(), entries.Reverse().ToArray())));
+        Assert.Equal(json, OracleTagRoleIndexJson.Serialize(Build([draw with { Taggings = draw.Taggings.Reverse().ToArray() }], entries.Reverse().ToArray())));
         Assert.EndsWith("\n", json);
         Assert.DoesNotContain("\r", json);
         var keys = index.Roles.Keys.Select(k => k.ToString("D")).OrderBy(k => k, StringComparer.Ordinal).ToArray();
         using var document = System.Text.Json.JsonDocument.Parse(json);
         Assert.Equal(keys, document.RootElement.GetProperty("roles").EnumerateObject().Select(p => p.Name));
+    }
+
+    /// <summary>Verifies duplicate tag identifiers produce a named format error.</summary>
+    [Fact]
+    public void Build_DuplicateTagId_ThrowsNamingId()
+    {
+        var id = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        OracleTag first = new(id, "first", [], [], []);
+        OracleTag second = new(id, "second", [], [], []);
+        var error = Assert.Throws<FormatException>(() => Build([first, second], [Entry(first)]));
+        Assert.Contains(id.ToString("D"), error.Message);
+    }
+
+    /// <summary>Verifies the exact serialized index format, including LF line endings.</summary>
+    [Fact]
+    public void Serialize_KnownIndex_MatchesGoldenText()
+    {
+        var index = new OracleTagRoleIndex(1, "2026-12-10", "2026-12-10T22:00:31Z", 7,
+            new Dictionary<Guid, IReadOnlyList<string>> { [SylvanLibrary] = ["removal", "draw"] });
+        const string expected = "{\n"
+            + "  \"formatVersion\": 1,\n"
+            + "  \"generated\": \"2026-12-10\",\n"
+            + "  \"sourceUpdatedAt\": \"2026-12-10T22:00:31Z\",\n"
+            + "  \"mapVersion\": 7,\n"
+            + "  \"roles\": {\n"
+            + "    \"92eed395-62ca-4293-882b-8565c40daab5\": [\n"
+            + "      \"removal\",\n"
+            + "      \"draw\"\n"
+            + "    ]\n"
+            + "  }\n"
+            + "}\n";
+        Assert.Equal(expected, OracleTagRoleIndexJson.Serialize(index));
     }
 
     /// <summary>Verifies json round trip loaded.</summary>
