@@ -90,7 +90,7 @@ public sealed class ScryfallBulkDataClient : IScryfallBulkDataClient, IDisposabl
             await ScryfallThrottle.ExecuteAsync(ScryfallEndpoint.BulkData, async attemptToken =>
             {
                 var request = createRequest(attemptToken);
-                request.Timeout = TimeSpan.FromMinutes(10);
+                request.Timeout = ScryfallBulkPipeline.TotalTimeout;
                 var response = await _client.ExecuteAsync(request, attemptToken);
                 attemptToken.ThrowIfCancellationRequested();
                 return response;
