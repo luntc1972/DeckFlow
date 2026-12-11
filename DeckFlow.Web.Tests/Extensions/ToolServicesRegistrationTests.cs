@@ -65,6 +65,7 @@ public sealed class ToolServicesRegistrationTests
         (typeof(ICutLabRoleEditService), ServiceLifetime.Scoped),
         (typeof(ICutLabUiPatchBuilder), ServiceLifetime.Scoped),
         (typeof(IDeckEntryLoader), ServiceLifetime.Scoped),
+        (typeof(MemoizingDeckEntryLoader), ServiceLifetime.Scoped),
         (typeof(ICommanderCategoryNormsProvider), ServiceLifetime.Scoped),
         (typeof(IMetaGapService), ServiceLifetime.Scoped),
     ];
@@ -134,6 +135,34 @@ public sealed class ToolServicesRegistrationTests
         {
             Assert.NotNull(scope.ServiceProvider.GetRequiredService(serviceType));
         }
+    }
+
+    [Fact]
+    public void AddDeckFlowToolServices_ClassifierAndAnalyzerShareScopedMemoizingLoader()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddMemoryCache();
+        services.AddDeckFlowHttpClients();
+        services.AddDeckFlowResiliencePipelines();
+        services.AddDeckFlowScryfallServices();
+        services.AddSingleton<IWebHostEnvironment>(new StubWebHostEnvironment(AppContext.BaseDirectory));
+        services.AddSingleton<ICategoryKnowledgeReader>(new FakeCategoryKnowledgeReader());
+        services.AddSingleton<ICategoryObservationWriter>(new FakeCategoryObservationWriter());
+        services.AddSingleton<IFeatureFlagCache>(new FakeFeatureFlagCache());
+        services.AddDeckFlowToolServices();
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        using var otherScope = provider.CreateScope();
+
+        static MemoizingDeckEntryLoader Loader(object service) => Assert.IsType<MemoizingDeckEntryLoader>(
+            service.GetType().GetField("_deckEntryLoader", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(service));
+
+        var first = Loader(scope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
+        Assert.Same(first, Loader(scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>()));
+        var second = Loader(otherScope.ServiceProvider.GetRequiredService<IBracketClassificationService>());
+        Assert.Same(second, Loader(otherScope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>()));
+        Assert.NotSame(first, second);
     }
 
     [Fact]

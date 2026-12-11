@@ -11,6 +11,7 @@ using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Polly.Registry;
 
@@ -89,9 +90,11 @@ public static class ToolServicesServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddDeckFlowBracketClassification(this IServiceCollection services)
     {
+        services.TryAddScoped<MemoizingDeckEntryLoader>(sp =>
+            new MemoizingDeckEntryLoader(sp.GetRequiredService<IDeckEntryLoader>()));
         services.AddScoped<IBracketClassificationService>(sp =>
             new BracketClassificationService(
-                sp.GetRequiredService<IDeckEntryLoader>(),
+                sp.GetRequiredService<MemoizingDeckEntryLoader>(),
                 sp.GetRequiredService<ICommanderSpellbookService>(),
                 sp.GetRequiredService<IGameChangerCatalogService>(),
                 sp.GetRequiredService<BracketPromptVariantRegistry>(),
