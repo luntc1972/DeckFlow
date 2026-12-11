@@ -58,7 +58,7 @@ var manabaseCommand = new Command("manabase", "Fetch a public deck and run the K
 var manabaseArchidektUrlOption = new Option<string?>("--archidekt-url") { Description = "Public Archidekt deck URL." };
 var manabaseMoxfieldUrlOption = new Option<string?>("--moxfield-url") { Description = "Public Moxfield deck URL." };
 var manabaseModeOption = new Option<string>("--mode", () => "casual") { Description = "Analysis profile: casual | focused | cedh (focused keeps Casual surfaces with an 85% color bar; cedh lowers the land target)." };
-var manabaseBracketOption = new Option<int?>("--bracket") { Description = "Community baseline bracket: 2 | 3 | 4 | 5 (defaults from --mode)." };
+var manabaseBracketOption = new Option<int?>("--bracket") { Description = "Community baseline bracket: 2 | 3 | 4 | 5 (omitted: auto-classified from the deck, falling back to --mode if classification fails)." };
 var manabaseSwapPromptOption = new Option<bool>("--swap-prompt") { Description = "Also print a paste-ready LLM prompt asking for specific land swaps." };
 var edhrecAveragesCommand = new Command("edhrec-averages", "Convert an EDHREC averages.csv dump into the bundled manabase-baseline data file.");
 var edhrecAveragesCsvOption = new Option<string>("--csv") { Description = "Path to the extracted averages.csv dump.", IsRequired = true };

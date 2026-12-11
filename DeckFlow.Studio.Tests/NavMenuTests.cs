@@ -12,6 +12,18 @@ public sealed class NavMenuTests : BunitContext
     // ── A3: Pipeline section contains the expected nav links ──────────────────
 
     [Fact]
+    public void NavMenu_Renders_DecorativeBrandLogo()
+    {
+        var cut = Render<NavMenu>();
+        var brand = cut.Find("a.navbar-brand");
+        var logo = cut.Find("a.navbar-brand > img.studio-brand-logo");
+        Assert.Equal("img/deckflow-studio-icon.svg", logo.GetAttribute("src"));
+        Assert.Equal("", logo.GetAttribute("alt"));
+        Assert.Equal("DeckFlow Studio", brand.TextContent.Trim());
+        Assert.Equal(logo, brand.FirstElementChild);
+    }
+
+    [Fact]
     public void NavMenu_HasNoProdSyncLinks()
     {
         var cut = Render<NavMenu>();

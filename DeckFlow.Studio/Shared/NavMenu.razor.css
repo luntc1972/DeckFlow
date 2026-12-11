@@ -9,6 +9,16 @@
 
 .navbar-brand {
     font-size: 1.1rem;
+    display: inline-flex;
+    align-items: center;
+}
+
+.studio-brand-logo {
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-right: .5rem;
+    vertical-align: middle;
+    flex: none;
 }
 
 .studio-wordmark {

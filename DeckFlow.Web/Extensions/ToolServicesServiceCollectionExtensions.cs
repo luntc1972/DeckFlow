@@ -28,10 +28,8 @@ public static class ToolServicesServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.AddSingleton<IGameChangerCatalogService, GameChangerCatalogService>();
-        services.AddSingleton<ICedhLandBaselineProvider, CedhLandBaselineProvider>();
+        services.AddDeckFlowBundledDataProviders();
         services.AddSingleton<IRoleFloorBaselineProvider, RoleFloorBaselineProvider>();
-        services.AddSingleton<IManabaseBaselineProvider, ManabaseBaselineProvider>();
         services.AddSingleton<ICommanderStapleProvider, CommanderStapleProvider>();
         services.AddDeckFlowPromptVariants();
         services.AddDeckFlowPacketServices();
@@ -58,6 +56,17 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddDeckFlowDeckImporters();
         services.AddDeckFlowManabaseServices();
         services.AddScoped<IManabaseRunService, ManabaseRunService>();
+        services.AddDeckFlowBracketClassification();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers bracket classification; requires IDeckEntryLoader, ICommanderSpellbookService,
+    /// IGameChangerCatalogService and BracketPromptVariantRegistry.
+    /// </summary>
+    public static IServiceCollection AddDeckFlowBracketClassification(this IServiceCollection services)
+    {
         services.AddScoped<IBracketClassificationService>(sp =>
             new BracketClassificationService(
                 sp.GetRequiredService<IDeckEntryLoader>(),
@@ -65,7 +74,6 @@ public static class ToolServicesServiceCollectionExtensions
                 sp.GetRequiredService<IGameChangerCatalogService>(),
                 sp.GetRequiredService<BracketPromptVariantRegistry>(),
                 sp.GetService<ILogger<BracketClassificationService>>()));
-
         return services;
     }
 }

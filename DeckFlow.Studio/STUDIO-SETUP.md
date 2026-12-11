@@ -86,7 +86,7 @@ dotnet run --project DeckFlow.CLI -- distill --limit 5
 
 ### Creator Style seeding
 
-First measure the creator's profile using Creator Profile. Import the stated-rule seed, fuse it with the stored measured profile for the creator, then export the profiles and deck cache. Keep this order: fusion needs both the measured profile and imported rules, and export needs the resulting stored profile. Suppressed creators cannot be fused.
+First measure the creator's profile using Creator Profile. The Creators page links to Creator Profile by canonical slug, shows saved source or measurement status, and prefills the form from a saved source when available. Import the stated-rule seed, fuse it with the stored measured profile for the creator, then export the profiles and deck cache. Keep this order: fusion needs both the measured profile and imported rules, and export needs the resulting stored profile. Suppressed creators cannot be fused.
 
 - `creator-style-import-stated` reads `DECKFLOW_KB_ROOT/creator-style-seed/creator-stated-rules.json` by default; `--file` overrides it. No required options.
 - `fuse-profile` requires `--slug` (the creator slug).

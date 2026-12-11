@@ -4,7 +4,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace DeckFlow.CLI;
 
-/// <summary>Provides the CLI output directory as the root for bundled baseline data.</summary>
+/// <summary>Provides the CLI output directory as the root for the agent tool host.</summary>
 internal sealed class CliWebHostEnvironment : IWebHostEnvironment
 {
     /// <summary>Creates an environment rooted at the supplied output directory.</summary>

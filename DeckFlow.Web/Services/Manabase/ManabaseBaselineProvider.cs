@@ -43,11 +43,14 @@ public sealed class ManabaseBaselineProvider : IManabaseBaselineProvider
         IMemoryCache cache,
         ILogger<ManabaseBaselineProvider>? logger = null)
         : this(
-            Path.Combine(env.ContentRootPath, "Data", "manabase-baseline", "latest.json"),
+            DataFilePathFor(env.ContentRootPath),
             cache,
             logger)
     {
     }
+
+    internal static string DataFilePathFor(string contentRootPath) =>
+        Path.Combine(contentRootPath, "Data", "manabase-baseline", "latest.json");
 
     /// <summary>Test-seam constructor with an explicit baseline path.</summary>
     internal ManabaseBaselineProvider(string dataFilePath, IMemoryCache cache, ILogger? logger = null)
