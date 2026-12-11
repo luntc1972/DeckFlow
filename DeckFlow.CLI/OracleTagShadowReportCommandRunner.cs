@@ -164,12 +164,12 @@ internal static class OracleTagShadowReportCommandRunner
                     if (examples == 0 || disagreements.Count == 0) md.AppendLine("None.");
                     foreach (var card in disagreements.Take(examples))
                     {
-                        var rank = card.EdhrecRank?.ToString(CultureInfo.InvariantCulture) ?? "";
+                        var rank = FormatRank(card);
                         md.AppendLine($"- {MarkdownName(card.Name)} ({card.OracleId}; EDHREC rank: {(rank.Length == 0 ? "unknown" : rank)})");
                     }
                     foreach (var card in disagreements)
                     {
-                        var rank = card.EdhrecRank?.ToString(CultureInfo.InvariantCulture) ?? "";
+                        var rank = FormatRank(card);
                         csv.AppendJoin(',', new[] { name, role.Role, bucket, card.OracleId.ToString(), card.Name, rank }.Select(CsvField));
                         csv.Append('\n');
                     }
@@ -178,6 +178,9 @@ internal static class OracleTagShadowReportCommandRunner
         }
         return (md.ToString(), csv.ToString());
     }
+
+    private static string FormatRank(OracleTagShadowCard card) =>
+        card.EdhrecRank?.ToString(CultureInfo.InvariantCulture) ?? "";
 
     private static string CsvField(string value) => value.IndexOfAny([',', '"', '\r', '\n']) < 0
         ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
