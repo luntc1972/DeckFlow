@@ -11,7 +11,7 @@ on:
   push:
   pull_request:
 
-# Why: main gives every commit a result (F11); branches cancel stale runs.
+# Why: main gives every commit its own run so none is cancelled or skipped; branches cancel stale runs.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
@@ -86,7 +86,7 @@ jobs:
         run: npm test
 
   e2e:
-    # Why: ubuntu-latest now resolves to 26.04, which Playwright 1.60 cannot install browsers on.
+    # Why: the pinned Playwright cannot install browsers on ubuntu-latest (26.04).
     runs-on: ubuntu-24.04
     name: e2e (shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
     strategy:
@@ -119,7 +119,9 @@ jobs:
       - name: Resolve Playwright version
         id: pw-version
         working-directory: DeckFlow.Web
-        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(node -p "require('./node_modules/@playwright/test/package.json').version")
+          echo "key=playwright-browsers-${{ runner.os }}-ubuntu-24.04-${version}" >> "$GITHUB_OUTPUT"
 
       # Why: browser builds are distro-specific, so the key includes the pinned runner image.
       - name: Restore Playwright browser cache
@@ -127,12 +129,12 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-browsers-${{ runner.os }}-ubuntu-24.04-${{ steps.pw-version.outputs.version }}
+          key: ${{ steps.pw-version.outputs.key }}
 
       - name: Restore Web dependencies
         run: dotnet restore DeckFlow.Web/DeckFlow.Web.csproj
 
-      # Why: shards need only Web and its Core reference (F12); webServers use Release --no-build.
+      # Why: shards need only Web (and its Core reference), and the webServers run Release --no-build.
       - name: Build Web app
         run: dotnet build DeckFlow.Web/DeckFlow.Web.csproj -c Release --no-restore -nodeReuse:false
 
@@ -146,9 +148,9 @@ jobs:
         if: ${{ matrix.shardIndex == 1 && steps.pw-cache.outputs.cache-hit != 'true' }}
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-browsers-${{ runner.os }}-ubuntu-24.04-${{ steps.pw-version.outputs.version }}
+          key: ${{ steps.pw-version.outputs.key }}
 
-      # Why: CLI reporters preserve local config (F5); the stub starts on every shard (F8), as accepted.
+      # Why: in CI only, CLI --reporter overrides the config reporter, leaving playwright.config.ts untouched for local runs; the legality-stub web server starts on every shard, but its tests run on one shard.
       - name: Run Playwright E2E shard
         working-directory: DeckFlow.Web
         run: npm run e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=github,blob
