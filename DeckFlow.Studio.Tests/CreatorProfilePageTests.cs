@@ -12,6 +12,11 @@ namespace DeckFlow.Studio.Tests;
 
 public sealed class CreatorProfilePageTests : BunitContext
 {
+    public CreatorProfilePageTests()
+    {
+        new ProfileLinkTestServices().Register(Services);
+    }
+
     [Fact]
     public void CreatorProfileForm_ValidationErrors_RendersEachMessage()
     {
