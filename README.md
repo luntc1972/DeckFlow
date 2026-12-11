@@ -160,6 +160,28 @@ through a private, read-only JSON API instead of a local database. Nothing is wr
   exit 3 on failure, including a timeout a caller swallows. Custom hosts must run the preflight
   and check `HasFailed` themselves.
 
+## Offline CLI: Scryfall oracle-tag role index
+
+These two commands measure Scryfall's community oracle tags against Cut Lab's hand-written role rules.
+They run offline, and nothing on the site reads their output yet.
+
+```bash
+# Download the oracle_tags bulk file and write DeckFlow.Web/Data/oracle-tag-role-index/latest.json
+dotnet run --project DeckFlow.CLI -- oracle-tag-index --generated 2026-12-10
+
+# Compare tag roles with CutLabRoleAssigner roles (cEDH mode) over the oracle_cards bulk file
+dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
+```
+
+- **Map:** `DeckFlow.Web/Data/oracle-tag-role-index/tag-role-map.json` maps Scryfall tag **ids** (not
+  slugs, which can change) to Cut Lab role keys. Changing the map means bumping its `version`
+  and regenerating the index.
+- **Data:** bulk files cache under `artifacts/scryfall-bulk/` and are never committed. They are reused while the
+  bulk `updated_at` is unchanged; pass `--refresh` to force a download. Only the derived `oracle_id → roles`
+  index is committed. It is excluded from publish (`CopyToPublishDirectory=Never`) until a consumer is wired.
+- **Report:** `artifacts/oracle-tag-shadow/<date>/report.md` and `disagreements.csv`. The report exits 2 and writes
+  nothing if the index is missing, corrupt, built from another map version or in an unknown format.
+
 ## UI Notes
 - The floating back-to-top control uses inline SVG in the shared layout, not the old `chevron-up.png` bitmap.
 - The back-to-top button stays hidden while the page is already near the top and appears only after the user scrolls down.
