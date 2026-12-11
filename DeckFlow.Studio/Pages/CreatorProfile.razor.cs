@@ -34,8 +34,8 @@ public sealed partial class CreatorProfile
         {
             var creators = await CreatorsCoordinator.ListCreatorsAsync(Cts.Token);
             var slugs = await CreatorsCoordinator.ResolveCanonicalSlugsAsync(creators, Cts.Token);
-            _creators = creators.Where(creator => slugs.ContainsKey(creator.Id))
-                .Select(creator => new CreatorPickerOption(creator.DisplayName, CreatorProfileLinkService.NormalizeSlug(slugs[creator.Id])))
+            _creators = creators.Select(creator => new CreatorPickerOption(creator.DisplayName,
+                    slugs.TryGetValue(creator.Id, out var slug) ? CreatorProfileLinkService.NormalizeSlug(slug) : string.Empty))
                 .Where(creator => creator.Slug.Length > 0)
                 .OrderBy(creator => creator.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .DistinctBy(creator => creator.Slug, StringComparer.OrdinalIgnoreCase)
@@ -47,16 +47,12 @@ public sealed partial class CreatorProfile
         catch (Exception exception)
         {
             Logger.LogWarning(exception, "Could not load saved creators for profile picker");
-            _creators = [];
         }
 
-        if (!string.IsNullOrWhiteSpace(Slug))
-        {
-            await PickCreatorAsync(Slug);
-        }
+        await PickCreatorAsync(Slug);
     }
 
-    private async Task PickCreatorAsync(string slug)
+    private async Task PickCreatorAsync(string? slug)
     {
         if (string.IsNullOrWhiteSpace(slug))
         {
