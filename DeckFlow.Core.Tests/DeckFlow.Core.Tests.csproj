@@ -25,6 +25,7 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <TargetPath>Fixtures/bramble-hollow-transcript.txt</TargetPath>
     </None>
+    <None Include="Fixtures/OracleTags/*.jsonl" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures/stax-protection-catalog-names.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

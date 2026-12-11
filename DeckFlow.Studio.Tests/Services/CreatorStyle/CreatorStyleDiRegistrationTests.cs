@@ -60,6 +60,7 @@ public sealed class CreatorStyleDiRegistrationTests
 
     private static readonly HashSet<Type> ScopedCreatorStyleServices =
     [
+        typeof(DeckFlow.Studio.Services.CreatorProfileLinkService),
         typeof(IArchidektOwnerClient),
         typeof(IMoxfieldOwnerClient),
         typeof(CreatorProfileDeckCrawler),
@@ -164,6 +165,9 @@ public sealed class CreatorStyleDiRegistrationTests
         });
         using IServiceScope scope = provider.CreateScope();
         Assert.NotNull(provider.GetRequiredService<CategoryKnowledgeRepository>());
+
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(addedDescriptors,
+            descriptor => descriptor.ServiceType == typeof(DeckFlow.Studio.Services.CreatorProfileLinkService)).Lifetime);
 
         foreach (ServiceDescriptor descriptor in addedDescriptors)
         {

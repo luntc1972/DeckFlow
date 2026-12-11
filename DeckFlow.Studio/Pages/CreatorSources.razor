@@ -3,11 +3,12 @@
 @using DeckFlow.Core.Content
 @using DeckFlow.Core.Knowledge
 @using DeckFlow.Studio.ViewModels
+@using DeckFlow.Studio.Services
 
 <PageTitle>Creators</PageTitle>
 
 <h1 class="h4 fw-semibold">Creators</h1>
-<p class="text-muted">Your curated creators/channels. Add the ones you harvest from so you can pick them from a dropdown on the Harvest page instead of pasting a URL each time.</p>
+<p class="text-muted">Your curated creators/channels. Build or update a linked deck-site profile from each creator row. Add the ones you harvest from so you can pick them from a dropdown on the Harvest page instead of pasting a URL each time.</p>
 <HelpPanel Title="Curate creator quick-picks for Harvest">
     <p class="mb-2">Use this page to maintain the creator list that feeds the Harvest dropdown. It is optional, but it makes repeated harvesting faster when you return to the same channels or playlists.</p>
     <ul class="mb-0 ps-3">
@@ -78,6 +79,7 @@
                         <th scope="col">Channel</th>
                         <th scope="col">Slug</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Profile</th>
                         <th scope="col" style="width:90px">Actions</th>
                     </tr>
                 </thead>
@@ -89,6 +91,23 @@
                             <td class="text-break">@creator.ChannelRef</td>
                             <td class="text-break"><code>@(string.IsNullOrEmpty(creator.SourceSlug) ? "—" : creator.SourceSlug)</code></td>
                             <td>@LinkStatusLabel(creator)</td>
+                            <td>
+                                @if (_suppressionLoaded && !_suppressionByCreator.ContainsKey(creator.Id)
+                                    && _canonicalSlugs.TryGetValue(creator.Id, out var canonicalSlug))
+                                {
+                                    var slug = CreatorProfileLinkService.NormalizeSlug(canonicalSlug);
+                                    _profileLinks.TryGetValue(slug, out var profileLink);
+                                    <span>@ProfileLabel(profileLink)</span>
+                                    @if (profileLink is not null)
+                                    {
+                                        <a href="@($"creator-profile?slug={Uri.EscapeDataString(slug)}")">@(profileLink.HasSavedSource ? "Update profile" : "Build profile")</a>
+                                    }
+                                }
+                                else
+                                {
+                                    <span>—</span>
+                                }
+                            </td>
                             <td>
                                 <button class="btn btn-sm btn-outline-secondary"
                                         @onclick="() => RemoveAsync(creator)"
@@ -131,6 +150,24 @@
     [Inject]
     private IContentSourceStore ContentSourceStore { get; set; } = default!;
 
+    [Inject]
+    private CreatorProfileLinkService ProfileLinks { get; set; } = default!;
+
+    [Inject]
+    private ILogger<CreatorSources> Logger { get; set; } = default!;
+
+    private IReadOnlyDictionary<string, CreatorProfileLink> _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
+
+    private static string ProfileLabel(CreatorProfileLink? link)
+    {
+        if (link?.MeasuredUtc is { } measuredUtc)
+        {
+            return $"measured {measuredUtc.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}";
+        }
+
+        return link is { HasSavedSource: true } ? $"{link.Platform}: {link.Username}" : "—";
+    }
+
     private bool _loading = true;
     private bool _operationInFlight;
     private string _error = string.Empty;
@@ -151,17 +188,22 @@
 
     private async Task ReloadAsync()
     {
-        var loadingSuppressions = false;
+        _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
+        _suppressionLoaded = false;
+        var loadStep = "creators";
         try
         {
             // Why: Task.Run moves the store call off the Blazor sync context.
             var creators = await Task.Run(() => Coordinator.ListCreatorsAsync(Cts.Token), Cts.Token);
             _creators = creators.ToList();
+            loadStep = "linked sources";
             _linkedSources = await Task.Run(() => LoadLinkedSourcesAsync(_creators), Cts.Token);
             _suppressionLoaded = false;
-            loadingSuppressions = true;
+            loadStep = "suppressions";
             _suppressions = await Coordinator.ListSuppressionsAsync(Cts.Token);
+            loadStep = "canonical creator slugs";
             _canonicalSlugs = await Coordinator.ResolveCanonicalSlugsAsync(_creators, Cts.Token);
+            loadStep = "suppressions";
             var matchers = _suppressions.Select(row => (Row: row, Matcher: new CreatorSuppressionMatcher([row]))).ToList();
             _suppressionByCreator.Clear();
             foreach (var creator in _creators)
@@ -176,14 +218,17 @@
                 }
             }
             _suppressionLoaded = true;
+            loadStep = "creator profile links";
+            _profileLinks = await ProfileLinks.GetLinksAsync(_canonicalSlugs.Values.ToArray(), Cts.Token);
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            Logger.LogWarning(exception, "Could not load {LoadStep}", loadStep);
             // Why: never echo exception.Message (may leak the DB path) — generic operator-safe copy only.
-            _error = loadingSuppressions ? "Could not load suppressions. Try again." : "Could not load creators. Try again.";
+            _error = $"Could not load {loadStep}. Try again.";
         }
         finally
         {

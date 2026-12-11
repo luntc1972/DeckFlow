@@ -27,6 +27,19 @@
         <div class="mb-3">
             <label for="creator-profile-slug">Slug</label>
             <input id="creator-profile-slug" type="text" class="form-control" disabled="@Busy" autocomplete="off" @bind="Model.Slug" />
+            @if (Creators is { Count: > 0 })
+            {
+                <label for="creator-profile-saved-creator" class="form-label mt-2">Saved creator</label>
+                <select id="creator-profile-saved-creator" class="form-select" disabled="@Busy"
+                        value="@(Creators.Any(creator => creator.Slug == Model.Slug) ? Model.Slug : string.Empty)"
+                        @onchange="@(args => OnCreatorPicked.InvokeAsync(args.Value?.ToString() ?? string.Empty))">
+                    <option value="">Pick a saved creator to fill the slug field above</option>
+                    @foreach (var creator in Creators)
+                    {
+                        <option value="@creator.Slug">@creator.DisplayName</option>
+                    }
+                </select>
+            }
         </div>
         <div class="mb-3">
             <label for="creator-profile-username">Username</label>
@@ -254,6 +267,14 @@
 </div>
 
 @code {
+    /// <summary>Gets or sets the saved creators available for prefill.</summary>
+    [Parameter]
+    public IReadOnlyList<CreatorPickerOption>? Creators { get; set; }
+
+    /// <summary>Gets or sets the callback for a saved creator selection.</summary>
+    [Parameter]
+    public EventCallback<string> OnCreatorPicked { get; set; }
+
     [Parameter, EditorRequired]
     public CreatorProfileViewModel Model { get; set; } = new();
 

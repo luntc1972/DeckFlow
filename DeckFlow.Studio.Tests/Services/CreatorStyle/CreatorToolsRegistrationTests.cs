@@ -38,6 +38,7 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
         var services = scope.ServiceProvider;
         Assert.NotNull(services.GetRequiredService<ICreatorStylePacketService>());
         Assert.NotNull(services.GetRequiredService<CreatorProfileDeckCrawler>());
+        Assert.NotNull(services.GetRequiredService<CreatorProfileLinkService>());
         Assert.NotNull(services.GetRequiredService<MeasuredStyleProfileBuilder>());
         Assert.NotNull(services.GetRequiredService<IDeckEntryLoader>());
         Assert.NotNull(services.GetRequiredService<IMoxfieldDeckImporter>());
@@ -105,6 +106,7 @@ public sealed class CreatorToolsRegistrationTests : IDisposable
         Assert.NotNull(services.GetRequiredService<CreatorProfileCoordinator>());
         Assert.NotNull(services.GetRequiredService<YoutubeExportCoordinator>());
         Assert.NotNull(services.GetRequiredService<CreatorProfileDeckCrawler>());
+        Assert.NotNull(services.GetRequiredService<CreatorProfileLinkService>());
         Assert.NotNull(services.GetRequiredService<MeasuredStyleProfileBuilder>());
     }
 

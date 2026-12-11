@@ -87,6 +87,7 @@ public static class CreatorToolsServiceCollectionExtensions
         services.AddSingleton<MoxfieldRequestPacer>();
         services.AddScoped<IMoxfieldOwnerClient, MoxfieldOwnerClient>();
 
+        services.AddScoped<CreatorProfileLinkService>();
         services.AddScoped<CreatorProfileDeckCrawler>();
         services.AddScoped<CreatorDeckCategoryResolver>();
         services.AddScoped<MeasuredStyleProfileBuilder>();
