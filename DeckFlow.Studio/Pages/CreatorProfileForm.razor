@@ -33,7 +33,7 @@
                 <select id="creator-profile-saved-creator" class="form-select" disabled="@Busy"
                         value="@(Creators.Any(creator => creator.Slug == Model.Slug) ? Model.Slug : string.Empty)"
                         @onchange="@(args => OnCreatorPicked.InvokeAsync(args.Value?.ToString() ?? string.Empty))">
-                    <option value="">Pick a saved creator to fill the field below</option>
+                    <option value="">Pick a saved creator to fill the slug field above</option>
                     @foreach (var creator in Creators)
                     {
                         <option value="@creator.Slug">@creator.DisplayName</option>
