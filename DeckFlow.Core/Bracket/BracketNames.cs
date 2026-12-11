@@ -7,7 +7,14 @@ public static class BracketNames
 {
     /// <summary>The five supported bracket values and labels in bracket order.</summary>
     public static IReadOnlyList<(int Value, string Label)> Options { get; } =
-        Array.AsReadOnly(Enumerable.Range(1, 5).Select(bracket => (bracket, Label(bracket)!)).ToArray());
+        Array.AsReadOnly<(int Value, string Label)>(
+        [
+            (1, "B1 Exhibition"),
+            (2, "B2 Core"),
+            (3, "B3 Upgraded"),
+            (4, "B4 Optimized"),
+            (5, "B5 cEDH"),
+        ]);
 
     /// <summary>Returns the tier name or an invariant numbered label for an unsupported bracket.</summary>
     public static string Name(int bracket) => bracket switch
@@ -22,6 +29,6 @@ public static class BracketNames
 
     /// <summary>Returns the numbered tier label, or null for an unset or unsupported bracket.</summary>
     public static string? Label(int? bracket) => bracket is >= 1 and <= 5
-        ? string.Create(CultureInfo.InvariantCulture, $"B{bracket} {Name(bracket.Value)}")
+        ? Options[bracket.Value - 1].Label
         : null;
 }

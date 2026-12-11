@@ -64,7 +64,7 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
         ArgumentNullException.ThrowIfNull(memoryCache);
 
         _connectionInfo = DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath);
-        _artifactsPath = ResolveArtifactsPath(contentRootPath);
+        _artifactsPath = DeckFlowDatabaseConnectionFactory.ResolveArtifactsPath(contentRootPath);
         _databasePath = _connectionInfo.IsSqlite
             ? Path.Combine(_artifactsPath, "category-knowledge.db")
             : null;
@@ -183,17 +183,6 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
         {
             QueuedForRefetch = await _repository.CountQueuedForRefetchAsync(cancellationToken).ConfigureAwait(false)
         };
-    }
-
-    private static string ResolveArtifactsPath(string contentRootPath)
-    {
-        var dataDir = Environment.GetEnvironmentVariable("MTG_DATA_DIR");
-        if (!string.IsNullOrWhiteSpace(dataDir))
-        {
-            return Path.GetFullPath(dataDir);
-        }
-
-        return Path.GetFullPath(Path.Combine(contentRootPath, "..", "artifacts"));
     }
 
     /// <summary>

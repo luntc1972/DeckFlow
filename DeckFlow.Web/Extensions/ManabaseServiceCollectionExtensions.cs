@@ -4,7 +4,6 @@ using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 
 namespace DeckFlow.Web.Extensions;
@@ -23,8 +22,7 @@ public static class ManabaseServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.TryAddScoped<MemoizingDeckEntryLoader>(sp =>
-            new MemoizingDeckEntryLoader(sp.GetRequiredService<IDeckEntryLoader>()));
+        services.AddMemoizingDeckEntryLoader();
         services.AddScoped<IManabaseAnalysisService>(sp =>
             new ManabaseAnalysisService(
                 sp.GetRequiredService<MemoizingDeckEntryLoader>(),

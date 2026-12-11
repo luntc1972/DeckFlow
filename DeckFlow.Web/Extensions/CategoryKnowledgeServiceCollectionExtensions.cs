@@ -19,12 +19,7 @@ public static class CategoryKnowledgeServiceCollectionExtensions
     /// Registers the category knowledge repository.
     /// </summary>
     public static IServiceCollection AddDeckFlowCategoryKnowledge(this IServiceCollection services, IWebHostEnvironment environment)
-    {
-        services.AddSingleton(_ =>
-            new CategoryKnowledgeRepository(
-                DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(environment)));
-        return services;
-    }
+        => services.AddDeckFlowCategoryKnowledge(environment.ContentRootPath);
 
     /// <summary>Registers the category knowledge repository using the supplied content root.</summary>
     public static IServiceCollection AddDeckFlowCategoryKnowledge(this IServiceCollection services, string contentRootPath)

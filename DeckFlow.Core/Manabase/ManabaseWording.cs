@@ -13,7 +13,7 @@ public static class ManabaseWording
 
     /// <summary>Returns the bracket label from the shared Core table, with a numbered fallback.</summary>
     public static string BracketLabel(int bracket) => BracketNames.Label(bracket)
-        ?? string.Create(CultureInfo.InvariantCulture, $"B{bracket}");
+        ?? BracketNames.Name(bracket);
 
     /// <summary>
     /// Convert a fractional advisory shortfall into the displayed "~N" count shown on manabase surfaces.
