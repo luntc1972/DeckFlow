@@ -25,7 +25,14 @@ public sealed class AgentRunContractTests
         {
             Constraints = new AgentConstraints { LockedCards = [Entry(Card, 2)], ProhibitedCards = [Card] }
         };
-        var conflictingLocks = Init(request);
+        var lockVsProhibited = Init(request);
+        Assert.Equal(AgentErrorCode.ContradictoryConstraints, lockVsProhibited.Error);
+        Assert.Null(lockVsProhibited.Spec);
+
+        var conflictingLocks = Init(Request() with
+        {
+            Constraints = new AgentConstraints { LockedCards = [Entry(Card, 1), Entry(Card, 2)] }
+        });
         Assert.Equal(AgentErrorCode.ContradictoryConstraints, conflictingLocks.Error);
         Assert.Null(conflictingLocks.Spec);
 
@@ -117,6 +124,13 @@ public sealed class AgentRunContractTests
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
         {
             Constraints = new AgentConstraints { LegalQuantityExceptions = [Entry(Card, 1), Entry(Card, 1)] }
+        }).Error);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        {
+            Constraints = new AgentConstraints
+            {
+                RequiredPackages = [new AgentRequiredPackage { Cards = [Entry(Card, 1), Entry(Card, 1)] }]
+            }
         }).Error);
         Assert.Equal(AgentErrorCode.UnsupportedPool, Init(approved with { ApprovedPool = [] }).Error);
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with { Commanders = [] }).Error);
@@ -221,6 +235,18 @@ public sealed class AgentRunContractTests
             Assert.Equal(AgentErrorCode.UnsupportedGoal, Init(Request() with
             {
                 Goals = [goal with { Unit = AgentGoalUnit.PercentagePoints }]
+            }).Error);
+            Assert.Equal(AgentErrorCode.UnsupportedGoal, Init(Request() with
+            {
+                Goals = [goal with { Direction = (AgentGoalDirection)999 }]
+            }).Error);
+            Assert.Equal(AgentErrorCode.UnsupportedGoal, Init(Request() with
+            {
+                Goals = [goal with { MinimumImprovement = -1 }]
+            }).Error);
+            Assert.Equal(AgentErrorCode.UnsupportedGoal, Init(Request() with
+            {
+                Goals = [goal with { RegressionTolerance = -1 }]
             }).Error);
         }
 

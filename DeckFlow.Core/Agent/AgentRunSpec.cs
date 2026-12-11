@@ -11,7 +11,7 @@ public sealed record AgentRunSpec
     /// <summary>Generated run identity.</summary>
     public Guid RunId { get; init; }
 
-    /// <summary>Immediate parent run identity, or null for the first run in a family.</summary>
+    /// <summary>Immediate parent run identity for lineage, or null when there is no parent. Each run has its own family.</summary>
     public Guid? ParentRunId { get; init; }
 
     /// <summary>Deck editing mode.</summary>

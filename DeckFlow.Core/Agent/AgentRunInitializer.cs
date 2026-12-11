@@ -50,10 +50,17 @@ public static class AgentRunInitializer
             return Reject(AgentErrorCode.InvalidRunInput);
         }
 
+        if (request.Constraints.LockedCards.GroupBy(entry => (entry.CardId, entry.Zone))
+            .Any(group => group.Select(entry => entry.Quantity).Distinct().Count() > 1))
+        {
+            return Reject(AgentErrorCode.ContradictoryConstraints);
+        }
+
         if (HasInvalidQuantities(request.InitialDeck) || HasInvalidQuantities(request.ApprovedPool)
             || HasInvalidQuantities(request.Constraints.LockedCards)
             || HasInvalidQuantities(request.Constraints.LegalQuantityExceptions)
-            || request.Constraints.RequiredPackages.Any(package => package.Cards.Any(card => card.Quantity <= 0))
+            || request.Constraints.RequiredPackages.Any(package => package.Cards.Any(card => card.Quantity <= 0)
+                || package.Cards.GroupBy(card => card.CardId).Any(group => group.Count() > 1))
             || request.Commanders.Count == 0
             || request.Commanders.Any(commander => commander.Slot is < 1 or > 2)
             || request.Commanders.GroupBy(commander => commander.Slot).Any(group => group.Count() > 1)
