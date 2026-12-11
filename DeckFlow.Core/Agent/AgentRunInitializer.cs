@@ -1,0 +1,236 @@
+using System.Collections.ObjectModel;
+
+namespace DeckFlow.Core.Agent;
+
+/// <summary>
+/// Creates a user-authorized v1 seal. Commander legality, evidence and session accounting are separate concerns.
+/// </summary>
+public static class AgentRunInitializer
+{
+    /// <summary>Checks initialization authority and contract consistency, then snapshots the user inputs.</summary>
+    public static AgentRunInitResult Initialize(
+        AgentRunInitRequest request,
+        IAgentUserBudgetFiles budgetFiles,
+        DateTimeOffset startedAt)
+    {
+        if (request.Initiator != AgentAuthority.User)
+        {
+            return Reject(AgentErrorCode.UserAuthorizationRequired);
+        }
+
+        if (request.BudgetOverride is not null)
+        {
+            return Reject(AgentErrorCode.BudgetOverrideForbidden);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.BudgetFilePath))
+        {
+            return Reject(AgentErrorCode.MissingUserBudgetFile);
+        }
+
+        var budgetFile = budgetFiles.Read(request.BudgetFilePath);
+        if (budgetFile is null)
+        {
+            return Reject(AgentErrorCode.MissingUserBudgetFile);
+        }
+
+        var budget = budgetFile.Limits;
+        startedAt = startedAt.ToUniversalTime();
+        if (budget.Observations < 0 || budget.Proposals < 0 || budget.AcceptedRevisions < 0
+            || budget.Duration <= TimeSpan.Zero || budget.Duration > DateTimeOffset.MaxValue - startedAt
+            || string.IsNullOrWhiteSpace(budgetFile.ContentHash))
+        {
+            return Reject(AgentErrorCode.InvalidUserBudget);
+        }
+
+        if (!Enum.IsDefined(request.Mode) || string.IsNullOrWhiteSpace(request.InitialDeckHash)
+            || !string.Equals(request.Format, "commander", StringComparison.OrdinalIgnoreCase))
+        {
+            return Reject(AgentErrorCode.InvalidRunInput);
+        }
+
+        if (request.KnowledgeSource is not (AgentProvider.Local or AgentProvider.ProductionCategories)
+            || request.Providers.Any(permission => !IsSupported(permission))
+            || (request.KnowledgeSource == AgentProvider.ProductionCategories
+                && !request.Providers.Any(permission => permission.Provider == AgentProvider.ProductionCategories)))
+        {
+            return Reject(AgentErrorCode.UnsupportedProvider);
+        }
+
+        foreach (var goal in request.Goals)
+        {
+            if (goal.IsHard && goal.Kind is AgentGoalKind.Bracket or AgentGoalKind.StrategicAssessment)
+            {
+                return Reject(AgentErrorCode.UnsupportedHardCriterion);
+            }
+
+            if (!IsSupported(goal))
+            {
+                return Reject(AgentErrorCode.UnsupportedGoal);
+            }
+        }
+
+        if (request.CardIntents.Any(intent => intent.Authority != AgentAuthority.User))
+        {
+            return Reject(AgentErrorCode.UserAuthorizationRequired);
+        }
+
+        if (HasContradictions(request))
+        {
+            return Reject(AgentErrorCode.ContradictoryConstraints);
+        }
+
+        var poolMode = request.PoolMode ?? AgentPoolMode.OriginalOnly;
+        if (!Enum.IsDefined(poolMode) || (request.Mode == AgentMode.Trim && poolMode != AgentPoolMode.OriginalOnly)
+            || (poolMode != AgentPoolMode.ApprovedList && request.ApprovedPool.Count != 0)
+            || (poolMode != AgentPoolMode.AllLegal && request.ApproveAllLegal))
+        {
+            return Reject(AgentErrorCode.UnsupportedPool);
+        }
+
+        if (poolMode == AgentPoolMode.AllLegal && !request.ApproveAllLegal)
+        {
+            return Reject(AgentErrorCode.UserAuthorizationRequired);
+        }
+
+        var limits = request.BatchLimits ?? (request.Mode switch
+        {
+            AgentMode.Trim => new AgentBatchLimits { Removes = 15 },
+            AgentMode.Tune => new AgentBatchLimits { Adds = 5, Removes = 5 },
+            AgentMode.Build => new AgentBatchLimits { Adds = 25 },
+            _ => throw new ArgumentOutOfRangeException(nameof(request))
+        });
+        if (limits.Adds < 0 || limits.Removes < 0 || (request.Mode == AgentMode.Trim && limits.Adds != 0))
+        {
+            return Reject(AgentErrorCode.ContradictoryConstraints);
+        }
+
+        var original = Freeze(request.InitialDeck);
+        var pool = new AgentPoolSeal
+        {
+            Mode = poolMode,
+            RemovalsOnly = request.Mode == AgentMode.Trim,
+            ExplicitUserApproval = request.PoolMode.HasValue,
+            OriginalEntries = original,
+            Entries = poolMode switch
+            {
+                AgentPoolMode.OriginalOnly => original,
+                AgentPoolMode.ApprovedList => Freeze(request.ApprovedPool),
+                _ => Array.Empty<AgentCardQuantity>()
+            }
+        };
+
+        var runId = Guid.NewGuid();
+        return new AgentRunInitResult
+        {
+            Spec = new AgentRunSpec
+            {
+                RunId = runId,
+                Mode = request.Mode,
+                Format = request.Format,
+                Commanders = Freeze(request.Commanders),
+                InitialDeckHash = request.InitialDeckHash,
+                InitialStrategy = request.InitialStrategy,
+                Goals = Freeze(request.Goals),
+                Constraints = Freeze(request.Constraints),
+                CardIntents = Freeze(request.CardIntents.Select(intent => intent with
+                {
+                    Roles = Freeze(intent.Roles),
+                    EvidenceIds = Freeze(intent.EvidenceIds)
+                })),
+                ToolSettings = request.ToolSettings with
+                {
+                    FeatureFlags = Freeze(request.ToolSettings.FeatureFlags),
+                    Parameters = Freeze(request.ToolSettings.Parameters)
+                },
+                Pool = pool,
+                Authorization = new AgentRunAuthorization
+                {
+                    RunFamilyId = runId,
+                    AuthorizedBy = AgentAuthority.User,
+                    InputHash = request.InitialDeckHash,
+                    Mode = request.Mode,
+                    Pool = pool,
+                    Budget = new AgentBudgetSeal
+                    {
+                        Limits = budget,
+                        FilePath = request.BudgetFilePath,
+                        ContentHash = budgetFile.ContentHash,
+                        StartedAt = startedAt,
+                        Deadline = startedAt.Add(budget.Duration)
+                    },
+                    KnowledgeSource = request.KnowledgeSource,
+                    Providers = Freeze(request.Providers.Select(permission => permission with
+                    {
+                        AllowedData = Freeze(permission.AllowedData),
+                        ApprovedLocalPaths = Freeze(permission.ApprovedLocalPaths)
+                    })),
+                    BatchLimits = limits
+                }
+            }
+        };
+    }
+
+    private static bool IsSupported(AgentProviderPermission permission) =>
+        Enum.IsDefined(permission.Provider)
+        && permission.AllowedData.All(data => Enum.IsDefined(data) && (data != AgentProviderData.CardId
+            || permission.Provider is AgentProvider.Local or AgentProvider.Scryfall or AgentProvider.Spellbook))
+        && (permission.Provider == AgentProvider.Local || permission.ApprovedLocalPaths.Count == 0);
+
+    private static bool IsSupported(AgentGoal goal)
+    {
+        if (!Enum.IsDefined(goal.Direction) || goal.MinimumImprovement < 0 || goal.RegressionTolerance < 0)
+        {
+            return false;
+        }
+
+        return goal.Kind switch
+        {
+            AgentGoalKind.Castability => goal.Unit == AgentGoalUnit.PercentagePoints,
+            AgentGoalKind.RoleCount or AgentGoalKind.DeckCount => goal.Unit == AgentGoalUnit.Count,
+            AgentGoalKind.RequiredPackage or AgentGoalKind.StrategicAssessment => goal.Unit == AgentGoalUnit.None
+                && goal.Floor is null && goal.Ceiling is null && goal.MinimumImprovement is null && goal.RegressionTolerance is null,
+            _ => false
+        };
+    }
+
+    private static bool HasContradictions(AgentRunInitRequest request)
+    {
+        var constraints = request.Constraints;
+        var prohibited = constraints.ProhibitedCards.ToHashSet();
+        if (constraints.GameChangerCap < 0
+            || constraints.LockedCards.Any(card => prohibited.Contains(card.CardId))
+            || constraints.RequiredPackages.Any(package => package.Cards.Any(card => prohibited.Contains(card.CardId)))
+            || request.CardIntents.Any(intent => intent.Authority == AgentAuthority.User && intent.Required
+                && prohibited.Contains(intent.CardId) && !constraints.RemovableRequiredIntentCards.Contains(intent.CardId))
+            || constraints.LockedCards.GroupBy(card => (card.CardId, card.Zone)).Any(group => group.Select(card => card.Quantity).Distinct().Count() > 1)
+            || request.Goals.Any(goal => goal.Floor > goal.Ceiling))
+        {
+            return true;
+        }
+
+        return request.Goals.Where(goal => goal.IsHard)
+            .GroupBy(goal => (goal.Kind, goal.Subject, goal.Unit))
+            .Any(group => group.Max(goal => goal.Floor) > group.Min(goal => goal.Ceiling));
+    }
+
+    private static AgentConstraints Freeze(AgentConstraints constraints) => constraints with
+    {
+        LockedCards = Freeze(constraints.LockedCards),
+        ProhibitedCards = Freeze(constraints.ProhibitedCards),
+        RequiredPackages = Freeze(constraints.RequiredPackages.Select(package => package with
+        {
+            Cards = Freeze(package.Cards),
+            RequiredConditions = Freeze(package.RequiredConditions)
+        })),
+        LegalQuantityExceptions = Freeze(constraints.LegalQuantityExceptions),
+        RemovableRequiredIntentCards = Freeze(constraints.RemovableRequiredIntentCards)
+    };
+
+    private static IReadOnlyList<T> Freeze<T>(IEnumerable<T> items) => Array.AsReadOnly(items.ToArray());
+
+    private static IReadOnlyDictionary<string, T> Freeze<T>(IReadOnlyDictionary<string, T> items) =>
+        new ReadOnlyDictionary<string, T>(new Dictionary<string, T>(items, StringComparer.Ordinal));
+
+    private static AgentRunInitResult Reject(AgentErrorCode error) => new() { Error = error };
+}
