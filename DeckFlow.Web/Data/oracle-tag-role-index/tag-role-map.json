@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "tagId": "b6448c45-ce65-4848-aa98-2151e4e07437",
+      "slug": "draw",
+      "roleKey": "draw",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "78844aa5-9575-4bed-81c1-3330b5c56299",
+      "slug": "impulsive-draw",
+      "roleKey": "draw",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "cc12d27d-1d0e-4849-9551-71caead74d24",
+      "slug": "spot-removal",
+      "roleKey": "interaction-targeted",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "690fc968-48ba-4854-a948-3db6bf19d3a9",
+      "slug": "counterspell",
+      "roleKey": "interaction-targeted",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "3fb7e4fd-5304-4120-b7c4-8a89f70ad3f0",
+      "slug": "sweeper",
+      "roleKey": "interaction-mass",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "c768d2ec-3264-4a90-a98f-bea8467857d3",
+      "slug": "tutor",
+      "roleKey": "tutor",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "2f3e4ad7-5e60-41b4-bdbc-653f16869cf6",
+      "slug": "ramp",
+      "roleKey": "ramp",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "6e2cdc7c-b02c-4b59-a171-f93723721b79",
+      "slug": "protection",
+      "roleKey": "protection",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "82b824ad-648f-467f-a190-2e0fa9a795d2",
+      "slug": "recursion",
+      "roleKey": "recursion",
+      "includeDescendants": true
+    },
+    {
+      "tagId": "67db1fb0-26bd-49a0-9766-84ed4069dbdd",
+      "slug": "alternate-win-condition",
+      "roleKey": "wincons",
+      "includeDescendants": true
+    }
+  ],
+  "denyTagIds": []
+}

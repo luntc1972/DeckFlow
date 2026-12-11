@@ -88,6 +88,12 @@ var roleFloorBaselineFindingsOption = new Option<string>("--findings", () => Pat
 var roleFloorBaselineOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Web", "Data", "role-floor-baseline")) { Description = "Output directory for the shipped role-floor snapshot." };
 var roleFloorBaselineGeneratedOption = new Option<string>("--generated") { Description = "Snapshot date stamp in YYYY-MM-DD format.", IsRequired = true };
 var roleFloorBaselineThresholdsOption = new Option<string>("--thresholds", () => Path.Combine("scripts", "role-floor-baseline", "drift-thresholds.json")) { Description = "Path to the committed drift-threshold configuration." };
+var oracleTagIndexCommand = new Command("oracle-tag-index", "Build the Cut Lab oracle tag role index. Exit codes: 0 = written; 1 = bad arguments; 2 = missing or unresolved role map, or invalid role key.");
+var oracleTagGeneratedOption = new Option<string>("--generated") { Description = "Snapshot date stamp in YYYY-MM-DD format.", IsRequired = true };
+var oracleTagMapOption = new Option<string>("--map", () => Path.Combine("DeckFlow.Web", "Data", "oracle-tag-role-index", "tag-role-map.json")) { Description = "Path to the curated role map." };
+var oracleTagOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Web", "Data", "oracle-tag-role-index")) { Description = "Output directory for the generated index." };
+var oracleTagCacheDirOption = new Option<string>("--cache-dir", () => Path.Combine("artifacts", "scryfall-bulk")) { Description = "Directory for cached Scryfall bulk downloads." };
+var oracleTagRefreshOption = new Option<bool>("--refresh") { Description = "Force a fresh bulk download." };
 var roleFloorResearchCommand = new Command("role-floor-research", "Reconstruct commander corpora, classify roles oracle-only, and measure role-floor divergence. The connection string may be supplied by --connection-string or by the DECKFLOW_ROLE_FLOOR_CONNECTION_STRING environment variable. Exit codes: 0 = success with at least one qualifying commander and artifacts written; 1 = bad arguments, taxonomy drift, or unhandled exception; 2 = ran successfully but zero commanders cleared the minimum deck count, so no artifact was written.");
 // Why: name DECKFLOW_ROLE_FLOOR_CONNECTION_STRING here deliberately so --help tells operators how to keep the credential off the command line (plan 02-04 D-07); this is a help-text mention only, and RoleFloorResearchCommandRunner remains the single read site.
 var roleFloorResearchConnectionStringOption = new Option<string?>("--connection-string") { Description = "Postgres connection string for the category-knowledge corpus. Optional on the command line; if omitted the value is read from the DECKFLOW_ROLE_FLOOR_CONNECTION_STRING environment variable. Prefer the environment variable because command-line arguments are visible in the process list. Supplying the flag overrides the environment variable.", IsRequired = false };
@@ -213,6 +219,12 @@ cedhLandBaselineCommand.AddOption(cedhLandBaselineDataOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineOutOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineMonthOption);
 cedhLandBaselineCommand.AddOption(cedhLandBaselineThresholdsOption);
+oracleTagIndexCommand.AddOption(oracleTagGeneratedOption);
+oracleTagIndexCommand.AddOption(oracleTagMapOption);
+oracleTagIndexCommand.AddOption(oracleTagOutOption);
+oracleTagIndexCommand.AddOption(oracleTagCacheDirOption);
+oracleTagIndexCommand.AddOption(oracleTagRefreshOption);
+
 roleFloorBaselineCommand.AddOption(roleFloorBaselineFindingsOption);
 roleFloorBaselineCommand.AddOption(roleFloorBaselineOutOption);
 roleFloorBaselineCommand.AddOption(roleFloorBaselineGeneratedOption);
@@ -324,6 +336,7 @@ foreach (var command in new Command[]
     edhrecDownloadCommand,
     cedhLandCalibrateCommand,
     cedhLandBaselineCommand,
+    oracleTagIndexCommand,
     roleFloorBaselineCommand,
     roleFloorResearchCommand,
     edhrecRoleGridCommand,
@@ -415,6 +428,11 @@ cedhLandBaselineCommand.SetHandler((string dataDirectory, string outputDirectory
 {
     Environment.ExitCode = CedhBaselineCommandRunner.RunAsync(dataDirectory, outputDirectory, month, thresholdsPath).GetAwaiter().GetResult();
 }, cedhLandBaselineDataOption, cedhLandBaselineOutOption, cedhLandBaselineMonthOption, cedhLandBaselineThresholdsOption);
+
+oracleTagIndexCommand.SetHandler((string generated, string mapPath, string outputDirectory, string cacheDirectory, bool refresh) =>
+{
+    Environment.ExitCode = OracleTagIndexCommandRunner.RunAsync(generated, mapPath, outputDirectory, cacheDirectory, refresh).GetAwaiter().GetResult();
+}, oracleTagGeneratedOption, oracleTagMapOption, oracleTagOutOption, oracleTagCacheDirOption, oracleTagRefreshOption);
 
 roleFloorBaselineCommand.SetHandler((string findingsPath, string outputDirectory, string generated, string thresholdsPath) =>
 {
