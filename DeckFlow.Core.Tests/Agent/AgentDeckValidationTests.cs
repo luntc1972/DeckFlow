@@ -125,6 +125,20 @@ public sealed class AgentDeckValidationTests
 
         facts.Facts[Partner] = Creature("Partner") with { FaceTexts = null };
         Assert.Equal(AgentDeckValidationStatus.BlockedUnknown, Validate(deck, commanders: facts).Status);
+
+        facts.Facts[Commander] = Creature("Partner—Alpha") with { Keywords = ["Partner"] };
+        facts.Facts[Partner] = Creature("Partner—Beta") with { Keywords = ["Partner"] };
+        Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
+
+        facts.Facts[Partner] = Creature("Partner");
+        Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
+
+        facts.Facts[Commander] = Creature("") with { TypeLine = "Legendary Enchantment — Background" };
+        Assert.Contains(Validate(Deck(), commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderEligibility);
+
+        facts.Facts[Commander] = Creature("Doctor's companion");
+        facts.Facts[Partner] = Creature("") with { TypeLine = "Legendary Creature — Time Lord Doctor Wizard" };
+        Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
     }
 
     [Fact]
@@ -132,6 +146,10 @@ public sealed class AgentDeckValidationTests
     {
         var deck = Deck(98, pair: true);
         var facts = Commanders();
+        Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, commanders: facts).Status);
+
+        facts.Facts[Commander] = Creature("Flying\nPartner—Alpha") with { Keywords = [] };
+        facts.Facts[Partner] = Creature("Partner - Alpha (Reminder text.)") with { Keywords = [] };
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, commanders: facts).Status);
 
         facts.Facts[Commander] = Creature("") with
@@ -167,6 +185,12 @@ public sealed class AgentDeckValidationTests
             Constraints = new AgentConstraints { LockedCards = [Entry(Land, 100)] }
         };
         Assert.Contains(Validate(Deck(), spec).Failures, issue => issue.Reason == AgentDeckValidationReason.LockedQuantity);
+        var overLocked = spec with
+        {
+            Constraints = new AgentConstraints { LockedCards = [Entry(Land, 98)] }
+        };
+        Assert.Contains(Validate(Deck(), overLocked).Failures, issue => issue.Reason == AgentDeckValidationReason.LockedQuantity);
+
         spec = spec with
         {
             Constraints = new AgentConstraints
@@ -185,6 +209,14 @@ public sealed class AgentDeckValidationTests
             }
         };
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(Deck(), quantityOnly).Status);
+        var overPackage = quantityOnly with
+        {
+            Constraints = new AgentConstraints
+            {
+                RequiredPackages = [new AgentRequiredPackage { Cards = [Entry(Land, 98)] }]
+            }
+        };
+        Assert.Contains(Validate(Deck(), overPackage).Failures, issue => issue.Reason == AgentDeckValidationReason.RequiredPackage);
         Assert.Contains(Validate(Deck(101), Spec(original), requireComplete: false).Failures,
             issue => issue.Reason == AgentDeckValidationReason.Pool);
 
@@ -199,6 +231,9 @@ public sealed class AgentDeckValidationTests
             }
         };
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, approved).Status);
+        var removalsOnly = approved with { Pool = approved.Pool with { RemovalsOnly = true } };
+        Assert.Contains(Validate(deck, removalsOnly).Failures, issue => issue.Reason == AgentDeckValidationReason.Pool);
+
         var excessive = new[] { Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, 99) };
         Assert.Contains(Validate(excessive, approved).Failures, issue => issue.Reason == AgentDeckValidationReason.Pool);
     }

@@ -24,7 +24,11 @@ internal static class AgentCommanderPairEligibility
 
     internal static bool IsCompatible(AgentCommanderFacts first, string firstName, AgentCommanderFacts second, string secondName)
     {
-        return (HasUnrestrictedPartner(first) && HasUnrestrictedPartner(second))
+        var firstPartnerGroups = PartnerGroups(first).ToArray();
+        var secondPartnerGroups = PartnerGroups(second).ToArray();
+        return firstPartnerGroups.Intersect(secondPartnerGroups, StringComparer.Ordinal).Any()
+            || (firstPartnerGroups.Length == 0 && secondPartnerGroups.Length == 0
+                && HasUnrestrictedPartner(first) && HasUnrestrictedPartner(second))
             || (PartnersWith(first, secondName) && PartnersWith(second, firstName))
             || (HasAbility(first, "Friends forever") && HasAbility(second, "Friends forever"))
             || (HasAbility(first, "Choose a Background") && IsBackground(second))
@@ -55,6 +59,24 @@ internal static class AgentCommanderPairEligibility
         && !AbilityLines(facts).Any(line => line.Equals("Partner with", StringComparison.OrdinalIgnoreCase)
             || line.StartsWith("Partner with ", StringComparison.OrdinalIgnoreCase));
 
+    private static IEnumerable<string> PartnerGroups(AgentCommanderFacts facts)
+    {
+        const string emDashPrefix = "Partner—";
+        const string hyphenPrefix = "Partner - ";
+        foreach (var line in OracleLines(facts))
+        {
+            var ability = line.Split(" (", 2, StringSplitOptions.None)[0].Trim();
+            if (ability.Length > emDashPrefix.Length && ability.StartsWith(emDashPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                yield return ability[emDashPrefix.Length..].Trim();
+            }
+            else if (ability.Length > hyphenPrefix.Length && ability.StartsWith(hyphenPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                yield return ability[hyphenPrefix.Length..].Trim();
+            }
+        }
+    }
+
     private static bool HasAbility(AgentCommanderFacts facts, string ability) =>
         AbilityLines(facts).Any(line => string.Equals(line, ability, StringComparison.OrdinalIgnoreCase));
 
@@ -70,7 +92,10 @@ internal static class AgentCommanderPairEligibility
     }
 
     private static IEnumerable<string> AbilityLines(AgentCommanderFacts facts) =>
-        facts.Keywords!.Concat(facts.FaceTexts!.Prepend(facts.OracleText)
-                .SelectMany(text => text!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+        facts.Keywords!.Concat(OracleLines(facts))
             .Select(line => line.Replace('’', '\'').Split(" (", 2, StringSplitOptions.None)[0].Trim());
+
+    private static IEnumerable<string> OracleLines(AgentCommanderFacts facts) =>
+        facts.FaceTexts!.Prepend(facts.OracleText)
+            .SelectMany(text => text!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 }
