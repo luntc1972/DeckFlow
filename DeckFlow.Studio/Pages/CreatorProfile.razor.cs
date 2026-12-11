@@ -35,7 +35,7 @@ public sealed partial class CreatorProfile
             var creators = await CreatorsCoordinator.ListCreatorsAsync(Cts.Token);
             var slugs = await CreatorsCoordinator.ResolveCanonicalSlugsAsync(creators, Cts.Token);
             _creators = creators.Where(creator => slugs.ContainsKey(creator.Id))
-                .Select(creator => new CreatorPickerOption(creator.DisplayName, slugs[creator.Id].Trim().ToLowerInvariant()))
+                .Select(creator => new CreatorPickerOption(creator.DisplayName, CreatorProfileLinkService.NormalizeSlug(slugs[creator.Id])))
                 .Where(creator => creator.Slug.Length > 0)
                 .OrderBy(creator => creator.DisplayName, StringComparer.OrdinalIgnoreCase)
                 .DistinctBy(creator => creator.Slug, StringComparer.OrdinalIgnoreCase)
@@ -63,7 +63,7 @@ public sealed partial class CreatorProfile
             return;
         }
 
-        _model.Slug = slug.Trim().ToLowerInvariant();
+        _model.Slug = CreatorProfileLinkService.NormalizeSlug(slug);
         var source = await ProfileLinks.GetSourceAsync(_model.Slug, Cts.Token);
         if (source is not null)
         {

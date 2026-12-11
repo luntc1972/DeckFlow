@@ -16,9 +16,9 @@ public sealed class CreatorProfileLinkService(
         try
         {
             var profiles = await profileStore.GetAllAsync(cancellationToken);
-            var bySlug = profiles.GroupBy(profile => Normalize(profile.Slug), StringComparer.OrdinalIgnoreCase)
+            var bySlug = profiles.GroupBy(profile => NormalizeSlug(profile.Slug), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
-            foreach (var slug in slugs.Select(Normalize).Where(slug => slug.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
+            foreach (var slug in slugs.Select(NormalizeSlug).Where(slug => slug.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var source = await sourceStore.GetBySlugAsync(slug, cancellationToken);
                 bySlug.TryGetValue(slug, out var profile);
@@ -50,7 +50,7 @@ public sealed class CreatorProfileLinkService(
     {
         try
         {
-            return await sourceStore.GetBySlugAsync(Normalize(slug), cancellationToken);
+            return await sourceStore.GetBySlugAsync(NormalizeSlug(slug), cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -63,5 +63,6 @@ public sealed class CreatorProfileLinkService(
         }
     }
 
-    private static string Normalize(string slug) => slug.Trim().ToLowerInvariant();
+    /// <summary>Normalizes a creator slug for profile lookups.</summary>
+    public static string NormalizeSlug(string? slug) => slug?.Trim().ToLowerInvariant() ?? string.Empty;
 }

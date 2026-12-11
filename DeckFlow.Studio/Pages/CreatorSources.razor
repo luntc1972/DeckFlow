@@ -95,7 +95,7 @@
                                 @if (_suppressionLoaded && !_suppressionByCreator.ContainsKey(creator.Id)
                                     && _canonicalSlugs.TryGetValue(creator.Id, out var canonicalSlug))
                                 {
-                                    var slug = canonicalSlug.Trim().ToLowerInvariant();
+                                    var slug = CreatorProfileLinkService.NormalizeSlug(canonicalSlug);
                                     _profileLinks.TryGetValue(slug, out var profileLink);
                                     <span>@ProfileLabel(profileLink)</span>
                                     @if (_profileLinksLoaded && profileLink is not null)
@@ -221,8 +221,7 @@
             }
             _suppressionLoaded = true;
             loadStep = "creator profile links";
-            _profileLinks = await ProfileLinks.GetLinksAsync(_canonicalSlugs.Values
-                .Select(slug => slug.Trim().ToLowerInvariant()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), Cts.Token);
+            _profileLinks = await ProfileLinks.GetLinksAsync(_canonicalSlugs.Values.ToArray(), Cts.Token);
             _profileLinksLoaded = true;
         }
         catch (OperationCanceledException)
