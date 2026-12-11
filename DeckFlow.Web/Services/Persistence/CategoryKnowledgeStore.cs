@@ -54,13 +54,20 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
     /// <param name="retentionOptions">Configured post-harvest retention settings.</param>
     /// <param name="renderDiskProbe">Optional Render disk probe used for PostgreSQL retention.</param>
     public CategoryKnowledgeStore(IWebHostEnvironment environment, IMemoryCache memoryCache, ILogger<CategoryKnowledgeStore>? logger = null, IOptions<HarvestRetentionOptions>? retentionOptions = null, RenderDiskHeadroomProbe? renderDiskProbe = null)
-        : this(environment.ContentRootPath, memoryCache, logger, retentionOptions, renderDiskProbe)
+        : this(GetContentRootPath(environment), memoryCache, logger, retentionOptions, renderDiskProbe)
     {
+    }
+
+    private static string GetContentRootPath(IWebHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        return environment.ContentRootPath;
     }
 
     // Why: internal so web DI continues selecting the public environment constructor.
     internal CategoryKnowledgeStore(string contentRootPath, IMemoryCache memoryCache, ILogger<CategoryKnowledgeStore>? logger = null, IOptions<HarvestRetentionOptions>? retentionOptions = null, RenderDiskHeadroomProbe? renderDiskProbe = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
         ArgumentNullException.ThrowIfNull(memoryCache);
 
         _connectionInfo = DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath);
