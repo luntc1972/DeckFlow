@@ -19,9 +19,14 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     public OracleTagShadowReportCommandRunnerTests()
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Map, JsonSerializer.Serialize(new { version = 7, entries = new[] {
+        File.WriteAllText(Map, JsonSerializer.Serialize(new
+        {
+            version = 7,
+            entries = new[] {
             new { tagId = Guid.NewGuid(), slug = "counter", roleKey = "interaction-targeted", includeDescendants = false }
-        }, denyTagIds = Array.Empty<string>() }));
+        },
+            denyTagIds = Array.Empty<string>()
+        }));
         File.WriteAllText(Staples, """{"commanders":[{"name":"Test","staples":["counterspell"]}]}""");
         WriteIndex();
     }
@@ -67,8 +72,12 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     public async Task Run_QuotedCardName_WritesRfc4180Fields()
     {
         const string name = "Odd, \"Card\"\nName";
-        _client.ExtraLine = JsonSerializer.Serialize(new {
-            name, oracle_id = Guid.NewGuid(), type_line = "Instant", oracle_text = "Counter target spell.",
+        _client.ExtraLine = JsonSerializer.Serialize(new
+        {
+            name,
+            oracle_id = Guid.NewGuid(),
+            type_line = "Instant",
+            oracle_text = "Counter target spell.",
             legalities = new { commander = "legal" }
         });
         Assert.Equal(0, await Run());
@@ -79,11 +88,16 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     public async Task Run_StapleMembership_IsCaseInsensitive_AndIndependentOfLegality()
     {
         const string name = "Banned Staple";
-        File.WriteAllText(Staples, JsonSerializer.Serialize(new {
+        File.WriteAllText(Staples, JsonSerializer.Serialize(new
+        {
             commanders = new[] { new { name = "Test", staples = new[] { name.ToUpperInvariant() } } }
         }));
-        _client.ExtraLine = JsonSerializer.Serialize(new {
-            name, oracle_id = Guid.NewGuid(), type_line = "Instant", oracle_text = "Counter target spell.",
+        _client.ExtraLine = JsonSerializer.Serialize(new
+        {
+            name,
+            oracle_id = Guid.NewGuid(),
+            type_line = "Instant",
+            oracle_text = "Counter target spell.",
             legalities = new { commander = "banned" }
         });
         Assert.Equal(0, await Run());
