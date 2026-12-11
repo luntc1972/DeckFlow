@@ -138,9 +138,72 @@ jobs:
       - name: Build Web app
         run: dotnet build DeckFlow.Web/DeckFlow.Web.csproj -c Release --no-restore -nodeReuse:false
 
-      - name: Install Playwright browsers
+      # Why: the Azure mirror stalled for 1007s at ~142 kB/s without errors, so apt retries cannot help. Cap each attempt and retry once without Azure.
+      # Why: run as root under timeout -s KILL to reach apt-get and dpkg. Sweep processes that left the process group.
+      - name: Install Playwright OS dependencies
         working-directory: DeckFlow.Web
-        run: npx playwright install --with-deps chromium webkit
+        timeout-minutes: 8
+        run: |
+          attempt1=150
+          attempt2=210
+          recover=60
+          settle=20
+          node_bin=$(command -v node)
+          pw_cli="$PWD/node_modules/@playwright/test/cli.js"
+
+          install_deps() {
+            sudo timeout -s KILL "$1" "$node_bin" "$pw_cli" install-deps chromium webkit
+          }
+
+          if install_deps "$attempt1"; then
+            exit 0
+          fi
+
+          echo "::notice title=Playwright OS deps::First attempt failed or timed out. Retrying without the Azure apt mirror after recovery."
+          sudo pkill -KILL -x apt-get || true
+          sudo pkill -KILL -x dpkg || true
+          sudo pkill -KILL -f '/usr/lib/apt/method[s]/' || true
+          sudo pkill -KILL -f 'install-dep[s] chromium webkit' || true
+
+          for ((waited = 0; ; waited++)); do
+            if sudo pgrep -x apt-get || sudo pgrep -x dpkg || sudo pgrep -f '/usr/lib/apt/method[s]/'; then
+              if (( waited >= settle )); then
+                echo "::error title=Playwright OS deps::Apt processes did not exit after ${settle}s."
+                exit 1
+              fi
+              sleep 1
+            else
+              break
+            fi
+          done
+
+          sudo timeout -s KILL "$recover" dpkg --configure -a || true
+
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+          fi
+
+          apt_sources=()
+          for path in /etc/apt/sources.list /etc/apt/sources.list.d; do
+            if [ -e "$path" ]; then
+              apt_sources+=("$path")
+            fi
+          done
+          if (( ${#apt_sources[@]} )); then
+            mapfile -t azure_sources < <(sudo grep -rlsE 'https?://azure\.archive\.ubuntu\.com' -- "${apt_sources[@]}" || true)
+            for path in "${azure_sources[@]}"; do
+              sudo sed -i -E 's#https?://azure\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g' "$path"
+            done
+          fi
+
+          install_deps "$attempt2"
+
+      # Why: the cache key pins the Playwright version, so a hit already holds these browsers.
+      - name: Download Playwright browsers
+        if: ${{ steps.pw-cache.outputs.cache-hit != 'true' }}
+        working-directory: DeckFlow.Web
+        timeout-minutes: 5
+        run: npx playwright install chromium webkit
 
       # Why: only shard 1 saves on a miss; saving before tests preserves the cache if tests fail.
       - name: Save Playwright browser cache
