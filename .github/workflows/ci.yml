@@ -115,6 +115,20 @@ jobs:
         working-directory: DeckFlow.Web
         run: npm ci
 
+      # Why: browser builds follow the installed version, not the package.json range.
+      - name: Resolve Playwright version
+        id: pw-version
+        working-directory: DeckFlow.Web
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # Why: browser builds are distro-specific, so the key includes the pinned runner image.
+      - name: Restore Playwright browser cache
+        id: pw-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-ubuntu-24.04-${{ steps.pw-version.outputs.version }}
+
       - name: Restore Web dependencies
         run: dotnet restore DeckFlow.Web/DeckFlow.Web.csproj
 
@@ -125,6 +139,14 @@ jobs:
       - name: Install Playwright browsers
         working-directory: DeckFlow.Web
         run: npx playwright install --with-deps chromium webkit
+
+      # Why: only shard 1 saves on a miss; saving before tests preserves the cache if tests fail.
+      - name: Save Playwright browser cache
+        uses: actions/cache/save@v6
+        if: ${{ matrix.shardIndex == 1 && steps.pw-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browsers-${{ runner.os }}-ubuntu-24.04-${{ steps.pw-version.outputs.version }}
 
       # Why: CLI reporters preserve local config (F5); the stub starts on every shard (F8), as accepted.
       - name: Run Playwright E2E shard
