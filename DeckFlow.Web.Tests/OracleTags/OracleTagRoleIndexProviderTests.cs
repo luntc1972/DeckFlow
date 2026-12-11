@@ -1,12 +1,13 @@
 using System.Xml.Linq;
 using DeckFlow.Core.OracleTags;
-using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.OracleTags;
 
+[Collection("AdminEnvSerial")]
 public sealed class OracleTagRoleIndexProviderTests
 {
     private static readonly Guid KnownId = Guid.Parse("92eed395-62ca-4293-882b-8565c40daab5");
@@ -66,10 +67,12 @@ public sealed class OracleTagRoleIndexProviderTests
     }
 
     [Fact]
-    public void NotRegisteredInWebDi()
+    public async Task NotRegisteredInWebDi()
     {
-        var services = new ServiceCollection().AddDeckFlowToolServices();
-        Assert.DoesNotContain(services, descriptor => descriptor.ServiceType == typeof(IOracleTagRoleIndexProvider));
+        using var dataDirectory = new RealHostDataDirectory();
+        await using var app = Program.BuildApp(Array.Empty<string>());
+        using var scope = app.Services.CreateScope();
+        Assert.Null(scope.ServiceProvider.GetService<IOracleTagRoleIndexProvider>());
     }
 
     private static void AssertFailed(OracleTagRoleIndexProvider provider, OracleTagRoleIndexLoadStatus status)
