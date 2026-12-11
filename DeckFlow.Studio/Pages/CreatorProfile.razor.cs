@@ -41,6 +41,9 @@ public sealed partial class CreatorProfile
                 .DistinctBy(creator => creator.Slug, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (Exception exception)
         {
             Logger.LogWarning(exception, "Could not load saved creators for profile picker");
