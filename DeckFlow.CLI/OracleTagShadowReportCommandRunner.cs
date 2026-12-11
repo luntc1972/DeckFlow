@@ -6,9 +6,7 @@ using System.Text.Json.Serialization;
 using DeckFlow.CLI.ScryfallBulk;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.OracleTags;
-using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.CutLab;
-using DeckFlow.Web.Services.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI;
@@ -21,10 +19,7 @@ internal static class OracleTagShadowReportCommandRunner
         string outputDirectory, string cacheDirectory, bool refresh, int examples)
     {
         var services = new ServiceCollection();
-        services.AddDeckFlowHttpClients();
-        services.AddDeckFlowResiliencePipelines();
         services.AddScryfallBulkPipeline();
-        services.AddSingleton<IScryfallBulkDataClient, ScryfallBulkDataClient>();
         using var provider = services.BuildServiceProvider();
         return await RunAsync(indexPath, mapPath, staplesPath, outputDirectory, cacheDirectory, refresh,
             examples, provider.GetRequiredService<IScryfallBulkDataClient>(), Console.Out, Console.Error,

@@ -6,14 +6,14 @@ using RestSharp;
 
 namespace DeckFlow.CLI.ScryfallBulk;
 
-/// <summary>Registers the HTTP client and resilience pipeline for bulk downloads.</summary>
+/// <summary>Registers the bulk data client, HTTP client and resilience pipeline.</summary>
 public static class ScryfallBulkPipeline
 {
     /// <summary>The shared registry key and named HTTP client.</summary>
     public const string Name = "scryfall-bulk";
     internal const int TotalTimeoutMinutes = 10;
 
-    /// <summary>Registers bulk transport with a ten-minute total timeout.</summary>
+    /// <summary>Registers the bulk data client and transport with a ten-minute total timeout.</summary>
     public static IServiceCollection AddScryfallBulkPipeline(this IServiceCollection services)
     {
         services.AddHttpClient(Name, client =>
@@ -33,6 +33,7 @@ public static class ScryfallBulkPipeline
                 ShouldHandle = new PredicateBuilder<RestResponse>()
                     .HandleResult(response => response.StatusCode == 0 || (int)response.StatusCode >= 500),
             }));
+        services.AddSingleton<IScryfallBulkDataClient, ScryfallBulkDataClient>();
         return services;
     }
 }
