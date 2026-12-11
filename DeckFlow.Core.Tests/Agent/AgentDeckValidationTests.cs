@@ -192,7 +192,9 @@ public sealed class AgentDeckValidationTests
         {
             Pool = new AgentPoolSeal
             {
-                Mode = AgentPoolMode.ApprovedList, OriginalEntries = original, Entries = [Entry(Land, 98), Entry(Other, 1)],
+                Mode = AgentPoolMode.ApprovedList,
+                OriginalEntries = original,
+                Entries = [Entry(Land, 98), Entry(Other, 1)],
                 ExplicitUserApproval = true
             }
         };
@@ -233,7 +235,10 @@ public sealed class AgentDeckValidationTests
 
     private static Dictionary<Guid, string> Names() => new()
     {
-        [Commander] = "First", [Partner] = "Second", [Land] = "Island", [Other] = "Other"
+        [Commander] = "First",
+        [Partner] = "Second",
+        [Land] = "Island",
+        [Other] = "Other"
     };
 
     private static AgentRunSpec Spec(IReadOnlyList<AgentCardQuantity> deck, AgentMode mode = AgentMode.Trim) => new()
@@ -250,7 +255,10 @@ public sealed class AgentDeckValidationTests
 
     private static AgentCommanderFacts Creature(string ability) => new()
     {
-        TypeLine = "Legendary Creature — Human", OracleText = ability, Keywords = [ability], FaceTexts = []
+        TypeLine = "Legendary Creature — Human",
+        OracleText = ability,
+        Keywords = [ability],
+        FaceTexts = []
     };
 
     private static FakeCommanders Commanders() => new()
