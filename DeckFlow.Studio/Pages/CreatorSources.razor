@@ -192,17 +192,20 @@
         _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
         _profileLinksLoaded = false;
         _suppressionLoaded = false;
-        var loadingSuppressions = false;
+        var loadStep = "creators";
         try
         {
             // Why: Task.Run moves the store call off the Blazor sync context.
             var creators = await Task.Run(() => Coordinator.ListCreatorsAsync(Cts.Token), Cts.Token);
             _creators = creators.ToList();
+            loadStep = "linked sources";
             _linkedSources = await Task.Run(() => LoadLinkedSourcesAsync(_creators), Cts.Token);
             _suppressionLoaded = false;
-            loadingSuppressions = true;
+            loadStep = "suppressions";
             _suppressions = await Coordinator.ListSuppressionsAsync(Cts.Token);
+            loadStep = "canonical creator slugs";
             _canonicalSlugs = await Coordinator.ResolveCanonicalSlugsAsync(_creators, Cts.Token);
+            loadStep = "suppressions";
             var matchers = _suppressions.Select(row => (Row: row, Matcher: new CreatorSuppressionMatcher([row]))).ToList();
             _suppressionByCreator.Clear();
             foreach (var creator in _creators)
@@ -217,6 +220,7 @@
                 }
             }
             _suppressionLoaded = true;
+            loadStep = "creator profile links";
             _profileLinks = await ProfileLinks.GetLinksAsync(_canonicalSlugs.Values
                 .Select(slug => slug.Trim().ToLowerInvariant()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), Cts.Token);
             _profileLinksLoaded = true;
@@ -230,10 +234,9 @@
         {
             _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
             _profileLinksLoaded = false;
-            Logger.LogWarning(exception, _suppressionLoaded ? "Could not load creator profile links"
-                : loadingSuppressions ? "Could not load suppressions" : "Could not load creators");
+            Logger.LogWarning(exception, "Could not load {LoadStep}", loadStep);
             // Why: never echo exception.Message (may leak the DB path) — generic operator-safe copy only.
-            _error = loadingSuppressions ? "Could not load suppressions. Try again." : "Could not load creators. Try again.";
+            _error = $"Could not load {loadStep}. Try again.";
         }
         finally
         {

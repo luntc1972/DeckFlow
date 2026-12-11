@@ -106,7 +106,7 @@ public sealed class CreatorSourcesProfileTests : BunitContext
         await page.InvokeAsync(() => page.Find("button.btn-primary").Click());
         page.WaitForAssertion(() =>
         {
-            Assert.Contains(resolverFails ? "Could not load suppressions." : "Could not load creators.", page.Markup);
+            Assert.Contains(resolverFails ? "Could not load canonical creator slugs." : "Could not load creators.", page.Markup);
             Assert.Empty(page.FindAll("a[href^='creator-profile?slug=']"));
         });
         foreach (var row in page.FindAll("tbody tr"))
