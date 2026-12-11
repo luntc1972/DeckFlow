@@ -22,9 +22,10 @@ public static class ManabaseServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.AddMemoizingDeckEntryLoader();
         services.AddScoped<IManabaseAnalysisService>(sp =>
             new ManabaseAnalysisService(
-                sp.GetRequiredService<IDeckEntryLoader>(),
+                sp.GetRequiredService<MemoizingDeckEntryLoader>(),
                 sp.GetRequiredService<IScryfallCardResolver>(),
                 sp.GetService<IFeatureFlagCache>(),
                 sp.GetService<ICategoryKnowledgeReader>(),

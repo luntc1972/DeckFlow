@@ -2,7 +2,6 @@ using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Http;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Serilog;
 
@@ -36,9 +35,7 @@ internal static class AgentToolHost
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
         services.AddCliFeatureFlags();
-        var environment = new DeckFlow.CLI.CliWebHostEnvironment(options.ContentRoot);
-        services.AddSingleton<IWebHostEnvironment>(_ => environment);
-        services.AddDeckFlowToolServices();
+        services.AddDeckFlowToolServices(options.ContentRoot);
 
         if (options.KnowledgeSource == AgentKnowledgeSource.Prod)
         {
@@ -46,8 +43,8 @@ internal static class AgentToolHost
         }
         else
         {
-            services.AddDeckFlowCategoryKnowledge(environment);
-            services.AddCategoryKnowledgeStore();
+            services.AddDeckFlowCategoryKnowledge(options.ContentRoot);
+            services.AddCategoryKnowledgeStore(options.ContentRoot);
             services.AddCategoryKnowledgeRoleForwarding();
             services.AddSingleton<ICategoryObservationWriter, NoOpCategoryObservationWriter>();
         }

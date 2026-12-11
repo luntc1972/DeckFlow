@@ -131,6 +131,34 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Assert.Contains("\"Odd, \"\"Card\"\"\nName\"", File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
     }
 
+    [Theory]
+    [InlineData("+2 Mace", "'+2 Mace")]
+    [InlineData("=SUM(1)", "'=SUM(1)")]
+    [InlineData("-Card", "'-Card")]
+    [InlineData("@Card", "'@Card")]
+    [InlineData("\tCard", "'\tCard")]
+    [InlineData("\rCard", "\"'\rCard\"")]
+    [InlineData("+Odd, Card", "\"'+Odd, Card\"")]
+    public async Task Run_FormulaLeadingCardName_GuardsCsvOnly(string name, string csvField)
+    {
+        var id = Guid.NewGuid();
+        _client.ExtraLine = JsonSerializer.Serialize(new
+        {
+            name,
+            oracle_id = id,
+            type_line = "Instant",
+            oracle_text = "Counter target spell.",
+            edhrec_rank = 1000,
+            legalities = new { commander = "legal" }
+        });
+
+        Assert.Equal(0, await Run());
+        Assert.Contains($"Commander-legal,interaction-targeted,hand-only,{id},{csvField},1000\n",
+            File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
+        Assert.Contains($"- {name.Replace('\r', ' ')} ({id}; EDHREC rank: 1000)",
+            File.ReadAllText(Path.Combine(Output, "report.md")));
+    }
+
     [Fact]
     public async Task Run_StapleMembership_IsCaseInsensitive_AndIndependentOfLegality()
     {

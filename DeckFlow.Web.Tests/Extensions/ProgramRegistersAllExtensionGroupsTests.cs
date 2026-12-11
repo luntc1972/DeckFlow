@@ -29,15 +29,21 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
             .SelectMany(path =>
             {
                 var source = StripComments(File.ReadAllText(path));
-                return Regex.Matches(source, @"public static IServiceCollection\s+(AddDeckFlow\w+)\s*\([^)]*\)")
+                var publicGroups = Regex.Matches(source, @"public static IServiceCollection\s+(AddDeckFlow\w+)\s*\([^)]*\)");
+                // Why: private composition helpers can reach public groups but are not themselves required groups.
+                var helpers = Regex.Matches(source, @"private static IServiceCollection\s+(\w+)\s*\([^)]*\)");
+                return publicGroups.Concat(helpers)
                     .Select(match => new
                     {
                         Name = match.Groups[1].Value,
-                        Body = ReadBody(source, match.Index + match.Length)
+                        Body = ReadBody(source, match.Index + match.Length),
+                        IsGroup = match.Value.StartsWith("public ", StringComparison.Ordinal)
                     });
             })
-            .ToLookup(group => group.Name, group => group.Body, StringComparer.Ordinal);
-        var declared = groups.Select(group => group.Key).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+            .ToLookup(group => group.Name, StringComparer.Ordinal);
+        var declared = groups.Where(group => group.Any(method => method.IsGroup))
+            .Select(group => group.Key).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+        var methodNames = groups.Select(group => group.Key).ToArray();
         var reachable = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Queue<string>();
         pending.Enqueue(StripComments(File.ReadAllText(programPath)));
@@ -46,13 +52,13 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
         // Program.cs so an orphan group (including an orphan cycle) cannot satisfy the guard.
         while (pending.TryDequeue(out var body))
         {
-            foreach (var name in declared)
+            foreach (var name in methodNames)
             {
                 if (Regex.IsMatch(body, @"\b" + Regex.Escape(name) + @"\s*\(") && reachable.Add(name))
                 {
                     foreach (var groupBody in groups[name])
                     {
-                        pending.Enqueue(groupBody);
+                        pending.Enqueue(groupBody.Body);
                     }
                 }
             }
