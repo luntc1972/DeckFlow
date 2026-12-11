@@ -88,7 +88,7 @@ internal static class OracleTagShadowReportCommandRunner
                     var staple = staples.Contains(data.Name);
                     if (!legal && !staple) continue;
                     var card = new OracleTagShadowCard(oracleId, data.Name, projection.EdhrecRank,
-                        legal, ScryfallCardFactMapper.ToCardFact(data, 1));
+                        ScryfallCardFactMapper.ToCardFact(data, 1));
                     if (legal) commanderCards.Add(card);
                     if (staple) stapleCards.Add(card);
                 }

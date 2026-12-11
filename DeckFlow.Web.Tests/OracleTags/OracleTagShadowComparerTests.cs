@@ -7,7 +7,7 @@ namespace DeckFlow.Web.Tests.OracleTags;
 public sealed class OracleTagShadowComparerTests
 {
     private static OracleTagShadowCard Card(string name = "Counter", int? rank = null) =>
-        new(Guid.NewGuid(), name, rank, true,
+        new(Guid.NewGuid(), name, rank,
             new CardFact { Name = name, Quantity = 1, TypeLine = "Instant", OracleText = "Counter target spell." });
 
     private static OracleTagShadowComparison Compare(OracleTagShadowCard[] cards,
