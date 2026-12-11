@@ -1,11 +1,14 @@
+using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Agent;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Web.Services.Modular;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,7 +21,8 @@ public sealed class AgentToolHostTests : IDisposable
     private readonly string _directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, string?> _environment = new[]
     {
-        "MTG_DATA_DIR", "DECKFLOW_DATABASE_PROVIDER", "DECKFLOW_DATABASE_CONNECTION_STRING"
+        "MTG_DATA_DIR", "DECKFLOW_DATABASE_PROVIDER", "DECKFLOW_DATABASE_CONNECTION_STRING",
+        "DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP"
     }.ToDictionary(name => name, Environment.GetEnvironmentVariable);
 
     public AgentToolHostTests() => Directory.CreateDirectory(_directory);
@@ -97,6 +101,93 @@ public sealed class AgentToolHostTests : IDisposable
         using var provider = AgentToolHost.Build(options);
         var environment = provider.GetRequiredService<IWebHostEnvironment>();
         Assert.Equal(options.ContentRoot, environment.ContentRootPath);
+    }
+
+    [Fact]
+    public async Task Host_ComposesLegalityServices_SameSwitchAsWeb()
+    {
+        Environment.SetEnvironmentVariable("DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP", "on");
+        using (var enabled = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod)))
+        {
+            Assert.NotNull(enabled.GetRequiredService<IModularCardLegalityResolver>());
+        }
+
+        Environment.SetEnvironmentVariable("DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP", "unexpected-test-value");
+        using (var unrecognized = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod)))
+        {
+            Assert.NotNull(unrecognized.GetRequiredService<IModularCardLegalityResolver>());
+        }
+
+        var logs = string.Join("\n", Directory.EnumerateFiles(Path.Combine(_directory, "logs"), "agent-tools-*.log")
+            .Select(File.ReadAllText));
+        Assert.Contains("has unrecognized value", logs);
+        Assert.Contains("unexpected-test-value", logs);
+        Assert.Contains("lookup remains enabled", logs);
+
+        Environment.SetEnvironmentVariable("DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP", "off");
+        using var disabled = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
+        Assert.Null(disabled.GetService<IModularCardLegalityResolver>());
+        var commanderId = new Guid("00000000-0000-0000-0000-000000000001");
+        var landId = new Guid("00000000-0000-0000-0000-000000000002");
+        var deck = new AgentCardQuantity[]
+        {
+            new()
+            {
+                CardId = commanderId,
+                Quantity = 1,
+                Zone = AgentZone.CommandZone
+            },
+            new()
+            {
+                CardId = landId,
+                Quantity = 99,
+                Zone = AgentZone.MainDeck
+            }
+        };
+        var spec = new AgentRunSpec
+        {
+            Mode = AgentMode.Trim,
+            Commanders =
+            [
+                new AgentCommanderSlot
+                {
+                    CardId = commanderId,
+                    Slot = 1
+                }
+            ],
+            Pool = new AgentPoolSeal
+            {
+                Mode = AgentPoolMode.OriginalOnly,
+                OriginalEntries = deck,
+                Entries = deck,
+                RemovalsOnly = true
+            }
+        };
+        var names = new Dictionary<Guid, string>
+        {
+            [commanderId] = "Commander",
+            [landId] = "Island"
+        };
+        var validator = await AgentValidationComposition.CreateValidatorAsync(
+            disabled, new KnownCommanderFacts(commanderId), names.Values.ToArray());
+        var result = validator.Validate(spec, deck, names);
+
+        Assert.Equal(AgentDeckValidationStatus.BlockedUnknown, result.Status);
+        Assert.Contains(result.Unknowns, issue => issue.Reason == AgentDeckValidationReason.LegalityUnknown);
+        Assert.DoesNotContain(result.Unknowns, issue => issue.Reason == AgentDeckValidationReason.CommanderEligibilityUnknown);
+    }
+
+    private sealed class KnownCommanderFacts(Guid commanderId) : IAgentCommanderFacts
+    {
+        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == commanderId
+            ? new AgentCommanderFacts
+            {
+                TypeLine = "Legendary Creature — Human",
+                OracleText = "",
+                Keywords = [],
+                FaceTexts = []
+            }
+            : null;
     }
 
     [Fact]

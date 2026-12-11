@@ -2,8 +2,10 @@ using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Http;
+using DeckFlow.Web.Services.Modular;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Serilog;
 
 namespace DeckFlow.CLI.AgentTools;
@@ -35,6 +37,7 @@ internal static class AgentToolHost
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
+        services.AddDeckFlowDeckModulesLegalityServices();
         services.AddCliFeatureFlags();
         var environment = new DeckFlow.CLI.CliWebHostEnvironment(options.ContentRoot);
         services.AddSingleton<IWebHostEnvironment>(_ => environment);
@@ -52,6 +55,11 @@ internal static class AgentToolHost
             services.AddSingleton<ICategoryObservationWriter, NoOpCategoryObservationWriter>();
         }
 
-        return services.BuildServiceProvider();
+        var provider = services.BuildServiceProvider();
+        // The bare CLI provider has no hosted-service lifecycle. Reuse the Web warning,
+        // which logs synchronously and returns a completed task, without starting other services.
+        var warning = provider.GetServices<IHostedService>().OfType<DeckModulesLookupSwitchWarningService>().SingleOrDefault();
+        warning?.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+        return provider;
     }
 }

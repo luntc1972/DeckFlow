@@ -1,6 +1,8 @@
+using DeckFlow.Core.Agent;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;
+using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,6 +68,9 @@ public static class ScryfallServiceCollectionExtensions
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
                 sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
                 sp.GetRequiredService<ScryfallCollectionCardCache>()));
+        // Each validation run loads its own facts snapshot; never share mutable facts across runs.
+        services.AddTransient<AgentCommanderFactsResolver>();
+        services.AddTransient<IAgentCommanderFacts>(sp => sp.GetRequiredService<AgentCommanderFactsResolver>());
         services.AddSingleton<IScryfallCollectionProtocol>(sp => new ScryfallCollectionProtocol(
             sp.GetRequiredService<IScryfallCardResolver>()));
         services.AddSingleton(sp => new ScryfallReferenceResolver(
