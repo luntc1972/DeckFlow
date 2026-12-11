@@ -1,8 +1,7 @@
-using System.IO.Compression;
 using System.Text.Json;
 using DeckFlow.CLI;
-using DeckFlow.CLI.ScryfallBulk;
 using DeckFlow.Core.OracleTags;
+using DeckFlow.Core.Tests.ScryfallBulk;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.OracleTags;
@@ -14,7 +13,7 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     private string Map => Path.Combine(_root, "map.json");
     private string Staples => Path.Combine(_root, "staples.json");
     private string Output => Path.Combine(_root, "out");
-    private readonly FakeBulkClient _client = new();
+    private readonly FakeBulkClient _client = FakeBulkClient.ForOracleFixture("oracle_cards");
 
     public OracleTagShadowReportCommandRunnerTests()
     {
@@ -238,29 +237,4 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
-
-    private sealed class FakeBulkClient : IScryfallBulkDataClient
-    {
-        public string? ExtraLine { get; set; }
-        public Exception? DownloadError { get; set; }
-        public bool Called { get; private set; }
-        public Task<ScryfallBulkEntry> GetEntryAsync(string type, CancellationToken cancellationToken = default)
-        {
-            Called = true;
-            Assert.Equal("oracle_cards", type);
-            return Task.FromResult(new ScryfallBulkEntry(type, "2026-12-09T00:00:00Z", "unused", null));
-        }
-
-        public async Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)
-        {
-            if (DownloadError != null)
-                throw DownloadError;
-            await using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "OracleTags", "oracle-cards-sample.jsonl"));
-            await using var target = File.Create(targetPath);
-            await using var gzip = new GZipStream(target, CompressionMode.Compress);
-            await source.CopyToAsync(gzip, cancellationToken);
-            if (ExtraLine is not null)
-                await gzip.WriteAsync(System.Text.Encoding.UTF8.GetBytes("\n" + ExtraLine + "\n"), cancellationToken);
-        }
-    }
 }

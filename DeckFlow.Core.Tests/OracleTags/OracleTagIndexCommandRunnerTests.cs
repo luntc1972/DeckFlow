@@ -1,7 +1,7 @@
-using System.IO.Compression;
 using System.Text.Json;
 using DeckFlow.CLI;
 using DeckFlow.CLI.ScryfallBulk;
+using DeckFlow.Core.Tests.ScryfallBulk;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.OracleTags;
@@ -68,7 +68,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
     {
         Assert.Equal(2, await OracleTagIndexCommandRunner.RunAsync("2026-12-10",
             Path.Combine(_root, "missing.json"), Output, Path.Combine(_root, "cache"),
-            false, new FakeBulkClient(), TextWriter.Null, TextWriter.Null, CancellationToken.None));
+            false, FakeBulkClient.ForOracleFixture("oracle_tags"), TextWriter.Null, TextWriter.Null, CancellationToken.None));
         Assert.False(Directory.Exists(Output));
     }
 
@@ -79,7 +79,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
     {
         using var stderr = new StringWriter();
         Assert.Equal(2, await Run("2026-12-10", mapJson: corruptMap ? malformed : null,
-            client: new FakeBulkClient(corruptMap ? null : malformed), stderr: stderr));
+            client: FakeBulkClient.ForOracleFixture("oracle_tags", corruptMap ? null : malformed), stderr: stderr));
         Assert.NotEmpty(stderr.ToString());
         Assert.False(Directory.Exists(Output));
     }
@@ -92,7 +92,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
     {
         var exception = (Exception)Activator.CreateInstance(exceptionType, "Input failure.")!;
         using var stderr = new StringWriter();
-        Assert.Equal(2, await Run("2026-12-10", client: new FakeBulkClient(downloadError: exception), stderr: stderr));
+        Assert.Equal(2, await Run("2026-12-10", client: FakeBulkClient.ForOracleFixture("oracle_tags", downloadError: exception), stderr: stderr));
         Assert.Contains(exception.Message, stderr.ToString());
         Assert.False(Directory.Exists(Output));
     }
@@ -102,7 +102,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
     {
         using var stderr = new StringWriter();
         var exception = new HttpRequestException("Bulk download failed.");
-        Assert.Equal(2, await Run("2026-12-10", client: new FakeBulkClient(downloadError: exception), stderr: stderr));
+        Assert.Equal(2, await Run("2026-12-10", client: FakeBulkClient.ForOracleFixture("oracle_tags", downloadError: exception), stderr: stderr));
         Assert.Contains(exception.Message, stderr.ToString());
         Assert.False(Directory.Exists(Output));
     }
@@ -112,7 +112,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
     {
         using var stderr = new StringWriter();
         await Assert.ThrowsAsync<OperationCanceledException>(() => Run("2026-12-10",
-            client: new FakeBulkClient(downloadError: new OperationCanceledException()), stderr: stderr));
+            client: FakeBulkClient.ForOracleFixture("oracle_tags", downloadError: new OperationCanceledException()), stderr: stderr));
         Assert.Empty(stderr.ToString());
         Assert.False(Directory.Exists(Output));
     }
@@ -130,36 +130,12 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
         }
         File.WriteAllText(mapPath, mapJson ?? JsonSerializer.Serialize(new { version = 7, entries, denyTagIds = Array.Empty<string>() }));
         return OracleTagIndexCommandRunner.RunAsync(generated, mapPath, Output, Path.Combine(_root, "cache"),
-            false, client ?? new FakeBulkClient(), TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None);
+            false, client ?? FakeBulkClient.ForOracleFixture("oracle_tags"), TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None);
     }
 
     public void Dispose()
     {
         if (Directory.Exists(_root))
             Directory.Delete(_root, recursive: true);
-    }
-
-    private sealed class FakeBulkClient(string? bulkContent = null, Exception? downloadError = null) : IScryfallBulkDataClient
-    {
-        public Task<ScryfallBulkEntry> GetEntryAsync(string type, CancellationToken cancellationToken = default)
-        {
-            Assert.Equal("oracle_tags", type);
-            return Task.FromResult(new ScryfallBulkEntry(type, "2026-12-09T00:00:00Z", "unused", null));
-        }
-
-        public async Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)
-        {
-            if (downloadError != null)
-                throw downloadError;
-            await using var fixture = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "OracleTags", "oracle-tags-sample.jsonl"));
-            await using var target = File.Create(targetPath);
-            await using var gzip = new GZipStream(target, CompressionMode.Compress);
-            if (bulkContent != null)
-            {
-                await gzip.WriteAsync(System.Text.Encoding.UTF8.GetBytes(bulkContent), cancellationToken);
-                return;
-            }
-            await fixture.CopyToAsync(gzip, cancellationToken);
-        }
     }
 }

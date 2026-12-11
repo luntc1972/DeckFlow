@@ -1,5 +1,6 @@
 using System.Net;
 using DeckFlow.CLI.ScryfallBulk;
+using DeckFlow.Core.Tests.CategoryKnowledgeApi;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Polly.Registry;
@@ -219,7 +220,7 @@ public sealed class ScryfallBulkTests : IDisposable
             File.WriteAllText(Target, "existing");
             File.WriteAllText(sidecar, "stale");
         }
-        var client = new CacheClient { FailDownload = true };
+        var client = new FakeBulkClient(Entry) { DownloadError = new IOException("Download failed") };
         await Assert.ThrowsAsync<IOException>(() =>
             ScryfallBulkCache.EnsureAsync(client, Entry.Type, _dir, false));
         Assert.Equal(1, client.Downloads);
@@ -235,7 +236,7 @@ public sealed class ScryfallBulkTests : IDisposable
         File.WriteAllText(Target, "existing");
         var sidecar = Path.Combine(_dir, "oracle_tags.updated_at");
         File.WriteAllText(sidecar, "stale");
-        var client = new CacheClient();
+        var client = new FakeBulkClient(Entry);
         await ScryfallBulkCache.EnsureAsync(client, Entry.Type, _dir, false);
         Assert.Equal(1, client.Downloads);
         Assert.Equal("downloaded", File.ReadAllText(Target));
@@ -247,7 +248,7 @@ public sealed class ScryfallBulkTests : IDisposable
     {
         File.WriteAllText(Target, "existing");
         File.WriteAllText(Path.Combine(_dir, "oracle_tags.updated_at"), Entry.UpdatedAt);
-        var client = new CacheClient();
+        var client = new FakeBulkClient(Entry);
         var (path, entry) = await ScryfallBulkCache.EnsureAsync(client, Entry.Type, _dir, false, default);
         Assert.Equal(Target, path);
         Assert.Equal(Entry, entry);
@@ -259,7 +260,7 @@ public sealed class ScryfallBulkTests : IDisposable
     {
         File.WriteAllText(Target, "existing");
         File.WriteAllText(Path.Combine(_dir, "oracle_tags.updated_at"), Entry.UpdatedAt);
-        var client = new CacheClient();
+        var client = new FakeBulkClient(Entry);
         await ScryfallBulkCache.EnsureAsync(client, Entry.Type, _dir, true, default);
         Assert.Equal(1, client.Downloads);
         Assert.Equal(Entry.UpdatedAt, File.ReadAllText(Path.Combine(_dir, "oracle_tags.updated_at")));
@@ -269,6 +270,7 @@ public sealed class ScryfallBulkTests : IDisposable
     public void Pipelines_ScryfallBulk_IsRegisteredByCliExtension()
     {
         using var services = Services();
+        Assert.IsType<ScryfallBulkDataClient>(services.GetRequiredService<IScryfallBulkDataClient>());
         var pipeline = services.GetRequiredService<ResiliencePipelineProvider<string>>().GetPipeline<RestResponse>("scryfall-bulk");
         // Inspect the resolved strategy because asserting the configuration constant cannot detect wiring drift.
         // Polly.Testing and a fake time provider are not referenced by this project.
@@ -320,7 +322,7 @@ public sealed class ScryfallBulkTests : IDisposable
     private static RestClient Rest(Func<HttpRequestMessage, HttpResponseMessage> reply, Capture? capture = null) =>
         new(new RestClientOptions
         {
-            ConfigureMessageHandler = _ => new Handler(reply),
+            ConfigureMessageHandler = _ => new StubHandler(reply),
             Interceptors = capture is null ? [] : [capture],
         });
 
@@ -329,12 +331,6 @@ public sealed class ScryfallBulkTests : IDisposable
         var response = new HttpResponseMessage(status) { Content = new StringContent(body) };
         response.Headers.Add("X-Test", "yes");
         return response;
-    }
-
-    private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(reply(request));
     }
 
     private sealed class Capture : Interceptor
@@ -376,21 +372,6 @@ public sealed class ScryfallBulkTests : IDisposable
         {
             await destination.WriteAsync(new byte[] { 1, 2 }, cancellationToken);
             throw new IOException("Mid-body failure");
-        }
-    }
-
-    private sealed class CacheClient : IScryfallBulkDataClient
-    {
-        public int Downloads { get; private set; }
-        public bool FailDownload { get; init; }
-        public Task<ScryfallBulkEntry> GetEntryAsync(string type, CancellationToken cancellationToken = default) => Task.FromResult(Entry);
-        public Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)
-        {
-            Downloads++;
-            if (FailDownload)
-                throw new IOException("Download failed");
-            File.WriteAllText(targetPath, "downloaded");
-            return Task.CompletedTask;
         }
     }
 
