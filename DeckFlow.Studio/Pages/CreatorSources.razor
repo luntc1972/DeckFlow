@@ -3,11 +3,12 @@
 @using DeckFlow.Core.Content
 @using DeckFlow.Core.Knowledge
 @using DeckFlow.Studio.ViewModels
+@using DeckFlow.Studio.Services
 
 <PageTitle>Creators</PageTitle>
 
 <h1 class="h4 fw-semibold">Creators</h1>
-<p class="text-muted">Your curated creators/channels. Add the ones you harvest from so you can pick them from a dropdown on the Harvest page instead of pasting a URL each time.</p>
+<p class="text-muted">Your curated creators/channels. Build or update a linked deck-site profile from each creator row. Add the ones you harvest from so you can pick them from a dropdown on the Harvest page instead of pasting a URL each time.</p>
 <HelpPanel Title="Curate creator quick-picks for Harvest">
     <p class="mb-2">Use this page to maintain the creator list that feeds the Harvest dropdown. It is optional, but it makes repeated harvesting faster when you return to the same channels or playlists.</p>
     <ul class="mb-0 ps-3">
@@ -78,6 +79,7 @@
                         <th scope="col">Channel</th>
                         <th scope="col">Slug</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Profile</th>
                         <th scope="col" style="width:90px">Actions</th>
                     </tr>
                 </thead>
@@ -89,6 +91,23 @@
                             <td class="text-break">@creator.ChannelRef</td>
                             <td class="text-break"><code>@(string.IsNullOrEmpty(creator.SourceSlug) ? "—" : creator.SourceSlug)</code></td>
                             <td>@LinkStatusLabel(creator)</td>
+                            <td>
+                                @if (_suppressionLoaded && !_suppressionByCreator.ContainsKey(creator.Id)
+                                    && _canonicalSlugs.TryGetValue(creator.Id, out var canonicalSlug))
+                                {
+                                    var slug = canonicalSlug.Trim().ToLowerInvariant();
+                                    _profileLinks.TryGetValue(slug, out var profileLink);
+                                    <span>@ProfileLabel(profileLink)</span>
+                                    @if (_profileLinksLoaded && profileLink is not null)
+                                    {
+                                        <a href="@($"creator-profile?slug={Uri.EscapeDataString(slug)}")">@(profileLink?.Platform is not null ? "Update profile" : "Build profile")</a>
+                                    }
+                                }
+                                else
+                                {
+                                    <span>—</span>
+                                }
+                            </td>
                             <td>
                                 <button class="btn btn-sm btn-outline-secondary"
                                         @onclick="() => RemoveAsync(creator)"
@@ -131,6 +150,25 @@
     [Inject]
     private IContentSourceStore ContentSourceStore { get; set; } = default!;
 
+    [Inject]
+    private CreatorProfileLinkService ProfileLinks { get; set; } = default!;
+
+    [Inject]
+    private ILogger<CreatorSources> Logger { get; set; } = default!;
+
+    private IReadOnlyDictionary<string, CreatorProfileLink> _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
+    private bool _profileLinksLoaded;
+
+    private static string ProfileLabel(CreatorProfileLink? link)
+    {
+        if (link?.MeasuredUtc is { } measuredUtc)
+        {
+            return $"measured {measuredUtc.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}";
+        }
+
+        return link?.Platform is not null ? $"{link.Platform}: {link.Username}" : "—";
+    }
+
     private bool _loading = true;
     private bool _operationInFlight;
     private string _error = string.Empty;
@@ -151,6 +189,9 @@
 
     private async Task ReloadAsync()
     {
+        _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
+        _profileLinksLoaded = false;
+        _suppressionLoaded = false;
         var loadingSuppressions = false;
         try
         {
@@ -176,12 +217,21 @@
                 }
             }
             _suppressionLoaded = true;
+            _profileLinks = await ProfileLinks.GetLinksAsync(_canonicalSlugs.Values
+                .Select(slug => slug.Trim().ToLowerInvariant()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), Cts.Token);
+            _profileLinksLoaded = true;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
+            _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
+            _profileLinksLoaded = false;
+            Logger.LogWarning(exception, "Could not load creator profile links");
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
+            _profileLinksLoaded = false;
+            Logger.LogWarning(exception, "Could not load creator profile links");
             // Why: never echo exception.Message (may leak the DB path) — generic operator-safe copy only.
             _error = loadingSuppressions ? "Could not load suppressions. Try again." : "Could not load creators. Try again.";
         }
