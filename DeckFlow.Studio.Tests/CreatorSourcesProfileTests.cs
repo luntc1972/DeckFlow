@@ -86,7 +86,7 @@ public sealed class CreatorSourcesProfileTests : BunitContext
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ReloadFailure_ClearsPreviouslyLoadedLinks(bool resolverFails)
+    public async Task ReloadFailure_ClearsPreviouslyLoadedLinks(bool resolverFails)
     {
         var page = Render<CreatorSources>();
         page.WaitForAssertion(() => Assert.Equal(4, page.FindAll("a[href^='creator-profile?slug=']").Count));
@@ -100,9 +100,10 @@ public sealed class CreatorSourcesProfileTests : BunitContext
             _fixtures.Creators.ReadException = new InvalidOperationException("unavailable");
         }
 
-        page.Find("#creatorName").Change("New");
-        page.Find("#creatorRef").Change("https://youtube.com/@New");
-        page.Find("button.btn-primary").Click();
+        await page.InvokeAsync(() => page.Find("#creatorName").Change("New"));
+        await page.InvokeAsync(() => page.Find("#creatorRef").Change("https://youtube.com/@New"));
+        page.WaitForAssertion(() => Assert.False(page.Find("button.btn-primary").HasAttribute("disabled")));
+        await page.InvokeAsync(() => page.Find("button.btn-primary").Click());
         page.WaitForAssertion(() =>
         {
             Assert.Contains(resolverFails ? "Could not load suppressions." : "Could not load creators.", page.Markup);
