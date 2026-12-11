@@ -272,10 +272,10 @@ public sealed class ScryfallBulkTests : IDisposable
         var pipeline = services.GetRequiredService<ResiliencePipelineProvider<string>>().GetPipeline<RestResponse>("scryfall-bulk");
         // Inspect the resolved strategy because asserting the configuration constant cannot detect wiring drift.
         // Polly.Testing and a fake time provider are not referenced by this project.
-        var strategy = Assert.Single(PipelineObjects(pipeline)
-            .Where(value => value.GetType().Name == "TimeoutResilienceStrategy"));
-        var timeout = Assert.Single(InstanceFields(strategy.GetType())
-            .Where(field => field.FieldType == typeof(TimeSpan)));
+        var strategy = Assert.Single(PipelineObjects(pipeline),
+            value => value.GetType().Name == "TimeoutResilienceStrategy");
+        var timeout = Assert.Single(InstanceFields(strategy.GetType()),
+            field => field.FieldType == typeof(TimeSpan));
         Assert.Equal(TimeSpan.FromMinutes(10), Assert.IsType<TimeSpan>(timeout.GetValue(strategy)));
         using var http = services.GetRequiredService<IHttpClientFactory>().CreateClient("scryfall-bulk");
         Assert.Equal(TimeSpan.FromMinutes(10), http.Timeout);
