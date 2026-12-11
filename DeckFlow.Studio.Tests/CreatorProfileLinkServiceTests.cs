@@ -15,7 +15,7 @@ public sealed class CreatorProfileLinkServiceTests
     [InlineData(false, true)]
     public async Task GetLinksAsync_JoinsNormalizedSlugsAndDeduplicates(bool saved, bool measured)
     {
-        var sources = new ProfileLinkSourceStore();
+        var sources = new FakeCreatorProfileSourceStore();
         var timestamp = DateTimeOffset.Parse("2026-12-10T12:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         if (saved)
         {
@@ -65,7 +65,7 @@ public sealed class CreatorProfileLinkServiceTests
     [InlineData(false, true)]
     public async Task GetLinksAsync_EitherStoreFailure_ReturnsEmptyAndWarnsUnlessCancelled(bool sourceFails, bool cancelled)
     {
-        var sources = new ProfileLinkSourceStore();
+        var sources = new FakeCreatorProfileSourceStore();
         var profiles = new CreatorStyleTestStore();
         Exception failure = cancelled ? new OperationCanceledException() : new InvalidOperationException("unavailable");
         if (sourceFails)
@@ -92,7 +92,7 @@ public sealed class CreatorProfileLinkServiceTests
     [InlineData(false)]
     public async Task GetSourceAsync_NormalizesAndDegradesWithWarningOnlyForFailure(bool cancelled)
     {
-        var sources = new ProfileLinkSourceStore
+        var sources = new FakeCreatorProfileSourceStore
         {
             ReadException = cancelled ? new OperationCanceledException() : new InvalidOperationException("unavailable"),
         };

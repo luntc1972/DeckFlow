@@ -20,7 +20,7 @@ public sealed class CreatorSourcesPageTests : BunitContext
     {
         Services.AddLogging();
         Services.AddSingleton(new DeckFlow.Studio.Services.CreatorProfileLinkService(
-            new ProfileLinkSourceStore(), new CreatorStyleTestStore(),
+            new FakeCreatorProfileSourceStore(), new CreatorStyleTestStore(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<DeckFlow.Studio.Services.CreatorProfileLinkService>.Instance));
         var suppressions = suppressionStore ?? new FakeCreatorSuppressionStore();
         var resolver = identityResolver ?? new FakeCreatorIdentityResolver();

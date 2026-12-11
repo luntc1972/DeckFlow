@@ -640,25 +640,4 @@ public sealed class CreatorProfileCoordinatorTests
     /// Stateful in-memory stand-in for <see cref="ICreatorProfileSourceStore"/> recording every
     /// upsert so facts can assert what the controller persisted.
     /// </summary>
-    internal sealed class FakeCreatorProfileSourceStore(CreatorProfileSource? existing = null) : ICreatorProfileSourceStore
-    {
-        public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        private readonly CreatorProfileSource? _existing = existing;
-
-        public List<CreatorProfileSource> Upserts { get; } = [];
-
-        public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-        public Task<CreatorProfileSource?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default)
-            => Task.FromResult(_existing);
-
-        public Task SetLastCrawledAsync(string slug, DateTimeOffset whenUtc, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-
-        public Task UpsertAsync(CreatorProfileSource source, CancellationToken cancellationToken = default)
-        {
-            Upserts.Add(source);
-            return Task.CompletedTask;
-        }
-    }
 }

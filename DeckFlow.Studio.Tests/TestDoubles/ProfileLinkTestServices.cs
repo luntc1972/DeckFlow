@@ -10,7 +10,7 @@ internal sealed class ProfileLinkTestServices
 {
     public FakeCreatorSourceStore Creators { get; } = new();
     public FakeCreatorIdentityResolver Resolver { get; } = new();
-    public ProfileLinkSourceStore Sources { get; } = new();
+    public FakeCreatorProfileSourceStore Sources { get; } = new();
     public CreatorStyleTestStore Profiles { get; set; } = new();
 
     public void Register(IServiceCollection services)
