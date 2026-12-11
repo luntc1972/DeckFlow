@@ -18,6 +18,7 @@ public sealed class CreatorProfileLinkService(
             var profiles = await profileStore.GetAllAsync(cancellationToken);
             var bySlug = profiles.GroupBy(profile => NormalizeSlug(profile.Slug), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+            // Why: bulk source reads would require a Core store interface change (D2).
             foreach (var slug in slugs.Select(NormalizeSlug).Where(slug => slug.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var source = await sourceStore.GetBySlugAsync(slug, cancellationToken);
