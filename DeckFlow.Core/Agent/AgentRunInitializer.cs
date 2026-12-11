@@ -44,14 +44,23 @@ public static class AgentRunInitializer
         }
 
         if (!Enum.IsDefined(request.Mode) || string.IsNullOrWhiteSpace(request.InitialDeckHash)
-            || !string.Equals(request.Format, "commander", StringComparison.OrdinalIgnoreCase))
+            || !string.Equals(request.Format, "commander", StringComparison.OrdinalIgnoreCase)
+            || (request.ParentRun is { } parent && (parent.SchemaVersion != 1 || parent.RunId == Guid.Empty)))
         {
             return Reject(AgentErrorCode.InvalidRunInput);
         }
 
         if (HasInvalidQuantities(request.InitialDeck) || HasInvalidQuantities(request.ApprovedPool)
-            || HasInvalidQuantities(request.Constraints.LockedCards) || request.Commanders.Count == 0
-            || request.Commanders.GroupBy(commander => commander.Slot).Any(group => group.Count() > 1))
+            || HasInvalidQuantities(request.Constraints.LockedCards)
+            || HasInvalidQuantities(request.Constraints.LegalQuantityExceptions)
+            || request.Constraints.RequiredPackages.Any(package => package.Cards.Any(card => card.Quantity <= 0))
+            || request.Commanders.Count == 0
+            || request.Commanders.Any(commander => commander.Slot is < 1 or > 2)
+            || request.Commanders.GroupBy(commander => commander.Slot).Any(group => group.Count() > 1)
+            || request.Commanders.GroupBy(commander => commander.CardId).Any(group => group.Count() > 1)
+            || (request.Mode is AgentMode.Trim or AgentMode.Tune
+                && request.Commanders.Any(commander => !request.InitialDeck.Any(entry =>
+                    entry.CardId == commander.CardId && entry.Zone == AgentZone.CommandZone))))
         {
             return Reject(AgentErrorCode.InvalidRunInput);
         }
@@ -155,7 +164,7 @@ public static class AgentRunInitializer
                 Pool = pool,
                 Authorization = new AgentRunAuthorization
                 {
-                    RunFamilyId = request.ParentRun?.Authorization.RunFamilyId ?? runId,
+                    RunFamilyId = runId,
                     AuthorizedBy = AgentAuthority.User,
                     InputHash = request.InitialDeckHash,
                     Mode = request.Mode,

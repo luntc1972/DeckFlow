@@ -25,8 +25,16 @@ public sealed class AgentRunContractTests
         {
             Constraints = new AgentConstraints { LockedCards = [Entry(Card, 2)], ProhibitedCards = [Card] }
         };
-        Assert.Equal(AgentErrorCode.ContradictoryConstraints, Init(request).Error);
-        Assert.Null(Init(request).Spec);
+        var conflictingLocks = Init(request);
+        Assert.Equal(AgentErrorCode.ContradictoryConstraints, conflictingLocks.Error);
+        Assert.Null(conflictingLocks.Spec);
+
+        var duplicateLocks = Init(Request() with
+        {
+            Constraints = new AgentConstraints { LockedCards = [Entry(Card, 1), Entry(Card, 1)] }
+        });
+        Assert.Equal(AgentErrorCode.InvalidRunInput, duplicateLocks.Error);
+        Assert.Null(duplicateLocks.Spec);
     }
 
     [Fact]
@@ -85,6 +93,17 @@ public sealed class AgentRunContractTests
             {
                 Constraints = new AgentConstraints { LockedCards = [Entry(Card, quantity)] }
             }).Error);
+            Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+            {
+                Constraints = new AgentConstraints
+                {
+                    RequiredPackages = [new AgentRequiredPackage { Cards = [Entry(Card, quantity)] }]
+                }
+            }).Error);
+            Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+            {
+                Constraints = new AgentConstraints { LegalQuantityExceptions = [Entry(Card, quantity)] }
+            }).Error);
         }
 
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
@@ -97,11 +116,15 @@ public sealed class AgentRunContractTests
         }).Error);
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
         {
-            Constraints = new AgentConstraints { LockedCards = [Entry(Card, 1), Entry(Card, 1)] }
+            Constraints = new AgentConstraints { LegalQuantityExceptions = [Entry(Card, 1), Entry(Card, 1)] }
         }).Error);
         Assert.Equal(AgentErrorCode.UnsupportedPool, Init(approved with { ApprovedPool = [] }).Error);
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with { Commanders = [] }).Error);
-        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        var twoCommanders = Request() with
+        {
+            InitialDeck = [Entry(Commander, 1, AgentZone.CommandZone), Entry(Card, 1, AgentZone.CommandZone)]
+        };
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(twoCommanders with
         {
             Commanders =
             [
@@ -109,6 +132,35 @@ public sealed class AgentRunContractTests
                 new AgentCommanderSlot { CardId = Card, Slot = 1 }
             ]
         }).Error);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        {
+            Commanders =
+            [
+                new AgentCommanderSlot { CardId = Commander, Slot = 1 },
+                new AgentCommanderSlot { CardId = Commander, Slot = 2 }
+            ]
+        }).Error);
+        foreach (var slot in new[] { 0, 3 })
+        {
+            Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+            {
+                Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = slot }]
+            }).Error);
+        }
+
+        foreach (var mode in new[] { AgentMode.Trim, AgentMode.Tune })
+        {
+            Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+            {
+                Mode = mode,
+                InitialDeck = [Entry(Card, 2)]
+            }).Error);
+            Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+            {
+                Mode = mode,
+                InitialDeck = [Entry(Card, 2), Entry(Commander, 1)]
+            }).Error);
+        }
     }
 
     [Fact]
@@ -161,6 +213,34 @@ public sealed class AgentRunContractTests
                 }
             ]
         }).Error);
+
+        foreach (var kind in new[] { AgentGoalKind.RoleCount, AgentGoalKind.DeckCount })
+        {
+            var goal = new AgentGoal { Kind = kind, Unit = AgentGoalUnit.Count };
+            Assert.NotNull(Init(Request() with { Goals = [goal] }).Spec);
+            Assert.Equal(AgentErrorCode.UnsupportedGoal, Init(Request() with
+            {
+                Goals = [goal with { Unit = AgentGoalUnit.PercentagePoints }]
+            }).Error);
+        }
+
+        foreach (var kind in new[] { AgentGoalKind.RequiredPackage, AgentGoalKind.StrategicAssessment })
+        {
+            var goal = new AgentGoal { Kind = kind, Unit = AgentGoalUnit.None };
+            Assert.NotNull(Init(Request() with { Goals = [goal] }).Spec);
+            var invalidGoals = new[]
+            {
+                goal with { Unit = AgentGoalUnit.Count },
+                goal with { Floor = 1 },
+                goal with { Ceiling = 1 },
+                goal with { MinimumImprovement = 1 },
+                goal with { RegressionTolerance = 1 }
+            };
+            foreach (var invalidGoal in invalidGoals)
+            {
+                Assert.Equal(AgentErrorCode.UnsupportedGoal, Init(Request() with { Goals = [invalidGoal] }).Error);
+            }
+        }
     }
 
     [Fact]
@@ -182,7 +262,8 @@ public sealed class AgentRunContractTests
         }).Spec);
         Assert.NotEqual(spec.RunId, child.RunId);
         Assert.Equal(spec.RunId, child.ParentRunId);
-        Assert.Equal(spec.Authorization.RunFamilyId, child.Authorization.RunFamilyId);
+        Assert.Equal(child.RunId, child.Authorization.RunFamilyId);
+        Assert.NotEqual(spec.Authorization.RunFamilyId, child.Authorization.RunFamilyId);
         var grandchild = Assert.IsType<AgentRunSpec>(Init(request with
         {
             ApproveAllLegal = true,
@@ -190,7 +271,14 @@ public sealed class AgentRunContractTests
         }).Spec);
         Assert.NotEqual(child.RunId, grandchild.RunId);
         Assert.Equal(child.RunId, grandchild.ParentRunId);
-        Assert.Equal(spec.Authorization.RunFamilyId, grandchild.Authorization.RunFamilyId);
+        Assert.Equal(grandchild.RunId, grandchild.Authorization.RunFamilyId);
+        Assert.NotEqual(child.Authorization.RunFamilyId, grandchild.Authorization.RunFamilyId);
+        foreach (var invalidParent in new[] { new AgentRunSpec(), spec with { SchemaVersion = 2 } })
+        {
+            var rejected = Init(request with { ApproveAllLegal = true, ParentRun = invalidParent });
+            Assert.Equal(AgentErrorCode.InvalidRunInput, rejected.Error);
+            Assert.Null(rejected.Spec);
+        }
         Assert.Equal(Budget, spec.Authorization.Budget.Limits);
         Assert.Equal(Started.Add(Budget.Duration), spec.Authorization.Budget.Deadline);
     }
