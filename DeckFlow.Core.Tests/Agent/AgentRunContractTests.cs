@@ -50,7 +50,8 @@ public sealed class AgentRunContractTests
         Assert.Equal(spec.Pool, spec.Authorization.Pool);
         Assert.Equal(AgentErrorCode.UnsupportedPool, Init(Request() with
         {
-            PoolMode = AgentPoolMode.AllLegal, ApproveAllLegal = true
+            PoolMode = AgentPoolMode.AllLegal,
+            ApproveAllLegal = true
         }).Error);
     }
 
