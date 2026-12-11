@@ -221,17 +221,17 @@
                 .Select(slug => slug.Trim().ToLowerInvariant()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), Cts.Token);
             _profileLinksLoaded = true;
         }
-        catch (OperationCanceledException exception)
+        catch (OperationCanceledException)
         {
             _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
             _profileLinksLoaded = false;
-            Logger.LogWarning(exception, "Could not load creator profile links");
         }
         catch (Exception exception)
         {
             _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
             _profileLinksLoaded = false;
-            Logger.LogWarning(exception, "Could not load creator profile links");
+            Logger.LogWarning(exception, _suppressionLoaded ? "Could not load creator profile links"
+                : loadingSuppressions ? "Could not load suppressions" : "Could not load creators");
             // Why: never echo exception.Message (may leak the DB path) — generic operator-safe copy only.
             _error = loadingSuppressions ? "Could not load suppressions. Try again." : "Could not load creators. Try again.";
         }

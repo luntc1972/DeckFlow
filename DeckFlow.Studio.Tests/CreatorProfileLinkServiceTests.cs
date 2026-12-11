@@ -59,37 +59,48 @@ public sealed class CreatorProfileLinkServiceTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task GetLinksAsync_EitherStoreFailure_ReturnsEmptyAndWarns(bool sourceFails)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task GetLinksAsync_EitherStoreFailure_ReturnsEmptyAndWarnsUnlessCancelled(bool sourceFails, bool cancelled)
     {
         var sources = new ProfileLinkSourceStore();
         var profiles = new CreatorStyleTestStore();
+        Exception failure = cancelled ? new OperationCanceledException() : new InvalidOperationException("unavailable");
         if (sourceFails)
         {
-            sources.ReadException = new InvalidOperationException("unavailable");
+            sources.ReadException = failure;
         }
         else
         {
-            profiles = new CreatorStyleTestStore { Load = _ => throw new InvalidOperationException("unavailable") };
+            profiles = new CreatorStyleTestStore
+            {
+                Load = _ => throw failure,
+            };
         }
 
         var logger = new CreatorProfileCoordinatorTests.LevelLogger<CreatorProfileLinkService>();
         var service = new CreatorProfileLinkService(sources, profiles, logger);
 
         Assert.Empty(await service.GetLinksAsync(["sample"]));
-        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Levels));
+        Assert.Equal(cancelled ? Array.Empty<LogLevel>() : new[] { LogLevel.Warning }, logger.Levels);
     }
 
-    [Fact]
-    public async Task GetSourceAsync_NormalizesAndDegradesWithWarning()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetSourceAsync_NormalizesAndDegradesWithWarningOnlyForFailure(bool cancelled)
     {
-        var sources = new ProfileLinkSourceStore { ReadException = new OperationCanceledException() };
+        var sources = new ProfileLinkSourceStore
+        {
+            ReadException = cancelled ? new OperationCanceledException() : new InvalidOperationException("unavailable"),
+        };
         var logger = new CreatorProfileCoordinatorTests.LevelLogger<CreatorProfileLinkService>();
         var service = new CreatorProfileLinkService(sources, new CreatorStyleTestStore(), logger);
 
         Assert.Null(await service.GetSourceAsync(" SAMPLE "));
         Assert.Equal("sample", Assert.Single(sources.Reads));
-        Assert.Equal(LogLevel.Warning, Assert.Single(logger.Levels));
+        Assert.Equal(cancelled ? Array.Empty<LogLevel>() : new[] { LogLevel.Warning }, logger.Levels);
     }
 }

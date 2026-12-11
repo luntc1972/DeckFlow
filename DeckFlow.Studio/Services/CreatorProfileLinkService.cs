@@ -32,6 +32,10 @@ public sealed class CreatorProfileLinkService(
                 };
             }
         }
+        catch (OperationCanceledException)
+        {
+            links.Clear();
+        }
         catch (Exception exception)
         {
             logger.LogWarning(exception, "Could not load creator profile links for {SlugCount} slugs", slugs.Count);
@@ -47,6 +51,10 @@ public sealed class CreatorProfileLinkService(
         try
         {
             return await sourceStore.GetBySlugAsync(Normalize(slug), cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
         }
         catch (Exception exception)
         {
