@@ -23,4 +23,7 @@ public enum ScryfallEndpoint
 
     /// <summary>The <c>tagger.scryfall.com</c> page and GraphQL requests.</summary>
     Tagger,
+
+    /// <summary>The <c>bulk-data</c> index and compressed bulk file downloads.</summary>
+    BulkData,
 }
