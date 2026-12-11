@@ -166,6 +166,9 @@ public sealed class CreatorStyleDiRegistrationTests
         using IServiceScope scope = provider.CreateScope();
         Assert.NotNull(provider.GetRequiredService<CategoryKnowledgeRepository>());
 
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(addedDescriptors,
+            descriptor => descriptor.ServiceType == typeof(DeckFlow.Studio.Services.CreatorProfileLinkService)).Lifetime);
+
         foreach (ServiceDescriptor descriptor in addedDescriptors)
         {
             if (descriptor.ServiceType.IsGenericTypeDefinition || IsHttpClientFactoryPlumbing(descriptor.ServiceType))
