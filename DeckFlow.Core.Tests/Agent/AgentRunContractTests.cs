@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using DeckFlow.Core.Agent;
 using Xunit;
@@ -47,11 +48,66 @@ public sealed class AgentRunContractTests
         Assert.True(spec.Pool.RemovalsOnly);
         Assert.Equal(2, spec.Pool.Entries.Single(e => e.CardId == Card).Quantity);
         Assert.Equal(AgentZone.CommandZone, spec.Pool.Entries.Single(e => e.CardId == Commander).Zone);
-        Assert.Equal(spec.Pool, spec.Authorization.Pool);
+        var authorizedPool = spec.Authorization.Pool;
+        Assert.Equal(AgentPoolMode.OriginalOnly, authorizedPool.Mode);
+        Assert.True(authorizedPool.RemovalsOnly);
+        Assert.False(authorizedPool.ExplicitUserApproval);
+        Assert.Collection(authorizedPool.Entries,
+            entry => Assert.Equal(Entry(Card, 2), entry),
+            entry => Assert.Equal(Entry(Commander, 1, AgentZone.CommandZone), entry));
+        Assert.Collection(authorizedPool.OriginalEntries,
+            entry => Assert.Equal(Entry(Card, 2), entry),
+            entry => Assert.Equal(Entry(Commander, 1, AgentZone.CommandZone), entry));
         Assert.Equal(AgentErrorCode.UnsupportedPool, Init(Request() with
         {
             PoolMode = AgentPoolMode.AllLegal,
             ApproveAllLegal = true
+        }).Error);
+
+        var approved = Request() with
+        {
+            Mode = AgentMode.Tune,
+            PoolMode = AgentPoolMode.ApprovedList,
+            ApprovedPool = [Entry(Card, 1)]
+        };
+        Assert.NotNull(Init(approved).Spec);
+        foreach (var quantity in new[] { 0, -1 })
+        {
+            Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+            {
+                InitialDeck = [Entry(Card, quantity), Entry(Commander, 1, AgentZone.CommandZone)]
+            }).Error);
+            Assert.Equal(AgentErrorCode.InvalidRunInput, Init(approved with
+            {
+                ApprovedPool = [Entry(Card, quantity)]
+            }).Error);
+            Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+            {
+                Constraints = new AgentConstraints { LockedCards = [Entry(Card, quantity)] }
+            }).Error);
+        }
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        {
+            InitialDeck = [Entry(Card, 1), Entry(Card, 1), Entry(Commander, 1, AgentZone.CommandZone)]
+        }).Error);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(approved with
+        {
+            ApprovedPool = [Entry(Card, 1), Entry(Card, 2)]
+        }).Error);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        {
+            Constraints = new AgentConstraints { LockedCards = [Entry(Card, 1), Entry(Card, 1)] }
+        }).Error);
+        Assert.Equal(AgentErrorCode.UnsupportedPool, Init(approved with { ApprovedPool = [] }).Error);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with { Commanders = [] }).Error);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
+        {
+            Commanders =
+            [
+                new AgentCommanderSlot { CardId = Commander, Slot = 1 },
+                new AgentCommanderSlot { CardId = Card, Slot = 1 }
+            ]
         }).Error);
     }
 
@@ -79,6 +135,32 @@ public sealed class AgentRunContractTests
         {
             Goals = [new AgentGoal { Kind = (AgentGoalKind)999 }]
         }).Error);
+        Assert.Equal(AgentErrorCode.UnsupportedProvider, Init(Request() with
+        {
+            Providers =
+            [
+                new AgentProviderPermission
+                {
+                    Provider = AgentProvider.ProductionCategories,
+                    AllowedData = [AgentProviderData.CardId]
+                }
+            ]
+        }).Error);
+        Assert.Equal(AgentErrorCode.UnsupportedProvider, Init(Request() with
+        {
+            KnowledgeSource = AgentProvider.ProductionCategories
+        }).Error);
+        Assert.Equal(AgentErrorCode.UnsupportedGoal, Init(Request() with
+        {
+            Goals =
+            [
+                new AgentGoal
+                {
+                    Kind = AgentGoalKind.Castability,
+                    Unit = AgentGoalUnit.Count
+                }
+            ]
+        }).Error);
     }
 
     [Fact]
@@ -92,6 +174,23 @@ public sealed class AgentRunContractTests
         Assert.Equal(AgentAuthority.User, spec.Authorization.AuthorizedBy);
         Assert.Equal(spec.InitialDeckHash, spec.Authorization.InputHash);
         Assert.Equal(spec.RunId, spec.Authorization.RunFamilyId);
+        Assert.Null(spec.ParentRunId);
+        var child = Assert.IsType<AgentRunSpec>(Init(request with
+        {
+            ApproveAllLegal = true,
+            ParentRun = spec
+        }).Spec);
+        Assert.NotEqual(spec.RunId, child.RunId);
+        Assert.Equal(spec.RunId, child.ParentRunId);
+        Assert.Equal(spec.Authorization.RunFamilyId, child.Authorization.RunFamilyId);
+        var grandchild = Assert.IsType<AgentRunSpec>(Init(request with
+        {
+            ApproveAllLegal = true,
+            ParentRun = child
+        }).Spec);
+        Assert.NotEqual(child.RunId, grandchild.RunId);
+        Assert.Equal(child.RunId, grandchild.ParentRunId);
+        Assert.Equal(spec.Authorization.RunFamilyId, grandchild.Authorization.RunFamilyId);
         Assert.Equal(Budget, spec.Authorization.Budget.Limits);
         Assert.Equal(Started.Add(Budget.Duration), spec.Authorization.Budget.Deadline);
     }
@@ -146,9 +245,66 @@ public sealed class AgentRunContractTests
         Assert.True(intent.TryGetProperty("intendedUse", out _));
         Assert.True(intent.TryGetProperty("castIntent", out _));
         Assert.Equal(AgentCastabilityBasis.Unadjusted, spec.CastabilityBasis);
-        foreach (var name in new[] { "strategicProfile", "primaryPlan", "secondaryPlan", "engines", "resourceFlow", "commanderDependency", "vulnerabilities" })
+        // Deliberately fixed schema allow-list: even a new P0 property requires review.
+        var allowed = new Dictionary<Type, string[]>
         {
-            Assert.False(root.TryGetProperty(name, out _), $"P1 field {name} must not ship in v1.");
+            [typeof(AgentRunSpec)] = ["SchemaVersion", "RunId", "ParentRunId", "Mode", "Format", "Commanders", "InitialDeckHash",
+                "InitialStrategy", "Goals", "Constraints", "CardIntents", "ToolSettings", "CastabilityBasis", "Pool", "Authorization"],
+            [typeof(AgentCommanderSlot)] = ["CardId", "Slot"],
+            [typeof(AgentGoal)] = ["Kind", "Subject", "Priority", "Unit", "Direction", "IsHard", "Floor", "Ceiling",
+                "MinimumImprovement", "RegressionTolerance"],
+            [typeof(AgentConstraints)] = ["LockedCards", "ProhibitedCards", "RequiredPackages", "LegalQuantityExceptions",
+                "GameChangerCap", "RemovableRequiredIntentCards"],
+            [typeof(AgentCardIntent)] = ["CardId", "Roles", "IntendedZone", "IntendedUse", "CastIntent", "Authority", "Required",
+                "Confidence", "EvidenceIds"],
+            [typeof(AgentToolSettings)] = ["Bracket", "Seed", "FeatureFlags", "Parameters"],
+            [typeof(AgentPoolSeal)] = ["Mode", "RemovalsOnly", "ExplicitUserApproval", "OriginalEntries", "Entries"],
+            [typeof(AgentRunAuthorization)] = ["RunFamilyId", "AuthorizedBy", "InputHash", "Mode", "Pool", "Budget",
+                "KnowledgeSource", "Providers", "BatchLimits"],
+            [typeof(AgentCardQuantity)] = ["CardId", "Quantity", "Zone"],
+            [typeof(AgentRequiredPackage)] = ["Id", "Cards", "RequiredConditions"],
+            [typeof(AgentBudgetSeal)] = ["Limits", "FilePath", "ContentHash", "StartedAt", "Deadline"],
+            [typeof(AgentProviderPermission)] = ["Provider", "AllowedData", "ApprovedLocalPaths"],
+            [typeof(AgentBatchLimits)] = ["Adds", "Removes"],
+            [typeof(AgentBudget)] = ["Observations", "Proposals", "AcceptedRevisions", "Duration"]
+        };
+        var visited = new HashSet<Type>();
+        AssertP0Shape(typeof(AgentRunSpec));
+        Assert.All(allowed.Keys, type => Assert.Contains(type, visited));
+
+        void AssertP0Shape(Type type)
+        {
+            if (type.IsPrimitive || type.IsEnum || type == typeof(string) || type == typeof(decimal)
+                || type == typeof(Guid) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan))
+            {
+                return;
+            }
+
+            if (type.IsGenericType && (type.GetGenericTypeDefinition() == typeof(Nullable<>)
+                || type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)
+                || type.GetGenericTypeDefinition() == typeof(IReadOnlyDictionary<,>)))
+            {
+                foreach (var argument in type.GetGenericArguments())
+                {
+                    AssertP0Shape(argument);
+                }
+
+                return;
+            }
+
+            if (!visited.Add(type))
+            {
+                return;
+            }
+
+            Assert.Contains(type, allowed.Keys);
+            var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            Assert.Equal(allowed[type].OrderBy(name => name, StringComparer.Ordinal),
+                properties.Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
+            foreach (var property in properties)
+            {
+                AssertP0Shape(property.PropertyType);
+            }
         }
     }
 

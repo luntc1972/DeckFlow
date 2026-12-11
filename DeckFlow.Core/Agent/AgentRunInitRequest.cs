@@ -8,6 +8,9 @@ public sealed record AgentRunInitRequest
     /// <summary>Authority of the initialization request.</summary>
     public AgentAuthority Initiator { get; init; }
 
+    /// <summary>Existing parent run seal supplied by the trusted initializer caller, if continuing a run family.</summary>
+    public AgentRunSpec? ParentRun { get; init; }
+
     /// <summary>Deck editing mode.</summary>
     public AgentMode Mode { get; init; }
 

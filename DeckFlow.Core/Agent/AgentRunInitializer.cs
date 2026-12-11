@@ -49,6 +49,13 @@ public static class AgentRunInitializer
             return Reject(AgentErrorCode.InvalidRunInput);
         }
 
+        if (HasInvalidQuantities(request.InitialDeck) || HasInvalidQuantities(request.ApprovedPool)
+            || HasInvalidQuantities(request.Constraints.LockedCards) || request.Commanders.Count == 0
+            || request.Commanders.GroupBy(commander => commander.Slot).Any(group => group.Count() > 1))
+        {
+            return Reject(AgentErrorCode.InvalidRunInput);
+        }
+
         if (request.KnowledgeSource is not (AgentProvider.Local or AgentProvider.ProductionCategories)
             || request.Providers.Any(permission => !IsSupported(permission))
             || (request.KnowledgeSource == AgentProvider.ProductionCategories
@@ -82,6 +89,7 @@ public static class AgentRunInitializer
 
         var poolMode = request.PoolMode ?? AgentPoolMode.OriginalOnly;
         if (!Enum.IsDefined(poolMode) || (request.Mode == AgentMode.Trim && poolMode != AgentPoolMode.OriginalOnly)
+            || (poolMode == AgentPoolMode.ApprovedList && request.ApprovedPool.Count == 0)
             || (poolMode != AgentPoolMode.ApprovedList && request.ApprovedPool.Count != 0)
             || (poolMode != AgentPoolMode.AllLegal && request.ApproveAllLegal))
         {
@@ -126,6 +134,7 @@ public static class AgentRunInitializer
             Spec = new AgentRunSpec
             {
                 RunId = runId,
+                ParentRunId = request.ParentRun?.RunId,
                 Mode = request.Mode,
                 Format = request.Format,
                 Commanders = Freeze(request.Commanders),
@@ -146,7 +155,7 @@ public static class AgentRunInitializer
                 Pool = pool,
                 Authorization = new AgentRunAuthorization
                 {
-                    RunFamilyId = runId,
+                    RunFamilyId = request.ParentRun?.Authorization.RunFamilyId ?? runId,
                     AuthorizedBy = AgentAuthority.User,
                     InputHash = request.InitialDeckHash,
                     Mode = request.Mode,
@@ -194,6 +203,10 @@ public static class AgentRunInitializer
         };
     }
 
+    private static bool HasInvalidQuantities(IReadOnlyList<AgentCardQuantity> entries) =>
+        entries.Any(entry => entry.Quantity <= 0)
+        || entries.GroupBy(entry => (entry.CardId, entry.Zone)).Any(group => group.Count() > 1);
+
     private static bool HasContradictions(AgentRunInitRequest request)
     {
         var constraints = request.Constraints;
@@ -203,7 +216,6 @@ public static class AgentRunInitializer
             || constraints.RequiredPackages.Any(package => package.Cards.Any(card => prohibited.Contains(card.CardId)))
             || request.CardIntents.Any(intent => intent.Authority == AgentAuthority.User && intent.Required
                 && prohibited.Contains(intent.CardId) && !constraints.RemovableRequiredIntentCards.Contains(intent.CardId))
-            || constraints.LockedCards.GroupBy(card => (card.CardId, card.Zone)).Any(group => group.Select(card => card.Quantity).Distinct().Count() > 1)
             || request.Goals.Any(goal => goal.Floor > goal.Ceiling))
         {
             return true;
