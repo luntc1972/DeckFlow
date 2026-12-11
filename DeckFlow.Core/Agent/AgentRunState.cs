@@ -6,6 +6,21 @@ namespace DeckFlow.Core.Agent;
 /// <summary>Authoritative, versioned state for a single agent run.</summary>
 public sealed record AgentRunState
 {
+    /// <summary>Gets the write-ahead reservations, including charges with no recorded outcome.</summary>
+    public IReadOnlyList<AgentReservation> Reservations { get; init; } = Array.Empty<AgentReservation>();
+
+    /// <summary>Gets the initial revision identifier, when recorded explicitly.</summary>
+    public Guid? InitialRevisionId { get; init; }
+
+    /// <summary>Gets the immutable snapshot blob hashes keyed by revision identifier.</summary>
+    public IReadOnlyDictionary<Guid, string> RevisionHashes { get; init; } = new Dictionary<Guid, string>();
+
+    /// <summary>Gets the decisions in commit order.</summary>
+    public IReadOnlyList<AgentRunDecision> Decisions { get; init; } = Array.Empty<AgentRunDecision>();
+
+    /// <summary>Gets the persisted final selection, if any.</summary>
+    public AgentRunFinalization? Finalization { get; init; }
+
     /// <summary>The schema version of the persisted state.</summary>
     [JsonRequired]
     public int SchemaVersion { get; init; } = 1;
@@ -29,4 +44,12 @@ public sealed record AgentRunState
 
     /// <summary>Reserved for additional versioned runtime state.</summary>
     public JsonElement? Runtime { get; init; }
+
+    /// <summary>Returns total charges across all reservation outcomes.</summary>
+    public AgentCost GetChargedCost() => new()
+    {
+        Observations = Reservations.Sum(reservation => reservation.Cost.Observations),
+        Proposals = Reservations.Sum(reservation => reservation.Cost.Proposals),
+        AcceptedRevisions = Reservations.Sum(reservation => reservation.Cost.AcceptedRevisions),
+    };
 }

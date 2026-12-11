@@ -148,6 +148,180 @@ public sealed class AgentRunStoreTests : IDisposable
         Assert.Equal(edited, File.ReadAllText(statePath));
     }
 
+    /// <summary>Charges a pending operation across store instances.</summary>
+    [Fact]
+    public void Reserve_InterruptedOperation_RemainsCharged()
+    {
+        var store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs));
+        var (runId, _, _) = CreateAuthorizedRun(store, observations: 1);
+        var reservation = Assert.IsType<AgentReservation>(store.Reserve(runId, AgentOperation.Observe).Value);
+        Assert.NotEqual(Guid.Empty, reservation.ReservationId);
+        Assert.Equal(Now, reservation.CreatedAt);
+        Assert.Equal(AgentCostTable.For(AgentOperation.Observe), reservation.Cost);
+
+        store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs));
+        var reopened = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+        Assert.Equal(reservation, Assert.Single(reopened.Reservations));
+        Assert.Equal(AgentReservationStatus.Pending, reservation.Status);
+        Assert.Equal(1, reopened.GetChargedCost().Observations);
+        Assert.Equal(AgentErrorCode.BudgetExhausted, store.Reserve(runId, AgentOperation.Observe).Error);
+
+        var completed = Assert.IsType<AgentRunState>(store.Complete(runId, reservation.ReservationId, AgentReservationStatus.Abandoned).Value);
+        Assert.Equal(AgentReservationStatus.Abandoned, Assert.Single(completed.Reservations).Status);
+        Assert.Equal(1, completed.GetChargedCost().Observations);
+        Assert.Equal(AgentErrorCode.BudgetExhausted, store.Reserve(runId, AgentOperation.Observe).Error);
+    }
+
+    /// <summary>Serializes independent store instances against the same observation limit.</summary>
+    [Fact]
+    public void Reserve_ConcurrentAttempts_NoOverspend()
+    {
+        const int limit = 4;
+        var store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs));
+        var (runId, _, _) = CreateAuthorizedRun(store, observations: limit);
+        Assert.Null(store.Reserve(runId, AgentOperation.Observe).Error);
+
+        var outcomes = RunOnThreads(8, candidate => candidate.Reserve(runId, AgentOperation.Observe));
+
+        Assert.Equal(limit - 1, outcomes.Count(outcome => outcome.Error is null));
+        Assert.All(outcomes, outcome => Assert.True(outcome.Error is null or AgentErrorCode.BudgetExhausted or AgentErrorCode.RunLocked));
+        var state = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+        Assert.Equal(limit, state.GetChargedCost().Observations);
+        Assert.Equal(limit, state.Reservations.Select(reservation => reservation.ReservationId).Distinct().Count());
+
+        var lockPath = Path.Combine(_root, "agent-runs", runId, "run.lock");
+        using (var processLock = new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(AgentErrorCode.RunLocked, store.Reserve(runId, AgentOperation.Preview).Error);
+        }
+
+        Assert.Equal(0, Assert.IsType<AgentRunState>(store.Open(runId).Value).GetChargedCost().Proposals);
+    }
+
+    /// <summary>Preserves the authorization and charges across rejected restart requests.</summary>
+    [Fact]
+    public void Restart_ModelAuthCannotResetBudget_Rejects()
+    {
+        var store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs));
+        var (runId, spec, initial) = CreateAuthorizedRun(store, observations: 1);
+        Assert.Null(store.Reserve(runId, AgentOperation.Observe).Error);
+        var statePath = Path.Combine(_root, "agent-runs", runId, "state.json");
+        var original = File.ReadAllText(statePath);
+        var authorization = spec.Authorization;
+        var raisedBudget = authorization.Budget with { Limits = authorization.Budget.Limits with { Observations = 9 } };
+
+        store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs));
+        Assert.Equal(AgentErrorCode.UserAuthorizationRequired, store.Open(runId, authorization with { AuthorizedBy = AgentAuthority.Model, Budget = raisedBudget }).Error);
+        Assert.Equal(AgentErrorCode.BudgetOverrideForbidden, store.Open(runId, authorization with { Budget = raisedBudget }).Error);
+        Assert.Equal(AgentErrorCode.BudgetOverrideForbidden, store.Open(runId, authorization with { RunFamilyId = Guid.NewGuid() }).Error);
+        Assert.Equal(AgentErrorCode.BudgetOverrideForbidden, store.Open(runId, authorization with { InputHash = "changed" }).Error);
+        Assert.Equal(AgentErrorCode.BudgetOverrideForbidden, store.Open(runId, authorization with { Mode = AgentMode.Build }).Error);
+        Assert.Equal(AgentErrorCode.BudgetOverrideForbidden, store.Open(runId, authorization with { KnowledgeSource = AgentProvider.Spellbook }).Error);
+        Assert.Equal(AgentErrorCode.RunAlreadyExists, store.Create(spec, initial).Error);
+        var reopened = Assert.IsType<AgentRunState>(store.Open(runId, authorization).Value);
+        Assert.Equal(authorization.Budget, reopened.RunSpec.Authorization.Budget);
+        Assert.Equal(1, reopened.GetChargedCost().Observations);
+        Assert.Equal(original, File.ReadAllText(statePath));
+
+        var childId = Guid.NewGuid();
+        var child = spec with
+        {
+            RunId = childId,
+            ParentRunId = spec.RunId,
+            Authorization = authorization with { RunFamilyId = childId },
+        };
+        Assert.Equal(AgentErrorCode.UserAuthorizationRequired, store.Create(child with { Authorization = child.Authorization with { AuthorizedBy = AgentAuthority.Model } }, initial).Error);
+        var created = Assert.IsType<AgentRunState>(store.Create(child, initial).Value);
+        Assert.Equal(spec.RunId, created.RunSpec.ParentRunId);
+        Assert.Empty(created.Reservations);
+    }
+
+    /// <summary>Restores a snapshot after exhaustion without reducing any charge.</summary>
+    [Fact]
+    public void Rollback_ExhaustedBudget_NoRefund()
+    {
+        var clock = new FixedClock();
+        var store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs), clock);
+        var (runId, spec, initial) = CreateAuthorizedRun(store, observations: 1);
+        var revision = CreateRevision(initial.RevisionId);
+        Assert.Null(store.Reserve(runId, AgentOperation.Observe).Error);
+        var proposal = Assert.IsType<AgentReservation>(store.Reserve(runId, AgentOperation.Preview).Value);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, store.Reserve(runId, AgentOperation.Apply).Error);
+        Assert.Null(store.Apply(runId, initial.RevisionId, revision).Error);
+        Assert.Equal(AgentErrorCode.BudgetExhausted, store.Reserve(runId, AgentOperation.Observe).Error);
+        Assert.Equal(AgentErrorCode.BudgetExhausted, store.Reserve(runId, AgentOperation.Preview).Error);
+        Assert.Equal(AgentErrorCode.BudgetExhausted, store.Apply(runId, revision.RevisionId, CreateRevision(revision.RevisionId)).Error);
+
+        clock.UtcNow = spec.Authorization.Budget.Deadline;
+        Assert.Equal(AgentErrorCode.DeadlineExpired, store.Reserve(runId, AgentOperation.Observe).Error);
+        Assert.Equal(AgentErrorCode.DeadlineExpired, store.Reserve(runId, AgentOperation.Preview).Error);
+        Assert.Equal(AgentErrorCode.DeadlineExpired, store.Apply(runId, revision.RevisionId, CreateRevision(revision.RevisionId)).Error);
+        Assert.Null(store.Complete(runId, proposal.ReservationId, AgentReservationStatus.Failed).Error);
+        Assert.Null(store.Reject(runId, Guid.NewGuid()).Error);
+        Assert.Null(store.Open(runId).Error);
+        var rolledBack = Assert.IsType<AgentRunState>(store.Rollback(runId, revision.RevisionId).Value);
+        Assert.Equal(initial.RevisionId, rolledBack.CurrentRevisionId);
+        Assert.Equal(new AgentCost { Observations = 1, Proposals = 1, AcceptedRevisions = 1 }, rolledBack.GetChargedCost());
+        Assert.Equal(new[] { AgentOperation.Apply, AgentOperation.Reject, AgentOperation.Rollback }, rolledBack.Decisions.Select(decision => decision.Operation));
+        Assert.Null(store.Finish(runId, initial.RevisionId).Error);
+    }
+
+    /// <summary>Allows only one competing transition from a particular current revision.</summary>
+    [Fact]
+    public void ApplyAndRollback_ConcurrentStaleMutation_Rejects()
+    {
+        var store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs));
+        var (runId, _, initial) = CreateAuthorizedRun(store, acceptedRevisions: 3);
+
+        var applies = RunOnThreads(2, candidate => candidate.Apply(runId, initial.RevisionId, CreateRevision(initial.RevisionId)));
+        var winner = Assert.IsType<AgentRunState>(Assert.Single(applies, outcome => outcome.Error is null).Value);
+        Assert.Equal(AgentErrorCode.StaleRevision, Assert.Single(applies, outcome => outcome.Error is not null).Error);
+        Assert.Equal(1, winner.GetChargedCost().AcceptedRevisions);
+        var applied = Assert.IsType<AgentDeckRevision>(store.ReadRevision(runId, winner.CurrentRevisionId).Value);
+        Assert.Equal(initial.RevisionId, applied.BaseRevisionId);
+
+        var rollbacks = RunOnThreads(2, candidate => candidate.Rollback(runId, winner.CurrentRevisionId));
+        var restored = Assert.IsType<AgentRunState>(Assert.Single(rollbacks, outcome => outcome.Error is null).Value);
+        Assert.Equal(AgentErrorCode.StaleRevision, Assert.Single(rollbacks, outcome => outcome.Error is not null).Error);
+        Assert.Equal(initial.RevisionId, restored.CurrentRevisionId);
+        Assert.Equal(1, restored.GetChargedCost().AcceptedRevisions);
+        Assert.Equal(Assert.Single(winner.Decisions), restored.Decisions[0]);
+        Assert.Equal(2, restored.Decisions.Count);
+    }
+
+    /// <summary>Returns the original final result and keeps finalized state read-only.</summary>
+    [Fact]
+    public void Finish_RepeatedInvocation_SameResult()
+    {
+        var clock = new FixedClock();
+        var store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs), clock);
+        var (runId, spec, initial) = CreateAuthorizedRun(store);
+        var reservation = Assert.IsType<AgentReservation>(store.Reserve(runId, AgentOperation.Observe).Value);
+        var revision = CreateRevision(initial.RevisionId);
+        Assert.Null(store.Apply(runId, initial.RevisionId, revision).Error);
+        Assert.Equal(AgentErrorCode.RevisionNotFound, store.Finish(runId, Guid.NewGuid()).Error);
+
+        var first = Assert.IsType<AgentRunFinalization>(store.Finish(runId, initial.RevisionId).Value);
+        Assert.Equal(initial.RevisionId, first.SelectedRevisionId);
+        Assert.Equal(initial.DeckHash, first.DeckHash);
+        Assert.Equal(Now, first.FinalizedAt);
+        clock.UtcNow = Now.AddHours(1);
+        store = CreateStore(new Probe(AgentRunRootVolume.LocalFixedNtfs), clock);
+        Assert.Equal(first, store.Finish(runId, initial.RevisionId).Value);
+        Assert.Equal(AgentErrorCode.RunFinalized, store.Finish(runId, revision.RevisionId).Error);
+        Assert.Equal(AgentErrorCode.RunFinalized, store.Reserve(runId, AgentOperation.Observe).Error);
+        Assert.Equal(AgentErrorCode.RunFinalized, store.Complete(runId, reservation.ReservationId, AgentReservationStatus.Succeeded).Error);
+        Assert.Equal(AgentErrorCode.RunFinalized, store.Apply(runId, revision.RevisionId, CreateRevision(revision.RevisionId)).Error);
+        Assert.Equal(AgentErrorCode.RunFinalized, store.Reject(runId, Guid.NewGuid()).Error);
+        Assert.Equal(AgentErrorCode.RunFinalized, store.Rollback(runId, revision.RevisionId).Error);
+        Assert.Equal(AgentErrorCode.RunFinalized, store.Create(spec, initial).Error);
+
+        var state = Assert.IsType<AgentRunState>(store.Open(runId, spec.Authorization).Value);
+        Assert.Equal(Now, state.UpdatedAt);
+        Assert.Equal(new[] { AgentOperation.Apply, AgentOperation.Finish }, state.Decisions.Select(decision => decision.Operation));
+        Assert.Equal(first, state.Finalization);
+    }
+
     /// <summary>Removes the isolated test directory.</summary>
     public void Dispose()
     {
@@ -157,8 +331,77 @@ public sealed class AgentRunStoreTests : IDisposable
         }
     }
 
-    private AgentRunStore CreateStore(Probe probe) =>
-        new(_root, probe, new FixedClock(), retryCount: 0, retryDelay: TimeSpan.Zero);
+    private AgentRunStore CreateStore(Probe probe, FixedClock? clock = null) =>
+        new(_root, probe, clock ?? new FixedClock(), retryCount: 0, retryDelay: TimeSpan.Zero);
+
+    private static (string RunId, AgentRunSpec Spec, AgentDeckRevision Initial) CreateAuthorizedRun(
+        AgentRunStore store, int observations = 1, int acceptedRevisions = 1)
+    {
+        var runId = Guid.NewGuid();
+        var initial = CreateRevision(null);
+        var spec = new AgentRunSpec
+        {
+            RunId = runId,
+            InitialDeckHash = initial.DeckHash,
+            Authorization = new AgentRunAuthorization
+            {
+                AuthorizedBy = AgentAuthority.User,
+                RunFamilyId = runId,
+                InputHash = initial.DeckHash,
+                Budget = new AgentBudgetSeal
+                {
+                    Limits = new AgentBudget { Observations = observations, Proposals = 1, AcceptedRevisions = acceptedRevisions, Duration = TimeSpan.FromMinutes(5) },
+                    StartedAt = Now,
+                    Deadline = Now.AddMinutes(5),
+                },
+            },
+        };
+        Assert.Null(store.Create(spec, initial).Error);
+        return (runId.ToString("D"), spec, initial);
+    }
+
+    private static AgentDeckRevision CreateRevision(Guid? baseRevisionId) => new()
+    {
+        RevisionId = Guid.NewGuid(),
+        BaseRevisionId = baseRevisionId,
+        DeckHash = Guid.NewGuid().ToString("D"),
+        IntentRevisionId = Guid.NewGuid(),
+        CreatedAt = Now,
+    };
+
+    private T[] RunOnThreads<T>(int count, Func<AgentRunStore, T> action)
+    {
+        using var start = new Barrier(count);
+        var results = new T[count];
+        var errors = new Exception?[count];
+        var threads = Enumerable.Range(0, count).Select(index => new Thread(() =>
+        {
+            try
+            {
+                start.SignalAndWait();
+                var store = new AgentRunStore(_root, new Probe(AgentRunRootVolume.LocalFixedNtfs), new FixedClock(),
+                    retryCount: 500, retryDelay: TimeSpan.FromMilliseconds(2));
+                results[index] = action(store);
+            }
+            catch (Exception exception)
+            {
+                errors[index] = exception;
+            }
+        })).ToArray();
+
+        foreach (var thread in threads)
+        {
+            thread.Start();
+        }
+
+        foreach (var thread in threads)
+        {
+            thread.Join();
+        }
+
+        Assert.All(errors, error => Assert.Null(error));
+        return results;
+    }
 
     private static AgentRunState CreateState()
     {
@@ -184,6 +427,8 @@ public sealed class AgentRunStoreTests : IDisposable
 
     private sealed class FixedClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now;
+        public DateTimeOffset UtcNow { get; set; } = Now;
+
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 }

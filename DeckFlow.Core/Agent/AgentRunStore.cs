@@ -53,24 +53,198 @@ public sealed class AgentRunStore
 
     /// <summary>Opens the last committed state and removes interrupted state writes under the run lock.</summary>
     public AgentRunStoreResult<AgentRunState> Open(string runId) =>
-        WithRun(runId, (runDirectory, id) =>
+        WithLockedState(runId, create: false, (_, _, state) =>
+            AgentRunStoreResult<AgentRunState>.Success(state!));
+
+    /// <summary>Reopens a run with the original user authorization and all prior charges.</summary>
+    public AgentRunStoreResult<AgentRunState> Open(string runId, AgentRunAuthorization authorization) =>
+        WithLockedState(runId, create: false, (_, _, state) =>
         {
-            if (!Directory.Exists(runDirectory))
+            if (authorization is not { AuthorizedBy: AgentAuthority.User })
             {
-                return AgentRunStoreResult<AgentRunState>.Failure(AgentErrorCode.StateMissing);
+                throw new StoreException(AgentErrorCode.UserAuthorizationRequired);
             }
 
-            using var processLock = AcquireLock(runDirectory);
-            var state = RecoverAndReadState(runDirectory, id);
-            return state is null
-                ? AgentRunStoreResult<AgentRunState>.Failure(AgentErrorCode.StateMissing)
-                : AgentRunStoreResult<AgentRunState>.Success(state);
+            var committed = state!;
+            if (!CanonicalBytes(committed.RunSpec.Authorization).AsSpan().SequenceEqual(CanonicalBytes(authorization)))
+            {
+                throw new StoreException(AgentErrorCode.BudgetOverrideForbidden);
+            }
+
+            return AgentRunStoreResult<AgentRunState>.Success(committed);
         });
 
-    /// <summary>Commits state after persisting any new JSON blobs and attaching their hashes.</summary>
-    /// <remarks>A subsequent save must preserve the committed run specification.</remarks>
-    public AgentRunStoreResult<AgentRunState> Save(AgentRunState state, IReadOnlyList<JsonElement>? blobs = null) =>
-        Update(state.RunId.ToString("D"), _ => AgentRunStoreResult<AgentRunState>.Success(state), blobs, create: true);
+    /// <summary>Creates a new user-authorized run and stores its initial revision and optional evidence.</summary>
+    public AgentRunStoreResult<AgentRunState> Create(
+        AgentRunSpec runSpec,
+        AgentDeckRevision initialRevision,
+        IReadOnlyList<JsonElement>? blobs = null) =>
+        WithLockedState(runSpec.RunId.ToString("D"), create: true, (runDirectory, id, previous) =>
+        {
+            EnsureNotFinalized(previous);
+            if (runSpec.Authorization is not { AuthorizedBy: AgentAuthority.User } authorization)
+            {
+                throw new StoreException(AgentErrorCode.UserAuthorizationRequired);
+            }
+
+            if (previous is not null)
+            {
+                throw new StoreException(AgentErrorCode.RunAlreadyExists);
+            }
+
+            var state = new AgentRunState
+            {
+                RunId = id,
+                RunSpec = runSpec,
+                CurrentRevisionId = initialRevision.RevisionId,
+                InitialRevisionId = initialRevision.RevisionId,
+            };
+            if (!IsValidState(state, id)
+                || !IsValidRevision(initialRevision)
+                || initialRevision.BaseRevisionId is not null
+                || runSpec.ParentRunId == Guid.Empty
+                || runSpec.ParentRunId == id
+                || authorization.RunFamilyId == Guid.Empty
+                || authorization.Mode != runSpec.Mode
+                || authorization.InputHash != runSpec.InitialDeckHash
+                || initialRevision.DeckHash != runSpec.InitialDeckHash
+                || !IsValidBudget(authorization.Budget)
+                || blobs?.Any(blob => blob.ValueKind == JsonValueKind.Undefined) == true)
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            return CommitState(runDirectory, StoreRevision(runDirectory, state, initialRevision), blobs, replace: false);
+        });
+
+    /// <summary>Durably reserves the cost of an observation or preview before the caller starts it.</summary>
+    public AgentRunStoreResult<AgentReservation> Reserve(string runId, AgentOperation operation)
+    {
+        var result = Update(runId, (_, state) =>
+        {
+            if (operation is not (AgentOperation.Observe or AgentOperation.Preview))
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            var reservation = CreateReservation(state, operation, _timeProvider.GetUtcNow());
+            return state with { Reservations = [.. state.Reservations, reservation] };
+        });
+        return result.Error is { } error
+            ? AgentRunStoreResult<AgentReservation>.Failure(error)
+            : AgentRunStoreResult<AgentReservation>.Success(result.Value!.Reservations[^1]);
+    }
+
+    /// <summary>Records the outcome of a reservation while retaining its charge.</summary>
+    public AgentRunStoreResult<AgentRunState> Complete(string runId, Guid reservationId, AgentReservationStatus outcome) =>
+        Update(runId, (_, state) =>
+        {
+            if (outcome is not (AgentReservationStatus.Succeeded or AgentReservationStatus.Failed or AgentReservationStatus.Abandoned))
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            var reservation = state.Reservations.FirstOrDefault(entry => entry.ReservationId == reservationId)
+                ?? throw new StoreException(AgentErrorCode.ReservationNotFound);
+            if (reservation.Status == outcome)
+            {
+                return state;
+            }
+
+            if (reservation.Status != AgentReservationStatus.Pending)
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            var completed = reservation with { Status = outcome };
+            return state with
+            {
+                Reservations = state.Reservations.Select(entry => entry.ReservationId == reservationId ? completed : entry).ToArray(),
+            };
+        });
+
+    /// <summary>Stores a revision and charges its acceptance if the expected base is still current.</summary>
+    public AgentRunStoreResult<AgentRunState> Apply(string runId, Guid expectedBaseRevisionId, AgentDeckRevision newRevision) =>
+        Update(runId, (runDirectory, state) =>
+        {
+            EnsureCurrentRevision(state, expectedBaseRevisionId);
+            if (!IsValidRevision(newRevision)
+                || newRevision.BaseRevisionId != expectedBaseRevisionId
+                || newRevision.RevisionId == InitialRevisionId(state)
+                || state.RevisionHashes.ContainsKey(newRevision.RevisionId))
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            var now = _timeProvider.GetUtcNow();
+            var reservation = CreateReservation(state, AgentOperation.Apply, now) with { Status = AgentReservationStatus.Succeeded };
+            var next = StoreRevision(runDirectory, state, newRevision) with
+            {
+                CurrentRevisionId = newRevision.RevisionId,
+                Reservations = [.. state.Reservations, reservation],
+            };
+            return RecordDecision(next, AgentOperation.Apply, newRevision.RevisionId, now);
+        });
+
+    /// <summary>Records a rejected preview without charging the run or advancing its current revision.</summary>
+    public AgentRunStoreResult<AgentRunState> Reject(string runId, Guid revisionId) =>
+        Update(runId, (_, state) =>
+        {
+            if (revisionId == Guid.Empty)
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            return RecordDecision(state, AgentOperation.Reject, revisionId, _timeProvider.GetUtcNow());
+        });
+
+    /// <summary>Restores the current revision's base if the expected revision is still current.</summary>
+    public AgentRunStoreResult<AgentRunState> Rollback(string runId, Guid expectedCurrentRevisionId) =>
+        Update(runId, (runDirectory, state) =>
+        {
+            EnsureCurrentRevision(state, expectedCurrentRevisionId);
+            var current = LoadRevision(runDirectory, state, expectedCurrentRevisionId);
+            if (current?.BaseRevisionId is not { } baseRevisionId)
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            return RecordDecision(state with { CurrentRevisionId = baseRevisionId },
+                AgentOperation.Rollback, expectedCurrentRevisionId, _timeProvider.GetUtcNow());
+        });
+
+    /// <summary>Finalizes a stored revision or returns its original finalization on retry.</summary>
+    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, Guid selectedRevisionId)
+    {
+        var result = Update(runId, (runDirectory, state) =>
+        {
+            if (state.Finalization is { } existing)
+            {
+                return existing.SelectedRevisionId == selectedRevisionId
+                    ? state
+                    : throw new StoreException(AgentErrorCode.RunFinalized);
+            }
+
+            var revision = LoadRevision(runDirectory, state, selectedRevisionId);
+            var now = _timeProvider.GetUtcNow();
+            var finalization = new AgentRunFinalization
+            {
+                SelectedRevisionId = selectedRevisionId,
+                DeckHash = revision?.DeckHash ?? state.RunSpec.InitialDeckHash,
+                FinalizedAt = now,
+            };
+            return RecordDecision(state with { Finalization = finalization }, AgentOperation.Finish, selectedRevisionId, now);
+        }, allowFinalized: true);
+        return result.Error is { } error
+            ? AgentRunStoreResult<AgentRunFinalization>.Failure(error)
+            : AgentRunStoreResult<AgentRunFinalization>.Success(result.Value!.Finalization!);
+    }
+
+    /// <summary>Reads a stored revision snapshot. Legacy initial revisions have no indexed snapshot.</summary>
+    public AgentRunStoreResult<AgentDeckRevision> ReadRevision(string runId, Guid revisionId) =>
+        WithLockedState(runId, create: false, (runDirectory, _, state) =>
+            AgentRunStoreResult<AgentDeckRevision>.Success(LoadRevision(runDirectory, state!, revisionId)
+                ?? throw new StoreException(AgentErrorCode.StateMissing)));
 
     /// <summary>Reads and verifies an immutable JSON blob addressed by its lowercase SHA-256 hash.</summary>
     public AgentRunStoreResult<JsonElement> ReadBlob(string runId, string hash) =>
@@ -91,12 +265,49 @@ public sealed class AgentRunStore
             return AgentRunStoreResult<JsonElement>.Success(document.RootElement.Clone());
         });
 
-    // Future state transitions can validate and update the same committed version under the process lock.
-    internal AgentRunStoreResult<AgentRunState> Update(
+    // Retains the low-level save behavior for legacy state. Authorized runs use the typed transitions.
+    internal AgentRunStoreResult<AgentRunState> Save(AgentRunState state, IReadOnlyList<JsonElement>? blobs = null) =>
+        WithLockedState(state.RunId.ToString("D"), create: true, (runDirectory, id, previous) =>
+        {
+            EnsureNotFinalized(previous);
+            if (!IsValidState(state, id)
+                || (previous is not null && (previous.RunSpec.Authorization.AuthorizedBy != AgentAuthority.Unknown
+                    || !CanonicalBytes(previous.RunSpec).AsSpan().SequenceEqual(CanonicalBytes(state.RunSpec))))
+                || blobs?.Any(blob => blob.ValueKind == JsonValueKind.Undefined) == true)
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            return CommitState(runDirectory, state, blobs, previous is not null);
+        });
+
+    private AgentRunStoreResult<AgentRunState> Update(
         string runId,
-        Func<AgentRunState?, AgentRunStoreResult<AgentRunState>> update,
-        IReadOnlyList<JsonElement>? blobs,
-        bool create) =>
+        Func<string, AgentRunState, AgentRunState> update,
+        bool allowFinalized = false) =>
+        WithLockedState(runId, create: false, (runDirectory, _, committed) =>
+        {
+            var state = committed!;
+            if (!allowFinalized)
+            {
+                EnsureNotFinalized(state);
+            }
+
+            if (state.RunSpec.Authorization.AuthorizedBy != AgentAuthority.User)
+            {
+                throw new StoreException(AgentErrorCode.UserAuthorizationRequired);
+            }
+
+            var next = update(runDirectory, state);
+            return ReferenceEquals(next, state)
+                ? AgentRunStoreResult<AgentRunState>.Success(state)
+                : CommitState(runDirectory, next, blobs: null, replace: true);
+        });
+
+    private AgentRunStoreResult<T> WithLockedState<T>(
+        string runId,
+        bool create,
+        Func<string, Guid, AgentRunState?, AgentRunStoreResult<T>> action) =>
         WithRun(runId, (runDirectory, id) =>
         {
             if (create)
@@ -105,37 +316,120 @@ public sealed class AgentRunStore
             }
             else if (!Directory.Exists(runDirectory))
             {
-                return AgentRunStoreResult<AgentRunState>.Failure(AgentErrorCode.StateMissing);
+                return AgentRunStoreResult<T>.Failure(AgentErrorCode.StateMissing);
             }
 
             using var processLock = AcquireLock(runDirectory);
             var previous = RecoverAndReadState(runDirectory, id);
             if (previous is null && !create)
             {
-                return AgentRunStoreResult<AgentRunState>.Failure(AgentErrorCode.StateMissing);
+                return AgentRunStoreResult<T>.Failure(AgentErrorCode.StateMissing);
             }
 
-            var previousSpec = previous is null ? null : Canonicalize(JsonSerializer.SerializeToElement(previous.RunSpec, JsonOptions));
-            var proposed = update(previous);
-            if (proposed.Error is not null)
-            {
-                return proposed;
-            }
-
-            var next = proposed.Value;
-            if (!IsValidState(next, id)
-                || ChangesSeal(next, previousSpec)
-                || blobs?.Any(blob => blob.ValueKind == JsonValueKind.Undefined) == true)
-            {
-                return AgentRunStoreResult<AgentRunState>.Failure(AgentErrorCode.InvalidRunInput);
-            }
-
-            return CommitState(runDirectory, next, blobs, previous is not null);
+            return action(runDirectory, id, previous);
         });
 
-    private static bool ChangesSeal(AgentRunState next, byte[]? previousSpec) =>
-        previousSpec is not null
-        && !previousSpec.AsSpan().SequenceEqual(Canonicalize(JsonSerializer.SerializeToElement(next.RunSpec, JsonOptions)));
+    private static byte[] CanonicalBytes<T>(T value) => Canonicalize(JsonSerializer.SerializeToElement(value, JsonOptions));
+
+    private static void EnsureNotFinalized(AgentRunState? state)
+    {
+        if (state?.Finalization is not null)
+        {
+            throw new StoreException(AgentErrorCode.RunFinalized);
+        }
+    }
+
+    private static void EnsureCurrentRevision(AgentRunState state, Guid expectedRevisionId)
+    {
+        if (state.CurrentRevisionId != expectedRevisionId)
+        {
+            throw new StoreException(AgentErrorCode.StaleRevision);
+        }
+    }
+
+    private static bool IsValidBudget(AgentBudgetSeal seal) =>
+        seal.Limits is { Observations: >= 0, Proposals: >= 0, AcceptedRevisions: >= 0 } limits
+        && limits.Duration > TimeSpan.Zero
+        && seal.Deadline - seal.StartedAt == limits.Duration;
+
+    private static AgentReservation CreateReservation(AgentRunState state, AgentOperation operation, DateTimeOffset now)
+    {
+        var budget = state.RunSpec.Authorization.Budget;
+        if (now >= budget.Deadline)
+        {
+            throw new StoreException(AgentErrorCode.DeadlineExpired);
+        }
+
+        var cost = AgentCostTable.For(operation);
+        var charged = state.GetChargedCost();
+        var limits = budget.Limits;
+        if (charged.Observations > limits.Observations - cost.Observations
+            || charged.Proposals > limits.Proposals - cost.Proposals
+            || charged.AcceptedRevisions > limits.AcceptedRevisions - cost.AcceptedRevisions)
+        {
+            throw new StoreException(AgentErrorCode.BudgetExhausted);
+        }
+
+        return new AgentReservation
+        {
+            ReservationId = Guid.NewGuid(),
+            Operation = operation,
+            Cost = cost,
+            CreatedAt = now,
+        };
+    }
+
+    private static AgentRunState RecordDecision(AgentRunState state, AgentOperation operation, Guid revisionId, DateTimeOffset now)
+    {
+        var decision = new AgentRunDecision
+        {
+            Operation = operation,
+            RevisionId = revisionId,
+            CurrentRevisionId = state.CurrentRevisionId,
+            RecordedAt = now,
+        };
+        return state with { Decisions = [.. state.Decisions, decision] };
+    }
+
+    private static bool IsValidRevision(AgentDeckRevision revision) =>
+        revision.RevisionId != Guid.Empty && revision.Entries is not null && !string.IsNullOrWhiteSpace(revision.DeckHash);
+
+    private static Guid InitialRevisionId(AgentRunState state) => state.InitialRevisionId ?? state.CurrentRevisionId;
+
+    private AgentRunState StoreRevision(string runDirectory, AgentRunState state, AgentDeckRevision revision)
+    {
+        var hash = WriteBlob(runDirectory, JsonSerializer.SerializeToElement(revision, JsonOptions));
+        var revisions = new Dictionary<Guid, string>(state.RevisionHashes)
+        {
+            [revision.RevisionId] = hash,
+        };
+        return state with
+        {
+            InitialRevisionId = InitialRevisionId(state),
+            RevisionHashes = revisions,
+            BlobHashes = [.. state.BlobHashes, hash],
+        };
+    }
+
+    private static AgentDeckRevision? LoadRevision(string runDirectory, AgentRunState state, Guid revisionId)
+    {
+        if (!state.RevisionHashes.TryGetValue(revisionId, out var hash))
+        {
+            if (revisionId == InitialRevisionId(state))
+            {
+                return null;
+            }
+
+            throw new StoreException(AgentErrorCode.RevisionNotFound);
+        }
+
+        var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash)
+            ?? throw new StoreException(AgentErrorCode.StateCorrupt);
+        var revision = JsonSerializer.Deserialize<AgentDeckRevision>(bytes, JsonOptions);
+        return revision is not null && revision.RevisionId == revisionId && IsValidRevision(revision)
+            ? revision
+            : throw new StoreException(AgentErrorCode.StateCorrupt);
+    }
 
     private AgentRunStoreResult<T> WithRun<T>(string runId, Func<string, Guid, AgentRunStoreResult<T>> action)
     {
@@ -275,12 +569,21 @@ public sealed class AgentRunStore
     }
 
     private static bool IsValidState([NotNullWhen(true)] AgentRunState? state, Guid runId) =>
-        state is { SchemaVersion: 1, RunSpec: { SchemaVersion: 1 } spec, BlobHashes: { } hashes }
+        state is
+        {
+            SchemaVersion: 1,
+            RunSpec: { SchemaVersion: 1, Authorization.Budget.Limits: not null } spec,
+            BlobHashes: { } hashes,
+            Reservations: not null,
+            Decisions: not null,
+            RevisionHashes: { } revisions,
+        }
         && state.RunId == runId
         && spec.RunId == runId
         && state.CurrentRevisionId != Guid.Empty
         && state.Runtime?.ValueKind != JsonValueKind.Undefined
-        && hashes.All(IsHash);
+        && hashes.All(IsHash)
+        && revisions.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal));
 
     private AgentRunStoreResult<AgentRunState> CommitState(
         string runDirectory,

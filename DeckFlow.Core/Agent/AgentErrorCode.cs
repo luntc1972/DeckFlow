@@ -54,5 +54,26 @@ public enum AgentErrorCode
     StateMissing = 15,
 
     /// <summary>The storage operation failed because of an I/O or access error.</summary>
-    RunStorageFailure = 16
+    RunStorageFailure = 16,
+
+    /// <summary>The operation would exceed a sealed budget limit.</summary>
+    BudgetExhausted = 17,
+
+    /// <summary>The run has reached its sealed deadline.</summary>
+    DeadlineExpired = 18,
+
+    /// <summary>The expected revision is no longer the current revision.</summary>
+    StaleRevision = 19,
+
+    /// <summary>The run has already been finalized.</summary>
+    RunFinalized = 20,
+
+    /// <summary>The run already has committed state.</summary>
+    RunAlreadyExists = 21,
+
+    /// <summary>The requested revision does not exist in the run.</summary>
+    RevisionNotFound = 22,
+
+    /// <summary>The requested reservation does not exist in the run.</summary>
+    ReservationNotFound = 23
 }
