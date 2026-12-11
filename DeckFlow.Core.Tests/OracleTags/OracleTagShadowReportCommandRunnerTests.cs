@@ -35,9 +35,9 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         OracleTagRoleIndexJson.Serialize(new OracleTagRoleIndex(format, "2026-12-10", "source", version,
             new Dictionary<Guid, IReadOnlyList<string>>())));
 
-    private Task<int> Run(int examples = 25) => OracleTagShadowReportCommandRunner.RunAsync(
+    private Task<int> Run(int examples = 25, TextWriter? stderr = null) => OracleTagShadowReportCommandRunner.RunAsync(
         Index, Map, Staples, Output, Path.Combine(_root, "cache"), false, examples,
-        _client, TextWriter.Null, TextWriter.Null, CancellationToken.None);
+        _client, TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None);
 
     [Fact]
     public async Task Run_SampleBulk_WritesMarkdownAndCsv()
@@ -124,6 +124,26 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Assert.Equal("slice,role,bucket,oracle_id,name,edhrec_rank\n", File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
     }
 
+    [Fact]
+    public async Task Run_DownloadFailure_Returns2_WritesNothing()
+    {
+        using var stderr = new StringWriter();
+        _client.DownloadError = new HttpRequestException("Bulk download failed.");
+        Assert.Equal(2, await Run(stderr: stderr));
+        Assert.Contains(_client.DownloadError.Message, stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Fact]
+    public async Task Run_DownloadCanceled_PropagatesCancellation()
+    {
+        using var stderr = new StringWriter();
+        _client.DownloadError = new OperationCanceledException();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Run(stderr: stderr));
+        Assert.Empty(stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
     private async Task AssertClosed()
     {
         Assert.Equal(2, await Run());
@@ -174,6 +194,7 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     private sealed class FakeBulkClient : IScryfallBulkDataClient
     {
         public string? ExtraLine { get; set; }
+        public Exception? DownloadError { get; set; }
         public bool Called { get; private set; }
         public Task<ScryfallBulkEntry> GetEntryAsync(string type, CancellationToken cancellationToken = default)
         {
@@ -184,6 +205,8 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
 
         public async Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)
         {
+            if (DownloadError != null)
+                throw DownloadError;
             await using var source = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "OracleTags", "oracle-cards-sample.jsonl"));
             await using var target = File.Create(targetPath);
             await using var gzip = new GZipStream(target, CompressionMode.Compress);

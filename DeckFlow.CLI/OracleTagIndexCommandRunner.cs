@@ -53,7 +53,7 @@ internal static class OracleTagIndexCommandRunner
             json = OracleTagRoleIndexJson.Serialize(index);
         }
         catch (Exception exception) when (exception is OracleTagMapException or JsonException or FormatException
-            or IOException or UnauthorizedAccessException or InvalidOperationException)
+            or IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
         {
             stderr.WriteLine(exception.Message);
             return 2;

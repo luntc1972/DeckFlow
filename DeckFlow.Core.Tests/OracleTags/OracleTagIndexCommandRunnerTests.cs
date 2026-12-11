@@ -97,6 +97,26 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
         Assert.False(Directory.Exists(Output));
     }
 
+    [Fact]
+    public async Task Run_DownloadFailure_Returns2_WritesNothing()
+    {
+        using var stderr = new StringWriter();
+        var exception = new HttpRequestException("Bulk download failed.");
+        Assert.Equal(2, await Run("2026-12-10", client: new FakeBulkClient(downloadError: exception), stderr: stderr));
+        Assert.Contains(exception.Message, stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Fact]
+    public async Task Run_DownloadCanceled_PropagatesCancellation()
+    {
+        using var stderr = new StringWriter();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Run("2026-12-10",
+            client: new FakeBulkClient(downloadError: new OperationCanceledException()), stderr: stderr));
+        Assert.Empty(stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
     private Task<int> Run(string? generated, string tag = DrawTag, string role = "draw", bool includeWincons = false,
         string? mapJson = null, IScryfallBulkDataClient? client = null, TextWriter? stderr = null)
     {

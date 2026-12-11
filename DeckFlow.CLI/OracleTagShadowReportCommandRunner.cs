@@ -106,7 +106,7 @@ internal static class OracleTagShadowReportCommandRunner
             (markdown, csv) = Render(slices, entry.UpdatedAt, map.Version, bulkCount);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-            or JsonException or FormatException or InvalidOperationException or OracleTagMapException)
+            or JsonException or FormatException or InvalidOperationException or OracleTagMapException or HttpRequestException)
         {
             stderr.WriteLine(exception.Message);
             return 2;
