@@ -10,5 +10,8 @@ public enum OracleTagRoleIndexLoadStatus
     Corrupt,
 
     /// <summary>The index schema version is unsupported.</summary>
-    IncompatibleVersion
+    IncompatibleVersion,
+
+    /// <summary>The index file was not found.</summary>
+    Missing
 }
