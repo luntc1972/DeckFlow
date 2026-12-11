@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeckFlow.Web.Services.CutLab;
 
+/// <summary>Lazily loads the oracle tag role index and fails open when loading fails.</summary>
 public sealed class OracleTagRoleIndexProvider : IOracleTagRoleIndexProvider
 {
     private readonly Lazy<(OracleTagRoleIndexLoadStatus Status, OracleTagRoleIndex? Index)> _load;
@@ -17,10 +18,13 @@ public sealed class OracleTagRoleIndexProvider : IOracleTagRoleIndexProvider
         _load = new(() => Load(fileReader, indexPath, logger ?? NullLogger.Instance));
     }
 
+    /// <inheritdoc />
     public OracleTagRoleIndexLoadStatus LoadStatus => _load.Value.Status;
 
+    /// <inheritdoc />
     public OracleTagRoleIndex? Index => _load.Value.Index;
 
+    /// <inheritdoc />
     public IReadOnlyList<string> GetRoles(Guid oracleId) =>
         Index is { } index && index.Roles.TryGetValue(oracleId, out var roles)
             ? roles

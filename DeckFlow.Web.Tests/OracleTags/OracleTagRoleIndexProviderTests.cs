@@ -59,8 +59,8 @@ public sealed class OracleTagRoleIndexProviderTests
     public void Csproj_IndexContent_CopyToPublishDirectoryNever()
     {
         var project = XDocument.Load(Path.Combine(RepoRoot(), "DeckFlow.Web", "DeckFlow.Web.csproj"));
-        var content = Assert.Single(project.Descendants("Content").Where(
-            item => (string?)item.Attribute("Update") == @"Data\oracle-tag-role-index\*.json"));
+        var content = Assert.Single(project.Descendants("Content"),
+            item => (string?)item.Attribute("Update") == @"Data\oracle-tag-role-index\*.json");
         Assert.Equal("PreserveNewest", (string?)content.Element("CopyToOutputDirectory"));
         Assert.Equal("Never", (string?)content.Element("CopyToPublishDirectory"));
     }
