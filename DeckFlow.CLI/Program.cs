@@ -88,6 +88,21 @@ var roleFloorBaselineFindingsOption = new Option<string>("--findings", () => Pat
 var roleFloorBaselineOutOption = new Option<string>("--out", () => Path.Combine("DeckFlow.Web", "Data", "role-floor-baseline")) { Description = "Output directory for the shipped role-floor snapshot." };
 var roleFloorBaselineGeneratedOption = new Option<string>("--generated") { Description = "Snapshot date stamp in YYYY-MM-DD format.", IsRequired = true };
 var roleFloorBaselineThresholdsOption = new Option<string>("--thresholds", () => Path.Combine("scripts", "role-floor-baseline", "drift-thresholds.json")) { Description = "Path to the committed drift-threshold configuration." };
+var oracleTagShadowCommand = new Command("oracle-tag-shadow-report", "Compare single-card Cut Lab roles with oracle tags. Exit codes: 0 = written; 1 = bad arguments; 2 = unavailable or incompatible inputs.");
+var oracleTagShadowIndexOption = new Option<string>("--index", () => Path.Combine("DeckFlow.Web", "Data", "oracle-tag-role-index", "latest.json"));
+var oracleTagShadowMapOption = new Option<string?>("--map") { Description = "Role map path; defaults to tag-role-map.json beside the index." };
+var oracleTagShadowStaplesOption = new Option<string>("--staples", () => Path.Combine("DeckFlow.Web", "Data", "commander-staples", "latest.json"));
+var oracleTagShadowOutOption = new Option<string>("--out", () => Path.Combine("artifacts", "oracle-tag-shadow", DateTime.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+var oracleTagShadowCacheOption = new Option<string>("--cache-dir", () => Path.Combine("artifacts", "scryfall-bulk"));
+var oracleTagShadowRefreshOption = new Option<bool>("--refresh");
+var oracleTagShadowExamplesOption = new Option<int>("--examples", () => 25);
+oracleTagShadowCommand.AddOption(oracleTagShadowIndexOption);
+oracleTagShadowCommand.AddOption(oracleTagShadowMapOption);
+oracleTagShadowCommand.AddOption(oracleTagShadowStaplesOption);
+oracleTagShadowCommand.AddOption(oracleTagShadowOutOption);
+oracleTagShadowCommand.AddOption(oracleTagShadowCacheOption);
+oracleTagShadowCommand.AddOption(oracleTagShadowRefreshOption);
+oracleTagShadowCommand.AddOption(oracleTagShadowExamplesOption);
 var oracleTagIndexCommand = new Command("oracle-tag-index", "Build the Cut Lab oracle tag role index. Exit codes: 0 = written; 1 = bad arguments; 2 = missing or unresolved role map, or invalid role key.");
 var oracleTagGeneratedOption = new Option<string>("--generated") { Description = "Snapshot date stamp in YYYY-MM-DD format.", IsRequired = true };
 var oracleTagMapOption = new Option<string>("--map", () => Path.Combine("DeckFlow.Web", "Data", "oracle-tag-role-index", "tag-role-map.json")) { Description = "Path to the curated role map." };
@@ -336,6 +351,7 @@ foreach (var command in new Command[]
     edhrecDownloadCommand,
     cedhLandCalibrateCommand,
     cedhLandBaselineCommand,
+    oracleTagShadowCommand,
     oracleTagIndexCommand,
     roleFloorBaselineCommand,
     roleFloorResearchCommand,
@@ -428,6 +444,11 @@ cedhLandBaselineCommand.SetHandler((string dataDirectory, string outputDirectory
 {
     Environment.ExitCode = CedhBaselineCommandRunner.RunAsync(dataDirectory, outputDirectory, month, thresholdsPath).GetAwaiter().GetResult();
 }, cedhLandBaselineDataOption, cedhLandBaselineOutOption, cedhLandBaselineMonthOption, cedhLandBaselineThresholdsOption);
+
+oracleTagShadowCommand.SetHandler((string indexPath, string? mapPath, string staplesPath, string outputDirectory, string cacheDirectory, bool refresh, int examples) =>
+{
+    Environment.ExitCode = OracleTagShadowReportCommandRunner.RunAsync(indexPath, mapPath, staplesPath, outputDirectory, cacheDirectory, refresh, examples).GetAwaiter().GetResult();
+}, oracleTagShadowIndexOption, oracleTagShadowMapOption, oracleTagShadowStaplesOption, oracleTagShadowOutOption, oracleTagShadowCacheOption, oracleTagShadowRefreshOption, oracleTagShadowExamplesOption);
 
 oracleTagIndexCommand.SetHandler((string generated, string mapPath, string outputDirectory, string cacheDirectory, bool refresh) =>
 {

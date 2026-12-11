@@ -269,10 +269,47 @@ public sealed class ScryfallBulkTests : IDisposable
     public void Pipelines_ScryfallBulk_IsRegisteredByCliExtension()
     {
         using var services = Services();
-        Assert.NotNull(services.GetRequiredService<ResiliencePipelineProvider<string>>().GetPipeline<RestResponse>("scryfall-bulk"));
+        var pipeline = services.GetRequiredService<ResiliencePipelineProvider<string>>().GetPipeline<RestResponse>("scryfall-bulk");
+        // Inspect the resolved strategy because asserting the configuration constant cannot detect wiring drift.
+        // Polly.Testing and a fake time provider are not referenced by this project.
+        var strategy = Assert.Single(PipelineObjects(pipeline)
+            .Where(value => value.GetType().Name == "TimeoutResilienceStrategy"));
+        var timeout = Assert.Single(InstanceFields(strategy.GetType())
+            .Where(field => field.FieldType == typeof(TimeSpan)));
+        Assert.Equal(TimeSpan.FromMinutes(10), Assert.IsType<TimeSpan>(timeout.GetValue(strategy)));
         using var http = services.GetRequiredService<IHttpClientFactory>().CreateClient("scryfall-bulk");
         Assert.Equal(TimeSpan.FromMinutes(10), http.Timeout);
-        Assert.Equal(10, ScryfallBulkPipeline.TotalTimeoutMinutes);
+    }
+
+    private static IEnumerable<System.Reflection.FieldInfo> InstanceFields(Type type)
+    {
+        for (Type? current = type; current is not null; current = current.BaseType)
+            foreach (var field in current.GetFields(System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+                | System.Reflection.BindingFlags.DeclaredOnly))
+                yield return field;
+    }
+
+    private static IEnumerable<object> PipelineObjects(object pipeline)
+    {
+        // Traverse only Polly implementation objects and collections, without invoking property getters.
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<object>();
+        pending.Push(pipeline);
+        while (pending.TryPop(out var value))
+        {
+            if (!seen.Add(value)) continue;
+            if (value is System.Collections.IEnumerable items && value is not string)
+            {
+                foreach (var item in items)
+                    if (item is not null) pending.Push(item);
+            }
+            if (value.GetType().Assembly != pipeline.GetType().Assembly) continue;
+            yield return value;
+            foreach (var field in InstanceFields(value.GetType()))
+                if (field.GetValue(value) is { } child)
+                    pending.Push(child);
+        }
     }
 
     private static ServiceProvider Services() => new ServiceCollection().AddScryfallBulkPipeline().BuildServiceProvider();

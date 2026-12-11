@@ -5,6 +5,7 @@ public static class OracleTagRoleIndexBuilder
 {
     /// <summary>Assigns roles through direct taggings and configured descendant closure.</summary>
     /// <exception cref="OracleTagMapException">A mapped tag or role cannot be resolved.</exception>
+    /// <exception cref="FormatException">The input contains duplicate tag identifiers.</exception>
     public static OracleTagRoleIndex Build(
         IReadOnlyList<OracleTag> tags,
         OracleTagRoleMap map,
