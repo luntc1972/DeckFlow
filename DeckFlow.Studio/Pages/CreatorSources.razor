@@ -98,7 +98,7 @@
                                     var slug = CreatorProfileLinkService.NormalizeSlug(canonicalSlug);
                                     _profileLinks.TryGetValue(slug, out var profileLink);
                                     <span>@ProfileLabel(profileLink)</span>
-                                    @if (_profileLinksLoaded && profileLink is not null)
+                                    @if (profileLink is not null)
                                     {
                                         <a href="@($"creator-profile?slug={Uri.EscapeDataString(slug)}")">@(profileLink?.Platform is not null ? "Update profile" : "Build profile")</a>
                                     }
@@ -157,7 +157,6 @@
     private ILogger<CreatorSources> Logger { get; set; } = default!;
 
     private IReadOnlyDictionary<string, CreatorProfileLink> _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
-    private bool _profileLinksLoaded;
 
     private static string ProfileLabel(CreatorProfileLink? link)
     {
@@ -190,7 +189,6 @@
     private async Task ReloadAsync()
     {
         _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
-        _profileLinksLoaded = false;
         _suppressionLoaded = false;
         var loadStep = "creators";
         try
@@ -222,17 +220,12 @@
             _suppressionLoaded = true;
             loadStep = "creator profile links";
             _profileLinks = await ProfileLinks.GetLinksAsync(_canonicalSlugs.Values.ToArray(), Cts.Token);
-            _profileLinksLoaded = true;
         }
         catch (OperationCanceledException)
         {
-            _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
-            _profileLinksLoaded = false;
         }
         catch (Exception exception)
         {
-            _profileLinks = new Dictionary<string, CreatorProfileLink>(StringComparer.OrdinalIgnoreCase);
-            _profileLinksLoaded = false;
             Logger.LogWarning(exception, "Could not load {LoadStep}", loadStep);
             // Why: never echo exception.Message (may leak the DB path) — generic operator-safe copy only.
             _error = $"Could not load {loadStep}. Try again.";
