@@ -72,7 +72,33 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
         Assert.False(Directory.Exists(Output));
     }
 
-    private Task<int> Run(string? generated, string tag = DrawTag, string role = "draw", bool includeWincons = false)
+    [Theory]
+    [InlineData(true, "{")]
+    [InlineData(false, "not json")]
+    public async Task Run_MalformedInput_Returns2_WritesNothing(bool corruptMap, string malformed)
+    {
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await Run("2026-12-10", mapJson: corruptMap ? malformed : null,
+            client: new FakeBulkClient(corruptMap ? null : malformed), stderr: stderr));
+        Assert.NotEmpty(stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(InvalidOperationException))]
+    public async Task Run_InputFailure_Returns2_WritesNothing(Type exceptionType)
+    {
+        var exception = (Exception)Activator.CreateInstance(exceptionType, "Input failure.")!;
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await Run("2026-12-10", client: new FakeBulkClient(downloadError: exception), stderr: stderr));
+        Assert.Contains(exception.Message, stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
+    private Task<int> Run(string? generated, string tag = DrawTag, string role = "draw", bool includeWincons = false,
+        string? mapJson = null, IScryfallBulkDataClient? client = null, TextWriter? stderr = null)
     {
         Directory.CreateDirectory(_root);
         var mapPath = Path.Combine(_root, "map.json");
@@ -82,9 +108,9 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
             entries.Add(new { tagId = "693c1963-6597-4b2f-abe6-42afe3a8da1a", slug = "brainstorm", roleKey = "ramp", includeDescendants = false });
             entries.Add(new { tagId = "67db1fb0-26bd-49a0-9766-84ed4069dbdd", slug = "alternate-win-condition", roleKey = "wincons", includeDescendants = false });
         }
-        File.WriteAllText(mapPath, JsonSerializer.Serialize(new { version = 7, entries, denyTagIds = Array.Empty<string>() }));
+        File.WriteAllText(mapPath, mapJson ?? JsonSerializer.Serialize(new { version = 7, entries, denyTagIds = Array.Empty<string>() }));
         return OracleTagIndexCommandRunner.RunAsync(generated, mapPath, Output, Path.Combine(_root, "cache"),
-            false, new FakeBulkClient(), TextWriter.Null, TextWriter.Null, CancellationToken.None);
+            false, client ?? new FakeBulkClient(), TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None);
     }
 
     public void Dispose()
@@ -93,7 +119,7 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
             Directory.Delete(_root, recursive: true);
     }
 
-    private sealed class FakeBulkClient : IScryfallBulkDataClient
+    private sealed class FakeBulkClient(string? bulkContent = null, Exception? downloadError = null) : IScryfallBulkDataClient
     {
         public Task<ScryfallBulkEntry> GetEntryAsync(string type, CancellationToken cancellationToken = default)
         {
@@ -103,9 +129,16 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
 
         public async Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)
         {
+            if (downloadError != null)
+                throw downloadError;
             await using var fixture = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Fixtures", "OracleTags", "oracle-tags-sample.jsonl"));
             await using var target = File.Create(targetPath);
             await using var gzip = new GZipStream(target, CompressionMode.Compress);
+            if (bulkContent != null)
+            {
+                await gzip.WriteAsync(System.Text.Encoding.UTF8.GetBytes(bulkContent), cancellationToken);
+                return;
+            }
             await fixture.CopyToAsync(gzip, cancellationToken);
         }
     }

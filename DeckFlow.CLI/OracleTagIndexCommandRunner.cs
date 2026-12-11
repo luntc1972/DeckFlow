@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using DeckFlow.CLI.ScryfallBulk;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Web.Extensions;
@@ -51,7 +52,8 @@ internal static class OracleTagIndexCommandRunner
             var index = OracleTagRoleIndexBuilder.Build(tags, map, roleOrder, generated!, entry.UpdatedAt);
             json = OracleTagRoleIndexJson.Serialize(index);
         }
-        catch (OracleTagMapException exception)
+        catch (Exception exception) when (exception is OracleTagMapException or JsonException or FormatException
+            or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             stderr.WriteLine(exception.Message);
             return 2;
