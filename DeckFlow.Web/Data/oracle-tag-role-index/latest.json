@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
-  "generated": "2026-12-10",
-  "sourceUpdatedAt": "2026-12-10T22:00:31.808\u002B00:00",
+  "generated": "2026-12-11",
+  "sourceUpdatedAt": "2026-12-11T10:00:31.728\u002B00:00",
   "mapVersion": 1,
   "roles": {
     "000492bf-7eaa-4939-a51c-4eef74e4c1d1": [
@@ -30534,6 +30534,9 @@
     ],
     "9307f7e9-bcd9-41f9-88f8-0fb9700a6b12": [
       "draw"
+    ],
+    "930cdad1-1c16-48c9-bc9e-712194b18890": [
+      "interaction-mass"
     ],
     "93107139-b743-4d62-b0ac-9997202e0562": [
       "draw"
