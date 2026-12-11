@@ -61,6 +61,54 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Run_ExamplesCap_OnlyLimitsMarkdownNotCsv()
+    {
+        var handId = Guid.NewGuid();
+        var firstTagId = Guid.NewGuid();
+        var secondTagId = Guid.NewGuid();
+        string Line(Guid id, string name, string text, int rank) => JsonSerializer.Serialize(new
+        {
+            name,
+            oracle_id = id,
+            type_line = "Instant",
+            oracle_text = text,
+            edhrec_rank = rank,
+            legalities = new { commander = "legal" }
+        });
+        _client.ExtraLine = string.Join('\n',
+            Line(handId, "Extra Counter", "Counter target spell.", 1000),
+            Line(firstTagId, "First Tag", "Draw two cards.", 1),
+            Line(secondTagId, "Second Tag", "Draw two cards.", 2));
+        File.WriteAllText(Index, OracleTagRoleIndexJson.Serialize(new OracleTagRoleIndex(1, "2026-12-10", "source", 7,
+            new Dictionary<Guid, IReadOnlyList<string>>
+            {
+                [firstTagId] = ["interaction-targeted"],
+                [secondTagId] = ["interaction-targeted"]
+            })));
+        File.WriteAllText(Staples, """{"commanders":[{"name":"Test","staples":["Counterspell","Extra Counter","First Tag","Second Tag"]}]}""");
+
+        Assert.Equal(0, await Run());
+        var fullCsv = File.ReadAllText(Path.Combine(Output, "disagreements.csv"));
+        foreach (var slice in new[] { "Commander-legal", "cEDH staples" })
+        {
+            Assert.Contains($"{slice},interaction-targeted,hand-only,{handId},Extra Counter,1000", fullCsv);
+            Assert.Contains($"{slice},interaction-targeted,tag-only,{firstTagId},First Tag,1", fullCsv);
+            Assert.Contains($"{slice},interaction-targeted,tag-only,{secondTagId},Second Tag,2", fullCsv);
+        }
+
+        Assert.Equal(0, await Run(examples: 1));
+        Assert.Equal(fullCsv, File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
+        var markdown = File.ReadAllText(Path.Combine(Output, "report.md"));
+        Assert.Contains("- First Tag (", markdown);
+        Assert.DoesNotContain("- Second Tag (", markdown);
+        Assert.DoesNotContain("- Extra Counter (", markdown);
+
+        Assert.Equal(0, await Run(examples: 0));
+        Assert.Equal(fullCsv, File.ReadAllText(Path.Combine(Output, "disagreements.csv")));
+        Assert.DoesNotContain("- First Tag (", File.ReadAllText(Path.Combine(Output, "report.md")));
+    }
+
+    [Fact]
     public async Task Report_Header_StatesPoolPassesExcluded()
     {
         Assert.Equal(0, await Run());

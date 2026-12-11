@@ -157,7 +157,11 @@ internal static class OracleTagShadowReportCommandRunner
             md.AppendLine($"Cards with no mapped tag roles: {result.NoMappedTagRoles}");
             foreach (var role in result.Roles)
             {
-                foreach (var (bucket, cards) in new[] { ("hand-only", role.HandOnlyExamples), ("tag-only", role.TagOnlyExamples) })
+                foreach (var (bucket, cards, disagreements) in new[]
+                {
+                    ("hand-only", role.HandOnlyExamples, role.HandOnlyDisagreements),
+                    ("tag-only", role.TagOnlyExamples, role.TagOnlyDisagreements)
+                })
                 {
                     md.AppendLine();
                     md.AppendLine($"### {role.Role}: {bucket}");
@@ -166,6 +170,10 @@ internal static class OracleTagShadowReportCommandRunner
                     {
                         var rank = card.EdhrecRank?.ToString(CultureInfo.InvariantCulture) ?? "";
                         md.AppendLine($"- {MarkdownName(card.Name)} ({card.OracleId}; EDHREC rank: {(rank.Length == 0 ? "unknown" : rank)})");
+                    }
+                    foreach (var card in disagreements)
+                    {
+                        var rank = card.EdhrecRank?.ToString(CultureInfo.InvariantCulture) ?? "";
                         csv.AppendJoin(',', new[] { name, role.Role, bucket, card.OracleId.ToString(), card.Name, rank }.Select(CsvField));
                         csv.Append('\n');
                     }

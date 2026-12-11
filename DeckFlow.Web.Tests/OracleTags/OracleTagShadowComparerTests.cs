@@ -74,6 +74,7 @@ public sealed class OracleTagShadowComparerTests
         var limited = Assert.Single(Compare(cards, _ => [], examples: 2).Roles);
         Assert.Equal(4, limited.HandOnly);
         Assert.Equal(new[] { "A", "B" }, limited.HandOnlyExamples.Select(card => card.Name));
+        Assert.Equal(new[] { "A", "B", "C", "Z" }, limited.HandOnlyDisagreements.Select(card => card.Name));
     }
 
     [Fact]
