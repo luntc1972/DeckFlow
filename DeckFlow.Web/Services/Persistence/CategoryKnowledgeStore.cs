@@ -54,11 +54,17 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
     /// <param name="retentionOptions">Configured post-harvest retention settings.</param>
     /// <param name="renderDiskProbe">Optional Render disk probe used for PostgreSQL retention.</param>
     public CategoryKnowledgeStore(IWebHostEnvironment environment, IMemoryCache memoryCache, ILogger<CategoryKnowledgeStore>? logger = null, IOptions<HarvestRetentionOptions>? retentionOptions = null, RenderDiskHeadroomProbe? renderDiskProbe = null)
+        : this(environment.ContentRootPath, memoryCache, logger, retentionOptions, renderDiskProbe)
+    {
+    }
+
+    // Why: internal so web DI continues selecting the public environment constructor.
+    internal CategoryKnowledgeStore(string contentRootPath, IMemoryCache memoryCache, ILogger<CategoryKnowledgeStore>? logger = null, IOptions<HarvestRetentionOptions>? retentionOptions = null, RenderDiskHeadroomProbe? renderDiskProbe = null)
     {
         ArgumentNullException.ThrowIfNull(memoryCache);
 
-        _connectionInfo = DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(environment);
-        _artifactsPath = ResolveArtifactsPath(environment);
+        _connectionInfo = DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath);
+        _artifactsPath = ResolveArtifactsPath(contentRootPath);
         _databasePath = _connectionInfo.IsSqlite
             ? Path.Combine(_artifactsPath, "category-knowledge.db")
             : null;
@@ -179,7 +185,7 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
         };
     }
 
-    private static string ResolveArtifactsPath(IWebHostEnvironment environment)
+    private static string ResolveArtifactsPath(string contentRootPath)
     {
         var dataDir = Environment.GetEnvironmentVariable("MTG_DATA_DIR");
         if (!string.IsNullOrWhiteSpace(dataDir))
@@ -187,7 +193,7 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
             return Path.GetFullPath(dataDir);
         }
 
-        return Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "artifacts"));
+        return Path.GetFullPath(Path.Combine(contentRootPath, "..", "artifacts"));
     }
 
     /// <summary>

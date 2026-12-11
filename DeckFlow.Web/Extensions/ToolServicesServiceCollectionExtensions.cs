@@ -9,7 +9,9 @@ using DeckFlow.Web.Services.Edhrec;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Polly.Registry;
 
 namespace DeckFlow.Web.Extensions;
@@ -29,8 +31,28 @@ public static class ToolServicesServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddDeckFlowBundledDataProviders();
-        services.AddSingleton<IRoleFloorBaselineProvider, RoleFloorBaselineProvider>();
-        services.AddSingleton<ICommanderStapleProvider, CommanderStapleProvider>();
+        return AddDeckFlowToolServices(services, static collection =>
+            collection.AddSingleton<IEdhrecCommanderThemeService, EdhrecCommanderThemeService>());
+    }
+
+    /// <summary>Registers tool services using the supplied content root rather than a web host.</summary>
+    public static IServiceCollection AddDeckFlowToolServices(this IServiceCollection services, string contentRootPath)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
+        services.AddDeckFlowBundledDataProviders(contentRootPath);
+        return AddDeckFlowToolServices(services, collection =>
+            collection.AddSingleton<IEdhrecCommanderThemeService>(sp => new EdhrecCommanderThemeService(
+                sp.GetRequiredService<IHttpClientFactory>(),
+                sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
+                sp.GetRequiredService<IMemoryCache>(),
+                contentRootPath,
+                TimeProvider.System,
+                sp.GetService<ILogger<EdhrecCommanderThemeService>>())));
+    }
+
+    private static IServiceCollection AddDeckFlowToolServices(IServiceCollection services, Action<IServiceCollection> registerCommanderThemeService)
+    {
         services.AddDeckFlowPromptVariants();
         services.AddDeckFlowPacketServices();
         services.AddSingleton<EdhrecCardLookup>();
@@ -44,7 +66,7 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
         services.AddDeckFlowCutLabServices();
-        services.AddSingleton<IEdhrecCommanderThemeService, EdhrecCommanderThemeService>();
+        registerCommanderThemeService(services);
         services.AddScoped<ICutLabPlanAffinityFactory, CutLabPlanAffinityFactory>();
         services.AddScoped<ICutLabWhatifService, CutLabWhatifService>();
         services.AddScoped<ICutLabExportService, CutLabExportService>();

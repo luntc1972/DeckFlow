@@ -29,7 +29,8 @@ public sealed class ProgramRegistersAllExtensionGroupsTests
             .SelectMany(path =>
             {
                 var source = StripComments(File.ReadAllText(path));
-                return Regex.Matches(source, @"public static IServiceCollection\s+(AddDeckFlow\w+)\s*\([^)]*\)")
+                // Why: shared private overloads can compose public registration groups too.
+                return Regex.Matches(source, @"(?:public|private) static IServiceCollection\s+(AddDeckFlow\w+)\s*\([^)]*\)")
                     .Select(match => new
                     {
                         Name = match.Groups[1].Value,

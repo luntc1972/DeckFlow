@@ -57,7 +57,11 @@ public static class DeckFlowDatabaseConnectionFactory
     /// </summary>
     /// <param name="environment">Web host environment used to resolve local artifact paths.</param>
     public static RelationalDatabaseConnection CreateCategoryKnowledgeConnection(IWebHostEnvironment environment)
-        => CreateConnection(environment, "category-knowledge.db");
+        => CreateCategoryKnowledgeConnection(environment.ContentRootPath);
+
+    /// <summary>Returns the category knowledge connection using the supplied content root.</summary>
+    public static RelationalDatabaseConnection CreateCategoryKnowledgeConnection(string contentRootPath)
+        => CreateConnection(ResolveArtifactsPath(contentRootPath), "category-knowledge.db");
 
     /// <summary>
     /// Returns the relational connection used by the manabase baseline store. Co-locates with the
