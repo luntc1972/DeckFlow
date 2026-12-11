@@ -5,9 +5,24 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.Agent;
 
-/// <summary>Composes an agent validator with the host's optional legality lookup.</summary>
+/// <summary>Composes the agent's storage and validation services.</summary>
 internal static class AgentValidationComposition
 {
+    /// <summary>Registers the private run store using the raw data-dir option or MTG_DATA_DIR.</summary>
+    public static IServiceCollection AddRunStore(IServiceCollection services, string? dataDirOption = null)
+    {
+        var runRoot = string.IsNullOrWhiteSpace(dataDirOption)
+            ? Environment.GetEnvironmentVariable("MTG_DATA_DIR")
+            : dataDirOption;
+
+        services.AddSingleton<IAgentRunRootProbe, DriveInfoAgentRunRootProbe>();
+        services.AddSingleton(TimeProvider.System);
+        return services.AddSingleton(provider => new AgentRunStore(
+            runRoot,
+            provider.GetRequiredService<IAgentRunRootProbe>(),
+            provider.GetRequiredService<TimeProvider>()));
+    }
+
     /// <summary>Loads the commander facts into a fresh resolver and creates the run's validator.</summary>
     public static async Task<AgentDeckValidator> CreateValidatorAsync(
         IServiceProvider services,

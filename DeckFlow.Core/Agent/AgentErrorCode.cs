@@ -36,5 +36,23 @@ public enum AgentErrorCode
     NestedRequestCap = 9,
 
     /// <summary>The run input is missing or structurally invalid.</summary>
-    InvalidRunInput = 10
+    InvalidRunInput = 10,
+
+    /// <summary>The configured run root is not a fully qualified local fixed NTFS path.</summary>
+    RunRootRejected = 11,
+
+    /// <summary>A run ID or storage path escapes the permitted path rules.</summary>
+    PathTraversal = 12,
+
+    /// <summary>The run or its state file is locked after bounded retries.</summary>
+    RunLocked = 13,
+
+    /// <summary>Committed state or referenced content failed validation.</summary>
+    StateCorrupt = 14,
+
+    /// <summary>No committed state or requested blob exists at the permitted path.</summary>
+    StateMissing = 15,
+
+    /// <summary>The storage operation failed because of an I/O or access error.</summary>
+    RunStorageFailure = 16
 }
