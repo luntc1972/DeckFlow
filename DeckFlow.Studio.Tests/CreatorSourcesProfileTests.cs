@@ -2,8 +2,6 @@ using Bunit;
 using DeckFlow.Core.Content;
 using DeckFlow.Studio.Pages;
 using DeckFlow.Studio.Services;
-using DeckFlow.Studio.Services.CreatorStyle;
-using DeckFlow.Studio.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -29,9 +27,7 @@ public sealed class CreatorSourcesProfileTests : BunitContext
                 Slug = "measured", Platform = "moxfield", MinDecks = 10, UpdatedUtc = Timestamp,
             }]),
         };
-        _fixtures.Register(Services);
-        Services.AddSingleton(new CreatorManagementCoordinator(_fixtures.Creators, new FakeContentKbOrchestrator(),
-            _suppressions, TimeProvider.System, _fixtures.Resolver, new CreatorSuppressionGate(_fixtures.Resolver, _suppressions)));
+        _fixtures.Register(Services, _suppressions);
         Services.AddSingleton<IContentSourceStore>(new FakeContentSourceStore());
     }
 

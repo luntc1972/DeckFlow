@@ -9,7 +9,6 @@ namespace DeckFlow.Studio.Tests;
 internal sealed class FakeCreatorProfileSourceStore(CreatorProfileSource? existing = null) : ICreatorProfileSourceStore
 {
     public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-    private readonly CreatorProfileSource? _existing = existing;
 
     public List<CreatorProfileSource> Upserts { get; } = [];
     public Dictionary<string, CreatorProfileSource> Sources { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -22,7 +21,7 @@ internal sealed class FakeCreatorProfileSourceStore(CreatorProfileSource? existi
     {
         Reads.Add(slug);
         return ReadException is null
-            ? Task.FromResult(Sources.GetValueOrDefault(slug) ?? _existing)
+            ? Task.FromResult(Sources.GetValueOrDefault(slug) ?? existing)
             : Task.FromException<CreatorProfileSource?>(ReadException);
     }
 

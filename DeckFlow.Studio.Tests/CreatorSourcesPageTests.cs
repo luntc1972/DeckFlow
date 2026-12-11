@@ -1,7 +1,6 @@
 using Bunit;
 using DeckFlow.Core.Content;
 using DeckFlow.Studio.Pages;
-using DeckFlow.Studio.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -18,14 +17,12 @@ public sealed class CreatorSourcesPageTests : BunitContext
         ICreatorSuppressionStore? suppressionStore = null,
         FakeCreatorIdentityResolver? identityResolver = null)
     {
-        Services.AddLogging();
-        Services.AddSingleton(new DeckFlow.Studio.Services.CreatorProfileLinkService(
-            new FakeCreatorProfileSourceStore(), new CreatorStyleTestStore(),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<DeckFlow.Studio.Services.CreatorProfileLinkService>.Instance));
-        var suppressions = suppressionStore ?? new FakeCreatorSuppressionStore();
-        var resolver = identityResolver ?? new FakeCreatorIdentityResolver();
-        Services.AddSingleton(new CreatorManagementCoordinator(store, new FakeContentKbOrchestrator(), suppressions, TimeProvider.System, resolver,
-            new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(resolver, suppressions)));
+        var fixtures = new ProfileLinkTestServices
+        {
+            Creators = store,
+            Resolver = identityResolver ?? new FakeCreatorIdentityResolver(),
+        };
+        fixtures.Register(Services, suppressionStore);
         Services.AddSingleton<IContentSourceStore>(sources ?? new FakeContentSourceStore());
         Services.AddSingleton<ICreatorSuppressionStore>(suppressionStore ?? new FakeCreatorSuppressionStore());
         Services.AddSingleton<ICreatorIdentityResolver>(identityResolver ?? new FakeCreatorIdentityResolver());
