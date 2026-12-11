@@ -11,8 +11,8 @@ public sealed class OracleTagShadowComparerTests
             new CardFact { Name = name, Quantity = 1, TypeLine = "Instant", OracleText = "Counter target spell." });
 
     private static OracleTagShadowComparison Compare(OracleTagShadowCard[] cards,
-        Func<Guid, IReadOnlyList<string>> roles, string[]? mapped = null, int examples = 25) =>
-        OracleTagShadowComparer.Compare(cards, roles, mapped ?? [CutLabRoleKeys.InteractionTargeted], examples);
+        Func<Guid, IReadOnlyList<string>> roles, string[]? mapped = null) =>
+        OracleTagShadowComparer.Compare(cards, roles, mapped ?? [CutLabRoleKeys.InteractionTargeted]);
 
     private static void VerifyHand(OracleTagShadowCard card) =>
         Assert.Contains(CutLabRoleKeys.InteractionTargeted,
@@ -43,8 +43,8 @@ public sealed class OracleTagShadowComparerTests
         Assert.Equal(1, role.HandOnly);
         Assert.Equal(1, role.TagOnly);
         Assert.Equal(0d, role.Agreement);
-        Assert.Equal(counter, Assert.Single(role.HandOnlyExamples));
-        Assert.Equal(draw, Assert.Single(role.TagOnlyExamples));
+        Assert.Equal(counter, Assert.Single(role.HandOnlyDisagreements));
+        Assert.Equal(draw, Assert.Single(role.TagOnlyDisagreements));
     }
 
     [Fact]
@@ -65,16 +65,13 @@ public sealed class OracleTagShadowComparerTests
     }
 
     [Fact]
-    public void Report_Examples_OrderedByEdhrecRank_NullsLast()
+    public void Report_Disagreements_OrderedByEdhrecRank_NullsLast()
     {
         var cards = new[] { Card("Z"), Card("B", 1), Card("A", 1), Card("C", 2) };
         foreach (var card in cards) VerifyHand(card);
         var all = Assert.Single(Compare(cards, _ => []).Roles);
-        Assert.Equal(new[] { "A", "B", "C", "Z" }, all.HandOnlyExamples.Select(card => card.Name));
-        var limited = Assert.Single(Compare(cards, _ => [], examples: 2).Roles);
-        Assert.Equal(4, limited.HandOnly);
-        Assert.Equal(new[] { "A", "B" }, limited.HandOnlyExamples.Select(card => card.Name));
-        Assert.Equal(new[] { "A", "B", "C", "Z" }, limited.HandOnlyDisagreements.Select(card => card.Name));
+        Assert.Equal(4, all.HandOnly);
+        Assert.Equal(new[] { "A", "B", "C", "Z" }, all.HandOnlyDisagreements.Select(card => card.Name));
     }
 
     [Fact]

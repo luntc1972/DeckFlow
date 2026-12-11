@@ -96,10 +96,10 @@ internal static class OracleTagShadowReportCommandRunner
 
             var slices = new[]
             {
-                (Name: "Commander-legal", Result: OracleTagShadowComparer.Compare(commanderCards, provider.GetRoles, mapped, examples)),
-                (Name: "cEDH staples", Result: OracleTagShadowComparer.Compare(stapleCards, provider.GetRoles, mapped, examples)),
+                (Name: "Commander-legal", Result: OracleTagShadowComparer.Compare(commanderCards, provider.GetRoles, mapped)),
+                (Name: "cEDH staples", Result: OracleTagShadowComparer.Compare(stapleCards, provider.GetRoles, mapped)),
             };
-            (markdown, csv) = Render(slices, entry.UpdatedAt, map.Version, bulkCount);
+            (markdown, csv) = Render(slices, entry.UpdatedAt, map.Version, bulkCount, examples);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
             or JsonException or FormatException or InvalidOperationException or OracleTagMapException or HttpRequestException)
@@ -127,7 +127,7 @@ internal static class OracleTagShadowReportCommandRunner
     }
 
     private static (string Markdown, string Csv) Render(
-        IReadOnlyList<(string Name, OracleTagShadowComparison Result)> slices, string updatedAt, int version, int bulkCount)
+        IReadOnlyList<(string Name, OracleTagShadowComparison Result)> slices, string updatedAt, int version, int bulkCount, int examples)
     {
         var md = new StringBuilder();
         md.AppendLine("# Oracle tag shadow report");
@@ -153,16 +153,16 @@ internal static class OracleTagShadowReportCommandRunner
             md.AppendLine($"Cards with no mapped tag roles: {result.NoMappedTagRoles}");
             foreach (var role in result.Roles)
             {
-                foreach (var (bucket, cards, disagreements) in new[]
+                foreach (var (bucket, disagreements) in new[]
                 {
-                    ("hand-only", role.HandOnlyExamples, role.HandOnlyDisagreements),
-                    ("tag-only", role.TagOnlyExamples, role.TagOnlyDisagreements)
+                    ("hand-only", role.HandOnlyDisagreements),
+                    ("tag-only", role.TagOnlyDisagreements)
                 })
                 {
                     md.AppendLine();
                     md.AppendLine($"### {role.Role}: {bucket}");
-                    if (cards.Count == 0) md.AppendLine("None.");
-                    foreach (var card in cards)
+                    if (examples == 0 || disagreements.Count == 0) md.AppendLine("None.");
+                    foreach (var card in disagreements.Take(examples))
                     {
                         var rank = card.EdhrecRank?.ToString(CultureInfo.InvariantCulture) ?? "";
                         md.AppendLine($"- {MarkdownName(card.Name)} ({card.OracleId}; EDHREC rank: {(rank.Length == 0 ? "unknown" : rank)})");
