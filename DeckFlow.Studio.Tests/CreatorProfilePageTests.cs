@@ -169,15 +169,26 @@ public sealed class CreatorProfilePageTests : BunitContext
         Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void Index_EmptyModel_UsesSharedFormCardFieldsAndPrimaryRun()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Index_EmptyModel_UsesSharedFormCardFieldsAndPrimaryRun(bool withCreators)
     {
-        var document = new HtmlParser().ParseDocument(RenderModel(new CreatorProfileViewModel()));
+        var cut = Render<CreatorProfileForm>(p => p
+            .Add(x => x.Model, new CreatorProfileViewModel())
+            .Add(x => x.Creators, withCreators ? new[] { new CreatorPickerOption("Sample", "sample") } : null));
+        var document = new HtmlParser().ParseDocument(cut.Markup);
         var form = Assert.Single(document.QuerySelectorAll("form.card[aria-label='Creator profile run form']"));
         Assert.Equal(4, form.QuerySelectorAll(".mb-3").Length);
         var ids = new[] { "creator-profile-slug", "creator-profile-username", "creator-profile-platform", "creator-profile-force-refresh" };
         Assert.Equal(ids, form.QuerySelectorAll(".mb-3").Select(field => field.QuerySelector("label")?.GetAttribute("for")).ToArray());
         Assert.Equal(ids, form.QuerySelectorAll(".mb-3").Select(field => field.QuerySelector("[id]")?.Id).ToArray());
+        if (withCreators)
+        {
+            var slugField = form.QuerySelectorAll(".mb-3")[0];
+            var fieldIds = slugField.QuerySelectorAll("[id]").Select(field => field.Id).ToArray();
+            Assert.Equal(new[] { "creator-profile-slug", "creator-profile-saved-creator" }, fieldIds);
+        }
         Assert.Null(form.QuerySelector("table"));
         var button = Assert.Single(form.QuerySelectorAll("button[type='submit'].btn.btn-primary"));
         Assert.Equal("Run Crawl + Measure", button.TextContent.Trim());
