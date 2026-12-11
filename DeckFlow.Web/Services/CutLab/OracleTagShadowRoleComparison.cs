@@ -15,5 +15,12 @@ public sealed record OracleTagShadowRoleComparison(string Role, int Both,
     public int TagOnly => TagOnlyDisagreements.Count;
 
     /// <summary>Gets intersection divided by union, or zero for an empty union.</summary>
-    public double Agreement => Both + HandOnly + TagOnly == 0 ? 0 : (double)Both / (Both + HandOnly + TagOnly);
+    public double Agreement
+    {
+        get
+        {
+            var union = Both + HandOnly + TagOnly;
+            return union == 0 ? 0 : (double)Both / union;
+        }
+    }
 }
