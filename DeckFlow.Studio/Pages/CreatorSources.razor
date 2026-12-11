@@ -100,7 +100,7 @@
                                     <span>@ProfileLabel(profileLink)</span>
                                     @if (profileLink is not null)
                                     {
-                                        <a href="@($"creator-profile?slug={Uri.EscapeDataString(slug)}")">@(profileLink?.Platform is not null ? "Update profile" : "Build profile")</a>
+                                        <a href="@($"creator-profile?slug={Uri.EscapeDataString(slug)}")">@(profileLink.HasSavedSource ? "Update profile" : "Build profile")</a>
                                     }
                                 }
                                 else
@@ -165,7 +165,7 @@
             return $"measured {measuredUtc.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}";
         }
 
-        return link?.Platform is not null ? $"{link.Platform}: {link.Username}" : "—";
+        return link is { HasSavedSource: true } ? $"{link.Platform}: {link.Username}" : "—";
     }
 
     private bool _loading = true;

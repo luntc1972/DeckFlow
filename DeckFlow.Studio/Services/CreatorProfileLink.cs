@@ -6,6 +6,9 @@ public sealed record CreatorProfileLink
     /// <summary>Gets the saved deck platform, if any.</summary>
     public string? Platform { get; init; }
 
+    /// <summary>Gets whether a saved deck source exists.</summary>
+    public bool HasSavedSource => Platform is not null;
+
     /// <summary>Gets the saved platform username, if any.</summary>
     public string? Username { get; init; }
 
