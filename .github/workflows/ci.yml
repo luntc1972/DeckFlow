@@ -1,6 +1,6 @@
 name: CI
 
-# CI gate: format checks, .NET + Vitest unit tests, four Playwright shards,
+# CI gate: format checks, .NET + Vitest unit tests, five Playwright shards,
 # and a merged HTML report. The C# build invokes the local TypeScript compiler
 # (node ./node_modules/typescript/bin/tsc via the CompileTypeScriptAssets MSBuild
 # target), so `npm ci` MUST run before `dotnet build` to populate node_modules.
@@ -92,8 +92,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shardIndex: [1, 2, 3, 4]
-        shardTotal: [4]
+        shardIndex: [1, 2, 3, 4, 5]
+        shardTotal: [5]
+    env:
+      # Why: shards are contiguous count ranges, with slow cut-lab specs first in each Chromium project. These range sizes balance duration in run 48835540904.
+      # Why: the weight count must equal shardTotal. Recompute the weights when shard job times drift more than ~1.5m apart.
+      PWTEST_SHARD_WEIGHTS: '140:153:240:52:306'
 
     steps:
       - name: Checkout
@@ -212,6 +216,29 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.pw-version.outputs.key }}
+
+      # Why: shard weights are an internal Playwright API. Compare weighted and count-based listings to warn if Playwright silently falls back.
+      - name: Check Playwright still applies shard weights
+        working-directory: DeckFlow.Web
+        continue-on-error: true
+        run: |
+          set +e
+          shard="${{ matrix.shardIndex }}/${{ matrix.shardTotal }}"
+          weighted=$(npx playwright test --list --shard="$shard" --reporter=list 2>/dev/null)
+          weighted_status=$?
+          counted=$(env -u PWTEST_SHARD_WEIGHTS npx playwright test --list --shard="$shard" --reporter=list 2>/dev/null)
+          counted_status=$?
+          weighted=$(grep '^  \[' <<< "$weighted")
+          counted=$(grep '^  \[' <<< "$counted")
+
+          if (( weighted_status != 0 || counted_status != 0 )) || [ -z "$weighted" ] || [ -z "$counted" ]; then
+            echo "::warning title=Shard weights probe failed::Shard $shard could not compare test listings (weighted status $weighted_status, counted status $counted_status)."
+          elif [ "$weighted" = "$counted" ]; then
+            echo "::warning title=Shard weights ignored::Playwright no longer applies PWTEST_SHARD_WEIGHTS. Shard $shard fell back to equal test counts. Re-derive the weights."
+          else
+            echo "Playwright applied shard weights on shard $shard."
+          fi
+          exit 0
 
       # Why: in CI only, CLI --reporter overrides the config reporter, leaving playwright.config.ts untouched for local runs; the legality-stub web server starts on every shard, but its tests run on one shard.
       - name: Run Playwright E2E shard
