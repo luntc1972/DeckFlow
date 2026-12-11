@@ -635,9 +635,4 @@ public sealed class CreatorProfileCoordinatorTests
                 DecksWithCategoryPair = new Dictionary<string, int>(),
             },
         };
-
-    /// <summary>
-    /// Stateful in-memory stand-in for <see cref="ICreatorProfileSourceStore"/> recording every
-    /// upsert so facts can assert what the controller persisted.
-    /// </summary>
 }

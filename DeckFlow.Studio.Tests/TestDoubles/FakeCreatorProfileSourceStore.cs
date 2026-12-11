@@ -2,6 +2,10 @@ using DeckFlow.Core.Content;
 
 namespace DeckFlow.Studio.Tests;
 
+/// <summary>
+/// In-memory stand-in for <see cref="ICreatorProfileSourceStore"/> that records reads and upserts
+/// and supports configured read failures for tests.
+/// </summary>
 internal sealed class FakeCreatorProfileSourceStore(CreatorProfileSource? existing = null) : ICreatorProfileSourceStore
 {
     public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
