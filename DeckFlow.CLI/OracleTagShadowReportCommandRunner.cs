@@ -76,18 +76,17 @@ internal static class OracleTagShadowReportCommandRunner
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (string.IsNullOrWhiteSpace(line)) continue;
-                    using var document = JsonDocument.Parse(line);
-                    var data = document.RootElement.Deserialize<ScryfallCardData>()
+                    var data = JsonSerializer.Deserialize<ScryfallCardData>(line)
                         ?? throw new FormatException("Bulk line must contain a card.");
-                    var projection = document.RootElement.Deserialize<CardProjection>()
+                    var projection = JsonSerializer.Deserialize<CardProjection>(line)
                         ?? throw new FormatException("Bulk line must contain card report fields.");
                     if (!Guid.TryParse(data.OracleId, out var oracleId))
-                        throw new FormatException($"Invalid oracle_id for {data.Name}.");
+                        throw new FormatException($"Invalid oracle_id for {projection.Name}.");
                     bulkCount++;
                     var legal = projection.Legalities?.GetValueOrDefault("commander") == "legal";
-                    var staple = staples.Contains(data.Name);
+                    var staple = staples.Contains(projection.Name);
                     if (!legal && !staple) continue;
-                    var card = new OracleTagShadowCard(oracleId, data.Name, projection.EdhrecRank,
+                    var card = new OracleTagShadowCard(oracleId, projection.Name, projection.EdhrecRank,
                         ScryfallCardFactMapper.ToCardFact(data, 1));
                     if (legal) commanderCards.Add(card);
                     if (staple) stapleCards.Add(card);
@@ -190,6 +189,7 @@ internal static class OracleTagShadowReportCommandRunner
         .Replace("`", "\\`").Replace("\r", " ").Replace("\n", " ");
 
     private sealed record CardProjection(
+        [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("edhrec_rank")] int? EdhrecRank,
         [property: JsonPropertyName("legalities")] Dictionary<string, string>? Legalities);
 }
