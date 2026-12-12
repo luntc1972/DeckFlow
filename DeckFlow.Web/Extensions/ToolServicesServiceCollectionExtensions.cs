@@ -31,6 +31,7 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddDeckFlowBundledDataProviders();
         services.AddSingleton<IRoleFloorBaselineProvider, RoleFloorBaselineProvider>();
         services.AddSingleton<ICommanderStapleProvider, CommanderStapleProvider>();
+        services.AddSingleton<IOracleTagRoleIndexProvider, OracleTagRoleIndexProvider>();
         services.AddDeckFlowPromptVariants();
         services.AddDeckFlowPacketServices();
         services.AddSingleton<EdhrecCardLookup>();

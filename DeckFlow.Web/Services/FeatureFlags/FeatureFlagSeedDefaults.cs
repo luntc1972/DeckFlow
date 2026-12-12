@@ -41,6 +41,7 @@ internal static class FeatureFlagSeedDefaults
         ["analysis.manabase.keep-shapes"] = false,
         ["analysis.manabase.focused-tier"] = false,
         ["analysis.cut-lab.commander-floors"] = false,
+        ["analysis.cut-lab.oracle-tag-roles"] = false,
         ["analysis.cut-lab.functional-twins"] = false,
         ["analysis.cut-lab.proven-equivalence"] = false,
         ["analysis.manabase.source-list"] = false,

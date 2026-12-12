@@ -57,22 +57,25 @@ public sealed class OracleTagRoleIndexProviderTests
     }
 
     [Fact]
-    public void Csproj_IndexContent_CopyToPublishDirectoryNever()
+    public void Csproj_IndexContent_CopyToPublishDirectoryPreserveNewest()
     {
         var project = XDocument.Load(Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "DeckFlow.Web.csproj"));
         var content = Assert.Single(project.Descendants("Content"),
             item => (string?)item.Attribute("Update") == @"Data\oracle-tag-role-index\*.json");
         Assert.Equal("PreserveNewest", (string?)content.Element("CopyToOutputDirectory"));
-        Assert.Equal("Never", (string?)content.Element("CopyToPublishDirectory"));
+        Assert.Equal("PreserveNewest", (string?)content.Element("CopyToPublishDirectory"));
     }
 
     [Fact]
-    public async Task NotRegisteredInWebDi()
+    public async Task RegisteredInWebDi_AsSingletonLoadingShippedIndex()
     {
         using var dataDirectory = new RealHostDataDirectory();
-        await using var app = Program.BuildApp(Array.Empty<string>());
+        await using var app = Program.BuildApp(new[] { "--contentRoot", Path.Combine(RepoPaths.Root(), "DeckFlow.Web") });
         using var scope = app.Services.CreateScope();
-        Assert.Null(scope.ServiceProvider.GetService<IOracleTagRoleIndexProvider>());
+        var provider = scope.ServiceProvider.GetRequiredService<IOracleTagRoleIndexProvider>();
+        Assert.Same(provider, app.Services.GetRequiredService<IOracleTagRoleIndexProvider>());
+        Assert.Equal(OracleTagRoleIndexLoadStatus.Loaded, provider.LoadStatus);
+        Assert.Equal(3, provider.Index!.MapVersion);
     }
 
     private static void AssertFailed(OracleTagRoleIndexProvider provider, OracleTagRoleIndexLoadStatus status)

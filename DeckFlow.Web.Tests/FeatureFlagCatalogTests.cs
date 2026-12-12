@@ -1,3 +1,4 @@
+using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 
 using Xunit;
@@ -65,6 +66,7 @@ public sealed class FeatureFlagCatalogTests
     [InlineData("analysis.manabase.restricted-lands")]
     [InlineData("analysis.manabase.cedh-land-target")]
     [InlineData("analysis.manabase.baseline")]
+    [InlineData(CutLabTagRoleMerger.OracleTagRolesFlagKey)]
     public void Describe_EverySeededFlag_HasNonEmptyDescription(string key)
     {
         string description = FeatureFlagCatalog.Describe(key);

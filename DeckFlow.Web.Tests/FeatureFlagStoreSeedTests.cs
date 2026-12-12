@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading.Tasks;
+using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Data.Sqlite;
 using Xunit;
@@ -78,6 +79,7 @@ public sealed class FeatureFlagStoreSeedTests : IDisposable
     [InlineData("analysis.manabase.restricted-lands", false)] // restricted-land approximation dark launch
     [InlineData("analysis.manabase.cedh-land-target", false)] // cEDH land-target dark launch
     [InlineData("analysis.manabase.baseline", false)] // community baseline dark launch
+    [InlineData(CutLabTagRoleMerger.OracleTagRolesFlagKey, false)]
     public async Task EnsureSchema_SeedsManabaseFlags_AtExpectedDefault(string key, bool expectedOn)
     {
         var store = new FeatureFlagStore(_dbPath);
