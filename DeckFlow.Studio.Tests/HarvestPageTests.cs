@@ -919,6 +919,85 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
+        public async Task Browse_ReopensWithVisibleRowAfterExternalUnskip()
+        {
+            var skipped = new FakeSkippedVideoStore();
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid("browse-video", "Browse title") }, new MapBlockedStore(), new MapSiteIndexStore(),
+                skipped: skipped);
+            await BrowseChannelAsync(cut);
+            await cut.Find("button[aria-label='Skip Browse title']")
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            await cut.InvokeAsync(() => cut.Find("#showHiddenVideos").Change(true));
+            Assert.Single(cut.FindAll("button[aria-label='Un-skip Browse title']"));
+
+            cut.Dispose();
+            Assert.True(await skipped.RemoveSkipAsync("browse-video"));
+            Services.GetRequiredService<HarvestSessionState>().InvalidatePendingEligibility();
+
+            var reopened = Render<Harvest>();
+            WaitForPageReady(reopened);
+            Assert.DoesNotContain("Hidden (skipped / blocked)", reopened.Markup);
+            Assert.Empty(reopened.FindAll("button[aria-label='Un-skip Browse title']"));
+            Assert.Single(reopened.FindAll("input[aria-label='Select Browse title']"));
+        }
+
+        [Fact]
+        public async Task Browse_ReopensWithoutBlockedBadgeAfterExternalUnblock()
+        {
+            var blocked = new MapBlockedStore();
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid("browse-video", "Browse title") }, blocked, new MapSiteIndexStore());
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Block Browse title']").Click());
+            blocked.Blocked.Add("browse-video");
+            await cut.Find("button[aria-label='Confirm block Browse title']")
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            await cut.InvokeAsync(() => cut.Find("#showHiddenVideos").Change(true));
+            Assert.Single(cut.FindAll("button[aria-label='Un-block Browse title']"));
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            Assert.Contains(">Blocked<", cut.Markup);
+
+            cut.Dispose();
+            Assert.True(blocked.Blocked.Remove("browse-video"));
+            Services.GetRequiredService<HarvestSessionState>().InvalidatePendingEligibility();
+
+            var reopened = Render<Harvest>();
+            WaitForPageReady(reopened);
+            Assert.DoesNotContain("Hidden (skipped / blocked)", reopened.Markup);
+            Assert.Empty(reopened.FindAll("button[aria-label='Un-block Browse title']"));
+            Assert.DoesNotContain(">Blocked<", reopened.Markup);
+            Assert.Single(reopened.FindAll("input[aria-label='Select Browse title']"));
+        }
+
+        [Fact]
+        public async Task Browse_ReopensWithSelectionWhenEligibilityIsUnchanged()
+        {
+            var badgeLookups = 0;
+            var blocked = new MapBlockedStore
+            {
+                BlockLookup = (_, _) =>
+                {
+                    badgeLookups++;
+                    return Task.FromResult(false);
+                },
+            };
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid("browse-video", "Browse title") }, blocked, new MapSiteIndexStore());
+            await BrowseChannelAsync(cut);
+            const string selection = "input[aria-label='Select Browse title']";
+            await cut.InvokeAsync(() => cut.Find(selection).Change(true));
+            Assert.True(cut.Find(selection).HasAttribute("checked"));
+
+            var lookupsBeforeReopen = badgeLookups;
+            cut.Dispose();
+            var reopened = Render<Harvest>();
+            WaitForPageReady(reopened);
+            Assert.True(reopened.Find(selection).HasAttribute("checked"));
+            Assert.Equal(lookupsBeforeReopen, badgeLookups);
+        }
+
+        [Fact]
         public async Task Harvest_ReopensWithBrowseQueueLogsAndCompletedResults()
         {
             const string queuedVideoId = "pasted12345";

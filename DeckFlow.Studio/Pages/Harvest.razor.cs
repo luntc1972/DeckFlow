@@ -193,6 +193,7 @@ public partial class Harvest
             || input.Contains("playlist?", StringComparison.OrdinalIgnoreCase);
 
         var pageToken = Cts.Token;
+        var eligibilityVersion = SessionState.PendingEligibilityVersion;
         try
         {
             // Why: Task.Run moves the lister off the Blazor sync context (Pattern 2 — Pitfall 1).
@@ -253,6 +254,7 @@ public partial class Harvest
 
             SessionState.ChannelVideos = candidates;
             _skippedVideoIds = skippedIds;
+            SessionState.BrowseEligibilityVersion = eligibilityVersion;
             // SUI-05: reset creator filter when browsing a new channel so stale A-filter doesn't carry over.
             _browsCreatorFilter = string.Empty;
             _allChannelSelected = false;
@@ -1101,6 +1103,14 @@ public partial class Harvest
             {
                 await LoadPendingDistillAsync();
             }
+
+            var eligibilityVersion = SessionState.PendingEligibilityVersion;
+            // Why: exclusions changed elsewhere can leave the cached skip set and badges stale.
+            // Why: unchanged eligibility lets the circuit restore the browse rows and selections as-is.
+            if (!_disposed && _channelVideos.Count > 0 && eligibilityVersion != SessionState.BrowseEligibilityVersion)
+            {
+                await RefreshCachedBrowseAsync(eligibilityVersion, Cts.Token);
+            }
         }
         finally
         {
@@ -1416,11 +1426,28 @@ public partial class Harvest
         }
     }
 
-    private async Task RefreshBadgesAsync(IReadOnlyList<string> videoIds)
+    private async Task RefreshCachedBrowseAsync(int eligibilityVersion, CancellationToken pageToken)
+    {
+        try
+        {
+            var skippedIds = await LoadExcludedVideoIdsAsync(pageToken, includeBlocked: false);
+            await RefreshBadgesAsync(_channelVideos.Select(vm => vm.VideoId).ToArray(), pageToken);
+            pageToken.ThrowIfCancellationRequested();
+            _skippedVideoIds = skippedIds;
+            SessionState.BrowseEligibilityVersion = eligibilityVersion;
+        }
+        catch (Exception)
+        {
+            // Why: store failures are non-fatal. Leave the version stale so the next visit can retry.
+        }
+    }
+
+    private async Task RefreshBadgesAsync(IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default)
     {
         foreach (var videoId in videoIds)
         {
-            var newStatus = await StatusResolver.ResolveStatusAsync(videoId);
+            var newStatus = await StatusResolver.ResolveStatusAsync(videoId, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
             var channelVm = _channelVideos.FirstOrDefault(v => v.VideoId == videoId);
             if (channelVm is not null)

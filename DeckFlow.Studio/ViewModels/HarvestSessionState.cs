@@ -103,6 +103,7 @@ public sealed class HarvestSessionState : IDisposable
 
     internal int PendingEligibilityVersion { get; private set; }
     internal int PendingRowsEligibilityVersion { get; set; }
+    internal int BrowseEligibilityVersion { get; set; }
     internal bool PendingLoaded { get; set; }
     internal bool PendingLoadSettled { get; set; }
     internal bool AllPendingSelected { get; set; }
