@@ -573,8 +573,11 @@ public sealed class AgentRunStore
             }
         }
 
-        return latest is { Freshness: AgentEvidenceFreshness.Fresh,
-            Status: AgentEvidenceStatus.Available or AgentEvidenceStatus.Partial or AgentEvidenceStatus.NoData }
+        return latest is
+        {
+            Freshness: AgentEvidenceFreshness.Fresh,
+            Status: AgentEvidenceStatus.Available or AgentEvidenceStatus.Partial or AgentEvidenceStatus.NoData
+        }
             ? latest.ComboInventory
             : null;
     }
