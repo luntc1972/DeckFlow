@@ -25,6 +25,9 @@ public sealed class VideoViewModel
     /// <summary>Resolved harvest/distill status badge; mutated as the row is harvested.</summary>
     public VideoStatus Status { get; set; }
 
+    /// <summary>The stored reason for the current status, when available.</summary>
+    public string? StatusReason { get; set; }
+
     /// <summary>Whether the operator has selected this row for the next action.</summary>
     public bool Selected { get; set; }
 

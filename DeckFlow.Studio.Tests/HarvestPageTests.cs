@@ -682,6 +682,62 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
+        public async Task PendingDistill_FailedVideo_RendersDangerBadgeAndCanBeSelected()
+        {
+            var distill = new RecordingDistillOrchestrator
+            {
+                Pending = new[] { Pending("failed-video", "failed") },
+            };
+
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(),
+                new MapBlockedStore(),
+                new MapSiteIndexStore(),
+                distill: distill);
+
+            cut.WaitForAssertion(() =>
+            {
+                var row = cut.Find("input[aria-label='Select failed-video']").Closest("tr")!;
+                Assert.Equal("Failed", row.QuerySelector(".badge")?.TextContent);
+                Assert.Contains("bg-danger", row.QuerySelector(".badge")!.ClassList);
+            });
+
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select failed-video']").Change(true));
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains("Videos ready to distill: 1", cut.Markup);
+                var button = cut.FindAll("button").First(b => b.TextContent.Contains("Run Distill", StringComparison.Ordinal));
+                Assert.False(button.HasAttribute("disabled"));
+            });
+        }
+
+        [Theory]
+        [InlineData("failed")]
+        [InlineData("filtered")]
+        public void PendingDistill_RendersStoredReasonUnderTitle(string status)
+        {
+            const string reason = "Stored distill reason";
+            var distill = new RecordingDistillOrchestrator
+            {
+                Pending = new[] { Pending("reason-video", status) with { DistillReason = reason } },
+            };
+
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(),
+                new MapBlockedStore(),
+                new MapSiteIndexStore(),
+                distill: distill);
+
+            cut.WaitForAssertion(() =>
+            {
+                var title = cut.Find("input[aria-label='Select reason-video']").Closest("tr")!.QuerySelector("td a")!;
+                Assert.Equal(reason, title.NextElementSibling?.TextContent);
+                Assert.Contains("text-muted", title.NextElementSibling!.ClassList);
+            });
+        }
+
+        [Fact]
         public void PendingDistill_AutoLoadsOnInit_WithoutClick()
         {
             // The distill list populates on page init so harvested-but-not-distilled videos are

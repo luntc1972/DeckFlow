@@ -502,15 +502,14 @@ public partial class Harvest
             _pendingDistillVideos = pending
                 .Select(
                     p => new VideoViewModel(
-                        p.YoutubeVideoId,
+                        p.YoutubeVideoId!,
                         p.VideoUrl,
                         p.Title,
                         p.PublishedUtc,
-                        string.Equals(p.DistillStatus, "filtered", StringComparison.Ordinal)
-                            ? VideoStatus.Filtered
-                            : VideoStatus.Harvested)
+                        VideoStatusMapping.FromPendingDistillStatus(p.DistillStatus))
                     {
                         Selected = false,
+                        StatusReason = p.DistillReason,
                     })
                 .ToList();
             _pendingLoaded = true;
