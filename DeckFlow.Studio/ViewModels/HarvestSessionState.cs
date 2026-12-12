@@ -5,8 +5,60 @@ namespace DeckFlow.Studio.ViewModels;
 /// <summary>
 /// Holds Harvest page inputs, rows, selections, and results for the current Studio circuit.
 /// </summary>
-public sealed class HarvestSessionState
+public sealed class HarvestSessionState : IDisposable
 {
+    internal sealed record RunnerCompletion(HarvestJobKind Kind);
+
+    private HarvestJobRunner? _runner;
+    private HarvestJobKind? _runningKind;
+    private volatile RunnerCompletion? _lastRunnerCompletion;
+
+    internal RunnerCompletion? LastRunnerCompletion => _lastRunnerCompletion;
+    internal RunnerCompletion? PendingRowsCompletion { get; set; }
+    internal RunnerCompletion? ObservedLogCompletion { get; set; }
+
+    internal void ObserveRunner(HarvestJobRunner runner)
+    {
+        if (_runner is not null)
+        {
+            return;
+        }
+
+        // Why: a job can finish between page instances, so completion tracking lives for the circuit.
+        _runner = runner;
+        runner.Changed += OnRunnerChanged;
+        _runningKind = runner.CurrentKind;
+    }
+
+    private void OnRunnerChanged(string? line)
+    {
+        if (line is not null)
+        {
+            return;
+        }
+
+        if (_runner?.CurrentKind is { } runningKind)
+        {
+            _runningKind = runningKind;
+        }
+        else if (_runningKind is { } completedKind)
+        {
+            _runningKind = null;
+            _lastRunnerCompletion = new RunnerCompletion(completedKind);
+        }
+    }
+
+    /// <summary>
+    /// Unsubscribes from the singleton runner when the circuit scope ends, allowing the circuit state to be collected.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_runner is not null)
+        {
+            _runner.Changed -= OnRunnerChanged;
+        }
+    }
+
     internal string SelectedCreatorRef { get; set; } = string.Empty;
     internal bool ShowAllVideos { get; set; }
     internal HashSet<string> SkippedVideoIds { get; set; } = new();
@@ -16,7 +68,7 @@ public sealed class HarvestSessionState
     internal int BrowseSkip { get; set; }
     internal bool ChannelBrowseDone { get; set; }
     internal string ChannelBrowseError { get; set; } = string.Empty;
-    internal List<VideoViewModel> ChannelVideos { get; } = new();
+    internal List<VideoViewModel> ChannelVideos { get; set; } = new();
     internal bool AllChannelSelected { get; set; }
     internal string LastBrowsedChannel { get; set; } = string.Empty;
     internal string PasteQueueText { get; set; } = string.Empty;
@@ -43,6 +95,8 @@ public sealed class HarvestSessionState
     internal bool DistillCancelled { get; set; }
     internal TimeSpan? DistillTotalElapsed { get; set; }
     internal List<VideoViewModel> PendingDistillVideos { get; set; } = new();
+    internal int PendingEligibilityVersion { get; set; }
+    internal int PendingRowsEligibilityVersion { get; set; }
     internal bool PendingLoaded { get; set; }
     internal bool PendingLoadSettled { get; set; }
     internal bool AllPendingSelected { get; set; }

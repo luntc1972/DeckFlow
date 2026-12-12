@@ -186,11 +186,6 @@ public partial class Harvest
 
         _isBrowsingChannel = true;
         _channelBrowseError = string.Empty;
-        _channelBrowseDone = false;
-        _channelVideos.Clear();
-        // SUI-05: reset creator filter when browsing a new channel so stale A-filter doesn't carry over.
-        _browsCreatorFilter = string.Empty;
-
         var input = _channelInput.Trim();
         // Why: detect a playlist URL by the presence of "list=" or "playlist?" in the input.
         // Channel URLs and handles never contain these tokens.
@@ -222,27 +217,28 @@ public partial class Harvest
                 ? _selectedCreatorRef
                 : null;
 
+            // Why: keep the previous result available until all badges and exclusions are resolved.
+            var candidates = new List<VideoViewModel>();
             // Resolve badges for each video at list-build time (HARV-03).
             foreach (var v in videos)
             {
                 var status = await StatusResolver.ResolveStatusAsync(v.VideoId, pageToken);
                 pageToken.ThrowIfCancellationRequested();
-                _channelVideos.Add(new VideoViewModel(v.VideoId, v.Url, v.Title, v.PublishedUtc, status, v.ChannelId, v.ChannelTitle)
+                candidates.Add(new VideoViewModel(v.VideoId, v.Url, v.Title, v.PublishedUtc, status, v.ChannelId, v.ChannelTitle)
                 {
                     CreatorRef = browseCreatorRef,
                     BrowseSource = isPlaylist ? null : input,
                 });
             }
 
+            HashSet<string> skippedIds;
             // HSEL-02: load the skip set so skipped candidates are filtered out of selection.
             // Own try/catch — a store failure must NOT reach the browse catch, whose message
             // includes ex.Message and could leak the content-kb.db path (D-07). On failure the
             // filter just doesn't hide skips this round (non-fatal).
             try
             {
-                var skippedIds = await LoadExcludedVideoIdsAsync(pageToken, includeBlocked: false);
-                pageToken.ThrowIfCancellationRequested();
-                _skippedVideoIds = skippedIds;
+                skippedIds = await LoadExcludedVideoIdsAsync(pageToken, includeBlocked: false);
             }
             catch (OperationCanceledException)
             {
@@ -250,10 +246,16 @@ public partial class Harvest
             }
             catch (Exception)
             {
-                pageToken.ThrowIfCancellationRequested();
-                _skippedVideoIds = new();
+                skippedIds = new();
             }
 
+            pageToken.ThrowIfCancellationRequested();
+
+            SessionState.ChannelVideos = candidates;
+            _skippedVideoIds = skippedIds;
+            // SUI-05: reset creator filter when browsing a new channel so stale A-filter doesn't carry over.
+            _browsCreatorFilter = string.Empty;
+            _allChannelSelected = false;
             // Why: record last successfully-browsed channel (not playlist) so it can serve as
             // a fallback source hint for videos that lack ChannelId. Do NOT overwrite with a
             // playlist URL — a playlist spans channels and is not a valid channel source URL.
@@ -276,7 +278,6 @@ public partial class Harvest
         finally
         {
             _isBrowsingChannel = false;
-            _allChannelSelected = false;
         }
     }
 
@@ -322,6 +323,8 @@ public partial class Harvest
         {
             await SkippedStore.RemoveSkipAsync(vm.VideoId);
             _skippedVideoIds.Remove(vm.VideoId);
+            // Why: removing an exclusion can make a cached-out pending row eligible again.
+            SessionState.PendingEligibilityVersion++;
             await RefreshBadgesAsync(new[] { vm.VideoId });
         }
         catch (Exception)
@@ -351,6 +354,7 @@ public partial class Harvest
 
             if (result.Success)
             {
+                SessionState.PendingEligibilityVersion++;
                 await RefreshBadgesAsync(new[] { vm.VideoId });
             }
             else
@@ -392,6 +396,9 @@ public partial class Harvest
         try
         {
             await SkippedStore.AddSkipAsync(vm.VideoId, null);
+            // Why: once the row action succeeds, any earlier row-action error is stale.
+            _blockError = string.Empty;
+            _pendingActionError = false;
             _skippedVideoIds.Add(vm.VideoId);
             vm.Selected = false;
             RemovePendingVideo(vm.VideoId);
@@ -506,6 +513,8 @@ public partial class Harvest
             return;
         }
 
+        var completion = SessionState.LastRunnerCompletion;
+        var eligibilityVersion = SessionState.PendingEligibilityVersion;
         _loadingPending = true;
         _pendingLoadSettled = false;
         _pendingDistillMessage = string.Empty;
@@ -537,6 +546,8 @@ public partial class Harvest
                         StatusReason = p.DistillReason,
                     })
                 .ToList();
+            SessionState.PendingRowsCompletion = completion;
+            SessionState.PendingRowsEligibilityVersion = eligibilityVersion;
             _pendingLoaded = true;
             _pendingLoadSettled = true;
             _allPendingSelected = false;
@@ -1034,11 +1045,21 @@ public partial class Harvest
     /// </summary>
     protected override async Task OnInitializedAsync()
     {
+        SessionState.ObserveRunner(Runner);
         Runner.Changed += OnRunnerChanged;
+        var completion = SessionState.LastRunnerCompletion;
+        var logKind = Runner.CurrentKind;
         // Reconnect: seed the pane for whatever job is running so the live log reappears on return.
-        if (Runner.IsRunning)
+        // Why: an unobserved completion also needs the final log, even after the runner goes idle.
+        if (logKind is null && !ReferenceEquals(completion, SessionState.ObservedLogCompletion))
         {
-            if (Runner.CurrentKind == HarvestJobKind.LiveDistill)
+            logKind = completion?.Kind;
+            SessionState.ObservedLogCompletion = completion;
+        }
+
+        if (logKind is not null)
+        {
+            if (logKind == HarvestJobKind.LiveDistill)
             {
                 _distillLogLines = Runner.Log.ToList();
             }
@@ -1071,7 +1092,9 @@ public partial class Harvest
             // Why: populate the distill list on arrival so harvested-but-not-distilled videos are
             // visible without a separate click. Non-fatal — LoadPendingDistillAsync swallows failures.
             // Why: subsequent visits within the circuit preserve the loaded rows and their selections.
-            if (!_pendingLoaded && !_pendingLoadSettled)
+            if ((!_pendingLoaded && !_pendingLoadSettled)
+                || !ReferenceEquals(SessionState.LastRunnerCompletion, SessionState.PendingRowsCompletion)
+                || SessionState.PendingEligibilityVersion != SessionState.PendingRowsEligibilityVersion)
             {
                 await LoadPendingDistillAsync();
             }
@@ -1086,6 +1109,16 @@ public partial class Harvest
     // then re-render. A null line is a running-state transition (start/finish) — render only.
     private void OnRunnerChanged(string? line)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (line is null && !Runner.IsRunning)
+        {
+            SessionState.ObservedLogCompletion = SessionState.LastRunnerCompletion;
+        }
+
         if (line is not null)
         {
             if (Runner.CurrentKind == HarvestJobKind.LiveDistill)
@@ -1436,6 +1469,8 @@ public partial class Harvest
 
             if (result.Success)
             {
+                _blockError = string.Empty;
+                _pendingActionError = false;
                 RemovePendingVideo(vm.VideoId);
                 // Re-resolve the badge so the row flips to Blocked.
                 await RefreshBadgesAsync(new[] { vm.VideoId });
