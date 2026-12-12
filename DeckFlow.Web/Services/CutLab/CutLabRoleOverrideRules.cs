@@ -147,7 +147,9 @@ public static class CutLabRoleOverrideRules
             }
         }
 
-        if (roles.Contains("interaction-targeted") && roles.Contains("interaction-mass"))
+        bool baseHasBothInteractionRoles = baseRoles.Contains("interaction-targeted", StringComparer.Ordinal)
+            && baseRoles.Contains("interaction-mass", StringComparer.Ordinal);
+        if (!baseHasBothInteractionRoles && roles.Contains("interaction-targeted") && roles.Contains("interaction-mass"))
         {
             roles.Remove((roleOverride.Added ?? []).Contains("interaction-targeted", StringComparer.Ordinal)
                 ? "interaction-mass"

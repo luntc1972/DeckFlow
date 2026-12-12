@@ -121,6 +121,9 @@ public sealed record CutLabAnalyzedCard(
     /// <summary>Whether the card is the resolved commander. Defaults to <see langword="false"/>.</summary>
     public bool IsCommander { get; init; }
 
+    /// <summary>Effective roles supplied by oracle tags for this card.</summary>
+    public IReadOnlyList<string> TagSourcedRoles { get; init; } = [];
+
     /// <summary>Complete semantic provenance required for fail-closed equivalence evaluation.</summary>
     public CutLabSemanticProfile? SemanticProfile { get; init; }
 }
