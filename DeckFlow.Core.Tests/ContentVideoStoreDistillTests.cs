@@ -154,6 +154,21 @@ public sealed class ContentVideoStoreDistillTests : IDisposable
     }
 
     [Theory]
+    [InlineData("bad\u0000reason\r\nline two", "badreason line two")]
+    [InlineData("\u0000 \t", null)]
+    public async Task DistillStatusAsync_NormalizesReason(string reason, string? expectedReason)
+    {
+        var sourceId = await InsertSourceAsync("distill-normalized-reason-source");
+        var videoId = await InsertVideoWithTranscriptAsync(sourceId, "normalized-reason-video", TranscriptStatus.Captions);
+
+        await _videoStore.SetDistillStatusAsync(videoId, "failed", reason, CancellationToken.None);
+
+        var row = Assert.Single(await _videoStore.ListPendingDistillDisplayAsync(sourceId));
+        Assert.Equal("failed", row.DistillStatus);
+        Assert.Equal(expectedReason, row.DistillReason);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task DistillStatusAsync_UpgradesExistingTableWithoutReason(bool allowsFiltered)

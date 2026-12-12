@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Globalization;
+using System.Text;
 using Dapper;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Storage;
@@ -337,8 +338,44 @@ public sealed class ContentVideoStore : IContentVideoStore
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(new CommandDefinition(
             _connectionInfo.IsPostgres ? PostgresSetDistillStatusSql : SqliteSetDistillStatusSql,
-            new { videoId, status, reason, updatedUtc = DateTimeOffset.UtcNow },
+            new { videoId, status, reason = NormalizeDistillReason(reason), updatedUtc = DateTimeOffset.UtcNow },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
+    private static string? NormalizeDistillReason(string? reason)
+    {
+        if (reason is null)
+        {
+            return null;
+        }
+
+        // Why: PostgreSQL TEXT rejects NUL, and diagnostic text must never block a status write.
+        var normalized = new StringBuilder(reason.Length);
+        var needsSpace = false;
+        foreach (var rawCharacter in reason)
+        {
+            var character = rawCharacter is '\r' or '\n' or '\t' ? ' ' : rawCharacter;
+            if (char.IsControl(character))
+            {
+                continue;
+            }
+
+            if (char.IsWhiteSpace(character))
+            {
+                needsSpace = normalized.Length > 0;
+                continue;
+            }
+
+            if (needsSpace)
+            {
+                normalized.Append(' ');
+                needsSpace = false;
+            }
+
+            normalized.Append(character);
+        }
+
+        return normalized.Length == 0 ? null : normalized.ToString();
     }
 
     /// <inheritdoc />
