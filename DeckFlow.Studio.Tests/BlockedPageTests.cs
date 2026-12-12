@@ -15,7 +15,7 @@ public sealed class BlockedPageTests : BunitContext
 
     public BlockedPageTests()
     {
-        Services.AddScoped<HarvestSessionState>();
+        Services.AddHarvestSessionState();
     }
 
     private IRenderedComponent<Blocked> RenderBlocked(
@@ -99,7 +99,7 @@ public sealed class BlockedPageTests : BunitContext
             () =>
             {
                 Assert.Contains("abc123", fake.UnblockCalls);
-                Assert.Equal(initialVersion + 1, state.PendingEligibilityVersion);
+                state.AssertEligibilityBumped(initialVersion);
                 Assert.DoesNotContain("abc123", cut.Markup);
             },
             UnblockTimeout);

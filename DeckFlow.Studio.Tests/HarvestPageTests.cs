@@ -931,12 +931,14 @@ namespace DeckFlow.Studio.Tests
             await cut.InvokeAsync(() => cut.Find("#showHiddenVideos").Change(true));
             Assert.Single(cut.FindAll("button[aria-label='Un-skip Browse title']"));
 
-            cut.Dispose();
-            Assert.True(await skipped.RemoveSkipAsync("browse-video"));
-            Services.GetRequiredService<HarvestSessionState>().InvalidatePendingEligibility();
-
-            var reopened = Render<Harvest>();
-            WaitForPageReady(reopened);
+            var reopened = await ReopenHarvestAsync(cut, async () =>
+            {
+                Assert.True(await skipped.RemoveSkipAsync("browse-video"));
+                var state = Services.GetRequiredService<HarvestSessionState>();
+                var initialVersion = state.PendingEligibilityVersion;
+                state.InvalidatePendingEligibility();
+                state.AssertEligibilityBumped(initialVersion);
+            });
             Assert.DoesNotContain("Hidden (skipped / blocked)", reopened.Markup);
             Assert.Empty(reopened.FindAll("button[aria-label='Un-skip Browse title']"));
             Assert.Single(reopened.FindAll("input[aria-label='Select Browse title']"));
@@ -958,12 +960,15 @@ namespace DeckFlow.Studio.Tests
             await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
             Assert.Contains(">Blocked<", cut.Markup);
 
-            cut.Dispose();
-            Assert.True(blocked.Blocked.Remove("browse-video"));
-            Services.GetRequiredService<HarvestSessionState>().InvalidatePendingEligibility();
-
-            var reopened = Render<Harvest>();
-            WaitForPageReady(reopened);
+            var reopened = await ReopenHarvestAsync(cut, () =>
+            {
+                Assert.True(blocked.Blocked.Remove("browse-video"));
+                var state = Services.GetRequiredService<HarvestSessionState>();
+                var initialVersion = state.PendingEligibilityVersion;
+                state.InvalidatePendingEligibility();
+                state.AssertEligibilityBumped(initialVersion);
+                return Task.CompletedTask;
+            });
             Assert.DoesNotContain("Hidden (skipped / blocked)", reopened.Markup);
             Assert.Empty(reopened.FindAll("button[aria-label='Un-block Browse title']"));
             Assert.DoesNotContain(">Blocked<", reopened.Markup);
@@ -990,9 +995,7 @@ namespace DeckFlow.Studio.Tests
             Assert.True(cut.Find(selection).HasAttribute("checked"));
 
             var lookupsBeforeReopen = badgeLookups;
-            cut.Dispose();
-            var reopened = Render<Harvest>();
-            WaitForPageReady(reopened);
+            var reopened = await ReopenHarvestAsync(cut);
             Assert.True(reopened.Find(selection).HasAttribute("checked"));
             Assert.Equal(lookupsBeforeReopen, badgeLookups);
         }
@@ -2058,8 +2061,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.True(token.IsCancellationRequested);
                 await DisposeComponentsAsync();
 
-                var reopened = Render<Harvest>();
-                WaitForPageReady(reopened);
+                var reopened = RenderReadyHarvest();
                 release.SetResult(false);
                 await browse.WaitAsync(UiTimeout);
 
@@ -2449,7 +2451,7 @@ namespace DeckFlow.Studio.Tests
             // Why: Harvest page collaborators (Phase 82 SRP split) — the page now [Inject]s these
             // instead of the raw services directly, so bUnit's DI container needs them registered too.
             Services.AddSingleton(new HarvestQueueCoordinator(lister, resolver));
-            Services.AddScoped<HarvestSessionState>();
+            Services.AddHarvestSessionState();
             Services.AddSingleton(harvestRunner);
             Services.AddSingleton(new AutoApproveSettingsCoordinator(autoApproveSettingsStore, autoApproveSignal, index));
             Services.AddSingleton(new CreatorManagementCoordinator(creatorStore, maint, localSuppressionStore, TimeProvider.System, identityResolver ?? new FakeCreatorIdentityResolver(),
@@ -2509,6 +2511,25 @@ namespace DeckFlow.Studio.Tests
             await cut.InvokeAsync(() => cut.Find("#channelInput").Change("https://youtube.com/@chan"));
             await cut.InvokeAsync(() => cut.FindAll("button").First(b => b.TextContent.Contains("Browse", StringComparison.Ordinal)).Click());
             cut.WaitForAssertion(() => Assert.DoesNotContain("Fetching channel videos", cut.Markup), UiTimeout);
+        }
+
+        private async Task<IRenderedComponent<Harvest>> ReopenHarvestAsync(
+            IRenderedComponent<Harvest> cut, Func<Task>? afterDisposal = null)
+        {
+            cut.Dispose();
+            if (afterDisposal is not null)
+            {
+                await afterDisposal();
+            }
+
+            return RenderReadyHarvest();
+        }
+
+        private IRenderedComponent<Harvest> RenderReadyHarvest()
+        {
+            var cut = Render<Harvest>();
+            WaitForPageReady(cut);
+            return cut;
         }
 
         private static void WaitForPageReady(IRenderedComponent<Harvest> cut)

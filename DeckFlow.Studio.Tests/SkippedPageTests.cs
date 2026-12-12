@@ -14,7 +14,7 @@ public sealed class SkippedPageTests : BunitContext
 {
     public SkippedPageTests()
     {
-        Services.AddScoped<HarvestSessionState>();
+        Services.AddHarvestSessionState();
     }
 
     private IRenderedComponent<Skipped> RenderPage(FakeSkippedVideoStore store)
@@ -62,7 +62,7 @@ public sealed class SkippedPageTests : BunitContext
         {
             Assert.Contains("vid-1", store.RemoveCalls);
             Assert.Contains("No skipped videos", cut.Markup);
-            Assert.Equal(initialVersion + 1, state.PendingEligibilityVersion);
+            state.AssertEligibilityBumped(initialVersion);
         });
     }
 

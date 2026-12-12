@@ -101,6 +101,7 @@ public partial class Harvest
     private int _lastAddCount { get => SessionState.LastAddCount; set => SessionState.LastAddCount = value; }
     private string _lastAddInput { get => SessionState.LastAddInput; set => SessionState.LastAddInput = value; }
     private List<VideoViewModel> _queueVideos => SessionState.QueueVideos;
+    private int _queueRowsVersion;
     private bool _allQueueSelected { get => SessionState.AllQueueSelected; set => SessionState.AllQueueSelected = value; }
 
     // ── Section 3 harvest state ──────────────────────────────────────────────
@@ -239,7 +240,7 @@ public partial class Harvest
             // filter just doesn't hide skips this round (non-fatal).
             try
             {
-                skippedIds = await LoadExcludedVideoIdsAsync(pageToken, includeBlocked: false);
+                skippedIds = await LoadSkippedVideoIdsAsync(pageToken);
             }
             catch (OperationCanceledException)
             {
@@ -453,6 +454,7 @@ public partial class Harvest
             var result = await QueueCoordinator.FetchQueueAdditionsAsync(rawLines, _queueVideos, limit, pageToken);
             pageToken.ThrowIfCancellationRequested();
             _queueVideos.AddRange(result.AddedVideos);
+            _queueRowsVersion++;
             _lastAddCount = result.AddedCount;
             _pasteQueueText = string.Empty;
         }
@@ -484,6 +486,7 @@ public partial class Harvest
     private void RemoveFromQueue(VideoViewModel vm)
     {
         QueueCoordinator.RemoveFromQueue(_queueVideos, vm);
+        _queueRowsVersion++;
     }
 
     private void ToggleAllQueueSelections()
@@ -511,11 +514,13 @@ public partial class Harvest
     /// Loads harvested-but-not-yet-distilled videos across all enabled sources from the local DB so
     /// the operator can distill them after an app/circuit restart without re-browsing a channel.
     /// </summary>
-    private async Task LoadPendingDistillAsync()
+    private Task LoadPendingDistillAsync() => LoadPendingDistillAndReadSkippedIdsAsync();
+
+    private async Task<HashSet<string>?> LoadPendingDistillAndReadSkippedIdsAsync()
     {
         if (IsBusy)
         {
-            return;
+            return null;
         }
 
         var completion = SessionState.LastRunnerCompletion;
@@ -534,11 +539,13 @@ public partial class Harvest
             pageToken.ThrowIfCancellationRequested();
 
             // Why: the pending projection tracks distill status. Operator exclusions live in the skip and block stores.
-            var excludedIds = await LoadExcludedVideoIdsAsync(pageToken, includeBlocked: true);
+            var skippedIds = await LoadSkippedVideoIdsAsync(pageToken);
+            var blocked = await BlockedStore.ListBlockedAsync(pageToken);
+            var blockedIds = blocked.Select(v => v.YoutubeVideoId).ToHashSet(StringComparer.Ordinal);
 
             pageToken.ThrowIfCancellationRequested();
             _pendingDistillVideos = pending
-                .Where(p => !excludedIds.Contains(p.YoutubeVideoId!))
+                .Where(p => !skippedIds.Contains(p.YoutubeVideoId!) && !blockedIds.Contains(p.YoutubeVideoId!))
                 .Select(
                     p => new VideoViewModel(
                         p.YoutubeVideoId!,
@@ -556,6 +563,7 @@ public partial class Harvest
             _pendingLoaded = true;
             _pendingLoadSettled = true;
             _allPendingSelected = false;
+            return skippedIds;
         }
         catch (Exception) when (pageToken.IsCancellationRequested) { }
         catch (OperationCanceledException)
@@ -576,19 +584,14 @@ public partial class Harvest
                 await InvokeAsync(StateHasChanged);
             }
         }
+
+        return null;
     }
 
-    private async Task<HashSet<string>> LoadExcludedVideoIdsAsync(CancellationToken pageToken, bool includeBlocked)
+    private async Task<HashSet<string>> LoadSkippedVideoIdsAsync(CancellationToken pageToken)
     {
         var skipped = await SkippedStore.ListSkippedAsync(pageToken);
-        var ids = skipped.Select(v => v.YoutubeVideoId);
-        if (includeBlocked)
-        {
-            var blocked = await BlockedStore.ListBlockedAsync(pageToken);
-            ids = ids.Concat(blocked.Select(v => v.YoutubeVideoId));
-        }
-
-        return ids.ToHashSet(StringComparer.Ordinal);
+        return skipped.Select(v => v.YoutubeVideoId).ToHashSet(StringComparer.Ordinal);
     }
 
     private void RemovePendingVideo(string videoId)
@@ -1097,11 +1100,13 @@ public partial class Harvest
             // Why: populate the distill list on arrival so harvested-but-not-distilled videos are
             // visible without a separate click. Non-fatal — LoadPendingDistillAsync swallows failures.
             // Why: subsequent visits within the circuit preserve the loaded rows and their selections.
+            var pendingEligibilityVersion = SessionState.PendingEligibilityVersion;
+            HashSet<string>? skippedIds = null;
             if ((!_pendingLoaded && !_pendingLoadSettled)
                 || !ReferenceEquals(SessionState.LastRunnerCompletion, SessionState.PendingRowsCompletion)
-                || SessionState.PendingEligibilityVersion != SessionState.PendingRowsEligibilityVersion)
+                || pendingEligibilityVersion != SessionState.PendingRowsEligibilityVersion)
             {
-                await LoadPendingDistillAsync();
+                skippedIds = await LoadPendingDistillAndReadSkippedIdsAsync();
             }
 
             var eligibilityVersion = SessionState.PendingEligibilityVersion;
@@ -1109,7 +1114,10 @@ public partial class Harvest
             // Why: unchanged eligibility lets the circuit restore the browse rows and selections as-is.
             if (!_disposed && _channelVideos.Count > 0 && eligibilityVersion != SessionState.BrowseEligibilityVersion)
             {
-                await RefreshCachedBrowseAsync(eligibilityVersion, Cts.Token);
+                await RefreshCachedBrowseAsync(
+                    eligibilityVersion,
+                    Cts.Token,
+                    pendingEligibilityVersion == eligibilityVersion ? skippedIds : null);
             }
         }
         finally
@@ -1426,11 +1434,12 @@ public partial class Harvest
         }
     }
 
-    private async Task RefreshCachedBrowseAsync(int eligibilityVersion, CancellationToken pageToken)
+    private async Task RefreshCachedBrowseAsync(
+        int eligibilityVersion, CancellationToken pageToken, HashSet<string>? skippedIds)
     {
         try
         {
-            var skippedIds = await LoadExcludedVideoIdsAsync(pageToken, includeBlocked: false);
+            skippedIds ??= await LoadSkippedVideoIdsAsync(pageToken);
             await RefreshBadgesAsync(_channelVideos.Select(vm => vm.VideoId).ToArray(), pageToken);
             pageToken.ThrowIfCancellationRequested();
             _skippedVideoIds = skippedIds;
@@ -1444,18 +1453,36 @@ public partial class Harvest
 
     private async Task RefreshBadgesAsync(IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default)
     {
+        List<VideoViewModel>? channelRows = null;
+        Dictionary<string, VideoViewModel>? channelById = null;
+        Dictionary<string, VideoViewModel>? queueById = null;
+        var queueRowsVersion = _queueRowsVersion;
+
         foreach (var videoId in videoIds)
         {
             var newStatus = await StatusResolver.ResolveStatusAsync(videoId, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
-            var channelVm = _channelVideos.FirstOrDefault(v => v.VideoId == videoId);
+            // The UI can replace browse results or edit the queue while a status lookup awaits.
+            if (channelById is null || !ReferenceEquals(channelRows, _channelVideos))
+            {
+                channelRows = _channelVideos;
+                channelById = IndexBadgeRows(channelRows);
+            }
+
+            var channelVm = channelById.GetValueOrDefault(videoId);
             if (channelVm is not null)
             {
                 channelVm.Status = newStatus;
             }
 
-            var queueVm = _queueVideos.FirstOrDefault(v => v.VideoId == videoId);
+            if (queueById is null || queueRowsVersion != _queueRowsVersion || _disposed)
+            {
+                queueRowsVersion = _queueRowsVersion;
+                queueById = IndexBadgeRows(_queueVideos);
+            }
+
+            var queueVm = queueById.GetValueOrDefault(videoId);
             if (queueVm is not null)
             {
                 // Re-apply duplicate logic for queue items.
@@ -1464,6 +1491,17 @@ public partial class Harvest
                     : newStatus;
             }
         }
+    }
+
+    private static Dictionary<string, VideoViewModel> IndexBadgeRows(List<VideoViewModel> rows)
+    {
+        var byId = new Dictionary<string, VideoViewModel>(rows.Count, StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            byId.TryAdd(row.VideoId, row);
+        }
+
+        return byId;
     }
 
     private async Task ConfirmBlockAsync(VideoViewModel vm)
