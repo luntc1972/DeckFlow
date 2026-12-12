@@ -32,6 +32,55 @@ public sealed class AgentComboInventoryTests : IDisposable
         await AssertObservationAsync(20, null, false, null, AgentEvidenceCompleteness.Unknown);
     }
 
+    /// <summary>Verifies that capped Spellbook evidence is saved and reused with the normal observation charge.</summary>
+    [Fact]
+    public async Task Inventory_TruncatedSpellbookEvidence_StillPersistedAndCached()
+    {
+        var runId = Guid.NewGuid();
+        var store = CreateRun(runId, observations: 2);
+        var runKey = runId.ToString();
+        DeckEntry[] entries = [new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }];
+        var identities = new Dictionary<string, AgentResolvedCardIdentity> { ["Sol Ring"] = new() { CardId = Guid.NewGuid() } };
+        var combo = new SpellbookCombo(["Sol Ring", "Voltaic Key"], ["Infinite mana"], "");
+        var combos = new CommanderSpellbookResult(Enumerable.Repeat(combo, 20).ToArray(), [])
+        {
+            Truncation = new SpellbookResultTruncation { IncludedTotal = 21, IncludedReturned = 20, AlmostTotal = 0 },
+        };
+        var calls = 0;
+        var session = new AgentObservationSession(
+            store, runKey, _root, _root, TimeProvider.System, _ => null,
+            (invocation, _, _, _) =>
+            {
+                calls++;
+                return Task.FromResult(new AgentToolEnvelope
+                {
+                    Tool = invocation.Tool,
+                    KnowledgeSource = "local",
+                    Ok = true,
+                    Data = new SpellbookObservationData(entries, combos),
+                });
+            });
+
+        var first = await session.ObserveSpellbookAsync(AgentKnowledgeSource.Local, entries, identities);
+        Assert.Null(first.Error);
+        var evidence = Assert.IsType<AgentEvidence<ObservedSpellbook>>(first.Value);
+        Assert.Equal(AgentEvidenceCompleteness.Partial, evidence.Completeness);
+        Assert.False(evidence.CanAssessRequiredGoal());
+        var state = store.Open(runKey).Value!;
+        var cached = Assert.Single(state.ObservationCache);
+        Assert.Contains(cached.Value, state.BlobHashes);
+        var payload = store.ReadBlob(runKey, cached.Value).Value.GetProperty("result").GetProperty("truncation");
+        Assert.True(payload.GetProperty("includedTruncated").GetBoolean());
+
+        var second = await session.ObserveSpellbookAsync(AgentKnowledgeSource.Local, entries, identities);
+        Assert.Null(second.Error);
+        var reused = Assert.IsType<AgentEvidence<ObservedSpellbook>>(second.Value);
+        Assert.Equal(evidence.EvidenceId, reused.ReusedEvidenceId);
+        Assert.Equal(AgentEvidenceCompleteness.Partial, reused.Completeness);
+        Assert.Equal(1, calls);
+        Assert.Equal(2, store.Open(runKey).Value!.GetChargedCost().Observations);
+    }
+
     /// <summary>Removes the private session store.</summary>
     public void Dispose()
     {
@@ -119,7 +168,7 @@ public sealed class AgentComboInventoryTests : IDisposable
             .Deserialize<SpellbookResultTruncation>(new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
 
-    private AgentRunStore CreateRun(Guid runId)
+    private AgentRunStore CreateRun(Guid runId, int observations = 1)
     {
         var now = TimeProvider.System.GetUtcNow();
         var revision = new AgentDeckRevision
@@ -147,7 +196,7 @@ public sealed class AgentComboInventoryTests : IDisposable
                 ],
                 Budget = new AgentBudgetSeal
                 {
-                    Limits = new AgentBudget { Observations = 1, Proposals = 1, AcceptedRevisions = 1, Duration = duration },
+                    Limits = new AgentBudget { Observations = observations, Proposals = 1, AcceptedRevisions = 1, Duration = duration },
                     StartedAt = now,
                     Deadline = now + duration,
                 },

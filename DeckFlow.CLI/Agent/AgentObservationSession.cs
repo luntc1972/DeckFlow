@@ -321,14 +321,17 @@ public sealed partial class AgentObservationSession
             }
             else if (current.ObservationCache.TryGetValue(key, out var hash)
                 && ReadCached<T>(hash) is { SchemaVersion: EvidenceSchemaVersion } cached
-                // Why: Older Spellbook evidence could claim completeness without any pre-cap counts.
-                && cached.Result is not ObservedSpellbook { Truncation: null }
                 && (!remote || (_clock.GetUtcNow() >= cached.ObservedAt && _clock.GetUtcNow() - cached.ObservedAt < RemoteReuseWindow)))
             {
                 evidence = cached with
                 {
                     EvidenceId = reservation.ReservationId,
                     ReusedEvidenceId = cached.EvidenceId,
+                    // Why: Older Spellbook evidence could claim completeness without any pre-cap counts.
+                    Completeness = cached.Result is ObservedSpellbook { Truncation: null }
+                        && cached.Completeness == AgentEvidenceCompleteness.Complete
+                        ? AgentEvidenceCompleteness.Unknown
+                        : cached.Completeness,
                 };
             }
             else
@@ -367,7 +370,9 @@ public sealed partial class AgentObservationSession
                 {
                     var (empty, completeness) = classify(payload);
                     var warnings = result.Warnings.Select(CleanWarning).Take(8).ToArray();
-                    if (result.Warnings.Any(warning => warning.StartsWith("commander rows truncated", StringComparison.Ordinal)))
+                    var commanderRowsTruncated = result.Warnings.Any(
+                        warning => warning.StartsWith("commander rows truncated", StringComparison.Ordinal));
+                    if (commanderRowsTruncated)
                     {
                         completeness = AgentEvidenceCompleteness.Partial;
                     }
@@ -402,8 +407,10 @@ public sealed partial class AgentObservationSession
                             Warnings = [.. evidence.Warnings, "Local source changed during the observation."],
                         };
                     }
-                    else if (flagsHash == finalFlagsHash && evidence.CanAssessRequiredGoal())
+                    else if (flagsHash == finalFlagsHash
+                        && (evidence.CanAssessRequiredGoal() || (usesSpellbook && !commanderRowsTruncated)))
                     {
+                        // Why: A capped Spellbook result still records the combos the provider returned.
                         cacheKey = key;
                     }
                 }
