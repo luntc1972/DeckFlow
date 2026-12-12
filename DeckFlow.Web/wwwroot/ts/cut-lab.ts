@@ -99,6 +99,7 @@ interface CutLabCardTextEntry {
   roleEdited?: string;
   roles?: string;
   roleKeys?: string;
+  tagRoleKeys?: string;
   typeLine?: string;
   manaCost?: string;
   power?: string;
@@ -223,6 +224,7 @@ interface CutLabRoleOverrideResponse {
 
 interface CutLabUiPatch {
   roleKeysByCardName?: Record<string, string>;
+  tagRoleKeysByCardName?: Record<string, string[]> | null;
   cutLabStateJson: string;
   currentCount: number;
   cardsRemaining: number;
@@ -1460,6 +1462,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   let cardModalHandlersAttached = false;
   let cardTextByCardNameCache: Record<string, CutLabCardTextEntry> | null = null;
   let activeModalCardName: string | null = null;
+  let activeModalViewOnly = false;
 
   const getForm = (): HTMLFormElement | null =>
     document.querySelector<HTMLFormElement>('form[data-cache-key="cut-lab"]');
@@ -2496,9 +2499,11 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
 
     const cardTextData = getCardTextData();
     Object.entries(cardTextByCardName).forEach(([cardName, entry]) => {
+      // Provenance is reconciled only from the patch's authoritative map.
+      const { tagRoleKeys: _tagRoleKeys, ...cardText } = entry;
       cardTextData[cardName] = {
         ...(cardTextData[cardName] ?? {}),
-        ...entry,
+        ...cardText,
       };
     });
   };
@@ -2628,6 +2633,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     return roleLabelsCache;
   };
 
+  const getTagRoleKeys = (entry?: CutLabCardTextEntry): string[] =>
+    entry?.tagRoleKeys?.split(',').filter(Boolean) ?? [];
+
   const renderModalRoleBlock = (cardName: string, viewOnly: boolean): void => {
     const entry = getCardTextData()[cardName];
     const block = getCardModal()?.querySelector<HTMLElement>('[data-cut-lab-role-block]');
@@ -2640,11 +2648,22 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     const roleOptions = getRoleOptions();
     const availableOptions = roleOptions.filter(option => !keys.includes(option.value) && !(entry?.roleLand === 'true' && option.value === 'ramp'));
     const labels = getRoleLabels();
+    const tagRoleKeys = getTagRoleKeys(entry);
     const chips = block.querySelector<HTMLElement>('[data-cut-lab-role-chips]');
+    const tagHelp = block.querySelector('[data-cut-lab-role-tag-help]');
+    tagHelp?.remove();
+    const explanations = document.createElement('div');
+    explanations.dataset.cutLabRoleTagHelp = '';
     chips?.replaceChildren();
     keys.forEach(key => {
       const label = labels[key] ?? key;
       const chip = createTextElement('li', 'kb-chip', label);
+      if (tagRoleKeys.includes(key)) {
+        chip.classList.add('cutlab-role-chip--tag');
+        chip.append(' · tags');
+        const explanation = `"${label}" comes from Scryfall oracle tags, not DeckFlow's rules. Remove it if it's wrong.`;
+        explanations.append(createTextElement('p', 'cutlab-role-tag-help', explanation));
+      }
       if (key === 'lands') {
         chip.append(createTextElement('span', 'sr-only', ' (fixed)'));
       }
@@ -2657,6 +2676,9 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
       chips?.append(chip);
     });
+    if (explanations.childElementCount > 0) {
+      (chips?.closest('.cutlab-role-editor') ?? chips)?.after(explanations);
+    }
     const suggestions = block.querySelector<HTMLElement>('[data-cut-lab-role-suggestions]');
     suggestions?.replaceChildren();
     if (editable && suggestions) {
@@ -2709,6 +2731,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       if (status) status.textContent = '';
     }
     activeModalCardName = cardName;
+    activeModalViewOnly = viewOnly;
     const entry = getCardTextData()[cardName] ?? null;
     const metaLine = getCardMetaLine(entry);
     const oracleText = entry?.oracleText?.trim() ?? '';
@@ -3456,7 +3479,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     // A patch may omit the combo map (older/cached responses, light adjust path); treat a
     // missing map as "no badges" so a stale fixture cannot abort the whole findings re-render.
     const comboBadgeByCardName = toLookup(patch.comboBadgeByCardName);
-    syncCardTextData(patch.cardTextByCardName);
     syncCardTextComboContexts(comboBadgeByCardName);
 
     const evidenceCandidates = getEvidenceCandidates();
@@ -4259,9 +4281,16 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
   const applyServerPatch = (
     patch: CutLabUiPatch,
     antiForgeryToken: string,
-    options: { preserveCutsSection?: boolean; preserveProposal?: boolean; preserveFindings?: boolean; adjustedCardName?: string } = {},
+    options: {
+      preserveCutsSection?: boolean;
+      preserveProposal?: boolean;
+      preserveFindings?: boolean;
+      adjustedCardName?: string;
+      roleEdit?: Pick<CutLabRoleOverrideResponse, 'cardName' | 'roleKeys' | 'roleLabel' | 'roleEdited'>;
+    } = {},
   ): void => {
     ++serverPatchRevision;
+    syncCardTextData(patch.cardTextByCardName);
     const shouldRenderProposal = patch.nextProposal !== null && (!options.preserveProposal || patch.nextProposal.isTerminal);
     writeDecisionStateToHiddenInputs(patch.cutLabStateJson);
     setExportEnabled(patch.canBuildExport);
@@ -4292,6 +4321,23 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     }
     reconcileQuantityTuners(patch.quantityTuners, antiForgeryToken, patch.cutLabStateJson, options.adjustedCardName !== undefined);
     reconcileAddableBasics(patch.addableBasics, antiForgeryToken, patch.cutLabStateJson);
+    const provenance = patch.tagRoleKeysByCardName;
+    const modalCardName = activeModalCardName;
+    const previousModalTagKeys = modalCardName ? getCardTextData()[modalCardName]?.tagRoleKeys : undefined;
+    if (provenance != null) {
+      syncTagRoleProvenance(provenance);
+    }
+    const roleEdit = options.roleEdit;
+    if (roleEdit) {
+      applyRoleEditToPage(roleEdit.cardName, roleEdit.roleKeys, roleEdit.roleLabel, roleEdit.roleEdited);
+    }
+    if (provenance != null || roleEdit) {
+      reconcileTagRoleMarkers(provenance != null, roleEdit?.cardName);
+    }
+    if (modalCardName && (roleEdit?.cardName === modalCardName ||
+        previousModalTagKeys !== getCardTextData()[modalCardName]?.tagRoleKeys)) {
+      renderModalRoleBlock(modalCardName, activeModalViewOnly);
+    }
     refreshDerivedLockUi(buildPoolIndex());
     // Why: The server-supplied lockedCount must overwrite the client recount.
     refreshResolvedFloors(patch.resolvedFloors ?? []);
@@ -5633,18 +5679,116 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     });
   };
 
+  const syncTagRoleProvenance = (provenance: Record<string, string[]>): void => {
+    const cardText = getCardTextData();
+    for (const entry of Object.values(cardText)) {
+      delete entry.tagRoleKeys;
+    }
+    for (const [cardName, keys] of Object.entries(provenance)) {
+      if (keys.length === 0) continue;
+      const entry = cardText[cardName] ??= {};
+      entry.tagRoleKeys = keys.join(',');
+    }
+  };
+
+  const renderPoolRoleList = (
+    cell: HTMLElement, roleKeys: string[], roleLabel: string, tagRoleKeys: string[],
+  ): void => {
+    const existingList = cell.querySelector<HTMLElement>('.cutlab-role-list');
+    let badge = cell.querySelector<HTMLElement>('.cutlab-role-tag-chip');
+    const edited = cell.querySelector('.cutlab-role-edited-chip');
+    if (!roleLabel && tagRoleKeys.length === 0) {
+      existingList?.remove();
+      badge?.remove();
+      return;
+    }
+    const list = existingList ?? createTextElement('div', 'cutlab-role-list', '');
+    if (!existingList) {
+      cell.insertBefore(list, edited ?? badge);
+    }
+    if (tagRoleKeys.length === 0) {
+      list.textContent = roleLabel;
+      badge?.remove();
+      return;
+    }
+    const labels = getRoleLabels();
+    list.replaceChildren();
+    roleKeys.forEach((key, index) => {
+      list.append(`${index === 0 ? '' : ' · '}${labels[key] ?? key}`);
+      if (tagRoleKeys.includes(key)) {
+        const marker = createTextElement('span', 'cutlab-role-list__tag', '◆');
+        marker.setAttribute('aria-label', 'role from oracle tags');
+        list.append(marker);
+      }
+    });
+    if (!badge) {
+      badge = createTextElement('span', 'cutlab-role-tag-chip', 'Tag role');
+    }
+    badge.title = `Role from Scryfall oracle tags: ${tagRoleKeys.map(key => labels[key] ?? key).join(', ')}`;
+    (edited ?? list).after(badge);
+  };
+
+  const reconcileTagRoleMarkers = (allCards: boolean, editedCard?: string): void => {
+    const cardText = getCardTextData();
+    if (allCards) {
+      const labels = getRoleLabels();
+      document.querySelectorAll<HTMLTableRowElement>('tr[data-cut-lab-card]').forEach(row => {
+        const cardName = row.dataset.cutLabCard ?? '';
+        if (cardName === editedCard) return;
+        const cell = row.querySelector<HTMLElement>('[data-label="Type / role"]');
+        if (!cell) return;
+        const tagRoleKeys = getTagRoleKeys(cardText[cardName]);
+        if (tagRoleKeys.length === 0 && !cell.querySelector('.cutlab-role-tag-chip, .cutlab-role-list__tag')) return;
+        const roleKeys = (row.dataset.cutLabRole ?? '').split(/\s+/).filter(Boolean);
+        const roleLabel = roleKeys.map(key => labels[key] ?? key).join(' · ');
+        renderPoolRoleList(cell, roleKeys, roleLabel, tagRoleKeys);
+      });
+    }
+
+    const legendText = '◆ = role from Scryfall oracle tags.';
+    document.querySelectorAll<HTMLElement>('details[data-cut-lab-group-role]').forEach(group => {
+      const container = group.querySelector('.kb-chip-area__chips');
+      if (!container) return;
+      const key = group.dataset.cutLabGroupRole ?? '';
+      let hasTagMember = false;
+      container.querySelectorAll<HTMLElement>('[data-cut-lab-chip-card]').forEach(chip => {
+        const cardName = chip.dataset.cutLabChipCard ?? '';
+        const tagLabel = `${toDisplayCardName(cardName)}, role from oracle tags`;
+        const wasTagged = chip.getAttribute('aria-label') === tagLabel;
+        const isTagged = allCards || cardName === editedCard
+          ? chip.matches('button') && getTagRoleKeys(cardText[cardName]).includes(key)
+          : wasTagged;
+        if (isTagged && !wasTagged) {
+          chip.append(' ◆');
+          chip.setAttribute('aria-label', tagLabel);
+        } else if (!isTagged && wasTagged) {
+          chip.textContent = (chip.textContent ?? '').replace(/ ◆$/, '');
+          chip.removeAttribute('aria-label');
+        }
+        hasTagMember ||= isTagged;
+      });
+      const legend = [...group.querySelectorAll('.cutlab-role-group__help')]
+        .find(help => help.textContent === legendText);
+      if (hasTagMember && !legend) {
+        container.after(createTextElement('p', 'cutlab-role-group__help', legendText));
+      } else if (!hasTagMember) {
+        legend?.remove();
+      }
+    });
+  };
+
   const applyRoleEditToPage = (cardName: string, roleKeys: string[], roleLabel: string, roleEdited: boolean): void => {
     const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('tr[data-cut-lab-card]'));
+    const entry = getCardTextData()[cardName] ?? {};
+    const tagRoleKeys = getTagRoleKeys(entry);
     rows.filter(row => row.dataset.cutLabCard === cardName).forEach(row => {
       row.dataset.cutLabRole = roleKeys.join(' ');
       const cell = row.querySelector<HTMLElement>('[data-label="Type / role"]');
       if (!cell) return;
-      let label = cell.querySelector<HTMLElement>('.cutlab-role-list');
-      if (roleLabel && !label) { label = createTextElement('span', 'cutlab-role-list', roleLabel); cell.append(label); }
-      if (label) { label.textContent = roleLabel; if (!roleLabel) label.remove(); }
       const edited = cell.querySelector<HTMLElement>('.cutlab-role-edited-chip');
       if (roleEdited && !edited) cell.append(createTextElement('span', 'cutlab-role-edited-chip', 'Edited'));
       if (!roleEdited) edited?.remove();
+      renderPoolRoleList(cell, roleKeys, roleLabel, tagRoleKeys);
     });
     const groups = Array.from(document.querySelectorAll<HTMLElement>('details[data-cut-lab-group-role]'));
     const template = Array.from(document.querySelectorAll<HTMLElement>('details[data-cut-lab-group-role] [data-cut-lab-chip-card]')).find(chip => chip.dataset.cutLabChipCard === cardName)?.cloneNode(true) as HTMLElement | undefined;
@@ -5669,9 +5813,6 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       const hint = group.querySelector<HTMLElement>('.kb-chip-area__empty-hint');
       if (hint) hint.hidden = hasChips;
     });
-    const index = buildPoolIndex();
-    syncRoleGroupLockState(index); syncRoleLockButtons(index); updateConstraintsSummary(index);
-    const entry = getCardTextData()[cardName] ?? {};
     entry.roles = roleLabel; entry.roleKeys = roleKeys.join(' ');
     if (roleEdited) entry.roleEdited = 'true'; else delete entry.roleEdited;
     getCardTextData()[cardName] = entry;
@@ -5725,10 +5866,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       }
       if (data.unchanged) { if (status) status.textContent = 'No change to roles.'; return; }
       if (!data.patch) throw new Error('Missing role edit patch.');
-      applyServerPatch(data.patch, token);
-      syncCardTextData(data.patch.cardTextByCardName);
-      applyRoleEditToPage(data.cardName, data.roleKeys, data.roleLabel, data.roleEdited);
-      renderModalRoleBlock(data.cardName, false);
+      applyServerPatch(data.patch, token, { roleEdit: data });
       if (status) status.textContent = 'Roles updated.';
       updated = true;
     } catch (error) {
