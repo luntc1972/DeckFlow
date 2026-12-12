@@ -286,6 +286,33 @@ public sealed class CategoryKnowledgeApiControllerTests
     }
 
     [Fact]
+    public async Task PostBoardRolesForNamesAsync_SharesCommanderThrottle()
+    {
+        var blocker = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new FakeCategoryKnowledgeReader { CommanderQueryBlocker = blocker.Task };
+        var throttle = new CommanderQueryThrottle(1, TimeSpan.FromMilliseconds(100));
+        var commander = CreateController(reader, throttle).GetCommanderRowsAsync("Atraxa, Praetors' Voice");
+        var request = new BoardRolesForNamesRequest(["Sol Ring"], "mainboard");
+
+        try
+        {
+            Assert.Equal(1, reader.CommanderQueriesEntered);
+            var result = await CreateController(reader, throttle).PostBoardRolesForNamesAsync(request);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<StatusCodeResult>(result.Result).StatusCode);
+            Assert.Null(reader.LastBoardFilter);
+        }
+        finally
+        {
+            blocker.SetResult();
+            await commander;
+        }
+
+        var afterRelease = await CreateController(reader, throttle).PostBoardRolesForNamesAsync(request);
+        OkBody<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(afterRelease.Result);
+        Assert.Equal("mainboard", reader.LastBoardFilter);
+    }
+
+    [Fact]
     public void PublicConstructor_EveryInstanceSharesProcessWideThrottle()
     {
         // Why: controllers are created per request; a per-instance throttle would never limit concurrent commander queries.

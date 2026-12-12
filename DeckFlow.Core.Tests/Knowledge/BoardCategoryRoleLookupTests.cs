@@ -71,23 +71,31 @@ public sealed class BoardCategoryRoleLookupTests
         [
             new() { Name = "Sol Ring", NormalizedName = "sol ring", Board = "mainboard", Quantity = 1 }
         ];
-        await repository.AddDeckIdsAsync(["711", "712"]);
+        await repository.AddDeckIdsAsync(["711", "712", "713"]);
         await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:711", tagged);
         await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:712", untagged);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:713", tagged);
         await repository.MarkDeckProcessedAsync("711", "Test Commander", skip: false);
         await repository.MarkDeckProcessedAsync("712", "Test Commander", skip: false);
+        await repository.MarkDeckProcessedAsync("713", "Test Commander", skip: false);
         var taggedId = await connection.QuerySingleAsync<long>("SELECT id FROM deck_queue WHERE deck_id = '711';");
         var untaggedId = await connection.QuerySingleAsync<long>("SELECT id FROM deck_queue WHERE deck_id = '712';");
+        var secondTaggedId = await connection.QuerySingleAsync<long>("SELECT id FROM deck_queue WHERE deck_id = '713';");
 
         await AssertCountsAsync();
         Assert.Equal(1, await repository.RemoveStoredDecksAsync([(taggedId, DeckSkipReasons.Retention)]));
+        // Why: the two tagged decks now contribute to the very same role from opposite stores.
         await AssertCountsAsync();
         Assert.Equal(1, await repository.RemoveStoredDecksAsync([(untaggedId, DeckSkipReasons.Retention)]));
+        await AssertCountsAsync();
+        Assert.Equal(1, await repository.RemoveStoredDecksAsync([(secondTaggedId, DeckSkipReasons.Retention)]));
         await AssertCountsAsync();
 
         await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:711", tagged);
         await AssertCountsAsync();
         await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:712", untagged);
+        await AssertCountsAsync();
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:713", tagged);
         await AssertCountsAsync();
 
         Assert.Equal(0, await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM card_category_deck_archive;"));
@@ -97,8 +105,8 @@ public sealed class BoardCategoryRoleLookupTests
         {
             var lookup = await repository.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard", options);
             var role = Assert.Single(lookup["Sol Ring"]);
-            Assert.Equal(new BoardCategoryRole("draw", 1, 2), role);
-            Assert.Equal(0.5, role.Share);
+            Assert.Equal(new BoardCategoryRole("draw", 2, 3), role);
+            Assert.Equal(2d / 3, role.Share);
         }
     }
 

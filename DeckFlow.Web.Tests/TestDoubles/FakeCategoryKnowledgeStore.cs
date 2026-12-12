@@ -219,6 +219,12 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
     /// <summary>Number of times the batch lookup ran — a plan-presence analysis must call it exactly once.</summary>
     public int GetCategoriesForNamesCalls { get; private set; }
 
+    /// <summary>Configurable roles returned by the board-role lookup.</summary>
+    public Dictionary<string, IReadOnlyList<BoardCategoryRole>> BoardRolesByName { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Records each board-role batch and its board.</summary>
+    public List<(string Board, IReadOnlyList<string> Names)> BoardRoleLookups { get; } = [];
+
     public Task<IReadOnlyList<string>> GetCategoriesAsync(string cardName, CancellationToken cancellationToken = default)
         => Task.FromResult(CategoriesByName.TryGetValue(cardName, out var categories)
             ? categories
@@ -337,7 +343,12 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
     public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
         IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
         CancellationToken cancellationToken = default)
-        => throw new NotSupportedException();
+    {
+        BoardRoleLookups.Add((board, cardNames.ToArray()));
+        var roles = cardNames.ToDictionary(name => name, name => BoardRolesByName.GetValueOrDefault(name) ?? [],
+            StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(roles);
+    }
 
     public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
         => Task.FromResult(CardDeckTotals.Empty);

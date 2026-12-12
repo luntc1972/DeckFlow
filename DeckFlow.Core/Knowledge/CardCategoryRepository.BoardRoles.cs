@@ -15,6 +15,8 @@ internal sealed partial class CardCategoryRepository
     private static readonly string BoardRoleWhitespace = string.Concat(Enumerable.Range(0, char.MaxValue + 1)
         .Select(codePoint => (char)codePoint).Where(char.IsWhiteSpace));
 
+    internal int BoardRolesBatchCommandTimeoutSeconds { get; set; } = 3;
+
     internal async Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
         IReadOnlyCollection<string> cardNames,
         string board,
@@ -64,6 +66,7 @@ internal sealed partial class CardCategoryRepository
                 CategoryFilter.JunkPunctuation,
                 CategoryFilter.JunkEllipsis
             },
+            commandTimeout: isPostgres ? BoardRolesBatchCommandTimeoutSeconds : null,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
 
         var byName = rows.GroupBy(row => row.NormalizedCardName, StringComparer.Ordinal)

@@ -240,10 +240,13 @@ public sealed class CategoryKnowledgeApiController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        var started = Stopwatch.GetTimestamp();
-        var lookup = await _reader.GetBoardRolesForNamesAsync(body.Names, body.Board, options, cancellationToken);
-        LogServed(CategoryKnowledgeApiRoutes.BoardRolesForNames, lookup.Count, started);
-        return Ok(lookup);
+        return await WithCommanderSlotAsync<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(async () =>
+        {
+            var started = Stopwatch.GetTimestamp();
+            var lookup = await _reader.GetBoardRolesForNamesAsync(body.Names, body.Board, options, cancellationToken);
+            LogServed(CategoryKnowledgeApiRoutes.BoardRolesForNames, lookup.Count, started);
+            return Ok(lookup);
+        }, cancellationToken);
     }
 
     private async Task<ActionResult<T>> WithCommanderSlotAsync<T>(Func<Task<ActionResult<T>>> query, CancellationToken cancellationToken)
