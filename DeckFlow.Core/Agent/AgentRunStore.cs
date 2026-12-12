@@ -343,6 +343,26 @@ public sealed class AgentRunStore
             AgentRunStoreResult<AgentDeckRevision>.Success(LoadRevision(runDirectory, state!, revisionId)
                 ?? throw new StoreException(AgentErrorCode.StateMissing)));
 
+    /// <summary>Appends an inferred intent snapshot for an existing deck revision in the run.</summary>
+    public AgentRunStoreResult<AgentRunState> ReviseIntent(string runId, AgentIntentRevision revision) =>
+        Update(runId, (runDirectory, state) =>
+        {
+            if (revision.DeckRevisionId == Guid.Empty)
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            var deckRevision = LoadRevision(runDirectory, state, revision.DeckRevisionId)
+                ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
+            var result = state.GetIntentModel().Revise(deckRevision, revision);
+            if (result.Error is { } error)
+            {
+                throw new StoreException(error);
+            }
+
+            return state with { IntentRevisions = result.Value!.Revisions };
+        });
+
     /// <summary>Reads and verifies an immutable JSON blob addressed by its lowercase SHA-256 hash.</summary>
     public AgentRunStoreResult<JsonElement> ReadBlob(string runId, string hash) =>
         WithRun(runId, (runDirectory, _) =>
@@ -730,6 +750,7 @@ public sealed class AgentRunStore
             Reservations: not null,
             Decisions: not null,
             RevisionHashes: { } revisions,
+            IntentRevisions: not null,
             ObservationHealth: not null,
             ObservationCache: { } observationCache,
         }

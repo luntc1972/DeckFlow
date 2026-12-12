@@ -99,5 +99,8 @@ public enum AgentErrorCode
     UnresolvedImportName = 30,
 
     /// <summary>A card-facts observation exceeded the permitted input count.</summary>
-    CardFactsCardinality = 31
+    CardFactsCardinality = 31,
+
+    /// <summary>An inferred revision attempted to change a sealed user-confirmed intent.</summary>
+    UserConfirmedIntentImmutable = 32
 }

@@ -24,6 +24,9 @@ public sealed record AgentRunState
     /// <summary>Gets the immutable snapshot blob hashes keyed by revision identifier.</summary>
     public IReadOnlyDictionary<Guid, string> RevisionHashes { get; init; } = new Dictionary<Guid, string>();
 
+    /// <summary>Gets the inferred card intent revisions in commit order.</summary>
+    public IReadOnlyList<AgentIntentRevision> IntentRevisions { get; init; } = Array.Empty<AgentIntentRevision>();
+
     /// <summary>Gets the decisions in commit order.</summary>
     public IReadOnlyList<AgentRunDecision> Decisions { get; init; } = Array.Empty<AgentRunDecision>();
 
@@ -53,6 +56,9 @@ public sealed record AgentRunState
 
     /// <summary>Reserved for additional versioned runtime state.</summary>
     public JsonElement? Runtime { get; init; }
+
+    /// <summary>Returns a read-only model of the sealed and inferred card intents in this state.</summary>
+    public AgentIntentModel GetIntentModel() => new(RunSpec, IntentRevisions);
 
     /// <summary>Returns total charges across all reservation outcomes.</summary>
     public AgentCost GetChargedCost() => new()
