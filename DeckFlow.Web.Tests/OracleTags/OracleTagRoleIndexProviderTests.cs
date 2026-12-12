@@ -48,7 +48,7 @@ public sealed class OracleTagRoleIndexProviderTests
     [Fact]
     public void Load_CommittedIndex_Parses()
     {
-        var provider = new OracleTagRoleIndexProvider(Path.Combine(RepoRoot(), "DeckFlow.Web",
+        var provider = new OracleTagRoleIndexProvider(Path.Combine(RepoPaths.Root(), "DeckFlow.Web",
             "Data", "oracle-tag-role-index", "latest.json"));
         Assert.Equal(OracleTagRoleIndexLoadStatus.Loaded, provider.LoadStatus);
         Assert.NotNull(provider.Index);
@@ -59,7 +59,7 @@ public sealed class OracleTagRoleIndexProviderTests
     [Fact]
     public void Csproj_IndexContent_CopyToPublishDirectoryNever()
     {
-        var project = XDocument.Load(Path.Combine(RepoRoot(), "DeckFlow.Web", "DeckFlow.Web.csproj"));
+        var project = XDocument.Load(Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "DeckFlow.Web.csproj"));
         var content = Assert.Single(project.Descendants("Content"),
             item => (string?)item.Attribute("Update") == @"Data\oracle-tag-role-index\*.json");
         Assert.Equal("PreserveNewest", (string?)content.Element("CopyToOutputDirectory"));
@@ -80,14 +80,5 @@ public sealed class OracleTagRoleIndexProviderTests
         Assert.Empty(provider.GetRoles(KnownId));
         Assert.Equal(status, provider.LoadStatus);
         Assert.Null(provider.Index);
-    }
-
-    private static string RepoRoot()
-    {
-        DirectoryInfo? directory = new(AppContext.BaseDirectory);
-        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "DeckFlow.sln")))
-            directory = directory.Parent;
-        Assert.NotNull(directory);
-        return directory.FullName;
     }
 }

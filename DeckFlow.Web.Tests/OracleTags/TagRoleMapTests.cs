@@ -85,12 +85,7 @@ public sealed class TagRoleMapTests
 
     private static OracleTagRoleMap LoadShippedMap()
     {
-        DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "DeckFlow.sln")))
-            directory = directory.Parent;
-        Assert.NotNull(directory);
-
-        var path = Path.Combine(directory.FullName, "DeckFlow.Web", "Data", "oracle-tag-role-index", "tag-role-map.json");
+        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Data", "oracle-tag-role-index", "tag-role-map.json");
         return OracleTagRoleMap.Parse(File.ReadAllText(path));
     }
 }
