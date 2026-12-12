@@ -321,10 +321,13 @@ public partial class Harvest
         _blockError = string.Empty;
         try
         {
-            await SkippedStore.RemoveSkipAsync(vm.VideoId);
+            var removed = await SkippedStore.RemoveSkipAsync(vm.VideoId);
             _skippedVideoIds.Remove(vm.VideoId);
-            // Why: removing an exclusion can make a cached-out pending row eligible again.
-            SessionState.PendingEligibilityVersion++;
+            if (removed)
+            {
+                SessionState.InvalidatePendingEligibility();
+            }
+
             await RefreshBadgesAsync(new[] { vm.VideoId });
         }
         catch (Exception)
@@ -354,7 +357,7 @@ public partial class Harvest
 
             if (result.Success)
             {
-                SessionState.PendingEligibilityVersion++;
+                SessionState.InvalidatePendingEligibility();
                 await RefreshBadgesAsync(new[] { vm.VideoId });
             }
             else

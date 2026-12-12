@@ -1,6 +1,7 @@
 using Bunit;
 using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Studio.Tests;
@@ -11,6 +12,11 @@ namespace DeckFlow.Studio.Tests;
 public sealed class BlockedPageTests : BunitContext
 {
     private static readonly TimeSpan UnblockTimeout = TimeSpan.FromSeconds(5);
+
+    public BlockedPageTests()
+    {
+        Services.AddScoped<HarvestSessionState>();
+    }
 
     private IRenderedComponent<Blocked> RenderBlocked(
         IEnumerable<BlockedVideoListResult.BlockedVideoListItem> blocked)
@@ -66,7 +72,7 @@ public sealed class BlockedPageTests : BunitContext
     }
 
     [Fact]
-    public async Task BlockedPage_Unblock_RemovesRow()
+    public async Task BlockedPage_Unblock_RemovesRowAndInvalidatesPendingEligibility()
     {
         var videos = new[]
         {
@@ -79,6 +85,8 @@ public sealed class BlockedPageTests : BunitContext
         };
 
         var (cut, fake) = RenderBlockedWithFake(videos);
+        var state = Services.GetRequiredService<HarvestSessionState>();
+        var initialVersion = state.PendingEligibilityVersion;
 
         // Why: default 1s timeout flaked when Web+Core suites ran concurrently in a full-solution test run.
         cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
@@ -91,13 +99,14 @@ public sealed class BlockedPageTests : BunitContext
             () =>
             {
                 Assert.Contains("abc123", fake.UnblockCalls);
+                Assert.Equal(initialVersion + 1, state.PendingEligibilityVersion);
                 Assert.DoesNotContain("abc123", cut.Markup);
             },
             UnblockTimeout);
     }
 
     [Fact]
-    public async Task BlockedPage_UnblockResultFailure_KeepsRowAndShowsSafeError()
+    public async Task BlockedPage_UnblockResultFailure_KeepsRowAndPendingEligibilityVersion()
     {
         var videos = new[]
         {
@@ -123,6 +132,8 @@ public sealed class BlockedPageTests : BunitContext
         Services.AddSingleton<IContentMaintenanceOrchestrator>(fake);
 
         var cut = Render<Blocked>();
+        var state = Services.GetRequiredService<HarvestSessionState>();
+        var initialVersion = state.PendingEligibilityVersion;
 
         cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
 
@@ -136,6 +147,7 @@ public sealed class BlockedPageTests : BunitContext
             Assert.Contains("abc123", cut.Markup);
             Assert.Contains(safeFailureMessage, cut.Markup);
             Assert.DoesNotContain(rawDbPath, cut.Markup);
+            Assert.Equal(initialVersion, state.PendingEligibilityVersion);
         }, UnblockTimeout);
     }
 }

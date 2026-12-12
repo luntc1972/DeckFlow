@@ -95,7 +95,13 @@ public sealed class HarvestSessionState : IDisposable
     internal bool DistillCancelled { get; set; }
     internal TimeSpan? DistillTotalElapsed { get; set; }
     internal List<VideoViewModel> PendingDistillVideos { get; set; } = new();
-    internal int PendingEligibilityVersion { get; set; }
+    internal void InvalidatePendingEligibility()
+    {
+        // Why: removing an exclusion can make a cached-out pending row eligible again.
+        PendingEligibilityVersion++;
+    }
+
+    internal int PendingEligibilityVersion { get; private set; }
     internal int PendingRowsEligibilityVersion { get; set; }
     internal bool PendingLoaded { get; set; }
     internal bool PendingLoadSettled { get; set; }

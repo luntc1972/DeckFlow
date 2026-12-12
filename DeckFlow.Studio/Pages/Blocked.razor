@@ -2,6 +2,7 @@
 @inherits StudioCancellableComponentBase
 @using DeckFlow.Core.Content
 @using DeckFlow.Core.Orchestration
+@using DeckFlow.Studio.ViewModels
 
 <PageTitle>Blocked Videos</PageTitle>
 
@@ -87,6 +88,9 @@
     [Inject]
     private IContentMaintenanceOrchestrator MaintenanceOrchestrator { get; set; } = default!;
 
+    [Inject]
+    private HarvestSessionState SessionState { get; set; } = default!;
+
     private bool _loading = true;
     private string _loadError = string.Empty;
     private bool _operationInFlight;
@@ -133,6 +137,7 @@
                 Cts.Token);
             if (result.Success)
             {
+                SessionState.InvalidatePendingEligibility();
                 _blocked.RemoveAll(b => b.YoutubeVideoId == videoId);
             }
             else
