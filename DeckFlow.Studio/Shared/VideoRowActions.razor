@@ -4,7 +4,7 @@
 @if (!Video.PendingBlock)
 {
     <button class="btn btn-sm btn-outline-secondary me-1 btn-table-action"
-            @onclick="() => OnSkip.InvokeAsync(Video)"
+            @onclick="SkipAsync"
             disabled="@IsBusy"
             aria-label="Skip @Video.Title">
         Skip
@@ -20,13 +20,13 @@ else
 {
     <button class="btn btn-sm btn-danger btn-table-action"
             @ref="_confirmBlockButton"
-            @onclick="() => OnConfirmBlock.InvokeAsync(Video)"
+            @onclick="ConfirmBlockAsync"
             disabled="@IsBusy"
             aria-label="Confirm block @Video.Title">
         Confirm Block
     </button>
     <button class="btn btn-sm btn-outline-secondary ms-1 btn-table-action"
-            @onclick="() => Video.PendingBlock = false"
+            @onclick="KeepVideo"
             aria-label="Keep @Video.Title">
         Keep Video
     </button>
@@ -46,10 +46,6 @@ else
     [Parameter, EditorRequired]
     public EventCallback<VideoViewModel> OnSkip { get; set; }
 
-    /// <summary>Opens the block confirmation for the video.</summary>
-    [Parameter, EditorRequired]
-    public EventCallback<VideoViewModel> OnBeginBlock { get; set; }
-
     /// <summary>Blocks the video after confirmation.</summary>
     [Parameter, EditorRequired]
     public EventCallback<VideoViewModel> OnConfirmBlock { get; set; }
@@ -57,10 +53,16 @@ else
     private bool _focusConfirmPending;
     private ElementReference _confirmBlockButton;
 
-    private async Task OpenConfirmation()
+    private Task SkipAsync() => OnSkip.InvokeAsync(Video);
+
+    private Task ConfirmBlockAsync() => OnConfirmBlock.InvokeAsync(Video);
+
+    private void KeepVideo() => Video.PendingBlock = false;
+
+    private void OpenConfirmation()
     {
         _focusConfirmPending = true;
-        await OnBeginBlock.InvokeAsync(Video);
+        Video.PendingBlock = true;
     }
 
     /// <summary>Moves focus to the block-confirmation control after the confirmation UI opens.</summary>

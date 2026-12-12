@@ -1,5 +1,5 @@
 @page "/harvest"
-@implements IDisposable
+@inherits StudioCancellableComponentBase
 @using DeckFlow.Core.Content
 @using DeckFlow.Core.Integration
 @using DeckFlow.Core.Orchestration
@@ -222,7 +222,6 @@
                                                          Video="vm"
                                                          IsBusy="IsBusy"
                                                          OnSkip="SkipVideoAsync"
-                                                         OnBeginBlock="BeginBlock"
                                                          OnConfirmBlock="ConfirmBlockAsync" />
                                     </td>
                                 </tr>
@@ -574,6 +573,10 @@
                 {
                     <div class="alert alert-info py-2 mt-2 mb-0">@_pendingDistillMessage</div>
                 }
+                else if (_pendingLoadSettled && _pendingLoaded && _pendingDistillVideos.Count == 0)
+                {
+                    <div class="alert alert-info py-2 mt-2 mb-0">No harvested videos pending distill.</div>
+                }
             </div>
 
             @if (_pendingActionError && !string.IsNullOrEmpty(_blockError))
@@ -623,7 +626,6 @@
                                                          Video="vm"
                                                          IsBusy="IsBusy"
                                                          OnSkip="SkipVideoAsync"
-                                                         OnBeginBlock="BeginBlock"
                                                          OnConfirmBlock="ConfirmBlockAsync" />
                                     </td>
                                 </tr>

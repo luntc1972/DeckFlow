@@ -723,11 +723,7 @@ namespace DeckFlow.Studio.Tests
                 Pending = new[] { Pending("reason-video", status) with { DistillReason = reason } },
             };
 
-            var (cut, _, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(),
-                new MapBlockedStore(),
-                new MapSiteIndexStore(),
-                distill: distill);
+            var (cut, _) = RenderPending(distill);
 
             cut.WaitForAssertion(() =>
             {
@@ -747,11 +743,7 @@ namespace DeckFlow.Studio.Tests
                 Pending = new[] { Pending("v1") },
             };
 
-            var (cut, _, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(),
-                new MapBlockedStore(),
-                new MapSiteIndexStore(),
-                distill: distill);
+            var (cut, _) = RenderPending(distill);
 
             cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup));
         }
@@ -760,8 +752,7 @@ namespace DeckFlow.Studio.Tests
         public async Task PendingDistill_RowShowsActionsAndBlockConfirmationCanBeCancelled()
         {
             var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("pending-video") } };
-            var (cut, maint, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
+            var (cut, maint) = RenderPending(distill);
 
             Assert.Equal("Skip", cut.Find("button[aria-label='Skip pending-video']").TextContent.Trim());
             Assert.Equal("Block Video", cut.Find("button[aria-label='Block pending-video']").TextContent.Trim());
@@ -777,59 +768,53 @@ namespace DeckFlow.Studio.Tests
             Assert.Single(cut.FindAll("button[aria-label='Block pending-video']"));
         }
 
-        [Fact]
-        public async Task PendingDistill_SkipRecordsVideoAndRemovesRowThroughReload()
+        [Theory]
+        [InlineData(false, "pending-skip")]
+        [InlineData(true, "pending-block")]
+        public async Task PendingDistill_RowActionRemovesRowThroughReload(bool block, string videoId)
         {
             var skipped = new FakeSkippedVideoStore();
-            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("pending-skip") } };
-            var (cut, _, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(),
-                distill: distill, skipped: skipped);
-
-            await cut.InvokeAsync(() => cut.Find("button[aria-label='Skip pending-skip']").Click());
-
-            cut.WaitForAssertion(() =>
-            {
-                Assert.Equal("pending-skip", Assert.Single(skipped.AddCalls));
-                Assert.Empty(cut.FindAll("input[aria-label='Select pending-skip']"));
-            });
-
-            distill.Pending = new[] { Pending("pending-skip"), Pending("another-video") };
-            await ReloadPendingDistillAsync(cut);
-
-            cut.WaitForAssertion(() =>
-            {
-                Assert.Single(cut.FindAll("input[aria-label='Select another-video']"));
-                Assert.Empty(cut.FindAll("input[aria-label='Select pending-skip']"));
-            });
-        }
-
-        [Fact]
-        public async Task PendingDistill_ConfirmBlockSuccessRemovesRowThroughReload()
-        {
             var blocked = new MapBlockedStore();
-            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("pending-block") } };
-            var (cut, maint, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(), blocked, new MapSiteIndexStore(), distill: distill);
+            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending(videoId) } };
+            var (cut, maint) = RenderPending(distill, blocked: blocked, skipped: skipped);
 
-            await cut.InvokeAsync(() => cut.Find("button[aria-label='Block pending-block']").Click());
-            await cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block pending-block']").Click());
+            if (block)
+            {
+                await cut.InvokeAsync(() => cut.Find($"button[aria-label='Block {videoId}']").Click());
+                await cut.InvokeAsync(() => cut.Find($"button[aria-label='Confirm block {videoId}']").Click());
+            }
+            else
+            {
+                await cut.InvokeAsync(() => cut.Find($"button[aria-label='Skip {videoId}']").Click());
+            }
 
             cut.WaitForAssertion(() =>
             {
-                Assert.Equal("pending-block", Assert.Single(maint.BlockCalls));
-                Assert.Empty(cut.FindAll("input[aria-label='Select pending-block']"));
+                if (block)
+                {
+                    Assert.Equal(videoId, Assert.Single(maint.BlockCalls));
+                }
+                else
+                {
+                    Assert.Equal(videoId, Assert.Single(skipped.AddCalls));
+                }
+
+                Assert.Empty(cut.FindAll($"input[aria-label='Select {videoId}']"));
             });
 
-            // Why: the maintenance fake records the call independently of the block store fake.
-            blocked.Blocked.Add("pending-block");
-            distill.Pending = new[] { Pending("pending-block"), Pending("another-video") };
+            if (block)
+            {
+                // Why: the maintenance fake records the call independently of the block store fake.
+                blocked.Blocked.Add(videoId);
+            }
+
+            distill.Pending = new[] { Pending(videoId), Pending("another-video") };
             await ReloadPendingDistillAsync(cut);
 
             cut.WaitForAssertion(() =>
             {
                 Assert.Single(cut.FindAll("input[aria-label='Select another-video']"));
-                Assert.Empty(cut.FindAll("input[aria-label='Select pending-block']"));
+                Assert.Empty(cut.FindAll($"input[aria-label='Select {videoId}']"));
             });
         }
 
@@ -838,9 +823,7 @@ namespace DeckFlow.Studio.Tests
         {
             var failure = new ContentMaintenanceResult { Success = false, Message = "Could not block pending video." };
             var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("pending-failure") } };
-            var (cut, maint, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(),
-                cannedBlock: failure, distill: distill);
+            var (cut, maint) = RenderPending(distill, cannedBlock: failure);
 
             await cut.InvokeAsync(() => cut.Find("button[aria-label='Block pending-failure']").Click());
             await cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block pending-failure']").Click());
@@ -863,9 +846,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Pending = new[] { Pending("already-skipped"), Pending("available-video") },
             };
-            var (cut, _, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(),
-                distill: distill, skipped: skipped);
+            var (cut, _) = RenderPending(distill, skipped: skipped);
 
             Assert.Single(cut.FindAll("input[aria-label='Select available-video']"));
             Assert.Empty(cut.FindAll("input[aria-label='Select already-skipped']"));
@@ -878,8 +859,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Pending = new[] { Pending("selected-video"), Pending("other-video") },
             };
-            var (cut, _, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
+            var (cut, _) = RenderPending(distill);
 
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select selected-video']").Change(true));
             Assert.True(cut.Find("input[aria-label='Select selected-video']").HasAttribute("checked"));
@@ -898,8 +878,7 @@ namespace DeckFlow.Studio.Tests
         public async Task PendingDistill_DisposedPageCannotOverwriteRestoredRows()
         {
             var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("retained-video") } };
-            var (cut, _, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
+            var (cut, _) = RenderPending(distill);
             var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
             var release = new TaskCompletionSource<IReadOnlyList<PendingDistillVideo>>(TaskCreationOptions.RunContinuationsAsynchronously);
             distill.PendingLoader = cancellationToken =>
@@ -939,12 +918,23 @@ namespace DeckFlow.Studio.Tests
             {
                 Pending = new[] { Pending("first-video"), Pending("second-video") },
             };
-            var (cut, _, _, _) = RenderHarvest(
-                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
+            var (cut, _) = RenderPending(distill);
 
             Assert.Contains("Videos selected to distill: 0", cut.Markup);
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select first-video']").Change(true));
             Assert.Contains("Videos selected to distill: 1", cut.Markup);
+        }
+
+        private (IRenderedComponent<Harvest> Cut, FakeContentKbOrchestrator Maint) RenderPending(
+            RecordingDistillOrchestrator distill,
+            MapBlockedStore? blocked = null,
+            FakeSkippedVideoStore? skipped = null,
+            ContentMaintenanceResult? cannedBlock = null)
+        {
+            var (cut, maint, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), blocked ?? new MapBlockedStore(), new MapSiteIndexStore(),
+                cannedBlock: cannedBlock, distill: distill, skipped: skipped);
+            return (cut, maint);
         }
 
         private static Task ReloadPendingDistillAsync(IRenderedComponent<Harvest> cut) =>

@@ -16,7 +16,7 @@ public sealed class HarvestSessionState
     internal int BrowseSkip { get; set; }
     internal bool ChannelBrowseDone { get; set; }
     internal string ChannelBrowseError { get; set; } = string.Empty;
-    internal List<VideoViewModel> ChannelVideos { get; set; } = new();
+    internal List<VideoViewModel> ChannelVideos { get; } = new();
     internal bool AllChannelSelected { get; set; }
     internal string LastBrowsedChannel { get; set; } = string.Empty;
     internal string PasteQueueText { get; set; } = string.Empty;
@@ -24,7 +24,7 @@ public sealed class HarvestSessionState
     internal bool AddToQueueDone { get; set; }
     internal int LastAddCount { get; set; }
     internal string LastAddInput { get; set; } = string.Empty;
-    internal List<VideoViewModel> QueueVideos { get; set; } = new();
+    internal List<VideoViewModel> QueueVideos { get; } = new();
     internal bool AllQueueSelected { get; set; }
     internal List<string> LogLines { get; set; } = new();
     internal string BlockError { get; set; } = string.Empty;
@@ -44,6 +44,7 @@ public sealed class HarvestSessionState
     internal TimeSpan? DistillTotalElapsed { get; set; }
     internal List<VideoViewModel> PendingDistillVideos { get; set; } = new();
     internal bool PendingLoaded { get; set; }
+    internal bool PendingLoadSettled { get; set; }
     internal bool AllPendingSelected { get; set; }
     internal string PendingDistillMessage { get; set; } = string.Empty;
     internal bool ShowHiddenVideos { get; set; }

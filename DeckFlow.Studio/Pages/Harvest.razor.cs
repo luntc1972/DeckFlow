@@ -87,7 +87,7 @@ public partial class Harvest
     private bool _isBrowsingChannel;
     private bool _channelBrowseDone { get => SessionState.ChannelBrowseDone; set => SessionState.ChannelBrowseDone = value; }
     private string _channelBrowseError { get => SessionState.ChannelBrowseError; set => SessionState.ChannelBrowseError = value; }
-    private List<VideoViewModel> _channelVideos { get => SessionState.ChannelVideos; set => SessionState.ChannelVideos = value; }
+    private List<VideoViewModel> _channelVideos => SessionState.ChannelVideos;
     private bool _allChannelSelected { get => SessionState.AllChannelSelected; set => SessionState.AllChannelSelected = value; }
     // Why: tracks the last successfully-browsed channel URL so harvest can auto-ensure a source
     // for it. Empty string means no channel has been browsed yet in this session.
@@ -100,7 +100,7 @@ public partial class Harvest
     private bool _addToQueueDone { get => SessionState.AddToQueueDone; set => SessionState.AddToQueueDone = value; }
     private int _lastAddCount { get => SessionState.LastAddCount; set => SessionState.LastAddCount = value; }
     private string _lastAddInput { get => SessionState.LastAddInput; set => SessionState.LastAddInput = value; }
-    private List<VideoViewModel> _queueVideos { get => SessionState.QueueVideos; set => SessionState.QueueVideos = value; }
+    private List<VideoViewModel> _queueVideos => SessionState.QueueVideos;
     private bool _allQueueSelected { get => SessionState.AllQueueSelected; set => SessionState.AllQueueSelected = value; }
 
     // ── Section 3 harvest state ──────────────────────────────────────────────
@@ -165,15 +165,16 @@ public partial class Harvest
     // restart so harvested-but-not-distilled videos can be selected without re-browsing.
     private List<VideoViewModel> _pendingDistillVideos { get => SessionState.PendingDistillVideos; set => SessionState.PendingDistillVideos = value; }
     private bool _pendingLoaded { get => SessionState.PendingLoaded; set => SessionState.PendingLoaded = value; }
+    private bool _pendingLoadSettled { get => SessionState.PendingLoadSettled; set => SessionState.PendingLoadSettled = value; }
     private bool _loadingPending;
     private bool _allPendingSelected { get => SessionState.AllPendingSelected; set => SessionState.AllPendingSelected = value; }
     private string _pendingDistillMessage { get => SessionState.PendingDistillMessage; set => SessionState.PendingDistillMessage = value; }
     // Why: page-owned requests must stop writing to circuit state when their component is disposed.
-    private readonly CancellationTokenSource _pageRequestsCts = new();
+    private bool _disposed;
     private bool _initializationComplete;
     private bool _suppressionBlocked;
     private string _suppressionBlockedMessage = string.Empty;
-    private bool IsBusy => _pageRequestsCts.IsCancellationRequested || Runner.IsRunning || _isBrowsingChannel || _isAddingToQueue || _loadingPending;
+    private bool IsBusy => _disposed || Runner.IsRunning || _isBrowsingChannel || _isAddingToQueue || _loadingPending;
 
     // ── Section 1: Channel or Playlist Browse (HARV-01) ────────────────────
     private async Task BrowseChannelAsync()
@@ -196,7 +197,7 @@ public partial class Harvest
         var isPlaylist = input.Contains("list=", StringComparison.OrdinalIgnoreCase)
             || input.Contains("playlist?", StringComparison.OrdinalIgnoreCase);
 
-        var pageToken = _pageRequestsCts.Token;
+        var pageToken = Cts.Token;
         try
         {
             // Why: Task.Run moves the lister off the Blazor sync context (Pattern 2 — Pitfall 1).
@@ -239,9 +240,9 @@ public partial class Harvest
             // filter just doesn't hide skips this round (non-fatal).
             try
             {
-                var skipped = await SkippedStore.ListSkippedAsync(pageToken);
+                var skippedIds = await LoadExcludedVideoIdsAsync(pageToken, includeBlocked: false);
                 pageToken.ThrowIfCancellationRequested();
-                _skippedVideoIds = skipped.Select(s => s.YoutubeVideoId).ToHashSet(StringComparer.Ordinal);
+                _skippedVideoIds = skippedIds;
             }
             catch (OperationCanceledException)
             {
@@ -430,7 +431,7 @@ public partial class Harvest
         _isAddingToQueue = true;
         _queueAddError = string.Empty;
 
-        var pageToken = _pageRequestsCts.Token;
+        var pageToken = Cts.Token;
         try
         {
             // Why: paste parsing (playlist-vs-single-video classification via YouTubeUrlClassifier,
@@ -506,10 +507,11 @@ public partial class Harvest
         }
 
         _loadingPending = true;
+        _pendingLoadSettled = false;
         _pendingDistillMessage = string.Empty;
 
         // Why: the DB read follows the page lifetime independently of any running distill operation.
-        var pageToken = _pageRequestsCts.Token;
+        var pageToken = Cts.Token;
         try
         {
             var pending = await Task.Run(
@@ -518,11 +520,7 @@ public partial class Harvest
             pageToken.ThrowIfCancellationRequested();
 
             // Why: the pending projection tracks distill status. Operator exclusions live in the skip and block stores.
-            var skipped = await SkippedStore.ListSkippedAsync(pageToken);
-            var blocked = await BlockedStore.ListBlockedAsync(pageToken);
-            var excludedIds = skipped.Select(v => v.YoutubeVideoId)
-                .Concat(blocked.Select(v => v.YoutubeVideoId))
-                .ToHashSet(StringComparer.Ordinal);
+            var excludedIds = await LoadExcludedVideoIdsAsync(pageToken, includeBlocked: true);
 
             pageToken.ThrowIfCancellationRequested();
             _pendingDistillVideos = pending
@@ -540,20 +538,18 @@ public partial class Harvest
                     })
                 .ToList();
             _pendingLoaded = true;
+            _pendingLoadSettled = true;
             _allPendingSelected = false;
-
-            if (_pendingDistillVideos.Count == 0)
-            {
-                _pendingDistillMessage = "No harvested videos pending distill.";
-            }
         }
         catch (Exception) when (pageToken.IsCancellationRequested) { }
         catch (OperationCanceledException)
         {
+            _pendingLoadSettled = true;
             _pendingDistillMessage = "Loading pending-distill videos was cancelled.";
         }
         catch (Exception ex)
         {
+            _pendingLoadSettled = true;
             _pendingDistillMessage = $"Could not load pending-distill videos — {ex.Message}";
         }
         finally
@@ -566,6 +562,19 @@ public partial class Harvest
         }
     }
 
+    private async Task<HashSet<string>> LoadExcludedVideoIdsAsync(CancellationToken pageToken, bool includeBlocked)
+    {
+        var skipped = await SkippedStore.ListSkippedAsync(pageToken);
+        var ids = skipped.Select(v => v.YoutubeVideoId);
+        if (includeBlocked)
+        {
+            var blocked = await BlockedStore.ListBlockedAsync(pageToken);
+            ids = ids.Concat(blocked.Select(v => v.YoutubeVideoId));
+        }
+
+        return ids.ToHashSet(StringComparer.Ordinal);
+    }
+
     private void RemovePendingVideo(string videoId)
     {
         if (_pendingDistillVideos.RemoveAll(v => v.VideoId == videoId) == 0)
@@ -576,17 +585,14 @@ public partial class Harvest
         _allPendingSelected = _pendingDistillVideos.Count > 0 && _pendingDistillVideos.All(v => v.Selected);
         if (_pendingDistillVideos.Count == 0)
         {
-            _pendingDistillMessage = "No harvested videos pending distill.";
+            _pendingLoadSettled = true;
+            _pendingDistillMessage = string.Empty;
         }
     }
 
     private void ToggleAllPendingSelections()
     {
-        _allPendingSelected = !_allPendingSelected;
-        foreach (var vm in _pendingDistillVideos)
-        {
-            vm.Selected = _allPendingSelected;
-        }
+        _allPendingSelected = QueueCoordinator.ToggleAllQueueSelections(_pendingDistillVideos, _allPendingSelected);
     }
 
     private async Task HarvestSelectedAsync()
@@ -1021,11 +1027,6 @@ public partial class Harvest
         _distillDryRunCts?.Cancel();
     }
 
-    private void BeginBlock(VideoViewModel vm)
-    {
-        vm.PendingBlock = true;
-    }
-
     // ── Section 4: Distill Spend Gate (HARV-05) ─────────────────────────────
 
     /// <summary>
@@ -1070,7 +1071,7 @@ public partial class Harvest
             // Why: populate the distill list on arrival so harvested-but-not-distilled videos are
             // visible without a separate click. Non-fatal — LoadPendingDistillAsync swallows failures.
             // Why: subsequent visits within the circuit preserve the loaded rows and their selections.
-            if (!_pendingLoaded && string.IsNullOrEmpty(_pendingDistillMessage))
+            if (!_pendingLoaded && !_pendingLoadSettled)
             {
                 await LoadPendingDistillAsync();
             }
@@ -1472,16 +1473,16 @@ public partial class Harvest
     /// Detaches page subscriptions and stops UI-only timers/cancellation sources owned by this
     /// component instance.
     /// </summary>
-    public void Dispose()
+    public override void Dispose()
     {
-        if (_pageRequestsCts.IsCancellationRequested)
+        if (_disposed)
         {
             return;
         }
 
+        _disposed = true;
         Runner.Changed -= OnRunnerChanged;
-        _pageRequestsCts.Cancel();
-        _pageRequestsCts.Dispose();
+        base.Dispose();
         _distillDryRunCts?.Cancel();
         _distillDryRunCts?.Dispose();
         // Why: ticker CTS must also be cancelled on disposal so the PeriodicTimer loop exits cleanly
