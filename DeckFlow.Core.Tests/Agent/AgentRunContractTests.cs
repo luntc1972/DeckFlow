@@ -409,7 +409,7 @@ public sealed class AgentRunContractTests
             [typeof(AgentRunAuthorization)] = ["RunFamilyId", "AuthorizedBy", "InputHash", "Mode", "Pool", "Budget",
                 "KnowledgeSource", "Providers", "BatchLimits"],
             [typeof(AgentCardQuantity)] = ["CardId", "Quantity", "Zone"],
-            [typeof(AgentRequiredPackage)] = ["Id", "Cards", "RequiredConditions"],
+            [typeof(AgentRequiredPackage)] = ["Id", "Cards", "RequiredConditions", "RequiresSpellbookEvidence"],
             [typeof(AgentBudgetSeal)] = ["Limits", "FilePath", "ContentHash", "StartedAt", "Deadline"],
             [typeof(AgentProviderPermission)] = ["Provider", "AllowedData", "ApprovedLocalPaths"],
             [typeof(AgentBatchLimits)] = ["Adds", "Removes"],
