@@ -285,6 +285,9 @@ public partial class Program
         // one is registered scoped to avoid a captive dependency, same reasoning as
         // PublishCoordinator above.
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestQueueCoordinator>();
+        // Why: one state per circuit preserves in-app navigation state and isolates browser tabs and users.
+        // A full reload creates a new circuit with fresh state.
+        builder.Services.AddScoped<DeckFlow.Studio.ViewModels.HarvestSessionState>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestJobRunner>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.AutoApproveSettingsCoordinator>();
         builder.Services.AddSingleton(TimeProvider.System);

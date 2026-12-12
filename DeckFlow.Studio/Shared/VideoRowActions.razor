@@ -1,0 +1,76 @@
+@using DeckFlow.Core.Content
+@using DeckFlow.Studio.ViewModels
+
+@if (!Video.PendingBlock)
+{
+    <button class="btn btn-sm btn-outline-secondary me-1 btn-table-action"
+            @onclick="() => OnSkip.InvokeAsync(Video)"
+            disabled="@IsBusy"
+            aria-label="Skip @Video.Title">
+        Skip
+    </button>
+    <button class="btn btn-sm btn-outline-danger btn-table-action"
+            @onclick="OpenConfirmation"
+            disabled="@(IsBusy || Video.Status == VideoStatus.Blocked)"
+            aria-label="Block @Video.Title">
+        Block Video
+    </button>
+}
+else
+{
+    <button class="btn btn-sm btn-danger btn-table-action"
+            @ref="_confirmBlockButton"
+            @onclick="() => OnConfirmBlock.InvokeAsync(Video)"
+            disabled="@IsBusy"
+            aria-label="Confirm block @Video.Title">
+        Confirm Block
+    </button>
+    <button class="btn btn-sm btn-outline-secondary ms-1 btn-table-action"
+            @onclick="() => Video.PendingBlock = false"
+            aria-label="Keep @Video.Title">
+        Keep Video
+    </button>
+    <span class="text-danger small ms-2">This will delete KB artifacts.</span>
+}
+
+@code {
+    /// <summary>Video described and acted on by this row.</summary>
+    [Parameter, EditorRequired]
+    public VideoViewModel Video { get; set; } = default!;
+
+    /// <summary>Whether a Harvest operation is running.</summary>
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    /// <summary>Records the video as skipped.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<VideoViewModel> OnSkip { get; set; }
+
+    /// <summary>Opens the block confirmation for the video.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<VideoViewModel> OnBeginBlock { get; set; }
+
+    /// <summary>Blocks the video after confirmation.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<VideoViewModel> OnConfirmBlock { get; set; }
+
+    private bool _focusConfirmPending;
+    private ElementReference _confirmBlockButton;
+
+    private async Task OpenConfirmation()
+    {
+        _focusConfirmPending = true;
+        await OnBeginBlock.InvokeAsync(Video);
+    }
+
+    /// <summary>Moves focus to the block-confirmation control after the confirmation UI opens.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusConfirmPending)
+        {
+            _focusConfirmPending = false;
+            try { await _confirmBlockButton.FocusAsync(); }
+            catch (Exception) { }
+        }
+    }
+}

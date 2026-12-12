@@ -664,7 +664,7 @@ namespace DeckFlow.Studio.Tests
 
             cut.WaitForAssertion(() =>
             {
-                Assert.Contains("Videos ready to distill: 1", cut.Markup);
+                Assert.Contains("Videos selected to distill: 1", cut.Markup);
                 var button = cut.FindAll("button").First(b => b.TextContent.Contains("Run Distill", StringComparison.Ordinal));
                 Assert.False(button.HasAttribute("disabled"));
             });
@@ -706,7 +706,7 @@ namespace DeckFlow.Studio.Tests
 
             cut.WaitForAssertion(() =>
             {
-                Assert.Contains("Videos ready to distill: 1", cut.Markup);
+                Assert.Contains("Videos selected to distill: 1", cut.Markup);
                 var button = cut.FindAll("button").First(b => b.TextContent.Contains("Run Distill", StringComparison.Ordinal));
                 Assert.False(button.HasAttribute("disabled"));
             });
@@ -755,6 +755,202 @@ namespace DeckFlow.Studio.Tests
 
             cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup));
         }
+
+        [Fact]
+        public async Task PendingDistill_RowShowsActionsAndBlockConfirmationCanBeCancelled()
+        {
+            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("pending-video") } };
+            var (cut, maint, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
+
+            Assert.Equal("Skip", cut.Find("button[aria-label='Skip pending-video']").TextContent.Trim());
+            Assert.Equal("Block Video", cut.Find("button[aria-label='Block pending-video']").TextContent.Trim());
+
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Block pending-video']").Click());
+            Assert.Equal("Confirm Block", cut.Find("button[aria-label='Confirm block pending-video']").TextContent.Trim());
+            Assert.Contains("This will delete KB artifacts.", cut.Markup);
+
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Keep pending-video']").Click());
+
+            Assert.Empty(maint.BlockCalls);
+            Assert.Empty(cut.FindAll("button[aria-label='Confirm block pending-video']"));
+            Assert.Single(cut.FindAll("button[aria-label='Block pending-video']"));
+        }
+
+        [Fact]
+        public async Task PendingDistill_SkipRecordsVideoAndRemovesRowThroughReload()
+        {
+            var skipped = new FakeSkippedVideoStore();
+            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("pending-skip") } };
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(),
+                distill: distill, skipped: skipped);
+
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Skip pending-skip']").Click());
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Equal("pending-skip", Assert.Single(skipped.AddCalls));
+                Assert.Empty(cut.FindAll("input[aria-label='Select pending-skip']"));
+            });
+
+            distill.Pending = new[] { Pending("pending-skip"), Pending("another-video") };
+            await ReloadPendingDistillAsync(cut);
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(cut.FindAll("input[aria-label='Select another-video']"));
+                Assert.Empty(cut.FindAll("input[aria-label='Select pending-skip']"));
+            });
+        }
+
+        [Fact]
+        public async Task PendingDistill_ConfirmBlockSuccessRemovesRowThroughReload()
+        {
+            var blocked = new MapBlockedStore();
+            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("pending-block") } };
+            var (cut, maint, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), blocked, new MapSiteIndexStore(), distill: distill);
+
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Block pending-block']").Click());
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block pending-block']").Click());
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Equal("pending-block", Assert.Single(maint.BlockCalls));
+                Assert.Empty(cut.FindAll("input[aria-label='Select pending-block']"));
+            });
+
+            // Why: the maintenance fake records the call independently of the block store fake.
+            blocked.Blocked.Add("pending-block");
+            distill.Pending = new[] { Pending("pending-block"), Pending("another-video") };
+            await ReloadPendingDistillAsync(cut);
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(cut.FindAll("input[aria-label='Select another-video']"));
+                Assert.Empty(cut.FindAll("input[aria-label='Select pending-block']"));
+            });
+        }
+
+        [Fact]
+        public async Task PendingDistill_ConfirmBlockFailureRetainsRowAndShowsError()
+        {
+            var failure = new ContentMaintenanceResult { Success = false, Message = "Could not block pending video." };
+            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("pending-failure") } };
+            var (cut, maint, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(),
+                cannedBlock: failure, distill: distill);
+
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Block pending-failure']").Click());
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block pending-failure']").Click());
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Equal("pending-failure", Assert.Single(maint.BlockCalls));
+                Assert.Single(cut.FindAll("input[aria-label='Select pending-failure']"));
+                Assert.Single(cut.FindAll("button[aria-label='Block pending-failure']"));
+                Assert.Contains(failure.Message!, cut.Markup);
+            });
+        }
+
+        [Fact]
+        public void PendingDistill_AutoLoadExcludesPreviouslySkippedVideos()
+        {
+            var skipped = new FakeSkippedVideoStore();
+            skipped.Seed("already-skipped");
+            var distill = new RecordingDistillOrchestrator
+            {
+                Pending = new[] { Pending("already-skipped"), Pending("available-video") },
+            };
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(),
+                distill: distill, skipped: skipped);
+
+            Assert.Single(cut.FindAll("input[aria-label='Select available-video']"));
+            Assert.Empty(cut.FindAll("input[aria-label='Select already-skipped']"));
+        }
+
+        [Fact]
+        public async Task PendingDistill_SharesRowsAndSelectionAcrossPageInstances()
+        {
+            var distill = new RecordingDistillOrchestrator
+            {
+                Pending = new[] { Pending("selected-video"), Pending("other-video") },
+            };
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
+
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select selected-video']").Change(true));
+            Assert.True(cut.Find("input[aria-label='Select selected-video']").HasAttribute("checked"));
+
+            cut.Dispose();
+            distill.Pending = new[] { Pending("replacement-video") };
+            var reopened = Render<Harvest>();
+            WaitForPageReady(reopened);
+
+            Assert.True(reopened.Find("input[aria-label='Select selected-video']").HasAttribute("checked"));
+            Assert.False(reopened.Find("input[aria-label='Select other-video']").HasAttribute("checked"));
+            Assert.Empty(reopened.FindAll("input[aria-label='Select replacement-video']"));
+        }
+
+        [Fact]
+        public async Task PendingDistill_DisposedPageCannotOverwriteRestoredRows()
+        {
+            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("retained-video") } };
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
+            var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource<IReadOnlyList<PendingDistillVideo>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            distill.PendingLoader = cancellationToken =>
+            {
+                started.SetResult(cancellationToken);
+                return release.Task;
+            };
+
+            var reload = cut.FindAll("button")
+                .Single(b => b.TextContent.Contains("Load harvested (pending distill)", StringComparison.Ordinal))
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            try
+            {
+                var token = await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                await DisposeComponentsAsync();
+                Assert.True(token.IsCancellationRequested);
+
+                var reopened = Render<Harvest>();
+                WaitForPageReady(reopened);
+                release.SetResult(new[] { Pending("stale-video") });
+                await reload.WaitAsync(TimeSpan.FromSeconds(5));
+                await reopened.InvokeAsync(() => reopened.Find("input[aria-label='Select retained-video']").Change(true));
+
+                Assert.Single(reopened.FindAll("input[aria-label='Select retained-video']"));
+                Assert.Empty(reopened.FindAll("input[aria-label='Select stale-video']"));
+            }
+            finally
+            {
+                release.TrySetResult(Array.Empty<PendingDistillVideo>());
+            }
+        }
+
+        [Fact]
+        public async Task PendingDistill_LabelCountsSelectedVideos()
+        {
+            var distill = new RecordingDistillOrchestrator
+            {
+                Pending = new[] { Pending("first-video"), Pending("second-video") },
+            };
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(), new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
+
+            Assert.Contains("Videos selected to distill: 0", cut.Markup);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select first-video']").Change(true));
+            Assert.Contains("Videos selected to distill: 1", cut.Markup);
+        }
+
+        private static Task ReloadPendingDistillAsync(IRenderedComponent<Harvest> cut) =>
+            cut.InvokeAsync(() => cut.FindAll("button")
+                .Single(b => b.TextContent.Contains("Load harvested (pending distill)", StringComparison.Ordinal))
+                .Click());
 
         [Fact]
         public void PendingDistill_LoadButton_IsPrimaryEmphasis()
@@ -1500,10 +1696,9 @@ namespace DeckFlow.Studio.Tests
             await cut.InvokeAsync(() =>
             {
                 // Isolate the two independently persisted provenance fields on the browsed row.
-                // Why: no UI path produces a CreatorRef-only row, so the private field is the only way to isolate it.
-                var field = cut.Instance.GetType().GetField("_channelVideos", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                var rows = Assert.IsAssignableFrom<IEnumerable<VideoViewModel>>(field!.GetValue(cut.Instance));
-                var row = Assert.Single(rows);
+                // Why: no UI path produces a CreatorRef-only row, so edit the scoped row directly.
+                var state = Services.GetRequiredService<HarvestSessionState>();
+                var row = Assert.Single(state.ChannelVideos);
                 Assert.Equal(alias, row.CreatorRef);
                 Assert.Equal(alias, row.BrowseSource);
                 if (matchCreatorRef)
@@ -1974,6 +2169,7 @@ namespace DeckFlow.Studio.Tests
             Services.AddSingleton(autoApproveSettingsStore);
             Services.AddSingleton<ICreatorSourceStore>(creatorStore);
             Services.AddSingleton<ISkippedVideoStore>(skipped ?? new FakeSkippedVideoStore());
+            Services.AddSingleton<IBlockedVideoStore>(blocked);
             var localSuppressionStore = suppressionStore ?? new FakeCreatorSuppressionStore();
             Services.AddSingleton<ICreatorSuppressionStore>(localSuppressionStore);
             Services.AddSingleton<ICreatorIdentityResolver>(identityResolver ?? new FakeCreatorIdentityResolver());
@@ -1981,6 +2177,7 @@ namespace DeckFlow.Studio.Tests
             // Why: Harvest page collaborators (Phase 82 SRP split) — the page now [Inject]s these
             // instead of the raw services directly, so bUnit's DI container needs them registered too.
             Services.AddSingleton(new HarvestQueueCoordinator(lister, resolver));
+            Services.AddScoped<HarvestSessionState>();
             Services.AddSingleton(harvestRunner);
             Services.AddSingleton(new AutoApproveSettingsCoordinator(autoApproveSettingsStore, autoApproveSignal, index));
             Services.AddSingleton(new CreatorManagementCoordinator(creatorStore, maint, localSuppressionStore, TimeProvider.System, identityResolver ?? new FakeCreatorIdentityResolver(),
@@ -2079,7 +2276,11 @@ namespace DeckFlow.Studio.Tests
 
             public Task<IReadOnlyList<BlockedVideo>> ListBlockedAsync(CancellationToken cancellationToken = default)
             {
-                return Task.FromResult((IReadOnlyList<BlockedVideo>)Array.Empty<BlockedVideo>());
+                return Task.FromResult<IReadOnlyList<BlockedVideo>>(Blocked.Select(id => new BlockedVideo
+                {
+                    YoutubeVideoId = id,
+                    BlockedUtc = DateTimeOffset.UtcNow,
+                }).ToList());
             }
         }
 
@@ -2469,6 +2670,8 @@ namespace DeckFlow.Studio.Tests
             /// <summary>Pending-distill videos ListPendingDistillAsync returns (the harvest-ready set).</summary>
             public IReadOnlyList<PendingDistillVideo> Pending { get; set; } = Array.Empty<PendingDistillVideo>();
 
+            public Func<CancellationToken, Task<IReadOnlyList<PendingDistillVideo>>>? PendingLoader { get; set; }
+
             /// <summary>The configured DistillResult DistillAsync returns for non-dry-run calls.</summary>
             public DistillResult? LiveResult { get; set; }
 
@@ -2505,7 +2708,7 @@ namespace DeckFlow.Studio.Tests
 
             public Task<IReadOnlyList<PendingDistillVideo>> ListPendingDistillAsync(CancellationToken cancellationToken = default)
             {
-                return Task.FromResult(Pending);
+                return PendingLoader?.Invoke(cancellationToken) ?? Task.FromResult(Pending);
             }
         }
     }

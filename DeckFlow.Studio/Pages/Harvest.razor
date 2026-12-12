@@ -118,7 +118,7 @@
                 <div class="alert alert-danger py-2">@_channelBrowseError</div>
             }
 
-            @if (!string.IsNullOrEmpty(_blockError))
+            @if (!_pendingActionError && !string.IsNullOrEmpty(_blockError))
             {
                 <div class="alert alert-danger py-2">@_blockError</div>
             }
@@ -218,37 +218,12 @@
                                     <td class="text-nowrap">@(vm.PublishedUtc?.ToString("yyyy-MM-dd") ?? "—")</td>
                                     <td><StatusBadge Status="vm.Status" /></td>
                                     <td>
-                                        @if (!vm.PendingBlock)
-                                        {
-                                            <button class="btn btn-sm btn-outline-secondary me-1 btn-table-action"
-                                                    @onclick="() => SkipVideoAsync(vm)"
-                                                    disabled="@IsBusy"
-                                                    aria-label="Skip @vm.Title">
-                                                Skip
-                                            </button>
-                                            <button class="btn btn-sm btn-outline-danger btn-table-action"
-                                                    @onclick="() => BeginBlock(vm)"
-                                                    disabled="@(IsBusy || vm.Status == VideoStatus.Blocked)"
-                                                    aria-label="Block @vm.Title">
-                                                Block Video
-                                            </button>
-                                        }
-                                        else
-                                        {
-                                            <button class="btn btn-sm btn-danger btn-table-action"
-                                                    @ref="_confirmBlockButton"
-                                                    @onclick="() => ConfirmBlockAsync(vm)"
-                                                    disabled="@IsBusy"
-                                                    aria-label="Confirm block @vm.Title">
-                                                Confirm Block
-                                            </button>
-                                            <button class="btn btn-sm btn-outline-secondary ms-1 btn-table-action"
-                                                    @onclick="() => vm.PendingBlock = false"
-                                                    aria-label="Keep @vm.Title">
-                                                Keep Video
-                                            </button>
-                                            <span class="text-danger small ms-2">This will delete KB artifacts.</span>
-                                        }
+                                        <VideoRowActions @key="vm"
+                                                         Video="vm"
+                                                         IsBusy="IsBusy"
+                                                         OnSkip="SkipVideoAsync"
+                                                         OnBeginBlock="BeginBlock"
+                                                         OnConfirmBlock="ConfirmBlockAsync" />
                                     </td>
                                 </tr>
                             }
@@ -601,6 +576,11 @@
                 }
             </div>
 
+            @if (_pendingActionError && !string.IsNullOrEmpty(_blockError))
+            {
+                <div class="alert alert-danger py-2">@_blockError</div>
+            }
+
             @if (_pendingLoaded && _pendingDistillVideos.Count > 0)
             {
                 <div class="table-responsive mb-3">
@@ -616,6 +596,7 @@
                                 <th scope="col">Title</th>
                                 <th scope="col">Published</th>
                                 <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -637,6 +618,14 @@
                                     </td>
                                     <td class="text-nowrap">@(vm.PublishedUtc?.ToString("yyyy-MM-dd") ?? "—")</td>
                                     <td><StatusBadge Status="vm.Status" /></td>
+                                    <td>
+                                        <VideoRowActions @key="vm"
+                                                         Video="vm"
+                                                         IsBusy="IsBusy"
+                                                         OnSkip="SkipVideoAsync"
+                                                         OnBeginBlock="BeginBlock"
+                                                         OnConfirmBlock="ConfirmBlockAsync" />
+                                    </td>
                                 </tr>
                             }
                         </tbody>
@@ -663,7 +652,7 @@
             @* Pre-conditions: ready count + cap display *@
             <div class="mb-3">
                 <p>
-                    <strong>Videos ready to distill: @readyCount</strong>
+                    <strong>Videos selected to distill: @readyCount</strong>
                     @if (DistillConfig.IsSubscriptionProvider)
                     {
                         <span class="ms-2 badge bg-info text-dark">Subscription ($0)</span>
