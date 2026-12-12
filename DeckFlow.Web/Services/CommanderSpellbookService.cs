@@ -22,7 +22,12 @@ public sealed record SpellbookCombo(
     IReadOnlyList<string> Results,
     string Instructions,
     int? Popularity = null,
-    int? ManaValueNeeded = null);
+    int? ManaValueNeeded = null)
+{
+    /// <summary>Structured inventory facts for agent observations.</summary>
+    [JsonIgnore]
+    public AgentComboPath? InventoryDetails { get; init; }
+}
 
 /// <summary>
 /// A combo that is one card away from being complete in the submitted deck.
@@ -38,6 +43,10 @@ public sealed record SpellbookAlmostCombo(
 
     /// <summary>Color identity of the entire variant when supplied by Spellbook.</summary>
     public IReadOnlyList<string>? VariantColorIdentity { get; init; }
+
+    /// <summary>Structured inventory facts for agent observations.</summary>
+    [JsonIgnore]
+    public AgentComboPath? InventoryDetails { get; init; }
 }
 
 /// <summary>
@@ -346,7 +355,10 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 ? mvVal
                 : null;
 
-            yield return new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded);
+            yield return new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded)
+            {
+                InventoryDetails = ExtractInventoryDetails(variant, instructions),
+            };
         }
     }
 
@@ -416,6 +428,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
 
             yield return new SpellbookAlmostCombo(missing[0], inDeck, results, instructions)
             {
+                InventoryDetails = ExtractInventoryDetails(variant, instructions),
                 MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
                 VariantColorIdentity = variant.TryGetProperty("identity", out var identity) && identity.ValueKind == JsonValueKind.String
                     ? ParseColorIdentity(identity.GetString())
@@ -463,6 +476,89 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private static AgentComboPath ExtractInventoryDetails(JsonElement variant, string instructions) =>
+        new()
+        {
+            Id = ReadId(variant, "id") ?? string.Empty,
+            Groups = ReadComboLinks(variant, "of"),
+            Dependencies = ReadComboLinks(variant, "includes"),
+            Pieces = ReadArray(variant, "uses").Where(use =>
+                    use.ValueKind == JsonValueKind.Object && use.TryGetProperty("card", out var card)
+                    && ReadText(card, "name") is not null)
+                .Select(ReadInventoryPiece).ToArray(),
+            Conditions = new[] { ReadText(variant, "easyPrerequisites"), ReadText(variant, "notablePrerequisites") }
+                .OfType<string>().ToArray(),
+            Instructions = string.IsNullOrWhiteSpace(instructions) ? null : instructions,
+            ManaNeeded = ReadText(variant, "manaNeeded"),
+            ManaValueNeeded = ReadCount(variant, "manaValueNeeded"),
+            RequiredTemplates = ReadArray(variant, "requires").Where(requirement =>
+                    requirement.ValueKind == JsonValueKind.Object && requirement.TryGetProperty("template", out _))
+                .Select(requirement => requirement.GetProperty("template"))
+                .Select(template => ReadText(template, "name") ?? ReadId(template, "id"))
+                .OfType<string>().ToArray(),
+            HasTemplateDependencies = ReadArray(variant, "requires").Any(),
+        };
+
+    private static AgentComboPiece ReadInventoryPiece(JsonElement use)
+    {
+        var card = use.GetProperty("card");
+        var quantity = ReadCount(use, "quantity");
+        var cardStates = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var zone in new[] { "battlefield", "exile", "library", "graveyard" })
+        {
+            if (ReadText(use, $"{zone}CardState") is { } state)
+            {
+                cardStates.Add(zone, state);
+            }
+        }
+
+        return new AgentComboPiece
+        {
+            Name = card.GetProperty("name").GetString(),
+            SourceCardId = ReadId(card, "id"),
+            OracleId = Guid.TryParse(ReadText(card, "oracleId"), out var oracleId) ? oracleId : null,
+            Quantity = quantity is > 0 ? quantity : null,
+            ExecutionZones = use.TryGetProperty("zoneLocations", out var locations)
+                && locations.ValueKind == JsonValueKind.Array
+                ? ReadArray(use, "zoneLocations").Where(zone => zone.ValueKind == JsonValueKind.String)
+                    .Select(zone => zone.GetString()!).ToArray()
+                : null,
+            CardStates = cardStates.Count > 0 ? cardStates : null,
+            MustBeCommander = use.TryGetProperty("mustBeCommander", out var commander)
+                && commander.ValueKind is JsonValueKind.True or JsonValueKind.False ? commander.GetBoolean() : null,
+        };
+    }
+
+    private static IReadOnlyList<string> ReadComboLinks(JsonElement variant, string property) =>
+        ReadArray(variant, property).Select(link => ReadId(link, "id")).OfType<string>().ToArray();
+
+    private static IEnumerable<JsonElement> ReadArray(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray().ToArray()
+            : [];
+
+    private static string? ReadId(JsonElement element, string property) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            ? value.GetRawText()
+            : ReadText(element, property);
+
+    private static int? ReadCount(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt32(out var count) ? count : null;
+
+    private static string? ReadText(JsonElement element, string property)
+    {
+        var text = element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var value)
+            && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        return text.Length > 300 ? text[..300].TrimEnd() + "…" : text;
     }
 
     private static string ExtractInstructions(JsonElement variant)

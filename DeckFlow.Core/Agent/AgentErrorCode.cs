@@ -102,5 +102,8 @@ public enum AgentErrorCode
     CardFactsCardinality = 31,
 
     /// <summary>An inferred revision attempted to change a sealed user-confirmed intent.</summary>
-    UserConfirmedIntentImmutable = 32
+    UserConfirmedIntentImmutable = 32,
+
+    /// <summary>The selected revision does not establish preservation of every required combo package.</summary>
+    RequiredPackageUnverified = 33
 }

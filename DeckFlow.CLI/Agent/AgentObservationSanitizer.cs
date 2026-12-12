@@ -46,10 +46,16 @@ internal sealed class AgentObservationSanitizer : IAgentObservationSanitizer
 
     private static ObservedSpellbook SanitizeSpellbook(SpellbookObservationData spellbook) =>
         new(spellbook.Combos.IncludedCombos.Select(combo =>
-                new ObservedSpellbookCombo(combo.CardNames, combo.Results, combo.Popularity, combo.ManaValueNeeded)).ToArray(),
+                new ObservedSpellbookCombo(combo.CardNames, combo.Results, combo.Popularity, combo.ManaValueNeeded)
+                {
+                    InventoryDetails = combo.InventoryDetails,
+                }).ToArray(),
             spellbook.Combos.AlmostIncludedCombos.Select(combo =>
                 new ObservedSpellbookAlmostCombo(combo.MissingCard, combo.CardsInDeck, combo.Results,
-                    combo.MissingCardColorIdentity, combo.VariantColorIdentity)).ToArray(),
+                    combo.MissingCardColorIdentity, combo.VariantColorIdentity)
+                {
+                    InventoryDetails = combo.InventoryDetails,
+                }).ToArray(),
             spellbook.Entries.Select(entry =>
                 new ObservedDeckEntry(entry.Name, entry.Quantity, entry.Board,
                     entry.Category is { } category ? Wrap(category) : null)).ToArray())

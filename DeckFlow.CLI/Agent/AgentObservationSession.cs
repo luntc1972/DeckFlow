@@ -189,7 +189,9 @@ public sealed partial class AgentObservationSession
                     { IncludedTruncated: false, AlmostTruncated: false } => AgentEvidenceCompleteness.Complete,
                     _ => AgentEvidenceCompleteness.Unknown,
                 }),
-            cancellationToken);
+            cancellationToken,
+            (evidence, spec, revision) => ProjectSpellbookInventory(
+                evidence, spec, revision, deckEntries, resolvedIdentities));
     }
 
     private async Task<AgentRunStoreResult<AgentEvidence<T>>> ObserveAsync<TRaw, T>(
@@ -199,7 +201,9 @@ public sealed partial class AgentObservationSession
         IReadOnlyList<string> knowledgeDependencies,
         Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke,
         Func<TRaw, (bool Empty, AgentEvidenceCompleteness Completeness)> classify,
-        CancellationToken cancellationToken) where TRaw : class where T : class
+        CancellationToken cancellationToken,
+        Func<AgentEvidence<T>, AgentRunSpec, AgentDeckRevision, AgentComboInventory>? projectInventory = null)
+        where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Spellbook))
         {
@@ -378,8 +382,10 @@ public sealed partial class AgentObservationSession
                     }
 
                     var truncated = completeness == AgentEvidenceCompleteness.Partial;
-                    var safePayload = _sanitizer.Sanitize<object>(tool, RedactResult(payload)) as T
+                    // Why: Spellbook's inventory-only fields are hidden from general tool JSON until sanitized.
+                    var sanitized = _sanitizer.Sanitize<object>(tool, usesSpellbook ? payload : RedactResult(payload)) as T
                         ?? throw new InvalidOperationException("The observation sanitizer returned an unexpected payload type.");
+                    var safePayload = usesSpellbook ? RedactResult(sanitized) : sanitized;
                     evidence = evidence with
                     {
                         Status = truncated ? AgentEvidenceStatus.Partial : empty ? AgentEvidenceStatus.NoData : AgentEvidenceStatus.Available,
@@ -416,6 +422,11 @@ public sealed partial class AgentObservationSession
                 }
             }
 
+            if (projectInventory is not null)
+            {
+                evidence = evidence with { ComboInventory = projectInventory(evidence, state.RunSpec, revision) };
+            }
+
             ThrowIfExpired(deadline);
             token.ThrowIfCancellationRequested();
         }
@@ -424,6 +435,10 @@ public sealed partial class AgentObservationSession
             cacheKey = null;
             (error, var status, var reason) = ClassifyFailure(exception, deadline, cancellationToken, requestBudget.Exceeded);
             evidence = Failed(evidence with { EvidenceId = reservation.ReservationId, ObservedAt = _clock.GetUtcNow() }, status, reason);
+            if (projectInventory is not null)
+            {
+                evidence = evidence with { ComboInventory = projectInventory(evidence, state.RunSpec, revision) };
+            }
         }
 
         var incident = evidence.Status is AgentEvidenceStatus.Unavailable or AgentEvidenceStatus.Partial

@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using DeckFlow.Core.Agent;
+
 namespace DeckFlow.CLI.Agent;
 
 /// <summary>Spellbook facts for a combo missing one card.</summary>
@@ -11,4 +14,9 @@ public sealed record ObservedSpellbookAlmostCombo(
     IReadOnlyList<string> CardsInDeck,
     IReadOnlyList<string> Results,
     IReadOnlyList<string>? MissingCardColorIdentity,
-    IReadOnlyList<string>? VariantColorIdentity);
+    IReadOnlyList<string>? VariantColorIdentity)
+{
+    /// <summary>Structured inventory fields supplied by the provider, if available.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentComboPath? InventoryDetails { get; init; }
+}

@@ -323,6 +323,15 @@ public sealed class AgentRunStore
             }
 
             var revision = LoadRevision(runDirectory, state, selectedRevisionId);
+            var inventory = revision is not null && state.RunSpec.Constraints.RequiredPackages.Any(
+                package => package.RequiresSpellbookEvidence)
+                ? ReadLatestComboInventory(runDirectory, state, revision)
+                : null;
+            if (AgentComboInventory.GetRequiredPackageBlockers(state.RunSpec, revision?.Entries ?? [], inventory).Count > 0)
+            {
+                throw new StoreException(AgentErrorCode.RequiredPackageUnverified);
+            }
+
             var now = _timeProvider.GetUtcNow();
             var finalization = new AgentRunFinalization
             {
@@ -526,6 +535,48 @@ public sealed class AgentRunStore
             RevisionHashes = revisions,
             BlobHashes = [.. state.BlobHashes, hash],
         };
+    }
+
+    private static AgentComboInventory? ReadLatestComboInventory(
+        string runDirectory,
+        AgentRunState state,
+        AgentDeckRevision revision)
+    {
+        var observations = state.Reservations.Where(reservation => reservation.Operation == AgentOperation.Observe
+                && reservation.Status is AgentReservationStatus.Succeeded or AgentReservationStatus.Failed)
+            .Select(reservation => reservation.ReservationId).ToHashSet();
+        AgentEvidence<JsonElement>? latest = null;
+        foreach (var hash in state.BlobHashes)
+        {
+            var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash);
+            if (bytes is null)
+            {
+                continue;
+            }
+
+            using var document = JsonDocument.Parse(bytes);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("comboInventory", out _)
+                || !document.RootElement.TryGetProperty("evidenceId", out var evidenceId)
+                || evidenceId.ValueKind != JsonValueKind.String
+                || !evidenceId.TryGetGuid(out var id) || !observations.Contains(id))
+            {
+                continue;
+            }
+
+            var evidence = document.RootElement.Deserialize<AgentEvidence<JsonElement>>(JsonOptions);
+            if (evidence is { Provider: AgentProvider.Spellbook, ComboInventory.MatchesDeckRevision: true }
+                && evidence.DeckRevisionId == revision.RevisionId && evidence.IntentRevisionId == revision.IntentRevisionId
+                && (latest is null || evidence.ObservedAt >= latest.ObservedAt))
+            {
+                latest = evidence;
+            }
+        }
+
+        return latest is { Freshness: AgentEvidenceFreshness.Fresh,
+            Status: AgentEvidenceStatus.Available or AgentEvidenceStatus.Partial or AgentEvidenceStatus.NoData }
+            ? latest.ComboInventory
+            : null;
     }
 
     private static AgentDeckRevision? LoadRevision(string runDirectory, AgentRunState state, Guid revisionId)

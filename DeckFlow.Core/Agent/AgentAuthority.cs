@@ -12,5 +12,8 @@ public enum AgentAuthority
     User = 1,
 
     /// <summary>Model-authored, not authorization.</summary>
-    Model = 2
+    Model = 2,
+
+    /// <summary>Reported by an observation source.</summary>
+    Source = 3
 }

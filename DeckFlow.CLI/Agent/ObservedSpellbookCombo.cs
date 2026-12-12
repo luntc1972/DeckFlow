@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using DeckFlow.Core.Agent;
+
 namespace DeckFlow.CLI.Agent;
 
 /// <summary>Spellbook facts for an included combo.</summary>
@@ -9,4 +12,9 @@ public sealed record ObservedSpellbookCombo(
     IReadOnlyList<string> CardNames,
     IReadOnlyList<string> Results,
     int? Popularity,
-    int? ManaValueNeeded);
+    int? ManaValueNeeded)
+{
+    /// <summary>Structured inventory fields supplied by the provider, if available.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentComboPath? InventoryDetails { get; init; }
+}

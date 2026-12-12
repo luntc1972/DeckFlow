@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>
@@ -13,4 +15,8 @@ public sealed record AgentRequiredPackage
 
     /// <summary>Conditions that must be verified by evidence, not executable text.</summary>
     public IReadOnlyList<string> RequiredConditions { get; init; } = Array.Empty<string>();
+
+    /// <summary>Require a complete Spellbook witness instead of treating the seal as package evidence.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RequiresSpellbookEvidence { get; init; }
 }

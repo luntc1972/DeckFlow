@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>
@@ -61,6 +63,10 @@ public sealed record AgentEvidence<T>
 
     /// <summary>Whether results were truncated.</summary>
     public bool Truncated { get; init; }
+
+    /// <summary>Bounded combo inventory when this is a Spellbook observation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentComboInventory? ComboInventory { get; init; }
 
     /// <summary>Whether this evidence can support assessing a required goal on its own.</summary>
     public bool CanAssessRequiredGoal() =>
