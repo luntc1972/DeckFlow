@@ -1,11 +1,13 @@
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Polly;
 using Polly.Registry;
 using RestSharp;
+using DeckFlow.Core.Agent;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services.Scryfall;
@@ -43,7 +45,12 @@ public sealed record SpellbookAlmostCombo(
 /// </summary>
 public sealed record CommanderSpellbookResult(
     IReadOnlyList<SpellbookCombo> IncludedCombos,
-    IReadOnlyList<SpellbookAlmostCombo> AlmostIncludedCombos);
+    IReadOnlyList<SpellbookAlmostCombo> AlmostIncludedCombos)
+{
+    /// <summary>Per-list cap metadata. Null by default when no counts are available.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SpellbookResultTruncation? Truncation { get; init; }
+}
 
 /// <summary>
 /// Looks up combos for a deck using the Commander Spellbook API.
@@ -267,15 +274,42 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return null;
         }
 
-        var included = results.TryGetProperty("included", out var inc)
-            ? ParseVariants(inc).Take(MaxIncluded).ToList()
-            : [];
+        var (included, includedTotal) = results.TryGetProperty("included", out var inc) && inc.ValueKind == JsonValueKind.Array
+            ? CountAndCap(ParseVariants(inc), MaxIncluded)
+            : (Array.Empty<SpellbookCombo>(), (int?)null);
 
-        var almostIncluded = results.TryGetProperty("almostIncluded", out var almost)
-            ? ParseAlmostVariants(almost, deckCardKeys).Take(MaxAlmostIncluded).ToList()
-            : [];
+        var (almostIncluded, almostTotal) = results.TryGetProperty("almostIncluded", out var almost) && almost.ValueKind == JsonValueKind.Array
+            ? CountAndCap(ParseAlmostVariants(almost, deckCardKeys), MaxAlmostIncluded)
+            : (Array.Empty<SpellbookAlmostCombo>(), (int?)null);
 
-        return new CommanderSpellbookResult(included, almostIncluded);
+        return new CommanderSpellbookResult(included, almostIncluded)
+        {
+            Truncation = new SpellbookResultTruncation
+            {
+                IncludedTotal = includedTotal,
+                IncludedReturned = included.Count,
+                AlmostTotal = almostTotal,
+                AlmostReturned = almostIncluded.Count,
+            },
+        };
+    }
+
+    private static (IReadOnlyList<T> Returned, int? Total) CountAndCap<T>(IEnumerable<T> variants, int cap)
+    {
+        var returned = new List<T>(cap);
+        var total = 0;
+        // Why: Count every eligible result while retaining only the existing capped prefix.
+        foreach (var variant in variants)
+        {
+            if (total < cap)
+            {
+                returned.Add(variant);
+            }
+
+            total++;
+        }
+
+        return (returned, total);
     }
 
     private static IEnumerable<SpellbookCombo> ParseVariants(JsonElement array)

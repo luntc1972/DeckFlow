@@ -91,7 +91,7 @@ public sealed partial class AgentObservationSession
         return ObserveAsync<CommanderCategoriesData, ObservedCommanderCategories>(
             source, CommanderCategories, name, [KnowledgeDependency(name)],
             (services, token) => CommanderCategoriesTool.RunAsync(services, name, token),
-            (CommanderCategoriesData data) => (data.Rows.Count == 0, false),
+            (CommanderCategoriesData data) => (data.Rows.Count == 0, AgentEvidenceCompleteness.Complete),
             cancellationToken);
     }
 
@@ -125,7 +125,8 @@ public sealed partial class AgentObservationSession
         return ObserveAsync<DiscoverData, ObservedDiscovery>(
             source, Discover, normalized, normalized.CommanderNames.Select(KnowledgeDependency).ToArray(),
             (services, token) => DiscoverTool.RunAsync(services, normalized, token, sessionSearch: true),
-            (DiscoverData data) => (data.Candidates.Count == 0, data.SearchTruncated),
+            (DiscoverData data) => (data.Candidates.Count == 0,
+                data.SearchTruncated ? AgentEvidenceCompleteness.Partial : AgentEvidenceCompleteness.Complete),
             cancellationToken);
     }
 
@@ -181,7 +182,13 @@ public sealed partial class AgentObservationSession
         };
         return ObserveAsync<SpellbookObservationData, ObservedSpellbook>(source, Spellbook, parameters, [],
             (services, token) => SpellbookObservationTool.RunAsync(services, deckEntries, token),
-            data => (data.Combos.IncludedCombos.Count == 0 && data.Combos.AlmostIncludedCombos.Count == 0, false),
+            data => (data.Combos.IncludedCombos.Count == 0 && data.Combos.AlmostIncludedCombos.Count == 0,
+                data.Combos.Truncation switch
+                {
+                    { IncludedTruncated: true } or { AlmostTruncated: true } => AgentEvidenceCompleteness.Partial,
+                    { IncludedTruncated: false, AlmostTruncated: false } => AgentEvidenceCompleteness.Complete,
+                    _ => AgentEvidenceCompleteness.Unknown,
+                }),
             cancellationToken);
     }
 
@@ -191,7 +198,7 @@ public sealed partial class AgentObservationSession
         object parameters,
         IReadOnlyList<string> knowledgeDependencies,
         Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke,
-        Func<TRaw, (bool Empty, bool Truncated)> classify,
+        Func<TRaw, (bool Empty, AgentEvidenceCompleteness Completeness)> classify,
         CancellationToken cancellationToken) where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Spellbook))
@@ -314,6 +321,8 @@ public sealed partial class AgentObservationSession
             }
             else if (current.ObservationCache.TryGetValue(key, out var hash)
                 && ReadCached<T>(hash) is { SchemaVersion: EvidenceSchemaVersion } cached
+                // Why: Older Spellbook evidence could claim completeness without any pre-cap counts.
+                && cached.Result is not ObservedSpellbook { Truncation: null }
                 && (!remote || (_clock.GetUtcNow() >= cached.ObservedAt && _clock.GetUtcNow() - cached.ObservedAt < RemoteReuseWindow)))
             {
                 evidence = cached with
@@ -356,15 +365,20 @@ public sealed partial class AgentObservationSession
                 }
                 else
                 {
-                    var (empty, truncated) = classify(payload);
+                    var (empty, completeness) = classify(payload);
                     var warnings = result.Warnings.Select(CleanWarning).Take(8).ToArray();
-                    truncated |= result.Warnings.Any(warning => warning.StartsWith("commander rows truncated", StringComparison.Ordinal));
+                    if (result.Warnings.Any(warning => warning.StartsWith("commander rows truncated", StringComparison.Ordinal)))
+                    {
+                        completeness = AgentEvidenceCompleteness.Partial;
+                    }
+
+                    var truncated = completeness == AgentEvidenceCompleteness.Partial;
                     var safePayload = _sanitizer.Sanitize<object>(tool, RedactResult(payload)) as T
                         ?? throw new InvalidOperationException("The observation sanitizer returned an unexpected payload type.");
                     evidence = evidence with
                     {
                         Status = truncated ? AgentEvidenceStatus.Partial : empty ? AgentEvidenceStatus.NoData : AgentEvidenceStatus.Available,
-                        Completeness = truncated ? AgentEvidenceCompleteness.Partial : AgentEvidenceCompleteness.Complete,
+                        Completeness = completeness,
                         Freshness = AgentEvidenceFreshness.Fresh,
                         Result = safePayload,
                         Settings = evidence.Settings with { FeatureFlags = result.FeatureFlagSnapshot ?? evidence.Settings.FeatureFlags },

@@ -52,7 +52,10 @@ internal sealed class AgentObservationSanitizer : IAgentObservationSanitizer
                     combo.MissingCardColorIdentity, combo.VariantColorIdentity)).ToArray(),
             spellbook.Entries.Select(entry =>
                 new ObservedDeckEntry(entry.Name, entry.Quantity, entry.Board,
-                    entry.Category is { } category ? Wrap(category) : null)).ToArray());
+                    entry.Category is { } category ? Wrap(category) : null)).ToArray())
+        {
+            Truncation = spellbook.Combos.Truncation,
+        };
 
     private static AgentUntrustedText Wrap(string text)
     {
