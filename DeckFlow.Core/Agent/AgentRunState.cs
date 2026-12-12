@@ -9,6 +9,15 @@ public sealed record AgentRunState
     /// <summary>Gets the write-ahead reservations, including charges with no recorded outcome.</summary>
     public IReadOnlyList<AgentReservation> Reservations { get; init; } = Array.Empty<AgentReservation>();
 
+    /// <summary>Source configuration bound when the first observation is reserved.</summary>
+    public AgentObservationSourceContext? ObservationSource { get; init; }
+
+    /// <summary>Append-only observation failures and partial outcomes.</summary>
+    public IReadOnlyList<AgentObservationHealth> ObservationHealth { get; init; } = Array.Empty<AgentObservationHealth>();
+
+    /// <summary>Cache keys mapped to immutable evidence blob hashes.</summary>
+    public IReadOnlyDictionary<string, string> ObservationCache { get; init; } = new Dictionary<string, string>();
+
     /// <summary>Gets the initial revision identifier, when recorded explicitly.</summary>
     public Guid? InitialRevisionId { get; init; }
 

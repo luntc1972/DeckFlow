@@ -132,7 +132,16 @@ public sealed class AgentRunStore
         });
 
     /// <summary>Durably reserves the cost of an observation or preview before the caller starts it.</summary>
-    public AgentRunStoreResult<AgentReservation> Reserve(string runId, AgentOperation operation)
+    public AgentRunStoreResult<AgentReservation> Reserve(string runId, AgentOperation operation) =>
+        Reserve(runId, operation, source: null, expectedRevisionId: null);
+
+    /// <summary>Reserves an observation and binds or verifies its source context atomically.</summary>
+    public AgentRunStoreResult<AgentReservation> Reserve(
+        string runId, AgentOperation operation, AgentObservationSourceContext source, Guid expectedRevisionId) =>
+        Reserve(runId, operation, source, (Guid?)expectedRevisionId);
+
+    private AgentRunStoreResult<AgentReservation> Reserve(
+        string runId, AgentOperation operation, AgentObservationSourceContext? source, Guid? expectedRevisionId)
     {
         var result = Update(runId, (_, state) =>
         {
@@ -141,8 +150,27 @@ public sealed class AgentRunStore
                 throw new StoreException(AgentErrorCode.InvalidRunInput);
             }
 
+            if (source is not null)
+            {
+                if (operation != AgentOperation.Observe || !IsHash(source.ContextHash))
+                {
+                    throw new StoreException(AgentErrorCode.InvalidRunInput);
+                }
+
+                EnsureCurrentRevision(state, expectedRevisionId!.Value);
+                if (source.Source != state.RunSpec.Authorization.KnowledgeSource
+                    || (state.ObservationSource is not null && state.ObservationSource != source))
+                {
+                    throw new StoreException(AgentErrorCode.ObservationSourceMismatch);
+                }
+            }
+
             var reservation = CreateReservation(state, operation, _timeProvider.GetUtcNow());
-            return state with { Reservations = [.. state.Reservations, reservation] };
+            return state with
+            {
+                ObservationSource = state.ObservationSource ?? source,
+                Reservations = [.. state.Reservations, reservation],
+            };
         });
         return result.Error is { } error
             ? AgentRunStoreResult<AgentReservation>.Failure(error)
@@ -151,31 +179,70 @@ public sealed class AgentRunStore
 
     /// <summary>Records the outcome of a reservation while retaining its charge.</summary>
     public AgentRunStoreResult<AgentRunState> Complete(string runId, Guid reservationId, AgentReservationStatus outcome) =>
-        Update(runId, (_, state) =>
+        Update(runId, (_, state) => WithCompletedReservation(state, reservationId, outcome));
+
+    /// <summary>Atomically completes an observation, stores its evidence, and records any source incident.</summary>
+    public AgentRunStoreResult<AgentRunState> Complete<T>(
+        string runId,
+        Guid reservationId,
+        AgentReservationStatus outcome,
+        AgentEvidence<T> evidence,
+        AgentObservationHealth? health,
+        string? cacheKey) =>
+        Update(runId, (runDirectory, state) =>
         {
-            if (outcome is not (AgentReservationStatus.Succeeded or AgentReservationStatus.Failed or AgentReservationStatus.Abandoned))
+            var reservation = state.Reservations.FirstOrDefault(entry => entry.ReservationId == reservationId);
+            if (reservation is not { Operation: AgentOperation.Observe })
             {
-                throw new StoreException(AgentErrorCode.InvalidRunInput);
+                throw new StoreException(AgentErrorCode.ReservationNotFound);
             }
 
-            var reservation = state.Reservations.FirstOrDefault(entry => entry.ReservationId == reservationId)
-                ?? throw new StoreException(AgentErrorCode.ReservationNotFound);
-            if (reservation.Status == outcome)
+            var next = WithCompletedReservation(state, reservationId, outcome);
+            if (ReferenceEquals(next, state))
             {
                 return state;
             }
 
-            if (reservation.Status != AgentReservationStatus.Pending)
+            var hash = WriteBlob(runDirectory, JsonSerializer.SerializeToElement(evidence, JsonOptions));
+            var cache = state.ObservationCache;
+            if (cacheKey is not null)
             {
-                throw new StoreException(AgentErrorCode.InvalidRunInput);
+                cache = new Dictionary<string, string>(cache, StringComparer.Ordinal) { [cacheKey] = hash };
             }
 
-            var completed = reservation with { Status = outcome };
-            return state with
+            return next with
             {
-                Reservations = state.Reservations.Select(entry => entry.ReservationId == reservationId ? completed : entry).ToArray(),
+                BlobHashes = [.. state.BlobHashes, hash],
+                ObservationHealth = health is null ? state.ObservationHealth : [.. state.ObservationHealth, health],
+                ObservationCache = cache,
             };
-        });
+        }, allowFinalized: true);
+
+    private static AgentRunState WithCompletedReservation(AgentRunState state, Guid reservationId, AgentReservationStatus outcome)
+    {
+        if (outcome is not (AgentReservationStatus.Succeeded or AgentReservationStatus.Failed or AgentReservationStatus.Abandoned))
+        {
+            throw new StoreException(AgentErrorCode.InvalidRunInput);
+        }
+
+        var reservation = state.Reservations.FirstOrDefault(entry => entry.ReservationId == reservationId)
+            ?? throw new StoreException(AgentErrorCode.ReservationNotFound);
+        if (reservation.Status == outcome)
+        {
+            return state;
+        }
+
+        if (reservation.Status != AgentReservationStatus.Pending)
+        {
+            throw new StoreException(AgentErrorCode.InvalidRunInput);
+        }
+
+        var completed = reservation with { Status = outcome };
+        return state with
+        {
+            Reservations = state.Reservations.Select(entry => entry.ReservationId == reservationId ? completed : entry).ToArray(),
+        };
+    }
 
     /// <summary>Stores a revision and charges its acceptance if the expected base is still current.</summary>
     public AgentRunStoreResult<AgentRunState> Apply(string runId, Guid expectedBaseRevisionId, AgentDeckRevision newRevision) =>
@@ -647,13 +714,16 @@ public sealed class AgentRunStore
             Reservations: not null,
             Decisions: not null,
             RevisionHashes: { } revisions,
+            ObservationHealth: not null,
+            ObservationCache: { } observationCache,
         }
         && state.RunId == runId
         && spec.RunId == runId
         && state.CurrentRevisionId != Guid.Empty
         && state.Runtime?.ValueKind != JsonValueKind.Undefined
         && hashes.All(IsHash)
-        && revisions.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal));
+        && revisions.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal))
+        && observationCache.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal));
 
     private AgentRunStoreResult<AgentRunState> CommitState(
         string runDirectory,

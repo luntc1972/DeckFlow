@@ -7,6 +7,8 @@ namespace DeckFlow.CLI.AgentTools;
 /// <param name="ErrorMessage">Tool failure message, or null on success.</param>
 public sealed record AgentToolOutcome(object? Data, string? Packet, IReadOnlyList<string> Warnings, string? ErrorMessage)
 {
+    internal bool ProviderTimedOut { get; init; }
+
     internal static IReadOnlyList<string> WarningsFrom(string? warning) =>
         string.IsNullOrWhiteSpace(warning) ? [] : [warning];
 

@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Extensions.DependencyInjection;
+using Polly.Timeout;
 
 namespace DeckFlow.CLI.AgentTools;
 
@@ -13,10 +14,98 @@ internal sealed class AgentToolRunner(
     TextWriter stdout,
     TextWriter stderr)
 {
+    private static readonly SemaphoreSlim EnvironmentGate = new(1);
+    private static readonly string[] HostEnvironmentVariables =
+    [
+        "MTG_DATA_DIR", "DECKFLOW_DATABASE_PROVIDER", "DECKFLOW_DATABASE_CONNECTION_STRING",
+    ];
+
     public async Task<int> RunAsync(
         AgentToolInvocation invocation,
         Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> tool,
         CancellationToken cancellationToken = default)
+    {
+        await EnvironmentGate.WaitAsync();
+        AgentToolEnvelope envelope;
+        int exitCode;
+        string? apiKey;
+        try
+        {
+            (envelope, exitCode, apiKey) = await ExecuteAsync(invocation, tool, structured: false, cancellationToken);
+        }
+        finally
+        {
+            EnvironmentGate.Release();
+        }
+
+        var jsonOptions = AgentToolJson.Options(invocation.Pretty);
+        AddRedaction(jsonOptions, apiKey);
+
+        string json;
+        try
+        {
+            // Buffer the entire result so serialization failure cannot leave a partial document on stdout.
+            json = JsonSerializer.Serialize(envelope, jsonOptions);
+        }
+        catch (Exception exception)
+        {
+            await stderr.WriteLineAsync(Redact(exception.ToString(), apiKey));
+            envelope = envelope with
+            {
+                Ok = false,
+                Error = new AgentToolError("serialization", Redact(exception.Message, apiKey)),
+                Data = null,
+                Packet = null,
+            };
+            exitCode = AgentToolExitCodes.ToolError;
+            json = JsonSerializer.Serialize(envelope, jsonOptions);
+        }
+
+        await stdout.WriteAsync(json);
+        return exitCode;
+    }
+
+    internal async Task<AgentToolEnvelope> RunStructuredAsync(
+        AgentToolInvocation invocation,
+        Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> tool,
+        CancellationToken cancellationToken)
+    {
+        await EnvironmentGate.WaitAsync(cancellationToken);
+        try
+        {
+            var previous = HostEnvironmentVariables.ToDictionary(name => name, Environment.GetEnvironmentVariable);
+            try
+            {
+                var (envelope, _, _) = await ExecuteAsync(invocation, tool, structured: true, cancellationToken);
+                return envelope;
+            }
+            finally
+            {
+                foreach (var (name, value) in previous)
+                {
+                    Environment.SetEnvironmentVariable(name, value);
+                }
+            }
+        }
+        finally
+        {
+            EnvironmentGate.Release();
+        }
+    }
+
+    internal static void AddRedaction(JsonSerializerOptions options, string? apiKey)
+    {
+        if (!string.IsNullOrEmpty(apiKey))
+        {
+            options.Converters.Add(new RedactingStringConverter(apiKey));
+        }
+    }
+
+    private async Task<(AgentToolEnvelope Envelope, int ExitCode, string? ApiKey)> ExecuteAsync(
+        AgentToolInvocation invocation,
+        Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> tool,
+        bool structured,
+        CancellationToken cancellationToken)
     {
         var envelope = new AgentToolEnvelope
         {
@@ -27,6 +116,11 @@ internal sealed class AgentToolRunner(
         string? apiKey = null;
         try
         {
+            if (structured)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var dataDir = AgentDataDirResolver.Resolve(invocation.DataDirOption, getEnv);
             apiKey = getEnv("DECKFLOW_AGENT_API_KEY")?.Trim();
             CategoryKnowledgeApiClientOptions? api = null;
@@ -45,10 +139,11 @@ internal sealed class AgentToolRunner(
             var options = new AgentToolHostOptions(invocation.KnowledgeSource, dataDir, invocation.ContentRootOption, api);
             await using var host = hostFactory(options);
             await initializeFeatureFlags(host, cancellationToken);
+            var flags = host.GetService<IFeatureFlagCache>()?.Snapshot();
             envelope = envelope with
             {
-                EnabledFlags = host.GetService<IFeatureFlagCache>()?.Snapshot()
-                    .Where(pair => pair.Value).Select(pair => pair.Key).Order(StringComparer.Ordinal).ToArray() ?? [],
+                EnabledFlags = flags?.Where(pair => pair.Value).Select(pair => pair.Key).Order(StringComparer.Ordinal).ToArray() ?? [],
+                FeatureFlagSnapshot = flags,
             };
             ICategoryKnowledgeHealth? health = null;
             if (invocation.KnowledgeSource == AgentKnowledgeSource.Prod)
@@ -56,12 +151,22 @@ internal sealed class AgentToolRunner(
                 health = host.GetRequiredService<ICategoryKnowledgeHealth>();
                 if (invocation.RequiresKnowledge)
                 {
+                    if (structured)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
                     var preflight = await host.GetRequiredService<CategoryKnowledgePreflight>().RunAsync(cancellationToken);
                     if (!preflight.Ok)
                     {
                         throw new CategoryKnowledgeUnavailableException(preflight.Reason ?? CategoryKnowledgeUnavailableReason.Unreachable, $"{preflight.Reason}: {preflight.Message}");
                     }
                 }
+            }
+
+            if (structured)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
             }
 
             await using var scope = host.CreateAsyncScope();
@@ -75,9 +180,10 @@ internal sealed class AgentToolRunner(
             {
                 Ok = outcome.ErrorMessage is null,
                 Data = outcome.Data,
-                Packet = outcome.Packet,
+                Packet = structured ? null : outcome.Packet,
                 Warnings = outcome.Warnings.Concat(health?.Warnings ?? []).ToArray(),
-                Error = outcome.ErrorMessage is null ? null : new AgentToolError("tool-error", outcome.ErrorMessage),
+                Error = outcome.ErrorMessage is null ? null : new AgentToolError(
+                    structured && outcome.ProviderTimedOut ? "provider-timeout" : "tool-error", outcome.ErrorMessage),
             };
             exitCode = outcome.ErrorMessage is null ? AgentToolExitCodes.Ok : AgentToolExitCodes.ToolError;
         }
@@ -87,45 +193,33 @@ internal sealed class AgentToolRunner(
         }
         catch (CategoryKnowledgeUnavailableException exception)
         {
-            Fail("knowledge-unavailable", exception.Message, AgentToolExitCodes.KnowledgeUnavailable);
+            Fail("knowledge-unavailable", structured ? exception.Reason.ToString() : exception.Message, AgentToolExitCodes.KnowledgeUnavailable);
+        }
+        catch (Exception exception) when (structured && exception is (OperationCanceledException or TimeoutException or TimeoutRejectedException))
+        {
+            throw;
         }
         catch (Exception exception)
         {
-            await stderr.WriteLineAsync(Redact(exception.ToString()));
-            Fail("tool-error", exception.Message, AgentToolExitCodes.ToolError);
+            if (!structured)
+            {
+                await stderr.WriteLineAsync(Redact(exception.ToString(), apiKey));
+            }
+
+            Fail("tool-error", structured ? "Tool execution failed." : exception.Message, AgentToolExitCodes.ToolError);
         }
 
-        var jsonOptions = AgentToolJson.Options(invocation.Pretty);
-        if (!string.IsNullOrEmpty(apiKey))
-        {
-            jsonOptions.Converters.Add(new RedactingStringConverter(apiKey));
-        }
-
-        string json;
-        try
-        {
-            // Buffer the entire result so serialization failure cannot leave a partial document on stdout.
-            json = JsonSerializer.Serialize(envelope, jsonOptions);
-        }
-        catch (Exception exception)
-        {
-            await stderr.WriteLineAsync(Redact(exception.ToString()));
-            Fail("serialization", exception.Message, AgentToolExitCodes.ToolError);
-            envelope = envelope with { Data = null, Packet = null };
-            json = JsonSerializer.Serialize(envelope, jsonOptions);
-        }
-
-        await stdout.WriteAsync(json);
-        return exitCode;
-
-        string Redact(string value) => string.IsNullOrEmpty(apiKey) ? value : value.Replace(apiKey, "[redacted]", StringComparison.Ordinal);
+        return (envelope, exitCode, apiKey);
 
         void Fail(string code, string message, int exit)
         {
-            envelope = envelope with { Ok = false, Error = new AgentToolError(code, Redact(message)) };
+            envelope = envelope with { Ok = false, Error = new AgentToolError(code, Redact(message, apiKey)) };
             exitCode = exit;
         }
     }
+
+    private static string Redact(string value, string? apiKey) =>
+        string.IsNullOrEmpty(apiKey) ? value : value.Replace(apiKey, "[redacted]", StringComparison.Ordinal);
 
     // Redact before JSON escaping so credentials cannot corrupt literals or escape sequences.
     private sealed class RedactingStringConverter(string apiKey) : JsonConverter<string>

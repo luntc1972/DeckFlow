@@ -18,6 +18,8 @@ public sealed record AgentToolEnvelope
     /// <summary>Enabled feature flag names in ordinal order.</summary>
     public IReadOnlyList<string> EnabledFlags { get; init; } = [];
 
+    internal IReadOnlyDictionary<string, bool>? FeatureFlagSnapshot { get; init; }
+
     /// <summary>Structured tool output.</summary>
     public object? Data { get; init; }
 

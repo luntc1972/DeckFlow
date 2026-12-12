@@ -61,4 +61,11 @@ public sealed record AgentEvidence<T>
 
     /// <summary>Whether results were truncated.</summary>
     public bool Truncated { get; init; }
+
+    /// <summary>Whether this evidence can support assessing a required goal on its own.</summary>
+    public bool CanAssessRequiredGoal() =>
+        (Status is AgentEvidenceStatus.Available or AgentEvidenceStatus.NoData)
+        && Freshness == AgentEvidenceFreshness.Fresh
+        && Completeness == AgentEvidenceCompleteness.Complete
+        && !Truncated;
 }

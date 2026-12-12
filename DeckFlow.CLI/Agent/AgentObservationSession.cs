@@ -1,0 +1,557 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Commands;
+using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Agent;
+using DeckFlow.Web.Services.Discovery;
+using Polly.Timeout;
+
+namespace DeckFlow.CLI.Agent;
+
+/// <summary>Runs the allowlisted, typed observation operations for one sealed run.</summary>
+public sealed class AgentObservationSession
+{
+    private const string CommanderCategories = "commander-categories";
+    private const string Discover = "discover";
+    private const string KnowledgeUnavailable = "knowledge-unavailable";
+    private const int EvidenceSchemaVersion = 1;
+    private static readonly TimeSpan RemoteReuseWindow = TimeSpan.FromMinutes(1);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private readonly AgentRunStore _store;
+    private readonly string _runId;
+    private readonly string _dataDir;
+    private readonly string _contentRoot;
+    private readonly TimeProvider _clock;
+    private readonly Uri? _categoryEndpoint;
+    private readonly string? _apiKey;
+    private readonly string _categoryUrl;
+    private readonly Func<AgentToolInvocation, Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>>,
+        AgentObservationRequestBudget, CancellationToken, Task<AgentToolEnvelope>> _execute;
+    private readonly IAgentObservationSanitizer? _sanitizer;
+
+    /// <summary>Creates an adapter for a stored run and resolves the configured host context once.</summary>
+    public AgentObservationSession(
+        AgentRunStore store, string runId, string dataDir, string? contentRoot = null, TimeProvider? timeProvider = null)
+        : this(store, runId, dataDir, contentRoot, timeProvider ?? TimeProvider.System, Environment.GetEnvironmentVariable)
+    {
+    }
+
+    internal AgentObservationSession(
+        AgentRunStore store,
+        string runId,
+        string dataDir,
+        string? contentRoot,
+        TimeProvider timeProvider,
+        Func<string, string?> getEnvironment,
+        Func<AgentToolInvocation, Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>>,
+            AgentObservationRequestBudget, CancellationToken, Task<AgentToolEnvelope>>? execute = null,
+        IAgentObservationSanitizer? sanitizer = null)
+    {
+        _store = store;
+        _runId = runId;
+        _dataDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDir));
+        _contentRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(contentRoot ?? AgentToolInvocation.DefaultContentRoot));
+        _clock = timeProvider;
+        _apiKey = getEnvironment(CategoryKnowledgeApiClientOptions.KeyEnvVar)?.Trim();
+        var configuredUrl = getEnvironment(CategoryKnowledgeApiClientOptions.UrlEnvVar)?.Trim();
+        var categoryUrl = string.IsNullOrEmpty(configuredUrl) ? CategoryKnowledgeApiClientOptions.DefaultBaseUrl : configuredUrl;
+        if (Uri.TryCreate(categoryUrl, UriKind.Absolute, out var endpoint)
+            && endpoint.Scheme is "http" or "https"
+            && endpoint.UserInfo.Length == 0
+            && endpoint.AbsolutePath == "/"
+            && endpoint.Query.Length == 0
+            && endpoint.Fragment.Length == 0)
+        {
+            _categoryEndpoint = endpoint;
+        }
+
+        _categoryUrl = _categoryEndpoint?.AbsoluteUri ?? "invalid";
+        _execute = execute ?? ExecuteAsync;
+        _sanitizer = sanitizer;
+    }
+
+    /// <summary>Observes category rows and harvest coverage for a commander.</summary>
+    public Task<AgentRunStoreResult<AgentEvidence<CommanderCategoriesData>>> ObserveCommanderCategoriesAsync(
+        AgentKnowledgeSource source, string commander, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(commander))
+        {
+            return Task.FromResult(Failure<CommanderCategoriesData>(AgentErrorCode.InvalidRunInput));
+        }
+
+        var name = commander.Trim();
+        return ObserveAsync(source, CommanderCategories, name, [KnowledgeDependency(name)],
+            (services, token) => CommanderCategoriesTool.RunAsync(services, name, token),
+            (CommanderCategoriesData data) => (data.Rows.Count == 0, false),
+            cancellationToken);
+    }
+
+    /// <summary>Observes card discovery for commander names and structured filters.</summary>
+    public Task<AgentRunStoreResult<AgentEvidence<DiscoverData>>> ObserveDiscoverAsync(
+        AgentKnowledgeSource source, CardDiscoveryRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.DeckSource is not null)
+        {
+            return Task.FromResult(Failure<DiscoverData>(AgentErrorCode.ObservationUnsupported));
+        }
+
+        if (string.IsNullOrWhiteSpace(request.RoleKey)
+            || request.CommanderNames.Any(string.IsNullOrWhiteSpace)
+            || (request.MinManaValue is { } min && !double.IsFinite(min))
+            || (request.MaxManaValue is { } max && !double.IsFinite(max)))
+        {
+            return Task.FromResult(Failure<DiscoverData>(AgentErrorCode.InvalidRunInput));
+        }
+
+        var normalized = request with
+        {
+            CommanderNames = request.CommanderNames.Select(name => name.Trim()).ToArray(),
+            RoleKey = request.RoleKey.Trim(),
+            TypeLine = request.TypeLine?.Trim(),
+            OracleText = request.OracleText?.Trim(),
+            Exclude = request.Exclude.Select(name => name.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
+            PlayExperience = request.PlayExperience?.Trim(),
+        };
+        return ObserveAsync(source, Discover, normalized, normalized.CommanderNames.Select(KnowledgeDependency).ToArray(),
+            (services, token) => DiscoverTool.RunAsync(services, normalized, token),
+            (DiscoverData data) => (data.Candidates.Count == 0, data.SearchTruncated),
+            cancellationToken);
+    }
+
+    private async Task<AgentRunStoreResult<AgentEvidence<T>>> ObserveAsync<T>(
+        AgentKnowledgeSource source,
+        string tool,
+        object parameters,
+        IReadOnlyList<string> knowledgeDependencies,
+        Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke,
+        Func<T, (bool Empty, bool Truncated)> classify,
+        CancellationToken cancellationToken) where T : class
+    {
+        if (tool is not (CommanderCategories or Discover))
+        {
+            return Failure<T>(AgentErrorCode.ObservationUnsupported);
+        }
+
+        var opened = _store.Open(_runId);
+        if (opened.Value is not { } state)
+        {
+            return Failure<T>(opened.Error!.Value);
+        }
+
+        var authorization = state.RunSpec.Authorization;
+        var selectedSource = source switch
+        {
+            AgentKnowledgeSource.Local => AgentProvider.Local,
+            AgentKnowledgeSource.Prod => AgentProvider.ProductionCategories,
+            _ => (AgentProvider?)null,
+        };
+        if (selectedSource != authorization.KnowledgeSource)
+        {
+            return Failure<T>(AgentErrorCode.ObservationSourceMismatch);
+        }
+
+        var discovers = tool == Discover;
+        if ((source == AgentKnowledgeSource.Prod && !AllowsCommanderNames(authorization, AgentProvider.ProductionCategories))
+            || (discovers && !AllowsCommanderNames(authorization, AgentProvider.Scryfall)))
+        {
+            return Failure<T>(AgentErrorCode.UnsupportedProvider);
+        }
+
+        var endpoint = source == AgentKnowledgeSource.Prod ? _categoryEndpoint?.AbsoluteUri : null;
+        var context = new AgentObservationSourceContext
+        {
+            Source = authorization.KnowledgeSource,
+            RemoteEndpoint = endpoint,
+            ContextHash = Hash(new
+            {
+                DataDirectory = _dataDir,
+                ContentRoot = _contentRoot,
+                CategoryOrigin = endpoint,
+            }),
+        };
+        var revisionResult = _store.ReadRevision(_runId, state.CurrentRevisionId);
+        if (revisionResult.Value is not { } revision)
+        {
+            return Failure<T>(revisionResult.Error!.Value);
+        }
+
+        var deadline = authorization.Budget.Deadline;
+        if (_clock.GetUtcNow() >= deadline)
+        {
+            return Failure<T>(AgentErrorCode.DeadlineExpired);
+        }
+
+        var parameterHash = Hash(parameters);
+        var reserved = _store.Reserve(_runId, AgentOperation.Observe, context, revision.RevisionId);
+        if (reserved.Value is not { } reservation)
+        {
+            return Failure<T>(reserved.Error!.Value);
+        }
+
+        var remote = discovers || source == AgentKnowledgeSource.Prod;
+        var evidence = new AgentEvidence<T>
+        {
+            SchemaVersion = EvidenceSchemaVersion,
+            EvidenceId = reservation.ReservationId,
+            Tool = tool,
+            Provider = discovers ? AgentProvider.Scryfall : context.Source,
+            DeckRevisionId = revision.RevisionId,
+            IntentRevisionId = revision.IntentRevisionId,
+            ParameterHash = parameterHash,
+            Settings = state.RunSpec.ToolSettings with { Parameters = new Dictionary<string, string>() },
+            ObservedAt = _clock.GetUtcNow(),
+            Fingerprint = new AgentSourceFingerprint
+            {
+                Source = source == AgentKnowledgeSource.Prod ? "prod" : "local",
+                RemoteEndpoint = discovers ? "https://api.scryfall.com/" : endpoint,
+            },
+        };
+
+        var requestBudget = new AgentObservationRequestBudget();
+        AgentErrorCode? error = null;
+        string? cacheKey = null;
+        var affectsKnowledgeSource = false;
+        try
+        {
+            ThrowIfExpired(deadline);
+            using var deadlineCancellation = new ObservationDeadline(deadline, _clock);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadlineCancellation.Token);
+            var token = linked.Token;
+            token.ThrowIfCancellationRequested();
+            var localHash = source == AgentKnowledgeSource.Local ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
+            var flagsHash = await ReadLocalFingerprintAsync("feedback.db", token);
+            evidence = evidence with { Fingerprint = evidence.Fingerprint with { LocalContentHash = localHash } };
+            var key = Hash(new
+            {
+                evidence.SchemaVersion,
+                evidence.Tool,
+                evidence.DeckRevisionId,
+                evidence.IntentRevisionId,
+                evidence.ParameterHash,
+                evidence.Settings,
+                evidence.Fingerprint,
+                context.ContextHash,
+                FlagsHash = flagsHash,
+            });
+
+            // Read again after reserving so a recent completion from another process can be reused.
+            var latest = _store.Open(_runId);
+            if (latest.Value is not { } current)
+            {
+                error = latest.Error!.Value;
+                evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, "Observation state could not be reopened.");
+            }
+            else if (current.ObservationCache.TryGetValue(key, out var hash)
+                && ReadCached<T>(hash) is { } cached
+                && (!remote || (_clock.GetUtcNow() >= cached.ObservedAt && _clock.GetUtcNow() - cached.ObservedAt < RemoteReuseWindow)))
+            {
+                evidence = cached with
+                {
+                    EvidenceId = reservation.ReservationId,
+                    ReusedEvidenceId = cached.EvidenceId,
+                };
+            }
+            else
+            {
+                ThrowIfExpired(deadline);
+                token.ThrowIfCancellationRequested();
+                // The category-only lookup's first bounded reader request serves as its reachability check.
+                // A separate preflight would exceed its four-request budget.
+                var invocation = new AgentToolInvocation(tool, source, _dataDir, _contentRoot, Pretty: false)
+                {
+                    RequiresKnowledge = discovers,
+                };
+                var result = await _execute(invocation, invoke, requestBudget, token);
+                ThrowIfExpired(deadline);
+                token.ThrowIfCancellationRequested();
+                evidence = evidence with { ObservedAt = _clock.GetUtcNow() };
+
+                if (requestBudget.Exceeded)
+                {
+                    error = AgentErrorCode.NestedRequestCap;
+                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, "Provider request cap exceeded.");
+                }
+                else if (!result.Ok || result.Data is not T payload)
+                {
+                    affectsKnowledgeSource = result.Error?.Code == KnowledgeUnavailable;
+                    var reason = affectsKnowledgeSource && Enum.TryParse<CategoryKnowledgeUnavailableReason>(result.Error?.Message, out var knownReason)
+                        && Enum.IsDefined(knownReason) ? knownReason : (CategoryKnowledgeUnavailableReason?)null;
+                    error = result.Error?.Code == "provider-timeout"
+                        || reason is CategoryKnowledgeUnavailableReason.Timeout or CategoryKnowledgeUnavailableReason.CallerTimeout
+                        ? AgentErrorCode.ObservationTimedOut : AgentErrorCode.ObservationFailed;
+                    var diagnostic = affectsKnowledgeSource
+                        ? $"Category knowledge unavailable ({KnowledgeUnavailable}{(reason is null ? string.Empty : $": {reason}")})."
+                        : error == AgentErrorCode.ObservationTimedOut ? "Provider timed out." : "Observation tool failed.";
+                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, diagnostic);
+                }
+                else
+                {
+                    var (empty, truncated) = classify(payload);
+                    var warnings = result.Warnings.Select(CleanWarning).Take(8).ToArray();
+                    truncated |= result.Warnings.Any(warning => warning.StartsWith("commander rows truncated", StringComparison.Ordinal));
+                    var sanitized = _sanitizer is null ? payload : _sanitizer.Sanitize(tool, payload);
+                    var safePayload = RedactResult(sanitized);
+                    evidence = evidence with
+                    {
+                        Status = truncated ? AgentEvidenceStatus.Partial : empty ? AgentEvidenceStatus.NoData : AgentEvidenceStatus.Available,
+                        Completeness = truncated ? AgentEvidenceCompleteness.Partial : AgentEvidenceCompleteness.Complete,
+                        Freshness = AgentEvidenceFreshness.Fresh,
+                        Result = safePayload,
+                        Settings = evidence.Settings with { FeatureFlags = result.FeatureFlagSnapshot ?? evidence.Settings.FeatureFlags },
+                        Truncated = truncated,
+                        Diagnostic = truncated ? "Provider evidence was truncated." : null,
+                        Warnings = truncated ? [.. warnings, "Provider evidence was truncated."] : warnings,
+                        Fingerprint = remote
+                            ? evidence.Fingerprint with { ResponseHash = Hash(safePayload), ResponseObservedAt = evidence.ObservedAt }
+                            : evidence.Fingerprint,
+                    };
+                    var finalLocalHash = source == AgentKnowledgeSource.Local
+                        ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
+                    var finalFlagsHash = await ReadLocalFingerprintAsync("feedback.db", token);
+                    if (localHash != finalLocalHash)
+                    {
+                        evidence = evidence with
+                        {
+                            Status = AgentEvidenceStatus.Stale,
+                            Freshness = AgentEvidenceFreshness.Stale,
+                            Diagnostic = "Local source changed during the observation.",
+                            Warnings = [.. evidence.Warnings, "Local source changed during the observation."],
+                        };
+                    }
+                    else if (flagsHash == finalFlagsHash && evidence.CanAssessRequiredGoal())
+                    {
+                        cacheKey = key;
+                    }
+                }
+            }
+
+            ThrowIfExpired(deadline);
+            token.ThrowIfCancellationRequested();
+        }
+        catch (Exception exception)
+        {
+            cacheKey = null;
+            (error, var status, var reason) = ClassifyFailure(exception, deadline, cancellationToken, requestBudget.Exceeded);
+            evidence = Failed(evidence with { EvidenceId = reservation.ReservationId, ObservedAt = _clock.GetUtcNow() }, status, reason);
+        }
+
+        var incident = evidence.Status is AgentEvidenceStatus.Unavailable or AgentEvidenceStatus.Partial
+            or AgentEvidenceStatus.BudgetExpired or AgentEvidenceStatus.Stale
+            ? new AgentObservationHealth
+            {
+                Source = context.Source,
+                Tool = tool,
+                ParameterHash = parameterHash,
+                KnowledgeDependencies = affectsKnowledgeSource || evidence.Status == AgentEvidenceStatus.Partial
+                    && evidence.Warnings.Any(warning => warning.StartsWith("commander rows truncated", StringComparison.Ordinal))
+                    ? knowledgeDependencies : [],
+                AffectsKnowledgeSource = affectsKnowledgeSource,
+                ObservedAt = evidence.ObservedAt,
+                Status = evidence.Status,
+                Reason = evidence.Diagnostic!,
+            }
+            : null;
+        var history = _store.Open(_runId).Value?.ObservationHealth ?? [];
+        var historyWarnings = history
+            .Where(entry => entry.AffectsKnowledgeSource
+                || (entry.Tool == tool && entry.ParameterHash == parameterHash)
+                || entry.KnowledgeDependencies.Intersect(knowledgeDependencies, StringComparer.Ordinal).Any())
+            .Select(entry => entry.Reason)
+            .Distinct(StringComparer.Ordinal);
+        evidence = evidence with
+        {
+            Warnings = evidence.Warnings
+                .Concat(historyWarnings)
+                .Concat(evidence.ReusedEvidenceId is not null && remote ? ["Reused remote evidence from the current comparison window."] : Array.Empty<string>())
+                .Distinct(StringComparer.Ordinal).ToArray(),
+        };
+        var completed = _store.Complete(_runId, reservation.ReservationId,
+            error is null ? AgentReservationStatus.Succeeded : AgentReservationStatus.Failed, evidence, incident, cacheKey);
+        return completed.Error is { } storageError
+            ? Failure<T>(storageError)
+            : new AgentRunStoreResult<AgentEvidence<T>> { Value = evidence, Error = error };
+    }
+
+    private async Task<AgentToolEnvelope> ExecuteAsync(
+        AgentToolInvocation invocation,
+        Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke,
+        AgentObservationRequestBudget budget,
+        CancellationToken cancellationToken)
+    {
+        var runner = new AgentToolRunner(options => AgentToolHost.Build(options, budget),
+            CliFeatureFlagServices.InitializeFeatureFlagsAsync,
+            name => name == CategoryKnowledgeApiClientOptions.KeyEnvVar ? _apiKey : _categoryUrl,
+            TextWriter.Null, TextWriter.Null);
+        return await runner.RunStructuredAsync(invocation, invoke, cancellationToken);
+    }
+
+    private AgentEvidence<T>? ReadCached<T>(string hash)
+    {
+        var blob = _store.ReadBlob(_runId, hash);
+        if (blob.Error is not null)
+        {
+            throw new InvalidDataException("Cached observation evidence could not be read.");
+        }
+
+        return blob.Value.Deserialize<AgentEvidence<T>>(JsonOptions);
+    }
+
+    private T RedactResult<T>(T data) where T : class
+    {
+        if (string.IsNullOrEmpty(_apiKey))
+        {
+            return data;
+        }
+
+        var writeOptions = new JsonSerializerOptions(JsonOptions);
+        AgentToolRunner.AddRedaction(writeOptions, _apiKey);
+        return JsonSerializer.SerializeToElement(data, writeOptions).Deserialize<T>(JsonOptions)!;
+    }
+
+    private string CleanWarning(string warning)
+    {
+        var redacted = string.IsNullOrEmpty(_apiKey) ? warning : warning.Replace(_apiKey, "[redacted]", StringComparison.Ordinal);
+        return redacted.Length > 256 ? redacted[..256] : redacted;
+    }
+
+    private async Task<string?> ReadLocalFingerprintAsync(string database, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(_dataDir, database);
+        var main = await HashFileAsync(path, cancellationToken);
+        var wal = await HashFileAsync(path + "-wal", cancellationToken);
+        return main is null && wal is null ? null : Hash(new { Main = main, Wal = wal });
+    }
+
+    private static async Task<string?> HashFileAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private void ThrowIfExpired(DateTimeOffset deadline)
+    {
+        if (_clock.GetUtcNow() >= deadline)
+        {
+            throw new OperationCanceledException("Observation deadline elapsed.");
+        }
+    }
+
+    private (AgentErrorCode Error, AgentEvidenceStatus Status, string Reason) ClassifyFailure(
+        Exception exception, DateTimeOffset deadline, CancellationToken caller, bool requestCapExceeded)
+    {
+        if (_clock.GetUtcNow() >= deadline)
+        {
+            return (AgentErrorCode.DeadlineExpired, AgentEvidenceStatus.BudgetExpired, "Observation deadline elapsed.");
+        }
+
+        if (caller.IsCancellationRequested)
+        {
+            return (AgentErrorCode.ObservationCancelled, AgentEvidenceStatus.Unavailable, "Observation cancelled by the caller.");
+        }
+
+        if (requestCapExceeded)
+        {
+            return (AgentErrorCode.NestedRequestCap, AgentEvidenceStatus.Unavailable, "Provider request cap exceeded.");
+        }
+
+        return exception is TimeoutException or TimeoutRejectedException or OperationCanceledException
+            ? (AgentErrorCode.ObservationTimedOut, AgentEvidenceStatus.Unavailable, "Provider timed out.")
+            : (AgentErrorCode.ObservationFailed, AgentEvidenceStatus.Unavailable, "Observation tool failed.");
+    }
+
+    private static bool AllowsCommanderNames(AgentRunAuthorization authorization, AgentProvider provider) =>
+        authorization.Providers.Any(permission => permission.Provider == provider
+            && (permission.AllowedData.Contains(AgentProviderData.CommanderName) || permission.AllowedData.Contains(AgentProviderData.CardName)));
+
+    private static AgentEvidence<T> Failed<T>(AgentEvidence<T> evidence, AgentEvidenceStatus status, string reason) =>
+        evidence with
+        {
+            Status = status,
+            Freshness = AgentEvidenceFreshness.Unknown,
+            Completeness = AgentEvidenceCompleteness.Unknown,
+            Result = default,
+            ReusedEvidenceId = null,
+            Truncated = false,
+            Diagnostic = reason,
+            Warnings = [reason],
+        };
+
+    private static AgentRunStoreResult<AgentEvidence<T>> Failure<T>(AgentErrorCode error) => new() { Error = error };
+
+    private static string KnowledgeDependency(string name) => Hash(name.ToUpperInvariant());
+
+    private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions))).ToLowerInvariant();
+
+    private sealed class ObservationDeadline : IDisposable
+    {
+        private static readonly TimeSpan MaxTimerInterval = TimeSpan.FromDays(30);
+        private readonly CancellationTokenSource _cancel = new();
+        private readonly TimeProvider _clock;
+        private readonly DateTimeOffset _deadline;
+        private readonly ITimer _timer;
+        private readonly object _gate = new();
+        private bool _disposed;
+
+        internal ObservationDeadline(DateTimeOffset deadline, TimeProvider clock)
+        {
+            _deadline = deadline;
+            _clock = clock;
+            lock (_gate)
+            {
+                _timer = clock.CreateTimer(_ => Tick(), null, NextInterval(), Timeout.InfiniteTimeSpan);
+            }
+        }
+
+        internal CancellationToken Token => _cancel.Token;
+
+        private TimeSpan NextInterval() =>
+            TimeSpan.FromTicks(Math.Clamp((_deadline - _clock.GetUtcNow()).Ticks, 0, MaxTimerInterval.Ticks));
+
+        private void Tick()
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                var interval = NextInterval();
+                if (interval == TimeSpan.Zero)
+                {
+                    _cancel.Cancel();
+                }
+                else
+                {
+                    _timer.Change(interval, Timeout.InfiniteTimeSpan);
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                _disposed = true;
+                _timer.Dispose();
+                _cancel.Dispose();
+            }
+        }
+    }
+}

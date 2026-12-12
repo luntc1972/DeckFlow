@@ -53,33 +53,42 @@ internal static class DiscoverTool
                 PlayExperience = parsed.GetValueForOption(playExperience),
                 Limit = parsed.GetValueForOption(limit),
             };
-            CardDiscoveryResult result;
-            try
-            {
-                result = await services.GetRequiredService<ICardDiscoveryService>()
-                    .DiscoverAsync(request, cancellationToken).ConfigureAwait(false);
-            }
-            catch (CardDiscoveryInputException exception)
-            {
-                throw new AgentToolInputException(exception.Message);
-            }
-            catch (DiscoverySearchException exception)
-            {
-                string detail = exception.StatusCode is not null
-                    ? $"HTTP {(int)exception.StatusCode.Value}"
-                    : exception.InnerException?.Message ?? exception.Message;
-                return new AgentToolOutcome(null, null, [], $"Scryfall search failed: {detail}");
-            }
-
-            var candidates = result.Candidates.Select(candidate => new DiscoveryCandidateData(
-                candidate.Name, candidate.OracleId, candidate.ScryfallId, candidate.ManaValue, candidate.TypeLine,
-                candidate.OracleText, candidate.ColorIdentity, candidate.CommanderLegality, candidate.Roles,
-                candidate.Evidence, candidate.CommanderObservationCount, candidate.MaxCategoryDeckCount,
-                candidate.CommanderCategories)).ToArray();
-            var data = new DiscoverData(result.CommanderNames, result.ColorIdentity, result.RoleKey, result.ScryfallQuery,
-                candidates, result.ScannedCount, result.ExcludedCounts, result.SearchTruncated);
-            return new AgentToolOutcome(data, null, result.Warnings, null);
+            return await RunAsync(services, request, cancellationToken);
         });
         return command;
+    }
+
+    internal static async Task<AgentToolOutcome> RunAsync(
+        IServiceProvider services, CardDiscoveryRequest request, CancellationToken cancellationToken)
+    {
+        CardDiscoveryResult result;
+        try
+        {
+            result = await services.GetRequiredService<ICardDiscoveryService>()
+                .DiscoverAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (CardDiscoveryInputException exception)
+        {
+            throw new AgentToolInputException(exception.Message);
+        }
+        catch (DiscoverySearchException exception)
+        {
+            string detail = exception.StatusCode is not null
+                ? $"HTTP {(int)exception.StatusCode.Value}"
+                : exception.InnerException?.Message ?? exception.Message;
+            return new AgentToolOutcome(null, null, [], $"Scryfall search failed: {detail}")
+            {
+                ProviderTimedOut = exception.InnerException is TimeoutException or OperationCanceledException,
+            };
+        }
+
+        var candidates = result.Candidates.Select(candidate => new DiscoveryCandidateData(
+            candidate.Name, candidate.OracleId, candidate.ScryfallId, candidate.ManaValue, candidate.TypeLine,
+            candidate.OracleText, candidate.ColorIdentity, candidate.CommanderLegality, candidate.Roles,
+            candidate.Evidence, candidate.CommanderObservationCount, candidate.MaxCategoryDeckCount,
+            candidate.CommanderCategories)).ToArray();
+        var data = new DiscoverData(result.CommanderNames, result.ColorIdentity, result.RoleKey, result.ScryfallQuery,
+            candidates, result.ScannedCount, result.ExcludedCounts, result.SearchTruncated);
+        return new AgentToolOutcome(data, null, result.Warnings, null);
     }
 }

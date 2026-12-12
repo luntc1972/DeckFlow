@@ -14,13 +14,17 @@ internal static class CommanderCategoriesTool
         var command = new Command("commander-categories", "Look up category knowledge for a commander.");
         var commander = new Option<string>("--commander", "Commander name.") { IsRequired = true };
         command.AddOption(commander);
-        AgentToolCommands.Configure(command, context, async (parsed, services, cancellationToken) =>
-        {
-            var result = await services.GetRequiredService<ICommanderCategoryService>()
-                .LookupAsync(parsed.GetValueForOption(commander)!, cancellationToken).ConfigureAwait(false);
-            return Map(result);
-        });
+        AgentToolCommands.Configure(command, context, (parsed, services, cancellationToken) =>
+            RunAsync(services, parsed.GetValueForOption(commander)!, cancellationToken));
         return command;
+    }
+
+    internal static async Task<AgentToolOutcome> RunAsync(
+        IServiceProvider services, string commander, CancellationToken cancellationToken)
+    {
+        var result = await services.GetRequiredService<ICommanderCategoryService>()
+            .LookupAsync(commander, cancellationToken).ConfigureAwait(false);
+        return Map(result);
     }
 
     internal static AgentToolOutcome Map(CommanderCategoryResult result) => new(

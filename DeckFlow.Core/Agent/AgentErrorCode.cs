@@ -78,5 +78,20 @@ public enum AgentErrorCode
     ReservationNotFound = 23,
 
     /// <summary>The parent run has no valid committed state in the same run root.</summary>
-    ParentRunNotFound = 24
+    ParentRunNotFound = 24,
+
+    /// <summary>The requested observation is outside the session allowlist.</summary>
+    ObservationUnsupported = 25,
+
+    /// <summary>The requested knowledge source or its context differs from the sealed source.</summary>
+    ObservationSourceMismatch = 26,
+
+    /// <summary>The observation failed during tool execution.</summary>
+    ObservationFailed = 27,
+
+    /// <summary>The provider timed out before the run deadline.</summary>
+    ObservationTimedOut = 28,
+
+    /// <summary>The caller cancelled the observation before the run deadline.</summary>
+    ObservationCancelled = 29
 }

@@ -6,13 +6,18 @@ using DeckFlow.Web.Services.Modular;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Logging;
+using Polly.Registry;
 using Serilog;
 
 namespace DeckFlow.CLI.AgentTools;
 
 internal static class AgentToolHost
 {
-    public static ServiceProvider Build(AgentToolHostOptions options)
+    public static ServiceProvider Build(AgentToolHostOptions options) => Build(options, requestBudget: null);
+
+    internal static ServiceProvider Build(AgentToolHostOptions options, AgentObservationRequestBudget? requestBudget)
     {
         var dataDir = options.DataDir;
         var knowledgePath = Path.Combine(dataDir, "category-knowledge.db");
@@ -35,6 +40,11 @@ internal static class AgentToolHost
                 .CreateLogger(), dispose: true));
         services.AddMemoryCache();
         services.AddDeckFlowHttpClients();
+        if (requestBudget is not null)
+        {
+            services.AddSingleton<IHttpMessageHandlerBuilderFilter>(requestBudget);
+        }
+
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
         services.AddDeckFlowDeckModulesLegalityServices();
@@ -46,6 +56,17 @@ internal static class AgentToolHost
         if (options.KnowledgeSource == AgentKnowledgeSource.Prod)
         {
             services.AddRemoteCategoryKnowledge(options.Api!);
+            if (requestBudget is not null)
+            {
+                services.AddSingleton<ICategoryKnowledgeReader>(provider => new CategoryKnowledgeHttpReader(
+                    options.Api!, provider.GetRequiredService<ResiliencePipelineProvider<string>>(),
+                    provider.GetRequiredService<ICategoryKnowledgeHealth>(), provider.GetService<ILogger<CategoryKnowledgeHttpReader>>(),
+                    requestBudget.CreateCategoryHandler()));
+                services.AddSingleton(provider => new CategoryKnowledgePreflight(
+                    options.Api!, provider.GetRequiredService<ResiliencePipelineProvider<string>>(),
+                    provider.GetRequiredService<ICategoryKnowledgeHealth>(), provider.GetService<ILogger<CategoryKnowledgePreflight>>(),
+                    requestBudget.CreateCategoryHandler()));
+            }
         }
         else
         {
