@@ -656,4 +656,408 @@ public sealed class AgentComboInventoryTests : IDisposable
     {
         public AgentCommanderFacts? GetFacts(Guid cardId) => null;
     }
+
+    [Fact]
+    public async Task Inventory_SpellbookInstructions_NeverInPayload()
+    {
+        const string includedInstructions = "included-provider-instruction";
+        const string almostInstructions = "almost-provider-instruction";
+        const string easyPrerequisite = "easy-provider-prerequisite";
+        const string notablePrerequisite = "notable-provider-prerequisite";
+        var response = JsonSerializer.Serialize(new
+        {
+            results = new
+            {
+                included = new[] { Variant(["Sol Ring"], includedInstructions) },
+                almostIncluded = new[] { Variant(["Sol Ring", "Voltaic Key"], almostInstructions) },
+            },
+        });
+        var combos = await ParseSpellbookResponseAsync(response);
+        Assert.Equal(includedInstructions, Assert.Single(combos.IncludedCombos).Instructions);
+        Assert.Equal(almostInstructions, Assert.Single(combos.AlmostIncludedCombos).Instructions);
+
+        var (evidence, store, runId, _) = await ObserveInventoryAsync(new AgentRunSpec(), [Piece("Sol Ring")], combos);
+        var result = Assert.IsType<ObservedSpellbook>(evidence.Result);
+        Assert.NotNull(Assert.Single(result.IncludedCombos).InventoryDetails);
+        Assert.NotNull(Assert.Single(result.AlmostIncludedCombos).InventoryDetails);
+        var inventory = Assert.IsType<AgentComboInventory>(evidence.ComboInventory);
+        Assert.Single(inventory.Included);
+        Assert.Single(inventory.AlmostIncluded);
+
+        string[] forbidden = [includedInstructions, almostInstructions];
+        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var resultPayload = JsonSerializer.SerializeToElement(result, jsonOptions);
+        var evidencePayload = JsonSerializer.SerializeToElement(evidence, jsonOptions);
+        AssertOmits(resultPayload.GetRawText());
+        AssertOmits(evidencePayload.GetRawText());
+        AssertResultPrerequisites(resultPayload);
+        AssertInventoryPrerequisites(evidencePayload);
+        var state = store.Open(runId).Value!;
+        var evidenceBlob = Assert.Single(state.ObservationCache).Value;
+        foreach (var hash in state.BlobHashes)
+        {
+            var blob = store.ReadBlob(runId, hash).Value;
+            AssertOmits(blob.GetRawText());
+            if (hash == evidenceBlob)
+            {
+                AssertResultPrerequisites(blob.GetProperty("result"));
+                AssertInventoryPrerequisites(blob);
+            }
+        }
+
+        void AssertOmits(string json)
+        {
+            foreach (var value in forbidden)
+            {
+                Assert.DoesNotContain(value, json, StringComparison.Ordinal);
+            }
+        }
+
+        void AssertResultPrerequisites(JsonElement payload)
+        {
+            foreach (var list in new[] { "includedCombos", "almostIncludedCombos" })
+            {
+                var details = Assert.Single(payload.GetProperty(list).EnumerateArray()).GetProperty("inventoryDetails");
+                AssertPrerequisites(details);
+            }
+        }
+
+        void AssertInventoryPrerequisites(JsonElement payload)
+        {
+            var inventoryPayload = payload.GetProperty("comboInventory");
+            foreach (var list in new[] { "included", "almostIncluded" })
+            {
+                AssertPrerequisites(Assert.Single(inventoryPayload.GetProperty(list).EnumerateArray()));
+            }
+        }
+
+        void AssertPrerequisites(JsonElement details)
+        {
+            Assert.Empty(details.GetProperty("conditions").EnumerateArray());
+            var prerequisites = details.GetProperty("untrustedPrerequisites").EnumerateArray().ToArray();
+            Assert.Collection(
+                prerequisites,
+                prerequisite => AssertEnvelope(prerequisite, easyPrerequisite),
+                prerequisite => AssertEnvelope(prerequisite, notablePrerequisite));
+        }
+
+        static void AssertEnvelope(JsonElement prerequisite, string text)
+        {
+            Assert.Equal("untrusted", prerequisite.GetProperty("label").GetString());
+            Assert.Equal(text, prerequisite.GetProperty("text").GetString());
+            Assert.False(prerequisite.GetProperty("truncated").GetBoolean());
+            Assert.Equal(text.Length, prerequisite.GetProperty("originalLength").GetInt32());
+        }
+
+        object Variant(string[] cards, string description) => new
+        {
+            uses = cards.Select(name => new { card = new { name } }),
+            produces = new[] { new { feature = new { name = "Infinite mana" } } },
+            description,
+            easyPrerequisites = easyPrerequisite,
+            notablePrerequisites = notablePrerequisite,
+        };
+    }
+
+    [Fact]
+    public async Task Inventory_MalformedVariantBeyondCap_StillReturnsTop()
+    {
+        using var valid = JsonDocument.Parse(BuildResponse(20, 15));
+        using var malformed = JsonDocument.Parse("42");
+        var lists = valid.RootElement.GetProperty("results");
+        var response = JsonSerializer.Serialize(new
+        {
+            results = new
+            {
+                included = lists.GetProperty("included").EnumerateArray().Append(malformed.RootElement),
+                almostIncluded = lists.GetProperty("almostIncluded").EnumerateArray().Append(malformed.RootElement),
+            },
+        });
+
+        var combos = await ParseSpellbookResponseAsync(response);
+
+        var truncation = Assert.IsType<SpellbookResultTruncation>(combos.Truncation);
+        Assert.Equal<int?>(21, truncation.IncludedTotal);
+        Assert.Equal<int?>(16, truncation.AlmostTotal);
+        Assert.Equal(20, truncation.IncludedReturned);
+        Assert.Equal(15, truncation.AlmostReturned);
+        Assert.Equal(
+            Enumerable.Range(1, 20).Select(number => $"Result {number}"),
+            combos.IncludedCombos.Select(combo => Assert.Single(combo.Results)));
+        Assert.Equal(
+            Enumerable.Range(1, 15).Select(number => $"Result {number}"),
+            combos.AlmostIncludedCombos.Select(combo => Assert.Single(combo.Results)));
+    }
+
+    [Fact]
+    public void Init_SpellbookGatedPackageWithoutSpellbookProvider_Rejected()
+    {
+        var card = Quantity(Piece("Sol Ring"));
+        var commander = Guid.NewGuid();
+        var request = new AgentRunInitRequest
+        {
+            Initiator = AgentAuthority.User,
+            Mode = AgentMode.Trim,
+            InitialDeckHash = "initial-deck",
+            InitialDeck =
+            [
+                card,
+                new AgentCardQuantity { CardId = commander, Quantity = 1, Zone = AgentZone.CommandZone },
+            ],
+            Commanders = [new AgentCommanderSlot { CardId = commander, Slot = 1 }],
+            Constraints = SpecWithPackage("required", true, card).Constraints,
+            BudgetFilePath = "user-budget.json",
+            Providers =
+            [
+                new AgentProviderPermission
+                {
+                    Provider = AgentProvider.Scryfall,
+                    AllowedData = [AgentProviderData.CardName],
+                },
+            ],
+        };
+        var budgetFiles = new FixtureBudgetFiles();
+        var now = TimeProvider.System.GetUtcNow();
+
+        var rejected = AgentRunInitializer.Initialize(request, budgetFiles, now);
+        Assert.Equal(AgentErrorCode.UnsupportedHardCriterion, rejected.Error);
+
+        var allowed = request with
+        {
+            Providers =
+            [
+                .. request.Providers,
+                new AgentProviderPermission
+                {
+                    Provider = AgentProvider.Spellbook,
+                    AllowedData = [AgentProviderData.CardName],
+                },
+            ],
+        };
+        Assert.Null(AgentRunInitializer.Initialize(allowed, budgetFiles, now).Error);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, true)]
+    public void Inventory_EvidenceFromOtherDeckRevision_DoesNotSatisfyRequiredPackage(
+        bool differentDeck,
+        bool differentIntent,
+        bool blocked)
+    {
+        var piece = Piece("Sol Ring");
+        AgentCardQuantity[] deck = [Quantity(piece)];
+        var spec = SpecWithPackage("required", true, deck);
+        var inventory = Inventory([PathWith("witness", [piece], ["Infinite mana"])], spec: spec, deck: deck);
+        Assert.Empty(AgentComboInventory.GetRequiredPackageBlockers(spec, deck, inventory));
+        Assert.Equal(
+            spec.Constraints.RequiredPackages[0].Id,
+            Assert.Single(AgentComboInventory.GetRequiredPackageBlockers(
+                spec, deck, inventory with { MatchesDeckRevision = false })));
+
+        var now = TimeProvider.System.GetUtcNow();
+        var revision = new AgentDeckRevision
+        {
+            RevisionId = Guid.NewGuid(),
+            IntentRevisionId = Guid.NewGuid(),
+            DeckHash = "revision-deck",
+            Entries = deck,
+            CreatedAt = now,
+        };
+        var runId = Guid.NewGuid();
+        var runKey = runId.ToString("D");
+        var store = new AgentRunStore(_root, new LocalNtfsProbe(), TimeProvider.System);
+        var created = store.Create(spec with
+        {
+            RunId = runId,
+            InitialDeckHash = revision.DeckHash,
+            Authorization = new AgentRunAuthorization
+            {
+                AuthorizedBy = AgentAuthority.User,
+                RunFamilyId = runId,
+                InputHash = revision.DeckHash,
+                Budget = new AgentBudgetSeal
+                {
+                    Limits = new AgentBudget { Observations = 1, Duration = TimeSpan.FromMinutes(1) },
+                    StartedAt = now,
+                    Deadline = now.AddMinutes(1),
+                },
+            },
+        }, revision);
+        Assert.Null(created.Error);
+
+        var reservation = store.Reserve(runKey, AgentOperation.Observe);
+        Assert.Null(reservation.Error);
+        var evidenceId = reservation.Value!.ReservationId;
+        var evidence = new AgentEvidence<ObservedSpellbook>
+        {
+            EvidenceId = evidenceId,
+            Provider = AgentProvider.Spellbook,
+            DeckRevisionId = differentDeck ? Guid.NewGuid() : revision.RevisionId,
+            IntentRevisionId = differentIntent ? Guid.NewGuid() : revision.IntentRevisionId,
+            ObservedAt = now,
+            Status = AgentEvidenceStatus.Available,
+            Freshness = AgentEvidenceFreshness.Fresh,
+            Completeness = AgentEvidenceCompleteness.Complete,
+            ComboInventory = inventory,
+        };
+        var saved = store.Complete(runKey, evidenceId, AgentReservationStatus.Succeeded, evidence, null, null);
+        Assert.Null(saved.Error);
+
+        var finish = store.Finish(runKey, revision.RevisionId);
+        Assert.Equal(blocked ? AgentErrorCode.RequiredPackageUnverified : (AgentErrorCode?)null, finish.Error);
+    }
+
+    [Fact]
+    public async Task Inventory_LegacyCachedSpellbookWithoutTruncation_ReportsUnknown()
+    {
+        var runId = Guid.NewGuid();
+        var runKey = runId.ToString("D");
+        var store = CreateRun(runId, observations: 3);
+        DeckEntry[] entries =
+        [
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" },
+        ];
+        var identities = new Dictionary<string, AgentResolvedCardIdentity>
+        {
+            ["Sol Ring"] = new() { CardId = Guid.NewGuid() },
+        };
+        var combo = new SpellbookCombo(["Sol Ring"], ["Infinite mana"], "");
+        var combos = new CommanderSpellbookResult([combo], [])
+        {
+            Truncation = new SpellbookResultTruncation { IncludedTotal = 1, IncludedReturned = 1, AlmostTotal = 0 },
+        };
+        var calls = 0;
+        var session = new AgentObservationSession(
+            store, runKey, _root, _root, TimeProvider.System, _ => null,
+            (invocation, _, _, _) =>
+            {
+                calls++;
+                return Task.FromResult(new AgentToolEnvelope
+                {
+                    Tool = invocation.Tool,
+                    KnowledgeSource = "local",
+                    Ok = true,
+                    Data = new SpellbookObservationData(entries, combos),
+                });
+            });
+
+        var observed = await session.ObserveSpellbookAsync(AgentKnowledgeSource.Local, entries, identities);
+        Assert.Null(observed.Error);
+        var fresh = Assert.IsType<AgentEvidence<ObservedSpellbook>>(observed.Value);
+        Assert.Equal(AgentEvidenceCompleteness.Complete, fresh.Completeness);
+        var cacheKey = Assert.Single(store.Open(runKey).Value!.ObservationCache).Key;
+        var reservation = store.Reserve(runKey, AgentOperation.Observe);
+        Assert.Null(reservation.Error);
+        var legacy = fresh with
+        {
+            EvidenceId = reservation.Value!.ReservationId,
+            Result = Assert.IsType<ObservedSpellbook>(fresh.Result) with { Truncation = null },
+        };
+        var saved = store.Complete(runKey, legacy.EvidenceId, AgentReservationStatus.Succeeded, legacy, null, cacheKey);
+        Assert.Null(saved.Error);
+
+        var reused = await session.ObserveSpellbookAsync(AgentKnowledgeSource.Local, entries, identities);
+        Assert.Null(reused.Error);
+        var evidence = Assert.IsType<AgentEvidence<ObservedSpellbook>>(reused.Value);
+        Assert.Equal(legacy.EvidenceId, evidence.ReusedEvidenceId);
+        Assert.Null(Assert.IsType<ObservedSpellbook>(evidence.Result).Truncation);
+        Assert.Equal(AgentEvidenceCompleteness.Unknown, evidence.Completeness);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void Inventory_WitnessQuantityShort_NotWitnessed()
+    {
+        var piece = Piece("Sol Ring");
+        AgentCardQuantity[] deck = [Quantity(piece) with { Quantity = 2 }];
+        var spec = SpecWithPackage("required", true, deck);
+        var shortPath = PathWith("witness", [piece], ["Infinite mana"]);
+        var shortInventory = Inventory([shortPath], spec: spec, deck: deck);
+        Assert.True(Assert.Single(shortInventory.Included).IsVerified);
+        Assert.Equal(
+            "required",
+            Assert.Single(AgentComboInventory.GetRequiredPackageBlockers(spec, deck, shortInventory)));
+
+        var completePath = shortPath with { Pieces = [piece with { Quantity = 2 }] };
+        var completeInventory = Inventory([completePath], spec: spec, deck: deck);
+        Assert.Empty(AgentComboInventory.GetRequiredPackageBlockers(spec, deck, completeInventory));
+    }
+
+    [Fact]
+    public void Inventory_RequiredConditionsUnmet_Blocked()
+    {
+        AgentCardQuantity[] deck = [Quantity(Piece("Sol Ring"))];
+        var spec = SpecWithPackage("required", false, deck);
+        Assert.Empty(AgentComboInventory.GetRequiredPackageBlockers(spec, deck, null));
+        var conditioned = Assert.Single(spec.Constraints.RequiredPackages) with
+        {
+            RequiredConditions = ["An opponent controls an artifact."],
+        };
+        var conditionedSpec = spec with
+        {
+            Constraints = spec.Constraints with { RequiredPackages = [conditioned] },
+        };
+
+        Assert.Equal(
+            "required",
+            Assert.Single(AgentComboInventory.GetRequiredPackageBlockers(conditionedSpec, deck, null)));
+    }
+
+    [Fact]
+    public void Revise_InferredIntentWithSourceAuthority_Rejected()
+    {
+        var deck = new AgentDeckRevision { RevisionId = Guid.NewGuid(), DeckHash = "intent-deck" };
+        var model = new AgentIntentModel(new AgentRunSpec());
+        var intent = new AgentCardIntent { CardId = Guid.NewGuid(), Authority = AgentAuthority.Model };
+        var revision = new AgentIntentRevision
+        {
+            RevisionId = Guid.NewGuid(),
+            DeckRevisionId = deck.RevisionId,
+            EvidenceIds = [Guid.NewGuid()],
+            Reason = "Refine the inferred combo role.",
+            InferredIntents = [intent],
+        };
+        Assert.Null(model.Revise(deck, revision).Error);
+
+        var result = model.Revise(deck, revision with
+        {
+            InferredIntents = [intent with { Authority = AgentAuthority.Source }],
+        });
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, result.Error);
+        Assert.Null(result.Value);
+        Assert.Empty(model.Revisions);
+    }
+
+    private static async Task<CommanderSpellbookResult> ParseSpellbookResponseAsync(string response)
+    {
+        var registrations = new ServiceCollection();
+        registrations.AddHttpClient("commander-spellbook")
+            .ConfigurePrimaryHttpMessageHandler(() => new SpellbookHandler(response));
+        registrations.AddDeckFlowResiliencePipelines();
+        registrations.AddMemoryCache();
+        using var services = registrations.BuildServiceProvider();
+        var service = new CommanderSpellbookService(
+            services.GetRequiredService<IHttpClientFactory>(),
+            services.GetRequiredService<ResiliencePipelineProvider<string>>(),
+            services.GetRequiredService<IMemoryCache>(),
+            new FixtureCanonicalNames());
+        DeckEntry[] entries =
+        [
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" },
+        ];
+
+        return Assert.IsType<CommanderSpellbookResult>(await service.FindCombosAsync(entries));
+    }
+
+    private sealed class FixtureBudgetFiles : IAgentUserBudgetFiles
+    {
+        public AgentUserBudgetFile Read(string path) => new()
+        {
+            ContentHash = "user-budget-hash",
+            Limits = new AgentBudget { Duration = TimeSpan.FromMinutes(1) },
+        };
+    }
 }
