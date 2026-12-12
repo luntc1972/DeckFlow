@@ -27,10 +27,12 @@ public sealed class AgentIntentModel
     /// <summary>Gets the immutable inferred intent history in commit order.</summary>
     public IReadOnlyList<AgentIntentRevision> Revisions { get; }
 
-    /// <summary>Gets sealed intents and the latest inferred intent snapshot for the given deck revision.</summary>
+    /// <summary>Gets sealed intents and the latest inferred intent snapshot.</summary>
+    /// <param name="deckRevisionId">The deck revision being read, for provenance only.</param>
     public IReadOnlyList<AgentCardIntent> GetCardIntents(Guid deckRevisionId)
     {
-        var inferred = Revisions.LastOrDefault(revision => revision.DeckRevisionId == deckRevisionId)?.InferredIntents;
+        // Why: A deck change cannot retract inferred intent without a new evidence-backed intent revision.
+        var inferred = Revisions.LastOrDefault()?.InferredIntents;
         return inferred is null ? _userIntents : Array.AsReadOnly(_userIntents.Concat(inferred).ToArray());
     }
 
@@ -39,7 +41,9 @@ public sealed class AgentIntentModel
     public AgentRunStoreResult<AgentIntentModel> Revise(AgentDeckRevision deckRevision, AgentIntentRevision revision)
     {
         if (revision.RevisionId == Guid.Empty || revision.DeckRevisionId == Guid.Empty
-            || revision.InferredIntents is null || revision.EvidenceIds is null)
+            || revision.InferredIntents is null || revision.EvidenceIds is null
+            || revision.InferredIntents.Any(intent =>
+                intent is null || intent.Roles is null || intent.EvidenceIds is null))
         {
             return AgentRunStoreResult<AgentIntentModel>.Failure(AgentErrorCode.InvalidRunInput);
         }
@@ -65,7 +69,8 @@ public sealed class AgentIntentModel
 
         if (string.IsNullOrWhiteSpace(snapshot.Reason) || !snapshot.EvidenceIds.Any(id => id != Guid.Empty)
             || Revisions.Any(existing => existing.RevisionId == snapshot.RevisionId)
-            || snapshot.InferredIntents.Any(intent => intent.CardId == Guid.Empty || intent.Authority == AgentAuthority.User))
+            || snapshot.InferredIntents.Any(intent => intent.CardId == Guid.Empty
+                || intent.Authority != AgentAuthority.Model || intent.Confidence is < 0m or > 1m))
         {
             return AgentRunStoreResult<AgentIntentModel>.Failure(AgentErrorCode.InvalidRunInput);
         }
@@ -75,7 +80,7 @@ public sealed class AgentIntentModel
     }
 
     /// <summary>Assesses eligible targets and labels the raw castability rows with their intent limitations.</summary>
-    /// <param name="deckRevisionId">The deck revision whose intents apply.</param>
+    /// <param name="deckRevisionId">The deck revision being assessed, for provenance only.</param>
     /// <param name="candidateCardIds">The canonical IDs eligible for castability before filtering by intent.</param>
     /// <param name="assessTarget">Computes the unchanged manabase castability row for an eligible target.</param>
     /// <returns>Raw results for the eligible targets and an assessment-level limitation flag.</returns>
@@ -84,14 +89,22 @@ public sealed class AgentIntentModel
         IReadOnlyList<Guid> candidateCardIds,
         Func<Guid, CardCastability> assessTarget)
     {
-        var intents = GetCardIntents(deckRevisionId);
-        var intentsByCard = intents.ToLookup(intent => intent.CardId, intent => intent.CastIntent);
+        var intentsByCard = GetCardIntents(deckRevisionId).ToLookup(intent => intent.CardId);
         var targets = new List<AgentCastabilityTarget>();
+        var excludedNeverCastCardIds = new List<Guid>();
+        var hasIntentLimitation = false;
         foreach (var cardId in candidateCardIds.Distinct())
         {
-            var castIntents = intentsByCard[cardId];
+            var cardIntents = intentsByCard[cardId];
+            // Why: MainDeck is the existing zone value for ordinary hand casting. A null zone is unspecified.
+            hasIntentLimitation |= cardIntents.Any(intent =>
+                intent.CastIntent is AgentCastIntent.Never or AgentCastIntent.Conditional
+                || intent.IntendedZone is not null and not AgentZone.MainDeck);
+
+            var castIntents = cardIntents.Select(intent => intent.CastIntent);
             if (castIntents.Contains(AgentCastIntent.Never))
             {
+                excludedNeverCastCardIds.Add(cardId);
                 continue;
             }
 
@@ -113,12 +126,11 @@ public sealed class AgentIntentModel
             });
         }
 
-        // Why: MainDeck is the existing zone value for ordinary hand casting. A null zone is unspecified.
         return new AgentCastabilityAssessment
         {
             Targets = targets.AsReadOnly(),
-            HasIntentLimitation = intents.Any(intent => intent.CastIntent is AgentCastIntent.Never or AgentCastIntent.Conditional
-                || intent.IntendedZone is not null and not AgentZone.MainDeck),
+            HasIntentLimitation = hasIntentLimitation,
+            ExcludedNeverCastCardIds = excludedNeverCastCardIds.AsReadOnly(),
         };
     }
 

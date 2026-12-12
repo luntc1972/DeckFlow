@@ -11,7 +11,7 @@ public sealed record AgentIntentRevision
     /// <summary>Prior intent revision, if any.</summary>
     public Guid? BaseRevisionId { get; init; }
 
-    /// <summary>Deck revision to which this intent revision applies.</summary>
+    /// <summary>Deck revision against which this intent was inferred.</summary>
     public Guid DeckRevisionId { get; init; }
 
     /// <summary>Inferred card intent, never replacement user intent.</summary>

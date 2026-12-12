@@ -343,7 +343,7 @@ public sealed class AgentRunStore
             AgentRunStoreResult<AgentDeckRevision>.Success(LoadRevision(runDirectory, state!, revisionId)
                 ?? throw new StoreException(AgentErrorCode.StateMissing)));
 
-    /// <summary>Appends an inferred intent snapshot for an existing deck revision in the run.</summary>
+    /// <summary>Appends an inferred intent snapshot linked to the run's current deck revision.</summary>
     public AgentRunStoreResult<AgentRunState> ReviseIntent(string runId, AgentIntentRevision revision) =>
         Update(runId, (runDirectory, state) =>
         {
@@ -352,7 +352,7 @@ public sealed class AgentRunStore
                 throw new StoreException(AgentErrorCode.InvalidRunInput);
             }
 
-            var deckRevision = LoadRevision(runDirectory, state, revision.DeckRevisionId)
+            var deckRevision = LoadRevision(runDirectory, state, state.CurrentRevisionId)
                 ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
             var result = state.GetIntentModel().Revise(deckRevision, revision);
             if (result.Error is { } error)

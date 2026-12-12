@@ -7,6 +7,8 @@ namespace DeckFlow.Core.Tests.Agent;
 /// <summary>Exercises sealed card intent, inferred revisions, and raw castability labels.</summary>
 public sealed class AgentStrategyTests
 {
+    private static readonly DateTimeOffset StoreStartedAt = new(2026, 12, 12, 18, 0, 0, TimeSpan.Zero);
+
     /// <summary>Preserves every role and isolates the sealed model from caller mutations.</summary>
     [Fact]
     public void Intent_MultipleRoles_PreservesAll()
@@ -47,6 +49,58 @@ public sealed class AgentStrategyTests
         Assert.Equal(otherCardId, target.CardId);
         Assert.Equal(AgentCastIntent.Unknown, target.CastIntent);
         Assert.True(result.HasIntentLimitation);
+    }
+
+    /// <summary>Keeps a shuffle-only inference after a deck apply without creating another intent revision.</summary>
+    [Fact]
+    public void Intent_InferredNeverCast_CarriesForwardAcrossDeckRevisions()
+    {
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("D"));
+        try
+        {
+            var firstDeck = CreateDeck();
+            var nextDeck = CreateDeck() with { BaseRevisionId = firstDeck.RevisionId };
+            var titan = new AgentCardIntent
+            {
+                CardId = Guid.NewGuid(),
+                Roles = ["shuffle trigger"],
+                CastIntent = AgentCastIntent.Never,
+                Authority = AgentAuthority.Model,
+                Confidence = 1m,
+            };
+            var (store, runId) = CreateStore(root, firstDeck, [], acceptedRevisions: 1);
+            var inferred = CreateRevision(firstDeck, titan);
+            Assert.Null(store.ReviseIntent(runId, inferred).Error);
+            Assert.Null(store.Apply(runId, firstDeck.RevisionId, nextDeck).Error);
+
+            var outdated = CreateRevision(firstDeck, titan with { CastIntent = AgentCastIntent.Normal }) with
+            {
+                BaseRevisionId = inferred.RevisionId,
+            };
+            Assert.Equal(AgentErrorCode.RevisionNotFound, store.ReviseIntent(runId, outdated).Error);
+
+            var state = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+            Assert.Equal(nextDeck.RevisionId, state.CurrentRevisionId);
+            var model = state.GetIntentModel();
+            var carried = Assert.Single(model.Revisions);
+            Assert.Equal(inferred.RevisionId, carried.RevisionId);
+            Assert.Equal(firstDeck.RevisionId, carried.DeckRevisionId);
+            var intent = Assert.Single(model.GetCardIntents(nextDeck.RevisionId));
+            Assert.Equal(AgentCastIntent.Never, intent.CastIntent);
+
+            var assessment = model.AssessCastability(nextDeck.RevisionId, [titan.CardId],
+                _ => throw new InvalidOperationException("Never-cast cards should not be assessed."));
+            Assert.Empty(assessment.Targets);
+            Assert.True(assessment.HasIntentLimitation);
+            Assert.Equal(titan.CardId, Assert.Single(assessment.ExcludedNeverCastCardIds));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
     }
 
     /// <summary>Rejects a mixed revision that includes an override of a sealed intent.</summary>
@@ -123,7 +177,143 @@ public sealed class AgentStrategyTests
         Assert.Empty(model.Revisions);
     }
 
-    /// <summary>Chains intent revisions and resolves the inferred snapshot for each linked deck.</summary>
+    /// <summary>Limits the flag and exclusion list to cards included in the assessment.</summary>
+    [Fact]
+    public void Assess_LimitationFlag_ScopedToCandidates()
+    {
+        var deck = CreateDeck();
+        var titan = new AgentCardIntent { CardId = Guid.NewGuid(), CastIntent = AgentCastIntent.Never };
+        var model = CreateModel(titan);
+        var otherCardId = Guid.NewGuid();
+
+        var withoutTitan = model.AssessCastability(deck.RevisionId, [otherCardId], _ => RawCastability());
+        Assert.False(withoutTitan.HasIntentLimitation);
+        Assert.Empty(withoutTitan.ExcludedNeverCastCardIds);
+        Assert.Equal(otherCardId, Assert.Single(withoutTitan.Targets).CardId);
+
+        var withTitan = model.AssessCastability(deck.RevisionId, [titan.CardId, otherCardId, titan.CardId],
+            _ => RawCastability());
+        Assert.True(withTitan.HasIntentLimitation);
+        Assert.Equal(titan.CardId, Assert.Single(withTitan.ExcludedNeverCastCardIds));
+        Assert.Equal(otherCardId, Assert.Single(withTitan.Targets).CardId);
+    }
+
+    /// <summary>Rejects an inferred intent that claims user authority.</summary>
+    [Fact]
+    public void Revise_InferredIntentClaimingUserAuthority_Rejected()
+    {
+        var deck = CreateDeck();
+        var model = new AgentIntentModel(new AgentRunSpec());
+        var intent = new AgentCardIntent { CardId = Guid.NewGuid(), Authority = AgentAuthority.User };
+
+        var result = model.Revise(deck, CreateRevision(deck, intent));
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, result.Error);
+        Assert.Null(result.Value);
+        Assert.Empty(model.Revisions);
+    }
+
+    /// <summary>Rejects a revision ID already in the history even when the deck and base match.</summary>
+    [Fact]
+    public void Revise_DuplicateRevisionId_Rejected()
+    {
+        var deck = CreateDeck();
+        var model = new AgentIntentModel(new AgentRunSpec());
+        var intent = new AgentCardIntent { CardId = Guid.NewGuid(), Authority = AgentAuthority.Model, Confidence = 0m };
+        var first = CreateRevision(deck, intent);
+        var revised = Assert.IsType<AgentIntentModel>(model.Revise(deck, first).Value);
+        var duplicate = first with { BaseRevisionId = first.RevisionId };
+
+        var result = revised.Revise(deck, duplicate);
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, result.Error);
+        Assert.Null(result.Value);
+        Assert.Equal(first.RevisionId, Assert.Single(revised.Revisions).RevisionId);
+    }
+
+    /// <summary>Rejects an evidence list that contains only empty identifiers.</summary>
+    [Fact]
+    public void Revise_AllEmptyEvidenceIds_Rejected()
+    {
+        var deck = CreateDeck();
+        var model = new AgentIntentModel(new AgentRunSpec());
+        var revision = CreateRevision(deck) with { EvidenceIds = [Guid.Empty, Guid.Empty] };
+
+        var result = model.Revise(deck, revision);
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, result.Error);
+        Assert.Null(result.Value);
+        Assert.Empty(model.Revisions);
+    }
+
+    /// <summary>Returns typed errors for null inferred collections without updating the model or store.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Revise_NullIntentMembers_TypedErrorNoThrow(bool rolesAreNull)
+    {
+        var deck = CreateDeck();
+        var model = new AgentIntentModel(new AgentRunSpec());
+        var intent = new AgentCardIntent { CardId = Guid.NewGuid(), Authority = AgentAuthority.Model };
+        intent = rolesAreNull ? intent with { Roles = null! } : intent with { EvidenceIds = null! };
+        var revision = CreateRevision(deck, intent);
+
+        var modelResult = model.Revise(deck, revision);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, modelResult.Error);
+        Assert.Null(modelResult.Value);
+        Assert.Empty(model.Revisions);
+
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("D"));
+        try
+        {
+            var (_, runId) = CreateStore(root, deck, []);
+            var store = new AgentRunStore(root, new LocalVolumeProbe(),
+                new FixedClock(StoreStartedAt.AddSeconds(1)));
+            var before = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+
+            var storeResult = store.ReviseIntent(runId, revision);
+
+            Assert.Equal(AgentErrorCode.InvalidRunInput, storeResult.Error);
+            Assert.Null(storeResult.Value);
+            var after = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+            Assert.Empty(after.IntentRevisions);
+            Assert.Equal(before.UpdatedAt, after.UpdatedAt);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>Rejects unknown authority and confidence on either side of the allowed range.</summary>
+    [Theory]
+    [InlineData(AgentAuthority.Unknown, null)]
+    [InlineData(AgentAuthority.Model, -1)]
+    [InlineData(AgentAuthority.Model, 101)]
+    public void Revise_InferredIntentUnknownAuthorityOrConfidenceOutOfRange_Rejected(
+        AgentAuthority authority,
+        int? confidencePercent)
+    {
+        var deck = CreateDeck();
+        var model = new AgentIntentModel(new AgentRunSpec());
+        var intent = new AgentCardIntent
+        {
+            CardId = Guid.NewGuid(),
+            Authority = authority,
+            Confidence = confidencePercent / 100m,
+        };
+
+        var result = model.Revise(deck, CreateRevision(deck, intent));
+
+        Assert.Equal(AgentErrorCode.InvalidRunInput, result.Error);
+        Assert.Null(result.Value);
+        Assert.Empty(model.Revisions);
+    }
+
+    /// <summary>Validates deck and base links while resolving the latest inferred snapshot.</summary>
     [Fact]
     public void Revise_RequiresLinkedDeckAndCurrentBase()
     {
@@ -146,8 +336,10 @@ public sealed class AgentStrategyTests
         Assert.Equal(first.RevisionId, Assert.Single(afterFirst.Revisions).RevisionId);
         Assert.Equal(first.RevisionId, afterNext.Revisions[1].BaseRevisionId);
         Assert.Equal(nextDeck.RevisionId, afterNext.Revisions[1].DeckRevisionId);
-        Assert.Equal("combo resource", Assert.Single(Assert.Single(afterNext.GetCardIntents(firstDeck.RevisionId)).Roles));
-        Assert.Equal("interaction", Assert.Single(Assert.Single(afterNext.GetCardIntents(nextDeck.RevisionId)).Roles));
+        var firstIntent = Assert.Single(afterFirst.GetCardIntents(firstDeck.RevisionId));
+        Assert.Equal("combo resource", Assert.Single(firstIntent.Roles));
+        var latestIntent = Assert.Single(afterNext.GetCardIntents(firstDeck.RevisionId));
+        Assert.Equal("interaction", Assert.Single(latestIntent.Roles));
     }
 
     /// <summary>Reopens persisted intent history and verifies that a rejected revision left the store unchanged.</summary>
@@ -157,38 +349,20 @@ public sealed class AgentStrategyTests
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("D"));
         try
         {
-            var runId = Guid.NewGuid();
             var deck = CreateDeck();
             var userIntent = new AgentCardIntent { CardId = Guid.NewGuid(), Authority = AgentAuthority.User };
-            var now = new DateTimeOffset(2026, 12, 12, 18, 0, 0, TimeSpan.Zero);
-            var clock = new FixedClock(now);
-            var duration = TimeSpan.FromMinutes(5);
-            var spec = new AgentRunSpec
+            var (store, key) = CreateStore(root, deck, [userIntent]);
+            var inferred = new AgentCardIntent
             {
-                RunId = runId,
-                InitialDeckHash = deck.DeckHash,
-                CardIntents = [userIntent],
-                Authorization = new AgentRunAuthorization
-                {
-                    AuthorizedBy = AgentAuthority.User,
-                    RunFamilyId = runId,
-                    InputHash = deck.DeckHash,
-                    Budget = new AgentBudgetSeal
-                    {
-                        Limits = new AgentBudget { Duration = duration },
-                        StartedAt = now,
-                        Deadline = now + duration,
-                    },
-                },
+                CardId = Guid.NewGuid(),
+                CastIntent = AgentCastIntent.Conditional,
+                Authority = AgentAuthority.Model,
             };
-            var key = runId.ToString("D");
-            var store = new AgentRunStore(root, new LocalVolumeProbe(), clock);
-            Assert.Null(store.Create(spec, deck).Error);
-            var inferred = new AgentCardIntent { CardId = Guid.NewGuid(), CastIntent = AgentCastIntent.Conditional };
             var first = CreateRevision(deck, inferred);
             Assert.Null(store.ReviseIntent(key, first).Error);
 
-            var reopenedStore = new AgentRunStore(root, new LocalVolumeProbe(), new FixedClock(now.AddSeconds(1)));
+            var reopenedStore = new AgentRunStore(root, new LocalVolumeProbe(),
+                new FixedClock(StoreStartedAt.AddSeconds(1)));
             var before = Assert.IsType<AgentRunState>(reopenedStore.Open(key).Value);
             Assert.Equal(first.RevisionId, Assert.Single(before.GetIntentModel().Revisions).RevisionId);
             Assert.Equal(AgentErrorCode.UserConfirmedIntentImmutable, reopenedStore.ReviseIntent(key,
@@ -210,6 +384,37 @@ public sealed class AgentStrategyTests
                 Directory.Delete(root, recursive: true);
             }
         }
+    }
+
+    private static (AgentRunStore Store, string RunId) CreateStore(
+        string root,
+        AgentDeckRevision deck,
+        IReadOnlyList<AgentCardIntent> userIntents,
+        int acceptedRevisions = 0)
+    {
+        var runId = Guid.NewGuid();
+        var duration = TimeSpan.FromMinutes(5);
+        var spec = new AgentRunSpec
+        {
+            RunId = runId,
+            InitialDeckHash = deck.DeckHash,
+            CardIntents = userIntents,
+            Authorization = new AgentRunAuthorization
+            {
+                AuthorizedBy = AgentAuthority.User,
+                RunFamilyId = runId,
+                InputHash = deck.DeckHash,
+                Budget = new AgentBudgetSeal
+                {
+                    Limits = new AgentBudget { Duration = duration, AcceptedRevisions = acceptedRevisions },
+                    StartedAt = StoreStartedAt,
+                    Deadline = StoreStartedAt + duration,
+                },
+            },
+        };
+        var store = new AgentRunStore(root, new LocalVolumeProbe(), new FixedClock(StoreStartedAt));
+        Assert.Null(store.Create(spec, deck).Error);
+        return (store, runId.ToString("D"));
     }
 
     private static AgentIntentModel CreateModel(AgentCardIntent intent) =>
