@@ -184,10 +184,14 @@ public interface IContentVideoStore
     /// Sets the durable distill status for a video.
     /// </summary>
     /// <param name="videoId">Video identifier.</param>
-    /// <param name="status">Distill status: <c>distilled</c>, <c>skipped_over_cap</c>, or <c>failed</c>.</param>
+    /// <param name="status">Distill status: <c>distilled</c>, <c>skipped_over_cap</c>, <c>failed</c>, or <c>filtered</c>.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task SetDistillStatusAsync(long videoId, string status, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("This content video store does not support distill status writes.");
+
+    /// <summary>Sets the durable distill status and its optional reason for a video.</summary>
+    Task SetDistillStatusAsync(long videoId, string status, string? reason, CancellationToken cancellationToken)
+        => SetDistillStatusAsync(videoId, status, cancellationToken);
 
     /// <summary>
     /// Counts transcript rows for a video.

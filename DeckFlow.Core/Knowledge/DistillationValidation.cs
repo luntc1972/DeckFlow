@@ -87,6 +87,8 @@ internal static class DistillationValidation
     {
         return (clips ?? [])
             .Where(clip => clip.TimestampSeconds is null or >= 0)
+            // Why: Drop over-cap excerpts to preserve the wording and quotation marks of retained clips.
+            .Where(clip => QuotedWordCount(clip.Excerpt) <= MaxQuotedWordsPerExcerpt)
             .Take(MaxClipCount)
             .ToArray();
     }

@@ -208,8 +208,13 @@ internal sealed class FakeContentHarvestRunStore : IContentHarvestRunStore
 
 internal sealed class FakeLlmSpendLedger : ILlmSpendLedger
 {
+    public List<decimal> RecordedCosts { get; } = [];
+
     public Task RecordCallAsync(long videoId, int inputTokens, int outputTokens, decimal costUsd, string monthKey, CancellationToken cancellationToken = default)
-        => Task.CompletedTask;
+    {
+        RecordedCosts.Add(costUsd);
+        return Task.CompletedTask;
+    }
 
     public Task<decimal> GetMonthlyTotalAsync(string yearMonth, CancellationToken cancellationToken = default)
         => Task.FromResult(0m);

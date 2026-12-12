@@ -63,7 +63,7 @@ public sealed class ContentVideoStore : IContentVideoStore
             await using var create = connection.CreateCommand();
             create.CommandText = _connectionInfo.IsPostgres ? PostgresCreateTableSql : SqliteCreateTableSql;
             await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            await EnsureFilteredDistillStatusConstraintAsync(connection, cancellationToken).ConfigureAwait(false);
+            await EnsureDistillStatusSchemaAsync(connection, cancellationToken).ConfigureAwait(false);
 
             _schemaReady = true;
         }
@@ -313,10 +313,18 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     /// <inheritdoc />
-    public async Task SetDistillStatusAsync(
+    public Task SetDistillStatusAsync(
         long videoId,
         string status,
         CancellationToken cancellationToken = default)
+        => SetDistillStatusAsync(videoId, status, null, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task SetDistillStatusAsync(
+        long videoId,
+        string status,
+        string? reason,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(status);
         if (!IsValidDistillStatus(status))
@@ -329,7 +337,7 @@ public sealed class ContentVideoStore : IContentVideoStore
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(new CommandDefinition(
             _connectionInfo.IsPostgres ? PostgresSetDistillStatusSql : SqliteSetDistillStatusSql,
-            new { videoId, status, updatedUtc = DateTimeOffset.UtcNow },
+            new { videoId, status, reason, updatedUtc = DateTimeOffset.UtcNow },
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
@@ -405,30 +413,49 @@ public sealed class ContentVideoStore : IContentVideoStore
             cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
-    private async Task EnsureFilteredDistillStatusConstraintAsync(
+    private async Task EnsureDistillStatusSchemaAsync(
         DbConnection connection,
         CancellationToken cancellationToken)
     {
         // Why: filtered-status schema migration is an intentional raw ADO.NET carve-out for this phase.
         if (_connectionInfo.IsSqlite)
         {
-            if (await SqliteDistillStatusAllowsFilteredAsync(connection, cancellationToken).ConfigureAwait(false))
+            await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('content_distill_status') WHERE name = 'reason';";
+            var hasReason = Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false), CultureInfo.InvariantCulture) != 0;
+            if (!hasReason)
             {
-                return;
+                command.CommandText = "ALTER TABLE content_distill_status ADD COLUMN reason TEXT;";
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await using var rebuild = connection.CreateCommand();
-            rebuild.CommandText = """
-                DROP TABLE content_distill_status;
-                CREATE TABLE content_distill_status (
-                  video_id    INTEGER PRIMARY KEY REFERENCES content_videos(id) ON DELETE CASCADE,
-                  status      TEXT NOT NULL CHECK (status IN ('distilled','skipped_over_cap','failed','filtered')),
-                  updated_utc TEXT NOT NULL DEFAULT (datetime('now'))
-                );
-                """;
-            await rebuild.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            // Why: Preserve existing statuses and timestamps when widening the legacy SQLite constraint.
+            if (!await SqliteDistillStatusAllowsFilteredAsync(connection, transaction, cancellationToken).ConfigureAwait(false))
+            {
+                command.CommandText = """
+                    CREATE TABLE content_distill_status_new (
+                      video_id    INTEGER PRIMARY KEY REFERENCES content_videos(id) ON DELETE CASCADE,
+                      status      TEXT NOT NULL CHECK (status IN ('distilled','skipped_over_cap','failed','filtered')),
+                      updated_utc TEXT NOT NULL DEFAULT (datetime('now')),
+                      reason      TEXT
+                    );
+                    INSERT INTO content_distill_status_new (video_id, status, updated_utc, reason)
+                    SELECT video_id, status, updated_utc, reason FROM content_distill_status;
+                    DROP TABLE content_distill_status;
+                    ALTER TABLE content_distill_status_new RENAME TO content_distill_status;
+                    """;
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
+
+        await using var addReason = connection.CreateCommand();
+        addReason.CommandText = "ALTER TABLE content_distill_status ADD COLUMN IF NOT EXISTS reason TEXT;";
+        await addReason.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         var constraintName = await GetPostgresDistillStatusConstraintNameAsync(connection, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(constraintName))
@@ -455,9 +482,11 @@ public sealed class ContentVideoStore : IContentVideoStore
 
     private static async Task<bool> SqliteDistillStatusAllowsFilteredAsync(
         DbConnection connection,
+        DbTransaction transaction,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             SELECT sql
               FROM sqlite_master
@@ -529,7 +558,8 @@ public sealed class ContentVideoStore : IContentVideoStore
                v.published_utc,
                v.transcript_status,
                v.created_utc,
-               ds.status AS distill_status
+               ds.status AS distill_status,
+               ds.reason AS distill_reason
           FROM content_videos v
           LEFT JOIN content_distill_status ds
             ON ds.video_id = v.id
@@ -646,19 +676,21 @@ public sealed class ContentVideoStore : IContentVideoStore
         """;
 
     private const string PostgresSetDistillStatusSql = """
-        INSERT INTO content_distill_status (video_id, status, updated_utc)
-        VALUES (@videoId, @status, @updatedUtc)
+        INSERT INTO content_distill_status (video_id, status, updated_utc, reason)
+        VALUES (@videoId, @status, @updatedUtc, @reason)
         ON CONFLICT (video_id) DO UPDATE
            SET status = EXCLUDED.status,
-               updated_utc = EXCLUDED.updated_utc;
+               updated_utc = EXCLUDED.updated_utc,
+               reason = EXCLUDED.reason;
         """;
 
     private const string SqliteSetDistillStatusSql = """
-        INSERT INTO content_distill_status (video_id, status, updated_utc)
-        VALUES (@videoId, @status, @updatedUtc)
+        INSERT INTO content_distill_status (video_id, status, updated_utc, reason)
+        VALUES (@videoId, @status, @updatedUtc, @reason)
         ON CONFLICT(video_id) DO UPDATE
            SET status = excluded.status,
-               updated_utc = excluded.updated_utc;
+               updated_utc = excluded.updated_utc,
+               reason = excluded.reason;
         """;
 
     private const string DistillStatusDistilled = "distilled";
@@ -686,7 +718,8 @@ public sealed class ContentVideoStore : IContentVideoStore
         CREATE TABLE IF NOT EXISTS content_distill_status (
           video_id    BIGINT PRIMARY KEY REFERENCES content_videos(id) ON DELETE CASCADE,
           status      TEXT NOT NULL CHECK (status IN ('distilled','skipped_over_cap','failed','filtered')),
-          updated_utc TIMESTAMPTZ NOT NULL DEFAULT now()
+          updated_utc TIMESTAMPTZ NOT NULL DEFAULT now(),
+          reason      TEXT
         );
         CREATE TABLE IF NOT EXISTS content_transcripts (
           id          BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
@@ -740,7 +773,8 @@ public sealed class ContentVideoStore : IContentVideoStore
         CREATE TABLE IF NOT EXISTS content_distill_status (
           video_id    INTEGER PRIMARY KEY REFERENCES content_videos(id) ON DELETE CASCADE,
           status      TEXT NOT NULL CHECK (status IN ('distilled','skipped_over_cap','failed','filtered')),
-          updated_utc TEXT NOT NULL DEFAULT (datetime('now'))
+          updated_utc TEXT NOT NULL DEFAULT (datetime('now')),
+          reason      TEXT
         );
         CREATE TABLE IF NOT EXISTS content_transcripts (
           id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -815,6 +849,8 @@ public sealed class ContentVideoStore : IContentVideoStore
 
         public string? DistillStatus { get; init; }
 
+        public string? DistillReason { get; init; }
+
         public ContentVideo ToContentVideo()
             => new()
             {
@@ -837,6 +873,7 @@ public sealed class ContentVideoStore : IContentVideoStore
                 VideoUrl = VideoUrl,
                 PublishedUtc = PublishedUtc,
                 DistillStatus = DistillStatus,
+                DistillReason = DistillReason,
             };
     }
 }

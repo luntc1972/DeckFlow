@@ -682,6 +682,63 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
+        public async Task PendingDistill_FailedVideo_RendersDangerBadgeAndCanBeSelected()
+        {
+            var distill = new RecordingDistillOrchestrator
+            {
+                Pending = new[] { Pending("failed-video", "failed") },
+            };
+
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(),
+                new MapBlockedStore(),
+                new MapSiteIndexStore(),
+                distill: distill);
+
+            cut.WaitForAssertion(() =>
+            {
+                var row = cut.Find("input[aria-label='Select failed-video']").Closest("tr")!;
+                Assert.Equal("Failed", row.QuerySelector(".badge")?.TextContent);
+                Assert.Contains("bg-danger", row.QuerySelector(".badge")!.ClassList);
+            });
+
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select failed-video']").Change(true));
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains("Videos ready to distill: 1", cut.Markup);
+                var button = cut.FindAll("button").First(b => b.TextContent.Contains("Run Distill", StringComparison.Ordinal));
+                Assert.False(button.HasAttribute("disabled"));
+            });
+        }
+
+        [Theory]
+        [InlineData("failed")]
+        [InlineData("filtered")]
+        public void PendingDistill_RendersStoredReasonUnderTitle(string status)
+        {
+            const string reason = "Stored distill reason";
+            var distill = new RecordingDistillOrchestrator
+            {
+                Pending = new[] { Pending("reason-video", status) },
+                DisplayReason = reason,
+            };
+
+            var (cut, _, _, _) = RenderHarvest(
+                Array.Empty<YouTubeChannelVideo>(),
+                new MapBlockedStore(),
+                new MapSiteIndexStore(),
+                distill: distill);
+
+            cut.WaitForAssertion(() =>
+            {
+                var title = cut.Find("input[aria-label='Select reason-video']").Closest("tr")!.QuerySelector("td a")!;
+                Assert.Equal(reason, title.NextElementSibling?.TextContent);
+                Assert.Contains("text-muted", title.NextElementSibling!.ClassList);
+            });
+        }
+
+        [Fact]
         public void PendingDistill_AutoLoadsOnInit_WithoutClick()
         {
             // The distill list populates on page init so harvested-but-not-distilled videos are
@@ -2408,10 +2465,23 @@ namespace DeckFlow.Studio.Tests
         // Recording/configurable distill fake (Codex MEDIUM): replaces the throwing stub so the
         // one-click harvest→distill chain can be exercised. Records the videoIds DistillAsync was
         // called with (proves harvest-ready-only input, HIGH #2) and returns a configured result.
-        private sealed class RecordingDistillOrchestrator : IDistillOrchestrator
+        private sealed class RecordingDistillOrchestrator : IDistillOrchestrator, IPendingDistillDisplaySource
         {
             /// <summary>Pending-distill videos ListPendingDistillAsync returns (the harvest-ready set).</summary>
             public IReadOnlyList<PendingDistillVideo> Pending { get; set; } = Array.Empty<PendingDistillVideo>();
+
+            public string? DisplayReason { get; init; }
+
+            public Task<IReadOnlyList<PendingDistillProjection>> ListPendingDistillDisplayAsync(CancellationToken cancellationToken = default)
+                => Task.FromResult<IReadOnlyList<PendingDistillProjection>>(Pending.Select(video => new PendingDistillProjection
+                {
+                    YoutubeVideoId = video.YoutubeVideoId,
+                    Title = video.Title,
+                    VideoUrl = video.VideoUrl,
+                    PublishedUtc = video.PublishedUtc,
+                    DistillStatus = video.DistillStatus,
+                    DistillReason = DisplayReason,
+                }).ToList());
 
             /// <summary>The configured DistillResult DistillAsync returns for non-dry-run calls.</summary>
             public DistillResult? LiveResult { get; set; }

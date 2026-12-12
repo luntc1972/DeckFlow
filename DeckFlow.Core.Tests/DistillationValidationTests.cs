@@ -56,6 +56,18 @@ public sealed class DistillationValidationTests
     }
 
     [Fact]
+    public void SanitizeClips_DropsOverCapExcerpt_AndPreservesValidClips()
+    {
+        var overCap = new ClipItem(15, string.Concat('"', string.Join(" ", Enumerable.Repeat("word", 26)), '"'));
+        ClipItem[] valid = [new(10, "first"), new(20, "second"), new(30, "third"), new(40, "fourth")];
+
+        var sanitized = DistillationValidation.SanitizeClips([valid[0], overCap, valid[1], valid[2], valid[3]]);
+
+        Assert.Equal(valid, sanitized);
+        DistillationValidation.ValidateClips(sanitized);
+    }
+
+    [Fact]
     public void SanitizeClips_AcceptsFewerThanThree()
     {
         var sanitized = DistillationValidation.SanitizeClips(

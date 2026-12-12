@@ -133,6 +133,60 @@ public sealed class ContentVideoStoreDistillTests : IDisposable
     }
 
     [Fact]
+    public async Task DistillStatusAsync_RoundTripsReasonAndClearsItOnSuccess()
+    {
+        var sourceId = await InsertSourceAsync("distill-reason-source");
+        var videoId = await InsertVideoWithTranscriptAsync(sourceId, "reason-video", TranscriptStatus.Captions);
+        const string reason = "clip extraction failed";
+        await _videoStore.SetDistillStatusAsync(videoId, "failed", reason, CancellationToken.None);
+
+        var row = Assert.Single(await _videoStore.ListPendingDistillDisplayAsync(sourceId));
+        Assert.Equal("failed", row.DistillStatus);
+        Assert.Equal(reason, row.DistillReason);
+
+        await _videoStore.SetDistillStatusAsync(videoId, "distilled");
+        await using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT reason FROM content_distill_status WHERE video_id = $videoId";
+        command.Parameters.AddWithValue("$videoId", videoId);
+        Assert.Equal(DBNull.Value, await command.ExecuteScalarAsync());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DistillStatusAsync_UpgradesExistingTableWithoutReason(bool allowsFiltered)
+    {
+        var sourceId = await InsertSourceAsync("distill-legacy-source");
+        var videoId = await InsertVideoWithTranscriptAsync(sourceId, "legacy-reason-video", TranscriptStatus.Captions);
+        await using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        var statuses = allowsFiltered ? "'distilled','skipped_over_cap','failed','filtered'" : "'distilled','skipped_over_cap','failed'";
+        command.CommandText = $"""
+            DROP TABLE content_distill_status;
+            CREATE TABLE content_distill_status (
+              video_id INTEGER PRIMARY KEY REFERENCES content_videos(id) ON DELETE CASCADE,
+              status TEXT NOT NULL CHECK (status IN ({statuses})),
+              updated_utc TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            INSERT INTO content_distill_status (video_id, status, updated_utc)
+            VALUES ($videoId, 'failed', '2026-06-15 00:00:00');
+            """;
+        command.Parameters.AddWithValue("$videoId", videoId);
+        await command.ExecuteNonQueryAsync();
+
+        var reopened = new ContentVideoStore(_dbPath);
+        Assert.Equal("failed", await reopened.GetDistillStatusAsync(videoId));
+        command.CommandText = "SELECT reason, updated_utc FROM content_distill_status WHERE video_id = $videoId";
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.True(reader.IsDBNull(0));
+        Assert.Equal("2026-06-15 00:00:00", reader.GetString(1));
+    }
+
+    [Fact]
     public async Task DistillStatusAsync_FilteredStatus_IsAccepted()
     {
         var sourceId = await InsertSourceAsync("filtered-status-source");

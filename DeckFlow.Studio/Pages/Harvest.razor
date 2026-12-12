@@ -619,7 +619,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var vm in _pendingDistillVideos)
+                            @foreach (var (vm, reason) in _pendingDistillVideos)
                             {
                                 <tr>
                                     <td>
@@ -630,6 +630,10 @@
                                     </td>
                                     <td>
                                         <a href="@vm.Url" target="_blank" rel="noopener noreferrer">@vm.Title</a>
+                                        @if ((vm.Status is VideoStatus.Failed or VideoStatus.Filtered) && !string.IsNullOrWhiteSpace(reason))
+                                        {
+                                            <div class="small text-muted">@reason</div>
+                                        }
                                     </td>
                                     <td class="text-nowrap">@(vm.PublishedUtc?.ToString("yyyy-MM-dd") ?? "—")</td>
                                     <td><StatusBadge Status="vm.Status" /></td>
@@ -643,7 +647,7 @@
             @{
                 var allSelectedForDistill = GetAllSelectedForDistill();
                 // Why: pending rows previously filtered by the classifier are safe to distill again with no re-distill confirm.
-                var distillHarvested = allSelectedForDistill.Where(v => v.Status == VideoStatus.Harvested || v.Status == VideoStatus.Filtered).ToList();
+                var distillHarvested = allSelectedForDistill.Where(v => v.Status is VideoStatus.Harvested or VideoStatus.Filtered or VideoStatus.Failed).ToList();
                 var distillAlreadyDistilled = allSelectedForDistill.Where(v => v.Status == VideoStatus.Distilled).ToList();
                 var readyCount = distillHarvested.Count;
                 var alreadyDistilledCount = distillAlreadyDistilled.Count;
