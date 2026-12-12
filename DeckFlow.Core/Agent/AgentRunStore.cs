@@ -189,6 +189,16 @@ public sealed class AgentRunStore
         AgentEvidence<T> evidence,
         AgentObservationHealth? health,
         string? cacheKey) =>
+        CompleteObservation(runId, reservationId, outcome, evidence, health, cacheKey is null ? [] : [cacheKey]);
+
+    /// <summary>Completes a reservation and indexes its evidence under each supplied cache key atomically.</summary>
+    public AgentRunStoreResult<AgentRunState> CompleteObservation<T>(
+        string runId,
+        Guid reservationId,
+        AgentReservationStatus outcome,
+        AgentEvidence<T> evidence,
+        AgentObservationHealth? health,
+        IReadOnlyList<string> cacheKeys) =>
         Update(runId, (runDirectory, state) =>
         {
             var reservation = state.Reservations.FirstOrDefault(entry => entry.ReservationId == reservationId);
@@ -205,9 +215,15 @@ public sealed class AgentRunStore
 
             var hash = WriteBlob(runDirectory, JsonSerializer.SerializeToElement(evidence, JsonOptions));
             var cache = state.ObservationCache;
-            if (cacheKey is not null)
+            if (cacheKeys.Count > 0)
             {
-                cache = new Dictionary<string, string>(cache, StringComparer.Ordinal) { [cacheKey] = hash };
+                var indexed = new Dictionary<string, string>(cache, StringComparer.Ordinal);
+                foreach (var cacheKey in cacheKeys)
+                {
+                    indexed[cacheKey] = hash;
+                }
+
+                cache = indexed;
             }
 
             return next with

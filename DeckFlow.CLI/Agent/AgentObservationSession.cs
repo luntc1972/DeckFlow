@@ -12,7 +12,7 @@ using Polly.Timeout;
 namespace DeckFlow.CLI.Agent;
 
 /// <summary>Runs the allowlisted, typed observation operations for one sealed run.</summary>
-public sealed class AgentObservationSession
+public sealed partial class AgentObservationSession
 {
     internal const string CommanderCategories = "commander-categories";
     internal const string Discover = "discover";
@@ -227,18 +227,8 @@ public sealed class AgentObservationSession
             return Failure<T>(AgentErrorCode.UnsupportedProvider);
         }
 
-        var endpoint = source == AgentKnowledgeSource.Prod ? _categoryEndpoint?.AbsoluteUri : null;
-        var context = new AgentObservationSourceContext
-        {
-            Source = authorization.KnowledgeSource,
-            RemoteEndpoint = endpoint,
-            ContextHash = Hash(new
-            {
-                DataDirectory = _dataDir,
-                ContentRoot = _contentRoot,
-                CategoryOrigin = endpoint,
-            }),
-        };
+        var context = SourceContext(authorization);
+        var endpoint = context.RemoteEndpoint;
         var revisionResult = _store.ReadRevision(_runId, state.CurrentRevisionId);
         if (revisionResult.Value is not { } revision)
         {

@@ -96,5 +96,8 @@ public enum AgentErrorCode
     ObservationCancelled = 29,
 
     /// <summary>An imported card name did not resolve to a canonical Scryfall identity.</summary>
-    UnresolvedImportName = 30
+    UnresolvedImportName = 30,
+
+    /// <summary>A card-facts observation exceeded the permitted input count.</summary>
+    CardFactsCardinality = 31
 }

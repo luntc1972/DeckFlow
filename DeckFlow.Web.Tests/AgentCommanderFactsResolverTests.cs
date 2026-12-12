@@ -148,6 +148,98 @@ public sealed class AgentCommanderFactsResolverTests
         Assert.NotSame(port, provider.GetRequiredService<IAgentCommanderFacts>());
     }
 
+    [Fact]
+    public async Task Resolve_AnyCard_FlavorTextNeverReturned()
+    {
+        const string flavor = "Secret flavor line";
+        const string oracle = "Draw one card.\nFlashback {2}{U}";
+        var card = Card(OtherId) with
+        {
+            Name = "Test Spell // Test Land",
+            ManaCost = "{U}",
+            TypeLine = "Instant // Land",
+            OracleText = null,
+            Keywords = ["Flashback"],
+            ColorIdentity = ["U"],
+            Legalities = new Dictionary<string, string> { ["commander"] = "legal", ["standard"] = "not_legal" },
+            CardFaces =
+            [
+                new ScryfallCardFace("Test Spell", "{U}", "Instant", oracle, null, null),
+                new ScryfallCardFace("Test Land", "", "Land", "{T}: Add {U}.", null, null),
+            ],
+        };
+        var raw = JsonSerializer.Serialize(new
+        {
+            data = new[]
+            {
+                new
+                {
+                    id = OtherId,
+                    colors = new[] { "U" },
+                    flavor_text = flavor,
+                    card_faces = new[]
+                    {
+                        new { colors = new[] { "U" }, flavor_text = flavor },
+                        new { colors = Array.Empty<string>(), flavor_text = flavor },
+                    },
+                },
+            },
+        });
+        var collection = new FakeResolver([Card(CommanderId), card], raw);
+        var rulingSource = new FakeRulingsSource("Draw one card.");
+        var resolver = new AgentCommanderFactsResolver(collection, rulingSource);
+
+        var facts = Assert.Single((await resolver.ResolveAsync([OtherId]))!);
+
+        Assert.Equal(new[] { OtherId }, Assert.Single(collection.Requests));
+        Assert.Equal(OtherId, facts.CardId);
+        Assert.Equal(card.Name, facts.Name);
+        Assert.Equal(card.TypeLine, facts.TypeLine);
+        Assert.Equal("{U}", facts.ManaCost);
+        Assert.Equal(new[] { "U" }, facts.Colors);
+        Assert.Equal(new[] { "U" }, facts.ColorIdentity);
+        Assert.Equal(new[] { "Flashback" }, facts.Keywords);
+        Assert.Equal("legal", facts.Legalities!["commander"]);
+        Assert.Equal("not_legal", facts.Legalities["standard"]);
+        Assert.Collection(facts.Faces!,
+            face =>
+            {
+                Assert.Equal(oracle, face.OracleText);
+                Assert.Equal(new[] { "U" }, face.Colors);
+                Assert.Equal("Flashback {2}{U}", Assert.Single(face.AlternateCostEvidence));
+            },
+            face => Assert.Empty(face.Colors!));
+        Assert.DoesNotContain(flavor, JsonSerializer.Serialize(facts));
+        Assert.Empty(rulingSource.RequestedIds);
+    }
+
+    [Fact]
+    public async Task Resolve_TextLengthCap_Truncates()
+    {
+        const int cap = 4096;
+        var oracle = new string('o', cap + 17);
+        var faceOracle = new string('f', cap - 1) + "\U0001F600";
+        var comment = new string('r', cap + 11);
+        var card = Card(OtherId) with
+        {
+            OracleText = oracle,
+            CardFaces = [new ScryfallCardFace("First", "{U}", "Instant", faceOracle, null, null)],
+        };
+        var rulingSource = new FakeRulingsSource(comment, count: 21);
+        var resolver = new AgentCommanderFactsResolver(new FakeResolver([card]), rulingSource);
+
+        var facts = Assert.Single((await resolver.ResolveAsync([OtherId]))!);
+        var rulings = Assert.IsType<AgentCardRulings>(await resolver.GetRulingsAsync(facts.CardId));
+
+        Assert.Equal(oracle[..cap], facts.OracleText);
+        Assert.Equal(faceOracle[..(cap - 1)], Assert.Single(facts.Faces!).OracleText);
+        Assert.True(facts.Truncated);
+        Assert.Equal(OtherId.ToString("D"), Assert.Single(rulingSource.RequestedIds));
+        Assert.Equal(20, rulings.Items.Count);
+        Assert.All(rulings.Items, item => Assert.Equal(comment[..cap], item.Comment));
+        Assert.True(rulings.Truncated);
+    }
+
     private static void AssertEligibilityUnknown(IAgentCommanderFacts facts)
     {
         var deck = new AgentCardQuantity[]
@@ -181,7 +273,19 @@ public sealed class AgentCommanderFactsResolverTests
         "Commander", null, "Legendary Creature — Human", "Partner", null, null, ["Partner"], [],
         null, null, null, Id: id.ToString());
 
-    private sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
+    private sealed class FakeRulingsSource(string comment, int count = 1) : IScryfallRulingsSource
+    {
+        public List<string> RequestedIds { get; } = [];
+
+        public Task<ScryfallRulingsResult> GetRulingsAsync(string scryfallId, CancellationToken cancellationToken = default)
+        {
+            RequestedIds.Add(scryfallId);
+            var rulings = Enumerable.Repeat(new ScryfallRuling("2026-01-01", "wotc", comment), count).ToArray();
+            return Task.FromResult(new ScryfallRulingsResult(true, rulings));
+        }
+    }
+
+    private sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards, string? content = null) : IScryfallCardResolver
     {
         private readonly List<Guid[]> _requests = [];
         private readonly List<CancellationToken> _cancellationTokens = [];
@@ -201,6 +305,7 @@ public sealed class AgentCommanderFactsResolverTests
             return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,
+                Content = content,
                 Data = new ScryfallCollectionResponse(cards.ToList(), [])
             });
         }
