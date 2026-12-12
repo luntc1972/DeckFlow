@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
+using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Models;
