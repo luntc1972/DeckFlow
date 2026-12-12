@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Studio distill failures:** A clip that quotes more than 25 words is now dropped instead of failing the whole video. If fewer than three clips are left, distill retries once and then fails with a stated reason. Failed videos show a red **Failed** badge in the pending-distill list instead of **Harvested**. The failure message, or the classifier's reason for filtering a video, is saved and shown under the video title.
 - **Deck Modules downloads:** Download compiled text is disabled, with the reason shown, when the compiled configuration has structural problems such as a card count other than 100. Copy compiled text remains available. Legality-only findings, such as a banned card, do not block Download.
 - **Mana Base:** The "Biggest fix" headline no longer names a cheap spell as demanding when the analysis classified every late-casting card as a structural miss.
 - **Mana Base:** Structural turn-1 misses no longer select the weakest color on their own. Under-supported card counts now show surviving demanding cards separately from structural misses in the analysis summary and color details.
