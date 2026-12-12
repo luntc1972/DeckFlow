@@ -44,6 +44,15 @@ public sealed class TagRoleMapTests
     }
 
     [Fact]
+    public void TagRoleMap_AllOverrideRoles_AreCutLabRoleKeys()
+    {
+        var map = LoadShippedMap();
+
+        Assert.All(map.RoleOverrides.SelectMany(item => item.Add.Concat(item.Remove)),
+            role => Assert.Contains(role, CutLabRoleKeys.Scorable));
+    }
+
+    [Fact]
     public void TagRoleMap_ShippedFilters_MatchTheApprovedRules()
     {
         var map = LoadShippedMap();
