@@ -253,7 +253,8 @@ public sealed class AgentObservationTests : IDisposable
                 ],
                 Budget = new AgentBudgetSeal
                 {
-                    Limits = new AgentBudget { Observations = observations, Proposals = 1, AcceptedRevisions = 1 },
+                    Limits = new AgentBudget { Observations = observations, Proposals = 1, AcceptedRevisions = 1, Duration = TimeSpan.FromMinutes(1) },
+                    StartedAt = _clock.GetUtcNow(),
                     Deadline = _clock.GetUtcNow().AddMinutes(1),
                 },
             },
