@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Web.Extensions;
@@ -130,8 +132,18 @@ public sealed class AgentCommanderFactsResolverTests
     }
 
     [Fact]
-    public void Resolve_FromProductionComposition_Registered()
+    public async Task Resolve_FromProductionComposition_Registered()
     {
+        const string comment = "Production rulings fixture.";
+        using var handler = new StubHttpMessageHandler();
+        handler.Enqueue(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(new
+            {
+                data = new[] { new { published_at = "2026-01-01", source = "wotc", comment } },
+            }), Encoding.UTF8, "application/json"),
+        });
+
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddMemoryCache();
@@ -140,12 +152,24 @@ public sealed class AgentCommanderFactsResolverTests
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddHttpClient("scryfall-rest").ConfigurePrimaryHttpMessageHandler(() => handler);
 
         using var provider = services.BuildServiceProvider();
         var concrete = provider.GetRequiredService<AgentCommanderFactsResolver>();
         var port = Assert.IsType<AgentCommanderFactsResolver>(provider.GetRequiredService<IAgentCommanderFacts>());
         Assert.NotSame(concrete, port);
         Assert.NotSame(port, provider.GetRequiredService<IAgentCommanderFacts>());
+
+        var rulingsSource = provider.GetRequiredService<IScryfallRulingsSource>();
+        Assert.Same(provider.GetRequiredService<ICardLookupService>(), rulingsSource);
+
+        var rulings = Assert.IsType<AgentCardRulings>(await concrete.GetRulingsAsync(CommanderId));
+        Assert.Equal(comment, Assert.Single(rulings.Items).Comment);
+        var cached = await rulingsSource.GetRulingsAsync(CommanderId.ToString("D"));
+        Assert.Equal(comment, Assert.Single(cached.Rulings).Comment);
+        var request = Assert.Single(handler.RecordedRequests);
+        Assert.Equal("GET", request.Method);
+        Assert.Equal($"/cards/{CommanderId:D}/rulings", request.RequestUri!.AbsolutePath);
     }
 
     [Fact]
@@ -211,6 +235,31 @@ public sealed class AgentCommanderFactsResolverTests
             face => Assert.Empty(face.Colors!));
         Assert.DoesNotContain(flavor, JsonSerializer.Serialize(facts));
         Assert.Empty(rulingSource.RequestedIds);
+
+        const string alternateCost = "You may exile a blue card from your hand rather than pay this spell's mana cost.";
+        var forceOfWill = Card(CommanderId) with
+        {
+            Name = "Force of Will",
+            TypeLine = "Instant",
+            ManaCost = "{3}{U}{U}",
+            OracleText = "Counter target spell.\n" + alternateCost,
+        };
+        var missingFaces = card with { Layout = "modal_dfc", CardFaces = null };
+        var additionalResolver = new AgentCommanderFactsResolver(new FakeResolver([forceOfWill, missingFaces]));
+
+        var additionalFacts = await additionalResolver.ResolveAsync([CommanderId, OtherId]);
+        Assert.Collection(additionalFacts!,
+            spell =>
+            {
+                Assert.Equal(CommanderId, spell.CardId);
+                Assert.Equal(alternateCost, Assert.Single(spell.AlternateCostEvidence));
+            },
+            multiface =>
+            {
+                Assert.Equal(OtherId, multiface.CardId);
+                Assert.Null(multiface.OracleText);
+                Assert.Null(multiface.Faces);
+            });
     }
 
     [Fact]

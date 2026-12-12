@@ -1,7 +1,12 @@
+using System.Net;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
+using RestSharp;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.Agent;
@@ -45,34 +50,62 @@ public sealed class AgentCardFactsTests : IDisposable
         Assert.Equal("https://api.scryfall.com/", row.Fingerprint!.RemoteEndpoint);
         Assert.NotNull(row.Fingerprint.ResponseHash);
         Assert.Equal(evidence.ObservedAt, row.Fingerprint.ResponseObservedAt);
+
+        var missingFacesId = Guid.NewGuid();
+        var missingFacesCard = new ScryfallCard(
+            "Front // Back", null, "Creature // Land", null, null, null, [], ["G"],
+            null, null, null, Id: missingFacesId.ToString(), Layout: "modal_dfc", Legalities: card.Legalities);
+        var resolver = new AgentCommanderFactsResolver(new CardFactsCollection(missingFacesCard));
+
+        var missingFacesEvidence = RequireEvidence(await Session(store, resolver).ObserveCardFactsAsync([missingFacesId]));
+        var missingFacesRow = Assert.Single(missingFacesEvidence.Result!);
+        var missingFacesFacts = Assert.IsType<AgentCardFacts>(missingFacesRow.Facts);
+        Assert.Equal(missingFacesId, missingFacesRow.CanonicalId);
+        Assert.Null(missingFacesFacts.OracleText);
+        Assert.Null(missingFacesFacts.Faces);
+        Assert.Equal(AgentEvidenceCompleteness.Partial, missingFacesRow.Completeness);
+        Assert.Equal(AgentEvidenceStatus.Partial, missingFacesEvidence.Status);
+        Assert.False(missingFacesEvidence.CanAssessRequiredGoal());
     }
 
     [Fact]
     public async Task Facts_MissingOracleOrLegality_Unknown()
     {
-        var fake = new FakeCardFacts { Respond = _ => [Card(CardId) with { OracleText = null, Legalities = null }] };
+        var missingLegalities = new FakeCardFacts { Respond = _ => [Card(CardId) with { Legalities = null }] };
+        var missingOracleId = Guid.NewGuid();
+        var missingOracle = new FakeCardFacts { Respond = _ => [Card(missingOracleId) with { OracleText = null }] };
+        var store = CreateRun();
 
-        var evidence = RequireEvidence(await Session(CreateRun(), fake).ObserveCardFactsAsync([CardId]));
-        var row = Assert.Single(evidence.Result!);
-        var facts = Assert.IsType<AgentCardFacts>(row.Facts);
-        Assert.Null(facts.OracleText);
-        Assert.Null(facts.Legalities);
-        Assert.Equal(AgentEvidenceCompleteness.Partial, row.Completeness);
-        Assert.Equal(AgentEvidenceStatus.Partial, evidence.Status);
-        Assert.False(evidence.CanAssessRequiredGoal());
+        var legalityEvidence = RequireEvidence(await Session(store, missingLegalities).ObserveCardFactsAsync([CardId]));
+        var legalityRow = Assert.Single(legalityEvidence.Result!);
+        var legalityFacts = Assert.IsType<AgentCardFacts>(legalityRow.Facts);
+        Assert.Equal("Reach", legalityFacts.OracleText);
+        Assert.Null(legalityFacts.Legalities);
+        Assert.Equal(AgentEvidenceCompleteness.Partial, legalityRow.Completeness);
+        Assert.Equal(AgentEvidenceStatus.Partial, legalityEvidence.Status);
+        Assert.False(legalityEvidence.CanAssessRequiredGoal());
+
+        var oracleEvidence = RequireEvidence(await Session(store, missingOracle).ObserveCardFactsAsync([missingOracleId]));
+        var oracleRow = Assert.Single(oracleEvidence.Result!);
+        var oracleFacts = Assert.IsType<AgentCardFacts>(oracleRow.Facts);
+        Assert.Null(oracleFacts.OracleText);
+        Assert.Equal("legal", oracleFacts.Legalities!["commander"]);
+        Assert.Equal(AgentEvidenceCompleteness.Partial, oracleRow.Completeness);
+        Assert.Equal(AgentEvidenceStatus.Partial, oracleEvidence.Status);
+        Assert.False(oracleEvidence.CanAssessRequiredGoal());
     }
 
     [Fact]
     public async Task Facts_AlternateCost_PreservesEvidence()
     {
-        const string oracle = "Counter target spell.\nYou may exile a blue card from your hand rather than pay this spell's mana cost.";
-        var clause = oracle.Split('\n')[1];
-        var fake = new FakeCardFacts
-        {
-            Respond = _ => [Card(CardId) with { ManaCost = "{3}{U}{U}", OracleText = oracle, AlternateCostEvidence = [clause] }],
-        };
+        const string clause = "You may exile a blue card from your hand rather than pay this spell's mana cost.";
+        const string oracle = "Counter target spell.\n" + clause;
+        var card = new ScryfallCard(
+            "Force of Will", "{3}{U}{U}", "Instant", oracle, null, null, [], ["U"],
+            null, null, null, Id: CardId.ToString());
+        var resolver = new AgentCommanderFactsResolver(new CardFactsCollection(card));
 
-        var evidence = RequireEvidence(await Session(CreateRun(), fake).ObserveCardFactsAsync([CardId]));
+        var evidence = RequireEvidence(await Session(CreateRun(), resolver).ObserveCardFactsAsync([CardId]));
         var facts = Assert.Single(evidence.Result!).Facts!;
         Assert.Equal("{3}{U}{U}", facts.ManaCost);
         Assert.Equal(oracle, facts.OracleText);
@@ -295,6 +328,26 @@ public sealed class AgentCardFactsTests : IDisposable
         Legalities = new Dictionary<string, string> { ["commander"] = "legal" },
         Faces = [],
     };
+
+    private sealed class CardFactsCollection(ScryfallCard card) : IScryfallCardResolver
+    {
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
+            RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted) =>
+            Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            {
+                StatusCode = HttpStatusCode.OK,
+                Data = new ScryfallCollectionResponse([card], []),
+            });
+
+        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
 
     private sealed class FakeCardFacts : IAgentCardFacts
     {
