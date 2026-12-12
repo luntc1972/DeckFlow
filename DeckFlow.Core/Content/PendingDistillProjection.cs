@@ -23,10 +23,3 @@ public sealed record PendingDistillProjection
     /// <summary>The stored reason for the current distill status, when available.</summary>
     public string? DistillReason { get; init; }
 }
-
-/// <summary>Lists pending distill rows with their stored display fields across enabled sources.</summary>
-public interface IPendingDistillDisplaySource
-{
-    /// <summary>Returns pending rows with their status and reason.</summary>
-    Task<IReadOnlyList<PendingDistillProjection>> ListPendingDistillDisplayAsync(CancellationToken cancellationToken = default);
-}

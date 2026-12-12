@@ -619,7 +619,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var (vm, reason) in _pendingDistillVideos)
+                            @foreach (var vm in _pendingDistillVideos)
                             {
                                 <tr>
                                     <td>
@@ -630,9 +630,9 @@
                                     </td>
                                     <td>
                                         <a href="@vm.Url" target="_blank" rel="noopener noreferrer">@vm.Title</a>
-                                        @if ((vm.Status is VideoStatus.Failed or VideoStatus.Filtered) && !string.IsNullOrWhiteSpace(reason))
+                                        @if ((vm.Status is VideoStatus.Failed or VideoStatus.Filtered) && !string.IsNullOrWhiteSpace(vm.StatusReason))
                                         {
-                                            <div class="small text-muted">@reason</div>
+                                            <div class="small text-muted">@vm.StatusReason</div>
                                         }
                                     </td>
                                     <td class="text-nowrap">@(vm.PublishedUtc?.ToString("yyyy-MM-dd") ?? "—")</td>

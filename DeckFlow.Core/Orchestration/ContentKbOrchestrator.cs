@@ -12,7 +12,7 @@ namespace DeckFlow.Core.Orchestration;
 /// Lifts the Content KB CLI domain orchestration into DeckFlow.Core so multiple hosts can share the same
 /// harvest, distill, maintenance, source-management, and export behavior.
 /// </summary>
-public sealed class ContentKbOrchestrator : IContentKbOrchestrator, IPendingDistillDisplaySource
+public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 {
     private readonly IContentSourceStore _sourceStore;
     private readonly IContentVideoStore _videoStore;
@@ -461,22 +461,8 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator, IPendingDist
     /// <inheritdoc />
     public async Task<IReadOnlyList<PendingDistillVideo>> ListPendingDistillAsync(CancellationToken cancellationToken = default)
     {
-        var pending = await ListPendingDistillDisplayAsync(cancellationToken).ConfigureAwait(false);
-        return pending.Select(video => new PendingDistillVideo
-        {
-            YoutubeVideoId = video.YoutubeVideoId!,
-            Title = video.Title,
-            VideoUrl = video.VideoUrl,
-            PublishedUtc = video.PublishedUtc,
-            DistillStatus = video.DistillStatus,
-        }).ToList();
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<PendingDistillProjection>> ListPendingDistillDisplayAsync(CancellationToken cancellationToken = default)
-    {
         var sources = await _sourceStore.ListEnabledSourcesAsync(cancellationToken).ConfigureAwait(false);
-        var results = new List<PendingDistillProjection>();
+        var results = new List<PendingDistillVideo>();
         // Why: dedup by youtube id across sources so a video harvested under two enabled sources lists once.
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var source in sources)
@@ -499,7 +485,15 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator, IPendingDist
                     continue;
                 }
 
-                results.Add(video);
+                results.Add(new PendingDistillVideo
+                {
+                    YoutubeVideoId = video.YoutubeVideoId,
+                    Title = video.Title,
+                    VideoUrl = video.VideoUrl,
+                    PublishedUtc = video.PublishedUtc,
+                    DistillStatus = video.DistillStatus,
+                    DistillReason = video.DistillReason,
+                });
             }
         }
 
@@ -1278,13 +1272,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator, IPendingDist
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            const int maxFailureReasonLength = 300;
-            var reason = string.Join(" ", exception.Message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            if (reason.Length > maxFailureReasonLength)
-            {
-                reason = reason[..maxFailureReasonLength].TrimEnd();
-            }
-
+            var reason = DistillationValidation.NormalizeReason(exception.Message, 300);
             await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFailed, reason, cancellationToken).ConfigureAwait(false);
             _logger.LogError(exception, "distill failed {VideoId}", naturalKey);
             progress?.Report($"distill failed {naturalKey}: {reason} ({sw.Elapsed.TotalSeconds:F1}s)");

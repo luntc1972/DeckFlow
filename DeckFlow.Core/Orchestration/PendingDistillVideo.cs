@@ -20,4 +20,7 @@ public sealed record PendingDistillVideo
 
     /// <summary>Raw <c>content_distill_status.status</c> for this video, or <see langword="null"/> when no status row exists.</summary>
     public string? DistillStatus { get; init; }
+
+    /// <summary>The stored reason for the current distill status, when available.</summary>
+    public string? DistillReason { get; init; }
 }

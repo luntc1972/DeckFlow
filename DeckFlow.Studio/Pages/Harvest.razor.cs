@@ -158,7 +158,7 @@ public partial class Harvest
 
     // DB-backed pending-distill loader (quick task 260615-p4d): survives an app/circuit
     // restart so harvested-but-not-distilled videos can be selected without re-browsing.
-    private List<(VideoViewModel Video, string? Reason)> _pendingDistillVideos = new();
+    private List<VideoViewModel> _pendingDistillVideos = new();
     private bool _pendingLoaded;
     private bool _loadingPending;
     private bool _allPendingSelected;
@@ -474,7 +474,7 @@ public partial class Harvest
     /// Used by the Distill section only — the Harvest section keeps <see cref="GetAllSelectedVideos"/>.
     /// </summary>
     private IReadOnlyList<VideoViewModel> GetAllSelectedForDistill()
-        => HarvestPlanner.CombineForDistill(GetAllSelectedVideos(), _pendingDistillVideos.Select(row => row.Video).ToArray());
+        => HarvestPlanner.CombineForDistill(GetAllSelectedVideos(), _pendingDistillVideos);
 
     /// <summary>
     /// Loads harvested-but-not-yet-distilled videos across all enabled sources from the local DB so
@@ -496,25 +496,21 @@ public partial class Harvest
         try
         {
             var pending = await Task.Run(
-                () => ListPendingDistillDisplayAsync(pendingCts.Token),
+                () => DistillOrchestrator.ListPendingDistillAsync(pendingCts.Token),
                 pendingCts.Token);
 
             _pendingDistillVideos = pending
                 .Select(
-                    p => (new VideoViewModel(
+                    p => new VideoViewModel(
                         p.YoutubeVideoId!,
                         p.VideoUrl,
                         p.Title,
                         p.PublishedUtc,
-                        p.DistillStatus switch
-                        {
-                            "failed" => VideoStatus.Failed,
-                            "filtered" => VideoStatus.Filtered,
-                            _ => VideoStatus.Harvested,
-                        })
+                        VideoStatusMapping.FromPendingDistillStatus(p.DistillStatus))
                     {
                         Selected = false,
-                    }, p.DistillReason))
+                        StatusReason = p.DistillReason,
+                    })
                 .ToList();
             _pendingLoaded = true;
             _allPendingSelected = false;
@@ -539,28 +535,10 @@ public partial class Harvest
         }
     }
 
-    private async Task<IReadOnlyList<PendingDistillProjection>> ListPendingDistillDisplayAsync(CancellationToken cancellationToken)
-    {
-        if (DistillOrchestrator is IPendingDistillDisplaySource displaySource)
-        {
-            return await displaySource.ListPendingDistillDisplayAsync(cancellationToken);
-        }
-
-        var pending = await DistillOrchestrator.ListPendingDistillAsync(cancellationToken);
-        return pending.Select(video => new PendingDistillProjection
-        {
-            YoutubeVideoId = video.YoutubeVideoId,
-            Title = video.Title,
-            VideoUrl = video.VideoUrl,
-            PublishedUtc = video.PublishedUtc,
-            DistillStatus = video.DistillStatus,
-        }).ToList();
-    }
-
     private void ToggleAllPendingSelections()
     {
         _allPendingSelected = !_allPendingSelected;
-        foreach (var (vm, _) in _pendingDistillVideos)
+        foreach (var vm in _pendingDistillVideos)
         {
             vm.Selected = _allPendingSelected;
         }

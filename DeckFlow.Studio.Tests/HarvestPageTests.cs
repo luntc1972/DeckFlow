@@ -720,8 +720,7 @@ namespace DeckFlow.Studio.Tests
             const string reason = "Stored distill reason";
             var distill = new RecordingDistillOrchestrator
             {
-                Pending = new[] { Pending("reason-video", status) },
-                DisplayReason = reason,
+                Pending = new[] { Pending("reason-video", status) with { DistillReason = reason } },
             };
 
             var (cut, _, _, _) = RenderHarvest(
@@ -2465,23 +2464,10 @@ namespace DeckFlow.Studio.Tests
         // Recording/configurable distill fake (Codex MEDIUM): replaces the throwing stub so the
         // one-click harvest→distill chain can be exercised. Records the videoIds DistillAsync was
         // called with (proves harvest-ready-only input, HIGH #2) and returns a configured result.
-        private sealed class RecordingDistillOrchestrator : IDistillOrchestrator, IPendingDistillDisplaySource
+        private sealed class RecordingDistillOrchestrator : IDistillOrchestrator
         {
             /// <summary>Pending-distill videos ListPendingDistillAsync returns (the harvest-ready set).</summary>
             public IReadOnlyList<PendingDistillVideo> Pending { get; set; } = Array.Empty<PendingDistillVideo>();
-
-            public string? DisplayReason { get; init; }
-
-            public Task<IReadOnlyList<PendingDistillProjection>> ListPendingDistillDisplayAsync(CancellationToken cancellationToken = default)
-                => Task.FromResult<IReadOnlyList<PendingDistillProjection>>(Pending.Select(video => new PendingDistillProjection
-                {
-                    YoutubeVideoId = video.YoutubeVideoId,
-                    Title = video.Title,
-                    VideoUrl = video.VideoUrl,
-                    PublishedUtc = video.PublishedUtc,
-                    DistillStatus = video.DistillStatus,
-                    DistillReason = DisplayReason,
-                }).ToList());
 
             /// <summary>The configured DistillResult DistillAsync returns for non-dry-run calls.</summary>
             public DistillResult? LiveResult { get; set; }
