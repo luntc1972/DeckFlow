@@ -68,7 +68,8 @@ public sealed class AgentStrategyTests
 
         var rejected = revised.Revise(deck, CreateRevision(deck, inferred with { Roles = ["changed"] },
             userIntent with { Authority = AgentAuthority.Model, Roles = [], CastIntent = AgentCastIntent.Never })
-            with { BaseRevisionId = first.RevisionId });
+            with
+        { BaseRevisionId = first.RevisionId });
 
         Assert.Equal(AgentErrorCode.UserConfirmedIntentImmutable, rejected.Error);
         Assert.Null(rejected.Value);
@@ -192,7 +193,8 @@ public sealed class AgentStrategyTests
             Assert.Equal(first.RevisionId, Assert.Single(before.GetIntentModel().Revisions).RevisionId);
             Assert.Equal(AgentErrorCode.UserConfirmedIntentImmutable, reopenedStore.ReviseIntent(key,
                 CreateRevision(deck, userIntent with { Authority = AgentAuthority.Model, Roles = ["replacement"] })
-                with { BaseRevisionId = first.RevisionId }).Error);
+                with
+                { BaseRevisionId = first.RevisionId }).Error);
 
             var after = Assert.IsType<AgentRunState>(reopenedStore.Open(key).Value);
             Assert.Equal(first.RevisionId, Assert.Single(after.IntentRevisions).RevisionId);
