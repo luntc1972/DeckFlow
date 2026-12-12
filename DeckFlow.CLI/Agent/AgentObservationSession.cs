@@ -5,6 +5,7 @@ using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Models;
 using DeckFlow.Web.Services.Discovery;
 using Polly.Timeout;
 
@@ -13,10 +14,11 @@ namespace DeckFlow.CLI.Agent;
 /// <summary>Runs the allowlisted, typed observation operations for one sealed run.</summary>
 public sealed class AgentObservationSession
 {
-    private const string CommanderCategories = "commander-categories";
-    private const string Discover = "discover";
+    internal const string CommanderCategories = "commander-categories";
+    internal const string Discover = "discover";
+    private const string Spellbook = SpellbookObservationTool.Name;
     private const string KnowledgeUnavailable = "knowledge-unavailable";
-    private const int EvidenceSchemaVersion = 1;
+    private const int EvidenceSchemaVersion = 2;
     private static readonly TimeSpan RemoteReuseWindow = TimeSpan.FromMinutes(1);
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -30,7 +32,7 @@ public sealed class AgentObservationSession
     private readonly string _categoryUrl;
     private readonly Func<AgentToolInvocation, Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>>,
         AgentObservationRequestBudget, CancellationToken, Task<AgentToolEnvelope>> _execute;
-    private readonly IAgentObservationSanitizer? _sanitizer;
+    private readonly IAgentObservationSanitizer _sanitizer;
 
     /// <summary>Creates an adapter for a stored run and resolves the configured host context once.</summary>
     public AgentObservationSession(
@@ -70,33 +72,34 @@ public sealed class AgentObservationSession
 
         _categoryUrl = _categoryEndpoint?.AbsoluteUri ?? "invalid";
         _execute = execute ?? ExecuteAsync;
-        _sanitizer = sanitizer;
+        _sanitizer = sanitizer ?? new AgentObservationSanitizer();
     }
 
     /// <summary>Observes category rows and harvest coverage for a commander.</summary>
-    public Task<AgentRunStoreResult<AgentEvidence<CommanderCategoriesData>>> ObserveCommanderCategoriesAsync(
+    public Task<AgentRunStoreResult<AgentEvidence<ObservedCommanderCategories>>> ObserveCommanderCategoriesAsync(
         AgentKnowledgeSource source, string commander, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(commander))
         {
-            return Task.FromResult(Failure<CommanderCategoriesData>(AgentErrorCode.InvalidRunInput));
+            return Task.FromResult(Failure<ObservedCommanderCategories>(AgentErrorCode.InvalidRunInput));
         }
 
         var name = commander.Trim();
-        return ObserveAsync(source, CommanderCategories, name, [KnowledgeDependency(name)],
+        return ObserveAsync<CommanderCategoriesData, ObservedCommanderCategories>(
+            source, CommanderCategories, name, [KnowledgeDependency(name)],
             (services, token) => CommanderCategoriesTool.RunAsync(services, name, token),
             (CommanderCategoriesData data) => (data.Rows.Count == 0, false),
             cancellationToken);
     }
 
     /// <summary>Observes card discovery for commander names and structured filters.</summary>
-    public Task<AgentRunStoreResult<AgentEvidence<DiscoverData>>> ObserveDiscoverAsync(
+    public Task<AgentRunStoreResult<AgentEvidence<ObservedDiscovery>>> ObserveDiscoverAsync(
         AgentKnowledgeSource source, CardDiscoveryRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.DeckSource is not null)
         {
-            return Task.FromResult(Failure<DiscoverData>(AgentErrorCode.ObservationUnsupported));
+            return Task.FromResult(Failure<ObservedDiscovery>(AgentErrorCode.ObservationUnsupported));
         }
 
         if (string.IsNullOrWhiteSpace(request.RoleKey)
@@ -104,7 +107,7 @@ public sealed class AgentObservationSession
             || (request.MinManaValue is { } min && !double.IsFinite(min))
             || (request.MaxManaValue is { } max && !double.IsFinite(max)))
         {
-            return Task.FromResult(Failure<DiscoverData>(AgentErrorCode.InvalidRunInput));
+            return Task.FromResult(Failure<ObservedDiscovery>(AgentErrorCode.InvalidRunInput));
         }
 
         var normalized = request with
@@ -116,22 +119,79 @@ public sealed class AgentObservationSession
             Exclude = request.Exclude.Select(name => name.Trim()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
             PlayExperience = request.PlayExperience?.Trim(),
         };
-        return ObserveAsync(source, Discover, normalized, normalized.CommanderNames.Select(KnowledgeDependency).ToArray(),
+        return ObserveAsync<DiscoverData, ObservedDiscovery>(
+            source, Discover, normalized, normalized.CommanderNames.Select(KnowledgeDependency).ToArray(),
             (services, token) => DiscoverTool.RunAsync(services, normalized, token),
             (DiscoverData data) => (data.Candidates.Count == 0, data.SearchTruncated),
             cancellationToken);
     }
 
-    private async Task<AgentRunStoreResult<AgentEvidence<T>>> ObserveAsync<T>(
+    /// <summary>Checks original import names against existing resolution results without contacting a provider.</summary>
+    /// <param name="importNames">Names as presented to the resolver, including any punctuation.</param>
+    /// <param name="resolvedIdentities">Canonical identities keyed by the original names given to the resolver.</param>
+    public AgentImportNameCheck CheckImportNames(
+        IReadOnlyList<string> importNames, IReadOnlyDictionary<string, AgentResolvedCardIdentity> resolvedIdentities)
+    {
+        ArgumentNullException.ThrowIfNull(importNames);
+        ArgumentNullException.ThrowIfNull(resolvedIdentities);
+        var resolvedNames = resolvedIdentities
+            .Where(pair => pair.Value.CardId != Guid.Empty)
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return importNames.All(name => !string.IsNullOrWhiteSpace(name) && resolvedNames.Contains(name))
+            ? new AgentImportNameCheck { Status = AgentEvidenceStatus.Available }
+            : new AgentImportNameCheck
+            {
+                Status = AgentEvidenceStatus.Blocked,
+                Error = AgentErrorCode.UnresolvedImportName,
+                Diagnostic = "An imported name did not resolve to a canonical Scryfall card.",
+            };
+    }
+
+    /// <summary>Observes structured Spellbook combo facts for entries with resolved card identities.</summary>
+    public Task<AgentRunStoreResult<AgentEvidence<ObservedSpellbook>>> ObserveSpellbookAsync(
+        AgentKnowledgeSource source,
+        IReadOnlyList<DeckEntry> entries,
+        IReadOnlyDictionary<string, AgentResolvedCardIdentity> resolvedIdentities,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var deckEntries = entries.ToArray();
+        var names = deckEntries.Select(entry => entry.Name).ToArray();
+        var check = CheckImportNames(names, resolvedIdentities);
+        if (check.Error is { } error)
+        {
+            return Task.FromResult(Failure<ObservedSpellbook>(error));
+        }
+
+        if (!deckEntries.Any(entry => entry.Board.Equals("mainboard", StringComparison.OrdinalIgnoreCase)
+            || entry.Board.Equals("commander", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Task.FromResult(Failure<ObservedSpellbook>(AgentErrorCode.InvalidRunInput));
+        }
+
+        var parameters = new
+        {
+            Entries = deckEntries,
+            CardIds = names.Select(name => resolvedIdentities[name].CardId).ToArray(),
+        };
+        return ObserveAsync<SpellbookObservationData, ObservedSpellbook>(source, Spellbook, parameters, [],
+            (services, token) => SpellbookObservationTool.RunAsync(services, deckEntries, token),
+            data => (data.Combos.IncludedCombos.Count == 0 && data.Combos.AlmostIncludedCombos.Count == 0, false),
+            cancellationToken);
+    }
+
+    private async Task<AgentRunStoreResult<AgentEvidence<T>>> ObserveAsync<TRaw, T>(
         AgentKnowledgeSource source,
         string tool,
         object parameters,
         IReadOnlyList<string> knowledgeDependencies,
         Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke,
-        Func<T, (bool Empty, bool Truncated)> classify,
-        CancellationToken cancellationToken) where T : class
+        Func<TRaw, (bool Empty, bool Truncated)> classify,
+        CancellationToken cancellationToken) where TRaw : class where T : class
     {
-        if (tool is not (CommanderCategories or Discover))
+        if (tool is not (CommanderCategories or Discover or Spellbook))
         {
             return Failure<T>(AgentErrorCode.ObservationUnsupported);
         }
@@ -155,8 +215,11 @@ public sealed class AgentObservationSession
         }
 
         var discovers = tool == Discover;
-        if ((source == AgentKnowledgeSource.Prod && !AllowsCommanderNames(authorization, AgentProvider.ProductionCategories))
-            || (discovers && !AllowsCommanderNames(authorization, AgentProvider.Scryfall)))
+        var usesSpellbook = tool == Spellbook;
+        if ((!usesSpellbook && source == AgentKnowledgeSource.Prod && !AllowsCommanderNames(authorization, AgentProvider.ProductionCategories))
+            || (discovers && !AllowsCommanderNames(authorization, AgentProvider.Scryfall))
+            || (usesSpellbook && (!AllowsCardNames(authorization, AgentProvider.Spellbook)
+                || !AllowsCardNames(authorization, AgentProvider.Scryfall))))
         {
             return Failure<T>(AgentErrorCode.UnsupportedProvider);
         }
@@ -192,13 +255,18 @@ public sealed class AgentObservationSession
             return Failure<T>(reserved.Error!.Value);
         }
 
-        var remote = discovers || source == AgentKnowledgeSource.Prod;
+        var remote = discovers || usesSpellbook || source == AgentKnowledgeSource.Prod;
         var evidence = new AgentEvidence<T>
         {
             SchemaVersion = EvidenceSchemaVersion,
             EvidenceId = reservation.ReservationId,
             Tool = tool,
-            Provider = discovers ? AgentProvider.Scryfall : context.Source,
+            Provider = tool switch
+            {
+                Discover => AgentProvider.Scryfall,
+                Spellbook => AgentProvider.Spellbook,
+                _ => context.Source,
+            },
             DeckRevisionId = revision.RevisionId,
             IntentRevisionId = revision.IntentRevisionId,
             ParameterHash = parameterHash,
@@ -207,7 +275,12 @@ public sealed class AgentObservationSession
             Fingerprint = new AgentSourceFingerprint
             {
                 Source = source == AgentKnowledgeSource.Prod ? "prod" : "local",
-                RemoteEndpoint = discovers ? "https://api.scryfall.com/" : endpoint,
+                RemoteEndpoint = tool switch
+                {
+                    Discover => "https://api.scryfall.com/",
+                    Spellbook => SpellbookObservationTool.Endpoint,
+                    _ => endpoint,
+                },
             },
         };
 
@@ -222,7 +295,8 @@ public sealed class AgentObservationSession
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadlineCancellation.Token);
             var token = linked.Token;
             token.ThrowIfCancellationRequested();
-            var localHash = source == AgentKnowledgeSource.Local ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
+            var usesLocalKnowledge = !usesSpellbook && source == AgentKnowledgeSource.Local;
+            var localHash = usesLocalKnowledge ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
             var flagsHash = await ReadLocalFingerprintAsync("feedback.db", token);
             evidence = evidence with { Fingerprint = evidence.Fingerprint with { LocalContentHash = localHash } };
             var key = Hash(new
@@ -246,7 +320,7 @@ public sealed class AgentObservationSession
                 evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, "Observation state could not be reopened.");
             }
             else if (current.ObservationCache.TryGetValue(key, out var hash)
-                && ReadCached<T>(hash) is { } cached
+                && ReadCached<T>(hash) is { SchemaVersion: EvidenceSchemaVersion } cached
                 && (!remote || (_clock.GetUtcNow() >= cached.ObservedAt && _clock.GetUtcNow() - cached.ObservedAt < RemoteReuseWindow)))
             {
                 evidence = cached with
@@ -275,7 +349,7 @@ public sealed class AgentObservationSession
                     error = AgentErrorCode.NestedRequestCap;
                     evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, "Provider request cap exceeded.");
                 }
-                else if (!result.Ok || result.Data is not T payload)
+                else if (!result.Ok || result.Data is not TRaw payload)
                 {
                     affectsKnowledgeSource = result.Error?.Code == KnowledgeUnavailable;
                     var reason = affectsKnowledgeSource && Enum.TryParse<CategoryKnowledgeUnavailableReason>(result.Error?.Message, out var knownReason)
@@ -293,8 +367,8 @@ public sealed class AgentObservationSession
                     var (empty, truncated) = classify(payload);
                     var warnings = result.Warnings.Select(CleanWarning).Take(8).ToArray();
                     truncated |= result.Warnings.Any(warning => warning.StartsWith("commander rows truncated", StringComparison.Ordinal));
-                    var sanitized = _sanitizer is null ? payload : _sanitizer.Sanitize(tool, payload);
-                    var safePayload = RedactResult(sanitized);
+                    var safePayload = _sanitizer.Sanitize<object>(tool, RedactResult(payload)) as T
+                        ?? throw new InvalidOperationException("The observation sanitizer returned an unexpected payload type.");
                     evidence = evidence with
                     {
                         Status = truncated ? AgentEvidenceStatus.Partial : empty ? AgentEvidenceStatus.NoData : AgentEvidenceStatus.Available,
@@ -309,7 +383,7 @@ public sealed class AgentObservationSession
                             ? evidence.Fingerprint with { ResponseHash = Hash(safePayload), ResponseObservedAt = evidence.ObservedAt }
                             : evidence.Fingerprint,
                     };
-                    var finalLocalHash = source == AgentKnowledgeSource.Local
+                    var finalLocalHash = usesLocalKnowledge
                         ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
                     var finalFlagsHash = await ReadLocalFingerprintAsync("feedback.db", token);
                     if (localHash != finalLocalHash)
@@ -478,6 +552,10 @@ public sealed class AgentObservationSession
     private static bool AllowsCommanderNames(AgentRunAuthorization authorization, AgentProvider provider) =>
         authorization.Providers.Any(permission => permission.Provider == provider
             && (permission.AllowedData.Contains(AgentProviderData.CommanderName) || permission.AllowedData.Contains(AgentProviderData.CardName)));
+
+    private static bool AllowsCardNames(AgentRunAuthorization authorization, AgentProvider provider) =>
+        authorization.Providers.Any(permission => permission.Provider == provider
+            && permission.AllowedData.Contains(AgentProviderData.CardName));
 
     private static AgentEvidence<T> Failed<T>(AgentEvidence<T> evidence, AgentEvidenceStatus status, string reason) =>
         evidence with

@@ -93,5 +93,8 @@ public enum AgentErrorCode
     ObservationTimedOut = 28,
 
     /// <summary>The caller cancelled the observation before the run deadline.</summary>
-    ObservationCancelled = 29
+    ObservationCancelled = 29,
+
+    /// <summary>An imported card name did not resolve to a canonical Scryfall identity.</summary>
+    UnresolvedImportName = 30
 }
