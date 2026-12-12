@@ -1,10 +1,19 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
+using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.Discovery;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -12,6 +21,9 @@ namespace DeckFlow.Core.Tests.Agent;
 
 public sealed class AgentObservationTests : IDisposable
 {
+    private const string FakeApiKey = "fixture-key-67d2e348";
+    private const string CategoryHost = "test.example.invalid";
+    private const string CommanderRowsPath = "/" + CategoryKnowledgeApiRoutes.Prefix + "/" + CategoryKnowledgeApiRoutes.CommanderRows;
     private readonly string _root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
     private readonly ManualTimeProvider _clock = new();
     private readonly string _runId = Guid.NewGuid().ToString("D");
@@ -20,23 +32,26 @@ public sealed class AgentObservationTests : IDisposable
     public async Task Observe_ProdFailureInFirstProcess_HealthPersists()
     {
         var first = CreateRun(AgentProvider.ProductionCategories);
-        var failed = Session(first, (invocation, _) => Envelope(invocation) with
-        {
-            Ok = false,
-            Error = new AgentToolError("knowledge-unavailable", "KeyRejectedOrDark"),
-        });
-        var unavailable = await failed.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Prod, "Atraxa");
+        var request = DiscoveryRequest("Atraxa");
+        var failed = TransportSession(first, message => DiscoveryResponse(message, request.CommanderNames,
+            categoryResponse: () => JsonResponse(new { error = FakeApiKey }, HttpStatusCode.NotFound)));
+        var unavailable = await failed.ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
+        Assert.Equal(AgentErrorCode.ObservationFailed, unavailable.Error);
         Assert.Equal(AgentEvidenceStatus.Unavailable, unavailable.Value!.Status);
+        Assert.DoesNotContain(FakeApiKey, JsonSerializer.Serialize(unavailable));
 
         var reopened = NewStore();
-        var second = Session(reopened, (invocation, _) => Envelope(invocation, EmptyCategories()));
-        var recovered = await second.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Prod, "Atraxa");
+        var second = TransportSession(reopened, message => DiscoveryResponse(message, request.CommanderNames));
+        var recovered = await second.ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
+        Assert.Null(recovered.Error);
         var evidence = recovered.Value!;
         Assert.Equal(AgentEvidenceStatus.NoData, evidence.Status);
         Assert.Contains(evidence.Warnings, warning => warning.Contains("knowledge-unavailable: KeyRejectedOrDark", StringComparison.Ordinal));
         var health = Assert.Single(reopened.Open(_runId).Value!.ObservationHealth);
         Assert.Equal(AgentEvidenceStatus.Unavailable, health.Status);
         Assert.Equal(AgentProvider.ProductionCategories, health.Source);
+        Assert.True(health.AffectsKnowledgeSource);
+        AssertSecretFreeState(reopened);
     }
 
     [Fact]
@@ -58,36 +73,145 @@ public sealed class AgentObservationTests : IDisposable
         Assert.DoesNotContain("standalone prompt", persisted.GetRawText());
     }
 
-    [Fact]
-    public async Task Observe_Truncated_RequiredGoalUnknown()
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, false, false, true)]
+    public async Task Observe_Truncated_RequiredGoalUnknown(
+        bool partners, bool morePages, bool rowsTruncated, bool retryLastRequest)
     {
-        var store = CreateRun();
-        var session = Session(store, (invocation, _) => Envelope(invocation,
-            new DiscoverData(["Atraxa"], [], "draw", "q", [], 30, new Dictionary<string, int>(), true)));
-        var result = await session.ObserveDiscoverAsync(AgentKnowledgeSource.Local, new CardDiscoveryRequest
+        var store = CreateRun(AgentProvider.ProductionCategories, observations: 1);
+        var commander = rowsTruncated ? "Atraxa" : $"First Commander {FakeApiKey}";
+        var request = partners ? DiscoveryRequest(commander, "Second Commander") : DiscoveryRequest(commander);
+        var sent = new List<string>();
+        var rowsRequests = 0;
+        var session = TransportSession(store, message =>
         {
-            CommanderNames = ["Atraxa"],
-            RoleKey = "draw",
+            sent.Add(message.RequestUri!.AbsolutePath);
+            return DiscoveryResponse(message, request.CommanderNames, morePages,
+                () => retryLastRequest && ++rowsRequests == 2
+                    ? JsonResponse(new { error = FakeApiKey }, HttpStatusCode.ServiceUnavailable)
+                    : JsonResponse(new { rows = Array.Empty<object>(), truncated = rowsTruncated }));
         });
+        var result = await session.ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
         var evidence = result.Value!;
-        Assert.Equal(AgentEvidenceStatus.Partial, evidence.Status);
-        Assert.Equal(AgentEvidenceCompleteness.Partial, evidence.Completeness);
-        Assert.False(evidence.CanAssessRequiredGoal());
-        Assert.NotEmpty(evidence.Warnings);
-        Assert.Equal(AgentEvidenceStatus.Partial, Assert.Single(store.Open(_runId).Value!.ObservationHealth).Status);
+        var state = store.Open(_runId).Value!;
+        var expectedPaths = new List<string> { "/cards/search", "/cards/search", CommanderRowsPath };
+        if (partners)
+        {
+            expectedPaths.Add(CommanderRowsPath);
+        }
+
+        Assert.Equal(expectedPaths, sent);
+        Assert.Equal(1, state.GetChargedCost().Observations);
+        var reservation = Assert.Single(state.Reservations);
+        if (retryLastRequest)
+        {
+            Assert.Equal(AgentErrorCode.NestedRequestCap, result.Error);
+            Assert.Equal(AgentEvidenceStatus.Unavailable, evidence.Status);
+            Assert.Equal(AgentReservationStatus.Failed, reservation.Status);
+            Assert.Empty(state.ObservationCache);
+            Assert.DoesNotContain(FakeApiKey, JsonSerializer.Serialize(result));
+            AssertSecretFreeState(store);
+            return;
+        }
+
+        var partial = morePages || rowsTruncated;
+        Assert.Null(result.Error);
+        Assert.Equal(AgentReservationStatus.Succeeded, reservation.Status);
+        Assert.Equal(partial ? AgentEvidenceStatus.Partial : AgentEvidenceStatus.NoData, evidence.Status);
+        Assert.Equal(partial ? AgentEvidenceCompleteness.Partial : AgentEvidenceCompleteness.Complete, evidence.Completeness);
+        Assert.Equal(!partial, evidence.CanAssessRequiredGoal());
+        Assert.Equal(partial, evidence.Truncated);
+        Assert.Equal(morePages, evidence.Result!.SearchTruncated);
+        Assert.Equal(1, evidence.Result.ScannedCount);
+        if (partial)
+        {
+            Assert.Equal(AgentEvidenceStatus.Partial, Assert.Single(state.ObservationHealth).Status);
+            Assert.Empty(state.ObservationCache);
+        }
+
+        if (morePages)
+        {
+            Assert.Contains("search stopped after the first page; results are not exhaustive", evidence.Warnings);
+        }
+
+        if (rowsTruncated)
+        {
+            Assert.Contains("commander rows truncated for Atraxa", evidence.Warnings);
+        }
+        else
+        {
+            Assert.Equal("First Commander [redacted]", evidence.Result.CommanderNames[0]);
+            Assert.Contains("no harvested category evidence for First Commander [redacted]", evidence.Warnings);
+        }
+
+        var safeResultJson = JsonSerializer.SerializeToUtf8Bytes(evidence.Result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(safeResultJson)), evidence.Fingerprint.ResponseHash);
+        Assert.Equal(evidence.ObservedAt, evidence.Fingerprint.ResponseObservedAt);
+        Assert.DoesNotContain(FakeApiKey, JsonSerializer.Serialize(result));
+        AssertSecretFreeState(store);
     }
 
-    [Fact]
-    public async Task Observe_ChangedSource_NoSilentFallback()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Observe_ChangedSource_NoSilentFallback(bool changeLocalDatabase)
     {
+        if (changeLocalDatabase)
+        {
+            var local = CreateRun();
+            var path = Path.Combine(_root, "category-knowledge.db");
+            await new CategoryKnowledgeRepository(path).EnsureSchemaAsync();
+            var request = DiscoveryRequest("Atraxa");
+            var requests = 0;
+            var observing = TransportSession(local, message =>
+            {
+                if (++requests == 2)
+                {
+                    using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                    {
+                        DataSource = path,
+                        Pooling = false,
+                    }.ToString());
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = "CREATE TABLE observation_test_change (id INTEGER); PRAGMA wal_checkpoint(TRUNCATE);";
+                    command.ExecuteNonQuery();
+                }
+
+                return DiscoveryResponse(message, request.CommanderNames);
+            });
+            var result = await observing.ObserveDiscoverAsync(AgentKnowledgeSource.Local, request);
+            Assert.Null(result.Error);
+            Assert.Equal(2, requests);
+            var evidence = result.Value!;
+            Assert.NotNull(evidence.Fingerprint.LocalContentHash);
+            Assert.Equal(AgentEvidenceStatus.Stale, evidence.Status);
+            Assert.Equal(AgentEvidenceFreshness.Stale, evidence.Freshness);
+            Assert.False(evidence.CanAssessRequiredGoal());
+            Assert.Contains("Local source changed during the observation.", evidence.Warnings);
+            var state = local.Open(_runId).Value!;
+            Assert.Empty(state.ObservationCache);
+            Assert.Equal(AgentEvidenceStatus.Stale, Assert.Single(state.ObservationHealth).Status);
+            return;
+        }
+
         var store = CreateRun(AgentProvider.ProductionCategories);
         var calls = 0;
-        var session = Session(store, (invocation, _) =>
+        var session = TransportSession(store, message =>
         {
             calls++;
-            Assert.Equal(AgentKnowledgeSource.Prod, invocation.KnowledgeSource);
-            return Envelope(invocation) with { Ok = false, Error = new AgentToolError("knowledge-unavailable", "offline") };
+            AssertCategoryRequest(message);
+            return JsonResponse(new { error = FakeApiKey }, HttpStatusCode.NotFound);
         });
+        Assert.Equal(AgentErrorCode.ObservationSourceMismatch,
+            (await session.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Local, "Atraxa")).Error);
+        Assert.Equal(0, calls);
+        Assert.Empty(store.Open(_runId).Value!.Reservations);
         Assert.Equal(AgentEvidenceStatus.Unavailable,
             (await session.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Prod, "Atraxa")).Value!.Status);
         Assert.Equal(AgentErrorCode.ObservationSourceMismatch,
@@ -101,9 +225,54 @@ public sealed class AgentObservationTests : IDisposable
         Assert.Single(store.Open(_runId).Value!.Reservations);
     }
 
-    [Fact]
-    public async Task Observe_CachedEvidence_ChargedAndNotIndependent()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Observe_CachedEvidence_ChargedAndNotIndependent(bool remote)
     {
+        if (remote)
+        {
+            var prod = CreateRun(AgentProvider.ProductionCategories, observations: 4, duration: TimeSpan.FromMinutes(3));
+            var request = DiscoveryRequest("Atraxa");
+            var requests = 0;
+            HttpResponseMessage Respond(HttpRequestMessage message)
+            {
+                requests++;
+                return DiscoveryResponse(message, request.CommanderNames);
+            }
+
+            var first = await TransportSession(prod, Respond).ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
+            Assert.Null(first.Error);
+            Assert.Null(first.Value!.ReusedEvidenceId);
+            Assert.Equal(3, requests);
+            var reopenedProd = NewStore();
+            var sessionProd = TransportSession(reopenedProd, Respond);
+            _clock.Advance(TimeSpan.FromSeconds(59));
+            var within = await sessionProd.ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
+            Assert.Null(within.Error);
+            Assert.Equal(first.Value.EvidenceId, within.Value!.ReusedEvidenceId);
+            Assert.NotEqual(first.Value.EvidenceId, within.Value.EvidenceId);
+            Assert.Equal(first.Value.ObservedAt, within.Value.ObservedAt);
+            Assert.Contains("Reused remote evidence from the current comparison window.", within.Value.Warnings);
+            Assert.Equal(3, requests);
+
+            _clock.Advance(TimeSpan.FromSeconds(1));
+            var expired = await sessionProd.ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
+            Assert.Null(expired.Error);
+            Assert.Null(expired.Value!.ReusedEvidenceId);
+            Assert.Equal(_clock.GetUtcNow(), expired.Value.ObservedAt);
+            Assert.Equal(6, requests);
+
+            _clock.Advance(TimeSpan.FromSeconds(-1));
+            var future = await sessionProd.ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
+            Assert.Null(future.Error);
+            Assert.Null(future.Value!.ReusedEvidenceId);
+            Assert.Equal(_clock.GetUtcNow(), future.Value.ObservedAt);
+            Assert.Equal(9, requests);
+            Assert.Equal(4, reopenedProd.Open(_runId).Value!.GetChargedCost().Observations);
+            return;
+        }
+
         var store = CreateRun(observations: 2);
         var calls = 0;
         var session = Session(store, (invocation, _) =>
@@ -385,6 +554,7 @@ public sealed class AgentObservationTests : IDisposable
     {
         if (Directory.Exists(_root))
         {
+            SqliteConnection.ClearAllPools();
             Directory.Delete(_root, recursive: true);
         }
     }
@@ -397,9 +567,11 @@ public sealed class AgentObservationTests : IDisposable
             name => name == "DECKFLOW_AGENT_API_URL" ? endpoint : null,
             (invocation, _, _, token) => Task.FromResult(execute(invocation, token)));
 
-    private AgentRunStore CreateRun(AgentProvider source = AgentProvider.Local, int observations = 4, bool spellbook = false)
+    private AgentRunStore CreateRun(AgentProvider source = AgentProvider.Local, int observations = 4, bool spellbook = false,
+        TimeSpan? duration = null)
     {
         var id = Guid.Parse(_runId);
+        var budgetDuration = duration ?? TimeSpan.FromMinutes(1);
         var revision = new AgentDeckRevision
         {
             RevisionId = Guid.NewGuid(),
@@ -433,9 +605,9 @@ public sealed class AgentObservationTests : IDisposable
                 ],
                 Budget = new AgentBudgetSeal
                 {
-                    Limits = new AgentBudget { Observations = observations, Proposals = 1, AcceptedRevisions = 1, Duration = TimeSpan.FromMinutes(1) },
+                    Limits = new AgentBudget { Observations = observations, Proposals = 1, AcceptedRevisions = 1, Duration = budgetDuration },
                     StartedAt = _clock.GetUtcNow(),
-                    Deadline = _clock.GetUtcNow().AddMinutes(1),
+                    Deadline = _clock.GetUtcNow() + budgetDuration,
                 },
             },
         };
@@ -445,6 +617,79 @@ public sealed class AgentObservationTests : IDisposable
     }
 
     private AgentRunStore NewStore() => new(_root, new LocalNtfsProbe(), _clock);
+
+    private AgentObservationSession TransportSession(AgentRunStore store, Func<HttpRequestMessage, HttpResponseMessage> respond) =>
+        new(store, _runId, _root, _root, _clock, name => name switch
+        {
+            CategoryKnowledgeApiClientOptions.UrlEnvVar => $"https://{CategoryHost}",
+            CategoryKnowledgeApiClientOptions.KeyEnvVar => FakeApiKey,
+            _ => null,
+        }, transportHandlerFactory: () => new ObservationHttpHandler(respond));
+
+    private static CardDiscoveryRequest DiscoveryRequest(params string[] commanders) => new()
+    {
+        CommanderNames = commanders,
+        RoleKey = "draw",
+    };
+
+    private static HttpResponseMessage DiscoveryResponse(HttpRequestMessage message, IReadOnlyList<string> commanders,
+        bool morePages = false, Func<HttpResponseMessage>? categoryResponse = null)
+    {
+        var uri = message.RequestUri!;
+        if (uri.Host == CategoryHost)
+        {
+            AssertCategoryRequest(message);
+            return categoryResponse?.Invoke() ?? JsonResponse(new { rows = Array.Empty<object>(), truncated = false });
+        }
+
+        Assert.Equal("api.scryfall.com", uri.Host);
+        Assert.Equal("/cards/search", uri.AbsolutePath);
+        Assert.False(message.Headers.Contains(AgentApiKeyGateAttribute.HeaderName));
+        if (uri.Query.Contains("order=name", StringComparison.Ordinal))
+        {
+            return JsonResponse(new { data = commanders.Select(name => new { name, color_identity = new[] { "U" } }) });
+        }
+
+        Assert.Contains("order=edhrec", uri.Query);
+        Assert.DoesNotContain("page=2", uri.Query);
+        return JsonResponse(new
+        {
+            data = new[] { new { name = "Island", type_line = "Basic Land — Island", color_identity = new[] { "U" } } },
+            has_more = morePages,
+            next_page = morePages ? "https://api.scryfall.com/cards/search?order=edhrec&page=2" : null,
+        });
+    }
+
+    private static void AssertCategoryRequest(HttpRequestMessage message)
+    {
+        Assert.Equal(CategoryHost, message.RequestUri!.Host);
+        Assert.Equal(CommanderRowsPath, message.RequestUri.AbsolutePath);
+        Assert.Equal(FakeApiKey, Assert.Single(message.Headers.GetValues(AgentApiKeyGateAttribute.HeaderName)));
+    }
+
+    private static HttpResponseMessage JsonResponse(object body, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+
+    private void AssertSecretFreeState(AgentRunStore store)
+    {
+        var state = store.Open(_runId).Value!;
+        Assert.DoesNotContain(FakeApiKey, JsonSerializer.Serialize(state));
+        foreach (var hash in state.BlobHashes)
+        {
+            var blob = store.ReadBlob(_runId, hash);
+            Assert.Null(blob.Error);
+            Assert.DoesNotContain(FakeApiKey, blob.Value.GetRawText());
+        }
+    }
+
+    private sealed class ObservationHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(respond(request));
+        }
+    }
 
     private static CommanderCategoriesData EmptyCategories() => new("Atraxa", [], [], 0,
         new CardDeckTotalsData(0, new Dictionary<string, int>()));

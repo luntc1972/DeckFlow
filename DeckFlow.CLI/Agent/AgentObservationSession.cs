@@ -33,6 +33,7 @@ public sealed class AgentObservationSession
     private readonly Func<AgentToolInvocation, Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>>,
         AgentObservationRequestBudget, CancellationToken, Task<AgentToolEnvelope>> _execute;
     private readonly IAgentObservationSanitizer _sanitizer;
+    private readonly Func<HttpMessageHandler>? _transportHandlerFactory;
 
     /// <summary>Creates an adapter for a stored run and resolves the configured host context once.</summary>
     public AgentObservationSession(
@@ -50,7 +51,8 @@ public sealed class AgentObservationSession
         Func<string, string?> getEnvironment,
         Func<AgentToolInvocation, Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>>,
             AgentObservationRequestBudget, CancellationToken, Task<AgentToolEnvelope>>? execute = null,
-        IAgentObservationSanitizer? sanitizer = null)
+        IAgentObservationSanitizer? sanitizer = null,
+        Func<HttpMessageHandler>? transportHandlerFactory = null)
     {
         _store = store;
         _runId = runId;
@@ -73,6 +75,7 @@ public sealed class AgentObservationSession
         _categoryUrl = _categoryEndpoint?.AbsoluteUri ?? "invalid";
         _execute = execute ?? ExecuteAsync;
         _sanitizer = sanitizer ?? new AgentObservationSanitizer();
+        _transportHandlerFactory = transportHandlerFactory;
     }
 
     /// <summary>Observes category rows and harvest coverage for a commander.</summary>
@@ -121,7 +124,7 @@ public sealed class AgentObservationSession
         };
         return ObserveAsync<DiscoverData, ObservedDiscovery>(
             source, Discover, normalized, normalized.CommanderNames.Select(KnowledgeDependency).ToArray(),
-            (services, token) => DiscoverTool.RunAsync(services, normalized, token),
+            (services, token) => DiscoverTool.RunAsync(services, normalized, token, sessionSearch: true),
             (DiscoverData data) => (data.Candidates.Count == 0, data.SearchTruncated),
             cancellationToken);
     }
@@ -284,7 +287,7 @@ public sealed class AgentObservationSession
             },
         };
 
-        var requestBudget = new AgentObservationRequestBudget();
+        var requestBudget = new AgentObservationRequestBudget(_transportHandlerFactory);
         AgentErrorCode? error = null;
         string? cacheKey = null;
         var affectsKnowledgeSource = false;
@@ -333,11 +336,10 @@ public sealed class AgentObservationSession
             {
                 ThrowIfExpired(deadline);
                 token.ThrowIfCancellationRequested();
-                // The category-only lookup's first bounded reader request serves as its reachability check.
-                // A separate preflight would exceed its four-request budget.
+                // The first category rows request serves as the reachability check.
                 var invocation = new AgentToolInvocation(tool, source, _dataDir, _contentRoot, Pretty: false)
                 {
-                    RequiresKnowledge = discovers,
+                    RequiresKnowledge = false,
                 };
                 var result = await _execute(invocation, invoke, requestBudget, token);
                 ThrowIfExpired(deadline);

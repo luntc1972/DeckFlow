@@ -1,6 +1,7 @@
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.AspNetCore.Hosting;
@@ -47,6 +48,10 @@ internal static class AgentToolHost
 
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowScryfallServices();
+        if (requestBudget is not null)
+        {
+            services.AddSingleton<ICardDiscoveryProvider, AgentObservationDiscoveryProvider>();
+        }
         services.AddDeckFlowDeckModulesLegalityServices();
         services.AddCliFeatureFlags();
         var environment = new DeckFlow.CLI.CliWebHostEnvironment(options.ContentRoot);

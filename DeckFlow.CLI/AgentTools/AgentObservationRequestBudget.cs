@@ -4,7 +4,8 @@ using Microsoft.Extensions.Http;
 namespace DeckFlow.CLI.AgentTools;
 
 /// <summary>Counts outbound attempts across the existing transports for one reserved observation.</summary>
-internal sealed class AgentObservationRequestBudget : IHttpMessageHandlerBuilderFilter
+internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? transportHandlerFactory = null)
+    : IHttpMessageHandlerBuilderFilter
 {
     private int _attempts;
 
@@ -14,7 +15,12 @@ internal sealed class AgentObservationRequestBudget : IHttpMessageHandlerBuilder
     public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next) => builder =>
     {
         next(builder);
-        if (builder.PrimaryHandler is SocketsHttpHandler sockets)
+        if (transportHandlerFactory is not null)
+        {
+            builder.PrimaryHandler.Dispose();
+            builder.PrimaryHandler = transportHandlerFactory();
+        }
+        else if (builder.PrimaryHandler is SocketsHttpHandler sockets)
         {
             sockets.AllowAutoRedirect = false;
         }
@@ -28,7 +34,7 @@ internal sealed class AgentObservationRequestBudget : IHttpMessageHandlerBuilder
 
     internal HttpMessageHandler CreateCategoryHandler() => new CountingHandler(this)
     {
-        InnerHandler = new HttpClientHandler { AllowAutoRedirect = false },
+        InnerHandler = transportHandlerFactory?.Invoke() ?? new HttpClientHandler { AllowAutoRedirect = false },
     };
 
     private sealed class CountingHandler(AgentObservationRequestBudget budget) : DelegatingHandler
