@@ -70,7 +70,7 @@ public sealed class CategoryKnowledgeRepository
     /// </summary>
     /// <param name="cancellationToken">Optional cancellation token.</param>
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
-        => _schema.EnsureSchemaAsync(cancellationToken);
+        => _schema.EnsureSchemaAsync(cancellationToken, ensureRetentionFingerprint: true);
 
     /// <summary>
     /// Backfills the qualified category side table outside read-request execution.
@@ -470,6 +470,9 @@ public sealed class CategoryKnowledgeRepository
     /// <param name="cancellationToken">Cancellation token.</param>
     public Task<string?> GetContentHashAsync(string deckId, CancellationToken cancellationToken = default)
         => _deckQueue.GetContentHashAsync(deckId, cancellationToken);
+
+    internal Task RefreshRetentionCoreFingerprintAsync(string deckId, string contentHash, string fingerprint, CancellationToken cancellationToken)
+        => _cardCategory.RefreshRetentionCoreFingerprintAsync(deckId, contentHash, fingerprint, cancellationToken);
 
     /// <summary>
     /// Gets canonical content hashes for queued Archidekt decks keyed by <c>deck_queue.id</c>.

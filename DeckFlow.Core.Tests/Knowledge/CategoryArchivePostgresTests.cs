@@ -69,6 +69,12 @@ public sealed class CategoryArchivePostgresTests
     public Task UrlImport_ArchivedDeck_RefusedAndNothingWritten() => VerifyAsync(false, "url-archived");
 
     [CreatorSuppressionPostgresFact]
+    public Task UrlImport_CommaCorrectionReplacesOnlySourceObservations() => VerifyAsync(false, "url-comma-reimport");
+
+    [CreatorSuppressionPostgresFact]
+    public Task RetentionFingerprintSchema_FreshAndPopulatedQueue() => VerifyAsync(false, "fingerprint-schema");
+
+    [CreatorSuppressionPostgresFact]
     public Task Pg_FoldHoldsLock_UrlImportWaitsThenRefuses() => VerifyAsync(false, "url-fold-first");
 
     [CreatorSuppressionPostgresFact]

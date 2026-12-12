@@ -13,6 +13,7 @@ namespace DeckFlow.Core.Knowledge;
 internal sealed class CategoryCacheSchema
 {
     internal const int DefaultMinObservationRows = 5;
+    private static readonly (string Name, string Definition) RetentionCoreFingerprintColumn = ("retention_core_fingerprint", "TEXT NULL");
     private static readonly ConcurrentDictionary<(RelationalDatabaseProvider Provider, string ConnectionString), SchemaState> SchemaStates = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> SearchKeyBackfills = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> RefreshIndexAttempts = new(StringComparer.Ordinal);
@@ -39,10 +40,11 @@ internal sealed class CategoryCacheSchema
     /// Ensures the database schema and required tables exist.
     /// </summary>
     /// <param name="cancellationToken">Optional cancellation token.</param>
-    internal async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
+    /// <param name="ensureRetentionFingerprint">Checks the queue column even when schema initialization is cached.</param>
+    internal async Task EnsureSchemaAsync(CancellationToken cancellationToken = default, bool ensureRetentionFingerprint = false)
     {
         var state = SchemaStates.GetOrAdd((_connectionInfo.Provider, _connectionInfo.ConnectionString), _ => new SchemaState());
-        if (state.IsComplete)
+        if (state.IsComplete && !ensureRetentionFingerprint)
         {
             return;
         }
@@ -56,11 +58,22 @@ internal sealed class CategoryCacheSchema
                 await DeadlockRetry.ExecuteAsync(() => CreateSchemaAsync(cancellationToken), _logger, cancellationToken);
                 state.IsComplete = true;
             }
+            else if (ensureRetentionFingerprint)
+            {
+                await DeadlockRetry.ExecuteAsync(() => EnsureRetentionFingerprintColumnAsync(cancellationToken), _logger, cancellationToken);
+            }
         }
         finally
         {
             state.Gate.Release();
         }
+    }
+
+    private async Task EnsureRetentionFingerprintColumnAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = _connectionInfo.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await AddMissingColumnsAsync(connection, "deck_queue", [RetentionCoreFingerprintColumn], cancellationToken);
     }
 
     private async Task CreateSchemaAsync(CancellationToken cancellationToken)
@@ -97,7 +110,8 @@ internal sealed class CategoryCacheSchema
                 refresh_requested_utc TEXT NULL,
                 listing_updated_seen_utc TEXT NULL,
                 skip_reason TEXT NULL,
-                retention_core_hash TEXT NULL
+                retention_core_hash TEXT NULL,
+                retention_core_fingerprint TEXT NULL
             );
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -115,6 +129,7 @@ internal sealed class CategoryCacheSchema
                      ("listing_updated_seen_utc", "TEXT NULL"),
                      ("skip_reason", "TEXT NULL"),
                      ("retention_core_hash", "TEXT NULL"),
+                     RetentionCoreFingerprintColumn,
                      ("transient_failure_count", "INTEGER NOT NULL DEFAULT 0"),
                      ("has_stored_live_rows", "INTEGER NOT NULL DEFAULT 0"),
                  }, cancellationToken);

@@ -690,11 +690,12 @@ internal sealed class CardCategoryRepository
                 $"SELECT s.id AS SourceId, {IntegerProjection("s.deck_queue_id", "DeckQueueId", _connectionInfo.IsPostgres)} FROM sources s WHERE s.deck_queue_id {membership} AND SUBSTR(s.source, 1, @livePrefixLength) = @livePrefix ORDER BY s.id" + (_connectionInfo.IsPostgres ? " FOR UPDATE;" : ";"),
                 new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToArray();
             // Why: under PostgreSQL READ COMMITTED this separate statement sees commits before the source lock was granted.
-            var confirmedCandidateIds = (await connection.QueryAsync<long>(new CommandDefinition(
-                $"SELECT q.id FROM deck_queue q WHERE q.id {membership} AND {DeckQueueRepository.StoredLiveRowsExistsSql};",
-                new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToHashSet();
-            candidates = candidates.Where(candidate => confirmedCandidateIds.Contains(candidate.Id)).ToArray();
-            sourceRows = sourceRows.Where(sourceRow => confirmedCandidateIds.Contains(sourceRow.DeckQueueId)).ToArray();
+            var confirmedCandidates = (await connection.QueryAsync<StoredRetentionFingerprintRow>(new CommandDefinition(
+                $"SELECT q.id AS Id, q.retention_core_fingerprint AS Fingerprint FROM deck_queue q WHERE q.id {membership} AND {DeckQueueRepository.StoredLiveRowsExistsSql};",
+                new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false))
+                .ToDictionary(row => row.Id, row => row.Fingerprint);
+            candidates = candidates.Where(candidate => confirmedCandidates.ContainsKey(candidate.Id)).ToArray();
+            sourceRows = sourceRows.Where(sourceRow => confirmedCandidates.ContainsKey(sourceRow.DeckQueueId)).ToArray();
             if (candidates.Length == 0)
             {
                 await DeckQueueRepository.RecomputeStoredLiveRowsMarkerAsync(connection, transaction, ids, _connectionInfo.IsPostgres, cancellationToken);
@@ -717,7 +718,8 @@ internal sealed class CardCategoryRepository
                 var totals = await connection.QueryAsync<RetentionCoreTotalRow>(new CommandDefinition(
                     $"SELECT {IntegerProjection("t.card_id", "CardId", _connectionInfo.IsPostgres)}, {IntegerProjection("t.source_id", "SourceId", _connectionInfo.IsPostgres)}, {IntegerProjection("t.deck_count", "DeckCount", _connectionInfo.IsPostgres)}, c.normalized_card_name AS CardName, t.board AS Board FROM card_deck_totals t JOIN cards c ON c.id = t.card_id WHERE t.source_id {(_connectionInfo.IsPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")};",
                     new { sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-                coreHashes[candidate.Id] = DeckCategoryCacheWriter.ComputeCoreFingerprint(
+                // Why: only pre-T1 decks need to reconstruct the legacy fingerprint from their stored rows.
+                coreHashes[candidate.Id] = confirmedCandidates[candidate.Id] ?? DeckCategoryCacheWriter.ComputeCoreFingerprint(
                     observations.Select(row => (row.CardName, row.Category, row.Board, checked((int)row.Quantity))), totals.Select(row => (row.CardName, row.Board)));
                 foreach (var row in totals)
                 {
@@ -848,6 +850,20 @@ internal sealed class CardCategoryRepository
         }, _schema.Logger, cancellationToken);
     }
 
+    internal async Task RefreshRetentionCoreFingerprintAsync(string deckId, string contentHash, string fingerprint, CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        // Why: a concurrent replacement can change the content hash after the caller reads it.
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE deck_queue SET retention_core_fingerprint = @fingerprint
+            WHERE deck_id = @deckId AND content_hash = @contentHash
+                AND (retention_core_fingerprint IS NULL OR retention_core_fingerprint <> @fingerprint);
+            """,
+            new { deckId, contentHash, fingerprint }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Persists URL-import observations atomically, refusing decks already archived by retention.
     /// </summary>
@@ -882,35 +898,36 @@ internal sealed class CardCategoryRepository
                 await UrlImportBeforeWrite().ConfigureAwait(false);
             }
 
-            var counts = new Dictionary<(string CardName, string Category, string Board), int>();
-            foreach (var entry in entries)
+            if (!string.IsNullOrWhiteSpace(source))
             {
-                foreach (var category in CategoryKnowledgeReporter.SplitCategories(entry.Category))
+                var observations = DeckCategoryCacheWriter.BuildCanonicalBatch(entries).Observations
+                    .Where(item => !string.IsNullOrWhiteSpace(item.CardName) && item.Quantity > 0)
+                    .ToArray();
+                // Why: lock the independent URL source for replacement without invoking unarchive.
+                var sourceId = observations.Length > 0
+                    ? await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
+                        "INSERT INTO sources (source) VALUES (@source) ON CONFLICT(source) DO UPDATE SET source = excluded.source RETURNING id;",
+                        new { source }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)
+                    : await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
+                        "SELECT id FROM sources WHERE source = @source" + (_connectionInfo.IsPostgres ? " FOR UPDATE;" : ";"),
+                        new { source }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                if (sourceId is long id)
                 {
-                    var key = (entry.Name, category, NormalizeBoard(entry.Board));
-                    counts[key] = counts.TryGetValue(key, out var existing) ? existing + entry.Quantity : entry.Quantity;
+                    var deltas = new CategoryWriteOrder();
+                    await DeleteCategoryObservationsForSourceAsync(connection, transaction, id, deltas, cancellationToken);
+                    var cardIds = await ResolveCardIdsAsync(connection, transaction, observations.Select(item => item.CardName), cancellationToken);
+                    var lastSeenUtc = DateTime.UtcNow;
+                    foreach (var item in observations.OrderBy(item => cardIds[CardNormalizer.Normalize(item.CardName)])
+                                 .ThenBy(item => item.Category, StringComparer.Ordinal)
+                                 .ThenBy(item => item.Board, StringComparer.Ordinal))
+                    {
+                        await UpsertCategoryObservationAsync(connection, transaction, id,
+                            cardIds[CardNormalizer.Normalize(item.CardName)], item.CardName, item.Category,
+                            item.Board, item.Quantity, item.DeckCountIncrement, lastSeenUtc, deltas, cancellationToken);
+                    }
+                    await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
+                    await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { id }, _connectionInfo.IsPostgres, cancellationToken);
                 }
-            }
-            var observations = counts.Where(item => !string.IsNullOrWhiteSpace(item.Key.CardName) && item.Value > 0).ToArray();
-            if (!string.IsNullOrWhiteSpace(source) && observations.Length > 0)
-            {
-                // Why: URL sources stay independent of listing sources and must never invoke unarchive on resolution.
-                var sourceId = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                    "INSERT INTO sources (source) VALUES (@source) ON CONFLICT(source) DO UPDATE SET source = excluded.source RETURNING id;",
-                    new { source }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-                var cardIds = await ResolveCardIdsAsync(connection, transaction, observations.Select(item => item.Key.CardName).ToArray(), cancellationToken);
-                var deltas = new CategoryWriteOrder();
-                var lastSeenUtc = DateTime.UtcNow;
-                foreach (var item in observations.OrderBy(item => cardIds[CardNormalizer.Normalize(item.Key.CardName)])
-                             .ThenBy(item => item.Key.Category, StringComparer.Ordinal)
-                             .ThenBy(item => item.Key.Board, StringComparer.Ordinal))
-                {
-                    await UpsertCategoryObservationAsync(connection, transaction, sourceId,
-                        cardIds[CardNormalizer.Normalize(item.Key.CardName)], item.Key.CardName, item.Key.Category,
-                        item.Key.Board, item.Value, 1, lastSeenUtc, deltas, cancellationToken);
-                }
-                await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
-                await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { sourceId }, _connectionInfo.IsPostgres, cancellationToken);
             }
             await transaction.CommitAsync(cancellationToken);
         }, _schema.Logger, cancellationToken);
@@ -1061,8 +1078,8 @@ internal sealed class CardCategoryRepository
             if (contentHashWrite is not null)
             {
                 await connection.ExecuteAsync(new CommandDefinition(
-                    "UPDATE deck_queue SET content_hash = @hash WHERE deck_id = @deckId;",
-                    new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                    "UPDATE deck_queue SET content_hash = @hash, retention_core_fingerprint = @fingerprint WHERE deck_id = @deckId;",
+                    new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash, fingerprint = contentHashWrite.RetentionCoreFingerprint }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
             }
 
             if (sourceId is not null)
@@ -1123,8 +1140,8 @@ internal sealed class CardCategoryRepository
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
             await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE deck_queue SET content_hash = @hash WHERE deck_id = @deckId;",
-                new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                "UPDATE deck_queue SET content_hash = @hash, retention_core_fingerprint = @fingerprint WHERE deck_id = @deckId;",
+                new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash, fingerprint = contentHashWrite.RetentionCoreFingerprint }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
             await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, sourceIds, _connectionInfo.IsPostgres, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }, _schema.Logger, cancellationToken);
@@ -1624,6 +1641,8 @@ internal sealed class CardCategoryRepository
     {
         return isPostgres ? $"CAST({column} AS BIGINT) AS {alias}" : $"{column} AS {alias}";
     }
+
+    private sealed record StoredRetentionFingerprintRow(long Id, string? Fingerprint);
 
     private sealed record StoredDeckRemovalRow(long Id, string? CommanderName, long Processed, long Skipped);
 
