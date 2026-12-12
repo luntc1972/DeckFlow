@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 using DeckFlow.Core.Manabase;
+using DeckFlow.Core.OracleTags;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
@@ -592,14 +593,247 @@ public sealed class CutLabSimulationServiceTests
             new() { Name = "VALUE ENGINE", Added = ["engines"], Removed = ["tutor"] },
             new() { Name = "value-engine", Removed = ["engines", "draw"], Added = ["tutor"] },
         ];
-        var method = typeof(CutLabSimulationService).GetMethod("TagPlanRoles",
-            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-
-        var actual = (ManabaseDeck)method.Invoke(null, [deck, facts, ManabaseMode.Cedh, overrides])!;
+        ManabaseDeck actual = InvokeTagPlanRoles(deck, facts, overrides, null);
 
         var spell = Assert.Single(actual.Spells, spell => spell.Name == "Value Engine");
         Assert.False((spell.PlanRoles & PlanRole.Engine) != 0);
         Assert.True((spell.PlanRoles & PlanRole.TutorCombo) != 0);
+    }
+
+    /// <summary>Preserves the legacy plan projection when the tag map is absent.</summary>
+    [Fact]
+    public void TagPlanRoles_FlagOff_FlagsUnchanged()
+    {
+        TestPool pool = BuildCedhPool();
+        IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(pool.Cards.Select(card => new DeckCardEntry
+        {
+            Card = ScryfallCardDataMapper.ToCardData(card),
+            Quantity = 1,
+        }).ToArray());
+        ManabaseDeck deck = ManabaseClassifier.Classify(facts, isSingleton: true);
+
+        ManabaseDeck actual = InvokeTagPlanRoles(deck, facts, null, null);
+
+        Assert.Equal(deck.Spells.Select(spell =>
+        {
+            CardFact fact = Assert.Single(facts, fact => fact.Name == spell.Name);
+            PlanRole roles = PlanRoleClassifier.Classify(fact, [], false, ManabaseMode.Cedh, out bool interaction);
+            return spell with { PlanRoles = roles, IsInteractionSpell = interaction };
+        }), actual.Spells);
+    }
+
+    /// <summary>Allows draw tags to add an engine role even on a non-permanent front.</summary>
+    [Fact]
+    public void TagPlanRoles_TagDraw_AddsEngine()
+    {
+        SpellRequirement spell = TagTestSpell("draw", "Sorcery");
+
+        Assert.Equal(PlanRole.Engine, spell.PlanRoles);
+        Assert.False(spell.IsInteractionSpell);
+    }
+
+    /// <summary>Applies tag-derived interaction merit before the permanent-front gate.</summary>
+    [Theory]
+    [InlineData("protection", "Artifact", PlanRole.Interaction)]
+    [InlineData("interaction-mass", "Artifact", PlanRole.Interaction)]
+    [InlineData("protection", "Instant", PlanRole.None)]
+    public void TagPlanRoles_TagProtection_AddsInteraction(string tag, string typeLine, PlanRole expectedRoles)
+    {
+        SpellRequirement spell = TagTestSpell(tag, typeLine);
+
+        Assert.Equal(expectedRoles, spell.PlanRoles);
+        Assert.True(spell.IsInteractionSpell);
+    }
+
+    /// <summary>Leaves plan flags unchanged when recursion is the only tag.</summary>
+    [Fact]
+    public void TagPlanRoles_TagRecursion_NoFlag()
+    {
+        SpellRequirement spell = TagTestSpell("recursion", "Artifact");
+
+        Assert.Equal(PlanRole.None, spell.PlanRoles);
+        Assert.False(spell.IsInteractionSpell);
+    }
+
+    /// <summary>Allows an explicit removal to clear tag-derived interaction.</summary>
+    [Fact]
+    public void TagPlanRoles_OverrideRemovesTagProtection_ClearsInteraction()
+    {
+        SpellRequirement spell = TagTestSpell("protection", "Artifact",
+            [new CutLabRoleOverride { Name = "TAGGED CARD", Removed = ["protection"] }]);
+
+        Assert.Equal(PlanRole.None, spell.PlanRoles);
+        Assert.False(spell.IsInteractionSpell);
+    }
+
+    /// <summary>Checks that a flag toggle rebuilds the delta and both proposal snapshots.</summary>
+    [Fact]
+    public async Task ProposalDeltas_TagFlagToggle_RecomputesDeltas()
+    {
+        var (service, pool, flags, provider, cache) = CreateTagSimulation();
+        string beforeKey = CutLabResolvedCardCache.ComputePoolKey(pool);
+        string afterKey = CutLabResolvedCardCache.ComputePoolKey(pool.Where(card => card.Name != "Filler 01").ToArray());
+
+        CutLabProposalDeltas off = await service.ComputeProposalDeltas(pool, "Filler 01", "cEDH", 32);
+        Assert.True(cache.TryGetSnapshot(beforeKey, "cEDH", 32, out var offBefore));
+        Assert.True(cache.TryGetSnapshot(afterKey, "cEDH", 32, out var offAfter));
+        Assert.Equal(0, provider.Lookups);
+        flags.Flags[CutLabTagRoleMerger.OracleTagRolesFlagKey] = true;
+        CutLabProposalDeltas on = await service.ComputeProposalDeltas(pool, "Filler 01", "cEDH", 32);
+
+        Assert.NotSame(off, on);
+        const string suffix = "|tagRoles:on|cmd:cut lab commander";
+        Assert.True(cache.TryGetSnapshot(beforeKey + suffix, "cEDH", 32, out var onBefore));
+        Assert.True(cache.TryGetSnapshot(afterKey + suffix, "cEDH", 32, out var onAfter));
+        Assert.NotSame(offBefore, onBefore);
+        Assert.NotSame(offAfter, onAfter);
+        Assert.True(EngineByTurn(onBefore!) > EngineByTurn(offBefore!));
+        Assert.Equal(EngineByTurn(offAfter!), EngineByTurn(onAfter!));
+        Assert.Same(on, await service.ComputeProposalDeltas(pool, "Filler 01", "cEDH", 32));
+        Assert.Equal(1, provider.Lookups);
+    }
+
+    /// <summary>Separates snapshot cache entries even with a caller-supplied pool key.</summary>
+    [Fact]
+    public async Task GetOrBuildSnapshot_TagFlagToggle_DoesNotReuseSnapshot()
+    {
+        var (service, pool, flags, provider, _) = CreateTagSimulation();
+
+        CutLabMetricSnapshot off = await service.BuildSnapshot(pool, "cEDH", 32, "caller-pool-key");
+        flags.Flags[CutLabTagRoleMerger.OracleTagRolesFlagKey] = true;
+        CutLabMetricSnapshot on = await service.BuildSnapshot(pool, "cEDH", 32, "caller-pool-key");
+
+        Assert.NotSame(off, on);
+        Assert.True(EngineByTurn(on) > EngineByTurn(off));
+        Assert.Same(on, await service.BuildSnapshot(pool, "cEDH", 32, "caller-pool-key"));
+        Assert.Equal(1, provider.Lookups);
+    }
+
+    /// <summary>Separates simulation result cache entries by the captured flag state.</summary>
+    [Fact]
+    public async Task BuildSnapshotResult_TagFlagToggle_DoesNotReuseCachedResult()
+    {
+        var (service, pool, flags, provider, _) = CreateTagSimulation();
+
+        CutLabSimulationResult off = await service.BuildSnapshotResult(pool, "cEDH", 32);
+        flags.Flags[CutLabTagRoleMerger.OracleTagRolesFlagKey] = true;
+        CutLabSimulationResult on = await service.BuildSnapshotResult(pool, "cEDH", 32);
+
+        Assert.NotSame(off, on);
+        Assert.True(EngineByTurn(on.Snapshot) > EngineByTurn(off.Snapshot));
+        Assert.Same(on, await service.BuildSnapshotResult(pool, "cEDH", 32));
+        Assert.Equal(1, provider.Lookups);
+    }
+
+    /// <summary>Rebuilds the simulation when a tagged spell moves to the command zone.</summary>
+    [Fact]
+    public async Task Simulation_FlagOn_CommanderReassigned_DoesNotReuseCache()
+    {
+        var (service, pool, flags, provider, _) = CreateTagSimulation();
+        flags.Flags[CutLabTagRoleMerger.OracleTagRolesFlagKey] = true;
+        CutLabPoolCard[] reassigned = pool.Select(card => card with { IsCommander = card.Name == "Filler 01" }).ToArray();
+        Assert.Equal(CutLabResolvedCardCache.ComputePoolKey(pool), CutLabResolvedCardCache.ComputePoolKey(reassigned));
+
+        CutLabSimulationResult original = await service.BuildSnapshotResult(pool, "cEDH", 32);
+        CutLabSimulationResult changed = await service.BuildSnapshotResult(reassigned, "cEDH", 32);
+
+        Assert.NotSame(original, changed);
+        Assert.True(EngineByTurn(original.Snapshot) > 0);
+        Assert.Equal(0, EngineByTurn(changed.Snapshot));
+        Assert.Same(changed, await service.BuildSnapshotResult(reassigned, "cEDH", 32));
+        Assert.Same(original.Snapshot, await service.BuildSnapshot(pool, "cEDH", 32));
+        Assert.Same(changed.Snapshot, await service.BuildSnapshot(reassigned, "cEDH", 32));
+
+        CutLabProposalDeltas originalDeltas = await service.ComputeProposalDeltas(pool, "Filler 02", "cEDH", 32);
+        CutLabProposalDeltas changedDeltas = await service.ComputeProposalDeltas(reassigned, "Filler 02", "cEDH", 32);
+        Assert.NotSame(originalDeltas, changedDeltas);
+        Assert.Equal(2, provider.Lookups);
+    }
+
+    /// <summary>Looks up all three flag-off cache entries with their legacy pool key.</summary>
+    [Fact]
+    public async Task CacheKeys_FlagOff_IdenticalToCurrent()
+    {
+        var (service, pool, flags, provider, cache) = CreateTagSimulation();
+        flags.Flags[CutLabTagRoleMerger.OracleTagRolesFlagKey] = false;
+        string legacyKey = CutLabResolvedCardCache.ComputePoolKey(pool);
+
+        CutLabSimulationResult result = await service.BuildSnapshotResult(pool, "cEDH", 32);
+        CutLabProposalDeltas deltas = await service.ComputeProposalDeltas(pool, "Filler 01", "cEDH", 32);
+
+        Assert.True(cache.TryGetResult(legacyKey, "cEDH", 32, out var cachedResult));
+        Assert.True(cache.TryGetSnapshot(legacyKey, "cEDH", 32, out var cachedSnapshot));
+        Assert.True(cache.TryGet(legacyKey, "Filler 01", "cEDH", out var cachedDeltas, 32));
+        Assert.Same(result, cachedResult);
+        Assert.Same(result.Snapshot, cachedSnapshot);
+        Assert.Same(deltas, cachedDeltas);
+        Assert.Equal(0, provider.Lookups);
+    }
+
+    /// <summary>Runs the simulator plan-role projection with explicit tag and override inputs.</summary>
+    private static ManabaseDeck InvokeTagPlanRoles(ManabaseDeck deck, IReadOnlyList<CardFact> facts,
+        IReadOnlyList<CutLabRoleOverride>? overrides, IReadOnlyDictionary<string, IReadOnlyList<string>>? tagRoles)
+    {
+        var method = typeof(CutLabSimulationService).GetMethod("TagPlanRoles",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        return (ManabaseDeck)method.Invoke(null, [deck, facts, ManabaseMode.Cedh, overrides, tagRoles])!;
+    }
+
+    /// <summary>Projects a single spell with no hand-classified plan roles.</summary>
+    private static SpellRequirement TagTestSpell(string tag, string typeLine, IReadOnlyList<CutLabRoleOverride>? overrides = null)
+    {
+        CardFact[] facts = [new CardFact { Name = "Tagged card", TypeLine = typeLine, Quantity = 1, ManaCost = "{2}", ManaValue = 2 }];
+        ManabaseDeck deck = ManabaseClassifier.Classify(facts, isSingleton: true);
+        Dictionary<string, IReadOnlyList<string>> tags = new() { [CutLabCardNames.Normalize(facts[0].Name)] = [tag] };
+        return Assert.Single(InvokeTagPlanRoles(deck, facts, overrides, tags).Spells);
+    }
+
+    /// <summary>Creates a simulation whose only engine role comes from an oracle tag.</summary>
+    private static (CutLabSimulationService Service, IReadOnlyList<CutLabPoolCard> Pool, FakeFeatureFlagCache Flags,
+        DrawTagProvider Provider, CutLabDeltaCache Cache) CreateTagSimulation()
+    {
+        TestPool pool = BuildCedhPool();
+        var provider = new DrawTagProvider();
+        var flags = new FakeFeatureFlagCache();
+        var cache = new CutLabDeltaCache();
+        var resolver = new FakeResolver(pool.Cards.Where(card => card.Name != "Value Engine").Select(card => card.Name switch
+        {
+            "Filler 01" => card with { OracleId = provider.OracleId.ToString(), ManaCost = "{0}", Cmc = 0 },
+            "Cut Lab Commander" => card with { OracleText = string.Empty },
+            _ => card,
+        }).ToArray());
+        var service = new CutLabSimulationService(new CutLabResolvedCardCache(), cache, resolver,
+            NullLogger<CutLabSimulationService>.Instance, new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            provider, flags);
+        return (service, pool.WorkingList.Where(card => card.Name != "Value Engine").ToArray(), flags, provider, cache);
+    }
+
+    /// <summary>Reads the engine-by-turn value from a built simulation snapshot.</summary>
+    private static double EngineByTurn(CutLabMetricSnapshot snapshot) =>
+        Assert.Single(snapshot.Metrics, metric => metric.Kind == CutLabMetricKind.EngineByTurn).Value;
+
+    /// <summary>Supplies a draw tag and tracks lookups for the tagged fixture card.</summary>
+    private sealed class DrawTagProvider : IOracleTagRoleIndexProvider
+    {
+        /// <summary>Gets the fixture card's oracle ID.</summary>
+        public Guid OracleId { get; } = Guid.NewGuid();
+
+        /// <summary>Gets the number of lookups for the fixture card.</summary>
+        public int Lookups { get; private set; }
+
+        /// <inheritdoc />
+        public OracleTagRoleIndexLoadStatus LoadStatus => OracleTagRoleIndexLoadStatus.Loaded;
+
+        /// <inheritdoc />
+        public OracleTagRoleIndex? Index => null;
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> GetRoles(Guid id)
+        {
+            Assert.Equal(OracleId, id);
+            Lookups++;
+            return ["draw"];
+        }
     }
 
     [Fact]

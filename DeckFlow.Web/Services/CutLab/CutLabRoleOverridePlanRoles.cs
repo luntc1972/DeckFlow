@@ -8,9 +8,10 @@ namespace DeckFlow.Web.Services.CutLab;
 internal static class CutLabRoleOverridePlanRoles
 {
     /// <summary>Applies touched role families while preserving untouched classifier flags.</summary>
-    public static SpellRequirement Apply(SpellRequirement spell, CardFact fact, ManabaseMode mode, CutLabRoleOverride roleOverride)
+    public static SpellRequirement Apply(SpellRequirement spell, CardFact fact, ManabaseMode mode,
+        CutLabRoleOverride roleOverride, IReadOnlyList<string> tagRoles)
     {
-        var simBase = CutLabRoleAssigner.AssignRoles(fact, [], mode);
+        var simBase = CutLabTagRoleMerger.Merge(CutLabRoleAssigner.AssignRoles(fact, [], mode), tagRoles).Roles;
         var effective = CutLabRoleOverrideRules.ApplyToRoles(simBase, roleOverride);
         PlanRole roles = spell.PlanRoles;
         bool interaction = spell.IsInteractionSpell;

@@ -25,12 +25,39 @@ public sealed class CutLabRoleOverridePlanRolesTests
             Removed = new[] { removed, removedAlso }.Where(role => role.Length > 0).ToArray(),
         };
 
-        SpellRequirement result = CutLabRoleOverridePlanRoles.Apply(spell, fact, ManabaseMode.Focused, roleOverride);
+        SpellRequirement result = CutLabRoleOverridePlanRoles.Apply(spell, fact, ManabaseMode.Focused, roleOverride, []);
 
         Assert.Equal(expected, result.PlanRoles);
         Assert.Equal(expectedInteraction, result.IsInteractionSpell);
         Assert.Equal(spell.Name, result.Name);
         Assert.Equal(spell.ManaValue, result.ManaValue);
         Assert.Same(spell.Pips, result.Pips);
+    }
+
+    /// <summary>Keeps interaction while a tag-derived protection role remains effective.</summary>
+    [Fact]
+    public void Apply_RemovingHandInteractionWithTagProtection_KeepsInteraction()
+    {
+        var fact = new CardFact
+        {
+            Name = "Test card",
+            TypeLine = "Artifact",
+            Quantity = 1,
+            OracleText = "{T}: Destroy target creature.",
+        };
+        var spell = new SpellRequirement
+        {
+            Name = fact.Name,
+            ManaValue = 2,
+            Pips = new Dictionary<ManaColor, int>(),
+            PlanRoles = PlanRole.Interaction,
+            IsInteractionSpell = true,
+        };
+        var roleOverride = new CutLabRoleOverride { Name = fact.Name, Removed = ["interaction-targeted"] };
+
+        SpellRequirement result = CutLabRoleOverridePlanRoles.Apply(spell, fact, ManabaseMode.Focused, roleOverride, ["protection"]);
+
+        Assert.Equal(PlanRole.Interaction, result.PlanRoles);
+        Assert.True(result.IsInteractionSpell);
     }
 }
