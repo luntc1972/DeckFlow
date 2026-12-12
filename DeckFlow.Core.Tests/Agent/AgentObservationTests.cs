@@ -13,6 +13,7 @@ using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CategoryKnowledgeApi;
 using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Web.Services.FeatureFlags;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -233,6 +234,8 @@ public sealed class AgentObservationTests : IDisposable
         if (remote)
         {
             var prod = CreateRun(AgentProvider.ProductionCategories, observations: 4, duration: TimeSpan.FromMinutes(3));
+            var flags = new FeatureFlagStore(DeckFlowDatabaseConnectionFactory.CreateFeatureFlagConnection(_root));
+            await flags.EnsureSchemaAsync();
             var request = DiscoveryRequest("Atraxa");
             var requests = 0;
             HttpResponseMessage Respond(HttpRequestMessage message)
@@ -244,6 +247,8 @@ public sealed class AgentObservationTests : IDisposable
             var first = await TransportSession(prod, Respond).ObserveDiscoverAsync(AgentKnowledgeSource.Prod, request);
             Assert.Null(first.Error);
             Assert.Null(first.Value!.ReusedEvidenceId);
+            Assert.True(first.Value.CanAssessRequiredGoal());
+            Assert.Single(prod.Open(_runId).Value!.ObservationCache);
             Assert.Equal(3, requests);
             var reopenedProd = NewStore();
             var sessionProd = TransportSession(reopenedProd, Respond);
