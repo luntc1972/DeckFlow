@@ -426,6 +426,41 @@ public sealed class MeasuredStyleProfileBuilderTests
         Assert.Null(await harness.ProfileStore.GetBySlugAsync("throws-detailed"));
     }
 
+    /// <summary>Verifies that detailed measurement uses cached decks without refreshing the source.</summary>
+    [Fact]
+    public async Task BuildDetailedFromCacheAsync_DoesNotCrawl()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await TestHarness.CreateAsync(now);
+        var slug = BrambleSeedCorpusFixture.CreatorSlug;
+        var platform = BrambleSeedCorpusFixture.Platform;
+        var username = BrambleSeedCorpusFixture.Username;
+        await harness.SeedSourceAsync(slug, username, [], []);
+        await harness.SeedCategoriesAsync();
+        await harness.SeedBaselineAsync();
+        var sample = BrambleSeedCorpusFixture.Samples[0];
+        // Why: A crawl would prune this deck because the upstream fixture lists no decks.
+        Assert.True(await harness.CacheStore.UpsertForAccountAsync(new CreatorDeckCacheEntry
+        {
+            CreatorSlug = slug,
+            Platform = platform,
+            DeckId = sample.DeckId,
+            ContentHash = "cached-hash",
+            Size = sample.CardCount,
+            ConfidenceMarker = "cached",
+            Entries = sample.Entries,
+            CachedUtc = now
+        }, username));
+        var builder = harness.CreateBuilder(new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>(StringComparer.Ordinal)));
+
+        var result = await builder.BuildDetailedFromCacheAsync(slug, platform);
+
+        Assert.Equal(sample.DeckId, Assert.Single(result.Samples).DeckId);
+        Assert.NotNull(await harness.ProfileStore.GetBySlugAsync(slug));
+        Assert.Null((await harness.SourceStore.GetBySlugAsync(slug))!.LastCrawledUtc);
+        Assert.Null(Assert.Single(await harness.SourceStore.ListAccountsAsync(slug)).LastCrawledUtc);
+    }
+
     private sealed class SequencingTrackingCommanderSpellbookService(List<string> log, object lockObject) : ICommanderSpellbookService
     {
         public async Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken)

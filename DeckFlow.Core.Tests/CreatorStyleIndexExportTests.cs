@@ -99,6 +99,7 @@ public sealed class CreatorStyleIndexExportTests : IDisposable
         {
             CreatorSlug = slug,
             DeckId = "deck-1",
+            Platform = "moxfield",
             ContentHash = "hash-1",
             Size = 100,
             ConfidenceMarker = "high",
@@ -167,11 +168,38 @@ public sealed class CreatorStyleIndexExportTests : IDisposable
             Assert.NotNull(writtenEntries);
             Assert.Equal(2, writtenEntries!.Length);
             var writtenDeckOne = Assert.Single(writtenEntries, e => e.DeckId == "deck-1");
+            Assert.Equal(deckOne.Platform, writtenDeckOne.Platform);
             Assert.NotEmpty(writtenDeckOne.Entries);
             Assert.Equal("Sol Ring", writtenDeckOne.Entries[0].Name);
             var writtenDeckTwo = Assert.Single(writtenEntries, e => e.DeckId == "deck-2");
+            Assert.Null(writtenDeckTwo.Platform);
             Assert.NotEmpty(writtenDeckTwo.Entries);
         }
+    }
+
+    [Fact]
+    public void LegacyDeckCacheJson_WithoutPlatform_DeserializesWithNullPlatform()
+    {
+        const string legacyJson = """
+            [
+              {
+                "creatorSlug": "exportcreator",
+                "deckId": "legacy",
+                "contentHash": "old-hash",
+                "size": 100,
+                "confidenceMarker": "high",
+                "entries": [],
+                "cachedUtc": "2026-12-11T00:00:00Z"
+              }
+            ]
+            """;
+
+        var entries = System.Text.Json.JsonSerializer.Deserialize<CreatorDeckCacheEntry[]>(legacyJson, CreatorStyleSeedJson.Options);
+
+        Assert.NotNull(entries);
+        var entry = Assert.Single(entries);
+        Assert.Equal("legacy", entry.DeckId);
+        Assert.Null(entry.Platform);
     }
 
     [Fact]

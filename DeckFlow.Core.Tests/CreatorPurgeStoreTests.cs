@@ -142,6 +142,28 @@ public sealed class CreatorPurgeStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task CreatorDeckCacheStore_DeleteByCreatorAsync_AlsoRemovesMemberships()
+    {
+        var store = new CreatorDeckCacheStore(_dbPath);
+        var canonical = CreateDeckCacheEntry("elk-canon", "target-canonical") with { Platform = "moxfield" };
+        var historical = CreateDeckCacheEntry("3-3-elk-old", "target-historical") with { Platform = "archidekt" };
+        var control = CreateDeckCacheEntry("control-canon", "control") with { Platform = "moxfield" };
+        Assert.True(await store.UpsertForAccountAsync(canonical, "alice"));
+        Assert.True(await store.UpsertForAccountAsync(canonical, "bob"));
+        Assert.True(await store.UpsertForAccountAsync(historical, "alice"));
+        Assert.True(await store.UpsertForAccountAsync(control, "alice"));
+
+        var deleted = await store.DeleteByCreatorAsync(Target);
+
+        Assert.Equal(2, deleted);
+        Assert.Empty(await store.GetByCreatorAsync(canonical.CreatorSlug));
+        Assert.Empty(await store.GetByCreatorAsync(historical.CreatorSlug));
+        Assert.Empty(await store.GetMembershipsAsync(canonical.CreatorSlug));
+        Assert.Empty(await store.GetMembershipsAsync(historical.CreatorSlug));
+        Assert.Equal(control.DeckId, Assert.Single(await store.GetMembershipsAsync(control.CreatorSlug)).DeckId);
+    }
+
+    [Fact]
     public async Task CreatorProfileSourceStore_DeleteByCreatorAsync_RemovesCanonicalAndHistoricalSlugsOnly()
     {
         var store = new CreatorProfileSourceStore(_dbPath);
@@ -155,6 +177,36 @@ public sealed class CreatorPurgeStoreTests : IDisposable
         Assert.Null(await store.GetBySlugAsync("elk-canon"));
         Assert.Null(await store.GetBySlugAsync("3-3-elk-old"));
         Assert.NotNull(await store.GetBySlugAsync("control-canon"));
+    }
+
+    /// <summary>Verifies that purging a builder also deletes its account rows.</summary>
+    [Fact]
+    public async Task CreatorProfileSourceStore_DeleteByCreatorAsync_AlsoRemovesAccounts()
+    {
+        var store = new CreatorProfileSourceStore(_dbPath);
+        await store.UpsertAsync(CreateProfileSource("elk-canon"));
+        await store.UpsertAsync(CreateProfileSource("3-3-elk-old"));
+        await store.UpsertAsync(CreateProfileSource("control-canon"));
+        await store.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "elk-canon",
+            Platform = "moxfield",
+            Username = "secondary",
+            AddedUtc = DateTimeOffset.UtcNow
+        });
+
+        var deleted = await store.DeleteByCreatorAsync(Target);
+
+        Assert.Equal(2, deleted);
+        // Why: The account list hides orphaned rows, so verify the physical purge directly.
+        await using var connection = new SqliteConnection($"Data Source={_dbPath}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT slug FROM creator_profile_account;";
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal("control-canon", reader.GetString(0));
+        Assert.False(await reader.ReadAsync());
     }
 
     private static ContentSiteIndexRow CreateIndexRow(string source, string artifactPath, string youtubeVideoId)

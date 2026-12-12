@@ -201,8 +201,9 @@ public sealed class CreatorProfileCoordinatorTests
         Assert.Equal(existing.LastCrawledUtc, store.Upserts[0].LastCrawledUtc);
     }
 
+    /// <summary>Verifies that editing the primary username replaces the account and clears freshness.</summary>
     [Fact]
-    public async Task Run_UsernameChange_ClearsLastCrawled()
+    public async Task Run_PrimaryUsernameChanged_ReplacesAccountAndClearsStamp()
     {
         var existing = new CreatorProfileSource
         {
@@ -227,10 +228,16 @@ public sealed class CreatorProfileCoordinatorTests
         });
 
         Assert.Null(store.Upserts[0].LastCrawledUtc);
+        Assert.Equal(("slug", "archidekt", "new-user", existing.ProfileUrl), Assert.Single(store.ReplacedPrimaries));
+        var primary = Assert.Single(await store.ListAccountsAsync("slug"));
+        Assert.True(primary.IsPrimary);
+        Assert.Equal("new-user", primary.Username);
+        Assert.Null(primary.LastCrawledUtc);
     }
 
+    /// <summary>Verifies that editing the platform replaces the primary account.</summary>
     [Fact]
-    public async Task Run_PlatformChange_ClearsLastCrawled()
+    public async Task Run_PrimaryPlatformChanged_ReplacesAccount()
     {
         var existing = new CreatorProfileSource
         {
@@ -255,10 +262,16 @@ public sealed class CreatorProfileCoordinatorTests
         });
 
         Assert.Null(store.Upserts[0].LastCrawledUtc);
+        Assert.Equal(("slug", "moxfield", "same-user", existing.ProfileUrl), Assert.Single(store.ReplacedPrimaries));
+        var primary = Assert.Single(await store.ListAccountsAsync("slug"));
+        Assert.True(primary.IsPrimary);
+        Assert.Equal("moxfield", primary.Platform);
+        Assert.Null(primary.LastCrawledUtc);
     }
 
+    /// <summary>Verifies that force refresh clears primary and secondary stamps while preserving identity.</summary>
     [Fact]
-    public async Task Run_ForceRefresh_ClearsLastCrawledRegardlessOfIdentity()
+    public async Task Run_ForceRefresh_ClearsAllStampsKeepsPrimary()
     {
         var existing = new CreatorProfileSource
         {
@@ -271,6 +284,14 @@ public sealed class CreatorProfileCoordinatorTests
             UpdatedUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
         };
         var store = new FakeCreatorProfileSourceStore(existing);
+        await store.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "slug",
+            Platform = "moxfield",
+            Username = "secondary",
+            LastCrawledUtc = existing.LastCrawledUtc,
+            AddedUtc = existing.UpdatedUtc
+        });
         var controller = Build(
             store,
             buildDetailedAsync: (slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform)));
@@ -284,7 +305,297 @@ public sealed class CreatorProfileCoordinatorTests
         });
 
         Assert.Null(store.Upserts[0].LastCrawledUtc);
+        Assert.Equal("slug", Assert.Single(store.ClearedAccountStamps));
+        Assert.Empty(store.ReplacedPrimaries);
+        var accounts = await store.ListAccountsAsync("slug");
+        Assert.Equal(2, accounts.Count);
+        var primary = Assert.Single(accounts, account => account.IsPrimary);
+        Assert.Equal("same-user", primary.Username);
+        Assert.Equal("archidekt", primary.Platform);
+        Assert.All(accounts, account => Assert.Null(account.LastCrawledUtc));
     }
+
+    /// <summary>Verifies that editing the primary leaves the secondary account and stamp intact.</summary>
+    [Fact]
+    public async Task Run_ExistingBuilderDifferentUsername_NeverAddsSecondAccount()
+    {
+        var existing = ExistingSourceForAccountTests("old-user");
+        var store = new FakeCreatorProfileSourceStore(existing);
+        await store.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = existing.Slug,
+            Platform = "moxfield",
+            Username = "secondary",
+            AddedUtc = existing.UpdatedUtc,
+            LastCrawledUtc = existing.LastCrawledUtc
+        });
+        var sut = Build(store);
+
+        var result = await sut.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = existing.Slug,
+            Username = "new-user",
+            Platform = existing.Platform
+        });
+
+        Assert.Null(result.ErrorMessage);
+        var added = Assert.Single(store.AddedAccounts);
+        Assert.Equal("secondary", added.Username);
+        var accounts = await store.ListAccountsAsync(existing.Slug);
+        Assert.Equal(2, accounts.Count);
+        Assert.Equal("new-user", Assert.Single(accounts, account => account.IsPrimary).Username);
+        Assert.Equal(existing.LastCrawledUtc, Assert.Single(accounts, account => !account.IsPrimary).LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that both metadata and primary changes are visible to measurement.</summary>
+    [Fact]
+    public async Task Run_DisplayNameAndPrimaryChangedTogether_PersistsBoth()
+    {
+        var existing = ExistingSourceForAccountTests("old-user") with { DisplayName = "Original name" };
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var sut = Build(store, buildDetailedAsync: async (slug, platform, cancellationToken) =>
+        {
+            var source = await store.GetBySlugAsync(slug, cancellationToken);
+            Assert.Equal("New name", source!.DisplayName);
+            Assert.Equal("new-user", source.ProfileUsername);
+            Assert.Equal("moxfield", platform);
+            return NewBuildResult(slug, platform);
+        });
+
+        var result = await sut.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = existing.Slug,
+            Username = "new-user",
+            Platform = "moxfield",
+            DisplayName = "New name"
+        });
+
+        Assert.Null(result.ErrorMessage);
+        Assert.Equal("New name", result.DisplayName);
+        var saved = Assert.Single(store.Upserts);
+        Assert.Equal("New name", saved.DisplayName);
+        Assert.Equal("new-user", saved.ProfileUsername);
+        Assert.Equal("moxfield", saved.Platform);
+    }
+
+    /// <summary>Verifies that force refresh clears the stamp copied from a legacy source.</summary>
+    [Fact]
+    public async Task Run_ForceRefreshLegacySource_ClearsMaterializedPrimaryStamp()
+    {
+        var existing = ExistingSourceForAccountTests("old-user");
+        // Why: Passing the source to the fake constructor alone leaves the primary account unmaterialized.
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var sut = Build(store);
+
+        var result = await sut.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = existing.Slug,
+            Username = existing.ProfileUsername,
+            Platform = existing.Platform,
+            ForceRefresh = true
+        });
+
+        Assert.Null(result.ErrorMessage);
+        Assert.Equal(existing.Slug, Assert.Single(store.ClearedAccountStamps));
+        Assert.Empty(store.ReplacedPrimaries);
+        Assert.Null(Assert.Single(await store.ListAccountsAsync(existing.Slug)).LastCrawledUtc);
+        Assert.Null(Assert.Single(store.Upserts).LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that an ASCII case-only edit preserves account identity and freshness.</summary>
+    [Fact]
+    public async Task Run_AsciiCaseOnlyChange_UpdatesAccountCasing()
+    {
+        var existing = ExistingSourceForAccountTests("some-user");
+        var store = new FakeCreatorProfileSourceStore(existing);
+        await store.ListAccountsAsync(existing.Slug);
+        var sut = Build(store);
+
+        var result = await sut.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = existing.Slug,
+            Username = "Some-User",
+            Platform = existing.Platform
+        });
+
+        Assert.Null(result.ErrorMessage);
+        Assert.Empty(store.ReplacedPrimaries);
+        var account = Assert.Single(await store.ListAccountsAsync(existing.Slug));
+        Assert.Equal("Some-User", account.Username);
+        Assert.Equal(existing.LastCrawledUtc, account.LastCrawledUtc);
+        Assert.Equal(existing.LastCrawledUtc, Assert.Single(store.Upserts).LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that non-ASCII case differences identify distinct accounts.</summary>
+    [Fact]
+    public async Task Run_NonAsciiCaseOnlyChange_TakesReplacePath()
+    {
+        var existing = ExistingSourceForAccountTests("Élodie");
+        var store = new FakeCreatorProfileSourceStore(existing);
+        var sut = Build(store);
+
+        var result = await sut.RunAsync(new CreatorProfileInputModel
+        {
+            Slug = existing.Slug,
+            Username = "élodie",
+            Platform = existing.Platform
+        });
+
+        Assert.Null(result.ErrorMessage);
+        Assert.Equal("élodie", Assert.Single(store.ReplacedPrimaries).Username);
+        var account = Assert.Single(await store.ListAccountsAsync(existing.Slug));
+        Assert.Equal("élodie", account.Username);
+        Assert.Null(account.LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that a duplicate account returns an operator error.</summary>
+    [Fact]
+    public async Task AddAccount_Duplicate_ReturnsError()
+    {
+        var store = new FakeCreatorProfileSourceStore(ExistingSourceForAccountTests("Snail"));
+        var coordinator = Build(store);
+
+        var error = await coordinator.AddAccountAsync(" SLUG ", " ARCHIDEKT ", " snail ");
+
+        Assert.Equal("Account already on this builder.", error);
+        Assert.Empty(store.AddedAccounts);
+    }
+
+    /// <summary>Verifies that a profile must exist before adding another account.</summary>
+    [Fact]
+    public async Task AddAccount_NoSource_ReturnsError()
+    {
+        var store = new FakeCreatorProfileSourceStore();
+        var coordinator = Build(store);
+
+        var error = await coordinator.AddAccountAsync("slug", "moxfield", "other");
+
+        Assert.Equal("Run the profile once before adding accounts.", error);
+        Assert.Empty(store.AddedAccounts);
+    }
+
+    /// <summary>Verifies that suppression blocks account additions before any write.</summary>
+    [Fact]
+    public async Task AddAccount_SuppressedBuilder_ReturnsErrorAndWritesNothing()
+    {
+        var store = new FakeCreatorProfileSourceStore(ExistingSourceForAccountTests("snail"));
+        var suppressionStore = new FakeCreatorSuppressionStore();
+        suppressionStore.Suppressed.Add("slug");
+        var coordinator = Build(store, suppressionStore: suppressionStore);
+
+        var error = await coordinator.AddAccountAsync(" SLUG ", "moxfield", "other");
+
+        Assert.Equal("This creator is suppressed and cannot be rebuilt.", error);
+        Assert.Empty(store.AddedAccounts);
+        Assert.Empty(store.Upserts);
+    }
+
+    /// <summary>Verifies that suppression blocks removal and cache-only measurement.</summary>
+    [Fact]
+    public async Task RemoveAccount_SuppressedBuilder_ReturnsErrorAndDoesNotRemeasure()
+    {
+        var store = new FakeCreatorProfileSourceStore(ExistingSourceForAccountTests("snail"));
+        await store.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "slug",
+            Platform = "moxfield",
+            Username = "other",
+            AddedUtc = DateTimeOffset.UnixEpoch,
+        });
+        var suppressionStore = new FakeCreatorSuppressionStore();
+        suppressionStore.Suppressed.Add("slug");
+        var coordinator = Build(
+            store,
+            suppressionStore: suppressionStore,
+            measureFromCacheAsync: (_, _, _) => throw new InvalidOperationException("Unexpected measurement."));
+
+        var result = await coordinator.RemoveAccountAsync(" SLUG ", "moxfield", "other");
+
+        Assert.Equal("This creator is suppressed and cannot be rebuilt.", result.Error);
+        Assert.Empty(store.RemovedAccounts);
+        Assert.Equal(2, (await store.ListAccountsAsync("slug")).Count);
+    }
+
+    /// <summary>Verifies that an unknown account cannot trigger removal or cache-only measurement.</summary>
+    [Fact]
+    public async Task RemoveAccount_UnknownAccount_ReturnsErrorWithoutRemeasure()
+    {
+        var store = new FakeCreatorProfileSourceStore(ExistingSourceForAccountTests("snail"));
+        var coordinator = Build(
+            store,
+            measureFromCacheAsync: (_, _, _) => throw new InvalidOperationException("Unexpected measurement."));
+
+        var result = await coordinator.RemoveAccountAsync("slug", "archidekt", "unknown");
+
+        Assert.Equal("No such account on this builder.", result.Error);
+        Assert.Empty(store.RemovedAccounts);
+        Assert.Equal("snail", Assert.Single(await store.ListAccountsAsync("slug")).Username);
+    }
+
+    /// <summary>Verifies that removal of the final account leaves the profile intact.</summary>
+    [Fact]
+    public async Task RemoveAccount_LastAccount_ReturnsError()
+    {
+        var store = new FakeCreatorProfileSourceStore(ExistingSourceForAccountTests("snail"));
+        var coordinator = Build(store, measureFromCacheAsync: (_, _, _) => throw new InvalidOperationException("Unexpected measurement."));
+
+        var result = await coordinator.RemoveAccountAsync("slug", "archidekt", "snail");
+
+        Assert.Equal("A deck builder needs at least one account.", result.Error);
+        Assert.Empty(store.RemovedAccounts);
+    }
+
+    /// <summary>Verifies that removal commits before measuring with the promoted platform and returns the measurement.</summary>
+    [Fact]
+    public async Task RemoveAccount_ReturnsMeasurementFromCacheWithPromotedPrimaryPlatform()
+    {
+        var store = new FakeCreatorProfileSourceStore(ExistingSourceForAccountTests("snail"));
+        await store.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "slug",
+            Platform = "moxfield",
+            Username = "other",
+            AddedUtc = new DateTimeOffset(2026, 9, 2, 12, 0, 0, TimeSpan.Zero)
+        });
+        var measurement = NewBuildResult("slug", "moxfield");
+        var measureCalls = 0;
+        var coordinator = Build(
+            store,
+            buildDetailedAsync: (_, _, _) => throw new InvalidOperationException("Unexpected crawl."),
+            measureFromCacheAsync: async (slug, platform, cancellationToken) =>
+            {
+                measureCalls++;
+                Assert.True(cancellationToken.CanBeCanceled);
+                Assert.Single(store.RemovedAccounts);
+                Assert.Equal("slug", slug);
+                Assert.Equal("moxfield", platform);
+                var source = await store.GetBySlugAsync(slug, cancellationToken);
+                Assert.NotNull(source);
+                Assert.Equal("other", source.ProfileUsername);
+                return measurement;
+            });
+
+        var result = await coordinator.RemoveAccountAsync("slug", " ARCHIDEKT ", "SNAIL");
+
+        Assert.Null(result.Error);
+        Assert.Same(measurement.Profile, result.Profile);
+        var report = Assert.IsType<DeckTendenciesReport>(result.Report);
+        Assert.Equal(measurement.Samples.Count, report.DeckCount);
+        Assert.Contains(report.Decks, deck => deck.DeckId == measurement.Samples[0].DeckId);
+        Assert.Equal(1, measureCalls);
+    }
+
+    private static CreatorProfileSource ExistingSourceForAccountTests(string username)
+        => new()
+        {
+            Slug = "slug",
+            Platform = "archidekt",
+            ProfileUsername = username,
+            FolderWeights = new Dictionary<int, double>(),
+            WeightsUncurated = true,
+            LastCrawledUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero),
+            UpdatedUtc = new DateTimeOffset(2026, 9, 1, 12, 0, 0, TimeSpan.Zero)
+        };
 
     [Fact]
     public async Task Run_BuildCanceled_ReRendersWithTimeoutMessage_AndNoReport()
@@ -547,7 +858,8 @@ public sealed class CreatorProfileCoordinatorTests
         TimeSpan? runTimeout = null,
         ICreatorSuppressionStore? suppressionStore = null,
         ICreatorSuppressionGate? suppressionGate = null,
-        ILogger<CreatorProfileCoordinator>? logger = null)
+        ILogger<CreatorProfileCoordinator>? logger = null,
+        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? measureFromCacheAsync = null)
     {
         return new CreatorProfileCoordinator(
             store ?? new FakeCreatorProfileSourceStore(),
@@ -555,7 +867,8 @@ public sealed class CreatorProfileCoordinatorTests
             timeProvider ?? new FakeSuppressionTimeProvider(new DateTimeOffset(2026, 9, 9, 12, 0, 0, TimeSpan.Zero)),
             logger ?? NullLogger<CreatorProfileCoordinator>.Instance,
             runTimeout,
-            suppressionGate ?? new FakeCreatorSuppressionGate(suppressionStore ?? new FakeCreatorSuppressionStore()));
+            suppressionGate ?? new FakeCreatorSuppressionGate(suppressionStore ?? new FakeCreatorSuppressionStore()),
+            measureFromCacheAsync ?? ((slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform))));
     }
 
     private static CreatorStyleProfile NewProfile(string slug, string platform) =>
@@ -616,7 +929,7 @@ public sealed class CreatorProfileCoordinatorTests
             Board = board,
         };
 
-    private static MeasuredStyleBuildResult NewBuildResult(string slug, string platform, CreatorStyleProfile? profile = null) =>
+    internal static MeasuredStyleBuildResult NewBuildResult(string slug, string platform, CreatorStyleProfile? profile = null) =>
         new()
         {
             Profile = profile ?? NewProfile(slug, platform),

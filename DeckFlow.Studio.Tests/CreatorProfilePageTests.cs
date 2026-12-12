@@ -1,10 +1,13 @@
 using Bunit;
 using AngleSharp.Html.Parser;
+using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Studio.Models;
 using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Studio.Tests.ViewModels;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -12,9 +15,11 @@ namespace DeckFlow.Studio.Tests;
 
 public sealed class CreatorProfilePageTests : BunitContext
 {
+    private readonly ProfileLinkTestServices _fixtures = new();
+
     public CreatorProfilePageTests()
     {
-        new ProfileLinkTestServices().Register(Services);
+        _fixtures.Register(Services);
     }
 
     [Fact]
@@ -280,6 +285,54 @@ public sealed class CreatorProfilePageTests : BunitContext
         Assert.Single(page.FindAll("#creator-profile-decks"));
     }
 
+    /// <summary>Verifies that removing the primary account refreshes the rendered measurement and primary identity.</summary>
+    [Fact]
+    public async Task CreatorProfilePage_RemoveAccount_RendersRemeasuredProfileAndReport()
+    {
+        var measurement = CreatorProfileCoordinatorTests.NewBuildResult("sample", "moxfield");
+        measurement = measurement with
+        {
+            Profile = measurement.Profile with
+            {
+                MeasuredMetrics = [measurement.Profile.MeasuredMetrics[0] with { Value = 3.5, NumDecks = 1 }],
+            },
+            Samples = [measurement.Samples[1]],
+        };
+        var page = await RenderWithTwoMeasuredAccountsAsync((_, _, _) => Task.FromResult(measurement));
+
+        page.Find("#creator-profile-accounts button.btn-outline-danger").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("3.5", page.Find("[aria-labelledby=creator-profile-metrics] [data-label=Value]").TextContent);
+            var deck = Assert.Single(page.FindAll("[aria-labelledby=creator-profile-decks] [data-label='Deck Id']"));
+            Assert.Equal("deck-2", deck.TextContent);
+            Assert.Equal("other", page.Find("#creator-profile-username").GetAttribute("value"));
+            Assert.Equal("moxfield", page.Find("#creator-profile-platform").GetAttribute("value"));
+            Assert.Equal("sample", page.Find("#creator-profile-slug").GetAttribute("value"));
+            Assert.Equal("Sample Builder", page.Find("#creator-profile-display-name").GetAttribute("value"));
+        });
+    }
+
+    /// <summary>Verifies that a failed re-measurement clears the previous results and explains how to refresh them.</summary>
+    [Fact]
+    public async Task CreatorProfilePage_RemoveAccountMeasurementFails_ClearsProfileAndShowsError()
+    {
+        var page = await RenderWithTwoMeasuredAccountsAsync(
+            (_, _, _) => throw new InvalidOperationException("Cache measurement failed."));
+
+        page.Find("#creator-profile-accounts button.btn-outline-danger").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal(
+                "The account was removed, but the profile could not be re-measured. Run the builder again to refresh it.",
+                page.Find("#creator-profile-accounts [role=alert]").TextContent.Trim());
+            Assert.Empty(page.FindAll("#creator-profile-summary, #creator-profile-metrics, #creator-profile-decks"));
+            Assert.Equal("other", page.Find("#creator-profile-username").GetAttribute("value"));
+        });
+    }
+
     [Fact]
     public void CreatorProfilePage_SuppressionReadCanceled_LogsWarningNotError()
     {
@@ -296,6 +349,135 @@ public sealed class CreatorProfilePageTests : BunitContext
         page.WaitForAssertion(() => Assert.Contains("Creator suppression check was canceled.", page.Find(".alert-danger").TextContent));
         Assert.Contains(LogLevel.Warning, logger.Levels);
         Assert.DoesNotContain(LogLevel.Error, logger.Levels);
+    }
+
+    /// <summary>Verifies that account rows identify the primary, crawl times, and remove actions.</summary>
+    [Fact]
+    public void CreatorProfileForm_WithAccounts_RendersListAndRemoveButtons()
+    {
+        CreatorProfileAccount[] accounts =
+        [
+            new()
+            {
+                Slug = "sample",
+                Platform = "archidekt",
+                Username = "alice",
+                AddedUtc = DateTimeOffset.UnixEpoch,
+                IsPrimary = true,
+                LastCrawledUtc = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero),
+            },
+            new()
+            {
+                Slug = "sample",
+                Platform = "moxfield",
+                Username = "alice2",
+                AddedUtc = DateTimeOffset.UnixEpoch,
+            },
+        ];
+        var form = Render<CreatorProfileForm>(p => p
+            .Add(x => x.Model, new CreatorProfileViewModel { Slug = "sample" })
+            .Add(x => x.Accounts, accounts));
+
+        Assert.Collection(form.FindAll("#creator-profile-accounts li"),
+            primary =>
+            {
+                Assert.Contains("archidekt: alice", primary.TextContent);
+                Assert.Contains("Primary", primary.TextContent);
+                Assert.Contains("2026-12-10", primary.TextContent);
+                Assert.NotNull(primary.QuerySelector("button"));
+            },
+            secondary =>
+            {
+                Assert.Contains("moxfield: alice2", secondary.TextContent);
+                Assert.DoesNotContain("Primary", secondary.TextContent);
+                Assert.Contains("Never crawled", secondary.TextContent);
+                Assert.NotNull(secondary.QuerySelector("button"));
+            });
+    }
+
+    /// <summary>Verifies that the last account has no remove action.</summary>
+    [Fact]
+    public void CreatorProfileForm_SingleAccount_HidesRemove()
+    {
+        var account = new CreatorProfileAccount
+        {
+            Slug = "sample",
+            Platform = "archidekt",
+            Username = "alice",
+            AddedUtc = DateTimeOffset.UnixEpoch,
+            IsPrimary = true,
+        };
+        var form = Render<CreatorProfileForm>(p => p
+            .Add(x => x.Model, new CreatorProfileViewModel { Slug = "sample" })
+            .Add(x => x.Accounts, new[] { account }));
+
+        var row = Assert.Single(form.FindAll("#creator-profile-accounts li"));
+        Assert.Contains("archidekt: alice", row.TextContent);
+        Assert.Null(row.QuerySelector("button"));
+    }
+
+    /// <summary>Verifies that the add action forwards the entered platform and username.</summary>
+    [Fact]
+    public void CreatorProfileForm_AddClicked_RaisesOnAddAccount()
+    {
+        var additions = new List<(string Platform, string Username)>();
+        var onAdd = EventCallback.Factory.Create<(string Platform, string Username)>(this, additions.Add);
+        var form = Render<CreatorProfileForm>(p => p
+            .Add(x => x.Model, new CreatorProfileViewModel())
+            .Add(x => x.OnAddAccount, onAdd));
+
+        form.Find("#creator-profile-add-platform").Change("moxfield");
+        form.Find("#creator-profile-add-username").Change("alice2");
+        form.Find("#creator-profile-add-account").Click();
+
+        Assert.Equal(("moxfield", "alice2"), Assert.Single(additions));
+    }
+
+    /// <summary>Verifies that the display name renders from and writes back to the model.</summary>
+    [Fact]
+    public void CreatorProfileForm_DisplayName_Binds()
+    {
+        var model = new CreatorProfileViewModel { DisplayName = "Alice" };
+        var form = Render<CreatorProfileForm>(p => p.Add(x => x.Model, model));
+
+        Assert.Equal("Alice", form.Find("#creator-profile-display-name").GetAttribute("value"));
+        form.Find("#creator-profile-display-name").Change("Alice Builds");
+
+        Assert.Equal("Alice Builds", model.DisplayName);
+    }
+
+    private async Task<IRenderedComponent<CreatorProfile>> RenderWithTwoMeasuredAccountsAsync(
+        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> measureFromCacheAsync)
+    {
+        await _fixtures.Sources.UpsertAsync(new CreatorProfileSource
+        {
+            Slug = "sample",
+            Platform = "archidekt",
+            ProfileUsername = "user",
+            UpdatedUtc = DateTimeOffset.UnixEpoch,
+        });
+        await _fixtures.Sources.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "sample",
+            Platform = "moxfield",
+            Username = "other",
+            AddedUtc = DateTimeOffset.UnixEpoch.AddDays(1),
+        });
+        Services.AddSingleton(CreatorProfileCoordinatorTests.Build(
+            store: _fixtures.Sources, measureFromCacheAsync: measureFromCacheAsync));
+
+        var page = Render<CreatorProfile>();
+        page.Find("#creator-profile-slug").Change("sample");
+        page.Find("#creator-profile-username").Change("user");
+        page.Find("#creator-profile-display-name").Change("Sample Builder");
+        page.Find("form").Submit();
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("12.346", page.Find("[aria-labelledby=creator-profile-metrics] [data-label=Value]").TextContent);
+            Assert.Equal(2, page.FindAll("[aria-labelledby=creator-profile-decks] [data-label='Deck Id']").Count);
+            Assert.Equal(2, page.FindAll("#creator-profile-accounts button.btn-outline-danger").Count);
+        });
+        return page;
     }
 
     private string RenderModel(CreatorProfileViewModel model) => Render<CreatorProfileForm>(p => p.Add(x => x.Model, model)).Markup;

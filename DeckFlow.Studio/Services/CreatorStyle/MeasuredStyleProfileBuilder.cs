@@ -134,7 +134,37 @@ public sealed class MeasuredStyleProfileBuilder
             .CrawlAsync(creatorSlug, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
-        IReadOnlyList<CreatorDeckSample> filteredSamples = StapleStripper.FilterOversized(crawledSamples);
+        return await MeasureAsync(creatorSlug, platform, crawledSamples, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Measures and persists a profile from cached decks without listing or importing decks.</summary>
+    /// <param name="creatorSlug">Creator slug.</param>
+    /// <param name="platform">Creator platform identifier.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The persisted profile together with its samples, card categories, and baseline.</returns>
+    public async Task<MeasuredStyleBuildResult> BuildDetailedFromCacheAsync(
+        string creatorSlug,
+        string platform,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(creatorSlug);
+        ArgumentException.ThrowIfNullOrWhiteSpace(platform);
+
+        // Why: Account removal has already updated the cache, so it can be measured without refreshing listings.
+        IReadOnlyList<CreatorDeckSample> cachedSamples = await _deckCrawler
+            .ServeCachedAsync(creatorSlug, cancellationToken)
+            .ConfigureAwait(false);
+
+        return await MeasureAsync(creatorSlug, platform, cachedSamples, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<MeasuredStyleBuildResult> MeasureAsync(
+        string creatorSlug,
+        string platform,
+        IReadOnlyList<CreatorDeckSample> samples,
+        CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<CreatorDeckSample> filteredSamples = StapleStripper.FilterOversized(samples);
         IReadOnlyList<CreatorDeckSample> flaggedSamples = StapleStripper.FlagNearPrecons(filteredSamples);
         IReadOnlyDictionary<string, IReadOnlyList<string>> cardCategories = await _categoryResolver
             .ResolveAsync(flaggedSamples, cancellationToken)
@@ -188,6 +218,7 @@ public sealed class MeasuredStyleProfileBuilder
         var profile = new CreatorStyleProfile
         {
             Slug = creatorSlug,
+            // Why: A mixed-platform builder's profile retains the primary account's platform.
             Platform = platform,
             MinDecks = rawDeckCount,
             InsufficientSample = rawDeckCount < CreatorStyleProfile.MinDeckFloor,

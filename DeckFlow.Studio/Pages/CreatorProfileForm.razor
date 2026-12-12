@@ -1,4 +1,5 @@
 @using System.Globalization
+@using DeckFlow.Core.Content
 @using DeckFlow.Studio.Models
 
 <div>
@@ -41,15 +42,19 @@
                 </select>
             }
         </div>
+        <div class="pb-3">
+            <label for="creator-profile-display-name">Display name</label>
+            <input id="creator-profile-display-name" type="text" class="form-control" disabled="@Busy" @bind="Model.DisplayName" />
+        </div>
         <div class="mb-3">
-            <label for="creator-profile-username">Username</label>
+            <label for="creator-profile-username">Primary account username</label>
             <input id="creator-profile-username" type="text" class="form-control" disabled="@Busy" autocomplete="off" @bind="Model.Username" />
         </div>
         <div class="mb-3">
-            <label for="creator-profile-platform">Platform</label>
+            <label for="creator-profile-platform">Primary account platform</label>
             <select id="creator-profile-platform" class="form-select" disabled="@Busy" @bind="Model.Platform">
-                <option value="archidekt">archidekt</option>
-                <option value="moxfield">moxfield</option>
+                <option value="@CreatorPlatforms.Archidekt">archidekt</option>
+                <option value="@CreatorPlatforms.Moxfield">moxfield</option>
             </select>
         </div>
         <div class="mb-3">
@@ -58,6 +63,62 @@
         </div>
         <button type="submit" class="btn btn-primary" disabled="@Busy">Run Crawl + Measure</button>
     </form>
+
+    @if (Accounts.Count > 0 || OnAddAccount.HasDelegate)
+    {
+        <section id="creator-profile-accounts" class="card p-3 mb-3" aria-labelledby="creator-profile-accounts-heading">
+            <h2 id="creator-profile-accounts-heading" class="h5 fw-semibold">Accounts</h2>
+            @if (!string.IsNullOrWhiteSpace(AccountError))
+            {
+                <div class="alert alert-danger" role="alert">@AccountError</div>
+            }
+            @if (HasAccountsForCurrentBuilder)
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var account in Accounts)
+                    {
+                        <li class="list-group-item d-flex flex-wrap gap-2 align-items-center">
+                            <span>@($"{account.Platform}: {account.Username}")</span>
+                            @if (account.IsPrimary)
+                            {
+                                <span class="badge text-bg-secondary">Primary</span>
+                            }
+                            @if (account.LastCrawledUtc is { } lastCrawledUtc)
+                            {
+                                <span class="text-muted">Last crawled @(lastCrawledUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)) UTC</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Never crawled</span>
+                            }
+                            @if (Accounts.Count > 1)
+                            {
+                                <button type="button" class="btn btn-outline-danger btn-sm ms-auto" disabled="@Busy"
+                                        @onclick="() => OnRemoveAccount.InvokeAsync(account)">Remove</button>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            <div class="row g-2 align-items-end">
+                <div class="col-auto">
+                    <label for="creator-profile-add-platform">Account platform</label>
+                    <select id="creator-profile-add-platform" class="form-select" disabled="@Busy" @bind="_addPlatform">
+                        <option value="@CreatorPlatforms.Archidekt">archidekt</option>
+                        <option value="@CreatorPlatforms.Moxfield">moxfield</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <label for="creator-profile-add-username">Account username</label>
+                    <input id="creator-profile-add-username" type="text" class="form-control" disabled="@Busy" autocomplete="off" @bind="_addUsername" />
+                </div>
+                <div class="col-auto">
+                    <button id="creator-profile-add-account" type="button" class="btn btn-outline-primary" disabled="@Busy"
+                            @onclick="AddAccountAsync">Add account</button>
+                </div>
+            </div>
+        </section>
+    }
 
 @if (Model.Profile is not null)
 {
@@ -275,6 +336,22 @@
     [Parameter]
     public EventCallback<string> OnCreatorPicked { get; set; }
 
+    /// <summary>Gets or sets the saved accounts for the builder.</summary>
+    [Parameter]
+    public IReadOnlyList<CreatorProfileAccount> Accounts { get; set; } = [];
+
+    /// <summary>Gets or sets the callback for removing a saved account.</summary>
+    [Parameter]
+    public EventCallback<CreatorProfileAccount> OnRemoveAccount { get; set; }
+
+    /// <summary>Gets or sets the callback for adding an account by platform and username.</summary>
+    [Parameter]
+    public EventCallback<(string Platform, string Username)> OnAddAccount { get; set; }
+
+    /// <summary>Gets or sets the error from the latest account operation.</summary>
+    [Parameter]
+    public string? AccountError { get; set; }
+
     [Parameter, EditorRequired]
     public CreatorProfileViewModel Model { get; set; } = new();
 
@@ -283,4 +360,13 @@
 
     [Parameter]
     public bool Busy { get; set; }
+
+    private string _addPlatform = "archidekt";
+    private string _addUsername = string.Empty;
+
+    // Why: Editing the slug manually leaves the account list loaded for the previous builder until it is refreshed.
+    private bool HasAccountsForCurrentBuilder => Accounts.Count > 0
+        && string.Equals(Accounts[0].Slug, Model.Slug.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private Task AddAccountAsync() => OnAddAccount.InvokeAsync((_addPlatform, _addUsername));
 }

@@ -128,6 +128,48 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
         Assert.Equal("deck-1", entry.DeckId);
     }
 
+    /// <summary>Verifies that deck counts are grouped by creator slug.</summary>
+    [Fact]
+    public async Task CountByCreatorAsync_ReturnsCountsPerSlug()
+    {
+        var entry = CreateMembershipEntry("shared") with { CreatorSlug = "creator-a" };
+        await _store.UpsertAsync(entry);
+        await _store.UpsertAsync(entry with { DeckId = "another" });
+        await _store.UpsertAsync(entry with { CreatorSlug = "creator-b" });
+
+        var counts = await _store.CountByCreatorAsync();
+
+        Assert.Equal(2, counts.Count);
+        Assert.Equal(2, counts["creator-a"]);
+        Assert.Equal(1, counts["creator-b"]);
+    }
+
+    /// <summary>Verifies that count results omit the same suppressed slug as deck reads.</summary>
+    [Fact]
+    public async Task CountByCreatorAsync_ExcludesSuppressedCreator()
+    {
+        var suppressions = new CreatorSuppressionStore(RelationalDatabaseConnection.FromSqlitePath(_dbPath));
+        var store = new CreatorDeckCacheStore(_dbPath, suppressionStore: suppressions);
+        var entry = CreateMembershipEntry() with { CreatorSlug = "suppressed" };
+        await store.UpsertAsync(entry);
+        await store.UpsertAsync(entry with { CreatorSlug = "control" });
+        await suppressions.SuppressAsync("suppressed", [], "test", DateTimeOffset.UtcNow, null);
+
+        var counts = await store.CountByCreatorAsync();
+
+        Assert.Empty(await store.GetByCreatorAsync("suppressed"));
+        Assert.False(counts.ContainsKey("suppressed"));
+        Assert.Equal((await store.GetByCreatorAsync("control")).Count, counts["control"]);
+        Assert.Single(counts);
+    }
+
+    /// <summary>Verifies that an empty cache has no creator counts.</summary>
+    [Fact]
+    public async Task CountByCreatorAsync_EmptyStore_ReturnsEmpty()
+    {
+        Assert.Empty(await _store.CountByCreatorAsync());
+    }
+
     [Fact]
     public async Task GetByCreatorAsync_SuppressedCreator_ReturnsEmptyAndControlRemainsAvailable()
     {
@@ -161,6 +203,328 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
 
         Assert.Equal(1, deleted);
         Assert.Empty(await _store.GetByCreatorAsync("creator-a"));
+    }
+
+    [Fact]
+    public async Task UpsertForAccountAsync_NewRow_RoundTripsPlatformAndMembership()
+    {
+        await CreateAccountTableAsync("ALICE");
+        var entry = CreateMembershipEntry() with { Platform = "Moxfield" };
+
+        Assert.True(await _store.UpsertForAccountAsync(entry, "Alice"));
+
+        AssertEntriesEqual(entry with { Platform = "moxfield" }, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug)));
+        AssertMembership(Assert.Single(await _store.GetMembershipsAsync(entry.CreatorSlug)), "Alice", entry.DeckId);
+    }
+
+    [Fact]
+    public async Task UpsertForAccountAsync_LegacyNullRow_ReturnsFalseAndLeavesRow()
+    {
+        var entry = CreateMembershipEntry() with { Platform = null };
+        await _store.UpsertAsync(entry);
+
+        Assert.False(await _store.UpsertForAccountAsync(entry with { Platform = "moxfield", ContentHash = "updated" }, "alice"));
+
+        AssertEntriesEqual(entry, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug)));
+        Assert.Empty(await _store.GetMembershipsAsync(entry.CreatorSlug));
+    }
+
+    [Fact]
+    public async Task UpsertForAccountAsync_SameRawIdOtherPlatform_ReturnsFalseAndKeepsRow()
+    {
+        var entry = CreateMembershipEntry();
+        Assert.True(await _store.UpsertForAccountAsync(entry, "alice"));
+
+        Assert.False(await _store.UpsertForAccountAsync(entry with { Platform = "archidekt", ContentHash = "updated" }, "bob"));
+
+        AssertEntriesEqual(entry, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug)));
+        AssertMembership(Assert.Single(await _store.GetMembershipsAsync(entry.CreatorSlug)), "alice", entry.DeckId);
+    }
+
+    [Fact]
+    public async Task UpsertForAccountAsync_AccountRowMissing_ReturnsFalseAndWritesNothing()
+    {
+        await CreateAccountTableAsync();
+        var entry = CreateMembershipEntry();
+
+        Assert.False(await _store.UpsertForAccountAsync(entry, "alice"));
+
+        Assert.Empty(await _store.GetByCreatorAsync(entry.CreatorSlug));
+        Assert.Empty(await _store.GetMembershipsAsync(entry.CreatorSlug));
+    }
+
+    [Fact]
+    public async Task ClaimLegacyRowsAsync_SetsPrimaryPlatformAndMembership()
+    {
+        var entry = CreateMembershipEntry() with { Platform = null };
+        var existing = CreateMembershipEntry("already-attributed") with { Platform = "archidekt" };
+        await _store.UpsertAsync(entry);
+        Assert.True(await _store.UpsertForAccountAsync(existing, "bob"));
+        await CreateAccountTableAsync("ALICE");
+
+        await _store.ClaimLegacyRowsAsync(entry.CreatorSlug, "Moxfield", "alice");
+
+        var rows = await _store.GetByCreatorAsync(entry.CreatorSlug);
+        AssertEntriesEqual(entry with { Platform = "moxfield" }, Assert.Single(rows, row => row.DeckId == entry.DeckId));
+        AssertEntriesEqual(existing, Assert.Single(rows, row => row.DeckId == existing.DeckId));
+        var memberships = await _store.GetMembershipsAsync(entry.CreatorSlug);
+        Assert.Equal(2, memberships.Count);
+        AssertMembership(Assert.Single(memberships, membership => membership.DeckId == entry.DeckId), "alice", entry.DeckId);
+    }
+
+    [Fact]
+    public async Task ClaimLegacyRowsAsync_Twice_IsIdempotent()
+    {
+        var entry = CreateMembershipEntry() with { Platform = null };
+        await _store.UpsertAsync(entry);
+
+        await _store.ClaimLegacyRowsAsync(entry.CreatorSlug, "moxfield", "Alice");
+        await _store.ClaimLegacyRowsAsync(entry.CreatorSlug, "moxfield", "alice");
+        await _store.ClaimLegacyRowsAsync(entry.CreatorSlug, "archidekt", "bob");
+
+        AssertEntriesEqual(entry with { Platform = "moxfield" }, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug)));
+        AssertMembership(Assert.Single(await _store.GetMembershipsAsync(entry.CreatorSlug)), "Alice", entry.DeckId);
+    }
+
+    [Fact]
+    public async Task ClaimLegacyRowsAsync_AccountRowMissing_LeavesRowsUnclaimed()
+    {
+        var entry = CreateMembershipEntry() with { Platform = null };
+        await _store.UpsertAsync(entry);
+        await CreateAccountTableAsync();
+
+        await _store.ClaimLegacyRowsAsync(entry.CreatorSlug, "moxfield", "alice");
+
+        AssertEntriesEqual(entry, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug)));
+        Assert.Empty(await _store.GetMembershipsAsync(entry.CreatorSlug));
+    }
+
+    [Fact]
+    public async Task AttributeAsync_SamePlatformRow_AddsMembershipWithoutContentChange()
+    {
+        var entry = CreateMembershipEntry();
+        Assert.True(await _store.UpsertForAccountAsync(entry, "alice"));
+
+        await _store.AttributeAsync(entry.CreatorSlug, "Moxfield", "Bob", [entry.DeckId, "missing"]);
+        await _store.AttributeAsync(entry.CreatorSlug, "moxfield", "bob", [entry.DeckId]);
+
+        AssertEntriesEqual(entry, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug)));
+        var memberships = await _store.GetMembershipsAsync(entry.CreatorSlug);
+        Assert.Equal(2, memberships.Count);
+        AssertMembership(Assert.Single(memberships, membership => membership.AccountUsername == "Bob"), "Bob", entry.DeckId);
+    }
+
+    [Fact]
+    public async Task AttributeAsync_OtherPlatformOrNullRow_AddsNoMembership()
+    {
+        var entry = CreateMembershipEntry();
+        var legacy = CreateMembershipEntry("legacy") with { Platform = null };
+        Assert.True(await _store.UpsertForAccountAsync(entry, "alice"));
+        await _store.UpsertAsync(legacy);
+
+        await _store.AttributeAsync(entry.CreatorSlug, "archidekt", "bob", [entry.DeckId, legacy.DeckId]);
+
+        AssertMembership(Assert.Single(await _store.GetMembershipsAsync(entry.CreatorSlug)), "alice", entry.DeckId);
+        AssertEntriesEqual(legacy, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug), row => row.DeckId == legacy.DeckId));
+    }
+
+    [Fact]
+    public async Task AttributeAsync_AccountRowMissing_AddsNoMembership()
+    {
+        var entry = CreateMembershipEntry();
+        await CreateAccountTableAsync("alice");
+        Assert.True(await _store.UpsertForAccountAsync(entry, "alice"));
+
+        await _store.AttributeAsync(entry.CreatorSlug, "moxfield", "bob", [entry.DeckId]);
+
+        AssertMembership(Assert.Single(await _store.GetMembershipsAsync(entry.CreatorSlug)), "alice", entry.DeckId);
+    }
+
+    [Fact]
+    public async Task PruneAccountAsync_SharedDeck_KeepsRowWhileOtherMembershipRemains()
+    {
+        var entry = CreateMembershipEntry();
+        Assert.True(await _store.UpsertForAccountAsync(entry, "a"));
+        Assert.True(await _store.UpsertForAccountAsync(entry, "b"));
+
+        Assert.Equal(0, await _store.PruneAccountAsync(entry.CreatorSlug, "moxfield", "A", []));
+
+        AssertEntriesEqual(entry, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug)));
+        AssertMembership(Assert.Single(await _store.GetMembershipsAsync(entry.CreatorSlug)), "b", entry.DeckId);
+    }
+
+    [Fact]
+    public async Task PruneAccountAsync_LastMembership_DeletesRow()
+    {
+        var entry = CreateMembershipEntry();
+        Assert.True(await _store.UpsertForAccountAsync(entry, "alice"));
+
+        Assert.Equal(1, await _store.PruneAccountAsync(entry.CreatorSlug, "moxfield", "alice", []));
+
+        Assert.Null(await _store.GetContentHashAsync(entry.CreatorSlug, entry.DeckId));
+        Assert.Empty(await _store.GetMembershipsAsync(entry.CreatorSlug));
+    }
+
+    [Fact]
+    public async Task PruneAccountAsync_LeavesUnclaimedLegacyRows()
+    {
+        var entry = CreateMembershipEntry() with { Platform = null };
+        await _store.UpsertAsync(entry);
+
+        Assert.Equal(0, await _store.PruneAccountAsync(entry.CreatorSlug, "moxfield", "alice", []));
+
+        AssertEntriesEqual(entry, Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug)));
+    }
+
+    [Fact]
+    public async Task GetByCreatorAsync_AfterPruneAccount_OmitsOrphanedRows()
+    {
+        var keep = CreateMembershipEntry("keep");
+        var drop = CreateMembershipEntry("drop");
+        Assert.True(await _store.UpsertForAccountAsync(keep, "alice"));
+        Assert.True(await _store.UpsertForAccountAsync(drop, "alice"));
+
+        Assert.Equal(1, await _store.PruneAccountAsync(keep.CreatorSlug, "moxfield", "alice", [keep.DeckId]));
+
+        AssertEntriesEqual(keep, Assert.Single(await _store.GetByCreatorAsync(keep.CreatorSlug)));
+        AssertMembership(Assert.Single(await _store.GetMembershipsAsync(keep.CreatorSlug)), "alice", keep.DeckId);
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_MembershipTableMissing_PrimaryDeletesLegacyRowsOnly()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        await CreateLegacyCacheTableAsync(connection);
+        using var transaction = connection.BeginTransaction();
+
+        await CreatorDeckMembershipCommands.DeleteAccountAsync(connection, transaction, "creator-a", "moxfield", "alice", wasPrimary: false);
+        await CreatorDeckMembershipCommands.DeleteAccountAsync(connection, transaction, "creator-b", "moxfield", "bob", wasPrimary: true);
+        await transaction.CommitAsync();
+
+        Assert.Equal("creator-a", await ExecuteScalarAsync(connection, "SELECT creator_slug FROM creator_deck_cache;"));
+        Assert.Equal(0L, await ExecuteScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'creator_deck_membership';"));
+        Assert.Equal(0L, await ExecuteScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('creator_deck_cache') WHERE name = 'platform';"));
+    }
+
+    [Fact]
+    public async Task DeleteExceptAsync_AlsoDeletesMembershipsOfDeletedRows()
+    {
+        var keep = CreateMembershipEntry("keep");
+        var drop = CreateMembershipEntry("drop");
+        Assert.True(await _store.UpsertForAccountAsync(keep, "alice"));
+        Assert.True(await _store.UpsertForAccountAsync(drop, "alice"));
+        Assert.True(await _store.UpsertForAccountAsync(drop, "bob"));
+
+        Assert.Equal(1, await _store.DeleteExceptAsync(keep.CreatorSlug, [keep.DeckId]));
+
+        AssertMembership(Assert.Single(await _store.GetMembershipsAsync(keep.CreatorSlug)), "alice", keep.DeckId);
+
+        Assert.Equal(1, await _store.DeleteExceptAsync(keep.CreatorSlug, []));
+        Assert.Empty(await _store.GetMembershipsAsync(keep.CreatorSlug));
+    }
+
+    [Fact]
+    public async Task EnsureSchemaAsync_LegacyTable_AddsPlatformColumnAndMembershipTable()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        await CreateLegacyCacheTableAsync(connection);
+
+        await _store.EnsureSchemaAsync();
+
+        Assert.Equal(1L, await ExecuteScalarAsync(connection, "SELECT COUNT(*) FROM pragma_table_info('creator_deck_cache') WHERE name = 'platform' AND type = 'TEXT' AND [notnull] = 0;"));
+        Assert.Equal(1L, await ExecuteScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'creator_deck_membership';"));
+        Assert.Null(Assert.Single(await _store.GetByCreatorAsync("creator-a")).Platform);
+    }
+
+    [Fact]
+    public async Task EnsureSchemaAsync_ColumnAddedConcurrently_DoesNotThrow()
+    {
+        await using var firstConnection = await OpenDatabaseAsync();
+        await CreateLegacyCacheTableAsync(firstConnection);
+        const string countPlatformColumns = "SELECT COUNT(*) FROM pragma_table_info('creator_deck_cache') WHERE name = 'platform';";
+        Assert.Equal(0L, await ExecuteScalarAsync(firstConnection, countPlatformColumns));
+
+        await using var secondConnection = await OpenDatabaseAsync();
+        await ExecuteSqlAsync(secondConnection, "ALTER TABLE creator_deck_cache ADD COLUMN platform TEXT NULL;");
+
+        // Why: replay the first connection's ALTER after its stale schema check to exercise the real duplicate-column error.
+        await CreatorDeckCacheStore.TryAddPlatformColumnAsync(firstConnection);
+        await _store.EnsureSchemaAsync();
+
+        Assert.Equal(1L, await ExecuteScalarAsync(firstConnection, countPlatformColumns));
+        Assert.Equal(1L, await ExecuteScalarAsync(firstConnection, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'creator_deck_membership';"));
+    }
+
+    private static CreatorDeckCacheEntry CreateMembershipEntry(string deckId = "d5")
+        => CreateEntry("creator-a", deckId, "hash", null, null, 100, "measured", CachedUtc, CreateEntries()) with { Platform = "moxfield" };
+
+    private static void AssertMembership(CreatorDeckMembership membership, string accountUsername, string deckId)
+    {
+        Assert.Equal("moxfield", membership.Platform);
+        Assert.Equal(accountUsername, membership.AccountUsername);
+        Assert.Equal(deckId, membership.DeckId);
+    }
+
+    private async Task<SqliteConnection> OpenDatabaseAsync(CancellationToken cancellationToken = default)
+    {
+        var connection = new SqliteConnection($"Data Source={Path.GetFullPath(_dbPath)}");
+        await connection.OpenAsync(cancellationToken);
+        return connection;
+    }
+
+    private async Task CreateAccountTableAsync(string? username = null, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await ExecuteSqlAsync(connection, """
+            CREATE TABLE creator_profile_account (
+                slug TEXT NOT NULL,
+                platform TEXT NOT NULL COLLATE NOCASE,
+                username TEXT NOT NULL COLLATE NOCASE,
+                PRIMARY KEY (slug, platform, username)
+            );
+            """, cancellationToken);
+        if (username is not null)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT INTO creator_profile_account VALUES ('creator-a', 'moxfield', @username);";
+            command.Parameters.AddWithValue("@username", username);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+    }
+
+    private static async Task CreateLegacyCacheTableAsync(SqliteConnection connection, CancellationToken cancellationToken = default)
+    {
+        await ExecuteSqlAsync(connection, """
+            CREATE TABLE creator_deck_cache (
+                creator_slug TEXT NOT NULL,
+                deck_id TEXT NOT NULL,
+                content_hash TEXT NOT NULL,
+                folder_id INTEGER NULL,
+                folder_name TEXT NULL,
+                size INTEGER NOT NULL,
+                confidence_marker TEXT NOT NULL,
+                entries_json TEXT NOT NULL,
+                cached_utc TEXT NOT NULL,
+                PRIMARY KEY (creator_slug, deck_id)
+            );
+            INSERT INTO creator_deck_cache VALUES
+                ('creator-a', 'd5', 'hash', NULL, NULL, 100, 'measured', '[]', '2026-07-11T18:05:00Z'),
+                ('creator-b', 'd5', 'hash', NULL, NULL, 100, 'measured', '[]', '2026-07-11T18:05:00Z');
+            """, cancellationToken);
+    }
+
+    private static async Task ExecuteSqlAsync(SqliteConnection connection, string sql, CancellationToken cancellationToken = default)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    private static async Task<object?> ExecuteScalarAsync(SqliteConnection connection, string sql, CancellationToken cancellationToken = default)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return await command.ExecuteScalarAsync(cancellationToken);
     }
 
     private static List<CreatorDeckCacheEntry> CreateDeckSet(string creatorSlug)
@@ -277,6 +641,7 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
     {
         Assert.Equal(expected.CreatorSlug, actual.CreatorSlug);
         Assert.Equal(expected.DeckId, actual.DeckId);
+        Assert.Equal(expected.Platform, actual.Platform);
         Assert.Equal(expected.ContentHash, actual.ContentHash);
         Assert.Equal(expected.FolderId, actual.FolderId);
         Assert.Equal(expected.FolderName, actual.FolderName);
