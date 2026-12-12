@@ -70,6 +70,10 @@ public sealed record CutLabProcessResult
     public IReadOnlyDictionary<string, IReadOnlyList<string>> RoleAssignmentsByCardName { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Effective roles sourced from oracle tags, keyed by card name.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> TagSourcedRolesByCardName { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Per-card text and printing details keyed by rendered card name.</summary>
     public IReadOnlyDictionary<string, CutLabCardTextView> CardTextByCardName { get; init; } =
         new Dictionary<string, CutLabCardTextView>(StringComparer.OrdinalIgnoreCase);
@@ -594,6 +598,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             ComboDataAvailable = analysisContext.Classification.ComboDataAvailable,
             CategoryDataAvailable = analysisContext.Classification.CategoryDataAvailable,
             RoleAssignmentsByCardName = analysisContext.RolesByCardName,
+            TagSourcedRolesByCardName = analysisContext.TagSourcedRolesByCardName,
             ActiveTriggerFamilies = analysisContext.ActiveTriggerFamilies,
             CardTextByCardName = cardTextByCardName,
             ComboBadgeByCardName = comboBadgeByCardName,

@@ -26,10 +26,44 @@ public sealed class CutLabUiPatchBuilderTests
     }
 
     [Fact]
+    public async Task UiPatch_IncludesTagRoleKeysAfterRoleEdit()
+    {
+        const string cardName = "Arcane Signet";
+        var builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList =>
+        {
+            CutLabAnalysisContext context = CreateAnalysisContext(workingList);
+            return context with
+            {
+                AnalyzedCards = context.AnalyzedCards.Select(card => card.Name == cardName
+                    ? card with { Roles = ["ramp", "draw", "protection"], TagSourcedRoles = ["draw", "protection"] }
+                    : card).ToArray(),
+                TagSourcedRolesByCardName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [cardName] = ["draw", "protection"],
+                },
+            };
+        }));
+        var state = CreateState() with { RoleOverrides = [new CutLabRoleOverride { Name = cardName, Removed = ["protection"] }] };
+
+        CutLabUiPatchDto patch = await builder.BuildAsync(state, "cEDH", ["Commander"], false);
+
+        Assert.NotNull(patch.TagRoleKeysByCardName);
+        Assert.Equal(["draw"], patch.TagRoleKeysByCardName["arcane signet"]);
+
+        state = state with { RoleOverrides = [new CutLabRoleOverride { Name = cardName, Removed = ["draw", "protection"] }] };
+        patch = await builder.BuildAsync(state, "cEDH", ["Commander"], false);
+
+        Assert.NotNull(patch.TagRoleKeysByCardName);
+        Assert.Empty(patch.TagRoleKeysByCardName);
+    }
+
+    [Fact]
     public async Task BuildAdjustPatch_Always_LeavesRoleKeysByCardNameEmpty()
     {
         var builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)));
-        Assert.Empty((await builder.BuildAdjustPatchAsync(CreateState(), ["Commander"])).RoleKeysByCardName);
+        CutLabUiPatchDto patch = await builder.BuildAdjustPatchAsync(CreateState(), ["Commander"]);
+        Assert.Empty(patch.RoleKeysByCardName);
+        Assert.Null(patch.TagRoleKeysByCardName);
     }
 
     [Fact]

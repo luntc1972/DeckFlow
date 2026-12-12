@@ -527,6 +527,75 @@ public sealed class CutLabViewModelTests
         Assert.DoesNotContain("first.", message);
     }
 
+    [Fact]
+    public void ViewModel_TagRoles_ExposedPerCard()
+    {
+        CutLabViewModel model = BuildTagRoleModel(["draw", "protection"]);
+
+        Assert.Equal(["draw", "protection"], model.TagRoleKeysByCardName["arcane signet"]);
+    }
+
+    [Fact]
+    public void ViewModel_FlagOff_NoTagRoleKeys()
+    {
+        Assert.Empty(BuildTagRoleModel().TagRoleKeysByCardName);
+    }
+
+    [Fact]
+    public void ModalData_IncludesTagRoleKeys()
+    {
+        CutLabViewModel model = BuildTagRoleModel(["draw", "protection"]);
+
+        string json = System.Text.Json.JsonSerializer.Serialize(model.BuildCardModalData());
+
+        Assert.Contains("\"tagRoleKeys\":\"draw,protection\"", json);
+    }
+
+    [Fact]
+    public void ModalData_NoTagRoles_OmitsKey()
+    {
+        CutLabViewModel model = BuildTagRoleModel();
+
+        var entry = model.BuildCardModalData()["Arcane Signet"];
+        Assert.Equal("ramp", entry["roleKeys"]);
+        Assert.DoesNotContain("tagRoleKeys", entry.Keys);
+    }
+
+    [Fact]
+    public void RoleMemberView_TagSourced_OnlyInMatchingGroup()
+    {
+        CutLabViewModel model = BuildTagRoleModel(["draw"]);
+
+        Assert.True(Assert.Single(model.RoleGroups.Single(group => group.RoleKey == "draw").Members).IsTagSourced);
+        Assert.False(Assert.Single(model.RoleGroups.Single(group => group.RoleKey == "ramp").Members).IsTagSourced);
+        Assert.False(Assert.Single(Assert.Single(model.TypeGroups).Members).IsTagSourced);
+    }
+
+    private static CutLabViewModel BuildTagRoleModel(IReadOnlyList<string>? tagRoles = null)
+    {
+        const string cardName = "Arcane Signet";
+        var result = new CutLabProcessResult
+        {
+            State = new CutLabState { Pool = [new CutLabPoolCard { Name = cardName, TypeLine = "Artifact" }] },
+            RoleAssignmentsByCardName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [cardName] = tagRoles is null ? ["ramp"] : ["ramp", .. tagRoles],
+            },
+        };
+        if (tagRoles is not null)
+        {
+            result = result with
+            {
+                TagSourcedRolesByCardName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [cardName] = tagRoles,
+                },
+            };
+        }
+
+        return CutLabViewModel.From(new CutLabRequest(), result);
+    }
+
     private static IReadOnlyList<CutLabFloorRowView> BuildRows(
         IReadOnlyList<CutLabResolvedFloor> resolvedFloors,
         IReadOnlyDictionary<string, int>? countsByRole = null)

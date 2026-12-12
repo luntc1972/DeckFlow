@@ -1079,6 +1079,67 @@ public sealed class CutLabViewRenderTests
         Assert.DoesNotContain("Reject &amp; lock", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RoleList_HandAndTagRoles_MarksOnlyTagRole()
+    {
+        CutLabViewModel model = BuildRoleMarkerModel(["draw"]);
+
+        string html = await RenderAsync(model);
+
+        Assert.Matches("""<div class="cutlab-role-list">\s*Ramp (?:·|&#xB7;) Card draw<span class="cutlab-role-list__tag" aria-label="role from oracle tags">(?:◆|&#x25C6;)</span>\s*</div>""", html);
+        Assert.Matches("""<span class="cutlab-role-edited-chip">Edited</span>\s*<span class="cutlab-role-tag-chip" title="Role from Scryfall oracle tags: Card draw">Tag role</span>""", html);
+        Assert.Matches("""aria-label="Heliod, Sun-Crowned, role from oracle tags"[^>]*>Heliod, Sun-Crowned (?:◆|&#x25C6;)</button>""", html);
+        Assert.Single(Regex.Matches(html, """<p class="cutlab-role-group__help">◆ = role from Scryfall oracle tags.</p>""").Cast<Match>());
+    }
+
+    [Fact]
+    public async Task RoleList_NoTagRoles_PlainTextUnchanged()
+    {
+        string html = await RenderAsync(BuildRoleMarkerModel());
+
+        Assert.Matches("""<div class="cutlab-role-list">Ramp (?:·|&#xB7;) Card draw</div>""", html);
+        Assert.DoesNotContain("cutlab-role-list__tag", html);
+        Assert.DoesNotContain("cutlab-role-tag-chip", html);
+        Assert.DoesNotContain("role from oracle tags", html);
+
+        string chip = Regex.Match(html, """<button[^>]*class="kb-chip cutlab-role-chip"[^>]*data-cut-lab-chip-card="Heliod, Sun-Crowned"[^>]*>Heliod, Sun-Crowned</button>""").Value;
+        Assert.NotEmpty(chip);
+        Assert.DoesNotContain("aria-label=", chip);
+        Assert.DoesNotContain("◆ = role from Scryfall oracle tags.", html);
+    }
+
+    private static CutLabViewModel BuildRoleMarkerModel(IReadOnlyList<string>? tagRoles = null)
+    {
+        IReadOnlyList<string> roles = ["ramp", "draw"];
+        var result = new CutLabProcessResult
+        {
+            HasResult = true,
+            State = new CutLabState { Pool = BuildTwinBadgeModel().Pool },
+            RoleAssignmentsByCardName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [HeliodRawName] = roles,
+            },
+        };
+        if (tagRoles is not null)
+        {
+            result = result with
+            {
+                TagSourcedRolesByCardName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [HeliodRawName] = tagRoles,
+                },
+            };
+        }
+
+        return CutLabViewModel.From(new CutLabRequest(), result) with
+        {
+            RoleOverrideCardsByName = new Dictionary<string, CutLabRoleOverrideCardView>
+            {
+                [HeliodRawName] = new(HeliodRawName, false, true),
+            },
+        };
+    }
+
     private static CutLabViewModel BuildTwinBadgeModel(IReadOnlyDictionary<string, CutLabCardTextView>? cardTextByCardName = null)
     {
         var twinFinding = new CutLabFindingView

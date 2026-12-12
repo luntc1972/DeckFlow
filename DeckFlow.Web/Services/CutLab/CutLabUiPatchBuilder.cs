@@ -281,6 +281,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         {
             CutLabStateJson = CutLabStateSerializer.Serialize(state),
             RoleKeysByCardName = new Dictionary<string, IReadOnlyList<string>>(context.RolesByCardName, StringComparer.OrdinalIgnoreCase),
+            TagRoleKeysByCardName = new Dictionary<string, IReadOnlyList<string>>(context.TagSourcedRolesByCardName, StringComparer.OrdinalIgnoreCase),
             CurrentCount = projection.CurrentCount,
             CardsRemaining = projection.CardsRemaining,
             ActualLands = snapshotResult.ActualLands,
