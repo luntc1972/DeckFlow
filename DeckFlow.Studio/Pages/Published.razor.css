@@ -99,6 +99,16 @@
     text-decoration: underline;
 }
 
+@media (min-width: 992px) {
+    .published-detail-pane {
+        /* Why: Keep the selected artifact visible while the artifact list scrolls. */
+        position: sticky;
+        top: var(--sp-3);
+        max-height: calc(100vh - 2 * var(--sp-3));
+        overflow-y: auto;
+    }
+}
+
 .published-detail-title {
     font-size: var(--fs-display);
 }
@@ -130,8 +140,8 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-family: monospace;
-    max-height: 60vh;
-    overflow: auto;
+    /* Why: Let the prompt flow like notes and use the same vertical scroll container. */
+    overflow-x: auto;
     padding: var(--sp-3);
     border: 1px solid var(--studio-border);
     background: var(--studio-input);

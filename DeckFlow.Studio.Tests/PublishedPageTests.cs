@@ -18,6 +18,7 @@ public sealed class PublishedPageTests : BunitContext
             Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root.FullName));
             Services.AddSingleton<PublishedArtifactCatalog>();
             Services.AddSingleton<PublishedArtifactMover>();
+            JSInterop.SetupVoid("studioScroll.intoViewIfHidden", _ => true).SetVoidResult();
             var cut = Render<Published>();
             cut.WaitForAssertion(() => Assert.Contains("Published (1)", cut.Markup));
             async Task ClickAsync(string label) => await cut.InvokeAsync(() =>
@@ -62,6 +63,38 @@ public sealed class PublishedPageTests : BunitContext
     }
 
     [Fact]
+    public async Task Published_Selection_RendersDetailPaneAndRequestsScrollOncePerClick()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var published = Directory.CreateDirectory(Path.Combine(root.FullName, "content-kb", "creator"));
+            await File.WriteAllTextAsync(Path.Combine(published.FullName, "a.md"), "---\ntitle: Artifact A\n---\nNotes");
+            Services.AddSingleton<IPrivateKbRootProvider>(new StudioPrivateKbRootProvider(null, root.FullName));
+            Services.AddSingleton<PublishedArtifactCatalog>();
+            Services.AddSingleton<PublishedArtifactMover>();
+            const string scrollIdentifier = "studioScroll.intoViewIfHidden";
+            JSInterop.SetupVoid(scrollIdentifier, _ => true).SetVoidResult();
+
+            var cut = Render<Published>();
+            cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            Assert.Empty(cut.FindAll(".published-detail-pane"));
+            Assert.Empty(JSInterop.Invocations[scrollIdentifier]);
+
+            await cut.InvokeAsync(() => cut.Find(".list-group-item button").Click());
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Equal("Artifact A", cut.Find(".published-detail-pane h3").TextContent);
+                Assert.Single(JSInterop.Invocations[scrollIdentifier]);
+            });
+
+            await cut.InvokeAsync(() => cut.Find(".list-group-item button").Click());
+            cut.WaitForAssertion(() => Assert.Equal(2, JSInterop.Invocations[scrollIdentifier].Count));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public async Task Published_MoveCollision_ShowsDangerAndKeepsSelection()
     {
         var root = Directory.CreateTempSubdirectory();
@@ -76,6 +109,7 @@ public sealed class PublishedPageTests : BunitContext
             Services.AddSingleton<PublishedArtifactMover>();
             var cut = Render<Published>();
             cut.WaitForAssertion(() => Assert.Single(cut.FindAll(".list-group-item button")));
+            JSInterop.SetupVoid("studioScroll.intoViewIfHidden", _ => true).SetVoidResult();
             await cut.InvokeAsync(() => cut.Find(".list-group-item button").Click());
             await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent.Trim() == "Unpublish").Click());
             await cut.InvokeAsync(() => cut.FindAll("button").Single(button => button.TextContent.Trim() == "Confirm unpublish").Click());
@@ -158,6 +192,7 @@ public sealed class PublishedPageTests : BunitContext
             Assert.Contains("(0)", Chip("Upgraded").TextContent);
             Assert.Contains("all must match", cut.Find(".published-filter-summary").TextContent);
 
+            JSInterop.SetupVoid("studioScroll.intoViewIfHidden", _ => true).SetVoidResult();
             await cut.InvokeAsync(() => cut.Find(".list-group-item button").Click());
             cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".published-body h2")));
             Assert.Equal("Artifact A", cut.Find("h3.published-detail-title").TextContent);
