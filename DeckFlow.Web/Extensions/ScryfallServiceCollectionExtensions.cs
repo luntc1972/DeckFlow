@@ -54,11 +54,14 @@ public static class ScryfallServiceCollectionExtensions
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
                 sp.GetRequiredService<ResiliencePipelineProvider<string>>()));
         services.AddSingleton<CardLookupCache>();
-        services.AddSingleton<ICardLookupService>(sp =>
+        services.AddSingleton(sp =>
             new ScryfallCardLookupService(
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
                 sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
-                sp.GetRequiredService<CardLookupCache>()));
+                sp.GetRequiredService<CardLookupCache>(),
+                rulingsCache: sp.GetRequiredService<IMemoryCache>()));
+        services.AddSingleton<ICardLookupService>(sp => sp.GetRequiredService<ScryfallCardLookupService>());
+        services.AddSingleton<IScryfallRulingsSource>(sp => sp.GetRequiredService<ScryfallCardLookupService>());
         // Why: a partial container without the flag cache must still compose.
         services.AddSingleton(sp => new ScryfallCollectionCardCache(
             sp.GetService<IFeatureFlagCache>(),

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Parsing;
+using Microsoft.Extensions.Caching.Memory;
 using Polly;
 using Polly.Registry;
 using RestSharp;
@@ -41,9 +42,11 @@ public sealed record SingleCardLookupResult(string CardName, string VerifiedText
 /// <summary>
 /// Looks up card lists via Scryfall's collection endpoint.
 /// </summary>
-public sealed class ScryfallCardLookupService : ICardLookupService
+public sealed class ScryfallCardLookupService : ICardLookupService, IScryfallRulingsSource
 {
     private const int MaxCardsPerSubmission = 100;
+    // Why: Published rulings change infrequently. A day limits how long an update can stay hidden.
+    private static readonly TimeSpan RulingsCacheTtl = TimeSpan.FromDays(1);
     private static readonly Regex AbilityWordRegex = new(@"^(?<term>[A-Za-z][A-Za-z' -]{1,40})\s+—\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex TrailingFoilMarkerRegex = new(@"\s+\*[A-Za-z]\*\s*$", RegexOptions.Compiled);
     private static readonly Regex TrailingSetCollectorRegex = new(@"\s+\([A-Za-z0-9]+\)\s+\S+\s*$", RegexOptions.Compiled);
@@ -52,6 +55,7 @@ public sealed class ScryfallCardLookupService : ICardLookupService
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>> _executeNamedAsync;
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallRulingsResponse>>> _executeRulingsAsync;
     private readonly CardLookupCache _cache;
+    private readonly IMemoryCache? _rulingsCache;
 
     internal ScryfallCardLookupService(
         IScryfallRestClientFactory scryfallRestClientFactory,
@@ -61,11 +65,13 @@ public sealed class ScryfallCardLookupService : ICardLookupService
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeAsyncOverride = null,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsyncOverride = null,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCard>>>? executeNamedAsyncOverride = null,
-        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallRulingsResponse>>>? executeRulingsAsyncOverride = null)
+        Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallRulingsResponse>>>? executeRulingsAsyncOverride = null,
+        IMemoryCache? rulingsCache = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallRestClientFactory);
         ArgumentNullException.ThrowIfNull(pipelineProvider);
         _cache = cache ?? new CardLookupCache();
+        _rulingsCache = rulingsCache;
         var pipeline = pipelineProvider.GetPipeline<RestResponse>("scryfall") ?? ResiliencePipeline<RestResponse>.Empty;
         var client = restClientOverride ?? scryfallRestClientFactory.Create();
         _executeAsync = executeAsyncOverride ?? ((request, cancellationToken) =>
@@ -238,6 +244,43 @@ public sealed class ScryfallCardLookupService : ICardLookupService
         return new SingleCardLookupResult(resolvedCard.Name, FormatCard(resolvedCard, null, rulings), mechanics);
     }
 
+    /// <inheritdoc />
+    public async Task<ScryfallRulingsResult> GetRulingsAsync(string scryfallId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Guid.TryParseExact(scryfallId, "D", out var cardId))
+        {
+            return ScryfallRulingsResult.Unavailable;
+        }
+
+        var cacheKey = (typeof(ScryfallRulingsResult), cardId);
+        if (_rulingsCache?.TryGetValue<ScryfallRulingsResult>(cacheKey, out var cached) == true && cached is not null)
+        {
+            return cached;
+        }
+
+        RestResponse<ScryfallRulingsResponse> response;
+        try
+        {
+            response = await ExecuteRulingsRequestAsync(cardId.ToString("D"), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ScryfallRulingsResult.Unavailable;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!response.IsSuccessful || response.Data?.Data is not { } rulings)
+        {
+            return ScryfallRulingsResult.Unavailable;
+        }
+
+        var result = new ScryfallRulingsResult(true, Array.AsReadOnly(rulings.ToArray()));
+        _rulingsCache?.Set(cacheKey, result, RulingsCacheTtl);
+        return result;
+    }
+
     private async Task<IReadOnlyList<ScryfallRuling>> GetCachedRulingsAsync(
         ScryfallCard card,
         Dictionary<string, IReadOnlyList<ScryfallRuling>> cache,
@@ -260,14 +303,19 @@ public sealed class ScryfallCardLookupService : ICardLookupService
 
     private async Task<IReadOnlyList<ScryfallRuling>> FetchRulingsAsync(string cardId, CancellationToken cancellationToken)
     {
-        var request = new RestRequest($"cards/{cardId}/rulings", Method.Get);
-        var response = await _executeRulingsAsync(request, cancellationToken).ConfigureAwait(false);
+        var response = await ExecuteRulingsRequestAsync(cardId, cancellationToken).ConfigureAwait(false);
         if ((int)response.StatusCode < 200 || (int)response.StatusCode >= 300 || response.Data is null)
         {
             return Array.Empty<ScryfallRuling>();
         }
 
         return response.Data.Data ?? (IReadOnlyList<ScryfallRuling>)Array.Empty<ScryfallRuling>();
+    }
+
+    private Task<RestResponse<ScryfallRulingsResponse>> ExecuteRulingsRequestAsync(string cardId, CancellationToken cancellationToken)
+    {
+        var request = new RestRequest($"cards/{cardId}/rulings", Method.Get);
+        return _executeRulingsAsync(request, cancellationToken);
     }
 
     private static string NormalizeName(string cardName)
