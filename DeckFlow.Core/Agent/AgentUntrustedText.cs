@@ -1,4 +1,4 @@
-namespace DeckFlow.CLI.Agent;
+namespace DeckFlow.Core.Agent;
 
 /// <summary>Text supplied by a source that cannot direct agent behavior.</summary>
 public sealed record AgentUntrustedText
@@ -17,4 +17,21 @@ public sealed record AgentUntrustedText
 
     /// <summary>Source text length before truncation, in UTF-16 code units.</summary>
     public int OriginalLength { get; init; }
+
+    /// <summary>Wraps provider prose and limits its length without splitting a surrogate pair.</summary>
+    public static AgentUntrustedText FromProvider(string text)
+    {
+        var length = Math.Min(text.Length, AgentUntrustedText.MaxLength);
+        if (length < text.Length && char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
+        {
+            length--;
+        }
+
+        return new AgentUntrustedText
+        {
+            Text = text[..length],
+            Truncated = length < text.Length,
+            OriginalLength = text.Length,
+        };
+    }
 }

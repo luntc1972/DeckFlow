@@ -1,3 +1,5 @@
+using DeckFlow.Core.Agent;
+
 namespace DeckFlow.CLI.Agent;
 
 /// <summary>Card-level commander category knowledge admitted to the session.</summary>

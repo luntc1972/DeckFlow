@@ -81,6 +81,13 @@ public static class AgentRunInitializer
             return Reject(AgentErrorCode.UnsupportedProvider);
         }
 
+        if (request.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence)
+            && !request.Providers.Any(permission => permission.Provider == AgentProvider.Spellbook
+                && permission.AllowedData.Contains(AgentProviderData.CardName)))
+        {
+            return Reject(AgentErrorCode.UnsupportedHardCriterion);
+        }
+
         foreach (var goal in request.Goals)
         {
             if (goal.IsHard && goal.Kind is AgentGoalKind.Bracket or AgentGoalKind.StrategicAssessment)

@@ -1,3 +1,5 @@
+using DeckFlow.Core.Agent;
+
 namespace DeckFlow.CLI.Agent;
 
 /// <summary>Deck entry context admitted to the session.</summary>

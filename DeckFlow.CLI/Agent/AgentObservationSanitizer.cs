@@ -1,5 +1,6 @@
 using DeckFlow.CLI.AgentTools.Commands;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Agent;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -23,9 +24,12 @@ internal sealed class AgentObservationSanitizer : IAgentObservationSanitizer
     private static ObservedCommanderCategories SanitizeCategories(CommanderCategoriesData categories) =>
         new(categories.CommanderName,
             categories.Rows.Select(row =>
-                new ObservedCategoryKnowledgeRow(Wrap(row.Category), row.CardName, row.Count, row.DeckCount)).ToArray(),
+                new ObservedCategoryKnowledgeRow(
+                    AgentUntrustedText.FromProvider(row.Category), row.CardName, row.Count, row.DeckCount)).ToArray(),
             categories.Summaries.Select(summary =>
-                new ObservedCommanderCategorySummary(Wrap(summary.Category), summary.Count, summary.DeckCount, summary.DeckShare)).ToArray(),
+                new ObservedCommanderCategorySummary(
+                    AgentUntrustedText.FromProvider(summary.Category),
+                    summary.Count, summary.DeckCount, summary.DeckShare)).ToArray(),
             categories.HarvestedDeckCount, categories.CardDeckTotals);
 
     private static ObservedDiscovery SanitizeDiscovery(DiscoverData discovery) =>
@@ -37,9 +41,9 @@ internal sealed class AgentObservationSanitizer : IAgentObservationSanitizer
         new(candidate.Name, candidate.OracleId, candidate.ScryfallId, candidate.ManaValue, candidate.TypeLine,
             candidate.ColorIdentity, candidate.CommanderLegality, candidate.Roles,
             candidate.Evidence.Where(evidence => !IsCategoryEvidence(evidence)).ToArray(),
-            candidate.Evidence.Where(IsCategoryEvidence).Select(Wrap).ToArray(),
+            candidate.Evidence.Where(IsCategoryEvidence).Select(AgentUntrustedText.FromProvider).ToArray(),
             candidate.CommanderObservationCount, candidate.MaxCategoryDeckCount,
-            candidate.CommanderCategories.Select(Wrap).ToArray());
+            candidate.CommanderCategories.Select(AgentUntrustedText.FromProvider).ToArray());
 
     private static bool IsCategoryEvidence(string evidence) =>
         evidence.StartsWith(CommanderCategoryPrefix, StringComparison.Ordinal);
@@ -58,24 +62,8 @@ internal sealed class AgentObservationSanitizer : IAgentObservationSanitizer
                 }).ToArray(),
             spellbook.Entries.Select(entry =>
                 new ObservedDeckEntry(entry.Name, entry.Quantity, entry.Board,
-                    entry.Category is { } category ? Wrap(category) : null)).ToArray())
+                    entry.Category is { } category ? AgentUntrustedText.FromProvider(category) : null)).ToArray())
         {
             Truncation = spellbook.Combos.Truncation,
         };
-
-    private static AgentUntrustedText Wrap(string text)
-    {
-        var length = Math.Min(text.Length, AgentUntrustedText.MaxLength);
-        if (length < text.Length && char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
-        {
-            length--;
-        }
-
-        return new AgentUntrustedText
-        {
-            Text = text[..length],
-            Truncated = length < text.Length,
-            OriginalLength = text.Length,
-        };
-    }
 }

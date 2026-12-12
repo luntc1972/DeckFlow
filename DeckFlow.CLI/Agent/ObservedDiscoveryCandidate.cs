@@ -1,3 +1,5 @@
+using DeckFlow.Core.Agent;
+
 namespace DeckFlow.CLI.Agent;
 
 /// <summary>A discovery candidate admitted to the session.</summary>

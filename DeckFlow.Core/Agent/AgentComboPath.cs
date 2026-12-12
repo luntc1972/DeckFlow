@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>A reported or proposed route through a combo package.</summary>
@@ -24,11 +26,28 @@ public sealed record AgentComboPath
     /// <summary>Reported result types.</summary>
     public IReadOnlyList<string> Results { get; init; } = [];
 
-    /// <summary>Reported prerequisite text, when supplied.</summary>
-    public IReadOnlyList<string> Conditions { get; init; } = [];
+    private readonly IReadOnlyList<string> _userConfirmedConditions = [];
 
-    /// <summary>Reported execution instructions, when supplied.</summary>
-    public string? Instructions { get; init; }
+    /// <summary>Plain-text display of conditions. Use the typed properties for evidence and serialization.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string> Conditions
+    {
+        get => UntrustedPrerequisites.Count == 0
+            ? UserConfirmedConditions
+            : UntrustedPrerequisites.Select(prerequisite => prerequisite.Text).ToArray();
+        init => _userConfirmedConditions = value;
+    }
+
+    /// <summary>Conditions sealed by the user.</summary>
+    [JsonPropertyName("conditions")]
+    public IReadOnlyList<string> UserConfirmedConditions
+    {
+        get => Authority == AgentAuthority.User ? _userConfirmedConditions : [];
+        init => _userConfirmedConditions = value;
+    }
+
+    /// <summary>Bounded, untrusted prerequisite prose from the provider.</summary>
+    public IReadOnlyList<AgentUntrustedText> UntrustedPrerequisites { get; init; } = [];
 
     /// <summary>Reported mana requirement, when supplied.</summary>
     public string? ManaNeeded { get; init; }

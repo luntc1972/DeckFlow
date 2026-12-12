@@ -284,11 +284,12 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         }
 
         var (included, includedTotal) = results.TryGetProperty("included", out var inc) && inc.ValueKind == JsonValueKind.Array
-            ? CountAndCap(ParseVariants(inc), MaxIncluded)
+            ? (ParseVariants(inc).Take(MaxIncluded).ToArray(), (int?)inc.GetArrayLength())
             : (Array.Empty<SpellbookCombo>(), (int?)null);
 
         var (almostIncluded, almostTotal) = results.TryGetProperty("almostIncluded", out var almost) && almost.ValueKind == JsonValueKind.Array
-            ? CountAndCap(ParseAlmostVariants(almost, deckCardKeys), MaxAlmostIncluded)
+            ? (ParseAlmostVariants(almost, deckCardKeys).Take(MaxAlmostIncluded).ToArray(),
+                (int?)almost.GetArrayLength())
             : (Array.Empty<SpellbookAlmostCombo>(), (int?)null);
 
         return new CommanderSpellbookResult(included, almostIncluded)
@@ -296,29 +297,11 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             Truncation = new SpellbookResultTruncation
             {
                 IncludedTotal = includedTotal,
-                IncludedReturned = included.Count,
+                IncludedReturned = included.Length,
                 AlmostTotal = almostTotal,
-                AlmostReturned = almostIncluded.Count,
+                AlmostReturned = almostIncluded.Length,
             },
         };
-    }
-
-    private static (IReadOnlyList<T> Returned, int? Total) CountAndCap<T>(IEnumerable<T> variants, int cap)
-    {
-        var returned = new List<T>(cap);
-        var total = 0;
-        // Why: Count every eligible result while retaining only the existing capped prefix.
-        foreach (var variant in variants)
-        {
-            if (total < cap)
-            {
-                returned.Add(variant);
-            }
-
-            total++;
-        }
-
-        return (returned, total);
     }
 
     private static IEnumerable<SpellbookCombo> ParseVariants(JsonElement array)
@@ -357,7 +340,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
 
             yield return new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded)
             {
-                InventoryDetails = ExtractInventoryDetails(variant, instructions),
+                InventoryDetails = ExtractInventoryDetails(variant),
             };
         }
     }
@@ -428,7 +411,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
 
             yield return new SpellbookAlmostCombo(missing[0], inDeck, results, instructions)
             {
-                InventoryDetails = ExtractInventoryDetails(variant, instructions),
+                InventoryDetails = ExtractInventoryDetails(variant),
                 MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
                 VariantColorIdentity = variant.TryGetProperty("identity", out var identity) && identity.ValueKind == JsonValueKind.String
                     ? ParseColorIdentity(identity.GetString())
@@ -478,7 +461,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             .ToList();
     }
 
-    private static AgentComboPath ExtractInventoryDetails(JsonElement variant, string instructions) =>
+    private static AgentComboPath ExtractInventoryDetails(JsonElement variant) =>
         new()
         {
             Id = ReadId(variant, "id") ?? string.Empty,
@@ -488,9 +471,12 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                     use.ValueKind == JsonValueKind.Object && use.TryGetProperty("card", out var card)
                     && ReadText(card, "name") is not null)
                 .Select(ReadInventoryPiece).ToArray(),
-            Conditions = new[] { ReadText(variant, "easyPrerequisites"), ReadText(variant, "notablePrerequisites") }
-                .OfType<string>().ToArray(),
-            Instructions = string.IsNullOrWhiteSpace(instructions) ? null : instructions,
+            UntrustedPrerequisites = new[]
+                {
+                    ReadText(variant, "easyPrerequisites"),
+                    ReadText(variant, "notablePrerequisites"),
+                }
+                .OfType<string>().Select(AgentUntrustedText.FromProvider).ToArray(),
             ManaNeeded = ReadText(variant, "manaNeeded"),
             ManaValueNeeded = ReadCount(variant, "manaValueNeeded"),
             RequiredTemplates = ReadArray(variant, "requires").Where(requirement =>

@@ -163,7 +163,7 @@ public sealed record AgentComboInventory
             Id = package.Id,
             Authority = AgentAuthority.User,
             IsVerified = HasRequiredCards(deck, package) && package.RequiredConditions.Count == 0,
-            Conditions = package.RequiredConditions,
+            UserConfirmedConditions = package.RequiredConditions,
             Pieces = package.Cards.Select(card => new AgentComboPiece
             {
                 CardId = card.CardId,
