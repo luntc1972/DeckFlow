@@ -1,6 +1,9 @@
 namespace DeckFlow.Core.Agent;
 
-/// <summary>Counts of eligible, parsed Spellbook results before and after the per-list caps.</summary>
+/// <summary>
+/// Counts of eligible Spellbook variants and returned results for each list.
+/// Variants whose eligibility cannot be determined beyond a cap are included in the total.
+/// </summary>
 public sealed record SpellbookResultTruncation
 {
     /// <summary>Included results before the cap, or null when the source list is unknown.</summary>

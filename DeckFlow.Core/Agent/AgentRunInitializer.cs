@@ -82,8 +82,7 @@ public static class AgentRunInitializer
         }
 
         if (request.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence)
-            && !request.Providers.Any(permission => permission.Provider == AgentProvider.Spellbook
-                && permission.AllowedData.Contains(AgentProviderData.CardName)))
+            && !AgentRunAuthorization.AllowsSpellbookObservation(request.Providers))
         {
             return Reject(AgentErrorCode.UnsupportedHardCriterion);
         }

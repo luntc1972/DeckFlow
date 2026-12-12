@@ -283,14 +283,11 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return null;
         }
 
-        var (included, includedTotal) = results.TryGetProperty("included", out var inc) && inc.ValueKind == JsonValueKind.Array
-            ? (ParseVariants(inc).Take(MaxIncluded).ToArray(), (int?)inc.GetArrayLength())
-            : (Array.Empty<SpellbookCombo>(), (int?)null);
-
-        var (almostIncluded, almostTotal) = results.TryGetProperty("almostIncluded", out var almost) && almost.ValueKind == JsonValueKind.Array
-            ? (ParseAlmostVariants(almost, deckCardKeys).Take(MaxAlmostIncluded).ToArray(),
-                (int?)almost.GetArrayLength())
-            : (Array.Empty<SpellbookAlmostCombo>(), (int?)null);
+        var (included, includedTotal) = ParseCappedVariants<SpellbookCombo>(
+            results, "included", MaxIncluded, ParseVariant);
+        var (almostIncluded, almostTotal) = ParseCappedVariants<SpellbookAlmostCombo>(
+            results, "almostIncluded", MaxAlmostIncluded,
+            (variant, includeDetails) => ParseAlmostVariant(variant, deckCardKeys, includeDetails));
 
         return new CommanderSpellbookResult(included, almostIncluded)
         {
@@ -304,45 +301,80 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         };
     }
 
-    private static IEnumerable<SpellbookCombo> ParseVariants(JsonElement array)
+    private static (T[] Returned, int? Total) ParseCappedVariants<T>(
+        JsonElement results,
+        string propertyName,
+        int cap,
+        Func<JsonElement, bool, (bool Eligible, T? Combo)> parse) where T : class
     {
-        if (array.ValueKind != JsonValueKind.Array)
+        if (!results.TryGetProperty(propertyName, out var array) || array.ValueKind != JsonValueKind.Array)
         {
-            yield break;
+            return ([], null);
         }
 
+        var returned = new List<T>(cap);
+        var total = 0;
         foreach (var variant in array.EnumerateArray())
         {
-            var cards = ExtractCardNames(variant);
-            var results = ExtractResults(variant);
-            var instructions = ExtractInstructions(variant);
-
-            if (cards.Count == 0 || results.Count == 0)
+            var includeDetails = returned.Count < cap;
+            try
             {
-                continue;
+                var (eligible, combo) = parse(variant, includeDetails);
+                if (eligible)
+                {
+                    total++;
+                }
+
+                if (combo is not null)
+                {
+                    returned.Add(combo);
+                }
             }
-
-            // Top-level ranking scalars (popularity, manaValueNeeded). Use TryGetInt32
-            // (NOT GetInt32) — GetInt32 throws on a decimal or out-of-Int32-range JSON
-            // number even when ValueKind==Number. TryGetInt32 returns false → null, so a
-            // malformed/absent value degrades to null and never fails the whole result.
-            int? popularity = variant.TryGetProperty("popularity", out var pop)
-                && pop.ValueKind == JsonValueKind.Number
-                && pop.TryGetInt32(out var popVal)
-                ? popVal
-                : null;
-
-            int? manaValueNeeded = variant.TryGetProperty("manaValueNeeded", out var mv)
-                && mv.ValueKind == JsonValueKind.Number
-                && mv.TryGetInt32(out var mvVal)
-                ? mvVal
-                : null;
-
-            yield return new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded)
+            catch (InvalidOperationException) when (!includeDetails)
             {
-                InventoryDetails = ExtractInventoryDetails(variant),
-            };
+                // A malformed JSON value can prevent us from determining eligibility past the cap.
+                total++;
+            }
         }
+
+        return (returned.ToArray(), total);
+    }
+
+    private static (bool Eligible, SpellbookCombo? Combo) ParseVariant(JsonElement variant, bool includeDetails)
+    {
+        var cards = ExtractCardNames(variant);
+        var results = ExtractResults(variant);
+        if (cards.Count == 0 || results.Count == 0)
+        {
+            return (false, null);
+        }
+
+        if (!includeDetails)
+        {
+            return (true, null);
+        }
+
+        var instructions = ExtractInstructions(variant);
+        // Top-level ranking scalars (popularity, manaValueNeeded). Use TryGetInt32
+        // (NOT GetInt32) — GetInt32 throws on a decimal or out-of-Int32-range JSON
+        // number even when ValueKind==Number. TryGetInt32 returns false → null, so a
+        // malformed/absent value degrades to null and never fails the whole result.
+        int? popularity = variant.TryGetProperty("popularity", out var pop)
+            && pop.ValueKind == JsonValueKind.Number
+            && pop.TryGetInt32(out var popVal)
+            ? popVal
+            : null;
+
+        int? manaValueNeeded = variant.TryGetProperty("manaValueNeeded", out var mv)
+            && mv.ValueKind == JsonValueKind.Number
+            && mv.TryGetInt32(out var mvVal)
+            ? mvVal
+            : null;
+
+        return (true, new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded)
+        {
+            InventoryDetails = ExtractInventoryDetails(variant),
+        });
     }
 
     private static IReadOnlyList<string>? ExtractMissingCardIdentity(JsonElement variant, string missingCard)
@@ -377,47 +409,44 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             : null;
     }
 
-    private static IEnumerable<SpellbookAlmostCombo> ParseAlmostVariants(JsonElement array, HashSet<string> deckCardNames)
+    private static (bool Eligible, SpellbookAlmostCombo? Combo) ParseAlmostVariant(
+        JsonElement variant, HashSet<string> deckCardNames, bool includeDetails)
     {
-        if (array.ValueKind != JsonValueKind.Array)
+        var allCards = ExtractCardNames(variant);
+        var results = ExtractResults(variant);
+        if (allCards.Count == 0 || results.Count == 0)
         {
-            yield break;
+            return (false, null);
         }
 
-        foreach (var variant in array.EnumerateArray())
+        var missing = new List<string>();
+        var inDeck = new List<string>();
+        foreach (var card in allCards)
         {
-            var allCards = ExtractCardNames(variant);
-            var results = ExtractResults(variant);
-            var instructions = ExtractInstructions(variant);
-
-            if (allCards.Count == 0 || results.Count == 0)
-            {
-                continue;
-            }
-
-            var missing = new List<string>();
-            var inDeck = new List<string>();
-            foreach (var card in allCards)
-            {
-                var destination = deckCardNames.Contains(CardNormalizer.Normalize(card)) ? inDeck : missing;
-                destination.Add(card);
-            }
-
-            // Only include if exactly one card is missing (one card away)
-            if (missing.Count != 1)
-            {
-                continue;
-            }
-
-            yield return new SpellbookAlmostCombo(missing[0], inDeck, results, instructions)
-            {
-                InventoryDetails = ExtractInventoryDetails(variant),
-                MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
-                VariantColorIdentity = variant.TryGetProperty("identity", out var identity) && identity.ValueKind == JsonValueKind.String
-                    ? ParseColorIdentity(identity.GetString())
-                    : null,
-            };
+            var destination = deckCardNames.Contains(CardNormalizer.Normalize(card)) ? inDeck : missing;
+            destination.Add(card);
         }
+
+        // Only include if exactly one card is missing (one card away)
+        if (missing.Count != 1)
+        {
+            return (false, null);
+        }
+
+        if (!includeDetails)
+        {
+            return (true, null);
+        }
+
+        return (true, new SpellbookAlmostCombo(missing[0], inDeck, results, ExtractInstructions(variant))
+        {
+            InventoryDetails = ExtractInventoryDetails(variant),
+            MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
+            VariantColorIdentity = variant.TryGetProperty("identity", out var identity)
+                && identity.ValueKind == JsonValueKind.String
+                ? ParseColorIdentity(identity.GetString())
+                : null,
+        });
     }
 
     // Commander Spellbook variant shape notes for the deferred candidate-matching phase:

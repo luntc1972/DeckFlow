@@ -31,4 +31,14 @@ public sealed record AgentRunAuthorization
 
     /// <summary>Approved per-proposal change limits.</summary>
     public AgentBatchLimits BatchLimits { get; init; } = new();
+
+    /// <summary>Checks the outbound CardName permissions used by Spellbook observation.</summary>
+    public static bool AllowsSpellbookObservation(IReadOnlyList<AgentProviderPermission> providers)
+    {
+        return AllowsCardNames(AgentProvider.Spellbook) && AllowsCardNames(AgentProvider.Scryfall);
+
+        bool AllowsCardNames(AgentProvider provider) =>
+            providers.Any(permission => permission.Provider == provider
+                && permission.AllowedData.Contains(AgentProviderData.CardName));
+    }
 }

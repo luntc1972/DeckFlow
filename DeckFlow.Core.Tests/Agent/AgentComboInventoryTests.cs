@@ -1060,4 +1060,129 @@ public sealed class AgentComboInventoryTests : IDisposable
             Limits = new AgentBudget { Duration = TimeSpan.FromMinutes(1) },
         };
     }
+
+    [Fact]
+    public void Init_SpellbookGatedPackageWithoutScryfallProvider_Rejected()
+    {
+        var result = InitializeSpellbookGatedPackage(
+            new AgentProviderPermission
+            {
+                Provider = AgentProvider.Spellbook,
+                AllowedData = [AgentProviderData.CardName],
+            });
+
+        Assert.Equal(AgentErrorCode.UnsupportedHardCriterion, result.Error);
+    }
+
+    [Theory]
+    [InlineData(AgentProvider.Spellbook)]
+    [InlineData(AgentProvider.Scryfall)]
+    public void Init_SpellbookGatedPackageWithoutCardNameData_Rejected(AgentProvider providerWithoutCardName)
+    {
+        var result = InitializeSpellbookGatedPackage(
+            new AgentProviderPermission
+            {
+                Provider = AgentProvider.Spellbook,
+                AllowedData = [providerWithoutCardName == AgentProvider.Spellbook
+                    ? AgentProviderData.CardId
+                    : AgentProviderData.CardName],
+            },
+            new AgentProviderPermission
+            {
+                Provider = AgentProvider.Scryfall,
+                AllowedData = [providerWithoutCardName == AgentProvider.Scryfall
+                    ? AgentProviderData.CardId
+                    : AgentProviderData.CardName],
+            });
+
+        Assert.Equal(AgentErrorCode.UnsupportedHardCriterion, result.Error);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(15)]
+    public async Task Inventory_IneligibleAlmostVariant_NotTruncated(int eligibleTotal)
+    {
+        using var valid = JsonDocument.Parse(BuildResponse(0, eligibleTotal));
+        using var ineligible = JsonDocument.Parse("""
+            {
+                "uses": [{ "card": { "name": "Sol Ring" } }],
+                "produces": [{ "feature": { "name": "Ineligible result" } }]
+            }
+            """);
+        var lists = valid.RootElement.GetProperty("results");
+        var response = JsonSerializer.Serialize(new
+        {
+            results = new
+            {
+                included = lists.GetProperty("included"),
+                almostIncluded = lists.GetProperty("almostIncluded").EnumerateArray().Append(ineligible.RootElement),
+            },
+        });
+
+        var combos = await ParseSpellbookResponseAsync(response);
+
+        var truncation = Assert.IsType<SpellbookResultTruncation>(combos.Truncation);
+        Assert.Equal<int?>(eligibleTotal, truncation.AlmostTotal);
+        Assert.Equal(eligibleTotal, truncation.AlmostReturned);
+        Assert.Equal<bool?>(false, truncation.AlmostTruncated);
+        Assert.Equal(
+            Enumerable.Range(1, eligibleTotal).Select(number => $"Result {number}"),
+            combos.AlmostIncludedCombos.Select(combo => Assert.Single(combo.Results)));
+    }
+
+    [Fact]
+    public void Inventory_CompleteStatusButTruncatedIncluded_AbsenceUnknown()
+    {
+        var evidence = new AgentEvidence<object>
+        {
+            Provider = AgentProvider.Spellbook,
+            Status = AgentEvidenceStatus.Available,
+            Freshness = AgentEvidenceFreshness.Fresh,
+            Completeness = AgentEvidenceCompleteness.Complete,
+        };
+        var inventory = AgentComboInventory.Build(evidence, new AgentRunSpec(), [], [], [],
+            new SpellbookResultTruncation { IncludedTotal = 1, AlmostTotal = 0 });
+
+        Assert.False(inventory.AbsenceKnown);
+    }
+
+    [Fact]
+    public void Inventory_CompleteStatusButTruncatedAlmost_AbsenceUnknown()
+    {
+        var evidence = new AgentEvidence<object>
+        {
+            Provider = AgentProvider.Spellbook,
+            Status = AgentEvidenceStatus.Available,
+            Freshness = AgentEvidenceFreshness.Fresh,
+            Completeness = AgentEvidenceCompleteness.Complete,
+        };
+        var inventory = AgentComboInventory.Build(evidence, new AgentRunSpec(), [], [], [],
+            new SpellbookResultTruncation { IncludedTotal = 0, AlmostTotal = 1 });
+
+        Assert.False(inventory.AbsenceKnown);
+    }
+
+    private static AgentRunInitResult InitializeSpellbookGatedPackage(params AgentProviderPermission[] providers)
+    {
+        var card = Quantity(Piece("Sol Ring"));
+        var commander = Guid.NewGuid();
+        var request = new AgentRunInitRequest
+        {
+            Initiator = AgentAuthority.User,
+            Mode = AgentMode.Trim,
+            InitialDeckHash = "initial-deck",
+            InitialDeck =
+            [
+                card,
+                new AgentCardQuantity { CardId = commander, Quantity = 1, Zone = AgentZone.CommandZone },
+            ],
+            Commanders = [new AgentCommanderSlot { CardId = commander, Slot = 1 }],
+            Constraints = SpecWithPackage("required", true, card).Constraints,
+            BudgetFilePath = "user-budget.json",
+            Providers = providers,
+        };
+
+        return AgentRunInitializer.Initialize(request, new FixtureBudgetFiles(), TimeProvider.System.GetUtcNow());
+    }
 }

@@ -232,8 +232,7 @@ public sealed partial class AgentObservationSession
         var usesSpellbook = tool == Spellbook;
         if ((!usesSpellbook && source == AgentKnowledgeSource.Prod && !AllowsCommanderNames(authorization, AgentProvider.ProductionCategories))
             || (discovers && !AllowsCommanderNames(authorization, AgentProvider.Scryfall))
-            || (usesSpellbook && (!AllowsCardNames(authorization, AgentProvider.Spellbook)
-                || !AllowsCardNames(authorization, AgentProvider.Scryfall))))
+            || (usesSpellbook && !AgentRunAuthorization.AllowsSpellbookObservation(authorization.Providers)))
         {
             return Failure<T>(AgentErrorCode.UnsupportedProvider);
         }
@@ -580,10 +579,6 @@ public sealed partial class AgentObservationSession
     private static bool AllowsCommanderNames(AgentRunAuthorization authorization, AgentProvider provider) =>
         authorization.Providers.Any(permission => permission.Provider == provider
             && (permission.AllowedData.Contains(AgentProviderData.CommanderName) || permission.AllowedData.Contains(AgentProviderData.CardName)));
-
-    private static bool AllowsCardNames(AgentRunAuthorization authorization, AgentProvider provider) =>
-        authorization.Providers.Any(permission => permission.Provider == provider
-            && permission.AllowedData.Contains(AgentProviderData.CardName));
 
     private static AgentEvidence<T> Failed<T>(AgentEvidence<T> evidence, AgentEvidenceStatus status, string reason) =>
         evidence with
