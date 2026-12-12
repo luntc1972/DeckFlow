@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using DeckFlow.Core.Bracket;
 using Microsoft.AspNetCore.Hosting;
@@ -6,12 +7,10 @@ using Microsoft.Extensions.Caching.Memory;
 namespace DeckFlow.Web.Services.Bracket;
 
 /// <summary>
-/// Loads <c>bracket-data.json</c> into <see cref="IMemoryCache"/> once at startup
-/// and serves the parsed <see cref="GameChangerCatalog"/> on every subsequent call.
-/// Fail-closed: a missing or unparseable file throws <see cref="InvalidOperationException"/>
-/// rather than caching a null (BRACKET-02 + T-76-03 mitigation).
+/// Loads <c>bracket-data.json</c> on demand and caches its catalog and digest together
+/// in <see cref="IMemoryCache"/>. A missing or unparseable file throws before a snapshot is cached.
 /// </summary>
-public sealed class GameChangerCatalogService : IGameChangerCatalogService
+public sealed class GameChangerCatalogService : IGameChangerCatalogService, IGameChangerCatalogDigestSource
 {
     private const string CacheKey = "bracket:game-changer-catalog";
 
@@ -50,16 +49,22 @@ public sealed class GameChangerCatalogService : IGameChangerCatalogService
     }
 
     /// <inheritdoc/>
-    public GameChangerCatalog GetCatalog()
+    public GameChangerCatalog GetCatalog() => GetCatalogSnapshot().Catalog;
+
+    /// <inheritdoc/>
+    public GameChangerCatalogSnapshot GetCatalogSnapshot()
     {
-        if (_cache.TryGetValue<GameChangerCatalog>(CacheKey, out var cached) && cached is not null)
+        if (_cache.TryGetValue<GameChangerCatalogSnapshot>(CacheKey, out var cached) && cached is not null)
             return cached;
 
-        var json = File.ReadAllText(_dataFilePath);
-        var catalog = JsonSerializer.Deserialize<GameChangerCatalog>(json, JsonOptions)
+        var bytes = File.ReadAllBytes(_dataFilePath);
+        using var reader = new StreamReader(new MemoryStream(bytes, writable: false));
+        var catalog = JsonSerializer.Deserialize<GameChangerCatalog>(reader.ReadToEnd(), JsonOptions)
             ?? throw new InvalidOperationException("bracket-data.json could not be loaded");
+        var snapshot = new GameChangerCatalogSnapshot(
+            catalog, catalog.EffectiveDate, Convert.ToHexStringLower(SHA256.HashData(bytes)));
 
-        _cache.Set(CacheKey, catalog, TimeSpan.FromHours(24));
-        return catalog;
+        _cache.Set(CacheKey, snapshot, TimeSpan.FromHours(24));
+        return snapshot;
     }
 }

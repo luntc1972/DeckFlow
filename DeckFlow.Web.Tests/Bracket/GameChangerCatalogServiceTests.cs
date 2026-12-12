@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
@@ -189,4 +191,77 @@ public sealed class GameChangerCatalogServiceTests
             if (File.Exists(tmp)) File.Delete(tmp);
         }
     }
+
+    [Fact]
+    public void GetCatalogSnapshot_ReturnsSha256OfParsedBytes()
+    {
+        var bytes = CatalogBytes("2025-10-21", "Sol Ring");
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(path, bytes);
+            using var cache = NewCache();
+            var service = new GameChangerCatalogService(path, cache);
+
+            var snapshot = service.GetCatalogSnapshot();
+
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), snapshot.Sha256);
+            Assert.Equal(new DateOnly(2025, 10, 21), snapshot.EffectiveDate);
+            Assert.Equal(snapshot.EffectiveDate, snapshot.Catalog.EffectiveDate);
+            Assert.Equal("Sol Ring", Assert.Single(snapshot.Catalog.GameChangers));
+            Assert.Same(snapshot.Catalog, service.GetCatalog());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void GetCatalogSnapshot_CatalogAndDigestFromOneSnapshotAcrossRefresh()
+    {
+        var firstBytes = CatalogBytes("2025-10-21", "Sol Ring");
+        var secondBytes = CatalogBytes("2026-01-15", "Mana Vault");
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(path, firstBytes);
+            using var cache = NewCache();
+            var service = new GameChangerCatalogService(path, cache);
+            var first = service.GetCatalogSnapshot();
+
+            File.WriteAllBytes(path, secondBytes);
+            Assert.Same(first, service.GetCatalogSnapshot());
+            Assert.Same(first.Catalog, service.GetCatalog());
+
+            using var refreshedCache = NewCache();
+            var refreshedService = new GameChangerCatalogService(path, refreshedCache);
+            var second = refreshedService.GetCatalogSnapshot();
+
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(firstBytes)), first.Sha256);
+            Assert.Equal("Sol Ring", Assert.Single(first.Catalog.GameChangers));
+            Assert.Equal(new DateOnly(2025, 10, 21), first.EffectiveDate);
+            Assert.Equal(first.EffectiveDate, first.Catalog.EffectiveDate);
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(secondBytes)), second.Sha256);
+            Assert.Equal("Mana Vault", Assert.Single(second.Catalog.GameChangers));
+            Assert.Equal(new DateOnly(2026, 1, 15), second.EffectiveDate);
+            Assert.Equal(second.EffectiveDate, second.Catalog.EffectiveDate);
+            Assert.Same(second.Catalog, refreshedService.GetCatalog());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static byte[] CatalogBytes(string effectiveDate, string cardName) =>
+        Encoding.UTF8.GetBytes("\uFEFF" + $$"""
+            {
+                "effectiveDate": "{{effectiveDate}}",
+                "gameChangers": ["{{cardName}}"],
+                "massLandDenialCards": [],
+                "extraTurnCards": [],
+                "tiers": []
+            }
+            """);
 }
