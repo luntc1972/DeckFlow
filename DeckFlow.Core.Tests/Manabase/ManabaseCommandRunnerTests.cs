@@ -561,6 +561,12 @@ public sealed class ManabaseCommandRunnerTests
         public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CategoryLookupOptions options, CancellationToken cancellationToken = default)
             => GetCategoriesForNamesAsync(cardNames, cancellationToken);
 
+        /// <inheritdoc/>
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+            IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
             => Task.FromResult(new CardDeckTotals(0, new Dictionary<string, int>()));
     }

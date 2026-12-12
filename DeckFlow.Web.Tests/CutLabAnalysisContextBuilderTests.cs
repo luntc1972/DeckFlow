@@ -1886,6 +1886,12 @@ public sealed class CutLabAnalysisContextBuilderTests
         public Task<long?> GetDatabaseSizeBytesAsync(CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
+        /// <inheritdoc/>
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+            IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromException<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(exception);
+
         public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
     }

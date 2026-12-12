@@ -860,6 +860,12 @@ public sealed class HarvestStatsAggregatorTests
         public Task<long?> GetDatabaseSizeBytesAsync(CancellationToken cancellationToken = default)
             => BlockAsync<long?>(4096L);
 
+        /// <inheritdoc/>
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+            IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
         public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
             => Task.FromResult(CardDeckTotals.Empty);
 
@@ -1031,6 +1037,12 @@ public sealed class HarvestStatsAggregatorTests
 
         public Task<long?> GetDatabaseSizeBytesAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<long?>(4096L);
+
+        /// <inheritdoc/>
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+            IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
 
         public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
             => Task.FromResult(CardDeckTotals.Empty);

@@ -12,7 +12,7 @@ namespace DeckFlow.Core.Knowledge;
 /// Owns card_category_observations, card_deck_totals, sources, and cards read/query/upsert
 /// operations, plus filtering and normalization helpers.
 /// </summary>
-internal sealed class CardCategoryRepository
+internal sealed partial class CardCategoryRepository
 {
     internal const int DeckArchiveLockClass = 717;
 

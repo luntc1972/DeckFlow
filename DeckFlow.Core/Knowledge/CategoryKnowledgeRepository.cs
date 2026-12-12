@@ -118,6 +118,19 @@ public sealed class CategoryKnowledgeRepository
         CancellationToken cancellationToken = default)
         => _cardCategory.GetCategoriesForNamesAsync(cardNames, options, timingReporter, cancellationToken);
 
+    /// <summary>Gets qualifying canonical roles for each requested card on the specified board.</summary>
+    /// <param name="cardNames">Card names to resolve.</param>
+    /// <param name="board">Board whose deck appearances are counted.</param>
+    /// <param name="options">Optional board-role thresholds.</param>
+    /// <param name="cancellationToken">Token used to cancel the query.</param>
+    /// <returns>Roles by requested name, using case-insensitive keys and empty lists for cards without qualifying roles.</returns>
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames,
+        string board,
+        CategoryLookupOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => _cardCategory.GetBoardRolesForNamesAsync(cardNames, board, options, cancellationToken);
+
     /// <summary>
     /// Retrieves detail rows for a card, including display name and count.
     /// </summary>

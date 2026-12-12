@@ -5,6 +5,14 @@ namespace DeckFlow.Core.Reporting;
 /// </summary>
 public static class CategoryFilter
 {
+    internal const int MinimumLabelLength = 2;
+    internal const int MaximumLabelLength = 40;
+    internal const int MaximumLabelWords = 4;
+    internal const string JunkPunctuation = "?!,;";
+    internal const string JunkEllipsis = "...";
+
+    internal static IReadOnlyCollection<string> GenericCategories => ExcludedCategories;
+
     private static readonly HashSet<string> ExcludedCategories = new(StringComparer.OrdinalIgnoreCase)
     {
         "Artifact",
@@ -44,21 +52,18 @@ public static class CategoryFilter
         }
 
         var trimmed = category.Trim();
-        if (trimmed.Any(char.IsAsciiDigit) || trimmed.Length <= 1 || trimmed.Length > 40)
+        if (trimmed.Any(char.IsAsciiDigit) || trimmed.Length < MinimumLabelLength || trimmed.Length > MaximumLabelLength)
         {
             return true;
         }
 
-        if (trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length >= 5)
+        if (trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > MaximumLabelWords)
         {
             return true;
         }
 
-        if (trimmed.Contains('?') ||
-            trimmed.Contains('!') ||
-            trimmed.Contains("...", StringComparison.Ordinal) ||
-            trimmed.Contains(',') ||
-            trimmed.Contains(';') ||
+        if (trimmed.Any(JunkPunctuation.Contains) ||
+            trimmed.Contains(JunkEllipsis, StringComparison.Ordinal) ||
             trimmed.EndsWith(".", StringComparison.Ordinal))
         {
             return true;

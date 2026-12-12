@@ -252,6 +252,17 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
     }
 
     /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames,
+        string board,
+        CategoryLookupOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        await EnsureSchemaReadyAsync(cancellationToken);
+        return await _repository.GetBoardRolesForNamesAsync(cardNames, board, options, cancellationToken);
+    }
+
+    /// <inheritdoc/>
     public async Task<UrlImportPersistResult> PersistUrlImportDeckAsync(string url, IReadOnlyList<DeckFlow.Core.Models.DeckEntry> entries, CancellationToken cancellationToken = default)
     {
         if (!ArchidektApiUrl.TryGetDeckId(url, out var deckId))

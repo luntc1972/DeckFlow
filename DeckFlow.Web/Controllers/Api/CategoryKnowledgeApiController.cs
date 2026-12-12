@@ -198,6 +198,54 @@ public sealed class CategoryKnowledgeApiController : ControllerBase
         return Ok(lookup);
     }
 
+    /// <summary>Returns qualifying canonical roles for a batch of card names on a single board.</summary>
+    /// <param name="request">Card names, board, and optional inference thresholds.</param>
+    /// <param name="cancellationToken">Token used to cancel the query.</param>
+    [HttpPost(CategoryKnowledgeApiRoutes.BoardRolesForNames)]
+    public async Task<ActionResult<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>> PostBoardRolesForNamesAsync(
+        [FromBody] BoardRolesForNamesRequest? request, CancellationToken cancellationToken = default)
+    {
+        var namesValid = TryValidateNames(request?.Names);
+        var boardValid = TryValidateName(request?.Board, nameof(BoardRolesForNamesRequest.Board), required: true);
+        if (!namesValid || !boardValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
+        var body = request!;
+        var defaults = CategoryLookupOptions.CutLabMeaningful;
+        var options = defaults with
+        {
+            MinimumDistinctDecks = body.MinimumDistinctDecks ?? defaults.MinimumDistinctDecks,
+            MinimumRoleShare = body.MinimumRoleShare ?? defaults.MinimumRoleShare,
+            MaximumRolesPerCard = body.MaximumRolesPerCard ?? defaults.MaximumRolesPerCard
+        };
+        if (options.MinimumDistinctDecks < 1)
+        {
+            ModelState.AddModelError(nameof(request.MinimumDistinctDecks), "Minimum distinct decks must be at least 1.");
+        }
+
+        if (!(options.MinimumRoleShare >= 0 && options.MinimumRoleShare <= 1))
+        {
+            ModelState.AddModelError(nameof(request.MinimumRoleShare), "Minimum role share must be 0 to 1.");
+        }
+
+        if (options.MaximumRolesPerCard < 1)
+        {
+            ModelState.AddModelError(nameof(request.MaximumRolesPerCard), "Maximum roles per card must be at least 1.");
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        var lookup = await _reader.GetBoardRolesForNamesAsync(body.Names, body.Board, options, cancellationToken);
+        LogServed(CategoryKnowledgeApiRoutes.BoardRolesForNames, lookup.Count, started);
+        return Ok(lookup);
+    }
+
     private async Task<ActionResult<T>> WithCommanderSlotAsync<T>(Func<Task<ActionResult<T>>> query, CancellationToken cancellationToken)
     {
         if (!await _commanderThrottle.TryEnterAsync(cancellationToken))
@@ -239,22 +287,8 @@ public sealed class CategoryKnowledgeApiController : ControllerBase
     private bool TryValidateNamesRequest(CategoriesForNamesRequest? request, out CategoryLookupOptions? options)
     {
         options = null;
-        var names = request?.Names;
-        if (names is null || names.Count == 0)
+        if (!TryValidateNames(request?.Names))
         {
-            ModelState.AddModelError(nameof(CategoriesForNamesRequest.Names), "At least one name is required.");
-            return false;
-        }
-
-        if (names.Count > CategoryKnowledgeApiLimits.MaxNames)
-        {
-            ModelState.AddModelError(nameof(CategoriesForNamesRequest.Names), $"At most {CategoryKnowledgeApiLimits.MaxNames} names are allowed.");
-            return false;
-        }
-
-        if (names.Any(name => string.IsNullOrWhiteSpace(name) || name.Length > CategoryKnowledgeApiLimits.MaxNameLength))
-        {
-            ModelState.AddModelError(nameof(CategoriesForNamesRequest.Names), $"Every name must be non-blank and at most {CategoryKnowledgeApiLimits.MaxNameLength} characters.");
             return false;
         }
 
@@ -278,6 +312,29 @@ public sealed class CategoryKnowledgeApiController : ControllerBase
         }
 
         options = new CategoryLookupOptions(share.Value, maxPerCard.Value);
+        return true;
+    }
+
+    private bool TryValidateNames(IReadOnlyList<string>? names)
+    {
+        if (names is null || names.Count == 0)
+        {
+            ModelState.AddModelError(nameof(CategoriesForNamesRequest.Names), "At least one name is required.");
+            return false;
+        }
+
+        if (names.Count > CategoryKnowledgeApiLimits.MaxNames)
+        {
+            ModelState.AddModelError(nameof(CategoriesForNamesRequest.Names), $"At most {CategoryKnowledgeApiLimits.MaxNames} names are allowed.");
+            return false;
+        }
+
+        if (names.Any(name => string.IsNullOrWhiteSpace(name) || name.Length > CategoryKnowledgeApiLimits.MaxNameLength))
+        {
+            ModelState.AddModelError(nameof(CategoriesForNamesRequest.Names), $"Every name must be non-blank and at most {CategoryKnowledgeApiLimits.MaxNameLength} characters.");
+            return false;
+        }
+
         return true;
     }
 

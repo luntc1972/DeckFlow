@@ -67,6 +67,21 @@ public sealed class CategoryKnowledgeApiContractTests
     }
 
     [Fact]
+    public void BoardRolesForNamesRequest_RoundTripsToServer()
+    {
+        var sent = new BoardRolesForNamesRequest(["Jötun Grunt", "Urza's Saga"], "maybeboard", 7, 0.25, 2);
+
+        var received = JsonSerializer.Deserialize<BoardRolesForNamesRequest>(
+            JsonSerializer.Serialize(sent, CategoryKnowledgeHttpReader.JsonOptions), ServerJson)!;
+
+        Assert.Equal(sent.Names.AsEnumerable(), received.Names.AsEnumerable());
+        Assert.Equal(sent.Board, received.Board);
+        Assert.Equal(sent.MinimumDistinctDecks, received.MinimumDistinctDecks);
+        Assert.Equal(sent.MinimumRoleShare, received.MinimumRoleShare);
+        Assert.Equal(sent.MaximumRolesPerCard, received.MaximumRolesPerCard);
+    }
+
+    [Fact]
     public void CategoriesForNamesRequest_RoundTripsToServer()
     {
         var sent = new CategoriesForNamesRequest(new[] { "Jötun Grunt", "Urza's Saga" }, 0.15, 3);

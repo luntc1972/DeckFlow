@@ -92,6 +92,9 @@ public sealed class CategoryArchivePostgresTests
     [CreatorSuppressionPostgresFact]
     public Task ArchivedPurge_ResetDeck_PreservesLiveState() => VerifyAsync(false, "stale-reset");
 
+    [CreatorSuppressionPostgresFact]
+    public Task BoardRoles_SurviveArchiveAndRestore() => VerifyAsync(false, "board-roles");
+
     private static async Task VerifyAsync(bool ensureTwice, string? scenario = null)
     {
         var schema = $"category_archive_{Guid.NewGuid():N}";
@@ -113,6 +116,10 @@ public sealed class CategoryArchivePostgresTests
             if (scenario is null)
             {
                 await CategoryArchiveTests.VerifyUpgradeAsync(connection, first, second, string.Empty, ensureTwice);
+            }
+            else if (scenario == "board-roles")
+            {
+                await BoardCategoryRoleLookupTests.VerifyArchiveRoundTripAsync(connection, first);
             }
             else
             {

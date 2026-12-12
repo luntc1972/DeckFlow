@@ -11,6 +11,15 @@ public sealed record CategoryLookupOptions(double MinimumObservationShare, int M
     /// <summary>Maximum meaningful crowd tags Cut Lab retains per card.</summary>
     public const int CutLabMaximumCategoriesPerCard = 3;
 
+    /// <summary>Minimum distinct deck count for an inferred board role.</summary>
+    public int MinimumDistinctDecks { get; init; } = 5;
+
+    /// <summary>Minimum share of board appearances for an inferred role.</summary>
+    public double MinimumRoleShare { get; init; } = 0.15;
+
+    /// <summary>Maximum inferred roles returned per card on a board.</summary>
+    public int MaximumRolesPerCard { get; init; } = 3;
+
     /// <summary>Cut Lab's noise-reduction limits for crowd-sourced category tags.</summary>
     public static CategoryLookupOptions CutLabMeaningful { get; } = new(CutLabMinimumObservationShare, CutLabMaximumCategoriesPerCard);
 }
