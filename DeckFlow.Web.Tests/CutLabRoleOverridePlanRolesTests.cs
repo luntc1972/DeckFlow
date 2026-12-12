@@ -34,6 +34,21 @@ public sealed class CutLabRoleOverridePlanRolesTests
         Assert.Same(spell.Pips, result.Pips);
     }
 
+    /// <summary>Uses tag-derived draw for Engine recalculation only on a permanent front.</summary>
+    [Theory]
+    [InlineData("Artifact", PlanRole.Engine)]
+    [InlineData("Sorcery", PlanRole.None)]
+    public void Apply_RecalculatingEngineWithDrawTag_RequiresPermanentFront(string typeLine, PlanRole expected)
+    {
+        var fact = new CardFact { Name = "Test card", TypeLine = typeLine, Quantity = 1 };
+        var spell = new SpellRequirement { Name = fact.Name, ManaValue = 2, Pips = new Dictionary<ManaColor, int>() };
+        var roleOverride = new CutLabRoleOverride { Name = fact.Name, Removed = ["engines"] };
+
+        SpellRequirement result = CutLabRoleOverridePlanRoles.Apply(spell, fact, ManabaseMode.Focused, roleOverride, ["draw"]);
+
+        Assert.Equal(expected, result.PlanRoles);
+    }
+
     /// <summary>Keeps interaction while a tag-derived protection role remains effective.</summary>
     [Fact]
     public void Apply_RemovingHandInteractionWithTagProtection_KeepsInteraction()

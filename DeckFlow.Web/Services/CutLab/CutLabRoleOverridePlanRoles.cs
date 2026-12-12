@@ -11,7 +11,12 @@ internal static class CutLabRoleOverridePlanRoles
     public static SpellRequirement Apply(SpellRequirement spell, CardFact fact, ManabaseMode mode,
         CutLabRoleOverride roleOverride, IReadOnlyList<string> tagRoles)
     {
-        var simBase = CutLabTagRoleMerger.Merge(CutLabRoleAssigner.AssignRoles(fact, [], mode), tagRoles).Roles;
+        bool isNonPermanentFront = CardTypeLine.IsNonPermanentFront(fact.TypeLine);
+        // Only permanent fronts can contribute a draw tag to Engine recalculation.
+        IReadOnlyList<string> eligibleTagRoles = isNonPermanentFront && tagRoles.Contains("draw")
+            ? tagRoles.Where(role => role != "draw").ToArray()
+            : tagRoles;
+        var simBase = CutLabTagRoleMerger.Merge(CutLabRoleAssigner.AssignRoles(fact, [], mode), eligibleTagRoles).Roles;
         var effective = CutLabRoleOverrideRules.ApplyToRoles(simBase, roleOverride);
         PlanRole roles = spell.PlanRoles;
         bool interaction = spell.IsInteractionSpell;
@@ -21,7 +26,7 @@ internal static class CutLabRoleOverridePlanRoles
         ApplyFlag(PlanRole.TutorCombo, ["tutor"]);
         ApplyFlag(PlanRole.Interaction, ["interaction-targeted", "interaction-mass", "protection"]);
 
-        if (CardTypeLine.IsNonPermanentFront(fact.TypeLine))
+        if (isNonPermanentFront)
         {
             roles &= ~(PlanRole.Payoff | PlanRole.Interaction);
         }

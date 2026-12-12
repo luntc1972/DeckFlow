@@ -640,7 +640,9 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                     // Without category or Spellbook sources, use the same heuristic fallback as ManabaseAnalysisService.
                     PlanRole roles = PlanRoleClassifier.Classify(fact, [], false, mode, out bool interactionMeritPreGate);
                     IReadOnlyList<string> tagRoles = spell.IsCommander ? [] : tagRolesByName?.GetValueOrDefault(name) ?? [];
-                    if (tagRoles.Contains("draw"))
+                    bool isNonPermanentFront = CardTypeLine.IsNonPermanentFront(fact.TypeLine);
+                    // Tag-derived draw advances the engine plan only on a permanent front.
+                    if (!isNonPermanentFront && tagRoles.Contains("draw"))
                     {
                         roles |= PlanRole.Engine;
                     }
@@ -649,7 +651,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                     {
                         roles |= PlanRole.Interaction;
                         interactionMeritPreGate = true;
-                        if (CardTypeLine.IsNonPermanentFront(fact.TypeLine))
+                        if (isNonPermanentFront)
                         {
                             roles &= ~(PlanRole.Payoff | PlanRole.Interaction);
                         }

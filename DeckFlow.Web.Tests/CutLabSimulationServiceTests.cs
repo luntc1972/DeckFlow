@@ -622,14 +622,35 @@ public sealed class CutLabSimulationServiceTests
         }), actual.Spells);
     }
 
-    /// <summary>Allows draw tags to add an engine role even on a non-permanent front.</summary>
+    /// <summary>Allows draw tags to add an engine role on a permanent front.</summary>
     [Fact]
     public void TagPlanRoles_TagDraw_AddsEngine()
     {
-        SpellRequirement spell = TagTestSpell("draw", "Sorcery");
+        SpellRequirement spell = TagTestSpell("draw", "Artifact");
 
         Assert.Equal(PlanRole.Engine, spell.PlanRoles);
         Assert.False(spell.IsInteractionSpell);
+    }
+
+    /// <summary>Leaves a tagged sorcery without Engine when its rules text has no draw.</summary>
+    [Fact]
+    public void TagPlanRoles_TagDrawOnSorcery_NoEngine()
+    {
+        SpellRequirement spell = TagTestSpell("draw", "Sorcery");
+
+        Assert.Equal(PlanRole.None, spell.PlanRoles & PlanRole.Engine);
+    }
+
+    /// <summary>Keeps one-shot draw outside the engine role with or without a draw tag.</summary>
+    [Fact]
+    public void TagPlanRoles_TagDrawOnSorceryAlreadyHandDraw_NoEngine()
+    {
+        const string oracleText = "Draw two cards.";
+        SpellRequirement off = TagTestSpell(null, "Sorcery", oracleText: oracleText);
+        SpellRequirement on = TagTestSpell("draw", "Sorcery", oracleText: oracleText);
+
+        Assert.Equal(PlanRole.None, on.PlanRoles & PlanRole.Engine);
+        Assert.Equal(off.PlanRoles, on.PlanRoles);
     }
 
     /// <summary>Applies tag-derived interaction merit before the permanent-front gate.</summary>
@@ -779,12 +800,20 @@ public sealed class CutLabSimulationServiceTests
         return (ManabaseDeck)method.Invoke(null, [deck, facts, ManabaseMode.Cedh, overrides, tagRoles])!;
     }
 
-    /// <summary>Projects a single spell with no hand-classified plan roles.</summary>
-    private static SpellRequirement TagTestSpell(string tag, string typeLine, IReadOnlyList<CutLabRoleOverride>? overrides = null)
+    /// <summary>Projects a single spell using the tag roles contributed by the index.</summary>
+    private static SpellRequirement TagTestSpell(string? tag, string typeLine,
+        IReadOnlyList<CutLabRoleOverride>? overrides = null, string? oracleText = null)
     {
-        CardFact[] facts = [new CardFact { Name = "Tagged card", TypeLine = typeLine, Quantity = 1, ManaCost = "{2}", ManaValue = 2 }];
+        var fact = new CardFact { Name = "Tagged card", TypeLine = typeLine, Quantity = 1, ManaCost = "{2}", ManaValue = 2, OracleText = oracleText };
+        CardFact[] facts = [fact];
         ManabaseDeck deck = ManabaseClassifier.Classify(facts, isSingleton: true);
-        Dictionary<string, IReadOnlyList<string>> tags = new() { [CutLabCardNames.Normalize(facts[0].Name)] = [tag] };
+        Dictionary<string, IReadOnlyList<string>>? tags = null;
+        if (tag is not null)
+        {
+            IReadOnlyList<string> handRoles = CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Cedh);
+            tags = new() { [CutLabCardNames.Normalize(fact.Name)] = CutLabTagRoleMerger.Merge(handRoles, [tag]).TagSourced };
+        }
+
         return Assert.Single(InvokeTagPlanRoles(deck, facts, overrides, tags).Spells);
     }
 
