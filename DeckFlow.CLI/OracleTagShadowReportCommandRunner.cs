@@ -1,8 +1,6 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using DeckFlow.CLI.ScryfallBulk;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.OracleTags;
@@ -75,8 +73,25 @@ internal static class OracleTagShadowReportCommandRunner
                 return 2;
             }
 
+            List<OracleCardBulkReader.Card>? cachedCards = null;
+            Dictionary<Guid, OracleTagCardFacts>? cardFacts = null;
+            var cardsUpdatedAt = "";
+            if (map.RoleFilters.Count > 0)
+            {
+                var (cardsPath, updatedAt) = await ScryfallBulkCache.GetAsync(client, "oracle_cards",
+                    cacheDirectory, refresh, offline, cancellationToken);
+                cardsUpdatedAt = updatedAt;
+                cachedCards = [];
+                cardFacts = [];
+                await foreach (var card in OracleCardBulkReader.ReadAsync(cardsPath, cancellationToken))
+                {
+                    cachedCards.Add(card);
+                    cardFacts[card.OracleId] = card.ToFacts();
+                }
+            }
+
             var tags = OracleTagBulkParser.ParseGzipFile(tagPath);
-            var attribution = OracleTagRoleIndexBuilder.BuildAttribution(tags, map, CutLabRoleKeys.Scorable);
+            var attribution = OracleTagRoleIndexBuilder.BuildAttribution(tags, map, CutLabRoleKeys.Scorable, cardFacts);
             if (attribution.Sources.Count != index.Roles.Count || index.Roles.Any(card =>
                     !attribution.Sources.TryGetValue(card.Key, out var roles) ||
                     !roles.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(card.Value)))
@@ -88,40 +103,40 @@ internal static class OracleTagShadowReportCommandRunner
             var slugs = tags.ToDictionary(tag => tag.Id, tag => tag.Slug);
             var mapped = map.GetMappedRoles();
             var staples = await ReadStaplesAsync(staplesPath, cancellationToken);
-            var (path, updatedAt) = await ScryfallBulkCache.GetAsync(client, "oracle_cards", cacheDirectory,
-                refresh, offline, cancellationToken);
             var commanderCards = new List<OracleTagShadowCard>();
             var stapleCards = new List<OracleTagShadowCard>();
             var bulkCount = 0;
-            var lineNumber = 0;
-            try
+
+            void AddCard(OracleCardBulkReader.Card bulkCard)
             {
-                await using var file = File.OpenRead(path);
-                await using var gzip = new GZipStream(file, CompressionMode.Decompress);
-                using var reader = new StreamReader(gzip);
-                while (await reader.ReadLineAsync(cancellationToken) is { } line)
+                bulkCount++;
+                var staple = staples.Contains(bulkCard.Name);
+                if (!bulkCard.CommanderLegal && !staple) return;
+
+                var data = bulkCard.Data;
+                var card = new OracleTagShadowCard(bulkCard.OracleId, bulkCard.Name, bulkCard.EdhrecRank,
+                    ScryfallCardFactMapper.ToCardFact(data, 1))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    lineNumber++;
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-                    var (data, projection, oracleId) = ParseCardLine(line, path, lineNumber);
-                    bulkCount++;
-                    var legal = projection.Legalities?.GetValueOrDefault("commander") == "legal";
-                    var staple = staples.Contains(projection.Name);
-                    if (!legal && !staple) continue;
-                    var card = new OracleTagShadowCard(oracleId, projection.Name, projection.EdhrecRank,
-                        ScryfallCardFactMapper.ToCardFact(data, 1))
-                    {
-                        TypeLine = data.TypeLine ?? string.Join("\n//\n", data.CardFaces?.Select(face => face.TypeLine) ?? []),
-                        OracleText = data.OracleText ?? string.Join("\n//\n", data.CardFaces?.Select(face => face.OracleText) ?? [])
-                    };
-                    if (legal) commanderCards.Add(card);
-                    if (staple) stapleCards.Add(card);
-                }
+                    TypeLine = data.TypeLine ?? string.Join("\n//\n", data.CardFaces?.Select(face => face.TypeLine) ?? []),
+                    OracleText = data.OracleText ?? string.Join("\n//\n", data.CardFaces?.Select(face => face.OracleText) ?? [])
+                };
+                if (bulkCard.CommanderLegal) commanderCards.Add(card);
+                if (staple) stapleCards.Add(card);
             }
-            catch (InvalidDataException exception)
+
+            if (cachedCards is not null)
             {
-                throw new FormatException($"Invalid gzip payload in {path}. Refresh the cache and retry.", exception);
+                foreach (var card in cachedCards) AddCard(card);
+            }
+            else
+            {
+                var (cardsPath, updatedAt) = await ScryfallBulkCache.GetAsync(client, "oracle_cards", cacheDirectory,
+                    refresh, offline, cancellationToken);
+                cardsUpdatedAt = updatedAt;
+                await foreach (var card in OracleCardBulkReader.ReadAsync(cardsPath, cancellationToken))
+                {
+                    AddCard(card);
+                }
             }
 
             var slices = new[]
@@ -129,8 +144,8 @@ internal static class OracleTagShadowReportCommandRunner
                 (Name: "Commander-legal", Result: OracleTagShadowComparer.Compare(commanderCards, provider.GetRoles, mapped)),
                 (Name: "cEDH staples", Result: OracleTagShadowComparer.Compare(stapleCards, provider.GetRoles, mapped)),
             };
-            (markdown, csv, sample) = Render(slices, attribution, slugs, updatedAt, tagsUpdatedAt,
-                map.Version, bulkCount, examples);
+            (markdown, csv, sample) = Render(slices, attribution, slugs, cardsUpdatedAt, tagsUpdatedAt,
+                map, commanderCards.Select(card => card.OracleId).ToHashSet(), bulkCount, examples);
         }
         catch (Exception exception) when (OracleTagCommandFailures.IsExpected(exception))
         {
@@ -165,41 +180,37 @@ internal static class OracleTagShadowReportCommandRunner
         }
     }
 
-    private static (ScryfallCardData Data, CardProjection Projection, Guid OracleId) ParseCardLine(
-        string line, string path, int lineNumber)
-    {
-        try
-        {
-            var data = JsonSerializer.Deserialize<ScryfallCardData>(line)
-                ?? throw new FormatException("Bulk line must contain a card.");
-            var projection = JsonSerializer.Deserialize<CardProjection>(line)
-                ?? throw new FormatException("Bulk line must contain card report fields.");
-            if (string.IsNullOrWhiteSpace(projection.Name))
-                throw new FormatException("Bulk card must have a name.");
-            if (!Guid.TryParse(data.OracleId, out var oracleId))
-                throw new FormatException($"Invalid oracle_id for {projection.Name}.");
-            return (data, projection, oracleId);
-        }
-        catch (Exception exception) when (OracleTagCommandFailures.IsInvalidJson(exception))
-        {
-            throw new FormatException($"Malformed oracle_cards JSONL in {path}, line {lineNumber}: {exception.Message}", exception);
-        }
-    }
-
     private static (string Markdown, string Csv, string Sample) Render(
         IReadOnlyList<(string Name, OracleTagShadowComparison Result)> slices, OracleTagRoleAttribution attribution,
         IReadOnlyDictionary<Guid, string> slugs, string cardsUpdatedAt, string tagsUpdatedAt,
-        int version, int bulkCount, int examples)
+        OracleTagRoleMap map, IReadOnlySet<Guid> commanderIds, int bulkCount, int examples)
     {
         var md = new StringBuilder();
         md.AppendLine("# Oracle tag shadow report");
         md.AppendLine($"Generated: {DateTimeOffset.UtcNow:yyyy-MM-dd}");
         md.AppendLine($"Bulk updated_at: {cardsUpdatedAt} (oracle_cards)");
         md.AppendLine($"Oracle tags updated_at: {tagsUpdatedAt}");
-        md.AppendLine($"Map version: {version}");
+        md.AppendLine($"Map version: {map.Version}");
         md.AppendLine($"Bulk cards: {bulkCount}");
         md.AppendLine();
         md.AppendLine(Limitation);
+        if (map.RoleFilters.Count > 0)
+        {
+            var removedByFilter = attribution.FilteredRoles.ToLookup(item => item.Filter, StringComparer.Ordinal);
+            md.AppendLine();
+            md.AppendLine("## Role filters");
+            md.AppendLine();
+            md.AppendLine($"Cards missing facts for at least one filter-eligible role: {attribution.MissingCardFacts.Count}");
+            md.AppendLine();
+            md.AppendLine("| filter | card-roles removed (all cards) | card-roles removed (Commander-legal) |");
+            md.AppendLine("| --- | ---: | ---: |");
+            foreach (var filter in map.RoleFilters.Select(item => item.Filter).Distinct(StringComparer.Ordinal))
+            {
+                var removed = removedByFilter[filter];
+                md.AppendLine($"| {filter} | {removed.Count()} | {removed.Count(item => commanderIds.Contains(item.OracleId))} |");
+            }
+        }
+
         var csv = new StringBuilder("slice,role,bucket,oracle_id,name,edhrec_rank,tag_sources\n");
         var sample = new StringBuilder("role,bucket,oracle_id,name,edhrec_rank,tag_sources,type_line,oracle_text,label,reason\n");
 
@@ -305,9 +316,4 @@ internal static class OracleTagShadowReportCommandRunner
     private static string MarkdownName(string name) => name.Replace("\\", "\\\\")
         .Replace("[", "\\[").Replace("]", "\\]").Replace("*", "\\*").Replace("_", "\\_")
         .Replace("`", "\\`").Replace("\r", " ").Replace("\n", " ");
-
-    private sealed record CardProjection(
-        [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("edhrec_rank")] int? EdhrecRank,
-        [property: JsonPropertyName("legalities")] Dictionary<string, string>? Legalities);
 }

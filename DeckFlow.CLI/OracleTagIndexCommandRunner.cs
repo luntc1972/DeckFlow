@@ -43,7 +43,19 @@ internal static class OracleTagIndexCommandRunner
             var (path, updatedAt) = await ScryfallBulkCache.GetAsync(client, "oracle_tags",
                 cacheDirectory, refresh, offline, cancellationToken);
             var tags = OracleTagBulkParser.ParseGzipFile(path);
-            var index = OracleTagRoleIndexBuilder.Build(tags, map, roleOrder, generated!, updatedAt);
+            Dictionary<Guid, OracleTagCardFacts>? cardFacts = null;
+            if (map.RoleFilters.Count > 0)
+            {
+                var (cardsPath, _) = await ScryfallBulkCache.GetAsync(client, "oracle_cards",
+                    cacheDirectory, refresh, offline, cancellationToken);
+                cardFacts = [];
+                await foreach (var card in OracleCardBulkReader.ReadAsync(cardsPath, cancellationToken))
+                {
+                    cardFacts[card.OracleId] = card.ToFacts();
+                }
+            }
+
+            var index = OracleTagRoleIndexBuilder.Build(tags, map, roleOrder, generated!, updatedAt, cardFacts);
             json = OracleTagRoleIndexJson.Serialize(index);
         }
         catch (Exception exception) when (OracleTagCommandFailures.IsExpected(exception))

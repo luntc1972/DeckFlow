@@ -11,12 +11,14 @@ public static class OracleTagRoleIndexBuilder
         OracleTagRoleMap map,
         IReadOnlyList<string> roleOrder,
         string generated,
-        string sourceUpdatedAt) =>
-        BuildAttribution(tags, map, roleOrder).ToIndex(roleOrder, generated, sourceUpdatedAt, map.Version);
+        string sourceUpdatedAt,
+        IReadOnlyDictionary<Guid, OracleTagCardFacts>? cardFacts = null) =>
+        BuildAttribution(tags, map, roleOrder, cardFacts).ToIndex(roleOrder, generated, sourceUpdatedAt, map.Version);
 
     /// <summary>Collects each tag and role override that contributes to the projected index.</summary>
     public static OracleTagRoleAttribution BuildAttribution(
-        IReadOnlyList<OracleTag> tags, OracleTagRoleMap map, IReadOnlyList<string> roleOrder)
+        IReadOnlyList<OracleTag> tags, OracleTagRoleMap map, IReadOnlyList<string> roleOrder,
+        IReadOnlyDictionary<Guid, OracleTagCardFacts>? cardFacts = null)
     {
         var byId = new Dictionary<Guid, OracleTag>();
         foreach (var tag in tags)
@@ -46,6 +48,26 @@ public static class OracleTagRoleIndexBuilder
         if (unknownRoles.Length > 0)
         {
             throw new OracleTagMapException($"Unknown mapped roles: {string.Join(", ", unknownRoles)}.");
+        }
+
+        foreach (var filter in map.RoleFilters)
+        {
+            if (!knownRoles.Contains(filter.RoleKey))
+            {
+                throw new OracleTagMapException($"Unknown role '{filter.RoleKey}' for filter '{filter.Filter}'.");
+            }
+
+            var missingSources = filter.OnlyWhenSourcesWithin.Where(id => !byId.ContainsKey(id)).Distinct().ToArray();
+            if (missingSources.Length > 0)
+            {
+                throw new OracleTagMapException(
+                    $"Source tags for filter '{filter.Filter}' not found: {string.Join(", ", missingSources)}.");
+            }
+        }
+
+        if (map.RoleFilters.Count > 0 && cardFacts is null)
+        {
+            throw new OracleTagMapException("Oracle card facts are required when the role map has filters.");
         }
 
         var denied = map.DenyTagIds.ToHashSet();
@@ -98,6 +120,42 @@ public static class OracleTagRoleIndexBuilder
             }
         }
 
+        var filteredRoles = new List<OracleTagFilteredRole>();
+        var missingCardFacts = new HashSet<Guid>();
+        if (map.RoleFilters.Count > 0 && cardFacts is not null)
+        {
+            var filters = map.RoleFilters.Select(filter => (
+                Rule: filter,
+                AllowedTags: filter.OnlyWhenSourcesWithin.ToHashSet(),
+                RemovesRole: OracleTagRolePredicates.Get(filter.Filter))).ToArray();
+            foreach (var (oracleId, roles) in sources)
+            {
+                foreach (var (filter, allowedTags, removesRole) in filters)
+                {
+                    if (!roles.TryGetValue(filter.RoleKey, out var creditedTags) ||
+                        (allowedTags.Count > 0 && !creditedTags.All(id => id is { } tagId && allowedTags.Contains(tagId))))
+                    {
+                        continue;
+                    }
+
+                    if (!cardFacts.TryGetValue(oracleId, out var facts))
+                    {
+                        missingCardFacts.Add(oracleId);
+                    }
+                    else if (removesRole(facts))
+                    {
+                        roles.Remove(filter.RoleKey);
+                        filteredRoles.Add(new OracleTagFilteredRole(oracleId, filter.RoleKey, filter.Filter));
+                    }
+                }
+            }
+
+            foreach (var (oracleId, roles) in sources.Where(card => card.Value.Count == 0).ToArray())
+            {
+                sources.Remove(oracleId);
+            }
+        }
+
         var overridden = new HashSet<Guid>();
         foreach (var item in map.RoleOverrides)
         {
@@ -135,6 +193,10 @@ public static class OracleTagRoleIndexBuilder
             card => (IReadOnlyDictionary<string, IReadOnlyList<Guid?>>)card.Value.ToDictionary(
                 role => role.Key,
                 role => (IReadOnlyList<Guid?>)role.Value.Order().ToArray(),
-                StringComparer.Ordinal)));
+                StringComparer.Ordinal)))
+        {
+            FilteredRoles = filteredRoles,
+            MissingCardFacts = missingCardFacts
+        };
     }
 }

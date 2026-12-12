@@ -448,6 +448,83 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Assert.False(Directory.Exists(Output));
     }
 
+    [Theory]
+    [InlineData("version", "Index map version")]
+    [InlineData("timestamp", "Cached oracle_tags updated_at differs")]
+    [InlineData("cards", "oracle_cards.jsonl.gz")]
+    [InlineData("sidecar", "oracle_cards.updated_at")]
+    [InlineData("corrupt", "Invalid gzip payload")]
+    [InlineData("roles", "Recomputed oracle tag roles differ")]
+    [InlineData("staples", "Malformed staples JSON")]
+    public async Task Run_FilteredMap_UsesRequiredFailureOrder(string failure, string expected)
+    {
+        WriteFilteredMap();
+        WriteIndex(version: failure == "version" ? 2 : 3);
+        File.WriteAllText(Staples, "{");
+        if (failure == "timestamp")
+            File.WriteAllText(Path.Combine(Cache, "oracle_tags.updated_at"), "different");
+
+        if (failure is "sidecar" or "corrupt" or "roles" or "staples")
+        {
+            await ScryfallBulkCache.EnsureAsync(_client, "oracle_cards", Cache, false);
+            if (failure == "sidecar") File.Delete(Path.Combine(Cache, "oracle_cards.updated_at"));
+            if (failure == "corrupt") File.WriteAllText(Path.Combine(Cache, "oracle_cards.jsonl.gz"), "invalid gzip");
+            if (failure == "roles") WriteTags(Guid.NewGuid());
+        }
+
+        var noNetwork = new FakeBulkClient(new("oracle_cards", "unused", "unused", null)) { FailOnAnyCall = true };
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await Run(stderr: stderr, offline: true, client: noNetwork));
+        Assert.Contains(expected, stderr.ToString());
+        if (failure is "cards" or "sidecar" or "corrupt")
+            Assert.Contains(Path.Combine(Cache, "oracle_cards"), stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Fact]
+    public async Task Run_FilteredMap_RecomputesV3AndCountsAllRemovedCardRoles()
+    {
+        var legal = Guid.NewGuid();
+        var notLegal = Guid.NewGuid();
+        var keepsDraw = Guid.NewGuid();
+        var missing = Guid.NewGuid();
+        WriteFilteredMap();
+        WriteTags(legal, notLegal, keepsDraw, missing);
+        WriteIndex(version: 3, roles: new() { [keepsDraw] = ["draw"], [missing] = ["draw"] });
+        var cards = FakeBulkClient.ForOracleFixture("oracle_cards", string.Join('\n',
+            Card(legal, "Legal Cycler", "legal", "Cycling {2}"),
+            Card(notLegal, "Non-Staple Cycler", "not_legal", "Cycling {2}"),
+            Card(keepsDraw, "Separate Draw", "legal", "Cycling {2}\nDraw a card.")));
+        await ScryfallBulkCache.EnsureAsync(cards, "oracle_cards", Cache, false);
+        var noNetwork = new FakeBulkClient(new("oracle_cards", "unused", "unused", null)) { FailOnAnyCall = true };
+        using var stderr = new StringWriter();
+
+        Assert.Equal(0, await Run(stderr: stderr, offline: true, client: noNetwork));
+        var markdown = File.ReadAllText(Path.Combine(Output, "report.md"));
+        Assert.Contains("Map version: 3", markdown);
+        Assert.Contains("| cycling-only-draw | 2 | 1 |", markdown);
+        Assert.Contains("Cards missing facts for at least one filter-eligible role: 1", markdown);
+
+        static string Card(Guid id, string name, string legality, string text) => JsonSerializer.Serialize(new
+        {
+            oracle_id = id,
+            name,
+            type_line = "Sorcery",
+            oracle_text = text,
+            keywords = new[] { "Cycling" },
+            legalities = new { commander = legality }
+        });
+    }
+
+    private void WriteFilteredMap() => File.WriteAllText(Map, $$"""
+        {
+          "version":3,
+          "entries":[{"tagId":"{{CounterTag}}","slug":"counter","roleKey":"draw","includeDescendants":false}],
+          "denyTagIds":[],
+          "roleFilters":[{"roleKey":"draw","filter":"cycling-only-draw","reason":"Only cycling"}]
+        }
+        """);
+
     private async Task AssertClosed()
     {
         Assert.Equal(2, await Run());

@@ -166,6 +166,72 @@ public sealed class OracleTagIndexCommandRunnerTests : IDisposable
         Assert.False(Directory.Exists(Output));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Run_FilteredMap_ReadsBothBulkTypes(bool offline)
+    {
+        const string card = """
+            {"oracle_id":"92eed395-62ca-4293-882b-8565c40daab5","name":"Test Cycler","keywords":["Cycling"],"oracle_text":"Cycling {2}"}
+            """;
+        var cards = FakeBulkClient.ForOracleFixture("oracle_cards", card);
+        var tags = new FakeBulkClient(
+            new("oracle_tags", "2026-12-09T00:00:00Z", "unused", null), "oracle-tags-sample.jsonl")
+        {
+            AdditionalTypes = new Dictionary<string, FakeBulkClient> { ["oracle_cards"] = cards }
+        };
+        var client = tags;
+        if (offline)
+        {
+            var cache = Path.Combine(_root, "cache");
+            await ScryfallBulkCache.EnsureAsync(tags, "oracle_tags", cache, false);
+            await ScryfallBulkCache.EnsureAsync(cards, "oracle_cards", cache, false);
+            client = new FakeBulkClient(new("oracle_tags", "unused", "unused", null)) { FailOnAnyCall = true };
+        }
+
+        Assert.Equal(0, await Run("2026-12-10", mapJson: FilteredMap(), client: client, offline: offline));
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(Output, "latest.json")));
+        Assert.Equal(3, document.RootElement.GetProperty("mapVersion").GetInt32());
+        Assert.False(document.RootElement.GetProperty("roles").TryGetProperty(SylvanLibrary, out _));
+        Assert.Equal(1, tags.Downloads);
+        Assert.Equal(1, cards.Downloads);
+        if (offline) Assert.False(client.Called);
+    }
+
+    [Theory]
+    [InlineData("oracle_cards.jsonl.gz")]
+    [InlineData("oracle_cards.updated_at")]
+    public async Task Run_FilteredMapOffline_NamesMissingCardsFileAndWritesNothing(string missing)
+    {
+        var cache = Path.Combine(_root, "cache");
+        await ScryfallBulkCache.EnsureAsync(FakeBulkClient.ForOracleFixture("oracle_tags"), "oracle_tags", cache, false);
+        await ScryfallBulkCache.EnsureAsync(FakeBulkClient.ForOracleFixture("oracle_cards"), "oracle_cards", cache, false);
+        File.Delete(Path.Combine(cache, missing));
+        var noNetwork = new FakeBulkClient(new("oracle_tags", "unused", "unused", null)) { FailOnAnyCall = true };
+        using var stderr = new StringWriter();
+
+        Assert.Equal(2, await Run("2026-12-10", mapJson: FilteredMap(), client: noNetwork, stderr: stderr, offline: true));
+        Assert.Contains(Path.Combine(cache, missing), stderr.ToString());
+        Assert.False(Directory.Exists(Output));
+    }
+
+    [Fact]
+    public async Task Run_UnfilteredMap_OnlyRequestsTags()
+    {
+        var tags = FakeBulkClient.ForOracleFixture("oracle_tags");
+        Assert.Equal(0, await Run("2026-12-10", client: tags));
+        Assert.Equal(1, tags.Downloads);
+    }
+
+    private static string FilteredMap() => $$"""
+        {
+          "version":3,
+          "entries":[{"tagId":"{{DrawTag}}","slug":"draw-engine","roleKey":"draw","includeDescendants":false}],
+          "denyTagIds":[],
+          "roleFilters":[{"roleKey":"draw","filter":"cycling-only-draw","reason":"Only cycling"}]
+        }
+        """;
+
     private Task<int> Run(string? generated, string tag = DrawTag, string role = "draw", bool includeWincons = false,
         string? mapJson = null, IScryfallBulkDataClient? client = null, TextWriter? stderr = null, bool offline = false)
     {

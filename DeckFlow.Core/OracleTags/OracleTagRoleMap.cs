@@ -14,6 +14,9 @@ public sealed record OracleTagRoleMap(
     /// <summary>Card-specific changes applied after all tag mappings.</summary>
     public IReadOnlyList<OracleTagRoleOverride> RoleOverrides { get; init; } = [];
 
+    /// <summary>Card-data filters applied in order before role overrides.</summary>
+    public IReadOnlyList<OracleTagRoleFilter> RoleFilters { get; init; } = [];
+
     /// <summary>Roles covered by tag entries or explicit additions.</summary>
     public IReadOnlyList<string> GetMappedRoles() =>
         Entries.Select(entry => entry.RoleKey).Concat(RoleOverrides.SelectMany(item => item.Add))
@@ -58,6 +61,8 @@ public sealed record OracleTagRoleMap(
                 .ToArray(),
             ReadIds(root.GetProperty("denyTagIds")))
         {
+            RoleFilters = root.TryGetProperty("roleFilters", out var filters)
+                ? filters.EnumerateArray().Select(ReadFilter).ToArray() : [],
             RoleOverrides = root.TryGetProperty("roleOverrides", out var overrides)
                 ? overrides.EnumerateArray().Select(item => new OracleTagRoleOverride(
                     item.GetProperty("oracleId").GetGuid(),
@@ -67,6 +72,17 @@ public sealed record OracleTagRoleMap(
                     RequiredString(item.GetProperty("reason")))).ToArray()
                 : []
         };
+    }
+
+    private static OracleTagRoleFilter ReadFilter(JsonElement item)
+    {
+        var name = RequiredString(item.GetProperty("filter"));
+        OracleTagRolePredicates.Get(name);
+        return new OracleTagRoleFilter(
+            RequiredString(item.GetProperty("roleKey")),
+            name,
+            item.TryGetProperty("onlyWhenSourcesWithin", out var sources) ? ReadIds(sources) : [],
+            RequiredString(item.GetProperty("reason")));
     }
 
     private static Guid[] ReadIds(JsonElement array) =>

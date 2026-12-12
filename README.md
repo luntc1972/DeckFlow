@@ -166,7 +166,7 @@ These two commands measure Scryfall's community oracle tags against Cut Lab's ha
 They run offline, and nothing on the site reads their output yet.
 
 ```bash
-# Download the oracle_tags bulk file and write DeckFlow.Web/Data/oracle-tag-role-index/latest.json
+# Download oracle_tags and, for filtered maps, oracle_cards, then write DeckFlow.Web/Data/oracle-tag-role-index/latest.json
 dotnet run --project DeckFlow.CLI -- oracle-tag-index --generated 2026-12-10
 
 # Compare tag roles with CutLabRoleAssigner roles (cEDH mode) over the oracle_cards bulk file
@@ -177,13 +177,17 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
   slugs, which can change) to Cut Lab role keys. Changing the map means bumping its `version`
   and regenerating the index. An entry's optional `excludeTagIds` prunes branches for that entry.
   Global `denyTagIds` suppresses direct taggings while preserving descendant traversal. Optional
-  `roleOverrides` applies per-card `add` and `remove` lists after tag mapping.
+  `roleFilters` remove roles using card keywords and oracle text after tag mapping. Optional
+  `roleOverrides` then apply per-card `add` and `remove` lists.
 - **Data:** bulk files and their `updated_at` sidecars cache under `artifacts/scryfall-bulk/`. Pass
-  `--offline` to either command to use cached files without contacting Scryfall. Pass `--refresh`
+  `--offline` to either command to use cached files without contacting Scryfall. Filtered maps
+  require both `oracle_tags` and `oracle_cards` with their sidecars cached for offline runs. Pass `--refresh`
   to force a download in online mode. Only the derived `oracle_id → roles` index is committed.
   It is excluded from publish (`CopyToPublishDirectory=Never`) until a consumer is wired.
 - **Report:** `artifacts/oracle-tag-shadow/<date>/report.md` records both bulk timestamps and counts
-  agreements and tag-only disagreements by source. `--examples` limits the Markdown examples.
+  agreements and tag-only disagreements by source. For filtered maps, it also records roles removed
+  by each filter across all cards and Commander-legal cards, plus the count of filter-eligible cards
+  missing facts. `--examples` limits the Markdown examples.
   `disagreements.csv` contains every disagreement with semicolon-separated `tag_sources`.
   `label-sample.csv` contains the highest-ranked cEDH staple examples per role (40 tag-only,
   20 hand-only and 10 both), card text and blank label fields. Keep that file under `artifacts/`.

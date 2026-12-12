@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "generated": "2026-12-11",
   "sourceUpdatedAt": "2026-12-11T10:00:31.728\u002B00:00",
-  "mapVersion": 2,
+  "mapVersion": 3,
   "roles": {
     "000492bf-7eaa-4939-a51c-4eef74e4c1d1": [
       "interaction-targeted"
@@ -73,9 +73,6 @@
     "00605b83-faf6-4779-be9d-6a2c8f0ea722": [
       "interaction-targeted"
     ],
-    "00625242-9348-4ef4-b975-f2ac82fee21d": [
-      "draw"
-    ],
     "0068f8c1-d1a2-4f7b-b39f-963acb2c023b": [
       "interaction-targeted"
     ],
@@ -104,7 +101,6 @@
       "draw"
     ],
     "008c92bc-3022-4d34-aa04-584576ff8f8e": [
-      "draw",
       "interaction-targeted"
     ],
     "008cb342-79f5-4df6-a6b7-0e9e22ed693f": [
@@ -874,8 +870,7 @@
       "recursion"
     ],
     "040f6f11-7fbe-4635-b935-442e41f1e704": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "0413e0e4-c8f8-44c3-a749-c799766bc8cd": [
       "interaction-targeted"
@@ -999,9 +994,6 @@
     "0477b923-9f32-4e7f-ac08-c715cca819a4": [
       "interaction-targeted"
     ],
-    "04858b93-0a2a-44d0-942d-7fadf589cbb7": [
-      "draw"
-    ],
     "048bdc4a-4d26-420c-88ed-23a073c30fff": [
       "ramp"
     ],
@@ -1042,7 +1034,6 @@
       "draw"
     ],
     "04cc9d99-69a9-499b-91bc-f2f30d217bdd": [
-      "draw",
       "interaction-targeted"
     ],
     "04cf02dc-f053-414e-87d8-1537f25bcbf4": [
@@ -1061,7 +1052,6 @@
       "tutor"
     ],
     "04dcda3b-3401-4523-8b97-b700a14feb36": [
-      "draw",
       "interaction-targeted"
     ],
     "04dd449f-ff3a-4ed7-8241-244d58b371dc": [
@@ -1265,7 +1255,6 @@
       "interaction-mass"
     ],
     "05e910aa-cf84-468c-8a48-256588cbbf08": [
-      "draw",
       "interaction-targeted"
     ],
     "05e9b55e-6329-48ec-b7d7-24c6b9692244": [
@@ -1346,7 +1335,6 @@
       "interaction-targeted"
     ],
     "06355d3f-a82d-4f12-a399-016a12824795": [
-      "draw",
       "interaction-mass"
     ],
     "0635ab65-fc1a-4e43-9e11-3a1ad3093830": [
@@ -1437,7 +1425,6 @@
       "recursion"
     ],
     "06a6130f-f27b-4db0-915d-decd9a7d3c15": [
-      "draw",
       "protection"
     ],
     "06b60766-a1fb-4ed0-93f6-8423008f75b4": [
@@ -1552,9 +1539,6 @@
     "071fc287-c492-469c-8146-0570565231f2": [
       "draw"
     ],
-    "07237694-b5d5-4c92-a429-55e343b8dd1c": [
-      "draw"
-    ],
     "0727ce6a-aae2-4ddc-9e6c-b18011c5bd37": [
       "interaction-targeted"
     ],
@@ -1562,7 +1546,6 @@
       "draw"
     ],
     "072db429-3838-42ba-89b6-e26cbce22af9": [
-      "draw",
       "interaction-mass"
     ],
     "073551ca-2e84-4d49-8484-9890718cc483": [
@@ -1753,7 +1736,6 @@
       "recursion"
     ],
     "08638828-ce88-44d4-a6b2-1effb68ccbdf": [
-      "draw",
       "interaction-targeted"
     ],
     "08688903-d9cc-4d57-ba91-14a8523551b9": [
@@ -1904,9 +1886,6 @@
     "090d815b-b2c8-48cd-a0b3-dc662d5352ac": [
       "interaction-mass"
     ],
-    "09199ebd-2c09-455f-ac10-3dbff8e6d428": [
-      "tutor"
-    ],
     "0923ad85-2ea4-4463-8f71-b7d0a162b486": [
       "interaction-targeted"
     ],
@@ -1925,9 +1904,6 @@
     ],
     "092ceffb-1ee4-452c-b15e-5b79267d42a6": [
       "interaction-targeted"
-    ],
-    "092dd5be-da62-4198-b7fa-0813f075047c": [
-      "draw"
     ],
     "0935377b-384f-4e4c-9fbb-8d2a7d5dc280": [
       "interaction-targeted"
@@ -1986,9 +1962,6 @@
       "protection"
     ],
     "096eac52-00c2-4439-b2f3-ff555d15ec88": [
-      "draw"
-    ],
-    "09726c3d-f700-4bf4-a9e7-326fe41b0a4a": [
       "draw"
     ],
     "09763d9a-056f-49db-a72b-1c7325075789": [
@@ -2205,9 +2178,6 @@
     "0a7d6489-b239-4ce8-aea3-7b5d0e436f70": [
       "recursion"
     ],
-    "0a836332-5905-4afa-a442-47d0bcf8acea": [
-      "tutor"
-    ],
     "0a85402a-e3be-4ebb-8001-9d9a20dde7e8": [
       "draw"
     ],
@@ -2222,9 +2192,6 @@
     ],
     "0a8e5c48-885d-4ea8-9c68-a3e9213d4289": [
       "recursion"
-    ],
-    "0a994401-d37c-4e30-9410-422e7ae5a715": [
-      "draw"
     ],
     "0aa7bd6a-0a8d-4413-a9e8-b7a459300841": [
       "interaction-targeted"
@@ -2245,7 +2212,6 @@
       "interaction-targeted"
     ],
     "0ab0be8e-d6be-411b-827f-584bb5d03766": [
-      "draw",
       "tutor"
     ],
     "0ab43fc3-53ec-4686-873d-8dbeee2634f4": [
@@ -2268,7 +2234,6 @@
       "draw"
     ],
     "0ad3b788-eb3d-4876-9c89-893429595e0e": [
-      "draw",
       "interaction-targeted"
     ],
     "0ad48edf-49e2-4f3a-b50e-11231a616752": [
@@ -2365,8 +2330,7 @@
       "draw"
     ],
     "0b620775-70a5-4423-8453-e403a5b79554": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "0b633017-bfdf-47cd-a60f-c93816b47e9c": [
       "interaction-targeted"
@@ -2466,9 +2430,6 @@
     "0bbd5a04-c281-4afb-98a1-657b4eca102c": [
       "ramp"
     ],
-    "0bc418c3-ebde-4e52-9284-65d7e3433f27": [
-      "draw"
-    ],
     "0bc7f093-bef0-4f1a-852c-4b75ebf54838": [
       "ramp"
     ],
@@ -2516,8 +2477,7 @@
       "draw"
     ],
     "0c1d5e6b-f6b6-4dc6-9bc1-3cc00b78da36": [
-      "interaction-mass",
-      "tutor"
+      "interaction-mass"
     ],
     "0c201f79-9eca-48c8-88ba-a20fa6918a07": [
       "interaction-targeted"
@@ -2585,9 +2545,6 @@
     ],
     "0c595dc4-3692-424e-8699-9e8e663b32cc": [
       "interaction-targeted"
-    ],
-    "0c59db70-9cb4-4edf-ba6e-12ffa7c06b7b": [
-      "draw"
     ],
     "0c5a7772-8358-4549-a583-f54246869e20": [
       "interaction-targeted"
@@ -2843,9 +2800,6 @@
     "0dc158ba-7ec8-4558-91f5-0a87ef8380d4": [
       "draw"
     ],
-    "0dc30c06-3900-44e8-9e63-c232e42c1b5c": [
-      "draw"
-    ],
     "0dc4bf39-67d6-44e5-8993-dd18b20cfdee": [
       "interaction-targeted"
     ],
@@ -2916,14 +2870,8 @@
     "0e14940b-87e1-4139-8f30-3629b3ad3a59": [
       "protection"
     ],
-    "0e14f59f-021a-4ad3-a26b-8f79e680c426": [
-      "tutor"
-    ],
     "0e2575be-c596-4c8c-bf07-7941ca065721": [
       "ramp",
-      "draw"
-    ],
-    "0e25faa2-efb0-4ca5-b280-18c38faa860c": [
       "draw"
     ],
     "0e26b429-0469-474a-818a-2d4696c38a05": [
@@ -2963,9 +2911,6 @@
     "0e5f97b5-bb8c-4688-a141-5db4d4eeccf0": [
       "draw"
     ],
-    "0e608f48-d3a6-422c-839d-f06bb8a32014": [
-      "draw"
-    ],
     "0e6609b4-f359-4bf1-a06e-f4317a0e7b3c": [
       "draw"
     ],
@@ -2995,7 +2940,6 @@
       "draw"
     ],
     "0ea2c5ad-2982-4041-8c9d-a1d31ced11aa": [
-      "draw",
       "interaction-targeted"
     ],
     "0ea58cfe-b37c-49a6-a3be-7e60065b8238": [
@@ -3485,9 +3429,6 @@
     "10d8f29a-d483-4f06-bc13-d41d62847ffe": [
       "draw"
     ],
-    "10da681b-50bd-4a1b-9934-f0c90e0af55c": [
-      "draw"
-    ],
     "10db57b4-f895-4514-b610-2252ba676353": [
       "interaction-targeted"
     ],
@@ -3626,9 +3567,6 @@
     "11a46cb6-ab01-4630-9541-782db2ef3b91": [
       "ramp"
     ],
-    "11b21086-0779-4d16-8a56-252c6bee9bed": [
-      "draw"
-    ],
     "11b3fcb2-0b66-4d8b-8e66-a21a5da1c1f5": [
       "ramp"
     ],
@@ -3658,7 +3596,6 @@
       "draw"
     ],
     "11cf103c-f8a3-4892-942d-2c4472dd5716": [
-      "draw",
       "interaction-targeted"
     ],
     "11d74dc2-8c11-4d4b-b727-8216d2eb6b4e": [
@@ -3723,9 +3660,6 @@
     ],
     "1219e330-01ac-405a-b75a-dd4298598167": [
       "interaction-targeted"
-    ],
-    "121bd1af-da21-4937-a911-377c5b430796": [
-      "draw"
     ],
     "1225bee2-c829-4a93-9f75-3495277c23bc": [
       "draw",
@@ -4096,9 +4030,6 @@
     "13d92af9-a6e2-4847-b2e9-179fe0cc840e": [
       "interaction-mass"
     ],
-    "13e2a2c3-5ab5-4de4-96ca-5f9c72137000": [
-      "draw"
-    ],
     "13e8d063-eece-4f38-83f6-02403130defa": [
       "ramp"
     ],
@@ -4306,8 +4237,7 @@
       "draw"
     ],
     "14f081bb-dd7a-4419-af9b-f75d91e1a6d0": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "14f36157-f55f-495d-9ffe-f38135a59750": [
       "interaction-targeted"
@@ -4628,9 +4558,6 @@
       "ramp",
       "interaction-targeted"
     ],
-    "1675476c-25b1-46c2-81ce-fef9a2360bcc": [
-      "tutor"
-    ],
     "16774611-c004-4383-b4e1-4a43a9b1f4aa": [
       "interaction-targeted"
     ],
@@ -4661,8 +4588,7 @@
       "draw"
     ],
     "16a44586-ea1d-45f1-b9de-da1c11f729df": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "16a7895a-ca23-4112-a91f-4b1528e75cea": [
       "interaction-targeted"
@@ -4995,9 +4921,6 @@
     "1829f1dc-1fa9-4361-b318-d4dee280e6fd": [
       "draw"
     ],
-    "1831fe12-dbe0-437f-8fc8-f01bbb701fe1": [
-      "draw"
-    ],
     "183891b0-b5ec-47f4-8d09-b9d3cfc4e7f1": [
       "draw"
     ],
@@ -5149,9 +5072,6 @@
     ],
     "19066c43-eccd-461b-9695-c3fad95dc1da": [
       "interaction-targeted"
-    ],
-    "190e664b-9875-4335-af46-353886ed18ff": [
-      "draw"
     ],
     "19146dcd-f624-4ce5-a8dd-48f7c6321d40": [
       "ramp"
@@ -5486,7 +5406,6 @@
       "ramp"
     ],
     "1ad5766b-9ae3-437b-bd91-c4c988a8b095": [
-      "draw",
       "protection"
     ],
     "1ad6339d-6206-49bf-bf97-05e6d3bcaab7": [
@@ -5572,9 +5491,6 @@
     "1b5e6560-ff2e-4475-96cb-63f64c8a86db": [
       "draw"
     ],
-    "1b600345-2b89-45bc-98c8-609fdd08a5fd": [
-      "tutor"
-    ],
     "1b62e88f-d544-4c01-a5a2-1c185a3c9c1e": [
       "draw",
       "recursion"
@@ -5592,7 +5508,6 @@
       "interaction-targeted"
     ],
     "1b73639b-2b07-4e82-b990-ca7721074e43": [
-      "draw",
       "interaction-targeted"
     ],
     "1b759831-abe8-4996-a897-3c6d6d30a1c7": [
@@ -5898,9 +5813,6 @@
       "draw",
       "recursion"
     ],
-    "1cbfe1f2-776b-429d-9a60-8da32058a927": [
-      "tutor"
-    ],
     "1ccb8122-9135-4b8d-b1d1-18997fd7e9d2": [
       "interaction-targeted"
     ],
@@ -6042,9 +5954,6 @@
     ],
     "1da10d5c-36a8-473f-a5d4-782ad61d8057": [
       "interaction-targeted"
-    ],
-    "1da1aa95-b587-4bc3-8bc1-7daa1fc33f00": [
-      "draw"
     ],
     "1da3a0c0-43f0-4feb-b20a-414b023e710c": [
       "recursion"
@@ -6496,9 +6405,6 @@
     "202b275e-e0c4-482d-abe9-c5e6360208f3": [
       "interaction-targeted"
     ],
-    "2031b17c-0536-446f-a9aa-b46fe79b7ea7": [
-      "draw"
-    ],
     "2031bc31-81cc-407a-8615-29832f586bbc": [
       "ramp"
     ],
@@ -6642,8 +6548,7 @@
       "interaction-targeted"
     ],
     "20dbfc9a-172e-4065-bfde-d40de3131787": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "20e7a93f-77ce-466b-8586-35d390689d0c": [
       "draw",
@@ -6824,9 +6729,6 @@
     "21f45043-5419-4019-8b6c-e5294bd5f549": [
       "interaction-targeted"
     ],
-    "21f507fd-6a26-455c-879a-f838e0aa2a43": [
-      "draw"
-    ],
     "21fa2442-6eac-4dce-a9cc-76f0053fdb8f": [
       "draw"
     ],
@@ -6876,7 +6778,6 @@
       "ramp"
     ],
     "2227bab2-36a0-47f1-a797-7b82323eca9d": [
-      "draw",
       "interaction-targeted"
     ],
     "2230ec18-4dcf-435e-b495-1905cb94e8b8": [
@@ -6922,9 +6823,6 @@
     "22677153-bd87-4ff8-af92-ced4da2aac6c": [
       "interaction-targeted"
     ],
-    "2274c7ae-5a40-4fd4-a4ac-6f56b23034e4": [
-      "tutor"
-    ],
     "2283729c-11db-471c-9f63-46092c97bd00": [
       "draw"
     ],
@@ -6953,9 +6851,6 @@
     ],
     "22a78443-db21-4656-b38a-e3e3186fd94b": [
       "interaction-targeted"
-    ],
-    "22a93a6d-fe58-4135-8ac2-6b92e9bb75a3": [
-      "tutor"
     ],
     "22b5721d-c187-4e0f-b752-52c2a26f3505": [
       "draw",
@@ -7089,7 +6984,6 @@
       "interaction-targeted"
     ],
     "2343ebff-edf4-4132-ad9e-7800f8014072": [
-      "draw",
       "interaction-targeted"
     ],
     "2345b243-ed0d-4556-8017-d533db1fbc74": [
@@ -7136,9 +7030,6 @@
     ],
     "23714aed-0b26-4e21-b290-36c21815471c": [
       "ramp"
-    ],
-    "23732d20-aba6-46cc-89d0-0542629bc6b5": [
-      "draw"
     ],
     "237758f3-84b2-4e5b-a2c7-b28c893e2790": [
       "draw"
@@ -7337,8 +7228,7 @@
       "protection"
     ],
     "248cafe8-cc37-4cf3-8239-ac10e55ced13": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "248d7759-aa73-4430-aa86-d45dc607944b": [
       "interaction-targeted"
@@ -7377,9 +7267,6 @@
     ],
     "24ac7e7e-b60d-4965-91c1-7ea7e6387737": [
       "interaction-targeted"
-    ],
-    "24aebda0-315f-4d2f-8bd9-00bbaf5bd76a": [
-      "draw"
     ],
     "24b11ede-26c8-40ed-b874-c0f6b21572c3": [
       "recursion"
@@ -7424,8 +7311,7 @@
       "draw"
     ],
     "24f1f0e9-8c9b-4f32-95ec-7af883bbeef4": [
-      "ramp",
-      "tutor"
+      "ramp"
     ],
     "24f7143c-d43a-4120-baa0-0235b15d8186": [
       "interaction-mass"
@@ -7437,7 +7323,6 @@
       "interaction-targeted"
     ],
     "25012c1f-c069-43d7-b930-a3a5a7eb1389": [
-      "draw",
       "interaction-targeted",
       "interaction-mass"
     ],
@@ -7519,9 +7404,6 @@
     "256b8c23-589e-429d-9e6e-433d55079eb4": [
       "interaction-targeted"
     ],
-    "256d884f-5dea-4906-a53d-cf14d43e6bc8": [
-      "draw"
-    ],
     "256e094a-a9e8-42d9-90e2-7a24ed85e426": [
       "draw"
     ],
@@ -7601,7 +7483,6 @@
       "interaction-targeted"
     ],
     "25a73cfc-a40d-47ea-a7b1-61c7b62a9e6c": [
-      "draw",
       "interaction-targeted",
       "recursion"
     ],
@@ -7746,9 +7627,6 @@
       "interaction-targeted"
     ],
     "266d3f06-c982-4427-b421-7520e5da5c2e": [
-      "draw"
-    ],
-    "2672e0ca-8d5c-449f-8483-35d0e697fbb2": [
       "draw"
     ],
     "2676ba6d-e7a7-48cf-9c86-6e2a11f03096": [
@@ -7922,8 +7800,7 @@
       "interaction-targeted"
     ],
     "27547519-9474-49fa-80e7-e604d61cb3ca": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "27596982-f4ab-488f-a974-5b0404438504": [
       "draw"
@@ -8067,9 +7944,6 @@
     "280e05c5-7ab4-45bf-aa15-e594cec49ef3": [
       "draw"
     ],
-    "28196fd9-00c9-4cd0-b603-0eec8511ec79": [
-      "draw"
-    ],
     "281ea9b6-055a-4274-90b3-c74311a6f863": [
       "draw"
     ],
@@ -8094,9 +7968,6 @@
     ],
     "2837888c-bfa8-4955-9334-0605ad409f7e": [
       "interaction-targeted"
-    ],
-    "2837be10-23ad-49d2-943e-b1e00edbbbd9": [
-      "tutor"
     ],
     "2842217a-173e-4879-8b25-fefe2fc1123f": [
       "interaction-targeted",
@@ -8139,9 +8010,6 @@
     "287cd5e8-51e2-42a4-a139-c112ff89706d": [
       "ramp"
     ],
-    "287d5a5d-e477-4d5b-815a-d83c73f4792d": [
-      "draw"
-    ],
     "288da486-393c-4995-ad02-c5093a71970d": [
       "ramp"
     ],
@@ -8157,9 +8025,6 @@
     ],
     "289e1a7c-b301-4395-baf8-e9a1c6d38aab": [
       "interaction-targeted"
-    ],
-    "28a1e053-eb14-4fbf-afd1-bfb6117a839a": [
-      "draw"
     ],
     "28a21e56-b97f-487d-9a89-61c248192cec": [
       "draw"
@@ -8331,9 +8196,6 @@
     "298c5cab-0fa8-40b4-9d6b-446207a9b4de": [
       "ramp"
     ],
-    "29925297-b6d4-4fc8-a585-1425c1482ec6": [
-      "draw"
-    ],
     "29931e18-9dac-46fe-b9a4-72d838d79882": [
       "recursion"
     ],
@@ -8420,8 +8282,7 @@
       "interaction-targeted"
     ],
     "2a2376b8-6962-4f9e-ba36-fd7de87dc77d": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "2a248d6a-aa83-4e59-848b-46de8204b538": [
       "ramp"
@@ -8812,7 +8673,6 @@
       "recursion"
     ],
     "2c51e20b-07b2-4c96-8d73-87379aafbc7c": [
-      "draw",
       "interaction-targeted"
     ],
     "2c582cc7-95c3-492d-9832-075e1e64bccb": [
@@ -8840,9 +8700,6 @@
     "2c75b870-263b-41ab-9ece-6e3845bc3d8d": [
       "interaction-targeted"
     ],
-    "2c769dfc-79be-4fcb-840c-b72cafdd0a23": [
-      "draw"
-    ],
     "2c7b0034-7eb5-4950-b6dc-8e1d07d26899": [
       "interaction-targeted"
     ],
@@ -8867,9 +8724,6 @@
     ],
     "2c925531-63f8-4a6b-bfe0-bb8cd5d0d63d": [
       "protection"
-    ],
-    "2c96ab90-155b-4bf4-acc9-65a2f0cd3189": [
-      "draw"
     ],
     "2c9bf40b-ddcb-4f46-a81e-56b91dfc784f": [
       "interaction-mass"
@@ -9007,9 +8861,6 @@
     "2d80ee9c-55d4-4115-8a58-63e8460f9795": [
       "interaction-targeted"
     ],
-    "2d8635bd-ed96-4bb1-8718-6962a0eee3d5": [
-      "draw"
-    ],
     "2d961997-4f5f-4ce2-b062-11411147e2f7": [
       "tutor"
     ],
@@ -9120,9 +8971,6 @@
     ],
     "2e1deb7e-d40d-437e-b817-b66132d2d1d6": [
       "tutor"
-    ],
-    "2e29025e-6954-4fbd-933f-81c2309c704e": [
-      "draw"
     ],
     "2e29efee-1eed-4bef-8574-0f6ff99d3cda": [
       "interaction-targeted"
@@ -9243,9 +9091,6 @@
     "2eb1b429-8d11-42f3-8815-5a60b6a4e2d5": [
       "interaction-targeted"
     ],
-    "2eb69a8f-9456-4852-b868-85ae609d3441": [
-      "draw"
-    ],
     "2ebe4c68-87eb-474d-a4c4-0468835b4900": [
       "draw"
     ],
@@ -9326,9 +9171,6 @@
     ],
     "2f1ae834-f6b8-458c-ac0d-3510ddb85193": [
       "ramp"
-    ],
-    "2f1e2742-d7df-4893-abc8-cb927c500569": [
-      "draw"
     ],
     "2f200a14-7e5b-4b7c-a283-5cf9abb1f95d": [
       "draw"
@@ -9734,9 +9576,6 @@
     "30f058f8-5777-4c25-b881-8f1d0ce17d3a": [
       "interaction-targeted"
     ],
-    "30fce201-03a8-4afc-a1ad-7a9b3fd59836": [
-      "draw"
-    ],
     "30fd6171-3e57-4c05-a86b-e1c0479ba236": [
       "draw",
       "protection"
@@ -9777,12 +9616,6 @@
     ],
     "311eef28-21e9-44fa-96df-d281f0a9ba34": [
       "recursion"
-    ],
-    "311f38a6-f68f-4d30-bc4e-62339f1e0d88": [
-      "draw"
-    ],
-    "3123ec89-8e95-4761-ba17-747ec667509f": [
-      "draw"
     ],
     "31279757-499a-4d52-aa81-76b6f1983b53": [
       "draw"
@@ -9844,8 +9677,7 @@
       "tutor"
     ],
     "316d49a0-620b-4942-a5e8-04cff15e6c01": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "317169b8-9014-48e6-862b-ca21b706846e": [
       "interaction-targeted"
@@ -9883,11 +9715,7 @@
     "31a331a0-3065-4ecb-9e6a-ab11e241833b": [
       "recursion"
     ],
-    "31a49fb9-1081-46c3-a352-0444869afdc9": [
-      "draw"
-    ],
     "31af65c3-602b-4ac9-a25f-dccb88f8f751": [
-      "tutor",
       "recursion"
     ],
     "31af78dd-e962-4d9a-b696-f3048be03486": [
@@ -10054,9 +9882,6 @@
       "draw",
       "interaction-targeted"
     ],
-    "326ba371-124c-4949-a048-3a0c8962e567": [
-      "draw"
-    ],
     "326d9b5c-ac04-45b5-9a8c-a9be7d8cca1b": [
       "recursion"
     ],
@@ -10106,9 +9931,6 @@
     ],
     "32af5f7b-a970-484a-9aff-226749551d32": [
       "ramp"
-    ],
-    "32b03b48-06da-4a74-a7ac-e5ae39a4f428": [
-      "draw"
     ],
     "32b0fc43-b5ce-4869-a780-946289305e5a": [
       "protection"
@@ -10351,9 +10173,6 @@
     "33e8904a-9285-4031-900c-0a5c8f0bf6c0": [
       "ramp"
     ],
-    "33e9db5a-986d-4731-88c9-87de6f967db4": [
-      "tutor"
-    ],
     "33ed1120-82b1-4936-b210-2f0323a9401c": [
       "ramp",
       "draw"
@@ -10570,7 +10389,6 @@
       "ramp"
     ],
     "34d112c3-cc2d-4428-bd7f-568bda61bd30": [
-      "draw",
       "interaction-mass"
     ],
     "34d5f249-df46-49d1-a692-da2348fbc51e": [
@@ -10624,9 +10442,6 @@
     ],
     "35064a72-c052-496f-8f1a-6dbc5e617d3f": [
       "interaction-targeted"
-    ],
-    "35069cdb-e5bd-4224-a1a8-b329054e003b": [
-      "draw"
     ],
     "3509171e-8d7d-4e9e-97a1-58e6c7d225ed": [
       "ramp",
@@ -10710,9 +10525,6 @@
     ],
     "3577c47e-76d3-4659-b922-31c4b74be3a0": [
       "ramp"
-    ],
-    "3579e40c-6ec5-4927-8252-5a188db400ab": [
-      "tutor"
     ],
     "35807c14-4647-482f-9ba1-6d640fd5e8d8": [
       "draw"
@@ -10832,8 +10644,7 @@
       "recursion"
     ],
     "3617c4ec-dc70-4fa8-94f3-fbc48abcaeea": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "361b0d7f-1e43-45c5-92c2-92baacaf326f": [
       "interaction-targeted"
@@ -11197,7 +11008,6 @@
       "interaction-targeted"
     ],
     "37985fef-696e-4c6b-9a60-29c5051b5a25": [
-      "draw",
       "interaction-targeted"
     ],
     "37994591-3494-4314-a7da-49c112b0866f": [
@@ -11554,9 +11364,6 @@
     "39419d29-47e7-4d71-953b-96a2e14ae964": [
       "ramp"
     ],
-    "394c6de5-7957-4a0b-a6b9-ee0c707cd022": [
-      "draw"
-    ],
     "3952c288-5633-4e40-abe6-18940d079644": [
       "protection"
     ],
@@ -11613,7 +11420,6 @@
       "recursion"
     ],
     "3992369a-2158-4cf8-b7e5-be517b91c1f5": [
-      "draw",
       "interaction-targeted"
     ],
     "3996aa0c-3322-43be-bbaf-7b66836a8ff4": [
@@ -11723,7 +11529,6 @@
       "ramp"
     ],
     "3a225d39-c1f8-4ab0-98ec-dad63bf268db": [
-      "draw",
       "recursion"
     ],
     "3a25d1e2-63d8-4a93-b0ce-f9307736b3f9": [
@@ -11753,11 +11558,7 @@
       "interaction-mass"
     ],
     "3a42558c-7432-4c05-9599-95343eb09be1": [
-      "draw",
       "interaction-targeted"
-    ],
-    "3a46d85b-ce1a-4842-a342-92a5bddb1053": [
-      "draw"
     ],
     "3a48541a-240b-4406-945c-1d0d032eca25": [
       "ramp"
@@ -12133,7 +11934,6 @@
       "draw"
     ],
     "3c1083c2-180a-4e26-96ba-24b3da2770ea": [
-      "draw",
       "interaction-targeted"
     ],
     "3c1b95bd-a2fc-47cd-8940-e4af03bd3ce2": [
@@ -12225,9 +12025,6 @@
       "ramp",
       "interaction-targeted",
       "recursion"
-    ],
-    "3c87ea85-ca29-45a7-b5b2-758c62898b0a": [
-      "draw"
     ],
     "3c8a6c58-f4af-4809-af86-a931313fa71e": [
       "interaction-targeted"
@@ -12432,9 +12229,6 @@
       "interaction-mass"
     ],
     "3d6fa57a-aa53-4b5c-b8af-a7612c823117": [
-      "draw"
-    ],
-    "3d747c43-a09b-4209-b042-2b89156612d8": [
       "draw"
     ],
     "3d772c44-a756-406d-a83f-f671a81513b0": [
@@ -12677,8 +12471,7 @@
       "protection"
     ],
     "3ee5d7b6-0263-4239-a5fb-de1e1a220c55": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "3ee65210-547f-4375-8f9a-3484d963339f": [
       "recursion"
@@ -12739,7 +12532,6 @@
       "interaction-targeted"
     ],
     "3f487c8e-a923-4031-b0a7-04f778544fe0": [
-      "draw",
       "interaction-targeted"
     ],
     "3f4d1ae1-d5c6-4afb-94c8-8e0ae4891501": [
@@ -12917,7 +12709,6 @@
       "interaction-targeted"
     ],
     "4056c1dd-9db4-4ff6-9dc5-a69e8da1d2a6": [
-      "draw",
       "recursion"
     ],
     "40578245-2cb8-4a6a-aeff-2252719c2d1c": [
@@ -12937,9 +12728,6 @@
     ],
     "406e6db7-6e31-44b9-a793-57ee10688f71": [
       "interaction-targeted"
-    ],
-    "406eabe2-df62-49e2-bb39-c0227509d875": [
-      "draw"
     ],
     "406f1982-5d0c-4dba-9010-28b1c6a3602c": [
       "ramp",
@@ -12981,9 +12769,6 @@
     "40abba38-533b-4f51-99e9-a2b337d65171": [
       "tutor"
     ],
-    "40ad5a52-37ad-4524-be06-9e263a907d31": [
-      "draw"
-    ],
     "40b0b93d-4075-42d6-bcd8-b2f9910cc7d2": [
       "interaction-targeted"
     ],
@@ -12992,9 +12777,6 @@
     ],
     "40b872b5-3ec2-4fcc-b152-91966f67c2be": [
       "interaction-targeted"
-    ],
-    "40b90402-676c-4b03-b50e-006e49ada1ec": [
-      "tutor"
     ],
     "40bb7b6b-a75d-4b59-ba45-a5801dcd59a1": [
       "recursion"
@@ -13179,8 +12961,7 @@
       "protection"
     ],
     "41d6cce0-b852-4d0e-aee2-081df13dd9b8": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "41e4ba67-d038-4d0a-b740-709cb2350192": [
       "draw"
@@ -13203,9 +12984,6 @@
     "41fd1557-8dba-4bbf-9954-5c4f4f541812": [
       "protection"
     ],
-    "41fed659-237c-4d8e-ad31-d17fa0d3f764": [
-      "draw"
-    ],
     "420091b5-b966-4233-877d-e9143481e97e": [
       "interaction-targeted"
     ],
@@ -13220,9 +12998,6 @@
     ],
     "420ff0f4-6056-4b40-9a28-fd4c23d6b81c": [
       "ramp"
-    ],
-    "421ec8a8-2b20-4296-b8f7-010acc3f8097": [
-      "tutor"
     ],
     "4228dd75-1fdd-48dc-9259-b841b2e46c64": [
       "ramp",
@@ -13396,8 +13171,7 @@
       "ramp"
     ],
     "42d86827-6459-42fc-86b6-6eb055604c36": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "42d8ab49-703a-4fd3-84d0-0a3ac1eafca8": [
       "interaction-targeted"
@@ -13428,7 +13202,6 @@
       "draw"
     ],
     "4306a9e5-6845-4fd4-96ad-8888147612aa": [
-      "draw",
       "recursion"
     ],
     "430fd12c-cbcc-42af-a36a-5df0232f5112": [
@@ -13762,9 +13535,6 @@
     "4499d8cd-d090-4acc-a1d9-3d9d9b6ef768": [
       "interaction-targeted"
     ],
-    "44add927-4e6b-408e-907f-6a665add8b16": [
-      "draw"
-    ],
     "44ae1c25-8622-4a58-92e0-12d76f084718": [
       "protection"
     ],
@@ -14076,7 +13846,6 @@
       "recursion"
     ],
     "463fc961-d34e-4f40-b383-5b78a0fcb5c8": [
-      "draw",
       "interaction-mass"
     ],
     "464372ef-0b16-4b8d-ba6f-fbf5c905c479": [
@@ -14103,9 +13872,6 @@
     ],
     "464bfcdb-a82b-4573-92a4-c5e463724fbe": [
       "draw"
-    ],
-    "464df46a-079b-47c1-95e7-930160abef2f": [
-      "tutor"
     ],
     "46515251-2172-4b0a-81ac-4c0120b73360": [
       "interaction-targeted"
@@ -14149,7 +13915,6 @@
       "protection"
     ],
     "467ea3e3-7767-405a-9d1a-8fa5de696376": [
-      "draw",
       "interaction-targeted"
     ],
     "467f756f-75db-4748-99d3-62651776adfe": [
@@ -14193,9 +13958,6 @@
     "469bdca3-d373-4420-9266-921b6605f327": [
       "draw",
       "interaction-targeted"
-    ],
-    "469c4b77-733e-472b-aeae-6015b409beb2": [
-      "draw"
     ],
     "469f25de-c180-47e9-9b1b-e23269139bbd": [
       "ramp"
@@ -14363,8 +14125,7 @@
       "interaction-targeted"
     ],
     "4789357c-3ab7-4327-b5ee-b1110ddb876f": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "478e59b8-03ad-4f8e-8c18-6ab5ad77a6f8": [
       "interaction-targeted"
@@ -14521,9 +14282,6 @@
     "48712d36-5c13-4ded-87a4-68106da4a5cd": [
       "interaction-targeted"
     ],
-    "48792146-e20c-4d93-83af-f746069fc6f1": [
-      "draw"
-    ],
     "48838239-bec4-4a57-9858-425f0a937dc9": [
       "draw",
       "interaction-targeted"
@@ -14548,7 +14306,6 @@
       "protection"
     ],
     "48a1d55e-0b71-4724-ab2a-6d2c87e86b5b": [
-      "draw",
       "interaction-targeted"
     ],
     "48a53d6e-0320-4b9c-b692-6d0fc00e46cc": [
@@ -14744,7 +14501,6 @@
       "draw"
     ],
     "496999a7-a82a-45ea-9c4e-1b6aabc781cd": [
-      "draw",
       "interaction-mass"
     ],
     "496ab82e-24a9-4a74-ba4b-992c7309b44a": [
@@ -15093,7 +14849,6 @@
       "recursion"
     ],
     "4b1fee86-360d-41d8-9238-eff216376732": [
-      "draw",
       "interaction-targeted"
     ],
     "4b216b4d-f9cb-4ce2-af70-c91eef3db083": [
@@ -15259,9 +15014,6 @@
     ],
     "4bcf4f12-470e-4f73-a19a-643a20084e16": [
       "ramp"
-    ],
-    "4bd1d079-314e-4fb5-9b43-c9c83e5528bc": [
-      "tutor"
     ],
     "4bda947d-493f-47a0-b0d2-516a6ef6b2c0": [
       "ramp",
@@ -15437,9 +15189,6 @@
     "4cd9b48e-5774-4a1c-857f-9f4a92db9b41": [
       "draw"
     ],
-    "4cdb9f80-d08f-4986-99c8-573166d66082": [
-      "draw"
-    ],
     "4cdea12f-f221-4afa-9a41-21007bbbacc8": [
       "protection"
     ],
@@ -15590,9 +15339,6 @@
     "4d92f48d-c851-4b71-b7fa-916459928d59": [
       "interaction-targeted"
     ],
-    "4d94d807-97d9-4cdf-a63c-d8b82c2acc6e": [
-      "draw"
-    ],
     "4d9554de-c005-41ab-a941-39328ebff9de": [
       "ramp"
     ],
@@ -15613,7 +15359,6 @@
       "recursion"
     ],
     "4da2425d-2118-4116-855d-2ef80693a7b7": [
-      "draw",
       "recursion"
     ],
     "4da9b548-898d-431b-8aa5-9cb7bf579219": [
@@ -15679,7 +15424,6 @@
       "draw"
     ],
     "4e0b647a-6e1a-421b-bca9-8d5e346bda80": [
-      "draw",
       "recursion"
     ],
     "4e0de4d9-7a30-4a2b-94ba-8239baad2a0a": [
@@ -15786,9 +15530,6 @@
     "4ed9bccf-c655-426e-8192-65beab830fcd": [
       "interaction-targeted"
     ],
-    "4eda40a2-39e5-4b0e-ba6d-8a6f89d6f55f": [
-      "tutor"
-    ],
     "4edbaac4-dcb3-40b4-abd7-ff2683bd366d": [
       "recursion"
     ],
@@ -15814,7 +15555,6 @@
       "recursion"
     ],
     "4ef6ec4a-bbd2-487f-98c2-c0e78aebb550": [
-      "draw",
       "interaction-mass"
     ],
     "4efcdefc-e49d-4bce-8581-69037bb48c0a": [
@@ -15836,9 +15576,6 @@
     "4f10b164-6d36-4935-92e7-53be73ac4c8a": [
       "ramp",
       "interaction-targeted"
-    ],
-    "4f13ed2e-7790-499f-87bf-07480b567811": [
-      "tutor"
     ],
     "4f14bf38-13ec-461d-8a1b-340843b5d95d": [
       "ramp"
@@ -16008,9 +15745,6 @@
     "4fd061f2-7269-4eea-bc7c-95a123893efa": [
       "draw"
     ],
-    "4fd3dafe-e6a4-49d5-950a-e2fcc77eda98": [
-      "draw"
-    ],
     "4fd493b3-63f9-4633-8f88-8755e489da32": [
       "draw"
     ],
@@ -16067,8 +15801,7 @@
       "protection"
     ],
     "502849a6-8e65-40f3-b348-a41c4f939768": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "502e991c-f4de-4095-adac-cb0c25e44a7c": [
       "recursion"
@@ -16109,9 +15842,6 @@
     "5068eba6-ccf0-45f2-b0db-40f787ee3308": [
       "draw"
     ],
-    "506a972d-d226-44dc-95b7-a6e7a63d76cd": [
-      "tutor"
-    ],
     "5070215e-b604-44df-afd3-1f6d4bbd035b": [
       "recursion"
     ],
@@ -16140,9 +15870,6 @@
       "ramp"
     ],
     "508ce3a9-9050-4494-9adf-7f9cd6cc2f9f": [
-      "draw"
-    ],
-    "508f9e7e-2ff7-4593-b0a9-0612d7b5d646": [
       "draw"
     ],
     "508fcd20-b88e-4213-af83-57314861429d": [
@@ -16182,7 +15909,6 @@
       "interaction-mass"
     ],
     "50c13b38-9865-4c60-b2df-3fd6e3a9c6a2": [
-      "draw",
       "interaction-targeted"
     ],
     "50c97054-77c9-4446-9a41-e4f8877b887d": [
@@ -16430,7 +16156,6 @@
       "draw"
     ],
     "5208a5f2-eebe-4adc-8f29-543b60116817": [
-      "draw",
       "interaction-targeted"
     ],
     "5209e1da-aeed-45b3-9640-c2db121d6612": [
@@ -16545,7 +16270,6 @@
       "interaction-mass"
     ],
     "526cd570-046e-402a-986c-f6ece68eec47": [
-      "draw",
       "interaction-mass"
     ],
     "526f520e-b4bb-4215-9c6b-afc298744f06": [
@@ -16683,9 +16407,6 @@
     "52f1db63-3954-4f57-b9ea-edb9fc8b207d": [
       "draw"
     ],
-    "52fa7e9b-36d9-409c-8981-6f8dfd8bb031": [
-      "draw"
-    ],
     "52fcc5b6-6ada-457f-be76-fa674c74b4fd": [
       "tutor"
     ],
@@ -16784,7 +16505,6 @@
       "draw"
     ],
     "535e2af0-7b08-4026-b1bf-87626407dd42": [
-      "draw",
       "interaction-mass"
     ],
     "535f405d-94df-4f45-aedc-b331103720b7": [
@@ -17153,9 +16873,6 @@
     "55a277b4-575f-463b-913c-7857acad20be": [
       "recursion"
     ],
-    "55ad9924-f217-4844-8a82-48746186bc53": [
-      "draw"
-    ],
     "55adde23-c818-40fe-9bba-123de93568a5": [
       "draw"
     ],
@@ -17299,9 +17016,6 @@
       "draw"
     ],
     "56277f60-67b0-41fa-a363-c64e2d794d01": [
-      "draw"
-    ],
-    "562aaf81-e70a-401d-a638-bb7ce4f40626": [
       "draw"
     ],
     "562af5da-1080-46d2-8a38-71f06b7e8457": [
@@ -17487,7 +17201,6 @@
       "interaction-mass"
     ],
     "5733c3fb-c533-456c-b30e-5d2b9e206b6b": [
-      "draw",
       "interaction-targeted"
     ],
     "573a3afb-3a2a-41b7-ac1a-9685b90bffa3": [
@@ -17602,7 +17315,6 @@
       "draw"
     ],
     "57f15861-82cf-4faf-827c-9bc7f4844d2a": [
-      "draw",
       "interaction-targeted"
     ],
     "57f2858e-5793-41fc-9bbb-1fdd3b99fe79": [
@@ -17657,7 +17369,6 @@
       "recursion"
     ],
     "581425e6-3128-4f83-9efc-17028fc65078": [
-      "draw",
       "interaction-targeted"
     ],
     "5818b31e-2e86-4230-937e-478e14534f91": [
@@ -17715,9 +17426,6 @@
     ],
     "5859fd59-8732-414a-8932-007980af495d": [
       "tutor"
-    ],
-    "585a1c82-8a6c-4770-be9c-3a4916b74a9f": [
-      "draw"
     ],
     "585f62dc-4461-42f1-a3a4-b19a1e550d2d": [
       "ramp"
@@ -17807,9 +17515,6 @@
     "58bd67a8-1833-4827-aa33-1c141568f481": [
       "interaction-targeted"
     ],
-    "58bfd9a1-67ce-41d0-be38-f05addd1dd9e": [
-      "draw"
-    ],
     "58c131f3-c623-4324-b061-9535018676b6": [
       "draw"
     ],
@@ -17863,8 +17568,7 @@
       "interaction-mass"
     ],
     "58ee8c10-7be8-4889-944d-13cae0a4166d": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "58f5bbd2-b876-4eb9-aa79-f4d3511961e0": [
       "interaction-targeted"
@@ -18028,8 +17732,7 @@
       "recursion"
     ],
     "59a405d7-2f28-41b8-a5bb-011f45a5fdf2": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "59a6cb4e-1646-42b5-b482-da641c0f7f6f": [
       "interaction-targeted"
@@ -18104,9 +17807,6 @@
     "5a1d5b0d-335f-4ae4-94d8-60494fedb570": [
       "interaction-mass"
     ],
-    "5a1dfc60-645d-4bc0-8883-e06ed9c80706": [
-      "draw"
-    ],
     "5a210b32-6e1f-4578-bd8b-4e481b761159": [
       "draw"
     ],
@@ -18114,8 +17814,7 @@
       "draw"
     ],
     "5a2568fd-4c22-413e-87e2-a384002ded38": [
-      "interaction-targeted",
-      "tutor"
+      "interaction-targeted"
     ],
     "5a29fe9f-89bf-405e-acf6-1b56435cb9ee": [
       "recursion"
@@ -18376,9 +18075,6 @@
     "5b5ef88c-f863-4f55-91fc-a63f7f3c1b3f": [
       "draw"
     ],
-    "5b67a944-ab0b-4155-8bc0-becb1b38b3bb": [
-      "draw"
-    ],
     "5b6a821c-51e4-44dc-8353-f4d10eab7fcb": [
       "interaction-targeted"
     ],
@@ -18420,9 +18116,6 @@
     ],
     "5b8f0cdf-572d-4025-b930-79291f7c35be": [
       "interaction-targeted"
-    ],
-    "5b932be0-4dac-41b9-9c59-f79e4cecc31a": [
-      "draw"
     ],
     "5b9a2b81-a645-43be-8001-03817ac210ca": [
       "ramp",
@@ -18642,9 +18335,6 @@
     "5ce7780d-8a32-44c2-b779-aae732f5b05d": [
       "draw"
     ],
-    "5cf069cf-3a10-4427-a02b-5405429b5652": [
-      "draw"
-    ],
     "5cf18398-9552-415e-a61f-2c149e35ec3d": [
       "interaction-targeted"
     ],
@@ -18787,9 +18477,6 @@
     "5d950fd4-8956-4b1a-ab0f-ab31bcffce4e": [
       "draw"
     ],
-    "5d957045-acb2-4546-8c19-71511fd497ef": [
-      "draw"
-    ],
     "5d96840e-f9b3-4c86-8f59-f12e5736318f": [
       "interaction-targeted"
     ],
@@ -18831,9 +18518,6 @@
       "draw"
     ],
     "5dd4e011-c5e7-488f-a592-d72dfe00a493": [
-      "draw"
-    ],
-    "5ddcc7a5-c869-49fd-baa1-ab5f5f456f90": [
       "draw"
     ],
     "5de32ec7-3085-4b6b-a52e-5a1b3fdf07d3": [
@@ -19374,9 +19058,6 @@
     "605c1ee0-5e8a-4e0a-a99b-42a38873f822": [
       "draw"
     ],
-    "605dd1b5-8946-4bd0-b31b-e99bf63a1bc4": [
-      "draw"
-    ],
     "605f719d-01f8-406c-9d4c-3f4992c6a69f": [
       "protection"
     ],
@@ -19635,9 +19316,6 @@
     "61a41cf1-60cc-45ba-aa98-493c14e87d9d": [
       "draw"
     ],
-    "61ad3299-474a-400f-a1c1-b86024aca3e8": [
-      "tutor"
-    ],
     "61b3ad9d-485f-4479-b18f-506847af43f2": [
       "interaction-targeted"
     ],
@@ -19669,7 +19347,6 @@
       "interaction-targeted"
     ],
     "61d2f269-8674-4429-a07c-59972afd9ede": [
-      "draw",
       "protection"
     ],
     "61d94fe7-b559-4bd4-94a7-f4ed4c853b4b": [
@@ -19904,9 +19581,6 @@
     "63394e24-a456-4cc6-9885-8c62447b050a": [
       "interaction-targeted"
     ],
-    "633a41f0-3889-49a0-b2fc-9baf59f4ddc2": [
-      "draw"
-    ],
     "633b541b-e37f-451a-be73-3398e61e0f75": [
       "interaction-mass"
     ],
@@ -20025,9 +19699,6 @@
     ],
     "63c8f510-eba8-4f00-9f80-fbbc74801a4a": [
       "ramp"
-    ],
-    "63d92baf-0007-4519-a5bc-d189448ea126": [
-      "draw"
     ],
     "63ddd795-b876-4546-a405-7154625d4b4c": [
       "ramp"
@@ -20364,9 +20035,6 @@
     "655ee0db-1913-464f-bd06-072c6bf446bd": [
       "draw"
     ],
-    "6560517d-41c0-4c9c-b9d5-3ecfcb2b99fd": [
-      "draw"
-    ],
     "6562ab6b-6f18-42fd-9365-f058a71465cc": [
       "recursion"
     ],
@@ -20580,7 +20248,6 @@
       "draw"
     ],
     "6679b462-3c90-418c-8727-acd1a61d988b": [
-      "draw",
       "interaction-mass"
     ],
     "667c5676-7a18-4fa9-b965-b26797538e23": [
@@ -20819,9 +20486,6 @@
     "67a9357c-4713-4e01-a60d-532bf0dd80b6": [
       "ramp"
     ],
-    "67a98359-6f02-4556-ad47-c01b643686d6": [
-      "draw"
-    ],
     "67ab82de-1167-42f5-90bd-21c63edcc712": [
       "ramp",
       "tutor"
@@ -20843,9 +20507,6 @@
       "recursion"
     ],
     "67c603cc-ad66-4a1c-8386-5901c9c01bfb": [
-      "draw"
-    ],
-    "67ceffa4-2fdb-499c-88cd-49fb5eb9be59": [
       "draw"
     ],
     "67d12a5a-9e0c-4550-86ad-cd1e173fea8f": [
@@ -20889,9 +20550,6 @@
     ],
     "68097fd5-b2c4-4542-a07e-4e51bcfccdc6": [
       "draw"
-    ],
-    "680a3e17-5144-4e97-bc59-9f5fc3ad6514": [
-      "tutor"
     ],
     "680f5eca-b98e-4f73-a852-ab629d94297e": [
       "interaction-mass"
@@ -20950,9 +20608,6 @@
     "686cce6e-18ec-45b0-8d2e-74fa353a905e": [
       "draw"
     ],
-    "686e0b86-121c-45be-842d-c83d3b6547f6": [
-      "draw"
-    ],
     "686f4a37-b5e4-46d4-9e0e-11794b2d12cd": [
       "recursion"
     ],
@@ -20970,9 +20625,6 @@
     ],
     "687e772a-cdfe-41fd-a066-6cb3aee04193": [
       "ramp",
-      "draw"
-    ],
-    "688a0b7d-bf00-45ab-ab3f-9d19f52f019a": [
       "draw"
     ],
     "688e5e19-8f28-45c4-ace4-a38144f494f1": [
@@ -21258,8 +20910,7 @@
       "interaction-targeted"
     ],
     "699fc7cf-1ad3-4c32-b3e4-49f9a2da4b26": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "69a37af8-6bcd-42b3-b788-0a357e742cc0": [
       "interaction-targeted"
@@ -21330,9 +20981,6 @@
     "69e12b1f-0fd9-43a9-b3db-fe08290442c6": [
       "interaction-targeted"
     ],
-    "69e1a166-02f7-43f8-b099-dbb01034370c": [
-      "tutor"
-    ],
     "69e2df4e-c7f3-4c3a-be5b-1c4afb29cead": [
       "interaction-mass"
     ],
@@ -21351,9 +20999,6 @@
     ],
     "6a0a7b02-10e6-4dbf-8356-659095519480": [
       "interaction-targeted"
-    ],
-    "6a0b78fb-3838-47d9-8d1a-b6b0c0e8927d": [
-      "tutor"
     ],
     "6a0da9f3-cb06-42b1-ae73-b142c0eedaff": [
       "interaction-targeted"
@@ -21469,9 +21114,6 @@
     "6ac7990b-b86e-4725-974c-d6affa2af2f9": [
       "interaction-targeted"
     ],
-    "6ad18589-ece4-4809-80f6-6764d2822372": [
-      "draw"
-    ],
     "6ad2cbb6-2291-420c-bfc8-ed3f079b59bf": [
       "recursion"
     ],
@@ -21586,9 +21228,6 @@
     "6badc583-fabb-4d63-b70c-e7380acafc23": [
       "draw"
     ],
-    "6bae00e8-06cf-4ac4-a1cc-757e454109fe": [
-      "draw"
-    ],
     "6bb42689-b169-43cb-b787-f0e348063cd6": [
       "ramp"
     ],
@@ -21656,9 +21295,6 @@
     "6c022656-2b97-46c5-8f7b-72a71996457a": [
       "ramp"
     ],
-    "6c0e22f2-f0f3-43e6-87c5-c543032112d8": [
-      "draw"
-    ],
     "6c134ef7-5c2f-4e4c-ae40-ef338fbf41e6": [
       "interaction-mass"
     ],
@@ -21715,9 +21351,6 @@
       "draw"
     ],
     "6c4efd0a-cb3f-4a07-b9d5-51056d0f2ec9": [
-      "draw"
-    ],
-    "6c540822-4ceb-4ebf-b777-da172ada3f1b": [
       "draw"
     ],
     "6c5b02eb-7829-436a-8555-fea200e4b67f": [
@@ -21843,17 +21476,11 @@
     "6d174448-52f5-4439-9586-3abc5af940d7": [
       "protection"
     ],
-    "6d194882-ca37-49bb-ac9f-a751c53850a8": [
-      "tutor"
-    ],
     "6d19e2bb-2e5f-4e55-bb86-de01ea35263d": [
       "draw"
     ],
     "6d1a1ea3-6d83-4bee-a7fe-0ddd0f3019cf": [
       "ramp"
-    ],
-    "6d23f074-d84c-429b-9322-adc731f54a5b": [
-      "tutor"
     ],
     "6d243164-e21d-46c5-943e-9a2eb759c742": [
       "draw"
@@ -21895,9 +21522,6 @@
     ],
     "6d53f58c-6cf3-4ecc-8227-8c264fecc836": [
       "interaction-targeted"
-    ],
-    "6d56aeb1-0a50-46b6-abdb-cd6575a98dc3": [
-      "tutor"
     ],
     "6d56bd32-f47a-4e54-a88e-b69d16283ea4": [
       "interaction-targeted"
@@ -21944,9 +21568,6 @@
     "6d972501-4174-4bf0-a26b-2edef31b3a0c": [
       "recursion"
     ],
-    "6d9746bc-0b72-4ac4-b48a-742b63b1c41b": [
-      "draw"
-    ],
     "6d9ab641-ba99-4b27-a84e-8c2ae57a2fc1": [
       "ramp"
     ],
@@ -21958,9 +21579,6 @@
     ],
     "6da2b7c2-e04d-43c4-9cbb-0bc17feb060d": [
       "draw"
-    ],
-    "6da4f16c-f187-479e-b19b-78a137b1abe5": [
-      "tutor"
     ],
     "6db51087-6995-4ed4-978a-3d17d60019af": [
       "interaction-targeted"
@@ -21993,9 +21611,6 @@
       "draw"
     ],
     "6dd8ba09-f117-4514-9e09-f9f9f5fb5025": [
-      "draw"
-    ],
-    "6de20c2c-b8a8-4f12-897b-a2f55d7eed87": [
       "draw"
     ],
     "6de27cba-5500-4448-abef-68e69fe519dc": [
@@ -22129,9 +21744,6 @@
     "6e880df6-fc00-43d2-a9c8-f575f40b78c6": [
       "interaction-targeted"
     ],
-    "6e9ef5ef-6aed-4d3e-a59b-9e3dc8740b1b": [
-      "draw"
-    ],
     "6eaa343d-0097-4f05-80ab-deb016d4e15e": [
       "recursion"
     ],
@@ -22200,7 +21812,6 @@
       "draw"
     ],
     "6eefa487-1542-4d24-80bd-4893d9d908c8": [
-      "draw",
       "interaction-targeted"
     ],
     "6ef3c75d-6af2-4ea0-b98d-96c5d7d3af58": [
@@ -22235,9 +21846,6 @@
     ],
     "6f214306-1664-41ec-b999-1b7471bbcbd6": [
       "interaction-targeted"
-    ],
-    "6f214a42-e38f-4923-8afc-832efdde7975": [
-      "draw"
     ],
     "6f23621e-eceb-402e-a8d3-8e2b734762b3": [
       "interaction-targeted"
@@ -22417,9 +22025,6 @@
       "ramp",
       "draw"
     ],
-    "701912d5-9995-4ac7-9858-188f78b2b8a3": [
-      "draw"
-    ],
     "7021aaad-549d-48be-996a-f3b439f5c10b": [
       "draw"
     ],
@@ -22437,9 +22042,6 @@
       "interaction-targeted"
     ],
     "702e871d-90d8-4468-8f69-5ae42af2c9d3": [
-      "draw"
-    ],
-    "703215df-dee2-4b82-9f32-256e1410543c": [
       "draw"
     ],
     "7034bca4-8ba0-47a6-886e-ecbd829ddaec": [
@@ -22637,9 +22239,6 @@
     "711c10cb-7a85-417d-be24-79d4e4a89993": [
       "interaction-targeted"
     ],
-    "711cda97-bf57-4b22-b9c1-854ef448d27a": [
-      "draw"
-    ],
     "7121d90d-e15d-4576-a1f9-58e0e3c01957": [
       "ramp"
     ],
@@ -22701,9 +22300,6 @@
     ],
     "717bbb9d-0a5b-4979-a24b-9d54aac7657a": [
       "interaction-targeted"
-    ],
-    "7185e345-d8a1-4dd3-a071-f90f265634b4": [
-      "draw"
     ],
     "7191f765-6e66-4bc4-8aa8-85280ac61d1e": [
       "recursion"
@@ -22919,9 +22515,6 @@
     "7256b03e-4fd5-4a0a-9b20-7b88870edfec": [
       "tutor"
     ],
-    "725972de-4816-44cf-a2a5-4326c3bc1b4b": [
-      "draw"
-    ],
     "7265d768-b79f-44eb-9873-d834e55f6463": [
       "recursion"
     ],
@@ -22961,7 +22554,6 @@
       "interaction-targeted"
     ],
     "72a0e0f1-e8be-441a-bcaf-029fb1bd1fd2": [
-      "draw",
       "interaction-targeted"
     ],
     "72a32d3b-0a7f-469b-9dbb-5bae25917d5a": [
@@ -23312,7 +22904,6 @@
       "ramp"
     ],
     "7476a14a-611e-4f81-b603-fd600e88568f": [
-      "draw",
       "interaction-targeted"
     ],
     "74776491-29c3-46e6-989b-cf9a00bbfcef": [
@@ -23380,9 +22971,6 @@
     "74e3243b-6707-4769-8767-7cf2ef71009a": [
       "recursion"
     ],
-    "74e6dd0f-2866-4d45-a214-8b09b837bc02": [
-      "draw"
-    ],
     "74f361f8-a0d8-4824-9380-61469d6a19cf": [
       "interaction-targeted"
     ],
@@ -23405,7 +22993,6 @@
       "ramp"
     ],
     "750d846e-2774-4296-8d9f-5207477d842d": [
-      "draw",
       "interaction-targeted"
     ],
     "75131d75-0703-44d0-b503-35190be8e66f": [
@@ -23509,9 +23096,6 @@
       "interaction-targeted",
       "interaction-mass",
       "protection"
-    ],
-    "7599fe9a-b6a5-491b-a308-aef3bf1e9daf": [
-      "tutor"
     ],
     "75a4ddf5-1b3c-4dde-a6e4-4346e46cebf1": [
       "ramp"
@@ -23652,9 +23236,6 @@
     "7647940e-c99c-401c-ad1d-9ec730f66b6f": [
       "interaction-targeted"
     ],
-    "765863c8-1be0-4bb1-9e9c-db7701cffde3": [
-      "draw"
-    ],
     "76587fa5-29eb-480f-a865-480cd39b1da7": [
       "tutor"
     ],
@@ -23676,9 +23257,6 @@
     "76742bfc-ae99-4b06-b29d-e0e41d92ae14": [
       "draw"
     ],
-    "76771556-3eb7-4f87-aaeb-32ea81105aa2": [
-      "tutor"
-    ],
     "76771cd1-6b74-49bb-9421-8845fe344567": [
       "ramp",
       "draw"
@@ -23691,9 +23269,6 @@
     ],
     "767c82a7-ed42-4ef3-9d79-dd95e48f4326": [
       "draw"
-    ],
-    "7683c2b2-a06f-4691-9cc5-1968dc032885": [
-      "tutor"
     ],
     "7685ff3f-6d61-4b1d-a381-49bc6274aa01": [
       "ramp"
@@ -23811,9 +23386,6 @@
     "7719fd5d-c9dc-49b8-87b4-24f7d42af62f": [
       "interaction-targeted"
     ],
-    "771be8ad-5ab5-40b1-ad9b-e5e834949d32": [
-      "draw"
-    ],
     "77216636-f76d-4c5e-b1ac-ab1844753f05": [
       "recursion"
     ],
@@ -23865,7 +23437,6 @@
       "recursion"
     ],
     "77630700-3828-4063-95a7-f6283f0f9da5": [
-      "draw",
       "recursion"
     ],
     "776341cb-d2ec-423f-9250-92dc8bd8d503": [
@@ -23934,7 +23505,6 @@
       "recursion"
     ],
     "77b6c3bb-bd05-4547-8f3e-9c50879973f1": [
-      "draw",
       "interaction-targeted"
     ],
     "77b73f11-a59a-4f2b-83d3-e6fe5064bc87": [
@@ -24407,8 +23977,7 @@
       "recursion"
     ],
     "79b978b8-44c8-4ca8-bdd5-10490145398d": [
-      "ramp",
-      "tutor"
+      "ramp"
     ],
     "79b999bc-2d4b-41e1-b64e-f0c080a9a2c5": [
       "interaction-targeted"
@@ -24419,9 +23988,6 @@
     "79d0cdc1-2e27-48c5-8840-430490068f68": [
       "protection",
       "recursion"
-    ],
-    "79d290ea-c095-4135-9711-f3ce089dae43": [
-      "draw"
     ],
     "79d2efb2-145d-4377-a4e2-832ff2cb5677": [
       "interaction-targeted"
@@ -24495,7 +24061,6 @@
       "interaction-mass"
     ],
     "7a36fc2e-bb02-4222-a335-4c80e380e690": [
-      "draw",
       "interaction-targeted"
     ],
     "7a3e50a5-c163-4c41-b62d-d52c233c55b7": [
@@ -24577,7 +24142,6 @@
       "tutor"
     ],
     "7aa5db50-5057-45fd-bce9-fb4a5e874263": [
-      "draw",
       "protection"
     ],
     "7aacfc42-be6c-46a8-b474-f43a1b6b2ef8": [
@@ -24794,7 +24358,6 @@
       "interaction-targeted"
     ],
     "7bb5c5af-6943-4958-a666-0c322d5b9f33": [
-      "draw",
       "interaction-targeted"
     ],
     "7bb843b6-c55b-4796-b1a7-2fff7b05c276": [
@@ -24837,9 +24400,6 @@
     ],
     "7bef91cd-df65-4135-86a6-d17b71470452": [
       "ramp"
-    ],
-    "7bf22390-a6c0-4da6-9f05-e66628f72079": [
-      "draw"
     ],
     "7bf6cb04-a987-4f8f-a070-7ba801ab01ac": [
       "ramp"
@@ -24889,7 +24449,6 @@
       "interaction-targeted"
     ],
     "7c3bf598-070a-4f34-bcfb-7530aa58405a": [
-      "draw",
       "interaction-targeted"
     ],
     "7c42123d-c8e2-4571-b07d-f782e9ad1f8b": [
@@ -24945,7 +24504,6 @@
       "draw"
     ],
     "7c72df45-c3bd-4fb9-8365-5a5639566742": [
-      "draw",
       "interaction-targeted"
     ],
     "7c777a41-e40a-4b40-96bf-8ddd5c12924c": [
@@ -24964,9 +24522,6 @@
       "draw"
     ],
     "7c934091-1bc7-4458-acef-fdac62ec3df1": [
-      "draw"
-    ],
-    "7c943883-06af-45a4-b5ed-b4564835dbb0": [
       "draw"
     ],
     "7c98626b-ba97-4d1e-9be7-291480ae8d22": [
@@ -25014,9 +24569,6 @@
     "7cc945ed-d0aa-4b1a-a94d-656e03b6b5d3": [
       "draw"
     ],
-    "7ccc2740-e659-452d-95e8-5dee958322fa": [
-      "tutor"
-    ],
     "7ccd666a-0d56-4fe3-b16b-d035bf2ad420": [
       "interaction-targeted"
     ],
@@ -25059,9 +24611,6 @@
     ],
     "7cf29c48-ba07-4af3-b846-7f81046f4059": [
       "interaction-targeted"
-    ],
-    "7cf5c3dd-5c07-4eaf-8227-6f4e7f9b134d": [
-      "draw"
     ],
     "7cf93170-29ca-4f44-a8ce-325d034d4ce8": [
       "draw",
@@ -25158,9 +24707,6 @@
       "protection",
       "recursion"
     ],
-    "7d6e5a88-a7fd-466c-a9f8-5015e3400176": [
-      "draw"
-    ],
     "7d71a78d-fda8-424d-b343-b901a0df3acf": [
       "protection"
     ],
@@ -25241,9 +24787,6 @@
     ],
     "7de8ffa5-f6e5-4987-b3f8-6d6fc83f8fa8": [
       "interaction-targeted"
-    ],
-    "7dec219b-96d1-4d4c-b3ac-15eda9d2ccc6": [
-      "tutor"
     ],
     "7def9bfe-6a59-4300-8134-fce7508dca38": [
       "interaction-targeted"
@@ -25358,7 +24901,6 @@
       "recursion"
     ],
     "7e607fc7-ec22-4249-8936-70a026f9996d": [
-      "draw",
       "interaction-targeted"
     ],
     "7e60a641-1f2d-45ff-b3f2-d389be938b22": [
@@ -25526,9 +25068,6 @@
     "7f4b0233-a2b0-41a2-8448-2df1f845148c": [
       "tutor"
     ],
-    "7f4ceca9-0f55-4fa6-8e64-befbc4303d4e": [
-      "draw"
-    ],
     "7f5124a4-9ffd-475a-8b77-3ff59a9871a1": [
       "draw"
     ],
@@ -25606,9 +25145,6 @@
     "7fb6f960-38f6-45fa-bfec-d43fc174daa7": [
       "ramp"
     ],
-    "7fbad3f2-66f6-4e3a-b9e0-1ddbcd94d42a": [
-      "draw"
-    ],
     "7fbcd256-c132-406f-a490-df9709835504": [
       "draw"
     ],
@@ -25646,7 +25182,6 @@
       "interaction-targeted"
     ],
     "7fd7d20d-d44c-443c-a2cf-320f39a3bec4": [
-      "draw",
       "interaction-targeted"
     ],
     "7fd8a508-335c-4d5a-9916-23bf26dfff38": [
@@ -25803,7 +25338,6 @@
       "recursion"
     ],
     "80c7b1b4-4e37-4aef-9432-d629d71b7045": [
-      "draw",
       "interaction-mass"
     ],
     "80d233cc-7748-41a2-bfd6-2189d0136900": [
@@ -25923,7 +25457,6 @@
       "interaction-targeted"
     ],
     "817464d8-1e2d-4e12-96f8-5c7ec9b3e681": [
-      "draw",
       "interaction-targeted"
     ],
     "81763d7d-3897-4be9-bbf6-f6f5dee366ff": [
@@ -25937,7 +25470,6 @@
       "interaction-targeted"
     ],
     "817eb91a-e3b4-40c3-9a6e-e4d0387e0f4f": [
-      "draw",
       "interaction-mass"
     ],
     "817f08a9-dbbf-4c68-9acb-1e6a8ba56b1e": [
@@ -25972,9 +25504,6 @@
     ],
     "81a47019-1343-4a63-893a-0d8ba5e848d5": [
       "protection"
-    ],
-    "81ab8947-8046-4944-ae58-006a6eefa08a": [
-      "tutor"
     ],
     "81b06e8d-ed30-4f90-b729-0aa93b0d870f": [
       "ramp"
@@ -26089,9 +25618,6 @@
     "823cd586-92db-4e44-ba1f-394b2404cafc": [
       "recursion"
     ],
-    "82406175-63b3-4972-be8b-db0e70c908cb": [
-      "draw"
-    ],
     "8241277d-654f-4985-9d49-a22c1e59eec2": [
       "interaction-mass",
       "recursion"
@@ -26158,9 +25684,6 @@
     ],
     "8289190c-b180-48e3-b92f-7dccbca61b39": [
       "interaction-targeted"
-    ],
-    "8291543f-d086-48aa-b2b7-5481ca8c9198": [
-      "draw"
     ],
     "82922f3a-a444-49cf-b136-f30a3c85f791": [
       "interaction-targeted"
@@ -26466,7 +25989,6 @@
       "draw"
     ],
     "84100106-1f97-4859-aadd-a35796ee000f": [
-      "draw",
       "interaction-targeted"
     ],
     "84137013-7a23-4bc8-b855-04889373fdae": [
@@ -26567,11 +26089,7 @@
     "8499b3ec-9a61-47a4-a880-e8230b41c81b": [
       "recursion"
     ],
-    "84a18b1f-5f9f-4e2b-87cd-c437bdf4d278": [
-      "draw"
-    ],
     "84a3ebc2-5c38-40ef-b5f4-62a92cbca493": [
-      "draw",
       "interaction-targeted"
     ],
     "84a666a0-e453-4b34-815c-48dbfc9b4f4b": [
@@ -26690,14 +26208,10 @@
       "ramp"
     ],
     "85271333-af96-447a-8a16-9fadf0eaedb2": [
-      "draw",
       "recursion"
     ],
     "852bd598-6e48-43c8-9211-740ae9e0c42e": [
       "ramp"
-    ],
-    "852d4dc3-404d-4565-99e9-1eac8f6eca5e": [
-      "draw"
     ],
     "8539f295-5d58-4436-a73a-b9277c4c7795": [
       "ramp"
@@ -26861,7 +26375,6 @@
       "protection"
     ],
     "85fd04e9-b39c-4ce0-97a1-58f9670a298f": [
-      "draw",
       "interaction-targeted"
     ],
     "86084ed9-b8bb-4289-9579-6056194787bc": [
@@ -26946,9 +26459,6 @@
       "interaction-targeted"
     ],
     "8656291d-8de7-4341-b1ee-0fcd65d629a4": [
-      "draw"
-    ],
-    "8656a32b-eb95-402b-9daf-0b6d876b4b13": [
       "draw"
     ],
     "8656d9c1-d890-4473-9da8-7ec339d7d546": [
@@ -27039,9 +26549,6 @@
     "86b47725-1764-4716-993d-e4dfcea2346c": [
       "interaction-targeted"
     ],
-    "86b7ff68-0bd9-4fc9-9803-fde2d4a2f59b": [
-      "draw"
-    ],
     "86b8a9ef-7cdf-47e9-accb-16fe1eab718f": [
       "draw"
     ],
@@ -27117,9 +26624,6 @@
     "87038d1b-0fa9-4604-b119-1de56db30144": [
       "interaction-targeted"
     ],
-    "87050537-99c9-4993-a770-4329b2e749e4": [
-      "draw"
-    ],
     "870ca595-9887-48f9-9ea8-60c0d511726e": [
       "draw"
     ],
@@ -27162,9 +26666,6 @@
       "draw"
     ],
     "87424e20-00ab-4f6d-a905-1955897b358e": [
-      "draw"
-    ],
-    "8747ca90-ac1d-45fd-89fe-aac385cd66b4": [
       "draw"
     ],
     "87500290-cd00-4622-a97c-903447337bc7": [
@@ -27255,8 +26756,7 @@
       "draw"
     ],
     "87edb566-8929-4961-9c03-d3657a8c6feb": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "87efff06-b6cb-4a8f-937b-e50e367fd896": [
       "recursion"
@@ -27639,9 +27139,6 @@
       "ramp",
       "draw"
     ],
-    "89c89499-23a8-412d-9406-1a7ffc88c64d": [
-      "draw"
-    ],
     "89e00b4b-2e26-4cc2-bc8a-e62b6703d55e": [
       "ramp",
       "draw"
@@ -27796,7 +27293,6 @@
       "ramp"
     ],
     "8a9d6a30-e2c2-4da5-ad3b-d64fb2b5543c": [
-      "draw",
       "interaction-targeted"
     ],
     "8a9fe2dd-50a7-4010-96ba-df4dec265e16": [
@@ -27823,9 +27319,6 @@
     "8ab71a49-ce81-44f7-b940-50e7aba64df9": [
       "interaction-targeted"
     ],
-    "8abeaa77-d455-47e7-bf60-aefb94ab83fb": [
-      "draw"
-    ],
     "8ac43884-9f03-4945-98ea-c744d0403f32": [
       "protection"
     ],
@@ -27834,9 +27327,6 @@
     ],
     "8ace9425-fcdd-45b0-abf0-1a7d601de25e": [
       "ramp"
-    ],
-    "8ad2ecd5-2d50-4a54-a672-335d7e636a5a": [
-      "tutor"
     ],
     "8ad4f2fe-6d98-4279-a331-3817d40ae46d": [
       "interaction-targeted"
@@ -28027,9 +27517,6 @@
     "8b8d4ae0-0d18-4f06-a883-0edff494d06b": [
       "interaction-targeted"
     ],
-    "8b9043d3-a1c6-4f49-9c49-ef78bbfbd4ac": [
-      "draw"
-    ],
     "8b9119b0-9948-497f-aa92-2879d07bed1c": [
       "interaction-targeted"
     ],
@@ -28094,9 +27581,6 @@
     ],
     "8c04663a-1023-49a5-a0b9-78f24a72fb1e": [
       "interaction-targeted"
-    ],
-    "8c0520fa-276b-4d21-b4a9-dce1fce59f6b": [
-      "draw"
     ],
     "8c05de43-6f9e-46c1-bc01-551a7fc570d0": [
       "draw"
@@ -28343,9 +27827,6 @@
       "ramp",
       "draw"
     ],
-    "8d708573-10b8-44fb-b61b-9ad65e3eb465": [
-      "tutor"
-    ],
     "8d7194f7-1525-4f6e-b974-b947a254f437": [
       "draw"
     ],
@@ -28371,9 +27852,6 @@
     ],
     "8d88facd-cf7e-498e-ab6b-6bd021316162": [
       "recursion"
-    ],
-    "8d8981df-4cdc-4fd4-acd8-095fa3281281": [
-      "draw"
     ],
     "8d907825-25f9-4b25-9fac-e0a207ed1797": [
       "interaction-targeted"
@@ -28448,9 +27926,6 @@
     "8de8027b-072a-474b-b76b-dc49c417cc55": [
       "ramp",
       "recursion"
-    ],
-    "8dec6fcf-1254-4b1b-ba23-7a3e492a7241": [
-      "draw"
     ],
     "8dee4577-0315-4c9f-ab1c-0c68e2ab6a76": [
       "interaction-targeted"
@@ -28753,7 +28228,6 @@
       "recursion"
     ],
     "8f7479e6-b2bd-46b1-96ad-34deb43565c1": [
-      "draw",
       "interaction-mass"
     ],
     "8f761657-7127-4552-a200-532e063e2419": [
@@ -28864,9 +28338,6 @@
     "9007b1ae-5938-41cf-a190-76c514c3c253": [
       "ramp"
     ],
-    "900b9409-9c16-414d-8674-2ea42c2415a1": [
-      "draw"
-    ],
     "900ca697-ad38-4b2b-bc74-2ff7eb6ea951": [
       "interaction-targeted"
     ],
@@ -28890,9 +28361,6 @@
     ],
     "902b82fd-bb18-4833-b427-af8c9751f870": [
       "interaction-targeted"
-    ],
-    "902e7d4b-7ab4-40b5-b3a5-c83ef604989a": [
-      "draw"
     ],
     "9030d508-5cfe-46ed-954b-21d970bc3b5a": [
       "draw"
@@ -28953,7 +28421,6 @@
       "recursion"
     ],
     "9078db26-3a54-4a11-9aae-e45c38da7226": [
-      "draw",
       "interaction-targeted"
     ],
     "907ae517-22d5-4ac7-bc3a-3f4d5eaeeb57": [
@@ -29266,9 +28733,6 @@
     "91fd731c-e076-4f2d-9f22-872880c3cc3d": [
       "interaction-targeted"
     ],
-    "92017087-18f4-46ee-8808-5959d31d0011": [
-      "draw"
-    ],
     "92023a5d-a143-4950-a71b-d736e6b8e959": [
       "ramp"
     ],
@@ -29276,7 +28740,6 @@
       "interaction-targeted"
     ],
     "920684d0-aef3-4408-a66b-a0c9394c58f4": [
-      "draw",
       "interaction-targeted"
     ],
     "920c1dd4-c3f6-4020-a6f0-2e8acad2c212": [
@@ -29721,9 +29184,6 @@
     "941a4b14-ea2a-4bd0-8cc2-d609f80df32c": [
       "interaction-targeted"
     ],
-    "941d06da-96e7-4926-b042-aa7b697326fb": [
-      "draw"
-    ],
     "942216f7-6803-4ab3-9239-463002590f6f": [
       "interaction-targeted"
     ],
@@ -29779,9 +29239,6 @@
     "9466cfc1-a8fe-44a0-abd2-5d2dfe7110e0": [
       "ramp",
       "recursion"
-    ],
-    "94674840-c73c-4659-80b9-11140d1deaa3": [
-      "draw"
     ],
     "94688e25-28cb-45aa-95ea-0d6f547cae57": [
       "interaction-targeted"
@@ -30212,9 +29669,6 @@
     "96a4e515-2b4e-4c2d-aa1a-963597484723": [
       "draw"
     ],
-    "96a6a8d4-6077-470f-984e-b576a24557a2": [
-      "draw"
-    ],
     "96b909ab-55f1-4cde-a675-2504de3da772": [
       "ramp",
       "recursion"
@@ -30363,9 +29817,6 @@
       "ramp",
       "recursion"
     ],
-    "97acd3aa-ae4a-4e9d-a5b9-36eaba158735": [
-      "draw"
-    ],
     "97acd977-164d-49d5-b3a1-72e0d75c9016": [
       "recursion"
     ],
@@ -30456,9 +29907,6 @@
     ],
     "980939db-d867-4c16-a288-52f6528f2376": [
       "interaction-targeted"
-    ],
-    "9809d975-7ef8-4946-9041-607c4e954b13": [
-      "draw"
     ],
     "980a0d4d-b070-46c1-be8d-31bdda0d1c33": [
       "draw"
@@ -31020,9 +30468,6 @@
     "9acfec0d-05a0-4b28-a883-e6863f1cb773": [
       "draw"
     ],
-    "9ad114d8-2123-4267-b30b-6f4e755bb0de": [
-      "tutor"
-    ],
     "9ad4f730-a18e-4a7c-a468-a926c718c741": [
       "protection"
     ],
@@ -31149,9 +30594,6 @@
     ],
     "9b3bec05-441f-4fdf-8b51-69fa8613fcd4": [
       "protection"
-    ],
-    "9b3f6b29-675a-4153-9582-03318851b20e": [
-      "draw"
     ],
     "9b40faad-1b96-4461-89d8-9a207b58e832": [
       "draw"
@@ -31380,9 +30822,6 @@
       "recursion"
     ],
     "9c728e66-c065-42af-845f-191f33a31167": [
-      "draw"
-    ],
-    "9c8007ac-4b3d-4444-93e9-f583185e5d81": [
       "draw"
     ],
     "9c83979a-b354-4e20-9638-85e8f354da81": [
@@ -31688,9 +31127,6 @@
     "9e31ef54-b2f2-4f3f-9779-151b74470ce4": [
       "recursion"
     ],
-    "9e34ab18-5d39-49d9-9d3d-e1d4a3611b87": [
-      "draw"
-    ],
     "9e3b373f-05f5-44df-9568-bd1f8039aa54": [
       "recursion"
     ],
@@ -31963,9 +31399,6 @@
     "9f8f29ba-7e64-455d-be05-ec7973f2bd0a": [
       "draw"
     ],
-    "9f8fe514-77ed-41b4-a6f3-c6f095bb97be": [
-      "draw"
-    ],
     "9f90dcd1-e372-40c5-9de2-81392b0add06": [
       "recursion"
     ],
@@ -32074,9 +31507,6 @@
     "a02f9f42-4c3a-4a97-8667-68ba4617f193": [
       "recursion"
     ],
-    "a03059dd-f499-407a-9346-6710b0468202": [
-      "tutor"
-    ],
     "a0380b63-58ef-4545-beec-6ad307bbc21b": [
       "draw"
     ],
@@ -32136,9 +31566,6 @@
     ],
     "a08475a6-1fac-4a3f-b343-aed16a61bc16": [
       "protection"
-    ],
-    "a08580da-e5aa-424b-86bf-d4535f3480d1": [
-      "draw"
     ],
     "a0864e2f-7cb7-4a57-a0de-90c7acaf4822": [
       "protection"
@@ -32211,9 +31638,6 @@
       "interaction-targeted",
       "interaction-mass"
     ],
-    "a0d5fce0-a439-496a-9fcf-9271503f3ce8": [
-      "draw"
-    ],
     "a0d90dcb-5e10-48bf-b147-bab06223c491": [
       "interaction-targeted"
     ],
@@ -32264,9 +31688,6 @@
       "ramp"
     ],
     "a12ac37d-02b8-4b6c-9595-74c42cfecb0a": [
-      "draw"
-    ],
-    "a1379c25-6daf-4efa-a517-6e6e25c31875": [
       "draw"
     ],
     "a1380d07-f582-46dd-a63a-9806123ebcd3": [
@@ -32409,9 +31830,6 @@
       "draw"
     ],
     "a217f386-11b5-48f0-b173-3b0700ba295f": [
-      "draw"
-    ],
-    "a2184c37-ee92-40f2-b7d1-97c39ce5f277": [
       "draw"
     ],
     "a2192c80-c48f-44e2-807c-2f9ee1aa1152": [
@@ -32578,9 +31996,6 @@
     ],
     "a30159ae-f6a6-4e29-bca2-769d3657d310": [
       "interaction-targeted"
-    ],
-    "a3023de2-61e7-4f46-aa4a-09d08ee7d939": [
-      "draw"
     ],
     "a30241b4-5e92-44cd-b19b-7d6d59e95ada": [
       "ramp"
@@ -32828,7 +32243,6 @@
       "interaction-targeted"
     ],
     "a3fc6888-0a4b-4e1d-b709-042b8b6b1a04": [
-      "draw",
       "protection"
     ],
     "a3fdb633-7fe9-4e72-a3a3-aa17b6f17864": [
@@ -32932,9 +32346,6 @@
       "interaction-targeted"
     ],
     "a46454ad-d912-42f7-b228-492796161d82": [
-      "draw"
-    ],
-    "a4689767-46c3-42ab-af27-5877e226bc05": [
       "draw"
     ],
     "a46bfaf5-e631-4603-850a-f0074395b2f5": [
@@ -33115,9 +32526,6 @@
     "a5827d57-ae8b-44b0-a81b-3d191a0ba2fa": [
       "draw"
     ],
-    "a585186c-d7c2-4f8b-acdc-c5f9ab950398": [
-      "draw"
-    ],
     "a5852994-d816-4e62-8a03-254223714544": [
       "tutor"
     ],
@@ -33212,9 +32620,6 @@
     ],
     "a600af0b-ea04-4813-b700-f51820868c86": [
       "protection"
-    ],
-    "a60348fa-b182-4667-9e38-15bdf3511f82": [
-      "draw"
     ],
     "a6079dff-9479-4665-aba5-2cddefb9a2bc": [
       "draw"
@@ -33446,9 +32851,6 @@
     ],
     "a70d8e3d-a62d-4c4c-890b-e502e48c4475": [
       "interaction-targeted"
-    ],
-    "a7195e9f-53fa-4fb5-b1f1-099c0a772090": [
-      "tutor"
     ],
     "a71b2ffb-6a62-4239-987f-ec82a358927f": [
       "draw"
@@ -34028,9 +33430,6 @@
     "a9a35c77-637f-4d56-afa2-6c8a4ded4838": [
       "draw"
     ],
-    "a9a84fbb-0972-4a3d-bdae-a3b01219b35d": [
-      "tutor"
-    ],
     "a9abed25-9256-4fc7-8afb-edb4286e18f4": [
       "tutor"
     ],
@@ -34146,18 +33545,12 @@
       "draw",
       "interaction-targeted"
     ],
-    "aa4ecefa-808e-4706-af16-4ea5af9743fc": [
-      "draw"
-    ],
     "aa597788-4149-48b8-9f43-8c0de063eb68": [
       "interaction-targeted"
     ],
     "aa5b06a4-90c3-45e7-ab83-cb5c96ded21d": [
       "draw",
       "recursion"
-    ],
-    "aa5e9269-b1db-4bf0-a548-24f999f60e44": [
-      "tutor"
     ],
     "aa6c4079-72e1-4b2e-bd26-9399298c6105": [
       "ramp",
@@ -34175,9 +33568,6 @@
     "aa7b41ba-08eb-40b8-a8d5-e67dc09c88ba": [
       "ramp",
       "interaction-targeted"
-    ],
-    "aa7d3e99-fc14-4f62-bf00-c0428c11e4f2": [
-      "tutor"
     ],
     "aa8e0e77-4bbe-42d3-a3db-034fd114f9d7": [
       "interaction-targeted"
@@ -34558,14 +33948,8 @@
     "ac9c81a1-f444-4051-b309-f1af1b5df12a": [
       "protection"
     ],
-    "aca7c0a7-b365-421e-aeb0-49d3a9873e4f": [
-      "draw"
-    ],
     "acab4fa9-d9ab-4a89-a50f-0cee9d7ca0c3": [
       "interaction-targeted"
-    ],
-    "acac15c8-877d-49d4-9b42-90181c05a684": [
-      "draw"
     ],
     "acb0084d-3b09-4d2a-a4c1-848c92588845": [
       "recursion"
@@ -34812,9 +34196,6 @@
     "adc03c37-33c7-4b92-b9fd-4608e6c372c4": [
       "interaction-targeted"
     ],
-    "adc1f3b4-cce7-42c9-a208-dbab1d1924f5": [
-      "draw"
-    ],
     "adc47a25-daab-49c7-93a5-5bbf2bc20cf9": [
       "recursion"
     ],
@@ -34845,9 +34226,6 @@
     ],
     "ade54bb7-3df8-4578-add8-1f85afee57ab": [
       "interaction-targeted"
-    ],
-    "ade82acb-80c0-4033-aa02-4fa3d69aad69": [
-      "draw"
     ],
     "adea6cb4-1e74-4137-9c80-1dde004a6b26": [
       "protection"
@@ -34899,7 +34277,6 @@
       "interaction-targeted"
     ],
     "ae19dce5-c9fc-4fbe-99b5-dc6a12124a68": [
-      "draw",
       "interaction-mass"
     ],
     "ae24b863-974c-4efa-ab41-23cfa1906c54": [
@@ -34932,8 +34309,7 @@
       "ramp"
     ],
     "ae4a8470-4517-42c7-a7f6-ef7635e10fe5": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "ae4fe5e0-408d-4398-84d7-a901b836df2a": [
       "interaction-targeted"
@@ -35074,9 +34450,6 @@
     ],
     "aefea339-8a0d-4531-8a62-afaecc88d078": [
       "recursion"
-    ],
-    "af045109-ed00-469f-814b-c759c0c5357c": [
-      "draw"
     ],
     "af05cc39-725b-4535-919a-ddbcb89c2210": [
       "interaction-targeted"
@@ -35323,9 +34696,6 @@
     "b026a2da-59e9-4b26-9094-a1cc2a5b95ff": [
       "tutor"
     ],
-    "b027302f-80c2-441d-a9fd-bbe64bf5cf8a": [
-      "draw"
-    ],
     "b027a80b-30cf-4e7b-8902-efd584e0edf7": [
       "interaction-targeted"
     ],
@@ -35489,7 +34859,6 @@
       "draw"
     ],
     "b0e1d26e-2fa1-4826-bfe9-01b0bd2c138b": [
-      "draw",
       "interaction-targeted"
     ],
     "b0e533dd-baf2-482a-b9e1-872eb5e47439": [
@@ -35658,9 +35027,6 @@
     ],
     "b1b67851-23d3-4799-ab29-15bce7bb2c39": [
       "interaction-targeted"
-    ],
-    "b1bc4498-43c0-461c-afba-ef81d743e5aa": [
-      "draw"
     ],
     "b1bc8e58-ea4f-46a9-b833-d780cf6758b3": [
       "interaction-targeted"
@@ -36723,7 +36089,6 @@
       "interaction-targeted"
     ],
     "b783246a-e00b-4cdf-9111-fe0afb896a8e": [
-      "draw",
       "interaction-targeted"
     ],
     "b78c9f83-5f13-473f-9639-ddb4fd8fe926": [
@@ -36910,9 +36275,6 @@
     "b8c35a80-2c72-49ff-af5c-e8885c97f6fc": [
       "draw"
     ],
-    "b8c3cb84-0a30-420d-8fc3-bb85ce69b5e8": [
-      "tutor"
-    ],
     "b8c5e481-371c-4999-bb2c-347a2aa33171": [
       "protection"
     ],
@@ -37088,9 +36450,6 @@
       "protection",
       "recursion"
     ],
-    "b96b1341-0c15-4816-be2d-5cc98b2afb63": [
-      "tutor"
-    ],
     "b96ccc2f-88e5-4522-924e-76fc76dc3b39": [
       "interaction-targeted"
     ],
@@ -37182,9 +36541,6 @@
     ],
     "b9dee727-8ad8-42e0-93c6-5ef91d3f7309": [
       "protection"
-    ],
-    "b9e4d34a-ba91-4ad6-b886-daeeda6c9498": [
-      "draw"
     ],
     "b9ea0d4c-cd71-4817-8213-96899e1a14bb": [
       "interaction-mass"
@@ -37371,7 +36727,6 @@
       "protection"
     ],
     "bac52ae6-24ee-4c4f-a32c-3eb9859dc025": [
-      "draw",
       "interaction-targeted"
     ],
     "bacc4fcc-9148-4744-a9d5-7114bec09798": [
@@ -37763,9 +37118,6 @@
     "bcf5a931-6ce8-4721-98ab-8bd295f26a13": [
       "interaction-targeted"
     ],
-    "bcfe1653-e602-4d38-abe7-bfcc7f203f9d": [
-      "draw"
-    ],
     "bd0a7a86-a567-4145-b1d8-e0b72091db84": [
       "draw"
     ],
@@ -37820,9 +37172,6 @@
       "ramp",
       "interaction-mass"
     ],
-    "bd532f8d-789f-4ee1-a2f3-ae30e8282c76": [
-      "draw"
-    ],
     "bd5478df-3854-404b-8634-9debcef69b99": [
       "draw"
     ],
@@ -37859,9 +37208,6 @@
     "bd785a7e-df65-48e6-843b-7831f3c1e5d3": [
       "interaction-targeted"
     ],
-    "bd7867f4-4f58-49c2-9c24-a124dfdb506d": [
-      "draw"
-    ],
     "bd7accec-ca8a-49c7-9ae4-fe97d99b4a34": [
       "ramp"
     ],
@@ -37878,7 +37224,6 @@
       "draw"
     ],
     "bd940cab-d23a-44bf-ab96-8aa1dcd3f0ff": [
-      "draw",
       "recursion"
     ],
     "bd95c832-9ae9-404a-a2bc-0760a5b9ff56": [
@@ -37908,9 +37253,6 @@
     ],
     "bdb94ccd-1bb5-4bb7-9539-e1b1c97c19c5": [
       "interaction-targeted"
-    ],
-    "bdb9b2ce-342c-4935-8943-d0c3971b1e38": [
-      "draw"
     ],
     "bdb9e933-f679-4930-b669-0d123db09d16": [
       "recursion"
@@ -37979,9 +37321,6 @@
     ],
     "be094704-5232-4b10-beeb-aa9bbfae063d": [
       "recursion"
-    ],
-    "be09e83f-6486-4f42-8d2e-416cb95173f9": [
-      "draw"
     ],
     "be0dcad2-8e84-4e9f-b69c-837b40b8fb83": [
       "draw",
@@ -38072,9 +37411,6 @@
     ],
     "be7a38a3-c27f-4917-a59c-763d0b36e427": [
       "interaction-targeted"
-    ],
-    "be7b16ef-32aa-40d5-b287-c5e79d52d6b9": [
-      "draw"
     ],
     "be7cd599-12b6-43b6-a22a-8a8f7dd1ecd2": [
       "interaction-targeted"
@@ -38751,9 +38087,6 @@
     "c2223cdf-419d-4153-9551-705557461664": [
       "tutor"
     ],
-    "c2248d3d-3157-4610-868d-2b3fae2b1ec8": [
-      "draw"
-    ],
     "c22589e1-1721-43a3-897e-990af6ebcffa": [
       "draw"
     ],
@@ -38908,7 +38241,6 @@
       "interaction-targeted"
     ],
     "c2c60973-b4d5-43fa-a0c4-b5688b28df05": [
-      "draw",
       "interaction-targeted"
     ],
     "c2c66419-c2ca-4259-afc6-eaec6d3bb897": [
@@ -38970,9 +38302,6 @@
       "ramp",
       "recursion"
     ],
-    "c3162232-b713-44be-b2af-29d801279ab2": [
-      "draw"
-    ],
     "c31801e6-2444-4158-8e19-2afe751d7cff": [
       "interaction-targeted"
     ],
@@ -39016,7 +38345,6 @@
       "recursion"
     ],
     "c355180d-fa8f-452c-bca9-ab576d54fd47": [
-      "draw",
       "recursion"
     ],
     "c35540ad-9ab1-4be9-b97d-603813394a26": [
@@ -39053,7 +38381,6 @@
       "interaction-targeted"
     ],
     "c37f1921-7ac3-4185-8579-1dfdfe647ea2": [
-      "draw",
       "interaction-targeted"
     ],
     "c387f46f-ad91-4964-8dc6-acefe537fe3c": [
@@ -39221,9 +38548,6 @@
     "c43e7fa5-ff93-42d9-af79-ee417a8e41a7": [
       "ramp"
     ],
-    "c4478c23-2690-4a2c-bb34-cb3fe9537793": [
-      "draw"
-    ],
     "c4485bf9-e7ff-48b5-a983-02900939ee9d": [
       "interaction-targeted",
       "protection"
@@ -39247,9 +38571,6 @@
     ],
     "c45562ce-5d1a-4ad4-82f8-92199520ae87": [
       "ramp"
-    ],
-    "c45d1df1-92a7-4b36-8e27-1f88c3737bf9": [
-      "draw"
     ],
     "c45e96cb-2539-4e00-9fff-782a182c2f4b": [
       "draw"
@@ -39286,9 +38607,6 @@
     "c474b52f-2f50-416e-b6c2-07043c7b339d": [
       "recursion"
     ],
-    "c478fb5c-9fde-400d-a2cd-f8c4fa6b957a": [
-      "draw"
-    ],
     "c47caa45-e7fc-414a-8a5d-59b58f1751f3": [
       "interaction-targeted"
     ],
@@ -39302,7 +38620,6 @@
       "draw"
     ],
     "c48ce123-bb07-4221-b3b3-0a458e101ca1": [
-      "draw",
       "protection"
     ],
     "c4920e95-a6fc-4373-a0d6-244f51851364": [
@@ -39766,9 +39083,6 @@
     "c6e99ad9-5317-46d8-8b44-fcab72fac8bc": [
       "interaction-mass"
     ],
-    "c6eb2814-0021-4308-ad44-6c8cc59b0d1c": [
-      "draw"
-    ],
     "c6f2c767-3c8e-4113-b271-ea7c19583e6c": [
       "recursion"
     ],
@@ -39791,8 +39105,7 @@
       "draw"
     ],
     "c7111365-b96b-4d6a-8c3c-73a0d8baf641": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "c715e525-fc3a-4cab-94a0-04e0a22a5013": [
       "ramp",
@@ -39950,12 +39263,6 @@
     ],
     "c7f2c629-0d3a-4556-951e-6bc5d74fd7bc": [
       "interaction-targeted"
-    ],
-    "c7fa1dda-9312-4ec8-82cd-a1ba7bc33497": [
-      "draw"
-    ],
-    "c7fca3f3-b48e-4ac5-be31-ce7ae3c7432c": [
-      "draw"
     ],
     "c7fe1f05-f412-4991-98bd-f6a4b8b62501": [
       "interaction-targeted",
@@ -40338,9 +39645,6 @@
     "c9dd2bf5-32e0-47f7-9a49-501c262d745b": [
       "tutor"
     ],
-    "c9de9f0b-bf07-4171-b54d-69033424a212": [
-      "draw"
-    ],
     "c9e7218f-07f2-46f3-bc63-eb5c0d32538b": [
       "draw"
     ],
@@ -40422,9 +39726,6 @@
     ],
     "ca4d3d27-ea3a-44ac-96e9-b52b563129f8": [
       "ramp"
-    ],
-    "ca4fdf89-a74e-4086-8109-b0f9dd91710e": [
-      "draw"
     ],
     "ca507eea-1b04-4488-813e-ca970640e227": [
       "draw"
@@ -40750,9 +40051,6 @@
     "cb9d557a-fc06-428c-8be6-7d28add33028": [
       "interaction-targeted"
     ],
-    "cb9e6860-591f-4758-aaa3-14efa0a775f5": [
-      "draw"
-    ],
     "cba6563e-96e5-4cd3-bddf-0cf1368f9e15": [
       "interaction-targeted"
     ],
@@ -40770,9 +40068,6 @@
       "interaction-targeted"
     ],
     "cbb5526b-3aa1-43d9-acdb-bd230ce3fe63": [
-      "draw"
-    ],
-    "cbb6139f-827f-490b-b9b7-e8c3ef714d44": [
       "draw"
     ],
     "cbbad3da-695e-4527-9678-0942f3751287": [
@@ -40974,9 +40269,6 @@
     "cce081eb-8820-415a-a7b2-3c5b9d4a2601": [
       "ramp"
     ],
-    "cce17310-585d-4738-8d5b-bbad65008c37": [
-      "draw"
-    ],
     "cce3dcc3-57bb-4b95-8b70-337c67bb3c4e": [
       "interaction-targeted",
       "interaction-mass"
@@ -40997,15 +40289,11 @@
       "draw",
       "interaction-targeted"
     ],
-    "ccfc74f7-bf32-4201-ad8f-f552ed7f96f8": [
-      "tutor"
-    ],
     "cd04b735-125f-47b5-a68e-ab2a008100b9": [
       "interaction-targeted"
     ],
     "cd0c1165-673d-4936-8254-deedd0ebbe97": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "cd0e6cdb-9b7f-47d6-9478-fb50003165af": [
       "protection"
@@ -41238,9 +40526,6 @@
     "ce36a450-68a6-4519-a9f0-0e3b772054eb": [
       "draw"
     ],
-    "ce55c0a9-3334-440e-ae1b-c04a9e1c3d87": [
-      "draw"
-    ],
     "ce588fd3-642e-4df9-8061-6fcfc6e81270": [
       "draw"
     ],
@@ -41435,9 +40720,6 @@
     "cf3234f2-09d7-4d8b-b871-3bf0fcb75b6d": [
       "interaction-targeted"
     ],
-    "cf32524e-0df9-4af8-9371-84feeb0a86c6": [
-      "draw"
-    ],
     "cf35ec1e-11e2-4028-89df-9755fd6772bf": [
       "interaction-targeted"
     ],
@@ -41586,7 +40868,6 @@
       "interaction-targeted"
     ],
     "cfdae813-7241-4f6c-99f0-c772af34af91": [
-      "draw",
       "interaction-targeted"
     ],
     "cfdd5dc6-593e-495a-8cfe-3a56b3c4c7df": [
@@ -41726,7 +41007,6 @@
       "interaction-targeted"
     ],
     "d0783be9-e518-431a-8e71-121610da50e1": [
-      "draw",
       "interaction-targeted"
     ],
     "d07d3be3-f69d-4484-8467-cffd43871788": [
@@ -41925,8 +41205,7 @@
       "protection"
     ],
     "d16783a4-9980-451b-9af0-33866980bc8d": [
-      "draw",
-      "tutor"
+      "draw"
     ],
     "d1678eed-a335-454c-9fa1-749317500a36": [
       "recursion"
@@ -41966,9 +41245,6 @@
     ],
     "d18c40cd-0f38-498b-8882-10381a831751": [
       "interaction-mass"
-    ],
-    "d18ca75c-3572-4851-9580-27bafe10edd6": [
-      "draw"
     ],
     "d19567ac-1f52-40eb-b2cf-4c791823ec92": [
       "draw"
@@ -42027,9 +41303,6 @@
     ],
     "d1dfb359-d8f9-491e-88f7-95193b220200": [
       "tutor"
-    ],
-    "d1dfed64-6e88-44c2-b479-9a2d072e4be7": [
-      "draw"
     ],
     "d1ec1e4e-faa6-4afc-9e00-a3327105c11b": [
       "draw"
@@ -42196,7 +41469,6 @@
       "ramp"
     ],
     "d2c53737-c265-46e3-a779-52c6b4f82d7d": [
-      "draw",
       "interaction-targeted"
     ],
     "d2c68c15-761e-4aea-89d8-f7fe8f44905c": [
@@ -42360,9 +41632,6 @@
     ],
     "d3946df7-cb24-47c0-a8b0-1bdf95d99926": [
       "interaction-mass"
-    ],
-    "d398868b-7574-40d5-8915-6393ee489067": [
-      "draw"
     ],
     "d39a1e12-bb6b-4e7a-96a4-5dab98084716": [
       "interaction-targeted"
@@ -42548,7 +41817,6 @@
       "interaction-targeted"
     ],
     "d48d9e93-72a2-48f2-8164-8032615ee217": [
-      "draw",
       "interaction-targeted"
     ],
     "d48e1545-7997-45ed-83a1-aee45b3d3d20": [
@@ -42580,9 +41848,6 @@
     ],
     "d4a84e78-d9b9-4c67-8a4b-4329e65f0f15": [
       "interaction-targeted"
-    ],
-    "d4a911af-95fa-47a5-8564-cdf210120b01": [
-      "draw"
     ],
     "d4a9d63a-5a8a-4f51-9e49-43d6dc3234b1": [
       "ramp"
@@ -42642,9 +41907,6 @@
     "d4e7a9f5-5228-4e41-8f58-6e7453fe68dc": [
       "interaction-targeted"
     ],
-    "d4eb65d5-99fd-4daf-b7d3-8ebf99ee9c61": [
-      "draw"
-    ],
     "d4ecee6d-b23f-48e7-b7e5-347027225709": [
       "ramp"
     ],
@@ -42690,7 +41952,6 @@
       "recursion"
     ],
     "d53f4c24-8deb-485a-b03a-945211fdf10d": [
-      "draw",
       "protection"
     ],
     "d5409a7c-b928-4819-a560-e80226cf61f0": [
@@ -42754,9 +42015,6 @@
     ],
     "d57a8f0b-7989-4db5-8756-6f2690097252": [
       "interaction-mass"
-    ],
-    "d57adf99-972a-43fe-9ba2-2b01e673252f": [
-      "tutor"
     ],
     "d57c246f-18e5-4523-898c-1509db738363": [
       "recursion"
@@ -43020,9 +42278,6 @@
     "d69cb63f-98cc-4699-a03d-4f1beeeb7065": [
       "protection"
     ],
-    "d6a03a52-7e85-46de-920c-93a3f6479c4c": [
-      "draw"
-    ],
     "d6a767c2-8bc8-4686-899a-0ba3a525977a": [
       "draw"
     ],
@@ -43102,9 +42357,6 @@
     "d6efbbf9-1449-45ce-b187-30041eb36d93": [
       "draw"
     ],
-    "d6f8c69f-e603-41f5-8f25-da8a102f7c8d": [
-      "draw"
-    ],
     "d6fafb50-9531-4fbf-bb1e-ebb4dd39281c": [
       "recursion"
     ],
@@ -43147,7 +42399,6 @@
     ],
     "d73191d8-6f94-4fba-acd2-2d0490e3ac00": [
       "ramp",
-      "draw",
       "interaction-targeted"
     ],
     "d732d9b8-dea0-41c4-8cff-67b2b3d36ecb": [
@@ -43496,7 +42747,6 @@
       "interaction-targeted"
     ],
     "d8e1e9ba-708c-4f54-abc3-817004a2f2ac": [
-      "draw",
       "protection"
     ],
     "d8e255ec-7d66-43f6-b5f0-712f5957687f": [
@@ -44014,17 +43264,13 @@
       "interaction-targeted"
     ],
     "db4907f3-4071-47c4-9329-96b4813435be": [
-      "ramp",
-      "draw"
+      "ramp"
     ],
     "db5a4c25-5ae5-4a04-be79-bdee39b9152c": [
       "interaction-targeted"
     ],
     "db655c5a-06f6-42bc-8180-d9ca1c1d939a": [
       "recursion"
-    ],
-    "db659cae-2078-423e-a6ed-63898dbab87f": [
-      "draw"
     ],
     "db81c783-a622-41e1-9dd6-47fab1d76967": [
       "interaction-targeted"
@@ -44033,9 +43279,6 @@
       "interaction-targeted"
     ],
     "db8b4869-f898-40ad-bbad-62390a02d1b1": [
-      "draw"
-    ],
-    "db8d8643-3d0b-4f20-bf53-f4cd26a0e8df": [
       "draw"
     ],
     "db8e3c05-12d6-41f6-8cc7-e64c863fca58": [
@@ -44129,9 +43372,6 @@
       "draw"
     ],
     "dc0bc051-2d5c-4b7f-9902-4f9d5ef8f19d": [
-      "draw"
-    ],
-    "dc0decb9-32da-47aa-a51a-0d9c623c534a": [
       "draw"
     ],
     "dc17836d-8edf-44bd-a9ee-346d6af25dbf": [
@@ -44672,9 +43912,6 @@
     "debeb004-3157-43cf-95fd-220777417ff7": [
       "protection"
     ],
-    "dec281b4-e6d6-4b78-b755-358e07eb7c06": [
-      "draw"
-    ],
     "ded2b1b7-8c12-4f6f-a3be-a8f7b62b0819": [
       "recursion"
     ],
@@ -45208,15 +44445,11 @@
     "e1899133-635d-46ff-b90d-6f8d46a1ffe1": [
       "protection"
     ],
-    "e18c93bc-2073-4bb6-83b4-c5c70f2d8a82": [
-      "draw"
-    ],
     "e190f086-ebee-447f-907f-7b37ec8824ac": [
       "interaction-targeted"
     ],
     "e191976c-6ab1-4a23-aeb8-8a88bd4bd203": [
-      "interaction-mass",
-      "tutor"
+      "interaction-mass"
     ],
     "e193ae18-91a0-4870-b8a1-f8dedf744708": [
       "ramp"
@@ -45439,9 +44672,6 @@
     "e2aeac0b-af74-4c47-9ac1-51fbf869c95f": [
       "recursion"
     ],
-    "e2b472dd-047d-47eb-9ebb-df6aa4b52dd4": [
-      "draw"
-    ],
     "e2baf24c-7055-431d-8e96-ba5ff2ef91e1": [
       "draw",
       "interaction-targeted"
@@ -45533,9 +44763,6 @@
       "interaction-mass"
     ],
     "e3474632-6d81-43a8-9329-4c7e0c631755": [
-      "draw"
-    ],
-    "e349be42-5f14-44a9-9608-281985c10e2d": [
       "draw"
     ],
     "e3559565-0512-4525-addb-bf27903bcd13": [
@@ -45779,9 +45006,6 @@
     ],
     "e48a8160-cffe-4e00-a3e9-a59d7fc7b3a2": [
       "interaction-targeted"
-    ],
-    "e48aa13b-7488-4644-9080-6c342a8ac463": [
-      "draw"
     ],
     "e48b8d78-3f8b-4bf8-853a-76c435bc31f0": [
       "interaction-targeted"
@@ -46315,9 +45539,6 @@
     "e7144395-a68e-4e8b-9daa-a8eeb01f876a": [
       "ramp"
     ],
-    "e717c42b-3177-42e1-83c1-11da11d62aa5": [
-      "tutor"
-    ],
     "e71863a7-0de1-4ab5-95e8-c39e6810d899": [
       "protection"
     ],
@@ -46476,7 +45697,6 @@
       "ramp"
     ],
     "e7d4e952-d7b9-489d-a9a7-c61d08bf17cc": [
-      "draw",
       "interaction-mass"
     ],
     "e7d79fbe-b02c-41c7-8b0a-6477feb1da7a": [
@@ -46654,7 +45874,6 @@
       "draw"
     ],
     "e89cce0e-4fd7-40fa-8a55-b07d72826956": [
-      "draw",
       "interaction-targeted"
     ],
     "e89e102f-e3bc-4c16-bb27-09db83cec5ec": [
@@ -47035,7 +46254,6 @@
       "draw"
     ],
     "ea908d2d-d443-4385-a71a-ebb00938cd57": [
-      "draw",
       "interaction-targeted"
     ],
     "ea935885-acbc-450d-a3ad-f80c09e12ce7": [
@@ -47062,7 +46280,6 @@
       "interaction-targeted"
     ],
     "eaa0c6c2-eee5-443a-867f-ab77b995b6ef": [
-      "draw",
       "interaction-mass"
     ],
     "eaa2ff39-c3cf-428b-a2f1-a6a99a2c806b": [
@@ -47373,9 +46590,6 @@
     "ec2968fb-163d-4907-862b-b84a1f167833": [
       "interaction-mass"
     ],
-    "ec2b3779-55f7-4169-aa66-6312fb52721f": [
-      "draw"
-    ],
     "ec2f6e72-8a2b-44f0-8241-7fe29c601d96": [
       "draw"
     ],
@@ -47532,13 +46746,9 @@
       "interaction-targeted"
     ],
     "ece3e379-c586-48bd-8742-472b5deccc35": [
-      "draw",
       "interaction-targeted"
     ],
     "ece854f8-8c60-4f30-894f-2286d3dd61b9": [
-      "draw"
-    ],
-    "ecef9e3d-dce8-405f-bba3-14732444258f": [
       "draw"
     ],
     "ecf09f2d-a886-4ec8-8ff6-fe15d87b1375": [
@@ -47739,9 +46949,6 @@
     "edce515d-828e-49ae-8651-6d14f7470a62": [
       "recursion"
     ],
-    "edd1727e-3a6e-4d0e-b7ae-fae2108d2147": [
-      "draw"
-    ],
     "edd21d18-98d2-4e3f-8da1-1ba645b8f69c": [
       "interaction-targeted"
     ],
@@ -47750,8 +46957,7 @@
       "recursion"
     ],
     "ede2a435-bf9a-4f87-b579-259cfdebc13f": [
-      "ramp",
-      "tutor"
+      "ramp"
     ],
     "ede61683-fa78-4103-8248-e0e64162ed49": [
       "interaction-targeted"
@@ -47895,9 +47101,6 @@
     "ee853994-e3e6-4b9c-84fd-7c5cb9a8db88": [
       "recursion"
     ],
-    "ee86a65f-047d-44cc-b78e-3aa932f6cb7d": [
-      "draw"
-    ],
     "ee8de564-9c46-437e-92e6-829f002e181d": [
       "draw"
     ],
@@ -47953,9 +47156,6 @@
       "tutor"
     ],
     "eec55307-8525-4dae-a030-d210f3895138": [
-      "draw"
-    ],
-    "eec7500b-418d-4387-beb2-d53e047c1d22": [
       "draw"
     ],
     "eec81460-899d-4b4c-b33c-ce2ca704df17": [
@@ -48170,9 +47370,6 @@
     "efd31076-2bbe-4c65-9166-19ec0e832b57": [
       "recursion"
     ],
-    "efd394cc-d6bd-42f1-90db-56edd3a4c838": [
-      "tutor"
-    ],
     "efd46a6e-a901-4224-8a29-d53a4dc7750c": [
       "protection"
     ],
@@ -48227,7 +47424,6 @@
       "tutor"
     ],
     "f0140f00-5414-493b-962d-33312d49f6ea": [
-      "draw",
       "protection"
     ],
     "f014b1a1-20ef-475c-bf83-f1a82e68ab97": [
@@ -48545,9 +47741,6 @@
     "f1c303d8-6d77-4bc6-82d1-2a409a6f2cfd": [
       "ramp"
     ],
-    "f1c3d749-5cdb-4af2-967f-6413d6cb04fe": [
-      "tutor"
-    ],
     "f1d826d1-d2da-46ce-b1db-81393c88d865": [
       "interaction-targeted"
     ],
@@ -48655,7 +47848,6 @@
       "interaction-mass"
     ],
     "f25c5451-58fa-4916-8342-ae88c5e406cc": [
-      "draw",
       "recursion"
     ],
     "f2630b02-fb48-4167-8a47-8284f7d4c484": [
@@ -48776,9 +47968,6 @@
     "f2f3be8a-5ea1-47c2-8104-747f4589f5e6": [
       "draw"
     ],
-    "f2f8847d-17a8-4c26-8a7a-1bb6c02f2b39": [
-      "tutor"
-    ],
     "f2ffc999-609f-4424-8d40-ebc042357a40": [
       "ramp"
     ],
@@ -48880,7 +48069,6 @@
       "draw"
     ],
     "f371cdaf-7ab8-4555-8c96-61dfbf8c0179": [
-      "draw",
       "protection"
     ],
     "f3838ff1-5403-4f3f-8531-36029c13fcfc": [
@@ -48917,9 +48105,6 @@
     ],
     "f3baef8c-f8d7-4cb2-b5cc-b889a991e4e8": [
       "interaction-targeted"
-    ],
-    "f3bd5ca1-9854-4bc0-b108-b555808e1d5f": [
-      "draw"
     ],
     "f3be91ce-e99b-4a51-a0f7-a000fd9d0e14": [
       "ramp",
@@ -49152,7 +48337,6 @@
       "interaction-mass"
     ],
     "f4f925ad-c2d6-496f-b4ff-ca07a6ea0562": [
-      "draw",
       "interaction-mass"
     ],
     "f4fd0f03-dc91-4bf8-96bc-8e2233223a48": [
@@ -49245,9 +48429,6 @@
     "f5872c45-e5a0-4200-95e6-4cf36d36ed4b": [
       "interaction-targeted"
     ],
-    "f5896356-5744-4f7e-a4e5-1cc36dde5958": [
-      "draw"
-    ],
     "f58a5f8b-254c-4206-bdbe-55a23798ed2d": [
       "draw"
     ],
@@ -49302,7 +48483,6 @@
       "interaction-mass"
     ],
     "f5cbc4f3-4e73-405f-9daf-e5b7c73fa6ee": [
-      "draw",
       "interaction-targeted"
     ],
     "f5cf3f74-e497-46d0-acfb-3b57ee27a314": [
@@ -49351,7 +48531,6 @@
       "ramp"
     ],
     "f60fb81a-969a-476c-a227-5231bbed4ad4": [
-      "draw",
       "interaction-targeted"
     ],
     "f61680da-606e-4d16-b0a0-361aa5210901": [
@@ -49753,11 +48932,7 @@
       "interaction-targeted"
     ],
     "f7e7b2aa-9fd2-41dd-b11e-3a233530dc83": [
-      "draw",
       "protection"
-    ],
-    "f7e7b78c-c769-4720-8585-1874773eb342": [
-      "draw"
     ],
     "f7f32fec-b384-4021-a69f-2dc9220ebc64": [
       "interaction-mass"
@@ -49827,9 +49002,6 @@
     ],
     "f85a157f-d7ec-4e61-97df-2ca851b6c666": [
       "protection"
-    ],
-    "f85edb4f-1eec-40cc-9e21-0a6fb71e8499": [
-      "draw"
     ],
     "f85eea8f-5887-4921-a943-d15e0ad1e028": [
       "draw"
@@ -49966,7 +49138,6 @@
       "ramp"
     ],
     "f90b00f6-36e0-4988-9409-57297483a952": [
-      "draw",
       "interaction-targeted"
     ],
     "f90cc072-750c-4a87-bf6c-37192d15e691": [
@@ -50117,7 +49288,6 @@
       "interaction-targeted"
     ],
     "f9dce026-2653-4793-b949-357b08a936ea": [
-      "draw",
       "interaction-targeted"
     ],
     "f9deeea1-bf80-4832-aac3-373fc1f4b41d": [
@@ -50263,12 +49433,6 @@
     "fa72c607-7eb4-41b7-9af1-f3d6c69abf09": [
       "draw"
     ],
-    "fa732888-5b7d-4087-a6e5-1db1c98fbd4c": [
-      "draw"
-    ],
-    "fa798a3d-7797-4795-b251-a45f0429d169": [
-      "tutor"
-    ],
     "fa7b7db2-c830-405c-a5e6-e5431d573ed3": [
       "interaction-targeted"
     ],
@@ -50300,9 +49464,6 @@
     ],
     "fa8ddc13-5108-4fe9-b3aa-dc28df476f7b": [
       "ramp",
-      "draw"
-    ],
-    "fa8f3827-8cd9-4896-ab0c-26fecacceb40": [
       "draw"
     ],
     "fa944633-e078-41bb-9c7d-4f6b669c27a5": [
@@ -50610,7 +49771,6 @@
       "interaction-mass"
     ],
     "fc09cbc0-2d28-44c6-b9a9-b95e9e58bb1b": [
-      "draw",
       "interaction-targeted"
     ],
     "fc0abdf3-3a88-4cb2-ba79-35fcaebbf7d2": [
@@ -50843,9 +50003,6 @@
     "fd28fe55-36cd-4242-8dd4-edb58fbb9895": [
       "interaction-targeted"
     ],
-    "fd2a00d1-9f21-4d54-9458-024fa03354b8": [
-      "draw"
-    ],
     "fd336830-4a11-42b8-9fc7-d7526f569124": [
       "protection"
     ],
@@ -50966,9 +50123,6 @@
     "fdd423d5-f19b-4bb2-98ca-75cc3c058d32": [
       "interaction-targeted"
     ],
-    "fdd46004-eaba-4024-8687-39b23dc6a58c": [
-      "draw"
-    ],
     "fdd4b3a9-83ce-41bf-82e2-7808657e2c09": [
       "draw"
     ],
@@ -50993,9 +50147,6 @@
     ],
     "fde9e060-68ae-469f-9ab4-25fccac78568": [
       "interaction-targeted"
-    ],
-    "fdea1945-0bb6-4a83-8cb1-5ba6a4dc39bd": [
-      "draw"
     ],
     "fdf2a8da-2933-44c5-b483-f035144da752": [
       "interaction-targeted"
@@ -51077,7 +50228,6 @@
       "interaction-targeted"
     ],
     "fe7bad80-f853-4af9-82e2-5ccf8038d93b": [
-      "draw",
       "protection"
     ],
     "fe7bf8ca-88ae-4c6d-8d71-ef170a87c0d0": [
@@ -51265,9 +50415,6 @@
     "ff58459a-0015-4012-86c0-580da4e02676": [
       "protection"
     ],
-    "ff59a95c-28de-44cf-abbe-772417851ffa": [
-      "draw"
-    ],
     "ff5caed4-0276-476d-8fae-edae2536df7f": [
       "protection"
     ],
@@ -51404,7 +50551,6 @@
       "ramp"
     ],
     "fffa9334-3576-4f70-9605-2ad062cdbc69": [
-      "draw",
       "protection"
     ],
     "fffaa634-42a0-4038-b027-24f28754fec7": [

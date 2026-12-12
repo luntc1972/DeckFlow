@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "entries": [
     {
       "tagId": "b6448c45-ce65-4848-aa98-2151e4e07437",
@@ -73,5 +73,28 @@
     }
   ],
   "denyTagIds": [],
+  "roleFilters": [
+    {
+      "roleKey": "tutor",
+      "filter": "partner-with-fetch",
+      "onlyWhenSourcesWithin": ["a159b9d1-a24e-495f-bc26-4ae5fdf3f1ee"],
+      "reason": "Fetching a named partner alone does not supply a general tutor."
+    },
+    {
+      "roleKey": "tutor",
+      "filter": "opponent-library-search",
+      "reason": "Searching only another player's library does not tutor from the player's own library."
+    },
+    {
+      "roleKey": "tutor",
+      "filter": "landcycling-only-search",
+      "reason": "Landcycling alone fixes mana. Other typecycling can still count as tutoring."
+    },
+    {
+      "roleKey": "draw",
+      "filter": "cycling-only-draw",
+      "reason": "Cycling alone replaces the card and does not provide a separate draw effect."
+    }
+  ],
   "roleOverrides": []
 }

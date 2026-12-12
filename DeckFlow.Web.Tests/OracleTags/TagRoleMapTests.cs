@@ -19,11 +19,11 @@ public sealed class TagRoleMapTests
     }
 
     [Fact]
-    public void TagRoleMap_ShippedFile_IsRevisionTwo()
+    public void TagRoleMap_ShippedFile_IsRevisionThree()
     {
         var map = LoadShippedMap();
 
-        Assert.Equal(2, map.Version);
+        Assert.Equal(3, map.Version);
     }
 
     [Fact]
@@ -38,12 +38,41 @@ public sealed class TagRoleMapTests
     }
 
     [Fact]
-    public void TagRoleMap_AllOverrideRoles_AreCutLabRoleKeys()
+    public void TagRoleMap_ShippedRoleOverrides_AreEmpty()
+    {
+        Assert.Empty(LoadShippedMap().RoleOverrides);
+    }
+
+    [Fact]
+    public void TagRoleMap_ShippedFilters_MatchTheApprovedRules()
     {
         var map = LoadShippedMap();
 
-        Assert.All(map.RoleOverrides.SelectMany(item => item.Add.Concat(item.Remove)),
-            role => Assert.Contains(role, CutLabRoleKeys.Scorable));
+        Assert.Collection(map.RoleFilters,
+            partner =>
+            {
+                Assert.Equal(("tutor", "partner-with-fetch"), (partner.RoleKey, partner.Filter));
+                Assert.Equal(Guid.Parse("a159b9d1-a24e-495f-bc26-4ae5fdf3f1ee"),
+                    Assert.Single(partner.OnlyWhenSourcesWithin));
+            },
+            opponent => AssertUnconditional(opponent, "tutor", "opponent-library-search"),
+            landcycling => AssertUnconditional(landcycling, "tutor", "landcycling-only-search"),
+            cycling => AssertUnconditional(cycling, "draw", "cycling-only-draw"));
+
+        static void AssertUnconditional(OracleTagRoleFilter item, string role, string filter)
+        {
+            Assert.Equal((role, filter), (item.RoleKey, item.Filter));
+            Assert.Empty(item.OnlyWhenSourcesWithin);
+        }
+    }
+
+    [Fact]
+    public void TagRoleMap_ShippedIndexMapVersion_MatchesShippedMap()
+    {
+        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Data", "oracle-tag-role-index", "latest.json");
+        using var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+
+        Assert.Equal(LoadShippedMap().Version, index.RootElement.GetProperty("mapVersion").GetInt32());
     }
 
     [Fact]
