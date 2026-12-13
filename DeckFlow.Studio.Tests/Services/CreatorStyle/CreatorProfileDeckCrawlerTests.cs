@@ -113,7 +113,7 @@ public sealed class CreatorProfileDeckCrawlerTests
     [Theory]
     [InlineData("archidekt", 100)]
     [InlineData("moxfield", 110)]
-    public async Task CrawlAsync_LegacyWarmCache_MeasuresOnlyCommanderAndMainboardWithoutRefresh(string platform, int cachedSize)
+    public async Task CrawlAsync_WarmCacheWithOptionalBoards_MeasuresOnlyCommanderAndMainboard(string platform, int cachedSize)
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await CreateHarnessAsync();
@@ -123,7 +123,7 @@ public sealed class CreatorProfileDeckCrawlerTests
         {
             CreatorSlug = "snail",
             DeckId = "legacy-1",
-            ContentHash = "legacy-all-board-hash",
+            ContentHash = "v2:all-board-hash",
             Size = cachedSize,
             ConfidenceMarker = "cached",
             Entries =
@@ -155,7 +155,7 @@ public sealed class CreatorProfileDeckCrawlerTests
         var cached = Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail"));
         Assert.Equal(cachedSize, cached.Size);
         Assert.Equal(cachedUtc, cached.CachedUtc);
-        Assert.Equal("legacy-all-board-hash", cached.ContentHash);
+        Assert.Equal("v2:all-board-hash", cached.ContentHash);
         Assert.Equal(110, cached.Entries.Sum(entry => entry.Quantity));
         Assert.Contains(cached.Entries, entry => entry.Board == "maybeboard");
     }
@@ -178,7 +178,7 @@ public sealed class CreatorProfileDeckCrawlerTests
         {
             CreatorSlug = "snail",
             DeckId = "cached-1",
-            ContentHash = "hash-1",
+            ContentHash = "v2:hash-1",
             FolderId = 5,
             FolderName = "Budget",
             Size = 100,
@@ -226,7 +226,7 @@ public sealed class CreatorProfileDeckCrawlerTests
         {
             CreatorSlug = "snail",
             DeckId = "cached-1",
-            ContentHash = "hash-1",
+            ContentHash = "v2:hash-1",
             FolderId = 1,
             FolderName = "Current",
             Size = 100,
@@ -264,6 +264,84 @@ public sealed class CreatorProfileDeckCrawlerTests
         Assert.Equal(now, refreshed?.LastCrawledUtc);
     }
 
+    [Theory]
+    [InlineData("archidekt", true)]
+    [InlineData("archidekt", false)]
+    [InlineData("moxfield", true)]
+    [InlineData("moxfield", false)]
+    public async Task CrawlAsync_PreviousFormatRefetchesDeckAndThenHitsCache(string platform, bool warmCreator)
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, platform,
+            lastCrawledUtc: warmCreator ? now.AddMinutes(-5) : now.AddDays(-2));
+        var legacyEntry = MainboardEntry("Mystic Remora") with { Category = "Draw, ramp" };
+        await harness.CacheStore.UpsertAsync(new CreatorDeckCacheEntry
+        {
+            CreatorSlug = "snail",
+            DeckId = "cached-1",
+            ContentHash = "pre-t1",
+            Size = 1,
+            ConfidenceMarker = "cached",
+            Entries = [legacyEntry],
+            CachedUtc = now.AddDays(-3)
+        });
+        var ownerClient = new CountingOwnerClient
+        {
+            ResolvedUsername = "snail",
+            DeckSummaries = [new() { Id = "cached-1", Name = "Cached", Size = 100 }]
+        };
+        var importer = new CountingDeckImporter();
+        var importedEntry = legacyEntry with { CategoryLabels = ["Draw, ramp"] };
+        importer.Decks["cached-1"] = [importedEntry];
+        var moxfieldOwnerClient = new CountingMoxfieldOwnerClient { Decks = [MoxfieldSummary("cached-1")] };
+        var moxfieldImporter = new CountingMoxfieldDeckImporter();
+        moxfieldImporter.Decks["cached-1"] = [importedEntry];
+        var crawler = CreateCrawler(harness, ownerClient, importer, now, moxfieldOwnerClient, moxfieldImporter);
+
+        var samples = await crawler.CrawlAsync("snail");
+
+        Assert.Equal(1, ownerClient.ListDeckSummariesCalls + moxfieldOwnerClient.ListCalls);
+        Assert.Equal(1, importer.ImportCalls + moxfieldImporter.ImportedDeckIds.Count);
+        Assert.Equal(new[] { "Draw, ramp" }, Assert.Single(Assert.Single(samples).Entries).CategoryLabels!);
+        var cached = Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail"));
+        Assert.Equal(new[] { "Draw, ramp" }, Assert.Single(cached.Entries).CategoryLabels!);
+        Assert.NotEqual("pre-t1", cached.ContentHash);
+
+        var warmSamples = await crawler.CrawlAsync("snail");
+
+        Assert.Equal(1, ownerClient.ListDeckSummariesCalls + moxfieldOwnerClient.ListCalls);
+        Assert.Equal(1, importer.ImportCalls + moxfieldImporter.ImportedDeckIds.Count);
+        Assert.Equal(new[] { "Draw, ramp" }, Assert.Single(Assert.Single(warmSamples).Entries).CategoryLabels!);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ForceRefreshUpdatesHashWhenOnlyStructuredLabelsChange()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        var entry = MainboardEntry("Mystic Remora") with { Category = "Draw, Ramp", CategoryLabels = ["Draw, Ramp"] };
+        var ownerClient = new CountingOwnerClient
+        {
+            ResolvedUsername = "snail",
+            DeckSummaries = [new() { Id = "cached-1", Name = "Cached", Size = 100 }]
+        };
+        var importer = new CountingDeckImporter();
+        importer.Decks["cached-1"] = [entry];
+        var crawler = CreateCrawler(harness, ownerClient, importer, now);
+        await crawler.CrawlAsync("snail");
+        var original = Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail"));
+        importer.Decks["cached-1"] = [entry with { CategoryLabels = ["Draw", "Ramp"] }];
+
+        var samples = await crawler.CrawlAsync("snail", forceRefresh: true);
+
+        var updated = Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail"));
+        Assert.NotEqual(original.ContentHash, updated.ContentHash);
+        Assert.Equal(entry.Category, Assert.Single(updated.Entries).Category);
+        Assert.Equal(new[] { "Draw", "Ramp" }, Assert.Single(Assert.Single(samples).Entries).CategoryLabels!);
+    }
+
     [Fact]
     public async Task CrawlAsync_ForceRefreshBypassesWarmCache()
     {
@@ -281,7 +359,7 @@ public sealed class CreatorProfileDeckCrawlerTests
         {
             CreatorSlug = "snail",
             DeckId = "cached-1",
-            ContentHash = "hash-1",
+            ContentHash = "v2:hash-1",
             FolderId = 1,
             FolderName = "Current",
             Size = 100,
@@ -1068,7 +1146,7 @@ public sealed class CreatorProfileDeckCrawlerTests
         {
             CreatorSlug = "snail",
             DeckId = deckId,
-            ContentHash = $"hash-{deckId}",
+            ContentHash = $"v2:hash-{deckId}",
             Size = 1,
             ConfidenceMarker = "cached",
             Entries = [MainboardEntry("Sol Ring")],

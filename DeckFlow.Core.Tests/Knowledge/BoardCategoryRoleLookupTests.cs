@@ -25,6 +25,58 @@ public sealed class BoardCategoryRoleLookupTests
         });
     }
 
+    [Fact]
+    public Task Sqlite_BoardAwareBaselineUsesCanonicalDeckShares()
+        => WithSqliteAsync(async info =>
+        {
+            await VerifyBoardAwareBaselineAsync(info);
+            return true;
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task Postgres_BoardAwareBaselineUsesCanonicalDeckShares()
+        => WithPostgresAsync(VerifyBoardAwareBaselineAsync);
+
+    private static async Task VerifyBoardAwareBaselineAsync(RelationalDatabaseConnection info)
+    {
+        var repository = new CategoryKnowledgeRepository(info);
+        await repository.AddDeckIdsAsync(["711", "712", "713", "714"]);
+        await WriteAsync("711", false,
+            Entry("Opt", "mainboard", "Draw", "Card Draw", "Creature", "Bad Label?"),
+            Entry("Farseek", "commander", "Ramp"),
+            Entry("Raise the Alarm", "maybeboard", "Tokens"));
+        await WriteAsync("712", false, Entry("Opt", "mainboard"));
+        await WriteAsync("713", false, Entry("Raise the Alarm", "maybeboard", "Tokens"));
+        await WriteAsync("714", true, Entry("Opt", "mainboard", "Draw"));
+
+        var combined = await repository.GetBoardAwareGlobalCategoryBaselineAsync(["mainboard", "commander"]);
+        Assert.Equal(2, combined.TotalDecks);
+        Assert.Equal(2, combined.DecksWithCategory.Count);
+        Assert.Equal(1, combined.DecksWithCategory["draw"]);
+        Assert.Equal(1, combined.DecksWithCategory["ramp"]);
+        Assert.Equal(new KeyValuePair<string, int>("draw|ramp", 1), Assert.Single(combined.DecksWithCategoryPair));
+
+        var main = await repository.GetBoardAwareGlobalCategoryBaselineAsync(["mainboard"]);
+        Assert.Equal(2, main.TotalDecks);
+        Assert.Equal(new KeyValuePair<string, int>("draw", 1), Assert.Single(main.DecksWithCategory));
+        Assert.Empty(main.DecksWithCategoryPair);
+
+        static DeckEntry Entry(string name, string board, params string[] labels) => new()
+        {
+            Name = name,
+            NormalizedName = name.ToLowerInvariant(),
+            Quantity = 1,
+            Board = board,
+            CategoryLabels = labels
+        };
+
+        async Task WriteAsync(string id, bool skip, params DeckEntry[] entries)
+        {
+            await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, $"archidekt_live:{id}", entries);
+            await repository.MarkDeckProcessedAsync(id, "Test Commander", skip: skip);
+        }
+    }
+
     internal static async Task WithPostgresAsync(Func<RelationalDatabaseConnection, Task> run)
     {
         var connectionString = Environment.GetEnvironmentVariable("DECKFLOW_TEST_POSTGRES")!;

@@ -166,6 +166,14 @@ public sealed partial class CategoryKnowledgeRepository
         => _cardCategory.GetGlobalCategoryBaselineAsync(cancellationToken);
 
     /// <summary>
+    /// Returns category and pair counts for processed decks present on the selected boards, including untagged decks.
+    /// </summary>
+    public Task<GlobalCategoryBaseline> GetBoardAwareGlobalCategoryBaselineAsync(
+        IReadOnlyCollection<string> boards,
+        CancellationToken cancellationToken = default)
+        => _cardCategory.GetBoardAwareGlobalCategoryBaselineAsync(boards, cancellationToken);
+
+    /// <summary>
     /// Returns per-deck card-category memberships from decks led by <paramref name="commanderName"/>.
     /// </summary>
     /// <param name="commanderName">Commander name to query.</param>

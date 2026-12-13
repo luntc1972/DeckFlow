@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
@@ -76,6 +77,116 @@ public sealed class MeasuredStyleProfileBuilderTests
         Assert.NotNull(liftMetric);
         Assert.Null(liftMetric.Distribution);
         Assert.Contains(stored.MeasuredMetrics, metric => metric.Metric == "category_ratio:ramp");
+    }
+
+    [Fact]
+    public async Task BuildAsync_DefaultAndExplicitOffProduceIdenticalLegacyProfileBytes()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await TestHarness.CreateAsync(now);
+        var samples = BrambleSeedCorpusFixture.Samples.Select(sample => sample with
+        {
+            Entries = sample.Entries.Select(entry => entry with { CategoryLabels = ["anarchy"] }).ToArray()
+        }).ToArray();
+        await harness.SeedSourceAsync(
+            BrambleSeedCorpusFixture.CreatorSlug,
+            BrambleSeedCorpusFixture.Username,
+            BrambleSeedCorpusFixture.DeckSummaries,
+            samples);
+        await harness.SeedCategoriesAsync();
+        await harness.SeedBaselineAsync();
+        var combos = new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>());
+        var defaults = harness.CreateBuilder(combos);
+        var disabled = harness.CreateBuilder(combos, styleOptions: new CreatorStyleOptions { UseDeckCategoryLabels = false });
+        var enabled = harness.CreateBuilder(combos, styleOptions: new CreatorStyleOptions { UseDeckCategoryLabels = true });
+
+        var defaultProfile = await defaults.BuildAsync(BrambleSeedCorpusFixture.CreatorSlug, BrambleSeedCorpusFixture.Platform);
+        var disabledProfile = await disabled.BuildAsync(BrambleSeedCorpusFixture.CreatorSlug, BrambleSeedCorpusFixture.Platform);
+        var enabledProfile = await enabled.BuildAsync(BrambleSeedCorpusFixture.CreatorSlug, BrambleSeedCorpusFixture.Platform);
+
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(defaultProfile), JsonSerializer.SerializeToUtf8Bytes(disabledProfile));
+        Assert.Contains(defaultProfile.MeasuredMetrics, metric => metric.Metric == "category_ratio:ramp");
+        Assert.DoesNotContain(defaultProfile.MeasuredMetrics, metric => metric.Metric == "category_ratio:anarchy");
+        Assert.Contains(enabledProfile.MeasuredMetrics, metric => metric.Metric == "category_ratio:anarchy");
+    }
+
+    [Fact]
+    public async Task BuildDetailedAsync_UsesLocalLabelsSameBoardInferenceAndUntaggedBaselineDecks()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await TestHarness.CreateAsync(now);
+        var shared = Entry("Shared Role Fixture") with { Category = "Draw", CategoryLabels = ["Ramp"] };
+        var inferred = Entry("Inference Fixture") with { Category = "Removal", CategoryLabels = [] };
+        await SeedCreatorAsync("creator-one", shared, inferred, Entry("Young Pyromancer"));
+        await SeedCreatorAsync("creator-two", shared with { Category = "Removal", CategoryLabels = null },
+            inferred with { Board = "commander" });
+
+        string[] ids = ["810", "811", "812", "813", "814", "815"];
+        var repository = harness.CategoryKnowledgeRepository;
+        await repository.AddDeckIdsAsync(ids);
+        foreach (var id in ids)
+        {
+            var entries = new List<DeckEntry>
+            {
+                inferred with { Category = null, CategoryLabels = id == "815" ? [] : ["Card Draw"] }
+            };
+            if (id == "810")
+            {
+                entries.Add(shared with { Board = "commander" });
+                entries.Add(Entry("Optional Fixture") with { Board = "maybeboard", CategoryLabels = ["Blink"] });
+            }
+
+            await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, $"archidekt_live:{id}", entries);
+            await repository.MarkDeckProcessedAsync(id, "Test Commander");
+        }
+
+        var builder = harness.CreateBuilder(
+            new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>()),
+            styleOptions: new CreatorStyleOptions { UseDeckCategoryLabels = true });
+        var first = await builder.BuildDetailedAsync("creator-one", BrambleSeedCorpusFixture.Platform);
+        var second = await builder.BuildDetailedAsync("creator-two", BrambleSeedCorpusFixture.Platform);
+
+        var firstDeck = Assert.Single(first.Samples, sample => sample.Entries.Count == 3);
+        var firstCategories = CategoryCounter.CountPerDeck(firstDeck, first.CardCategories);
+        Assert.Equal(3, firstCategories.Count);
+        Assert.Equal(1, firstCategories["ramp"]);
+        Assert.Equal(1, firstCategories["draw"]);
+        Assert.Equal(1, firstCategories["tokens"]);
+
+        var secondDeck = Assert.Single(second.Samples, sample => sample.Entries.Count == 2);
+        Assert.Equal(new KeyValuePair<string, int>("removal", 1),
+            Assert.Single(CategoryCounter.CountPerDeck(secondDeck, second.CardCategories)));
+        Assert.Contains(first.Profile.MeasuredMetrics, metric => metric.Metric == "category_ratio:ramp");
+        Assert.Contains(second.Profile.MeasuredMetrics, metric => metric.Metric == "category_ratio:removal");
+
+        Assert.Equal(6, first.Baseline.TotalDecks);
+        Assert.Equal(5, first.Baseline.DecksWithCategory["draw"]);
+        Assert.Equal(1, first.Baseline.DecksWithCategory["ramp"]);
+        Assert.DoesNotContain("blink", first.Baseline.DecksWithCategory.Keys);
+        Assert.Equal(1, first.Baseline.DecksWithCategoryPair["draw|ramp"]);
+        var lift = Assert.Single(first.Profile.MeasuredMetrics, metric => metric.Metric == "lift:draw|ramp");
+        Assert.Equal(3.6, lift.Value, 6);
+
+        static DeckEntry Entry(string name) => new()
+        {
+            Name = name,
+            NormalizedName = name.ToLowerInvariant(),
+            Board = "mainboard",
+            Quantity = 1
+        };
+
+        Task SeedCreatorAsync(string slug, params DeckEntry[] entries) => harness.SeedSourceAsync(
+            slug,
+            slug,
+            [
+                new() { Id = "snail-roles", Name = "Roles", Size = entries.Length },
+                new() { Id = "snail-untagged", Name = "Untagged", Size = 1 }
+            ],
+            [
+                new() { DeckId = "snail-roles", Entries = entries, CardCount = entries.Length, ConfidenceMarker = "fixture" },
+                new() { DeckId = "snail-untagged", Entries = [Entry("No Role Fixture")], CardCount = 1, ConfidenceMarker = "fixture" }
+            ],
+            weightsUncurated: true);
     }
 
     [Fact]
@@ -560,7 +671,8 @@ public sealed class MeasuredStyleProfileBuilderTests
         public MeasuredStyleProfileBuilder CreateBuilder(
             ICommanderSpellbookService comboService,
             CategoryKnowledgeRepository? baselineRepositoryOverride = null,
-            IScryfallCardResolver? scryfallResolverOverride = null)
+            IScryfallCardResolver? scryfallResolverOverride = null,
+            CreatorStyleOptions? styleOptions = null)
         {
             var ownerClient = new FakeOwnerClient(_deckSummariesByUsername);
             var importer = new FakeDeckImporter(_decksById);
@@ -583,7 +695,10 @@ public sealed class MeasuredStyleProfileBuilderTests
                 ["Reconnaissance Mission"] = ["draw"],
                 ["Young Pyromancer"] = ["tokens"]
             });
-            var resolver = new CreatorDeckCategoryResolver(CategoryKnowledgeRepository, tagger);
+            var resolver = new CreatorDeckCategoryResolver(
+                CategoryKnowledgeRepository,
+                tagger,
+                options: styleOptions is null ? null : Microsoft.Extensions.Options.Options.Create(styleOptions));
             var scryfallResolver = scryfallResolverOverride ?? new FakeScryfallCardResolver(BuildScryfallCardMap());
 
             return new MeasuredStyleProfileBuilder(
@@ -791,13 +906,19 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         public Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken)
         {
-            string deckId = entries.First(entry => entry.Board == "commander").Name switch
+            DeckEntry? commander = entries.FirstOrDefault(entry => entry.Board == "commander");
+            if (commander is null)
+            {
+                return Task.FromResult<CommanderSpellbookResult?>(null);
+            }
+
+            string deckId = commander.Name switch
             {
                 "Teysa Karlov" when entries.Any(entry => entry.Name == "Village Rites") => "snail-seed-secondary-2",
                 "Teysa Karlov" => "builder-general-current-1",
                 "Brago, King Eternal" => "builder-general-current-2",
                 "Feather, the Redeemed" => "snail-seed-budget-1",
-                _ => entries.First(entry => entry.Board == "commander").Name
+                _ => commander.Name
             };
 
             return Task.FromResult(resultsByDeckId.TryGetValue(deckId, out var result) ? result : null);

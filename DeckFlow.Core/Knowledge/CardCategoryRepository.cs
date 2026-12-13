@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Diagnostics;
 using Dapper;
+using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Reporting;
@@ -85,6 +86,58 @@ internal sealed partial class CardCategoryRepository
     /// <summary>
     /// Retrieves the processed-deck-only corpus baseline used for category lift calculations.
     /// </summary>
+    internal async Task<GlobalCategoryBaseline> GetBoardAwareGlobalCategoryBaselineAsync(
+        IReadOnlyCollection<string> boards,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(boards);
+        var normalizedBoards = boards.Select(NormalizeBoard).Distinct(StringComparer.Ordinal).ToArray();
+        await _schema.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        var boardMembership = _connectionInfo.IsPostgres ? "= ANY(@boards)" : "IN @boards";
+        var rows = await connection.QueryAsync<BoardCategoryBaselineRow>(new CommandDefinition(
+            $"""
+            SELECT DISTINCT q.id AS DeckId, o.category AS Category
+            FROM card_deck_totals t
+            JOIN sources s ON s.id = t.source_id
+            JOIN deck_queue q ON q.id = s.deck_queue_id AND q.processed = 1 AND q.skipped = 0
+            LEFT JOIN card_category_observations o
+                ON o.source_id = t.source_id AND o.card_id = t.card_id AND o.board = t.board
+            WHERE t.board {boardMembership};
+            """,
+            new { boards = normalizedBoards },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        var decksWithCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var decksWithCategoryPair = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var totalDecks = 0;
+        foreach (var deck in rows.GroupBy(row => row.DeckId))
+        {
+            totalDecks++;
+            var categories = CategoryCounter.NormalizeEligibleCategories(deck.Select(row => row.Category).OfType<string>());
+            for (var left = 0; left < categories.Count; left++)
+            {
+                var category = categories[left];
+                decksWithCategory[category] = decksWithCategory.GetValueOrDefault(category) + 1;
+                for (var right = left + 1; right < categories.Count; right++)
+                {
+                    var pair = BuildCategoryPairKey(category, categories[right]);
+                    decksWithCategoryPair[pair] = decksWithCategoryPair.GetValueOrDefault(pair) + 1;
+                }
+            }
+        }
+
+        return new GlobalCategoryBaseline
+        {
+            TotalDecks = totalDecks,
+            DecksWithCategory = decksWithCategory,
+            DecksWithCategoryPair = decksWithCategoryPair
+        };
+    }
+
     internal async Task<GlobalCategoryBaseline> GetGlobalCategoryBaselineAsync(CancellationToken cancellationToken = default)
     {
         await _schema.EnsureSchemaAsync(cancellationToken);
@@ -1655,6 +1708,12 @@ internal sealed partial class CardCategoryRepository
     private DbConnection CreateConnection() => _connectionInfo.CreateConnection();
 
     /// <summary>Maps category totals and pair counts used to build the global category baseline.</summary>
+    private sealed class BoardCategoryBaselineRow
+    {
+        public long DeckId { get; init; }
+        public string? Category { get; init; }
+    }
+
     private sealed class GlobalCategoryBaselineRow
     {
         public string RowType { get; init; } = string.Empty;

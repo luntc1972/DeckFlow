@@ -6,6 +6,7 @@ using DeckFlow.Core.Storage;
 using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Services;
+using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.Http;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -197,6 +198,7 @@ public partial class Program
         builder.Services.AddDeckFlowScryfallServices();
         builder.Services.AddStudioFeatureFlags();
         builder.Services.AddDeckFlowDeckImporters();
+        builder.Services.AddOptions<CreatorStyleOptions>().BindConfiguration("CreatorStyle");
         builder.Services.AddStudioCreatorTools(studioDataDirectory, ResolveCategoryKnowledgePath(builder.Environment.ContentRootPath), contentKbDatabasePath);
         // Why: run the local content database backfill at startup.
         builder.Services.AddSingleton<IContentArtifactBodyResolver, StudioContentArtifactBodyResolver>();
