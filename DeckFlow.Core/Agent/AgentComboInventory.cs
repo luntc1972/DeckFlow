@@ -152,7 +152,7 @@ public sealed record AgentComboInventory
         return blockers.Concat(undefinedGoals).Distinct(StringComparer.Ordinal).ToArray();
     }
 
-    private static bool HasRequiredCards(IReadOnlyList<AgentCardQuantity> deck, AgentRequiredPackage package) =>
+    internal static bool HasRequiredCards(IReadOnlyList<AgentCardQuantity> deck, AgentRequiredPackage package) =>
         package.Cards.Count > 0 && package.Cards.All(card =>
             deck.Where(entry => entry.CardId == card.CardId && entry.Zone == card.Zone)
                 .Sum(entry => (long)entry.Quantity) == card.Quantity);

@@ -50,6 +50,7 @@ internal static class AgentCommandReport
 
         var preview = ReadDecision<AgentRevisionPreview>(store, state, AgentOperation.Apply, selected.RevisionId);
         var initialEvidence = preview?.Baseline.Revision.RevisionId == initial.RevisionId ? preview.Baseline : null;
+        var outcome = AgentCommandException.Require(store.BuildOutcome(runId));
         var (adds, removes) = Diff(initial, selected);
         var entries = selected.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToList();
         return new
@@ -61,6 +62,7 @@ internal static class AgentCommandReport
             StrategicallyComplete = evaluation.StoppingReason is AgentEvaluationStoppingReason.AlreadySatisfied
                 or AgentEvaluationStoppingReason.Satisfied,
             evaluation.StoppingReason,
+            Outcome = outcome,
             Adds = adds,
             Removes = removes,
             CardIntent = state.GetIntentModel().GetCardIntents(selected.RevisionId),

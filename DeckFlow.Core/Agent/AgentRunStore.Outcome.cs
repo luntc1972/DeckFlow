@@ -1,0 +1,170 @@
+namespace DeckFlow.Core.Agent;
+
+public sealed partial class AgentRunStore
+{
+    /// <summary>Builds an outcome from the run's stored state and decisions without calling providers.</summary>
+    /// <param name="runId">The run to summarize.</param>
+    /// <param name="inventory">Optional inventory of known paths to assess against the applied changes.</param>
+    /// <returns>The final outcome, or a snapshot of the current deck and available evidence for an open run.</returns>
+    public AgentRunStoreResult<AgentRunOutcome> BuildOutcome(string runId, AgentComboInventory? inventory = null) =>
+        WithLockedState(runId, create: false, (runDirectory, _, state) =>
+            AgentRunStoreResult<AgentRunOutcome>.Success(BuildOutcome(runDirectory, state!, inventory)));
+
+    private AgentRunOutcome BuildOutcome(string runDirectory, AgentRunState state, AgentComboInventory? inventory)
+    {
+        var selectedId = state.Finalization?.SelectedRevisionId ?? state.CurrentRevisionId;
+        var selected = LoadRevision(runDirectory, state, selectedId)
+            ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
+        var uncertainties = state.ObservationHealth.Select(health => health.Reason).ToList();
+        var applied = new List<AgentAppliedRevisionOutcome>();
+        AgentRevisionPreview? selectedPreview = null;
+        foreach (var decision in state.Decisions.Where(decision => decision.Operation == AgentOperation.Apply))
+        {
+            var preview = ReadOutcomeEvidence<AgentRevisionPreview>(runDirectory, decision);
+            if (decision.RevisionId == selectedId)
+            {
+                selectedPreview = preview;
+            }
+
+            applied.Add(SummarizeApplied(runDirectory, state, decision, preview, inventory, uncertainties));
+        }
+
+        var selectedInventory = UsableInventory(selectedPreview?.Candidate.PackageEvidence);
+        if (state.RunSpec.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence))
+        {
+            selectedInventory ??= ReadLatestComboInventory(runDirectory, state, selected);
+        }
+
+        var blockers = AgentComboInventory.GetRequiredPackageBlockers(state.RunSpec, selected.Entries, selectedInventory);
+        var lost = state.RunSpec.Constraints.RequiredPackages.Where(package =>
+            !AgentComboInventory.HasRequiredCards(selected.Entries, package)).Select(package => package.Id).ToArray();
+        var unverified = blockers.Except(lost, StringComparer.Ordinal).ToArray();
+        uncertainties.AddRange(unverified.Select(id => $"Required package '{id}' could not be verified."));
+
+        var assessment = selectedPreview;
+        var evaluation = assessment?.Evaluation;
+        if (state.Finalization is not null)
+        {
+            var finish = state.Decisions.LastOrDefault(decision => decision.Operation == AgentOperation.Finish
+                && decision.RevisionId == selectedId);
+            evaluation = ReadOutcomeEvidence<AgentEvaluationResult>(runDirectory, finish);
+        }
+        else
+        {
+            var lastAttempt = state.Decisions.LastOrDefault(decision =>
+                (decision.Operation is AgentOperation.Apply or AgentOperation.Reject)
+                && decision.CurrentRevisionId == selectedId);
+            assessment = ReadOutcomeEvidence<AgentRevisionPreview>(runDirectory, lastAttempt) ?? assessment;
+            evaluation = assessment?.Evaluation;
+        }
+
+        if (evaluation is not null)
+        {
+            uncertainties.AddRange(evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
+                .Select(gate => gate.Reason));
+            uncertainties.AddRange(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
+                .Select(goal => $"Goal {goal.GoalIndex}: {goal.Reason}"));
+        }
+        else if (state.RunSpec.Goals.Count > 0)
+        {
+            uncertainties.Add("No stored evaluation establishes the status of the run's goals.");
+        }
+
+        if (assessment is not null)
+        {
+            NoteDegradedEvidence(assessment.Baseline, uncertainties);
+            NoteDegradedEvidence(assessment.Candidate, uncertainties);
+        }
+
+        return new AgentRunOutcome
+        {
+            SelectedRevisionId = selectedId,
+            IsFinalized = state.Finalization is not null,
+            Decklist = selected.Entries.OrderBy(card => card.Zone).ThenBy(card => card.CardId).ToArray(),
+            AppliedRevisions = applied.ToArray(),
+            PreservedRequiredPackageIds = state.RunSpec.Constraints.RequiredPackages.Select(package => package.Id)
+                .Except(blockers, StringComparer.Ordinal).ToArray(),
+            LostRequiredPackageIds = lost,
+            UnverifiedRequiredPackageIds = unverified,
+            StoppingReason = state.Finalization is null && IsOutcomeBudgetExhausted(state)
+                ? AgentEvaluationStoppingReason.Exhausted : evaluation?.StoppingReason,
+            Uncertainties = uncertainties.Distinct(StringComparer.Ordinal).ToArray()
+        };
+    }
+
+    private static AgentAppliedRevisionOutcome SummarizeApplied(
+        string runDirectory, AgentRunState state, AgentRunDecision decision, AgentRevisionPreview? preview,
+        AgentComboInventory? inventory, List<string> uncertainties)
+    {
+        var revision = LoadRevision(runDirectory, state, decision.RevisionId)
+            ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
+        var parentId = revision.BaseRevisionId ?? throw new StoreException(AgentErrorCode.StateCorrupt);
+        var parent = LoadRevision(runDirectory, state, parentId)
+            ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
+        var adds = preview?.Changes.Adds ?? AddedQuantities(parent, revision);
+        var removes = preview?.Changes.Removes ?? AddedQuantities(revision, parent);
+        if (removes.Count > 0)
+        {
+            inventory ??= UsableInventory(preview?.Baseline.PackageEvidence)
+                ?? ReadLatestComboInventory(runDirectory, state, parent);
+        }
+
+        var removalOutcomes = removes.Select(card =>
+        {
+            var impact = inventory?.AssessRemoval(card.CardId, revision.Entries) ?? new AgentComboRemovalImpact();
+            if (!impact.AbsenceKnown)
+            {
+                uncertainties.Add($"Combo paths for removal of {card.CardId:D} in revision {revision.RevisionId:D} may be incomplete.");
+            }
+
+            return new AgentRemovedCardOutcome { Card = card, ComboImpact = impact };
+        }).ToArray();
+        return new AgentAppliedRevisionOutcome
+        {
+            RevisionId = revision.RevisionId,
+            BaseRevisionId = parentId,
+            Adds = adds,
+            Removes = removalOutcomes,
+            Rationale = preview?.Rationale
+        };
+    }
+
+    private static IReadOnlyList<AgentCardQuantity> AddedQuantities(AgentDeckRevision before, AgentDeckRevision after) =>
+        after.Entries.Select(card => card with
+        {
+            Quantity = card.Quantity - before.Entries.Where(entry => entry.CardId == card.CardId && entry.Zone == card.Zone)
+                .Sum(entry => entry.Quantity)
+        }).Where(card => card.Quantity > 0).OrderBy(card => card.Zone).ThenBy(card => card.CardId).ToArray();
+
+    private static T? ReadOutcomeEvidence<T>(string runDirectory, AgentRunDecision? decision) where T : class =>
+        decision?.EvidenceHashes.FirstOrDefault() is { } hash ? LoadRevisionArtifact<T>(runDirectory, hash) : null;
+
+    private static AgentComboInventory? UsableInventory(AgentEvidence<AgentComboInventory>? evidence) =>
+        evidence is
+        {
+            Provider: AgentProvider.Spellbook,
+            Status: AgentEvidenceStatus.Available or AgentEvidenceStatus.Partial or AgentEvidenceStatus.NoData,
+            Freshness: AgentEvidenceFreshness.Fresh,
+            Result.MatchesDeckRevision: true
+        } ? evidence.Result : null;
+
+    private static void NoteDegradedEvidence(AgentEvaluationRevision revision, List<string> uncertainties)
+    {
+        uncertainties.AddRange(revision.GoalEvidence.Where(entry => !entry.Value.CanAssessRequiredGoal())
+            .Select(entry => $"Goal {entry.Key} evidence for revision {revision.Revision.RevisionId:D}: "
+                + $"{entry.Value.Status}, {entry.Value.Freshness}, {entry.Value.Completeness}."));
+        if (revision.PackageEvidence is { } packages && !packages.CanAssessRequiredGoal())
+        {
+            uncertainties.Add($"Package evidence for revision {revision.Revision.RevisionId:D}: "
+                + $"{packages.Status}, {packages.Freshness}, {packages.Completeness}.");
+        }
+    }
+
+    private bool IsOutcomeBudgetExhausted(AgentRunState state)
+    {
+        var charged = state.GetChargedCost();
+        var seal = state.RunSpec.Authorization.Budget;
+        return _timeProvider.GetUtcNow() >= seal.Deadline || charged.Observations >= seal.Limits.Observations
+            || charged.Proposals >= seal.Limits.Proposals || charged.AcceptedRevisions >= seal.Limits.AcceptedRevisions;
+    }
+}
