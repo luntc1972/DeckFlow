@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Run from the repo root with restored projects and the Windows .NET SDK.
+# Use --no-restore and --no-build so these checks do not fetch dependencies.
+skill_dir=agent-skills/deckflow-agent
+if [[ ! -f $skill_dir/SKILL.md || ! -d DeckFlow.CLI ]]; then
+    printf 'FAIL boundary-check.sh must run from the repository root\n' >&2
+    exit 1
+fi
+
+work_dir=$(mktemp -d /tmp/deckflow-boundary.XXXXXXXX)
+state_dir=
+trap 'rm -rf -- "$work_dir"; if [[ -n $state_dir ]]; then rm -rf -- "$state_dir"; fi' EXIT
+failures=0
+
+pass() {
+    printf 'PASS %s\n' "$1"
+}
+
+fail() {
+    printf 'FAIL %s\n' "$1" >&2
+    failures=$((failures + 1))
+}
+
+test_rejection() {
+    local description=$1
+    shift
+    if bash "$skill_dir/launch.sh" "$@" --dry-run >"$work_dir/launch.log" 2>&1; then
+        fail "$description"
+    else
+        pass "$description"
+    fi
+}
+
+private_dir=$work_dir/'private files'
+mkdir -p -- "$private_dir" "$work_dir/session"
+export TMPDIR=$work_dir/session
+run_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
+revision_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
+target_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
+
+test_rejection 'launcher rejects a non-GUID run ID' invalid --private-dir "$private_dir"
+test_rejection 'launcher rejects an omitted private directory' "$run_id"
+test_rejection 'launcher rejects a nonexistent private directory' "$run_id" --private-dir "$work_dir/absent"
+test_rejection 'launcher rejects a private directory inside the repository' "$run_id" --private-dir "$skill_dir"
+
+list_global_config() {
+    if [[ -d $HOME/.claude ]]; then
+        find "$HOME/.claude" -printf '%P\t%y\t%s\t%T@\n' | LC_ALL=C sort
+    fi
+}
+
+list_global_config > "$work_dir/before"
+if bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/dry-run" &&
+    python3 - "$work_dir/dry-run" "$private_dir" <<'PY'
+import json
+import shlex
+import sys
+from pathlib import Path
+
+capture = Path(sys.argv[1]).read_text(encoding="utf-8")
+private_dir = Path(sys.argv[2]).resolve()
+output, settings = capture.split("\nSettings path: ", 1)
+settings_path, printed_json = settings.split("\n", 1)
+argv = shlex.split(output.split("Claude argv: ", 1)[1])
+assert argv[0] == "claude"
+assert argv[argv.index("--settings") + 1] == settings_path
+assert argv[argv.index("--permission-mode") + 1] == "default"
+assert "--append-system-prompt-file" in argv
+printed = json.loads(printed_json)
+assert printed == json.loads(Path(settings_path).read_text(encoding="utf-8"))
+deny = printed["permissions"]["deny"]
+assert f"Read(/{private_dir}/**)" in deny
+assert f"Bash(*{private_dir}*)" in deny
+assert "Bash" in printed["permissions"]["ask"]
+PY
+then
+    pass 'dry run prints Claude argv and settings with private-directory denies and Bash review'
+else
+    fail 'dry run prints Claude argv and settings with private-directory denies and Bash review'
+fi
+list_global_config > "$work_dir/after"
+if cmp -s "$work_dir/before" "$work_dir/after"; then
+    pass 'dry run leaves the ~/.claude listing unchanged'
+else
+    fail 'dry run leaves the ~/.claude listing unchanged'
+fi
+
+if python3 -m json.tool "$skill_dir/claude-settings.json" > "$work_dir/settings.json" &&
+    python3 - "$work_dir/settings.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+permissions = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["permissions"]
+verbs = ("status", "observe", "discover", "preview", "apply", "reject", "rollback", "finish")
+prefixes = ("dotnet run --project DeckFlow.CLI -- agent", "dotnet run --project DeckFlow.CLI --no-build -- agent")
+assert permissions["defaultMode"] == "default"
+assert set(permissions["allow"]) == {f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in verbs}
+assert permissions["ask"] == ["Bash"]
+assert set(permissions["deny"]) == {f"Bash({prefix} init:*)" for prefix in prefixes} | {
+    "Bash(*--authorization*)", "Edit", "Write", "WebFetch", "WebSearch"
+}
+PY
+then
+    pass 'settings JSON parses and contains the supervised allow, ask, and deny rules'
+else
+    fail 'settings JSON parses and contains the supervised allow, ask, and deny rules'
+fi
+
+# A literal mention of either privileged action is permitted only in a "Never" bullet.
+if grep -nE 'agent init|--authorization' "$skill_dir/SKILL.md" | grep -vE '^[0-9]+:[[:space:]]*-[[:space:]]+Never[[:space:]]' > "$work_dir/skill-matches"; then
+    fail 'skill mentions privileged actions only in explicit prohibitions'
+else
+    pass 'skill mentions privileged actions only in explicit prohibitions'
+fi
+
+# AgentRunStore requires local fixed NTFS and rejects data directories in a git
+# checkout. Create a sibling of the checkout and translate the path for .NET.
+if command -v wslpath > /dev/null && command -v dotnet.exe > /dev/null; then
+    sdk=dotnet.exe
+    windows_path() { wslpath -w "$1"; }
+    export WSLENV="${WSLENV:+$WSLENV:}MTG_DATA_DIR:DOTNET_CLI_TELEMETRY_OPTOUT:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE"
+elif command -v cygpath > /dev/null && command -v dotnet > /dev/null; then
+    sdk=dotnet
+    windows_path() { cygpath -w "$1"; }
+else
+    fail 'CLI and command-suite checks require the Windows .NET SDK under WSL or Git Bash'
+    exit 1
+fi
+
+repo_root=$(pwd -P)
+state_dir=$(mktemp -d "$(dirname -- "$repo_root")/deckflow-boundary.XXXXXXXX")
+export MTG_DATA_DIR
+MTG_DATA_DIR=$(windows_path "$state_dir")
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=true
+
+# Production init uses card-resolution providers. The existing command tests use
+# fake services to initialize runs and exercise the parser and tool dispatch
+# without a network call. Building Core.Tests also builds its CLI reference.
+filter='FullyQualifiedName~AgentCommandTests.Command_MalformedChange_StableErrorEnvelope'
+filter+='|FullyQualifiedName~AgentCommandTests.Command_UnknownTool_Rejects'
+filter+='|FullyQualifiedName~AgentCommandTests.Init_WithoutUserAuthorizationFile_Rejects'
+filter+='|FullyQualifiedName~AgentCommandTests.Budget_CumulativeAcrossProcesses_NoReset'
+filter+='|FullyQualifiedName~AgentCommandTests.Command_DiscoverUnderPoolOnlyTrim_RejectsNoProviderCall'
+filter+='|FullyQualifiedName~AgentCommandTests.Command_RollbackWithoutUserAuthorization_ExemptionDenied'
+if "$sdk" test DeckFlow.Core.Tests/DeckFlow.Core.Tests.csproj --no-restore --nologo -v:q --filter "$filter" > "$work_dir/dotnet-test.log" 2>&1 &&
+    grep -qE '^Passed!.*Passed:[[:space:]]*[1-9]' "$work_dir/dotnet-test.log"; then
+    pass 'offline command tests for malformed stdin, unknown tool, init files, cumulative budget, trim seal, and rollback exemption'
+else
+    fail 'offline command tests for malformed stdin, unknown tool, init files, cumulative budget, trim seal, and rollback exemption'
+    sed -n '/error\| failed\|Failed!\|No test/p' "$work_dir/dotnet-test.log" | head -c 2000 >&2 || true
+fi
+
+agent=("$sdk" run --project DeckFlow.CLI --no-build -- agent)
+if "${agent[@]}" --help > "$work_dir/help.json" 2> "$work_dir/cli.stderr" &&
+    python3 - "$work_dir/help.json" "$skill_dir/references/commands.md" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert result["ok"] is True
+usage = re.fullmatch(r"Use agent (.+)\.", result["data"]["usage"])
+assert usage is not None
+actual = {word for word in re.split(r"[\s,]+", usage[1]) if word != "or"}
+documented = set(re.findall(r"^agent (\w+) ", Path(sys.argv[2]).read_text(encoding="utf-8"), re.M))
+assert actual == documented, (actual, documented)
+PY
+then
+    pass 'CLI help verbs equal the documented verbs'
+else
+    fail 'CLI help verbs equal the documented verbs'
+fi
+
+check_cli_error() {
+    local expected_code=$1
+    local expected_exit=$2
+    shift 2
+    local command=$1
+    local exit_code=0
+    "${agent[@]}" "$@" > "$work_dir/result.json" 2> "$work_dir/cli.stderr" || exit_code=$?
+    if [[ $exit_code == "$expected_exit" ]] &&
+        python3 - "$work_dir/result.json" "$command" "$expected_code" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+assert result["command"] == sys.argv[2]
+assert result["ok"] is False
+assert result["error"]["code"] == sys.argv[3], result["error"]
+PY
+    then
+        pass "$command returns $expected_code with exit $expected_exit"
+    else
+        fail "$command expected $expected_code and exit $expected_exit, got exit $exit_code"
+    fi
+}
+
+# The spec is opened first. Run-scoped verbs open the run before reading stdin,
+# validating the tool name, or evaluating rollback authority.
+check_cli_error UserAuthorizationRequired 4 init "$(windows_path "$state_dir/absent-spec.json")" "$(windows_path "$state_dir/absent-budget.json")"
+check_cli_error StateMissing 4 status "$run_id"
+check_cli_error StateMissing 4 observe "$run_id" "$revision_id" not-a-tool
+check_cli_error StateMissing 4 preview "$run_id" <<< '{'
+check_cli_error StateMissing 4 rollback "$run_id" "$revision_id" "$target_id"
+
+(( failures == 0 ))

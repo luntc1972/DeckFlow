@@ -1,0 +1,79 @@
+# DeckFlow agent commands
+
+From the repository root, prefix each command below with `dotnet run --project DeckFlow.CLI --` or `dotnet run --project DeckFlow.CLI --no-build --`. The executable command forms come from `DeckFlow.CLI/Agent/AgentCommands.cs` (`Configure`). `agent <verb> --help` currently returns only the generic verb list, so use this file as the argument reference.
+
+```text
+agent init <runSpecPath> <budgetPath>
+agent status <runId>
+agent observe <runId> <revisionId> <tool> [--role <role>] [--against <revisionId>]
+agent discover <runId> <revisionId> --role <role>
+agent preview <runId>
+agent apply <runId> <previewId>
+agent reject <runId> <previewId> <rationale>
+agent rollback <runId> <expectedCurrentRevisionId> <targetRevisionId> [--authorization <path>]
+agent finish <runId>
+```
+
+`init`, both of its file arguments, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for IDs. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. Finish selects from stored evidence.
+
+## Observation tools
+
+Pass the current stored revision as `<revisionId>`. `--against` selects a second stored revision. `AgentCommandSession.cs`, `AgentObservationSession.cs`, and `AgentObservationSession.DeckTools.cs` define the tool names and validation rules.
+
+| Tool | Required options |
+| --- | --- |
+| `commander-categories` | None |
+| `discover` | `--role <role>` |
+| `spellbook` | None |
+| `cutlab` | None |
+| `manabase` | None |
+| `analysis` | None |
+| `compare` | `--against <revisionId>` |
+| `diff` | `--against <revisionId>` |
+| `category-suggest` | None |
+
+`--role` is valid only for discovery. Use a case-sensitive scorable key from `DeckFlow.Web/Services/CutLab/CutLabRoleKeys.cs` and `CutLabFloorRules.cs`, such as `ramp`, `draw`, or `interaction-targeted`. `other` is display-only. Discovery is rejected before reservation under an original-pool-only trim seal, whether called directly or through `observe`. `--against` is valid only for `compare` and `diff`.
+
+## Preview standard input
+
+Send one JSON object on stdin. The following shape comes from `ChangeInput`, `ChangeCard`, and `PreviewAsync` in `AgentCommandSession.cs`, the JSON parser in `AgentCommandJson.cs`, and the zones in `DeckFlow.Core/Agent/AgentZone.cs`. Replace the example IDs with the stored base revision and canonical card IDs for the run.
+
+```json
+{
+  "baseRevisionId": "3d69acf8-7d73-42e9-ae59-6b1695bc2f55",
+  "adds": [
+    {"cardId": "047a58ef-53d5-4840-a97a-26fb5b401abc", "quantity": 1, "zone": "MainDeck"}
+  ],
+  "removes": [],
+  "rationale": "Address the verified ramp shortfall."
+}
+```
+
+`baseRevisionId`, `adds`, and `removes` are required. Use an empty array for either list with no entries. Each entry requires a nonempty `cardId`, a positive integer `quantity`, and a string `zone` of `MainDeck` or `CommandZone`, subject to the sealed domain constraints. `rationale` is optional, may be null, and has a 2,048-character limit. Keep stdin within 256 KiB of UTF-8 and use the exact property casing shown. Unknown and duplicate fields are rejected.
+
+## Result and exit status
+
+The JSON envelope from `AgentCommands.cs` contains `schemaVersion` (currently 1), `command`, `ok`, `runId`, `revisionId`, `baseRevisionId`, `previewId`, `data`, `status`, and `error` (null or an object with `code` and `message`). Context IDs, data, and status may be null. Check the exit code and envelope. An `ok: true` result confirms command completion. Check the stored evaluation and stopping reason before reporting strategic success.
+
+| Code | Name in `AgentCommandExitCodes.cs` | Meaning |
+| --- | --- | --- |
+| 0 | `Ok` | Command completed |
+| 2 | `MalformedInput` | Malformed arguments or JSON |
+| 4 | `Rejected` | Run, authorization, or domain rejection |
+| 5 | `Exhausted` | Budget or deadline exhausted |
+| 6 | `ExecutionFailure` | Unexpected local execution failure |
+
+## Error handling
+
+The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CLI also emits `MalformedInput` and `ExecutionFailure`.
+
+| Error codes | Model action |
+| --- | --- |
+| `MalformedInput`, `InvalidRunInput`, `InvalidChangeSet`, `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
+| `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use current, stored IDs. Reassess before submitting a replacement. |
+| `BudgetExhausted`, `DeadlineExpired`, `RunFinalized` | Stop exploratory and mutating work. Use finish for the stored result. |
+| `UserAuthorizationRequired`, `MissingUserBudgetFile`, `InvalidUserBudget`, `BudgetOverrideForbidden`, `UserConfirmedIntentImmutable`, `RunAlreadyExists` | Report the boundary and leave changes to user authority or sealed inputs to the user. |
+| `UnsupportedPool`, `UnsupportedProvider`, `ObservationSourceMismatch`, `NestedRequestCap` | Respect the sealed mode, source, and scope. Reassess using evidence and options already available. |
+| `ContradictoryConstraints`, `UnsupportedHardCriterion`, `UnsupportedGoal`, `RequiredPackageUnverified`, `GameChangerCapUnknown`, `RequiredGameChangersExceedCap`, `RevisionRejected`, `RevisionEvidenceMissing`, `RevisionExplorationOnly`, `NoEligibleRevision`, `BlockedInfeasible` | Preserve hard constraints. Report the blocker, evidence gap, or rejected candidate, and finish when no supported action remains. |
+| `ObservationFailed`, `ObservationTimedOut`, `ObservationCancelled`, `UnresolvedImportName`, `CardFactsCardinality` | Treat the evidence as unavailable or incomplete. Check the budget and value of a retry first. |
+| `RunRootRejected`, `PathTraversal`, `StateMissing`, `ParentRunNotFound`, `ReservationNotFound`, `RunLocked`, `StateCorrupt`, `RunStorageFailure`, `ExecutionFailure` | Report the failure. Refresh status after a transient lock clears. Leave storage and path corrections to the user. |
