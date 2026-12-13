@@ -779,6 +779,13 @@ public sealed class AgentCommandTests
             });
         }
 
+        public bool IsFocusedTierEnabled() => false;
+
+        public bool IsBaselineFlagEnabled() => false;
+
+        public void NormalizeKnobs(ManabaseRequest request, bool focusedTierEnabled) =>
+            throw new NotSupportedException();
+
         public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
 
         public Task<ManabaseRunResult> RunAsync(ManabaseRequest request, ManabaseStageTracker? stageTracker,
@@ -792,6 +799,8 @@ public sealed class AgentCommandTests
         public Task<DeckAnalysisPacketResult> BuildAsync(DeckAnalysisRequest request, CancellationToken cancellationToken = default)
         {
             Assert.True(Guid.TryParse(request.DeckText, out _));
+            Assert.NotNull(CommanderBracketCatalog.Find(request.TargetCommanderBracket));
+            Assert.Contains("combo-in-deck", request.SelectedAnalysisQuestions);
             return Task.FromResult(new DeckAnalysisPacketResult(Sentinel, Sentinel, Sentinel, Sentinel, Sentinel, Sentinel,
                 Sentinel, Sentinel, ImportWarning: Sentinel, ResolvedCommanderName: "Fixture Commander", DecklistText: Sentinel,
                 SetUpgradeCardText: new Dictionary<string, string> { ["Island"] = Sentinel }));
@@ -802,8 +811,11 @@ public sealed class AgentCommandTests
             Assert.True(Guid.TryParse(request.DeckAText, out _));
             Assert.True(Guid.TryParse(request.DeckBText, out _));
             Assert.NotEqual(request.DeckAText, request.DeckBText);
+            Assert.NotNull(CommanderBracketCatalog.Find(request.DeckABracket));
+            Assert.NotNull(CommanderBracketCatalog.Find(request.DeckBBracket));
             return Task.FromResult(new DeckComparisonResult(Sentinel, Sentinel, Sentinel, Sentinel, Sentinel, Sentinel,
-                Sentinel, Sentinel, Sentinel, null, Sentinel, "Fixture Commander", "Fixture Commander", Sentinel));
+                Sentinel, Sentinel, Sentinel, null, Sentinel, "Fixture Commander", "Fixture Commander", Sentinel,
+                new DeckComparisonStatTable(Sentinel, Sentinel, [new DeckComparisonStatRow("Lands", "35", "36", "+1")])));
         }
 
         public Task<string?> TryComputeCacheKeyAsync(DeckAnalysisRequest request, CancellationToken cancellationToken) =>

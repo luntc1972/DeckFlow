@@ -1,3 +1,4 @@
+using System.Globalization;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Integration;
@@ -44,6 +45,7 @@ public sealed partial class AgentObservationSession
         {
             FeatureFlags = settings.FeatureFlags.OrderBy(flag => flag.Key, StringComparer.Ordinal).ToArray(),
             CutLabCategoryMode = categoryLookup,
+            CutLabStructuralMode = tool == "cutlab" ? (int?)CutLabRoleAssigner.ResolveMode(null) : null,
         });
         var parameters = new
         {
@@ -62,6 +64,11 @@ public sealed partial class AgentObservationSession
                 .Distinct(StringComparer.Ordinal).ToArray(),
             _ => [],
         };
+
+        var bracket = tool is "analysis" or "compare"
+            ? CommanderBracketCatalog.Options.ElementAtOrDefault((settings.Bracket ?? 3) - 1)?.Value
+                ?? throw new AgentCommandException("The sealed run bracket is unsupported.", AgentErrorCode.InvalidRunInput)
+            : null;
 
         return tool switch
         {
@@ -98,7 +105,8 @@ public sealed partial class AgentObservationSession
                     WorkflowStep = 2,
                     DeckInputSource = DeckInputSource.PasteText,
                     DeckText = current,
-                    TargetCommanderBracket = settings.Bracket ?? 3,
+                    TargetCommanderBracket = bracket!,
+                    SelectedAnalysisQuestions = ["combo-in-deck"],
                 }, token),
                 result => new ObservedAnalysis(CatalogName(result.ResolvedCommanderName), result.Score?.PowerBand,
                     result.Score?.SpeedBand, result.Score?.ControlBand, result.Score?.ConsistencyBand,
@@ -110,9 +118,12 @@ public sealed partial class AgentObservationSession
                     DeckAText = current,
                     DeckBInputSource = DeckInputSource.PasteText,
                     DeckBText = against!,
+                    DeckABracket = bracket!,
+                    DeckBBracket = bracket!,
                 }, token),
                 result => new ObservedCompare(CatalogName(result.ResolvedDeckACommander), CatalogName(result.ResolvedDeckBCommander),
-                    decks[current].Sum(entry => entry.Quantity), decks[against!].Sum(entry => entry.Quantity))),
+                    decks[current].Sum(entry => entry.Quantity), decks[against!].Sum(entry => entry.Quantity),
+                    ObserveStatistics(result.StatTable))),
             "diff" => await Run<DeckSyncResult, ObservedDiff>(
                 (services, token) => services.GetRequiredService<IDeckSyncService>().CompareDecksAsync(new DeckDiffRequest
                 {
@@ -184,6 +195,27 @@ public sealed partial class AgentObservationSession
             new(RequireCatalogName(entry.Name), entry.Quantity,
                 entry.Board.Equals("commander", StringComparison.OrdinalIgnoreCase) ? "commander" : "mainboard",
                 Untrusted(entry.Category));
+    }
+
+    private static IReadOnlyList<ObservedCompareStatistic> ObserveStatistics(DeckComparisonStatTable? stats)
+    {
+        if (stats is null)
+        {
+            return [];
+        }
+
+        var projected = new List<ObservedCompareStatistic>();
+        foreach (var row in stats.Rows)
+        {
+            if (decimal.TryParse(row.DeckAValue, NumberStyles.Number, CultureInfo.InvariantCulture, out var a)
+                && decimal.TryParse(row.DeckBValue, NumberStyles.Number, CultureInfo.InvariantCulture, out var b)
+                && decimal.TryParse(row.Delta, NumberStyles.Number, CultureInfo.InvariantCulture, out var delta))
+            {
+                projected.Add(new ObservedCompareStatistic(AgentUntrustedText.FromProvider(row.Label), a, b, delta));
+            }
+        }
+
+        return projected;
     }
 
     private static AgentUntrustedText? Untrusted(string? value) =>

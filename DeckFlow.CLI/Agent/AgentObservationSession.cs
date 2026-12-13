@@ -248,7 +248,7 @@ public sealed partial class AgentObservationSession
         var deckTool = IsDeckTool(tool);
         var usesKnowledge = !usesSpellbook && (!deckTool || UsesDeckToolKnowledge(tool));
         var needsProductionKnowledge = usesKnowledge && source == AgentKnowledgeSource.Prod;
-        var allowsProductionKnowledge = deckTool
+        var allowsProductionKnowledge = deckTool && tool != "category-suggest"
             ? AllowsCardNames(authorization, AgentProvider.ProductionCategories)
             : AllowsCommanderNames(authorization, AgentProvider.ProductionCategories);
         var usesDeckProviders = tool is "cutlab" or "manabase" or "analysis" or "compare";
