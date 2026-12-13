@@ -189,10 +189,10 @@ count as real lands, §1.4 — so the old `MdfcCommonCredit`/`MdfcMythicCredit` 
 - **Draws every turn including turn 1** (multiplayer — CR 103.8a doesn't apply); by turn N a card has seen 7+N — `CS:988-995`.
 - Prefix window `min(library, 7 + turn + grace + 2)`; only the prefix is shuffled (Fisher-Yates), covering the mulligan look and every draw plus a +2 never-drawn margin — `CS:273, 1762-1771`.
 
-### 4.5 Land play priority (`PlayOneLand`, `CS:1144-1247`)
-- Order: untapped-that-adds-a-missing-color → any untapped → tapped. Missing colors judged only against lands already **online**.
-- **M2**: on a slack turn before the cast turn, a tapped fixer that adds a missing color beats a color-useless untapped land (it comes online next turn, still ≤ cast turn) — `CS:1225-1228`.
-- Tapped land is online **next** turn (`onlineTurn = currentTurn+1`); untapped same turn — `CS:1244`.
+### 4.5 Land play priority (`PlayOneLand`, `CS:1789-1908`)
+- Order: untapped-that-adds-a-missing-color → any untapped → tapped. A color is missing while fewer **online** lands produce it than the spell has pips of that color (`MissingColorMask`, `CS:2063-2084`). A multicolor land counts toward each color it produces for this priority check. The simulator checks exact payment separately.
+- **M2**: on a slack turn before the cast turn, play the first tapped land in hand that adds a missing color outside the best untapped needed land’s color set. If no untapped land adds a missing color, the first tapped land that adds any missing color takes priority. For example, with {U}{U}{B} and one blue source already online, playing a tapped black source now lets it come online in time while an untapped blue source can supply the second blue pip on the cast turn. The override applies only before the cast turn (`CS:1877-1896`).
+- Tapped land is online **next** turn (`onlineTurn = currentTurn+1`); untapped same turn — `CS:1905`, `CS:2017-2031`.
 - **ConditionalCountLand** (gated by `analysis.manabase.accuracy`, ON in prod): fast / slow / ELD threshold lands are resolved at the moment the land is played, using the trial's own `landsOnBoard` state. The simulator keys this path off the classifier-emitted metadata: when the accuracy bundle is OFF the metadata is absent, so no card enters the `ConditionalCountLand` path.
   - **Fast**: untapped when the trial already has **≤ 2** other lands in play.
   - **Slow**: untapped when the trial already has **≥ 2** other lands in play.
