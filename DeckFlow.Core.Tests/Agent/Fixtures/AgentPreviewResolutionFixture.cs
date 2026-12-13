@@ -24,7 +24,9 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
     private readonly Facts _facts = new();
     private string _runId = null!;
 
-    internal int Requests => _facts.Requests;
+    internal int Requests { get; private set; }
+
+    internal int? ProposalsAtFirstRequest { get; private set; }
 
     internal AgentRunState State => Session().Open(_runId);
 
@@ -99,7 +101,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
         {
             services.AddSingleton<IHttpMessageHandlerBuilderFilter>(budget);
             services.AddHttpClient("scryfall-rest")
-                .ConfigurePrimaryHttpMessageHandler(() => new Transport(_facts));
+                .ConfigurePrimaryHttpMessageHandler(() => new Transport(this));
         }
 
         var provider = services.BuildServiceProvider();
@@ -113,12 +115,16 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
         public AgentRunRootVolume GetVolume(string fullPath) => AgentRunRootVolume.LocalFixedNtfs;
     }
 
-    private sealed class Transport(Facts facts) : HttpMessageHandler
+    private sealed class Transport(AgentPreviewResolutionFixture fixture) : HttpMessageHandler
     {
         /// <inheritdoc />
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            facts.Requests++;
+            if (fixture.Requests++ == 0)
+            {
+                fixture.ProposalsAtFirstRequest = fixture.State.GetChargedCost().Proposals;
+            }
+
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
         }
     }
@@ -126,7 +132,6 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
     private sealed class Facts : IAgentCommanderFacts, IAgentCardFacts, IModularCardLegalityResolver, IModularCardLegalityCatalog
     {
         internal IHttpClientFactory? Http { get; set; }
-        internal int Requests { get; set; }
         internal int IdentityAttempts { get; set; } = 1;
         internal bool ReturnMissingCard { get; set; }
         internal bool ReturnMismatchedId { get; set; }

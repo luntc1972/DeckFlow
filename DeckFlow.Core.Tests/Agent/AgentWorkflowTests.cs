@@ -449,9 +449,11 @@ public sealed class AgentWorkflowTests
         await run.InitAsync();
 
         var card = AgentPreviewResolutionFixture.AddedCard;
+        Assert.Equal(0, run.State.GetChargedCost().Proposals);
         var (previewId, preview) = await run.PreviewAsync(card);
         Assert.Equal("Accepted", preview.GetProperty("evaluation").GetProperty("decision").GetString());
         Assert.InRange(run.Requests, 1, 2);
+        Assert.Equal<int?>(1, run.ProposalsAtFirstRequest);
         Assert.Equal(1, run.State.GetChargedCost().Proposals);
         Assert.Single(run.State.CatalogExtensionHashes);
 
