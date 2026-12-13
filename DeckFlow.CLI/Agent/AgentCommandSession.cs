@@ -141,6 +141,19 @@ internal sealed class AgentCommandSession(
             Diagnostic = $"The added card has no resolved evidence in this run. {missing[0]:D}"
         };
 
+        var permissions = state.RunSpec.Authorization.Providers;
+        bool AllowsScryfallData(AgentProviderData data) => permissions.Any(permission =>
+            permission.Provider == AgentProvider.Scryfall && permission.AllowedData.Contains(data));
+
+        if (!AllowsScryfallData(AgentProviderData.CardId) || !AllowsScryfallData(AgentProviderData.CardName))
+        {
+            return new()
+            {
+                Error = AgentErrorCode.UnsupportedProvider,
+                Diagnostic = "Scryfall preview card resolution requires sealed CardId and CardName authorization."
+            };
+        }
+
         if (missing.Length > AgentCostTable.MaxScryfallCollectionIds)
         {
             return MissingEvidence();

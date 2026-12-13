@@ -25,6 +25,9 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
     private readonly Facts _facts = new();
     private string _runId = null!;
 
+    internal IReadOnlyList<AgentProviderData> ScryfallAllowedData { get; init; } =
+        [AgentProviderData.CardName, AgentProviderData.CardId];
+
     internal int Requests { get; private set; }
 
     internal int? ProposalsAtFirstRequest { get; private set; }
@@ -58,7 +61,9 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
             InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, mode == AgentMode.Tune ? 98 : 99)],
             Goals = [new AgentGoal { Kind = AgentGoalKind.DeckCount, Direction = AgentGoalDirection.Increase, Unit = AgentGoalUnit.Count }],
             KnowledgeSource = AgentProvider.Local,
-            Providers = [new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardName, AgentProviderData.CardId] }],
+            Providers = ScryfallAllowedData.Count == 0
+                ? []
+                : [new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = ScryfallAllowedData }],
             CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
             {
                 [Commander] = new() { Name = "Fixture Commander" },

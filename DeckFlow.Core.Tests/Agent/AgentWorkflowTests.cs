@@ -499,6 +499,28 @@ public sealed class AgentWorkflowTests
         Assert.Equal(requests, run.Requests);
     }
 
+    /// <summary>Rejects unlisted additions before any Scryfall request when required permissions are missing.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(AgentProviderData.CardId)]
+    [InlineData(AgentProviderData.CardName)]
+    public async Task TunePreview_ScryfallNotAuthorized_NoResolutionCalls(AgentProviderData? allowedData)
+    {
+        using var run = new AgentPreviewResolutionFixture
+        {
+            ScryfallAllowedData = allowedData is { } data ? [data] : []
+        };
+        await run.InitAsync();
+        var before = run.State;
+
+        var error = await Assert.ThrowsAsync<AgentCommandException>(
+            () => run.PreviewAsync(AgentPreviewResolutionFixture.AddedCard));
+
+        Assert.Equal(AgentErrorCode.UnsupportedProvider, error.Code);
+        Assert.Equal(0, run.Requests);
+        AssertChargedWithoutCatalogExtension(before, run.State);
+    }
+
     /// <summary>Charges resolution attempts that return no card or a different Scryfall ID.</summary>
     [Theory]
     [InlineData(false)]
