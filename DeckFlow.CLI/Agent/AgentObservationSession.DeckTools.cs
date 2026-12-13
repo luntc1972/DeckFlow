@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.Concurrent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Integration;
@@ -76,7 +77,7 @@ public sealed partial class AgentObservationSession
 
         var catalogNames = catalog.Names.Values.ToLookup(AgentCommandCardCatalog.Normalize, StringComparer.Ordinal);
         var categoryLookup = tool == "cutlab" ? CategoryLookupOptions.CutLabMeaningful : null;
-        string? suppressedInput = null;
+        var suppressionReasons = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         var settingsFingerprint = Hash(new
         {
             // The prior cache may contain results that incorporated unauthorized provider data.
@@ -208,9 +209,12 @@ public sealed partial class AgentObservationSession
                 },
                 result => (empty?.Invoke(result) == true, AgentEvidenceCompleteness.Complete), cancellationToken,
                 project: project,
-                configureServices: services => ConfigureDeckToolServices(services, decks, reason => suppressedInput = reason),
+                configureServices: services => ConfigureDeckToolServices(services, decks,
+                    reason => suppressionReasons.TryAdd(reason, 0)),
                 settingsFingerprint: settingsFingerprint,
-                suppressedInput: () => suppressedInput));
+                suppressedInput: () => suppressionReasons.IsEmpty
+                    ? null
+                    : string.Join(" ", suppressionReasons.Keys.Order(StringComparer.Ordinal))));
 
         DeckEntry[] ToEntries(AgentDeckRevision deck) => deck.Entries
             .Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
