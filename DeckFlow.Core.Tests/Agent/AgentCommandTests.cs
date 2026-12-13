@@ -199,6 +199,32 @@ public sealed class AgentCommandTests
     }
 
     [Fact]
+    public async Task Finish_InitialRevisionReportsComputedDeckHash()
+    {
+        using var run = new Fixture(complete: true);
+        await run.InitAsync();
+
+        var expected = AgentRunStore.RevisionContentHash(run.Spec.InitialDeck);
+        Assert.Equal(expected, run.State.RunSpec.Authorization.InputHash);
+
+        var finish = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
+        Assert.Equal(run.InitialId, finish.GetProperty("selectedRevisionId").GetGuid());
+        Assert.Equal(expected, Text(finish, "deckHash"));
+    }
+
+    [Fact]
+    public async Task Init_RejectsUserSuppliedInitialDeckHash()
+    {
+        using var run = new Fixture();
+        var spec = JsonSerializer.SerializeToNode(run.Spec, AgentCommandJson.Output)!.AsObject();
+        spec["initialDeckHash"] = new string('a', 64);
+        File.WriteAllText(run.SpecPath, spec.ToJsonString());
+
+        AssertError(await run.InvokeAsync("", "init", run.SpecPath, run.BudgetPath),
+            "init", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+    }
+
+    [Fact]
     public async Task Finish_ExactImportableListAndDiff_MatchesRevision()
     {
         using var run = new Fixture();
@@ -561,7 +587,6 @@ public sealed class AgentCommandTests
                 Mode = complete ? AgentMode.Tune : AgentMode.Trim,
                 PoolMode = complete ? AgentPoolMode.AllLegal : AgentPoolMode.OriginalOnly,
                 ApproveAllLegal = complete,
-                InitialDeckHash = new string('a', 64),
                 Commanders =
                 [
                     new AgentCommanderSlot

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using DeckFlow.Core.Agent;
 
 namespace DeckFlow.CLI.Agent;
@@ -14,8 +16,6 @@ internal sealed record AgentCommandRunSpec
     public string Format { get; init; } = "commander";
     /// <summary>Gets the canonical commander IDs and their command-zone slots.</summary>
     public required IReadOnlyList<AgentCommanderSlot> Commanders { get; init; }
-    /// <summary>Gets the hash to seal for the initial deck.</summary>
-    public required string InitialDeckHash { get; init; }
     /// <summary>Gets the strategy supplied with the initial deck.</summary>
     public string? InitialStrategy { get; init; }
     /// <summary>Gets the goals to seal for the run.</summary>
@@ -49,13 +49,26 @@ internal sealed record AgentCommandRunSpec
         public required string Name { get; init; }
     }
 
+    private string ComputeInitialDeckHash()
+    {
+        // Match AgentRunStore.RevisionContentHash: ordinal JSON property order and original entry order.
+        var entries = InitialDeck.Select(entry => new
+        {
+            entry.CardId,
+            entry.Quantity,
+            entry.Zone,
+        });
+        var json = JsonSerializer.SerializeToUtf8Bytes(entries, AgentCommandJson.Stored);
+        return Convert.ToHexStringLower(SHA256.HashData(json));
+    }
+
     internal AgentRunInitRequest ToRequest(string budgetPath) => new()
     {
         Initiator = AgentAuthority.User,
         Mode = Mode,
         Format = Format,
         Commanders = Commanders,
-        InitialDeckHash = InitialDeckHash,
+        InitialDeckHash = ComputeInitialDeckHash(),
         InitialStrategy = InitialStrategy,
         Goals = Goals,
         Constraints = Constraints,
