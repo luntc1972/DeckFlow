@@ -273,6 +273,261 @@ public sealed class AgentEvaluationPolicyTests
             AgentEvaluationDecision.Rejected, LockedCard.ToString());
     }
 
+    /// <summary>Rejects a known Game Changer cap failure even when a measured goal improves.</summary>
+    [Fact]
+    public void Evaluate_KnownGameChangerCapExceeded_Rejects()
+    {
+        var request = Observe(GameChangerCapRequest(0, 1), 0, Measured(1), Measured(2));
+
+        var result = Decide(request, AgentEvaluationDecision.Rejected, "GameChangerCap");
+        var gate = Assert.Single(result.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.GameChangerCap);
+        Assert.Equal(AgentEvaluationGateStatus.Failed, gate.Status);
+    }
+
+    /// <summary>Keeps inherited lock, intent, and package violations blocking on non-final revisions.</summary>
+    [Theory]
+    [InlineData(AgentDeckValidationReason.LockedQuantity)]
+    [InlineData(AgentDeckValidationReason.RequiredIntent)]
+    [InlineData(AgentDeckValidationReason.RequiredPackage)]
+    public void Evaluate_InheritedHardRequirementViolationNonFinal_Rejects(AgentDeckValidationReason reason)
+    {
+        var request = Observe(Tune(RoleCount()), 0, Measured(1), Measured(2));
+        var candidate = request.Candidate!;
+        var violation = new AgentDeckValidationIssue { Reason = reason, Detail = "Required card is missing." };
+        var conform = request with
+        {
+            IsFinal = false,
+            Baseline = request.Baseline with { Validation = request.Baseline.Validation with { Failures = [violation] } },
+            Candidate = candidate with
+            {
+                Validation = candidate.Validation with { Failures = [violation] },
+                InheritedViolations = [violation]
+            }
+        };
+
+        var result = Decide(conform, AgentEvaluationDecision.Rejected, reason.ToString());
+        var gate = Assert.Single(result.Gates, gate => gate.ValidationReason == reason);
+        Assert.Equal(AgentEvaluationGateStatus.Failed, gate.Status);
+    }
+
+    /// <summary>Allows an over-cap conform diagnostic only when the parent also exceeded the cap.</summary>
+    [Theory]
+    [InlineData(1, AgentEvaluationDecision.Accepted, AgentEvaluationGateStatus.Diagnostic)]
+    [InlineData(0, AgentEvaluationDecision.Rejected, AgentEvaluationGateStatus.Failed)]
+    public void Evaluate_GameChangerCapExceededNonFinal_RespectsParentCapStatus(
+        int baselineQuantity, AgentEvaluationDecision decision, AgentEvaluationGateStatus status)
+    {
+        var request = Observe(GameChangerCapRequest(baselineQuantity, 1), 0, Measured(1), Measured(2));
+        var candidate = request.Candidate!;
+        var violation = Assert.Single(candidate.Validation.Failures, issue => issue.Reason == AgentDeckValidationReason.GameChangerCap);
+        var conform = request with
+        {
+            IsFinal = false,
+            Candidate = candidate with { InheritedViolations = [violation] }
+        };
+
+        var result = AgentEvaluationPolicy.Evaluate(conform);
+        Assert.Equal(decision, result.Decision);
+        var gate = Assert.Single(result.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.GameChangerCap);
+        Assert.Equal(status, gate.Status);
+    }
+
+    /// <summary>Blocks acceptance when required deck validation is unknown.</summary>
+    [Theory]
+    [InlineData(AgentDeckValidationReason.LegalityUnknown)]
+    [InlineData(AgentDeckValidationReason.CanonicalIdentityUnknown)]
+    [InlineData(AgentDeckValidationReason.ColorIdentityUnknown)]
+    [InlineData(AgentDeckValidationReason.RequiredPackageConditions)]
+    public void Evaluate_ValidationUnknown_BlocksAcceptance(AgentDeckValidationReason reason)
+    {
+        var request = Observe(Tune(RoleCount()), 0, Measured(1), Measured(2));
+        var candidate = request.Candidate!;
+        var issue = new AgentDeckValidationIssue { Reason = reason, Detail = "Required verification is unavailable." };
+        var unverified = request with
+        {
+            Candidate = candidate with { Validation = candidate.Validation with { Unknowns = [issue] } }
+        };
+
+        var result = Decide(unverified, AgentEvaluationDecision.ExplorationOnly, reason.ToString());
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, result.StoppingReason);
+        var gate = Assert.Single(result.Gates, gate => gate.ValidationReason == reason);
+        Assert.Equal(AgentEvaluationGateStatus.Unknown, gate.Status);
+    }
+
+    /// <summary>Rejects candidate evidence bound to a different deck revision for comparison.</summary>
+    [Fact]
+    public void Evaluate_EvidenceBoundToDifferentDeckRevision_IsUnknown()
+    {
+        var request = Observe(Tune(Castability() with { IsHard = true }), 0, Measured(70), Measured(72));
+        var candidate = request.Candidate!;
+        var evidence = candidate.GoalEvidence[0] with { DeckRevisionId = request.Baseline.Revision.RevisionId };
+        var mismatched = request with { Candidate = WithEvidence(candidate, 0, evidence) };
+
+        AssertUnknownComparison(mismatched, "Observation belongs to a different deck or intent revision.");
+    }
+
+    /// <summary>Requires matching response hashes when comparing remote evidence.</summary>
+    [Fact]
+    public void Evaluate_RemoteResponseHashMismatch_IsUnknown()
+    {
+        var request = Observe(Tune(Castability() with { IsHard = true }), 0, Measured(70), Measured(72));
+        var candidate = request.Candidate!;
+        var fingerprint = new AgentSourceFingerprint
+        {
+            Source = "fixture-remote",
+            RemoteEndpoint = "https://fixture.invalid/categories",
+            ResponseHash = "fixture-response",
+            ResponseObservedAt = ObservedAt
+        };
+        var baselineEvidence = request.Baseline.GoalEvidence[0] with
+        {
+            Provider = AgentProvider.ProductionCategories,
+            Fingerprint = fingerprint
+        };
+        var candidateEvidence = candidate.GoalEvidence[0] with
+        {
+            Provider = AgentProvider.ProductionCategories,
+            Fingerprint = fingerprint
+        };
+        var compatible = request with
+        {
+            Baseline = WithEvidence(request.Baseline, 0, baselineEvidence),
+            Candidate = WithEvidence(candidate, 0, candidateEvidence)
+        };
+        Decide(compatible, AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+
+        var changedResponse = candidateEvidence with { Fingerprint = fingerprint with { ResponseHash = "changed-response" } };
+        var mismatched = compatible with { Candidate = WithEvidence(candidate, 0, changedResponse) };
+        AssertUnknownComparison(mismatched, "Baseline and candidate have incompatible source fingerprints.");
+    }
+
+    /// <summary>Requires baseline evidence to match the sealed seed before measuring improvement.</summary>
+    [Fact]
+    public void Evaluate_BaselineEvidenceWithWrongSeed_IsUnknown()
+    {
+        var request = Observe(Tune(Castability() with { IsHard = true }), 0, Measured(70), Measured(72));
+        var evidence = request.Baseline.GoalEvidence[0];
+        var wrongSeed = evidence with { Settings = evidence.Settings with { Seed = 18 } };
+        var mismatched = request with { Baseline = WithEvidence(request.Baseline, 0, wrongSeed) };
+
+        AssertUnknownComparison(mismatched, "Baseline revision evidence could not be used. Observation seed differs from the sealed seed.");
+    }
+
+    /// <summary>Applies zero regression tolerance when the lower-priority goal has no sealed tolerance.</summary>
+    [Fact]
+    public void Evaluate_LowerPriorityRegressionWithoutSealedTolerance_Rejects()
+    {
+        var higherPriority = RoleCount() with { Priority = 0 };
+        var lowerPriority = Castability() with { Priority = 1 };
+        var request = Observe(Tune(higherPriority, lowerPriority), 0, Measured(1), Measured(2));
+        request = Observe(request, 1, Measured(80), Measured(79.99m));
+
+        var result = Decide(request, AgentEvaluationDecision.Rejected, "Regression 0.01 exceeds sealed tolerance 0.");
+        Assert.Equal(AgentGoalEvaluationStatus.Improved, result.Goals[0].Status);
+        Assert.Equal(AgentGoalEvaluationStatus.RegressionBeyondTolerance, result.Goals[1].Status);
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, result.StoppingReason);
+    }
+
+    /// <summary>Caps the number of documented trade-offs when more outcomes qualify.</summary>
+    [Fact]
+    public void Evaluate_ManyTradeOffs_LimitsDocumentedCount()
+    {
+        var goals = Enumerable.Repeat(RoleCount(), 10).ToArray();
+        var request = Observe(Tune(goals), 0, Measured(1), Measured(2));
+        for (var index = 1; index < goals.Length; index++)
+        {
+            request = Observe(request, index, Measured(1), Measured(1));
+        }
+
+        var result = Decide(request, AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+        Assert.Equal(9, result.Goals.Count(goal => goal.Status == AgentGoalEvaluationStatus.Neutral));
+        Assert.Equal(8, result.TradeOffs.Count);
+    }
+
+    /// <summary>Truncates the observation reason included in a trade-off explanation.</summary>
+    [Fact]
+    public void Evaluate_LongTradeOffExplanation_TruncatesObservationReason()
+    {
+        var prefix = new string('x', 240);
+        var request = Observe(Tune(RoleCount(), Castability()), 0, Measured(1), Measured(2));
+        request = Observe(request, 1, Measured(70), Measured(70, prefix + "omitted tail"));
+
+        var result = Decide(request, AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+        var tradeOff = Assert.Single(result.TradeOffs);
+        Assert.EndsWith(prefix + "…", tradeOff.Reason);
+        Assert.DoesNotContain("omitted tail", tradeOff.Reason);
+    }
+
+    /// <summary>Suppresses trim count progress when a hard gate fails, even without a count goal.</summary>
+    [Fact]
+    public void Evaluate_TrimWithoutCountGoalAndFailedGate_ReportsNoCountProgress()
+    {
+        var before = Deck(100, LockedCard);
+        var spec = Spec(AgentMode.Trim, before, RoleCount()) with
+        {
+            Constraints = new AgentConstraints { LockedCards = [Entry(LockedCard)] }
+        };
+        var request = Observe(CompareDecks(spec, before, Deck(99)), 0, Measured(1), Measured(2));
+
+        var result = Decide(request, AgentEvaluationDecision.Rejected, "LockedQuantity");
+        Assert.False(result.TrimCountProgress);
+    }
+
+    /// <summary>Requires Commander deck size for trim count progress, even without a count goal.</summary>
+    [Fact]
+    public void Evaluate_TrimWithoutCountGoalAndBelowCommanderSize_ReportsNoCountProgress()
+    {
+        var before = Deck(101);
+        var spec = Spec(AgentMode.Trim, before, RoleCount());
+        var request = Observe(CompareDecks(spec, before, Deck(98)), 0, Measured(1), Measured(2));
+        var candidate = request.Candidate!;
+        // Suppress the validator's count failure to isolate the evaluator's own progress threshold.
+        var validation = candidate.Validation with
+        {
+            Failures = candidate.Validation.Failures.Where(issue => issue.Reason != AgentDeckValidationReason.CardCount).ToArray()
+        };
+
+        var result = Decide(request with { Candidate = candidate with { Validation = validation } },
+            AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+        Assert.False(result.TrimCountProgress);
+    }
+
+    /// <summary>Reports exhaustion when search ends after accepting a revision that leaves a goal unmet.</summary>
+    [Fact]
+    public void Evaluate_ImprovedUnsatisfiedCandidateAfterSearchExhaustion_AcceptsWithExhaustedStop()
+    {
+        var unmetGoal = Castability() with { Direction = AgentGoalDirection.Increase };
+        var request = Observe(Tune(RoleCount(), unmetGoal), 0, Measured(1), Measured(2));
+        request = Observe(request, 1, Measured(70), Measured(70));
+        Assert.Null(Decide(request, AgentEvaluationDecision.Accepted, "meets sealed minimum improvement").StoppingReason);
+
+        var result = Decide(request with { SearchExhausted = true }, AgentEvaluationDecision.Accepted,
+            "meets sealed minimum improvement");
+        Assert.Equal(AgentEvaluationStoppingReason.Exhausted, result.StoppingReason);
+    }
+
+    /// <summary>Rejects a proposal evaluated at the sealed deadline and reports exhaustion.</summary>
+    [Fact]
+    public void Evaluate_DeadlineReached_RejectsWithExhaustedStop()
+    {
+        var request = Observe(Tune(RoleCount()), 0, Measured(1), Measured(2));
+        var expired = request with { EvaluatedAt = request.Spec.Authorization.Budget.Deadline };
+
+        var result = Decide(expired, AgentEvaluationDecision.Rejected, "sealed deadline has expired");
+        Assert.Equal(AgentEvaluationStoppingReason.Exhausted, result.StoppingReason);
+        var gate = Assert.Single(result.Gates, gate => gate.ErrorCode == AgentErrorCode.DeadlineExpired);
+        Assert.Equal(AgentEvaluationGateStatus.Failed, gate.Status);
+    }
+
+    private static void AssertUnknownComparison(AgentEvaluationRequest request, string reason)
+    {
+        var result = Decide(request, AgentEvaluationDecision.ExplorationOnly, reason);
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, result.StoppingReason);
+        var outcome = Assert.Single(result.Goals);
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, outcome.Status);
+        Assert.Null(outcome.Delta);
+    }
+
     private static AgentEvaluationResult Decide(AgentEvaluationRequest request, AgentEvaluationDecision decision, string reason)
     {
         var result = AgentEvaluationPolicy.Evaluate(request);
@@ -342,6 +597,40 @@ public sealed class AgentEvaluationPolicyTests
             Revision = new AgentDeckRevision { RevisionId = id, BaseRevisionId = parent, IntentRevisionId = IntentId, Entries = entries },
             Validation = validator.Validate(spec, entries, names, requireComplete: false)
         };
+    }
+
+    private static AgentEvaluationRequest GameChangerCapRequest(int baselineQuantity, int candidateQuantity)
+    {
+        const int cap = 0;
+        const string exceeded = "The sealed Game Changer cap is exceeded.";
+        var request = Tune(RoleCount());
+        return request with
+        {
+            Spec = request.Spec with { Constraints = request.Spec.Constraints with { GameChangerCap = cap } },
+            Baseline = WithCapResult(request.Baseline, baselineQuantity),
+            Candidate = WithCapResult(request.Candidate!, candidateQuantity)
+        };
+
+        static AgentEvaluationRevision WithCapResult(AgentEvaluationRevision revision, int quantity)
+        {
+            var capResult = new AgentGameChangerCapResult
+            {
+                Cap = cap,
+                Status = quantity > cap ? AgentGameChangerCapStatus.Fail : AgentGameChangerCapStatus.Pass,
+                GameChangerQuantity = quantity
+            };
+            var failures = revision.Validation.Failures;
+            if (capResult.Status == AgentGameChangerCapStatus.Fail)
+            {
+                failures = [.. failures, new AgentDeckValidationIssue
+                {
+                    Reason = AgentDeckValidationReason.GameChangerCap,
+                    Detail = exceeded
+                }];
+            }
+
+            return revision with { Validation = revision.Validation with { GameChangerCap = capResult, Failures = failures } };
+        }
     }
 
     private static AgentEvaluationRequest Observe(

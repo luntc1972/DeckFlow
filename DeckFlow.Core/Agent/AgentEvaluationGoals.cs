@@ -153,10 +153,12 @@ internal static class AgentEvaluationGoals
         };
     }
 
+    /// <summary>Classifies measured progress using the goal's sealed tolerance, which defaults to zero.</summary>
     private static (AgentGoalEvaluationStatus Status, string Reason) Classify(decimal progress, AgentGoal goal)
     {
         if (progress < 0)
         {
+            // Why: The user decided on 2026-12-12 that an unsealed tolerance permits no measured regression.
             var tolerance = goal.RegressionTolerance ?? 0;
             return -progress <= tolerance
                 ? (AgentGoalEvaluationStatus.ToleratedRegression,
