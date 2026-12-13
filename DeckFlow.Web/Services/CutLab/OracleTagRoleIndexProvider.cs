@@ -8,13 +8,12 @@ public sealed class OracleTagRoleIndexProvider : IOracleTagRoleIndexProvider
 {
     private readonly Lazy<(OracleTagRoleIndexLoadStatus Status, OracleTagRoleIndex? Index)> _load;
 
-    /// <summary>Locates the shipped oracle-tag role index in the web content root.</summary>
-    public OracleTagRoleIndexProvider(IWebHostEnvironment env, ILogger<OracleTagRoleIndexProvider>? logger = null)
-        : this(Path.Combine(env.ContentRootPath, "Data", "oracle-tag-role-index", "latest.json"), logger)
-    {
-    }
+    /// <summary>Locates the shipped oracle-tag role index relative to the content root.</summary>
+    public static string DataFilePathFor(string contentRootPath) =>
+        Path.Combine(contentRootPath, "Data", "oracle-tag-role-index", "latest.json");
 
-    internal OracleTagRoleIndexProvider(string indexPath, ILogger? logger = null)
+    /// <summary>Loads the oracle-tag role index from <paramref name="indexPath"/>.</summary>
+    public OracleTagRoleIndexProvider(string indexPath, ILogger? logger = null)
         : this(File.ReadAllText, indexPath, logger)
     {
     }

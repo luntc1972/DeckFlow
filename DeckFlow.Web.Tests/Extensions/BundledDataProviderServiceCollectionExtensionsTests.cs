@@ -22,7 +22,7 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
 
         Assert.DoesNotContain(services, x => x.ServiceType == typeof(IWebHostEnvironment));
-        foreach (var type in new[] { typeof(ICedhLandBaselineProvider), typeof(IManabaseBaselineProvider), typeof(IGameChangerCatalogService), typeof(IRoleFloorBaselineProvider), typeof(ICommanderStapleProvider) })
+        foreach (var type in new[] { typeof(ICedhLandBaselineProvider), typeof(IManabaseBaselineProvider), typeof(IGameChangerCatalogService), typeof(IRoleFloorBaselineProvider), typeof(ICommanderStapleProvider), typeof(IOracleTagRoleIndexProvider) })
         {
             Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, x => x.ServiceType == type).Lifetime);
         }
@@ -72,6 +72,7 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         Assert.Equal(Path.Combine(root, "Data", "bracket-data.json"), GameChangerCatalogService.DataFilePathFor(root));
         Assert.Equal(Path.Combine(root, "Data", "role-floor-baseline", "latest.json"), RoleFloorBaselineProvider.DataFilePathFor(root));
         Assert.Equal(Path.Combine(root, "Data", "commander-staples", "latest.json"), CommanderStapleProvider.DataFilePathFor(root));
+        Assert.Equal(Path.Combine(root, "Data", "oracle-tag-role-index", "latest.json"), OracleTagRoleIndexProvider.DataFilePathFor(root));
     }
 
     [Fact]

@@ -72,7 +72,8 @@ public sealed class OracleTagRoleIndexProviderTests
         using var dataDirectory = new RealHostDataDirectory();
         await using var app = Program.BuildApp(new[] { "--contentRoot", Path.Combine(RepoPaths.Root(), "DeckFlow.Web") });
         using var scope = app.Services.CreateScope();
-        var provider = scope.ServiceProvider.GetRequiredService<IOracleTagRoleIndexProvider>();
+        var provider = Assert.IsType<OracleTagRoleIndexProvider>(
+            scope.ServiceProvider.GetRequiredService<IOracleTagRoleIndexProvider>());
         Assert.Same(provider, app.Services.GetRequiredService<IOracleTagRoleIndexProvider>());
         Assert.Equal(OracleTagRoleIndexLoadStatus.Loaded, provider.LoadStatus);
         Assert.Equal(3, provider.Index!.MapVersion);
