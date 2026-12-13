@@ -36,6 +36,7 @@ public sealed class FeatureFlagCatalogTests
     [InlineData("tool.deck-primer.enabled")]
     [InlineData("tool.deck-history.enabled")]
     [InlineData("tool.cut-lab.enabled")]
+    [InlineData("analysis.cut-lab.sim-final-roles")]
     [InlineData("analysis.cut-lab.proven-equivalence")]
     [InlineData("service.scryfall-collection-cache.enabled")]
     [InlineData("tool.card-lookup.enabled")]

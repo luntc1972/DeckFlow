@@ -84,6 +84,9 @@ public sealed record CutLabAnalysisContext(
     CutLabClassificationContext Classification,
     IReadOnlyList<ScryfallCardData> ResolvedCards)
 {
+    /// <summary>Normalized names of pool entries that could not be resolved to card data.</summary>
+    public IReadOnlySet<string> UnresolvedCardNames { get; init; } = FrozenSet<string>.Empty;
+
     /// <summary>Commander trigger families activated for this deck.</summary>
     public IReadOnlyList<string> ActiveTriggerFamilies { get; init; } = [];
 
@@ -249,6 +252,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         List<string?> frontOracleTexts = new(workingList.Count);
         List<string?> commanderTexts = [];
         double commanderManaValue = 0;
+        HashSet<string>? unresolvedCardNames = null;
 
         foreach (CutLabPoolCard entry in workingList)
         {
@@ -285,6 +289,10 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                     commanderManaValue = Math.Max(commanderManaValue, fact.ManaValue);
                     commanderTexts.Add(frontOracleText);
                 }
+            }
+            else
+            {
+                (unresolvedCardNames ??= new HashSet<string>(CutLabCardNames.Comparer)).Add(normalizedEntryName);
             }
 
             frontOracleTexts.Add(frontOracleText);
@@ -347,6 +355,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
             classification,
             resolvedCards)
         {
+            UnresolvedCardNames = unresolvedCardNames?.ToFrozenSet(CutLabCardNames.Comparer) ?? FrozenSet<string>.Empty,
             ActiveTriggerFamilies = activeFamilies,
             TagSourcedRolesByCardName = tagSourcedRolesByCardName
         };

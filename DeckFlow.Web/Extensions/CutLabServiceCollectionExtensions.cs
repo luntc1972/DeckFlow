@@ -20,6 +20,7 @@ public static class CutLabServiceCollectionExtensions
         services.AddSingleton<CutLabResolvedCardCache>();
         services.AddSingleton<CutLabDeltaCache>();
         services.AddScoped<ICutLabAnalysisContextBuilder, CutLabAnalysisContextBuilder>();
+        services.AddScoped<ICutLabSimMode, CutLabSimMode>();
         services.AddScoped<ICutLabSimulationService, CutLabSimulationService>();
         services.AddScoped<ICutLabRoleEditService, CutLabRoleEditService>();
         services.AddScoped<ICutLabUiPatchBuilder, CutLabUiPatchBuilder>();

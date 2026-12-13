@@ -253,6 +253,25 @@ public sealed class CutLabAnalysisContextBuilderTests
     }
 
     [Fact]
+    public async Task BuildAsync_UnresolvedEntry_ListedInUnresolvedCardNames()
+    {
+        IReadOnlyList<CutLabPoolCard> workingList =
+        [
+            PoolCard("  Missing   Card  ", "Artifact"),
+            PoolCard("Resolved Card", "Artifact"),
+        ];
+        var resolver = new CountingResolver([Spell("Resolved Card", "Artifact")]);
+        var builder = new CutLabAnalysisContextBuilder(
+            resolver,
+            new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
+
+        CutLabAnalysisContext context = await builder.BuildAsync(workingList, "Focused", []);
+
+        Assert.Equal("missing card", Assert.Single(context.UnresolvedCardNames));
+    }
+
+    [Fact]
     public async Task BuildAsync_CaseVariantCategories_ReachesAnalyzedCardAndRolesAsOneLabel()
     {
         IReadOnlyList<CutLabPoolCard> workingList = [PoolCard("Test Card", "Artifact")];

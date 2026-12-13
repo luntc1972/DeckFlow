@@ -128,6 +128,8 @@ public static class FeatureFlagCatalog
                 "Show the Focused mid-power manabase mode between Casual and cEDH. Focused keeps the " +
                 "Casual land target and display surfaces, but raises the color-support threshold from 80% to 85%. " +
                 "Seeded OFF; off = byte-identical to today's two-mode UI and behavior.",
+            ["analysis.cut-lab.sim-final-roles"] =
+                "Cut Lab: the simulator takes each card's plan roles from the roles Cut Lab shows (categories, combos, tag roles, overrides) instead of its own classifier. Seeded OFF; off = unchanged simulator.",
             ["analysis.cut-lab.oracle-tag-roles"] =
                 "Cut Lab: add Scryfall oracle-tag roles (interaction-mass, recursion, protection, draw) to cards and mark them in the UI. Seeded OFF; off = unchanged roles, cuts and simulator.",
             ["analysis.cut-lab.commander-floors"] =
