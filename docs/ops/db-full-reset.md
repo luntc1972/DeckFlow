@@ -87,7 +87,6 @@ read cache only — they will be empty until the harvest has run.
 ## Notes
 
 - After reset, `EnsureSchemaAsync` creates the category-cache indexes on a clean DB,
-  including the lowered-commander expression index. The out-of-band
-  `docs/ops/cat-01-suggestion-indexes.md` build is superseded for this schema.
+  including the lowered-commander expression index. No out-of-band index build is needed.
 - `feature_flags` will be recreated empty — re-set any flags (e.g. `content_kb_enabled`)
   after reset if you rely on non-default values.
