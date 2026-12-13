@@ -143,6 +143,10 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRole
         => _repository.HasSucceededBoardRoleSummaryBuildAsync(runId, cancellationToken);
 
     /// <inheritdoc/>
+    public Task<BoardRoleSummaryBuildRecord?> GetSucceededBuildAsync(Guid runId, CancellationToken cancellationToken)
+        => _repository.GetSucceededBoardRoleSummaryBuildAsync(runId, cancellationToken);
+
+    /// <inheritdoc/>
     public Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken)
         => _repository.GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(cancellationToken);
 

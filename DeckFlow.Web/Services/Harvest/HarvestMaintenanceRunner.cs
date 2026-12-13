@@ -277,7 +277,7 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
 
         try
         {
-            var record = await BoardRoleSummaryBuildLookup.ReadSucceededRebuildAsync(rebuild, runId, cancellationToken).ConfigureAwait(false);
+            var record = await ReadSucceededRebuildAsync(rebuild, runId, cancellationToken).ConfigureAwait(false);
             return status with { SummaryRoleRows = record.RoleRows, SummaryPresenceRows = record.PresenceRows };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -356,6 +356,11 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
         }
     }
 
+    private static async Task<BoardRoleSummaryBuildRecord> ReadSucceededRebuildAsync(
+        IBoardRoleSummaryMaintenance rebuild, Guid runId, CancellationToken cancellationToken)
+        => await rebuild.GetSucceededBuildAsync(runId, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"The succeeded board-role summary build for maintenance run {runId} was not found.");
+
     private async Task ExecuteRebuildAsync(
         BoardRoleSummaryBuildHandle handle, Guid runId, CancellationToken operationToken, CancellationToken stoppingToken)
     {
@@ -396,7 +401,7 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
             succeeded = await _rebuild!.HasSucceededAsync(runId, timeout.Token).ConfigureAwait(false);
             if (succeeded && (record is not { Status: BoardRoleSummaryBuildStatus.Succeeded } || record.MaintenanceRunId != runId))
             {
-                record = await BoardRoleSummaryBuildLookup.ReadSucceededRebuildAsync(_rebuild!, runId, timeout.Token).ConfigureAwait(false);
+                record = await ReadSucceededRebuildAsync(_rebuild!, runId, timeout.Token).ConfigureAwait(false);
             }
         }
         catch (Exception exception)

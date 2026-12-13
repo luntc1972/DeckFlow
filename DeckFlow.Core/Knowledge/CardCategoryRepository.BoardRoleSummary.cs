@@ -262,6 +262,16 @@ internal sealed partial class CardCategoryRepository
             """, new { runId }, cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
+    internal async Task<BoardRoleSummaryBuildRecord?> GetSucceededBoardRoleSummaryBuildAsync(
+        Guid runId, CancellationToken cancellationToken = default)
+    {
+        await EnsureBoardRoleSummarySchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<BoardRoleSummaryBuildRecord>(new CommandDefinition(
+            SelectBoardRoleSummaryBuildSql + " WHERE maintenance_run_id = @runId AND status = 'Succeeded' ORDER BY ended_utc DESC, build_id DESC LIMIT 1;",
+            new { runId }, cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
     internal async Task<DateTime?> GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(CancellationToken cancellationToken = default)
     {
         await EnsureBoardRoleSummarySchemaAsync(cancellationToken).ConfigureAwait(false);

@@ -84,7 +84,7 @@ internal sealed partial class CardCategoryRepository
     }
 
     /// <summary>
-    /// Retrieves the processed-deck-only corpus baseline used for category lift calculations.
+    /// Retrieves the processed-deck-only corpus baseline for category lift calculations on the selected boards.
     /// </summary>
     internal async Task<GlobalCategoryBaseline> GetBoardAwareGlobalCategoryBaselineAsync(
         IReadOnlyCollection<string> boards,
@@ -138,6 +138,9 @@ internal sealed partial class CardCategoryRepository
         };
     }
 
+    /// <summary>
+    /// Retrieves the processed-deck-only corpus baseline used for category lift calculations.
+    /// </summary>
     internal async Task<GlobalCategoryBaseline> GetGlobalCategoryBaselineAsync(CancellationToken cancellationToken = default)
     {
         await _schema.EnsureSchemaAsync(cancellationToken);
@@ -1156,9 +1159,7 @@ internal sealed partial class CardCategoryRepository
 
             if (contentHashWrite is not null)
             {
-                await connection.ExecuteAsync(new CommandDefinition(
-                    "UPDATE deck_queue SET content_hash = @hash, retention_core_fingerprint = @fingerprint WHERE deck_id = @deckId;",
-                    new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash, fingerprint = contentHashWrite.RetentionCoreFingerprint }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                await UpdateDeckContentHashAsync(connection, transaction, contentHashWrite, cancellationToken).ConfigureAwait(false);
             }
 
             if (sourceId is not null)
@@ -1218,13 +1219,21 @@ internal sealed partial class CardCategoryRepository
             }
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
-            await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE deck_queue SET content_hash = @hash, retention_core_fingerprint = @fingerprint WHERE deck_id = @deckId;",
-                new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash, fingerprint = contentHashWrite.RetentionCoreFingerprint }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            await UpdateDeckContentHashAsync(connection, transaction, contentHashWrite, cancellationToken).ConfigureAwait(false);
             await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, sourceIds, _connectionInfo.IsPostgres, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }, _schema.Logger, cancellationToken);
     }
+
+    private const string UpdateDeckContentHashSql =
+        "UPDATE deck_queue SET content_hash = @hash, retention_core_fingerprint = @fingerprint WHERE deck_id = @deckId;";
+
+    private static Task UpdateDeckContentHashAsync(
+        DbConnection connection, DbTransaction transaction, DeckContentHashWrite contentHashWrite, CancellationToken cancellationToken)
+        => connection.ExecuteAsync(new CommandDefinition(
+            UpdateDeckContentHashSql,
+            new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash, fingerprint = contentHashWrite.RetentionCoreFingerprint },
+            transaction: transaction, cancellationToken: cancellationToken));
 
     /// <summary>
     /// Retrieves deck totals for the card, optionally filtered by board.
@@ -1784,13 +1793,14 @@ internal sealed partial class CardCategoryRepository
 
     private DbConnection CreateConnection() => _connectionInfo.CreateConnection();
 
-    /// <summary>Maps category totals and pair counts used to build the global category baseline.</summary>
+    /// <summary>Maps the deck identifier and category for the board-aware baseline.</summary>
     private sealed class BoardCategoryBaselineRow
     {
         public long DeckId { get; init; }
         public string? Category { get; init; }
     }
 
+    /// <summary>Maps category totals and pair counts used to build the global category baseline.</summary>
     private sealed class GlobalCategoryBaselineRow
     {
         public string RowType { get; init; } = string.Empty;

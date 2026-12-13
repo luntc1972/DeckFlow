@@ -43,6 +43,10 @@ public sealed partial class CategoryKnowledgeRepository
     public Task<bool> HasSucceededBoardRoleSummaryBuildAsync(Guid runId, CancellationToken cancellationToken = default)
         => _cardCategory.HasSucceededBoardRoleSummaryBuildAsync(runId, cancellationToken);
 
+    /// <summary>Returns the latest successful rebuild record for the maintenance run, if one exists.</summary>
+    public Task<BoardRoleSummaryBuildRecord?> GetSucceededBoardRoleSummaryBuildAsync(Guid runId, CancellationToken cancellationToken = default)
+        => _cardCategory.GetSucceededBoardRoleSummaryBuildAsync(runId, cancellationToken);
+
     /// <summary>Returns the UTC end time of the latest successful rebuild, if any.</summary>
     public Task<DateTime?> GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(CancellationToken cancellationToken = default)
         => _cardCategory.GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(cancellationToken);

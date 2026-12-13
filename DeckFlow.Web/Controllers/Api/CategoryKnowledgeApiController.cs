@@ -220,17 +220,18 @@ public sealed class CategoryKnowledgeApiController : ControllerBase
             MinimumRoleShare = body.MinimumRoleShare ?? defaults.MinimumRoleShare,
             MaximumRolesPerCard = body.MaximumRolesPerCard ?? defaults.MaximumRolesPerCard
         };
-        if (options.MinimumDistinctDecks < 1)
+        var validation = options.ValidateBoardRoles(throwOnInvalid: false);
+        if (validation.InvalidMinimumDistinctDecks)
         {
             ModelState.AddModelError(nameof(request.MinimumDistinctDecks), "Minimum distinct decks must be at least 1.");
         }
 
-        if (!(options.MinimumRoleShare >= 0 && options.MinimumRoleShare <= 1))
+        if (validation.InvalidMinimumRoleShare)
         {
             ModelState.AddModelError(nameof(request.MinimumRoleShare), "Minimum role share must be 0 to 1.");
         }
 
-        if (options.MaximumRolesPerCard < 1)
+        if (validation.InvalidMaximumRolesPerCard)
         {
             ModelState.AddModelError(nameof(request.MaximumRolesPerCard), "Maximum roles per card must be at least 1.");
         }

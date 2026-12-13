@@ -102,7 +102,7 @@ public static class CategoryCounter
     public static IReadOnlyList<string> NormalizeEligibleCategories(IEnumerable<string> categories)
         => categories
             .Select(category => category?.Trim())
-            .Where(category => CategoryFilter.IsIncluded(category) && !CategoryFilter.IsJunk(category))
+            .Where(CategoryFilter.IsEligible)
             .Select(category => CategoryCanonicalizer.CanonicalKey(category!))
             .Distinct(StringComparer.Ordinal)
             .ToArray();

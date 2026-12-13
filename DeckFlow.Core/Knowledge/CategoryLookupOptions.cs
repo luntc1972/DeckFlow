@@ -22,4 +22,23 @@ public sealed record CategoryLookupOptions(double MinimumObservationShare, int M
 
     /// <summary>Cut Lab's noise-reduction limits for crowd-sourced category tags.</summary>
     public static CategoryLookupOptions CutLabMeaningful { get; } = new(CutLabMinimumObservationShare, CutLabMaximumCategoriesPerCard);
+
+    internal (bool InvalidMinimumDistinctDecks, bool InvalidMinimumRoleShare, bool InvalidMaximumRolesPerCard)
+        ValidateBoardRoles(bool throwOnInvalid = true)
+    {
+        const int minimumDecks = 1;
+        const int minimumRoles = 1;
+        var invalidShare = !(MinimumRoleShare >= 0 && MinimumRoleShare <= 1);
+        if (throwOnInvalid)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(MinimumDistinctDecks, minimumDecks, "options." + nameof(MinimumDistinctDecks));
+            ArgumentOutOfRangeException.ThrowIfLessThan(MaximumRolesPerCard, minimumRoles, "options." + nameof(MaximumRolesPerCard));
+            if (invalidShare)
+            {
+                throw new ArgumentOutOfRangeException(nameof(MinimumRoleShare));
+            }
+        }
+
+        return (MinimumDistinctDecks < minimumDecks, invalidShare, MaximumRolesPerCard < minimumRoles);
+    }
 }

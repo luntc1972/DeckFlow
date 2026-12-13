@@ -20,6 +20,8 @@ public interface IBoardRoleSummaryMaintenance
     Task RecordRejectionAsync(DbTransaction transaction, Guid runId, string reason, CancellationToken cancellationToken);
     /// <summary>Checks whether the maintenance run committed a successful build.</summary>
     Task<bool> HasSucceededAsync(Guid runId, CancellationToken cancellationToken);
+    /// <summary>Gets the latest successful build record for the maintenance run, if one exists.</summary>
+    Task<BoardRoleSummaryBuildRecord?> GetSucceededBuildAsync(Guid runId, CancellationToken cancellationToken);
     /// <summary>Gets the latest successful build completion time for the nightly due check.</summary>
     Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken);
     /// <summary>Gets up to the requested number of recent build records for operators.</summary>

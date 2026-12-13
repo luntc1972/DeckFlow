@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace DeckFlow.Core.Reporting;
 
 /// <summary>
@@ -10,6 +12,8 @@ public static class CategoryFilter
     internal const int MaximumLabelWords = 4;
     internal const string JunkPunctuation = "?!,;";
     internal const string JunkEllipsis = "...";
+
+    private static readonly SearchValues<char> JunkPunctuationValues = SearchValues.Create(JunkPunctuation);
 
     internal static IReadOnlyCollection<string> GenericCategories => ExcludedCategories;
 
@@ -41,6 +45,9 @@ public static class CategoryFilter
         return !string.IsNullOrWhiteSpace(category) && !ExcludedCategories.Contains(category);
     }
 
+    /// <summary>Returns whether <paramref name="category"/> is included and passes the junk checks.</summary>
+    public static bool IsEligible(string? category) => IsIncluded(category) && !IsJunk(category);
+
     /// <summary>Returns whether <paramref name="category"/> is syntactic junk rather than a useful strategy label.</summary>
     /// <param name="category">Category label to evaluate.</param>
     /// <returns><see langword="true"/> when the category is null, blank, contains digits or sentence punctuation, has five or more words, contains non-ASCII text, or otherwise matches the junk heuristics.</returns>
@@ -62,7 +69,7 @@ public static class CategoryFilter
             return true;
         }
 
-        if (trimmed.Any(JunkPunctuation.Contains) ||
+        if (trimmed.AsSpan().IndexOfAny(JunkPunctuationValues) >= 0 ||
             trimmed.Contains(JunkEllipsis, StringComparison.Ordinal) ||
             trimmed.EndsWith(".", StringComparison.Ordinal))
         {

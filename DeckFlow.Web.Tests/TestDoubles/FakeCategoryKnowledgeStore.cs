@@ -26,6 +26,12 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore, IBoard
     public Task<BoardRoleSummaryBuildOutcome> CancelAsync(BoardRoleSummaryBuildHandle handle, Guid runId) => throw new NotSupportedException();
     public Task RecordRejectionAsync(DbTransaction transaction, Guid runId, string reason, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<bool> HasSucceededAsync(Guid runId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<BoardRoleSummaryBuildRecord?> GetSucceededBuildAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        RebuildHistoryCalls++;
+        throw new NotSupportedException();
+    }
+
     public Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken)
         => IsSupported ? Task.FromResult<DateTime?>(null) : throw new NotSupportedException();
 

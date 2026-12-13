@@ -44,12 +44,7 @@ internal sealed partial class CardCategoryRepository
         ArgumentNullException.ThrowIfNull(cardNames);
         ArgumentException.ThrowIfNullOrWhiteSpace(board);
         options ??= CategoryLookupOptions.CutLabMeaningful;
-        ArgumentOutOfRangeException.ThrowIfLessThan(options.MinimumDistinctDecks, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(options.MaximumRolesPerCard, 1);
-        if (!(options.MinimumRoleShare >= 0 && options.MinimumRoleShare <= 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(options.MinimumRoleShare));
-        }
+        options.ValidateBoardRoles();
 
         var requestedNames = cardNames.Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -60,13 +55,15 @@ internal sealed partial class CardCategoryRepository
         }
 
         await _schema.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
-        await using var connection = _connectionInfo.CreateConnection();
+        await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var isPostgres = _connectionInfo.IsPostgres;
+        var namesWithNormalization = requestedNames
+            .Select(name => (Name: name, NormalizedName: CardNormalizer.Normalize(name))).ToArray();
         var lookupParameters = new
         {
-            normalized = requestedNames.Select(CardNormalizer.Normalize).Distinct(StringComparer.Ordinal).ToArray(),
+            normalized = namesWithNormalization.Select(name => name.NormalizedName).Distinct(StringComparer.Ordinal).ToArray(),
             board = NormalizeBoard(board),
             options.MinimumDistinctDecks,
             options.MinimumRoleShare,
@@ -95,9 +92,9 @@ internal sealed partial class CardCategoryRepository
                     : SelectSqliteBoardRoles(group, options),
                 StringComparer.Ordinal);
 
-        foreach (var name in requestedNames)
+        foreach (var (name, normalizedName) in namesWithNormalization)
         {
-            result[name] = byName.GetValueOrDefault(CardNormalizer.Normalize(name)) ?? [];
+            result[name] = byName.GetValueOrDefault(normalizedName) ?? [];
         }
 
         return result;
@@ -106,7 +103,7 @@ internal sealed partial class CardCategoryRepository
     private static BoardCategoryRole[] SelectSqliteBoardRoles(IEnumerable<BoardRoleRow> rows, CategoryLookupOptions options)
     {
         return rows.Where(row => row.DeckQueueId is null ||
-                (CategoryFilter.IsIncluded(row.Category) && !CategoryFilter.IsJunk(row.Category)))
+                CategoryFilter.IsEligible(row.Category))
             .GroupBy(row => row.DeckQueueId is null ? row.Category : CategoryCanonicalizer.CanonicalKey(row.Category),
                 StringComparer.Ordinal)
             .Select(group => new BoardCategoryRole(

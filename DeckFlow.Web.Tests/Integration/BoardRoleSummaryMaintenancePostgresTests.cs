@@ -590,6 +590,9 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         public Task RecordRejectionAsync(DbTransaction transaction, Guid runId, string reason, CancellationToken cancellationToken)
             => inner.RecordRejectionAsync(transaction, runId, reason, cancellationToken);
         public Task<bool> HasSucceededAsync(Guid runId, CancellationToken cancellationToken) => inner.HasSucceededAsync(runId, cancellationToken);
+        public Task<BoardRoleSummaryBuildRecord?> GetSucceededBuildAsync(Guid runId, CancellationToken cancellationToken)
+            => inner.GetSucceededBuildAsync(runId, cancellationToken);
+
         public async Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken)
         {
             var result = await inner.GetLatestSucceededEndUtcAsync(cancellationToken);
