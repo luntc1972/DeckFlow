@@ -5,6 +5,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Harvest;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -163,7 +164,10 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         var page = Assert.IsType<ViewResult>(await controller.Index());
         var model = Assert.IsType<DeckFlow.Web.Models.Admin.AdminHarvestViewModel>(page.Model);
         Assert.True(model.SupportsBoardRoleSummaryRebuild);
-        Assert.Equal(terminal.RunId, Assert.Single(model.RecentBoardRoleSummaryBuilds).MaintenanceRunId);
+        var build = Assert.Single(model.RecentBoardRoleSummaryBuilds);
+        Assert.Equal(terminal.RunId, build.MaintenanceRunId);
+        Assert.Equal(build.RoleRows, terminal.SummaryRoleRows);
+        Assert.Equal(build.PresenceRows, terminal.SummaryPresenceRows);
     }
 
     [PostgresFact]
@@ -200,14 +204,39 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         }
     }
 
+    /// <summary>Verifies startup initializes the summary schema before reconciling maintenance runs.</summary>
+    [PostgresFact]
+    public async Task StartupRecovery_InitializesSummarySchemaOnPreSummaryDatabase()
+    {
+        await using var test = await CreateHarnessAsync(initializeSummary: false);
+        const string summaryTableCountSql = "SELECT COUNT(*) FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'board_role_summary_%'";
+        Assert.Equal(0L, await test.ScalarAsync(summaryTableCountSql));
+        var run = new HarvestMaintenanceStatus
+        {
+            RunId = Guid.NewGuid(),
+            Operation = Rebuild,
+            State = HarvestMaintenanceRunState.Running,
+            StartedUtc = DateTimeOffset.UtcNow
+        };
+        await test.Runs.InsertAsync(run);
+
+        var restarted = await RecoverOnRestartAsync(test);
+
+        Assert.Equal(4L, await test.ScalarAsync(summaryTableCountSql));
+        var restored = Assert.IsType<HarvestMaintenanceStatus>(await restarted.GetLatestAsync());
+        Assert.Equal(run.RunId, restored.RunId);
+        Assert.Equal(HarvestMaintenanceRunState.Interrupted, restored.State);
+    }
+
+    /// <summary>Verifies startup repairs a run when its rebuild committed before the prior process exited.</summary>
     [PostgresTheory]
     [InlineData(HarvestMaintenanceRunState.Starting)]
     [InlineData(HarvestMaintenanceRunState.Running)]
     [InlineData(HarvestMaintenanceRunState.Stopped)]
     [InlineData(HarvestMaintenanceRunState.Failed)]
-    public async Task StartupReconcile_CommittedBuildRepairsRunOnPreSummaryDatabase(HarvestMaintenanceRunState preCrashState)
+    public async Task StartupRecovery_CommittedBuildRepairsRun(HarvestMaintenanceRunState preCrashState)
     {
-        await using var test = await CreateHarnessAsync(initializeSummary: false);
+        await using var test = await CreateHarnessAsync();
         var run = new HarvestMaintenanceStatus
         {
             RunId = Guid.NewGuid(),
@@ -216,14 +245,11 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
             StartedUtc = DateTimeOffset.UtcNow
         };
         await test.Runs.InsertAsync(run);
-        await test.Repository.EnsureSchemaAsync();
         var handle = Assert.IsType<BoardRoleSummaryBuildHandle>(await test.RebuildStore.BeginAsync(default));
         var result = await test.RebuildStore.RunMaintenanceAsync(handle, run.RunId!.Value, (_, _) => Task.CompletedTask, default);
         Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, result.Record?.Status);
 
-        var restarted = new HarvestMaintenanceRunStore(test.Connection, NullLogger<HarvestMaintenanceRunStore>.Instance);
-        await restarted.EnsureSchemaAsync();
-        await restarted.ReconcileBoardRoleSummaryAsync();
+        var restarted = await RecoverOnRestartAsync(test);
         var restored = Assert.IsType<HarvestMaintenanceStatus>(await restarted.GetLatestAsync());
         Assert.Equal(run.RunId, restored.RunId);
         Assert.Equal(HarvestMaintenanceRunState.Finished, restored.State);
@@ -347,6 +373,18 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         Assert.Single(await test.RebuildStore.GetRecentBuildsAsync(10, default));
         Assert.Equal(HarvestMaintenanceRunState.Finished, test.Runner.GetStatus().State);
         Assert.Equal(1L, await test.ScalarAsync("SELECT COUNT(*) FROM harvest_maintenance_runs"));
+    }
+
+    private static async Task<HarvestMaintenanceRunStore> RecoverOnRestartAsync(Harness test)
+    {
+        var runs = new HarvestMaintenanceRunStore(test.Connection, NullLogger<HarvestMaintenanceRunStore>.Instance);
+        using var services = new ServiceCollection()
+            .AddSingleton<IHarvestMaintenanceRunStore>(runs)
+            .AddSingleton<IBoardRoleSummaryMaintenance>(test.RebuildStore)
+            .AddSingleton(new CategoryKnowledgeRepository(test.Connection))
+            .BuildServiceProvider();
+        await Program.RecoverHarvestMaintenanceAsync(services);
+        return runs;
     }
 
     private async Task<Harness> CreateHarnessAsync(bool initializeSummary = true)

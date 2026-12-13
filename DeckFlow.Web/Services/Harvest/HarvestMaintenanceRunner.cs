@@ -369,21 +369,26 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
             await handle.DisposeAsync().ConfigureAwait(false);
         }
 
+        var record = outcome?.Record;
         bool succeeded;
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             succeeded = await _rebuild!.HasSucceededAsync(runId, timeout.Token).ConfigureAwait(false);
+            if (succeeded && (record is not { Status: BoardRoleSummaryBuildStatus.Succeeded } || record.MaintenanceRunId != runId))
+            {
+                record = await ReadSucceededRebuildAsync(runId, timeout.Token).ConfigureAwait(false);
+            }
         }
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "Harvest.Maintenance.RebuildOutcomeUnavailable runId={RunId}", runId);
             succeeded = false;
-            outcome = null;
+            record = null;
             failure = null;
         }
 
-        if (!succeeded && outcome?.Record is null && failure is null)
+        if (!succeeded && record is null && failure is null)
         {
             // Keep the durable run pending so startup can reconcile it against the build record.
             lock (_lock)
@@ -396,7 +401,6 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
         HarvestMaintenanceStatus terminal;
         lock (_lock)
         {
-            var record = outcome?.Record;
             var state = succeeded ? HarvestMaintenanceRunState.Finished
                 : _status.StopRequested && operationToken.IsCancellationRequested ? HarvestMaintenanceRunState.Stopped
                 : stoppingToken.IsCancellationRequested ? HarvestMaintenanceRunState.Interrupted
@@ -411,8 +415,24 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
         }
 
         if (terminal.State == HarvestMaintenanceRunState.Failed)
-            _logger.LogError(failure, "Harvest.Maintenance.RebuildFailed runId={RunId} reason={Reason}", runId, outcome?.Record?.ErrorText);
+            _logger.LogError(failure, "Harvest.Maintenance.RebuildFailed runId={RunId} reason={Reason}", runId, record?.ErrorText);
         await PersistAsync(terminal).ConfigureAwait(false);
+    }
+
+    private async Task<BoardRoleSummaryBuildRecord> ReadSucceededRebuildAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        // The run-ID lookup already confirmed success. Expand the recent window if newer builds displaced it.
+        var limit = 10;
+        while (true)
+        {
+            var builds = await _rebuild!.GetRecentBuildsAsync(limit, cancellationToken).ConfigureAwait(false);
+            var record = builds.FirstOrDefault(build => build.MaintenanceRunId == runId && build.Status == BoardRoleSummaryBuildStatus.Succeeded);
+            if (record is not null) return record;
+            if (builds.Count < limit || limit == int.MaxValue)
+                throw new InvalidOperationException($"The succeeded board-role summary build for maintenance run {runId} was not found.");
+
+            limit = (int)Math.Min((long)limit * 2, int.MaxValue);
+        }
     }
 
     private Task ReportRebuildProgressAsync(BoardRoleSummaryBuildProgress progress, CancellationToken cancellationToken)

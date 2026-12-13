@@ -14,7 +14,11 @@ namespace DeckFlow.Web.Tests;
 /// </summary>
 public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRoleSummaryMaintenance
 {
-    public bool IsSupported => false;
+    /// <inheritdoc/>
+    public bool IsSupported { get; init; }
+
+    /// <summary>Gets the number of rebuild history queries attempted.</summary>
+    public int RebuildHistoryCalls { get; private set; }
 
     public Task<BoardRoleSummaryBuildHandle?> BeginAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<BoardRoleSummaryBuildOutcome> RunMaintenanceAsync(BoardRoleSummaryBuildHandle handle, Guid runId,
@@ -22,8 +26,14 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore, IBoard
     public Task<BoardRoleSummaryBuildOutcome> CancelAsync(BoardRoleSummaryBuildHandle handle, Guid runId) => throw new NotSupportedException();
     public Task RecordRejectionAsync(DbTransaction transaction, Guid runId, string reason, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<bool> HasSucceededAsync(Guid runId, CancellationToken cancellationToken) => throw new NotSupportedException();
-    public Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
-    public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken)
+        => IsSupported ? Task.FromResult<DateTime?>(null) : throw new NotSupportedException();
+
+    public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken)
+    {
+        RebuildHistoryCalls++;
+        throw new NotSupportedException();
+    }
 
     private readonly Queue<int> _processedDeckCounts = new();
     private int _lastProcessedDeckCount;

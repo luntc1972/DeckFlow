@@ -58,6 +58,46 @@ public sealed class HarvestScheduleServiceTests
         Assert.Empty(runStore.Inserted);
     }
 
+    /// <summary>Verifies nightly failure backoff applies only to the slot that admitted the run.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Nightly_FailureBackoffStaysInAdmittedSlot(bool crossBoundary)
+    {
+        var boundary = new DateTimeOffset(2026, 6, 12, 3, 0, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(boundary.AddMinutes(-1));
+        var slots = new List<DateTime>();
+        var state = HarvestMaintenanceRunState.Running;
+        using var service = new BoardRoleSummaryScheduleService(
+            Options.Create(new BoardRoleSummaryScheduleOptions { Enabled = true, UtcHour = 3, RetryDelayMinutes = 15 }),
+            new FakeCategoryKnowledgeStore { IsSupported = true },
+            (slotUtc, _) =>
+            {
+                slots.Add(slotUtc);
+                return Task.FromResult(HarvestMaintenanceStartResult.Started);
+            },
+            () => new HarvestMaintenanceStatus { Operation = HarvestMaintenanceOperation.RebuildBoardRoleSummary, State = state },
+            NullLogger<BoardRoleSummaryScheduleService>.Instance, clock);
+
+        await service.TickAsync(default);
+        Assert.Equal(boundary.UtcDateTime.AddDays(-1), Assert.Single(slots));
+
+        clock.Advance(TimeSpan.FromSeconds(30));
+        state = HarvestMaintenanceRunState.Failed;
+        if (crossBoundary) clock.Advance(TimeSpan.FromSeconds(30));
+        await service.TickAsync(default);
+
+        if (crossBoundary)
+        {
+            Assert.Equal(new[] { boundary.UtcDateTime.AddDays(-1), boundary.UtcDateTime }, slots);
+        }
+        else
+        {
+            await service.TickAsync(default);
+            Assert.Single(slots);
+        }
+    }
+
     [Fact]
     public async Task TickAsync_DueHarvestSkipsActiveBoardRoleSummaryRebuild()
     {

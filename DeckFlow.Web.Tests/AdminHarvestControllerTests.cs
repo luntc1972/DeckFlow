@@ -1605,13 +1605,15 @@ public sealed class AdminHarvestControllerTests
         var sqlite = DeckFlow.Core.Storage.RelationalDatabaseConnection.FromSqlitePath(
             Path.Combine(Path.GetTempPath(), $"deckflow-summary-{Guid.NewGuid():N}.db"));
         var store = new CategoryKnowledgeStore(Path.GetTempPath(), cache, connectionInfo: sqlite);
+        var rebuild = new FakeCategoryKnowledgeStore { IsSupported = store.IsSupported };
         var runner = new StubHarvestMaintenanceRunner();
-        var controller = Build(Preview(), maintenanceRunner: runner, rebuild: store);
+        var controller = Build(Preview(), maintenanceRunner: runner, rebuild: rebuild);
 
         var page = Assert.IsType<ViewResult>(await controller.Index());
         var model = Assert.IsType<AdminHarvestViewModel>(page.Model);
         Assert.False(model.SupportsBoardRoleSummaryRebuild);
         Assert.Empty(model.RecentBoardRoleSummaryBuilds);
+        Assert.Equal(0, rebuild.RebuildHistoryCalls);
         AssertRedirect(await controller.MaintenanceRebuildBoardRoleSummary(true));
         Assert.Equal("Board-role summary rebuild requires PostgreSQL.", Banner(controller));
         Assert.Empty(runner.Started);

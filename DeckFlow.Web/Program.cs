@@ -84,13 +84,7 @@ public partial class Program
             await app.Services.GetRequiredService<IHarvestScheduleStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestUpdateScheduleStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestThrottleStore>().EnsureSchemaAsync();
-            var maintenanceRunStore = app.Services.GetRequiredService<IHarvestMaintenanceRunStore>();
-            if (app.Services.GetRequiredService<IBoardRoleSummaryMaintenance>().IsSupported)
-            {
-                await app.Services.GetRequiredService<CategoryKnowledgeRepository>().EnsureSchemaAsync();
-            }
-            await maintenanceRunStore.EnsureSchemaAsync();
-            await maintenanceRunStore.ReconcileBoardRoleSummaryAsync();
+            await RecoverHarvestMaintenanceAsync(app.Services);
             app.Logger.LogInformation("Harvest store schemas ensured during startup.");
             await ApplyHarvestThrottleRateAsync(app.Services, app.Logger);
 
@@ -464,6 +458,17 @@ public partial class Program
     /// </summary>
     internal static string DeriveAdminPartitionKey(HttpContext context)
         => "admin:" + ClientIpPartition.Normalize(DeriveCloudflareClientIp(context));
+
+    internal static async Task RecoverHarvestMaintenanceAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    {
+        var maintenanceRunStore = services.GetRequiredService<IHarvestMaintenanceRunStore>();
+        if (services.GetRequiredService<IBoardRoleSummaryMaintenance>().IsSupported)
+        {
+            await services.GetRequiredService<CategoryKnowledgeRepository>().EnsureSchemaAsync(cancellationToken);
+        }
+        await maintenanceRunStore.EnsureSchemaAsync(cancellationToken);
+        await maintenanceRunStore.ReconcileBoardRoleSummaryAsync(cancellationToken);
+    }
 
     private static bool IsApiPath(PathString path)
         => path.StartsWithSegments("/api") || path.StartsWithSegments("/Admin/api");
