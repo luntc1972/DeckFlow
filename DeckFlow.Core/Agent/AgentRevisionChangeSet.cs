@@ -11,4 +11,31 @@ public sealed record AgentRevisionChangeSet
 
     /// <summary>Gets the positive quantities to remove by card and zone.</summary>
     public IReadOnlyList<AgentCardQuantity> Removes { get; init; } = [];
+
+    /// <summary>Compares the baseline and both ordered change lists.</summary>
+    public bool Equals(AgentRevisionChangeSet? other) =>
+        other is not null &&
+        BaseRevisionId == other.BaseRevisionId &&
+        Adds.SequenceEqual(other.Adds) &&
+        Removes.SequenceEqual(other.Removes);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(BaseRevisionId);
+        hash.Add(Adds.Count);
+        foreach (var card in Adds)
+        {
+            hash.Add(card);
+        }
+
+        hash.Add(Removes.Count);
+        foreach (var card in Removes)
+        {
+            hash.Add(card);
+        }
+
+        return hash.ToHashCode();
+    }
 }

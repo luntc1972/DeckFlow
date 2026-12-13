@@ -20,4 +20,31 @@ public sealed record AgentRunDecision
 
     /// <summary>Gets the hashes of immutable evidence used in the decision.</summary>
     public IReadOnlyList<string> EvidenceHashes { get; init; } = [];
+
+    /// <summary>Compares the transition and its ordered evidence hashes.</summary>
+    public bool Equals(AgentRunDecision? other) =>
+        other is not null &&
+        Operation == other.Operation &&
+        RevisionId == other.RevisionId &&
+        CurrentRevisionId == other.CurrentRevisionId &&
+        RecordedAt == other.RecordedAt &&
+        Rationale == other.Rationale &&
+        EvidenceHashes.SequenceEqual(other.EvidenceHashes, StringComparer.Ordinal);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Operation);
+        hash.Add(RevisionId);
+        hash.Add(CurrentRevisionId);
+        hash.Add(RecordedAt);
+        hash.Add(Rationale);
+        foreach (var evidenceHash in EvidenceHashes)
+        {
+            hash.Add(evidenceHash, StringComparer.Ordinal);
+        }
+
+        return hash.ToHashCode();
+    }
 }

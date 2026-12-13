@@ -497,7 +497,8 @@ public sealed class AgentRevisionTests
             Workflow = new AgentRevisionWorkflow(_store, new AgentDeckValidator(facts, facts, ReadLocalCatalog), new Dictionary<Guid, string>
             {
                 [Commander] = "Fixture Commander", [Land] = "Island", [First] = "Fixture First",
-                [Second] = "Fixture Second", [Third] = "Fixture Third"
+                [Second] = "Fixture Second",
+                [Third] = "Fixture Third"
             });
         }
 
@@ -519,7 +520,10 @@ public sealed class AgentRevisionTests
         internal void SeedChild(IReadOnlyList<AgentCardQuantity> cards) =>
             Value(_store.Apply(RunId, Initial.RevisionId, Initial with
             {
-                RevisionId = Id(20), BaseRevisionId = Initial.RevisionId, DeckHash = "fixture-child", Entries = cards
+                RevisionId = Id(20),
+                BaseRevisionId = Initial.RevisionId,
+                DeckHash = "fixture-child",
+                Entries = cards
             }));
 
         private GameChangerCatalogSnapshot? ReadLocalCatalog()

@@ -70,4 +70,54 @@ public sealed record AgentRunState
         Proposals = Reservations.Sum(reservation => reservation.Cost.Proposals),
         AcceptedRevisions = Reservations.Sum(reservation => reservation.Cost.AcceptedRevisions),
     };
+
+    /// <summary>Compares state, including preview entries ordered by their change-set hash.</summary>
+    public bool Equals(AgentRunState? other) =>
+        other is not null &&
+        object.Equals(Reservations, other.Reservations) &&
+        ObservationSource == other.ObservationSource &&
+        object.Equals(ObservationHealth, other.ObservationHealth) &&
+        object.Equals(ObservationCache, other.ObservationCache) &&
+        InitialRevisionId == other.InitialRevisionId &&
+        object.Equals(RevisionHashes, other.RevisionHashes) &&
+        object.Equals(IntentRevisions, other.IntentRevisions) &&
+        object.Equals(Decisions, other.Decisions) &&
+        Finalization == other.Finalization &&
+        RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal)
+            .SequenceEqual(other.RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal)) &&
+        SchemaVersion == other.SchemaVersion &&
+        RunId == other.RunId &&
+        RunSpec == other.RunSpec &&
+        CurrentRevisionId == other.CurrentRevisionId &&
+        object.Equals(BlobHashes, other.BlobHashes) &&
+        UpdatedAt == other.UpdatedAt &&
+        Nullable.Equals(Runtime, other.Runtime);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Reservations);
+        hash.Add(ObservationSource);
+        hash.Add(ObservationHealth);
+        hash.Add(ObservationCache);
+        hash.Add(InitialRevisionId);
+        hash.Add(RevisionHashes);
+        hash.Add(IntentRevisions);
+        hash.Add(Decisions);
+        hash.Add(Finalization);
+        foreach (var preview in RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal))
+        {
+            hash.Add(preview);
+        }
+
+        hash.Add(SchemaVersion);
+        hash.Add(RunId);
+        hash.Add(RunSpec);
+        hash.Add(CurrentRevisionId);
+        hash.Add(BlobHashes);
+        hash.Add(UpdatedAt);
+        hash.Add(Runtime);
+        return hash.ToHashCode();
+    }
 }
