@@ -20,10 +20,7 @@ public sealed class VideoStatusResolverTests
         private readonly Func<string, CancellationToken, Task<bool>> _isBlockedAsync;
         private int _lookupCount;
 
-        public FakeBlockedVideoStore(bool isBlocked) : this(_ => isBlocked) { }
-
-        public FakeBlockedVideoStore(Func<string, bool> isBlocked)
-            : this((id, _) => Task.FromResult(isBlocked(id))) { }
+        public FakeBlockedVideoStore(bool isBlocked) : this((_, _) => Task.FromResult(isBlocked)) { }
 
         public FakeBlockedVideoStore(Func<string, CancellationToken, Task<bool>> isBlockedAsync)
             => _isBlockedAsync = isBlockedAsync;
@@ -370,7 +367,7 @@ public sealed class VideoStatusResolverTests
         };
         var sourceStore = new FakeSourceStore([MakeSource(1), MakeSource(2, "source-two")]);
         var resolver = new VideoStatusResolver(
-            new FakeBlockedVideoStore(id => id == "blocked"),
+            new FakeBlockedVideoStore((id, _) => Task.FromResult(id == "blocked")),
             new FakeSiteIndexStore(id => indexRows.GetValueOrDefault(id)),
             sourceStore,
             new FakeVideoStore(2, "harvested", MakeVideo(10, "harvested")));
@@ -392,7 +389,7 @@ public sealed class VideoStatusResolverTests
         var sourceStore = new FakeSourceStore([MakeSource(1)]);
         var videoStore = new FakeVideoStore(0, "", null);
         var resolver = new VideoStatusResolver(
-            new FakeBlockedVideoStore(id => id == "blocked"),
+            new FakeBlockedVideoStore((id, _) => Task.FromResult(id == "blocked")),
             new FakeSiteIndexStore(MakeIndexRow()),
             sourceStore,
             videoStore);

@@ -481,9 +481,7 @@ public partial class Harvest
     }
 
     private void RemoveFromQueue(VideoViewModel vm)
-    {
-        QueueCoordinator.RemoveFromQueue(_queueVideos, vm);
-    }
+        => QueueCoordinator.RemoveFromQueue(_queueVideos, vm);
 
     private void ToggleAllQueueSelections()
     {
