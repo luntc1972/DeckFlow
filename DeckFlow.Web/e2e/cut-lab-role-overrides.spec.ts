@@ -58,7 +58,9 @@ test.afterEach(async ({ page }) => {
   await clearScenarioStorage(page);
 });
 
-test('shows oracle-tag role markers when the flag is on', async ({ page }) => {
+test('shows oracle-tag role markers when the flag is on', async ({ page }, testInfo) => {
+  // Why: the flag lives on the shared web server; parallel projects toggling it race each other.
+  test.skip(testInfo.project.name !== 'chromium-desktop', 'Flag-mutating test runs in one project only.');
   const flag = page.locator('tr[data-flag-key="analysis.cut-lab.oracle-tag-roles"]');
   const flagStatus = flag.locator('[data-label="Status"]');
   const openFlags = async (): Promise<void> => {
