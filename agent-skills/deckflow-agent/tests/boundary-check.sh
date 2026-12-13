@@ -35,7 +35,7 @@ test_rejection() {
 }
 
 private_dir=$work_dir/'private files'
-mkdir -p -- "$private_dir" "$work_dir/session"
+mkdir -p -- "$private_dir/session" "$work_dir/session"
 export TMPDIR=$work_dir/session
 run_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
 revision_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
@@ -49,6 +49,10 @@ test_rejection 'launcher rejects a nonexistent private directory' '--private-dir
     "$run_id" --private-dir "$work_dir/absent"
 test_rejection 'launcher rejects a private directory inside the repository' \
     '--private-dir must be outside the repository and must not contain it.' "$run_id" --private-dir "$skill_dir"
+test_rejection 'launcher rejects a private directory that contains the repository' \
+    '--private-dir must be outside the repository and must not contain it.' "$run_id" --private-dir "$(dirname -- "$(pwd -P)")"
+TMPDIR="$private_dir/session" test_rejection 'launcher rejects TMPDIR inside the private directory' \
+    'TMPDIR must be outside the private directory and ~/.claude.' "$run_id" --private-dir "$private_dir"
 
 list_global_config() {
     local config_dir=$HOME/.claude path
@@ -90,7 +94,9 @@ assert argv[argv.index("--settings") + 1] == settings_path
 assert argv[argv.index("--permission-mode") + 1] == "manual"
 assert "CLAUDE_CONFIG_DIR" not in output
 prompt_path = Path(argv[argv.index("--append-system-prompt-file") + 1])
-assert "## Preview standard input" in prompt_path.read_text(encoding="utf-8").splitlines()
+prompt_lines = prompt_path.read_text(encoding="utf-8").splitlines()
+assert "# DeckFlow agent" in prompt_lines
+assert "## Preview standard input" in prompt_lines
 printed = json.loads(printed_json)
 assert printed == json.loads(Path(settings_path).read_text(encoding="utf-8"))
 deny = printed["permissions"]["deny"]
@@ -113,7 +119,16 @@ HOME="$fake_home" TMPDIR="$skill_dir" test_rejection 'launcher rejects TMPDIR in
     'TMPDIR must be outside the repository.' "$run_id" --private-dir "$private_dir"
 
 printf '%s\n' '{"permissions":{"allow":["Bash(npx gsd-core *)","mcp__x__y"]}}' > "$fake_home/.claude/settings.json"
-if HOME="$fake_home" bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/inherited-dry-run" &&
+# Exercise repository settings in a disposable Git fixture using the unmodified launcher.
+fixture_repo=$work_dir/repo
+fixture_skill=$fixture_repo/$skill_dir
+mkdir -p -- "$fixture_repo/.claude" "$fixture_skill/references"
+git init -q "$fixture_repo"
+cp -- "$skill_dir"/{launch.sh,SKILL.md,claude-settings.json} "$fixture_skill/"
+cp -- "$skill_dir/references/commands.md" "$fixture_skill/references/"
+printf '%s\n' '{"permissions":{"allow":["Read(./repo-shared)"]}}' > "$fixture_repo/.claude/settings.json"
+printf '%s\n' '{"permissions":{"allow":["Read(./repo-local)"]}}' > "$fixture_repo/.claude/settings.local.json"
+if HOME="$fake_home" bash "$fixture_skill/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/inherited-dry-run" &&
     python3 - "$work_dir/inherited-dry-run" "$skill_dir/claude-settings.json" <<'PYTHON'
 import json
 import sys
@@ -124,13 +139,19 @@ _, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
 permissions = json.loads(printed_json)["permissions"]
 template = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 assert permissions["allow"] == template["permissions"]["allow"]
-assert {"Bash(npx gsd-core *)", "mcp__x__y"}.issubset(permissions["deny"])
+assert {"Bash(npx gsd-core *)", "mcp__x__y", "Read(./repo-shared)", "Read(./repo-local)"}.issubset(permissions["deny"])
 PYTHON
 then
-    pass 'inherited allow entries are denied while the approved allow list is preserved'
+    pass 'user and both repository allow lists are denied while the approved allow list is preserved'
 else
-    fail 'inherited allow entries are denied while the approved allow list is preserved'
+    fail 'user and both repository allow lists are denied while the approved allow list is preserved'
 fi
+
+for rule in 'Bash(dotnet run:*)' 'Bash(dotnet:*)' 'Bash(*)' 'Bash' 'Bash(dotnet run * status *)'; do
+    printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
+    HOME="$fake_home" test_rejection "launcher rejects inherited $rule that overlaps approved commands" \
+        "Cannot deny inherited Bash rule '$rule'" "$run_id" --private-dir "$private_dir"
+done
 
 printf '%s\n' '{"permissions":' > "$fake_home/.claude/settings.local.json"
 HOME="$fake_home" test_rejection 'launcher rejects malformed inherited settings' \
@@ -209,10 +230,10 @@ filter+='|FullyQualifiedName~AgentCommandTests.Budget_CumulativeAcrossProcesses_
 filter+='|FullyQualifiedName~AgentCommandTests.Command_DiscoverUnderPoolOnlyTrim_RejectsNoProviderCall'
 filter+='|FullyQualifiedName~AgentCommandTests.Command_RollbackWithoutUserAuthorization_ExemptionDenied'
 if "$sdk" test DeckFlow.Core.Tests/DeckFlow.Core.Tests.csproj --no-restore --nologo -v:q --filter "$filter" > "$work_dir/dotnet-test.log" 2>&1 &&
-    grep -qE '^Passed!.*Passed:[[:space:]]*[1-9]' "$work_dir/dotnet-test.log"; then
-    pass 'offline command tests for malformed stdin, unknown tool, init files, cumulative budget, trim seal, and rollback exemption'
+    grep -qE '^Passed![[:space:]]+-[[:space:]]+Failed:[[:space:]]*0,[[:space:]]+Passed:[[:space:]]*15,[[:space:]]+Skipped:[[:space:]]*0,[[:space:]]+Total:[[:space:]]*15([,[:space:]]|$)' "$work_dir/dotnet-test.log"; then
+    pass '15 offline command tests passed with zero failures and skips (malformed stdin, unknown tool, init files, cumulative budget, trim seal, rollback exemption)'
 else
-    fail 'offline command tests for malformed stdin, unknown tool, init files, cumulative budget, trim seal, and rollback exemption'
+    fail 'expected exactly 15 offline command tests to pass with zero failures and skips'
     sed -n '/error\| failed\|Failed!\|No test/p' "$work_dir/dotnet-test.log" | head -c 2000 >&2 || true
 fi
 

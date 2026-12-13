@@ -92,6 +92,25 @@ def reject_non_json_constant(value):
     raise ValueError(f"invalid JSON constant {value}")
 
 
+def overlaps_approved_bash(rule, commands):
+    if rule == "Bash":
+        return True
+    if not rule.startswith("Bash(") or not rule.endswith(")"):
+        return False
+
+    pattern = rule[5:-1]
+    if pattern.endswith(":*"):
+        pattern = pattern[:-2] + " *"
+    literal_prefix, wildcard, _ = pattern.partition("*")
+    # After the first wildcard, the rest of the pattern can be supplied as arguments.
+    for command in commands:
+        argument_prefix = command + " "
+        if (pattern == command or literal_prefix.startswith(argument_prefix)
+                or (wildcard and argument_prefix.startswith(literal_prefix))):
+            return True
+    return False
+
+
 template, output, private_dir, home_config, repo_root = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
 permissions = settings["permissions"]
@@ -101,6 +120,7 @@ permissions["deny"].extend([
 ])
 
 approved = set(permissions["allow"])
+approved_commands = [rule[5:-3] for rule in approved]
 denied = set(permissions["deny"])
 for config_dir in (Path(home_config), Path(repo_root) / ".claude"):
     for name in ("settings.json", "settings.local.json"):
@@ -124,6 +144,10 @@ for config_dir in (Path(home_config), Path(repo_root) / ".claude"):
 
         for rule in inherited_allow:
             if rule not in approved and rule not in denied:
+                if overlaps_approved_bash(rule, approved_commands):
+                    print(f"Cannot deny inherited Bash rule {rule!r} from {path}: it overlaps an approved DeckFlow agent command.",
+                          file=sys.stderr)
+                    sys.exit(2)
                 permissions["deny"].append(rule)
                 denied.add(rule)
 
