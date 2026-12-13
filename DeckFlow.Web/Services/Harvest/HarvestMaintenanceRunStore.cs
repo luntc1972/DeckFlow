@@ -64,6 +64,16 @@ public sealed class HarvestMaintenanceRunStore : IHarvestMaintenanceRunStore
                 CREATE INDEX IF NOT EXISTS ix_harvest_maintenance_runs_started ON harvest_maintenance_runs (started_utc DESC);
                 """;
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (_connectionInfo.IsPostgres)
+            {
+                command.CommandText = """
+                    ALTER TABLE harvest_maintenance_runs
+                        ADD COLUMN IF NOT EXISTS summary_role_rows BIGINT,
+                        ADD COLUMN IF NOT EXISTS summary_presence_rows BIGINT
+                    """;
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             command.CommandText = "UPDATE harvest_maintenance_runs SET state = 'Interrupted', ended_utc = @now WHERE state IN ('Starting','Running')";
             RelationalDatabaseConnection.AddParameter(command, "@now", Time(_utcNow()));
             var count = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -102,27 +112,49 @@ public sealed class HarvestMaintenanceRunStore : IHarvestMaintenanceRunStore
     }
 
     /// <inheritdoc/>
-    public async Task ReconcileBoardRoleSummaryAsync(CancellationToken cancellationToken = default)
+    public async Task ReconcileBoardRoleSummaryAsync(IBoardRoleSummaryMaintenance rebuild, CancellationToken cancellationToken = default)
     {
         if (!_connectionInfo.IsPostgres) return;
 
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE harvest_maintenance_runs AS run
-            SET state = 'Finished', ended_utc = succeeded.ended_utc, stop_reason = NULL
-            FROM (
-                SELECT maintenance_run_id, MAX(ended_utc) AS ended_utc
-                FROM board_role_summary_builds
-                WHERE status = 'Succeeded'
-                GROUP BY maintenance_run_id
-            ) AS succeeded
-            WHERE run.run_id = succeeded.maintenance_run_id
-                AND run.operation = 'RebuildBoardRoleSummary'
-                AND run.state IN ('Interrupted', 'Stopped', 'Failed')
+        const string repairable = """
+            operation = 'RebuildBoardRoleSummary' AND state IN ('Interrupted', 'Stopped', 'Failed')
             """;
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        command.CommandText = $"""
+            SELECT run.run_id
+            FROM harvest_maintenance_runs AS run
+            WHERE {repairable} AND EXISTS (
+                SELECT 1 FROM board_role_summary_builds
+                WHERE maintenance_run_id = run.run_id AND status = 'Succeeded'
+            )
+            """;
+        var runIds = new List<Guid>();
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                runIds.Add(reader.GetGuid(0));
+            }
+        }
+
+        command.CommandText = $"""
+            UPDATE harvest_maintenance_runs
+            SET state = 'Finished', ended_utc = @ended, stop_reason = NULL,
+                summary_role_rows = @roleRows, summary_presence_rows = @presenceRows
+            WHERE run_id = @id AND {repairable}
+            """;
+        foreach (var runId in runIds)
+        {
+            var record = await BoardRoleSummaryBuildLookup.ReadSucceededRebuildAsync(rebuild, runId, cancellationToken).ConfigureAwait(false);
+            command.Parameters.Clear();
+            RelationalDatabaseConnection.AddParameter(command, "@id", runId);
+            RelationalDatabaseConnection.AddParameter(command, "@ended", Time(new DateTimeOffset(record.EndedUtc)));
+            RelationalDatabaseConnection.AddParameter(command, "@roleRows", record.RoleRows);
+            RelationalDatabaseConnection.AddParameter(command, "@presenceRows", record.PresenceRows);
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc/>
@@ -168,6 +200,7 @@ public sealed class HarvestMaintenanceRunStore : IHarvestMaintenanceRunStore
         string? Text(string column) => reader[column] is DBNull ? null : Convert.ToString(reader[column], CultureInfo.InvariantCulture);
         DateTimeOffset? Date(string column) => reader[column] is DBNull ? null : reader[column] is DateTime date ? new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Utc)) : DateTimeOffset.Parse(Text(column)!, CultureInfo.InvariantCulture);
         int Number(string column) => Convert.ToInt32(reader[column], CultureInfo.InvariantCulture);
+        long? SummaryRows(string column) => _connectionInfo.IsPostgres && reader[column] is long count ? count : null;
         return new HarvestMaintenanceStatus
         {
             RunId = Guid.Parse(Text("run_id")!),
@@ -178,6 +211,8 @@ public sealed class HarvestMaintenanceRunStore : IHarvestMaintenanceRunStore
             EndedUtc = Date("ended_utc"),
             DecksAffected = Number("decks_affected"),
             Batches = Number("batches"),
+            SummaryRoleRows = SummaryRows("summary_role_rows"),
+            SummaryPresenceRows = SummaryRows("summary_presence_rows"),
             StopRequested = Number("stop_requested") != 0,
             StopReason = Text("stop_reason") is { } reason ? Enum.Parse<DeckPruningStopReason>(reason) : null,
             RefusalReason = Text("refusal_reason"),

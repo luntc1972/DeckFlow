@@ -377,7 +377,7 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
             succeeded = await _rebuild!.HasSucceededAsync(runId, timeout.Token).ConfigureAwait(false);
             if (succeeded && (record is not { Status: BoardRoleSummaryBuildStatus.Succeeded } || record.MaintenanceRunId != runId))
             {
-                record = await ReadSucceededRebuildAsync(runId, timeout.Token).ConfigureAwait(false);
+                record = await BoardRoleSummaryBuildLookup.ReadSucceededRebuildAsync(_rebuild!, runId, timeout.Token).ConfigureAwait(false);
             }
         }
         catch (Exception exception)
@@ -417,22 +417,6 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
         if (terminal.State == HarvestMaintenanceRunState.Failed)
             _logger.LogError(failure, "Harvest.Maintenance.RebuildFailed runId={RunId} reason={Reason}", runId, record?.ErrorText);
         await PersistAsync(terminal).ConfigureAwait(false);
-    }
-
-    private async Task<BoardRoleSummaryBuildRecord> ReadSucceededRebuildAsync(Guid runId, CancellationToken cancellationToken)
-    {
-        // The run-ID lookup already confirmed success. Expand the recent window if newer builds displaced it.
-        var limit = 10;
-        while (true)
-        {
-            var builds = await _rebuild!.GetRecentBuildsAsync(limit, cancellationToken).ConfigureAwait(false);
-            var record = builds.FirstOrDefault(build => build.MaintenanceRunId == runId && build.Status == BoardRoleSummaryBuildStatus.Succeeded);
-            if (record is not null) return record;
-            if (builds.Count < limit || limit == int.MaxValue)
-                throw new InvalidOperationException($"The succeeded board-role summary build for maintenance run {runId} was not found.");
-
-            limit = (int)Math.Min((long)limit * 2, int.MaxValue);
-        }
     }
 
     private Task ReportRebuildProgressAsync(BoardRoleSummaryBuildProgress progress, CancellationToken cancellationToken)

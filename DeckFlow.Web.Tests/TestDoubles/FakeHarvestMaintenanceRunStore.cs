@@ -23,7 +23,8 @@ internal sealed class FakeHarvestMaintenanceRunStore : IHarvestMaintenanceRunSto
     public Task InsertRefusedRebuildAsync(HarvestMaintenanceStatus status, Func<DbTransaction, CancellationToken, Task> recordRejection, CancellationToken cancellationToken = default)
         => throw new NotSupportedException("Use the PostgreSQL run store to verify atomic refusals.");
 
-    public Task ReconcileBoardRoleSummaryAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    /// <inheritdoc/>
+    public Task ReconcileBoardRoleSummaryAsync(IBoardRoleSummaryMaintenance rebuild, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task SaveAsync(HarvestMaintenanceStatus status, CancellationToken cancellationToken = default)
     {

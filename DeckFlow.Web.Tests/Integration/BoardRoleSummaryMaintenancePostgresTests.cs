@@ -228,7 +228,7 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         Assert.Equal(HarvestMaintenanceRunState.Interrupted, restored.State);
     }
 
-    /// <summary>Verifies startup repairs a run when its rebuild committed before the prior process exited.</summary>
+    /// <summary>Verifies startup restores the run state and row counts after a committed rebuild.</summary>
     [PostgresTheory]
     [InlineData(HarvestMaintenanceRunState.Starting)]
     [InlineData(HarvestMaintenanceRunState.Running)]
@@ -247,12 +247,15 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         await test.Runs.InsertAsync(run);
         var handle = Assert.IsType<BoardRoleSummaryBuildHandle>(await test.RebuildStore.BeginAsync(default));
         var result = await test.RebuildStore.RunMaintenanceAsync(handle, run.RunId!.Value, (_, _) => Task.CompletedTask, default);
-        Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, result.Record?.Status);
+        var committed = Assert.IsType<BoardRoleSummaryBuildRecord>(result.Record);
+        Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, committed.Status);
 
         var restarted = await RecoverOnRestartAsync(test);
         var restored = Assert.IsType<HarvestMaintenanceStatus>(await restarted.GetLatestAsync());
         Assert.Equal(run.RunId, restored.RunId);
         Assert.Equal(HarvestMaintenanceRunState.Finished, restored.State);
+        Assert.Equal(committed.RoleRows, restored.SummaryRoleRows);
+        Assert.Equal(committed.PresenceRows, restored.SummaryPresenceRows);
     }
 
     [PostgresFact]
@@ -554,7 +557,9 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
 
         public Task InsertRefusedRebuildAsync(HarvestMaintenanceStatus status, Func<DbTransaction, CancellationToken, Task> recordRejection, CancellationToken cancellationToken = default)
             => inner.InsertRefusedRebuildAsync(status, recordRejection, cancellationToken);
-        public Task ReconcileBoardRoleSummaryAsync(CancellationToken cancellationToken = default) => inner.ReconcileBoardRoleSummaryAsync(cancellationToken);
+        /// <inheritdoc/>
+        public Task ReconcileBoardRoleSummaryAsync(IBoardRoleSummaryMaintenance rebuild, CancellationToken cancellationToken = default)
+            => inner.ReconcileBoardRoleSummaryAsync(rebuild, cancellationToken);
         public async Task SaveAsync(HarvestMaintenanceStatus status, CancellationToken cancellationToken = default)
         {
             if (BeforeSave is not null) await BeforeSave(status);
