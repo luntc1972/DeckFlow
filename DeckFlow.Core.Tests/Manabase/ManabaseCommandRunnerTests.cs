@@ -1,4 +1,12 @@
 using System.Globalization;
+using System.Net;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Loading;
+using DeckFlow.Core.Models;
+using DeckFlow.Core.Reporting;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Scryfall;
+using RestSharp;
 using DeckFlow.CLI;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Web.Services.Bracket;
@@ -291,6 +299,270 @@ public sealed class ManabaseCommandRunnerTests
         bool focusedTierEnabled = scope.ServiceProvider.GetRequiredService<IManabaseRunService>().IsFocusedTierEnabled();
 
         Assert.Equal(expected ? ManabaseCommandRunner.WebsiteFocusedTierNote : null, ManabaseCommandRunner.FocusedTierNote(mode, focusedTierEnabled));
+    }
+
+    [Fact]
+    public async Task CreateManabaseServices_AutoClassifyPath_FetchesDeckOnce()
+    {
+        var (entries, cards) = Fixture();
+        var inner = new FakeLoader(entries);
+        var services = ManabaseCommandRunner.CreateManabaseServices();
+        services.RemoveAll<IDeckEntryLoader>();
+        services.AddSingleton<IDeckEntryLoader>(inner);
+        services.RemoveAll<ICommanderSpellbookService>();
+        services.AddSingleton<ICommanderSpellbookService>(new EmptySpellbook());
+        services.RemoveAll<IGameChangerCatalogService>();
+        services.AddSingleton<IGameChangerCatalogService>(new EmptyCatalog());
+        services.RemoveAll<IScryfallCardResolver>();
+        services.AddSingleton<IScryfallCardResolver>(new FakeResolver(cards));
+        services.RemoveAll<IScryfallCollectionProtocol>();
+        services.AddSingleton<IScryfallCollectionProtocol>(new RecordingCollectionProtocol(cards));
+        services.RemoveAll<IFeatureFlagCache>();
+        services.AddSingleton<IFeatureFlagCache>(new CliBaselineFlagOverlay(new CliBaselineFlagOverlayTests.FakeCache()));
+        services.RemoveAll<IManabaseBaselineProvider>();
+        services.AddSingleton<IManabaseBaselineProvider>(new FakeManabaseBaselineProvider(new Dictionary<int, ManabaseBracketBaseline>
+        {
+            [2] = new() { Bracket = 2, AvgLands = 36, DeckCount = 100 },
+        }));
+        services.RemoveAll<ICategoryKnowledgeReader>();
+        services.AddSingleton<ICategoryKnowledgeReader>(new FakeCategoryKnowledgeReader());
+        services.RemoveAll<ICedhLandBaselineProvider>();
+        services.AddSingleton<ICedhLandBaselineProvider>(new EmptyCedhBaseline());
+
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var options = await ManabaseCommandRunner.ResolveBracketAsync(new ManabaseAnalysisOptions(),
+            scope.ServiceProvider.GetRequiredService<IBracketClassificationService>(), Url, NullLogger.Instance);
+        var result = await scope.ServiceProvider.GetRequiredService<IManabaseAnalysisService>().AnalyzeAsync(Url, null, options);
+        Assert.Equal(1, inner.SourceCalls);
+        Assert.NotNull(result);
+        Assert.NotNull(result.Report);
+        Assert.Equal(ManabaseBracketSource.Auto, result.CommunityBaseline?.BracketSource);
+    }
+
+    private sealed class EmptySpellbook : ICommanderSpellbookService
+    {
+        public Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
+            => Task.FromResult<CommanderSpellbookResult?>(null);
+    }
+
+    private sealed class EmptyCatalog : IGameChangerCatalogService
+    {
+        public GameChangerCatalog GetCatalog() => new(new System.DateOnly(2026, 2, 9), [], [], [],
+            [new(1, "Exhibition", "Bracket 1", "Exhibition", "9+ turns", 0),
+             new(2, "Core", "Bracket 2", "Core", "8+ turns", 0),
+             new(3, "Upgraded", "Bracket 3", "Upgraded", "6+ turns", 3),
+             new(4, "Optimized", "Bracket 4", "Optimized", "4+ turns", -1),
+             new(5, "cEDH", "Bracket 5", "cEDH", "Any turn", -1)]);
+    }
+
+    private static (List<DeckEntry> Entries, List<ScryfallCard> Cards) Fixture()
+    {
+        List<DeckEntry> entries =
+        [
+            Entry("Kinnan, Bonder Prodigy", 1, "commander"),
+            Land("Forest", 18),
+            Land("Island", 18),
+            Entry("Arcane Signet", 1, "mainboard"),
+            Entry("Cultivate", 1, "mainboard"),
+        ];
+        for (int i = 0; i < 20; i++)
+        {
+            entries.Add(Entry($"Filler Spell {i}", 1, "mainboard"));
+        }
+
+        List<ScryfallCard> cards =
+        [
+            BasicLand("Forest", "G"),
+            BasicLand("Island", "U"),
+            Spell("Kinnan, Bonder Prodigy", "{G}{U}", 2, "Legendary Creature — Human Druid"),
+            Spell("Arcane Signet", "{2}", 2, "Artifact"),
+            Spell("Cultivate", "{2}{G}", 3, "Sorcery"),
+        ];
+        for (int i = 0; i < 20; i++)
+        {
+            cards.Add(Spell($"Filler Spell {i}", "{2}", 3, "Sorcery"));
+        }
+
+        return (entries, cards);
+    }
+
+    private static DeckEntry Entry(string name, int qty, string board) => new()
+    {
+        Name = name,
+        NormalizedName = name.ToLowerInvariant(),
+        Quantity = qty,
+        Board = board,
+    };
+
+    private static DeckEntry Land(string name, int qty) => Entry(name, qty, "mainboard");
+
+    private static ScryfallCard BasicLand(string name, string color) => new(
+        Name: name, ManaCost: null, TypeLine: $"Basic Land — {name}", OracleText: null,
+        Power: null, Toughness: null, Keywords: null, ColorIdentity: null,
+        SetCode: null, SetName: null, CollectorNumber: null, CardFaces: null, Id: null,
+        Layout: "normal", Cmc: 0, ProducedMana: new[] { color }, Rarity: "common");
+
+    private static ScryfallCard Spell(string name, string manaCost, double cmc, string typeLine) => new(
+        Name: name, ManaCost: manaCost, TypeLine: typeLine, OracleText: "...",
+        Power: null, Toughness: null, Keywords: null, ColorIdentity: null,
+        SetCode: null, SetName: null, CollectorNumber: null, CardFaces: null, Id: null,
+        Layout: "normal", Cmc: cmc, ProducedMana: null, Rarity: "rare");
+
+    private sealed class FakeLoader : IDeckEntryLoader
+    {
+        private readonly List<DeckEntry> _entries;
+        public int SourceCalls { get; private set; }
+
+        public FakeLoader(List<DeckEntry> entries)
+        {
+            _entries = entries;
+        }
+
+        public Task<DeckSourceLoadResult> LoadFromSourceAsync(
+            string deckSource,
+            UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
+            CancellationToken cancellationToken = default)
+        {
+            SourceCalls++;
+            return Task.FromResult(new DeckSourceLoadResult(_entries, null, null));
+        }
+
+        public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
+            => throw new System.NotSupportedException();
+
+        public void ValidateCommanderDeckSize(string systemName, IReadOnlyList<DeckEntry> entries, int requiredDeckSize = 100)
+        {
+        }
+    }
+
+    private sealed class FakeResolver : IScryfallCardResolver
+    {
+        private readonly List<ScryfallCard> _cards;
+
+        public FakeResolver(List<ScryfallCard> cards)
+        {
+            _cards = cards;
+        }
+
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted = null)
+            => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            {
+                StatusCode = HttpStatusCode.OK,
+                Data = new ScryfallCollectionResponse(_cards, null),
+            });
+
+        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+            => Task.FromResult(_cards.FirstOrDefault(card => string.Equals(card.Name, cardName, System.StringComparison.OrdinalIgnoreCase)));
+
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+            => Task.FromResult<ScryfallCard?>(null);
+
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
+            => Task.FromResult(_cards.FirstOrDefault(card => string.Equals(card.Name, cardName, System.StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider
+    {
+        private readonly IReadOnlyDictionary<int, ManabaseBracketBaseline> _rows;
+        private readonly IReadOnlyDictionary<string, ManabaseCommanderBaseline> _commanderRows;
+
+        public FakeManabaseBaselineProvider(
+            IReadOnlyDictionary<int, ManabaseBracketBaseline> rows,
+            IReadOnlyDictionary<string, ManabaseCommanderBaseline>? commanderRows = null)
+        {
+            _rows = rows;
+            _commanderRows = commanderRows is null
+                ? new Dictionary<string, ManabaseCommanderBaseline>(System.StringComparer.Ordinal)
+                : commanderRows.Values.ToDictionary(
+                    row => ManabaseCommanderKey.Create(row.Name, row.PartnerName),
+                    row => row,
+                    System.StringComparer.Ordinal);
+        }
+
+        public void EnsureLoaded()
+        {
+        }
+
+        public ManabaseBracketBaseline? TryGetBracketBaseline(int bracket)
+            => _rows.TryGetValue(bracket, out ManabaseBracketBaseline? row) ? row : null;
+
+        public ManabaseCommanderBaseline? TryGetCommanderBaseline(IReadOnlyList<string> commanderNames)
+            => commanderNames.Count is 1 or 2
+                && _commanderRows.TryGetValue(
+                    commanderNames.Count == 2
+                        ? ManabaseCommanderKey.Create(commanderNames[0], commanderNames[1])
+                        : ManabaseCommanderKey.Create(commanderNames[0]),
+                    out ManabaseCommanderBaseline? row)
+                    ? row
+                    : null;
+    }
+
+    private sealed class RecordingCollectionProtocol : IScryfallCollectionProtocol
+    {
+        private readonly IReadOnlyList<ScryfallCard> _cards;
+
+        public RecordingCollectionProtocol(IReadOnlyList<ScryfallCard> cards)
+        {
+            _cards = cards;
+        }
+
+        public List<ScryfallCollectionProtocolRequest> Requests { get; } = [];
+
+        public Task<ScryfallCollectionProtocolResponse> ResolveAsync(
+            ScryfallCollectionProtocolRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new ScryfallCollectionProtocolResponse(HttpStatusCode.OK, _cards, [], HasPayload: true));
+        }
+    }
+
+    private sealed class EmptyCedhBaseline : ICedhLandBaselineProvider
+    {
+        public void EnsureLoaded() { }
+        public bool TryGetBaseline(IReadOnlyList<string> commanderNames, out double mean, out int n, out double sd, out string? generated)
+        {
+            mean = sd = 0;
+            n = 0;
+            generated = null;
+            return false;
+        }
+    }
+
+    private sealed class FakeCategoryKnowledgeReader : ICategoryKnowledgeReader
+    {
+        public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CategoryKnowledgeRow>>([]);
+
+        public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CategoryKnowledgeRow>>([]);
+
+        public Task<IReadOnlyList<CategoryKnowledgeRow>> GetCategoryRowsForCommanderAsync(string commanderName, int maxRows, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CategoryKnowledgeRow>>([]);
+
+        public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsForCommanderAsync(string commanderName, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int>());
+
+        public Task<int> GetProcessedDeckCountAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+        public Task<int> GetCommanderDeckCountAsync(string commanderName, CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+        public Task<IReadOnlyList<string>> GetCategoriesAsync(string cardName, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<IReadOnlyDictionary<string, int>> GetCategoryDeckCountsAsync(string cardName, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int>());
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(cardNames.Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(name => name, _ => (IReadOnlyList<string>)Array.Empty<string>(), StringComparer.OrdinalIgnoreCase));
+
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CategoryLookupOptions options, CancellationToken cancellationToken = default)
+            => GetCategoriesForNamesAsync(cardNames, cancellationToken);
+
+        public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new CardDeckTotals(0, new Dictionary<string, int>()));
     }
 
     private sealed class FakeBracketClassifier(int bracket) : IBracketClassificationService

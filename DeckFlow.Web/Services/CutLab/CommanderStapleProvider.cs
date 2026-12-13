@@ -33,9 +33,12 @@ public sealed class CommanderStapleProvider : ICommanderStapleProvider
 
     /// <summary>DI constructor — locates <c>Data/commander-staples/latest.json</c> in the content root.</summary>
     public CommanderStapleProvider(IWebHostEnvironment env, ILogger<CommanderStapleProvider>? logger = null)
-        : this(Path.Combine(env.ContentRootPath, "Data", "commander-staples", "latest.json"), logger)
+        : this(DataFilePathFor(env.ContentRootPath), logger)
     {
     }
+
+    internal static string DataFilePathFor(string contentRootPath) =>
+        Path.Combine(contentRootPath, "Data", "commander-staples", "latest.json");
 
     /// <summary>Test-seam constructor with an explicit staple snapshot path.</summary>
     internal CommanderStapleProvider(string dataFilePath, ILogger? logger = null)

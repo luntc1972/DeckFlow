@@ -1,7 +1,7 @@
 name: CI
 
-# Build + test gate. Runs the .NET solution build, both xUnit suites, and the
-# browser-side Vitest suite. The C# build invokes the local TypeScript compiler
+# CI gate: format checks, .NET + Vitest unit tests, five Playwright shards,
+# and a merged HTML report. The C# build invokes the local TypeScript compiler
 # (node ./node_modules/typescript/bin/tsc via the CompileTypeScriptAssets MSBuild
 # target), so `npm ci` MUST run before `dotnet build` to populate node_modules.
 # Postgres + Scryfall integration tests self-skip unless their env flags are set,
@@ -10,6 +10,11 @@ name: CI
 on:
   push:
   pull_request:
+
+# Why: main gives every commit its own run so none is cancelled or skipped; branches cancel stale runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # If branch protection requires named checks, include `format-gate` there.
@@ -40,8 +45,7 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
 
-  build-and-test:
-    # Why: ubuntu-latest now resolves to 26.04, which Playwright 1.60 cannot install browsers on.
+  unit-tests:
     runs-on: ubuntu-24.04
 
     steps:
@@ -53,10 +57,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Setup Node 20
+      - name: Setup Node 24
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: DeckFlow.Web/package-lock.json
 
@@ -81,23 +85,223 @@ jobs:
         working-directory: DeckFlow.Web
         run: npm test
 
-      - name: Install Playwright browser
-        working-directory: DeckFlow.Web
-        run: npx playwright install --with-deps chromium webkit
+  e2e:
+    # Why: the pinned Playwright cannot install browsers on ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
+    name: e2e (shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1, 2, 3, 4, 5]
+        shardTotal: [5]
+    env:
+      # Why: shards are contiguous count ranges, with slow cut-lab specs first in each Chromium project. These range sizes balance duration in run 48835540904.
+      # Why: the weight count must equal shardTotal. Recompute the weights when shard job times drift more than ~1.5m apart.
+      PWTEST_SHARD_WEIGHTS: '140:153:240:52:306'
 
-      - name: Run Playwright E2E smoke
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: DeckFlow.Web/package-lock.json
+
+      - name: Install web npm deps (TypeScript compiler + Vitest)
         working-directory: DeckFlow.Web
-        run: npm run e2e
+        run: npm ci
+
+      # Why: browser builds follow the installed version, not the package.json range.
+      - name: Resolve Playwright version
+        id: pw-version
+        working-directory: DeckFlow.Web
+        run: |
+          version=$(node -p "require('./node_modules/@playwright/test/package.json').version")
+          echo "key=playwright-browsers-${{ runner.os }}-ubuntu-24.04-${version}" >> "$GITHUB_OUTPUT"
+
+      # Why: browser builds are distro-specific, so the key includes the pinned runner image.
+      - name: Restore Playwright browser cache
+        id: pw-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.pw-version.outputs.key }}
+
+      - name: Restore Web dependencies
+        run: dotnet restore DeckFlow.Web/DeckFlow.Web.csproj
+
+      # Why: shards need only Web (and its Core reference), and the webServers run Release --no-build.
+      - name: Build Web app
+        run: dotnet build DeckFlow.Web/DeckFlow.Web.csproj -c Release --no-restore -nodeReuse:false
+
+      # Why: the Azure mirror stalled for 1007s at ~142 kB/s without errors, so apt retries cannot help. Cap each attempt and retry once without Azure.
+      # Why: run as root under timeout -s KILL to reach apt-get and dpkg. Sweep processes that left the process group.
+      - name: Install Playwright OS dependencies
+        working-directory: DeckFlow.Web
+        timeout-minutes: 8
+        run: |
+          attempt1=150
+          attempt2=210
+          recover=60
+          settle=20
+          node_bin=$(command -v node)
+          pw_cli="$PWD/node_modules/@playwright/test/cli.js"
+
+          install_deps() {
+            sudo timeout -s KILL "$1" "$node_bin" "$pw_cli" install-deps chromium webkit
+          }
+
+          if install_deps "$attempt1"; then
+            exit 0
+          fi
+
+          echo "::notice title=Playwright OS deps::First attempt failed or timed out. Retrying without the Azure apt mirror after recovery."
+          sudo pkill -KILL -x apt-get || true
+          sudo pkill -KILL -x dpkg || true
+          sudo pkill -KILL -f '/usr/lib/apt/method[s]/' || true
+          sudo pkill -KILL -f 'install-dep[s] chromium webkit' || true
+
+          for ((waited = 0; ; waited++)); do
+            if sudo pgrep -x apt-get || sudo pgrep -x dpkg || sudo pgrep -f '/usr/lib/apt/method[s]/'; then
+              if (( waited >= settle )); then
+                echo "::error title=Playwright OS deps::Apt processes did not exit after ${settle}s."
+                exit 1
+              fi
+              sleep 1
+            else
+              break
+            fi
+          done
+
+          sudo timeout -s KILL "$recover" dpkg --configure -a || true
+
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt
+          fi
+
+          apt_sources=()
+          for path in /etc/apt/sources.list /etc/apt/sources.list.d; do
+            if [ -e "$path" ]; then
+              apt_sources+=("$path")
+            fi
+          done
+          if (( ${#apt_sources[@]} )); then
+            mapfile -t azure_sources < <(sudo grep -rlsE 'https?://azure\.archive\.ubuntu\.com' -- "${apt_sources[@]}" || true)
+            for path in "${azure_sources[@]}"; do
+              sudo sed -i -E 's#https?://azure\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g' "$path"
+            done
+          fi
+
+          install_deps "$attempt2"
+
+      # Why: the cache key pins the Playwright version, so a hit already holds these browsers.
+      - name: Download Playwright browsers
+        if: ${{ steps.pw-cache.outputs.cache-hit != 'true' }}
+        working-directory: DeckFlow.Web
+        timeout-minutes: 5
+        run: npx playwright install chromium webkit
+
+      # Why: only shard 1 saves on a miss; saving before tests preserves the cache if tests fail.
+      - name: Save Playwright browser cache
+        uses: actions/cache/save@v6
+        if: ${{ matrix.shardIndex == 1 && steps.pw-cache.outputs.cache-hit != 'true' }}
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.pw-version.outputs.key }}
+
+      # Why: shard weights are an internal Playwright API. Compare weighted and count-based listings to warn if Playwright silently falls back.
+      - name: Check Playwright still applies shard weights
+        working-directory: DeckFlow.Web
+        continue-on-error: true
+        run: |
+          set +e
+          shard="${{ matrix.shardIndex }}/${{ matrix.shardTotal }}"
+          weighted=$(npx playwright test --list --shard="$shard" --reporter=list 2>/dev/null)
+          weighted_status=$?
+          counted=$(env -u PWTEST_SHARD_WEIGHTS npx playwright test --list --shard="$shard" --reporter=list 2>/dev/null)
+          counted_status=$?
+          weighted=$(grep '^  \[' <<< "$weighted")
+          counted=$(grep '^  \[' <<< "$counted")
+
+          if (( weighted_status != 0 || counted_status != 0 )) || [ -z "$weighted" ] || [ -z "$counted" ]; then
+            echo "::warning title=Shard weights probe failed::Shard $shard could not compare test listings (weighted status $weighted_status, counted status $counted_status)."
+          elif [ "$weighted" = "$counted" ]; then
+            echo "::warning title=Shard weights ignored::Playwright no longer applies PWTEST_SHARD_WEIGHTS. Shard $shard fell back to equal test counts. Re-derive the weights."
+          else
+            echo "Playwright applied shard weights on shard $shard."
+          fi
+          exit 0
+
+      # Why: in CI only, CLI --reporter overrides the config reporter, leaving playwright.config.ts untouched for local runs; the legality-stub web server starts on every shard, but its tests run on one shard.
+      - name: Run Playwright E2E shard
+        working-directory: DeckFlow.Web
+        run: npm run e2e -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --reporter=github,blob
         env:
           CI: 'true'
           FEEDBACK_ADMIN_USER: 'admin'
           FEEDBACK_ADMIN_PASSWORD: 'changeme-local'
 
+      - name: Upload Playwright blob report
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: blob-report-${{ matrix.shardIndex }}
+          path: DeckFlow.Web/blob-report/
+          retention-days: 1
+          if-no-files-found: ignore
+
+      - name: Upload Playwright test results
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-test-results-${{ matrix.shardIndex }}
+          path: DeckFlow.Web/test-results/
+          if-no-files-found: ignore
+
+  e2e-report:
+    runs-on: ubuntu-24.04
+    needs: e2e
+    if: ${{ !cancelled() }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: DeckFlow.Web/package-lock.json
+
+      - name: Install web npm deps
+        working-directory: DeckFlow.Web
+        run: npm ci
+
+      - name: Download Playwright blob reports
+        uses: actions/download-artifact@v8
+        with:
+          pattern: blob-report-*
+          merge-multiple: true
+          path: DeckFlow.Web/all-blob-reports
+
+      - name: Merge Playwright reports
+        if: ${{ hashFiles('DeckFlow.Web/all-blob-reports/**') != '' }}
+        working-directory: DeckFlow.Web
+        run: npx playwright merge-reports --reporter=html,dot ./all-blob-reports
+
       - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
-        if: always()
+        uses: actions/upload-artifact@v7
+        if: ${{ hashFiles('DeckFlow.Web/all-blob-reports/**') != '' }}
         with:
           name: playwright-report
-          path: |
-            DeckFlow.Web/playwright-report/
-            DeckFlow.Web/test-results/
+          path: DeckFlow.Web/playwright-report/
+          if-no-files-found: ignore

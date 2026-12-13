@@ -12,6 +12,7 @@ using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
+using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.AspNetCore.Http;
@@ -416,6 +417,54 @@ public sealed class ManabaseBracketResolutionTests
         return await service.AnalyzeAsync("paste", "Baseline Deck", options);
     }
 
+    [Fact]
+    public async Task RunAsync_AutoClassify_FetchesDeckOnce()
+    {
+        var (entries, cards) = Fixture();
+        var inner = new FakeLoader(entries);
+        var memo = new MemoizingDeckEntryLoader(inner);
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [ManabaseAnalysisService.BaselineFlagKey] = true,
+        });
+        var spellbook = new EmptySpellbook();
+        var classifier = new BracketClassificationService(memo, spellbook, new EmptyCatalog(),
+            new BracketPromptVariantRegistry([new ChatGptBracketPromptVariant(), new ClaudeBracketPromptVariant(), new GeminiBracketPromptVariant()]),
+            NullLogger<BracketClassificationService>.Instance);
+        var analyzer = new ManabaseAnalysisService(memo, new FakeResolver(cards), flags,
+            spellbook: spellbook,
+            manabaseBaseline: new FakeManabaseBaselineProvider(new Dictionary<int, ManabaseBracketBaseline>
+            {
+                [2] = new() { Bracket = 2, AvgLands = 36, DeckCount = 100 },
+            }, null));
+        var runner = new ManabaseRunService(analyzer, flags, classifier, NullLogger<ManabaseRunService>.Instance);
+        var result = await runner.RunAsync(new ManabaseRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "fixture",
+        }, null);
+        Assert.Equal(1, inner.SourceCalls);
+        Assert.Equal(2, result.RequestedBracket);
+        Assert.Equal(ManabaseBracketSource.Auto, result.RequestedBracketSource);
+        Assert.Equal(ManabaseBracketSource.Auto, result.Analysis.CommunityBaseline?.BracketSource);
+    }
+
+    private sealed class EmptySpellbook : ICommanderSpellbookService
+    {
+        public Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
+            => Task.FromResult<CommanderSpellbookResult?>(null);
+    }
+
+    private sealed class EmptyCatalog : IGameChangerCatalogService
+    {
+        public GameChangerCatalog GetCatalog() => new(new System.DateOnly(2026, 2, 9), [], [], [],
+            [new(1, "Exhibition", "Bracket 1", "Exhibition", "9+ turns", 0),
+             new(2, "Core", "Bracket 2", "Core", "8+ turns", 0),
+             new(3, "Upgraded", "Bracket 3", "Upgraded", "6+ turns", 3),
+             new(4, "Optimized", "Bracket 4", "Optimized", "4+ turns", -1),
+             new(5, "cEDH", "Bracket 5", "cEDH", "Any turn", -1)]);
+    }
+
     private static ManabaseController BuildController(
         IManabaseAnalysisService service,
         FakeFeatureFlagCache? featureFlags = null,
@@ -537,6 +586,7 @@ public sealed class ManabaseBracketResolutionTests
     private sealed class FakeLoader : IDeckEntryLoader
     {
         private readonly List<DeckEntry> _entries;
+        public int SourceCalls { get; private set; }
 
         public FakeLoader(List<DeckEntry> entries)
         {
@@ -547,7 +597,10 @@ public sealed class ManabaseBracketResolutionTests
             string deckSource,
             UnrecognizedPasteBehavior unrecognizedBehavior = UnrecognizedPasteBehavior.ThrowNotRecognized,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(new DeckSourceLoadResult(_entries, null, null));
+        {
+            SourceCalls++;
+            return Task.FromResult(new DeckSourceLoadResult(_entries, null, null));
+        }
 
         public Task<List<DeckEntry>> LoadAsync(DeckLoadRequest request, CancellationToken cancellationToken = default)
             => throw new System.NotSupportedException();

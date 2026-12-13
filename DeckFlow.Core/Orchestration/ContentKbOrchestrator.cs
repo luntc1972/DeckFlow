@@ -467,21 +467,10 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var source in sources)
         {
-            IReadOnlyList<PendingDistillVideo> pending;
+            IReadOnlyList<PendingDistillProjection> pending;
             try
             {
-                var projected = await _videoStore.ListPendingDistillDisplayAsync(source.Id, cancellationToken).ConfigureAwait(false);
-                pending = projected
-                    .Select(
-                        video => new PendingDistillVideo
-                        {
-                            YoutubeVideoId = video.YoutubeVideoId ?? string.Empty,
-                            Title = video.Title,
-                            VideoUrl = video.VideoUrl,
-                            PublishedUtc = video.PublishedUtc,
-                            DistillStatus = video.DistillStatus,
-                        })
-                    .ToList();
+                pending = await _videoStore.ListPendingDistillDisplayAsync(source.Id, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -496,7 +485,15 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
                     continue;
                 }
 
-                results.Add(video);
+                results.Add(new PendingDistillVideo
+                {
+                    YoutubeVideoId = video.YoutubeVideoId,
+                    Title = video.Title,
+                    VideoUrl = video.VideoUrl,
+                    PublishedUtc = video.PublishedUtc,
+                    DistillStatus = video.DistillStatus,
+                    DistillReason = video.DistillReason,
+                });
             }
         }
 
@@ -1106,7 +1103,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             if (string.Equals(classification.Verdict, "drop", StringComparison.OrdinalIgnoreCase))
             {
                 var (naturalKeyType, naturalKeyValue) = GetContentNaturalKeyInfo(video);
-                await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFiltered, cancellationToken).ConfigureAwait(false);
+                await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFiltered, classification.Reason, cancellationToken).ConfigureAwait(false);
                 await _videoStore.ClearDistillOutputAsync(video.Id, cancellationToken).ConfigureAwait(false);
 
                 var existingIndexRow = await _indexStore
@@ -1124,38 +1121,54 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
 
             await _videoStore.ClearDistillOutputAsync(video.Id, cancellationToken).ConfigureAwait(false);
 
-            if (!isSubscriptionProvider && await _llmLedger.WouldExceedCapAsync(
-                DistillationValidation.ComputeProjectedCallCostUsd(transcript.Body, DistillationValidation.CombinedMaxOutputTokens),
-                monthKey,
-                cancellationToken).ConfigureAwait(false))
+            CombinedExtractionResult combined;
+            IReadOnlyList<ClipItem> validClips;
+            var attempt = 0;
+            do
             {
-                return await MarkSkippedOverCapAsync(
+                if (!isSubscriptionProvider && await _llmLedger.WouldExceedCapAsync(
+                    DistillationValidation.ComputeProjectedCallCostUsd(transcript.Body, DistillationValidation.CombinedMaxOutputTokens),
+                    monthKey,
+                    cancellationToken).ConfigureAwait(false))
+                {
+                    return await MarkSkippedOverCapAsync(
+                        video.Id,
+                        naturalKey,
+                        "llm monthly cap would be exceeded before combined extraction for " + naturalKey,
+                        llmCalls,
+                        llmSpend,
+                        progress,
+                        cancellationToken).ConfigureAwait(false);
+                }
+
+                combined = await _distiller.ExtractCombinedAsync(transcript.Body, cancellationToken).ConfigureAwait(false);
+                var combinedCost = isSubscriptionProvider ? 0m : LlmSpendLedger.ComputeCostUsd(combined.Usage.InputTokens, combined.Usage.OutputTokens);
+                await _llmLedger.RecordCallAsync(
                     video.Id,
-                    naturalKey,
-                    "llm monthly cap would be exceeded before combined extraction for " + naturalKey,
-                    llmCalls,
-                    llmSpend,
-                    progress,
+                    combined.Usage.InputTokens,
+                    combined.Usage.OutputTokens,
+                    combinedCost,
+                    monthKey,
                     cancellationToken).ConfigureAwait(false);
+                llmCalls++;
+                llmSpend += combinedCost;
+
+                validClips = DistillationValidation.SanitizeClips(combined.Clips);
+                attempt++;
+                // Why: Allow one more extraction when too few clips survive without letting retries run up spend.
+            }
+            while (validClips.Count < DistillationValidation.MinClipCount && attempt < 2);
+
+            if (validClips.Count < DistillationValidation.MinClipCount)
+            {
+                throw new InvalidOperationException($"only {validClips.Count} valid clips after dropping over-cap excerpts");
             }
 
-            var combined = await _distiller.ExtractCombinedAsync(transcript.Body, cancellationToken).ConfigureAwait(false);
-            var combinedCost = isSubscriptionProvider ? 0m : LlmSpendLedger.ComputeCostUsd(combined.Usage.InputTokens, combined.Usage.OutputTokens);
-            await _llmLedger.RecordCallAsync(
-                video.Id,
-                combined.Usage.InputTokens,
-                combined.Usage.OutputTokens,
-                combinedCost,
-                monthKey,
-                cancellationToken).ConfigureAwait(false);
-            llmCalls++;
-            llmSpend += combinedCost;
-
             var summary = new SummaryResult(combined.Summary, combined.Usage);
-            var clips = new ClipsResult(combined.Clips, combined.Usage);
+            var clips = new ClipsResult(validClips, combined.Usage);
 
             DistillationValidation.ValidateSummary(combined.Summary);
-            DistillationValidation.ValidateClips(combined.Clips);
+            DistillationValidation.ValidateClips(clips.Clips);
             var archetypeTags = FilterTags(ContentTagDimension.Archetype, combined.Archetype);
             var bracketTags = FilterTags(ContentTagDimension.Bracket, combined.Bracket);
             var cardCategoryTags = FilterTags(ContentTagDimension.CardCategory, combined.CardCategory);
@@ -1259,9 +1272,10 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFailed, cancellationToken).ConfigureAwait(false);
+            var reason = DistillationValidation.NormalizeReason(exception.Message, 300);
+            await _videoStore.SetDistillStatusAsync(video.Id, DistillationValidation.DistillStatusFailed, reason, cancellationToken).ConfigureAwait(false);
             _logger.LogError(exception, "distill failed {VideoId}", naturalKey);
-            progress?.Report($"distill failed {naturalKey} ({sw.Elapsed.TotalSeconds:F1}s)");
+            progress?.Report($"distill failed {naturalKey}: {reason} ({sw.Elapsed.TotalSeconds:F1}s)");
             return DistillVideoOutcome.Failed(llmCalls, llmSpend, naturalKey);
         }
     }

@@ -2,6 +2,7 @@ using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.Bracket;
+using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,13 +22,15 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
 
         Assert.DoesNotContain(services, x => x.ServiceType == typeof(IWebHostEnvironment));
-        foreach (var type in new[] { typeof(ICedhLandBaselineProvider), typeof(IManabaseBaselineProvider), typeof(IGameChangerCatalogService) })
+        foreach (var type in new[] { typeof(ICedhLandBaselineProvider), typeof(IManabaseBaselineProvider), typeof(IGameChangerCatalogService), typeof(IRoleFloorBaselineProvider), typeof(ICommanderStapleProvider) })
         {
             Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, x => x.ServiceType == type).Lifetime);
         }
 
         using var provider = services.BuildServiceProvider();
         Assert.NotNull(provider.GetRequiredService<ICedhLandBaselineProvider>());
+        Assert.NotNull(provider.GetRequiredService<IRoleFloorBaselineProvider>());
+        Assert.NotNull(provider.GetRequiredService<ICommanderStapleProvider>());
         Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
         Assert.NotEmpty(provider.GetRequiredService<IGameChangerCatalogService>().GetCatalog().GameChangers);
     }
@@ -67,6 +70,8 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         Assert.Equal(Path.Combine(root, "Data", "cedh-land-baseline", "latest.json"), CedhLandBaselineProvider.DataFilePathFor(root));
         Assert.Equal(Path.Combine(root, "Data", "manabase-baseline", "latest.json"), ManabaseBaselineProvider.DataFilePathFor(root));
         Assert.Equal(Path.Combine(root, "Data", "bracket-data.json"), GameChangerCatalogService.DataFilePathFor(root));
+        Assert.Equal(Path.Combine(root, "Data", "role-floor-baseline", "latest.json"), RoleFloorBaselineProvider.DataFilePathFor(root));
+        Assert.Equal(Path.Combine(root, "Data", "commander-staples", "latest.json"), CommanderStapleProvider.DataFilePathFor(root));
     }
 
     [Fact]

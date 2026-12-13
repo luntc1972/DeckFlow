@@ -280,11 +280,14 @@ public partial class Program
         // dependencies are singletons, so it is registered as a singleton too.
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.ReviewCoordinator>();
         // Why: Harvest page collaborators (Phase 82 SRP split), each owning the I/O for one
-        // concern while the page keeps the markup-bound state. All dependencies are singletons
-        // except CreatorManagementCoordinator's IContentMaintenanceOrchestrator (scoped) — that
-        // one is registered scoped to avoid a captive dependency, same reasoning as
-        // PublishCoordinator above.
+        // concern while the page keeps the markup-bound state. VideoExclusionCoordinator is scoped
+        // because it uses the scoped IContentMaintenanceOrchestrator.
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestQueueCoordinator>();
+        // Why: one state per circuit preserves in-app navigation state and isolates browser tabs and users.
+        // A full reload creates a new circuit with fresh state.
+        builder.Services.AddScoped<DeckFlow.Studio.ViewModels.HarvestSessionState>();
+        // Why: exclusion changes use the scoped HarvestSessionState and IContentMaintenanceOrchestrator.
+        builder.Services.AddScoped<DeckFlow.Studio.ViewModels.VideoExclusionCoordinator>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestJobRunner>();
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.AutoApproveSettingsCoordinator>();
         builder.Services.AddSingleton(TimeProvider.System);

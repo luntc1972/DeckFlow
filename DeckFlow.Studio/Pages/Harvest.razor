@@ -1,5 +1,5 @@
 @page "/harvest"
-@implements IDisposable
+@inherits StudioCancellableComponentBase
 @using DeckFlow.Core.Content
 @using DeckFlow.Core.Integration
 @using DeckFlow.Core.Orchestration
@@ -24,11 +24,12 @@
 
 <article class="content px-4">
 
+    @* Base href="/" resolves bare fragments to the site root. Prefix each link with harvest to stay on this page. *@
     <nav class="harvest-section-nav" aria-label="Harvest sections">
-        <a class="harvest-section-link" href="#harvest-browse">Browse</a>
-        <a class="harvest-section-link" href="#harvest-queue">Paste Queue</a>
-        <a class="harvest-section-link" href="#harvest-run">Harvest</a>
-        <a class="harvest-section-link" href="#harvest-distill">Distill</a>
+        <a class="harvest-section-link" href="harvest#harvest-browse">Browse</a>
+        <a class="harvest-section-link" href="harvest#harvest-queue">Paste Queue</a>
+        <a class="harvest-section-link" href="harvest#harvest-run">Harvest</a>
+        <a class="harvest-section-link" href="harvest#harvest-distill">Distill</a>
     </nav>
 
     @* ─── Section 1: Channel or Playlist Browse (HARV-01) ─── *@
@@ -117,7 +118,7 @@
                 <div class="alert alert-danger py-2">@_channelBrowseError</div>
             }
 
-            @if (!string.IsNullOrEmpty(_blockError))
+            @if (!_pendingActionError && !string.IsNullOrEmpty(_blockError))
             {
                 <div class="alert alert-danger py-2">@_blockError</div>
             }
@@ -217,37 +218,11 @@
                                     <td class="text-nowrap">@(vm.PublishedUtc?.ToString("yyyy-MM-dd") ?? "—")</td>
                                     <td><StatusBadge Status="vm.Status" /></td>
                                     <td>
-                                        @if (!vm.PendingBlock)
-                                        {
-                                            <button class="btn btn-sm btn-outline-secondary me-1 btn-table-action"
-                                                    @onclick="() => SkipVideoAsync(vm)"
-                                                    disabled="@IsBusy"
-                                                    aria-label="Skip @vm.Title">
-                                                Skip
-                                            </button>
-                                            <button class="btn btn-sm btn-outline-danger btn-table-action"
-                                                    @onclick="() => BeginBlock(vm)"
-                                                    disabled="@(IsBusy || vm.Status == VideoStatus.Blocked)"
-                                                    aria-label="Block @vm.Title">
-                                                Block Video
-                                            </button>
-                                        }
-                                        else
-                                        {
-                                            <button class="btn btn-sm btn-danger btn-table-action"
-                                                    @ref="_confirmBlockButton"
-                                                    @onclick="() => ConfirmBlockAsync(vm)"
-                                                    disabled="@IsBusy"
-                                                    aria-label="Confirm block @vm.Title">
-                                                Confirm Block
-                                            </button>
-                                            <button class="btn btn-sm btn-outline-secondary ms-1 btn-table-action"
-                                                    @onclick="() => vm.PendingBlock = false"
-                                                    aria-label="Keep @vm.Title">
-                                                Keep Video
-                                            </button>
-                                            <span class="text-danger small ms-2">This will delete KB artifacts.</span>
-                                        }
+                                        <VideoRowActions @key="vm"
+                                                         Video="vm"
+                                                         IsBusy="IsBusy"
+                                                         OnSkip="SkipVideoAsync"
+                                                         OnConfirmBlock="ConfirmBlockAsync" />
                                     </td>
                                 </tr>
                             }
@@ -598,7 +573,16 @@
                 {
                     <div class="alert alert-info py-2 mt-2 mb-0">@_pendingDistillMessage</div>
                 }
+                else if (_pendingLoadSettled && _pendingLoaded && _pendingDistillVideos.Count == 0)
+                {
+                    <div class="alert alert-info py-2 mt-2 mb-0">No harvested videos pending distill.</div>
+                }
             </div>
+
+            @if (_pendingActionError && !string.IsNullOrEmpty(_blockError))
+            {
+                <div class="alert alert-danger py-2">@_blockError</div>
+            }
 
             @if (_pendingLoaded && _pendingDistillVideos.Count > 0)
             {
@@ -615,6 +599,7 @@
                                 <th scope="col">Title</th>
                                 <th scope="col">Published</th>
                                 <th scope="col">Status</th>
+                                <th scope="col">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -629,9 +614,20 @@
                                     </td>
                                     <td>
                                         <a href="@vm.Url" target="_blank" rel="noopener noreferrer">@vm.Title</a>
+                                        @if ((vm.Status is VideoStatus.Failed or VideoStatus.Filtered) && !string.IsNullOrWhiteSpace(vm.StatusReason))
+                                        {
+                                            <div class="small text-muted">@vm.StatusReason</div>
+                                        }
                                     </td>
                                     <td class="text-nowrap">@(vm.PublishedUtc?.ToString("yyyy-MM-dd") ?? "—")</td>
                                     <td><StatusBadge Status="vm.Status" /></td>
+                                    <td>
+                                        <VideoRowActions @key="vm"
+                                                         Video="vm"
+                                                         IsBusy="IsBusy"
+                                                         OnSkip="SkipVideoAsync"
+                                                         OnConfirmBlock="ConfirmBlockAsync" />
+                                    </td>
                                 </tr>
                             }
                         </tbody>
@@ -642,7 +638,7 @@
             @{
                 var allSelectedForDistill = GetAllSelectedForDistill();
                 // Why: pending rows previously filtered by the classifier are safe to distill again with no re-distill confirm.
-                var distillHarvested = allSelectedForDistill.Where(v => v.Status == VideoStatus.Harvested || v.Status == VideoStatus.Filtered).ToList();
+                var distillHarvested = allSelectedForDistill.Where(v => v.Status is VideoStatus.Harvested or VideoStatus.Filtered or VideoStatus.Failed).ToList();
                 var distillAlreadyDistilled = allSelectedForDistill.Where(v => v.Status == VideoStatus.Distilled).ToList();
                 var readyCount = distillHarvested.Count;
                 var alreadyDistilledCount = distillAlreadyDistilled.Count;
@@ -658,7 +654,7 @@
             @* Pre-conditions: ready count + cap display *@
             <div class="mb-3">
                 <p>
-                    <strong>Videos ready to distill: @readyCount</strong>
+                    <strong>Videos selected to distill: @readyCount</strong>
                     @if (DistillConfig.IsSubscriptionProvider)
                     {
                         <span class="ms-2 badge bg-info text-dark">Subscription ($0)</span>

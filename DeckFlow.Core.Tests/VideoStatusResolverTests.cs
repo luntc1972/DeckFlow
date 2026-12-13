@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
 using Xunit;
@@ -16,12 +17,21 @@ public sealed class VideoStatusResolverTests
 
     private sealed class FakeBlockedVideoStore : IBlockedVideoStore
     {
-        private readonly bool _isBlocked;
+        private readonly Func<string, CancellationToken, Task<bool>> _isBlockedAsync;
+        private int _lookupCount;
 
-        public FakeBlockedVideoStore(bool isBlocked) => _isBlocked = isBlocked;
+        public FakeBlockedVideoStore(bool isBlocked) : this((_, _) => Task.FromResult(isBlocked)) { }
+
+        public FakeBlockedVideoStore(Func<string, CancellationToken, Task<bool>> isBlockedAsync)
+            => _isBlockedAsync = isBlockedAsync;
+
+        public int LookupCount => Volatile.Read(ref _lookupCount);
 
         public Task<bool> IsBlockedAsync(string youtubeVideoId, CancellationToken cancellationToken = default)
-            => Task.FromResult(_isBlocked);
+        {
+            Interlocked.Increment(ref _lookupCount);
+            return _isBlockedAsync(youtubeVideoId, cancellationToken);
+        }
 
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task AddBlockAsync(string youtubeVideoId, string? reason, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -31,15 +41,23 @@ public sealed class VideoStatusResolverTests
 
     private sealed class FakeSiteIndexStore : IContentSiteIndexStore
     {
-        private readonly ContentSiteIndexRow? _row;
+        private readonly Func<string, ContentSiteIndexRow?> _getRow;
+        private int _lookupCount;
 
-        public FakeSiteIndexStore(ContentSiteIndexRow? row) => _row = row;
+        public FakeSiteIndexStore(ContentSiteIndexRow? row) : this(_ => row) { }
+
+        public FakeSiteIndexStore(Func<string, ContentSiteIndexRow?> getRow) => _getRow = getRow;
+
+        public int LookupCount => Volatile.Read(ref _lookupCount);
 
         public Task<ContentSiteIndexRow?> GetByNaturalKeyAsync(
             string naturalKeyType,
             string naturalKeyValue,
             CancellationToken cancellationToken = default)
-            => Task.FromResult(_row);
+        {
+            Interlocked.Increment(ref _lookupCount);
+            return Task.FromResult(_getRow(naturalKeyValue));
+        }
 
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpsertRowAsync(ContentSiteIndexRow row, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -56,11 +74,24 @@ public sealed class VideoStatusResolverTests
     private sealed class FakeSourceStore : IContentSourceStore
     {
         private readonly IReadOnlyList<ContentSource> _sources;
+        private readonly Exception? _failure;
+        private int _listCount;
 
-        public FakeSourceStore(IReadOnlyList<ContentSource> sources) => _sources = sources;
+        public FakeSourceStore(IReadOnlyList<ContentSource> sources, Exception? failure = null)
+        {
+            _sources = sources;
+            _failure = failure;
+        }
+
+        public int ListCount => Volatile.Read(ref _listCount);
 
         public Task<IReadOnlyList<ContentSource>> ListEnabledSourcesAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(_sources);
+        {
+            Interlocked.Increment(ref _listCount);
+            return _failure is null
+                ? Task.FromResult(_sources)
+                : Task.FromException<IReadOnlyList<ContentSource>>(_failure);
+        }
 
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<long> InsertSourceAsync(string sourceSlug, string displayName, string sourceType, string sourceUrl, CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -79,7 +110,7 @@ public sealed class VideoStatusResolverTests
         private readonly ContentVideo? _hitResult;
 
         /// <summary>Tracks every (sourceId, youtubeVideoId) pair the resolver called.</summary>
-        public List<(long SourceId, string VideoId)> Lookups { get; } = [];
+        public ConcurrentQueue<(long SourceId, string VideoId)> Lookups { get; } = new();
 
         public FakeVideoStore(long hitSourceId, string hitYoutubeVideoId, ContentVideo? hitResult)
         {
@@ -90,7 +121,7 @@ public sealed class VideoStatusResolverTests
 
         public Task<ContentVideo?> GetVideoByYoutubeIdAsync(long sourceId, string youtubeVideoId, CancellationToken cancellationToken = default)
         {
-            Lookups.Add((sourceId, youtubeVideoId));
+            Lookups.Enqueue((sourceId, youtubeVideoId));
             ContentVideo? result = sourceId == _hitSourceId && youtubeVideoId == _hitYoutubeVideoId
                 ? _hitResult
                 : null;
@@ -313,5 +344,189 @@ public sealed class VideoStatusResolverTests
         var status = await resolver.ResolveStatusAsync("vid005");
 
         Assert.Equal(VideoStatus.NotHarvested, status);
+    }
+
+    [Fact]
+    public async Task ResolveStatusesAsync_MatchesSingleStatusesAndListsSourcesOnce()
+    {
+        var indexRows = new Dictionary<string, ContentSiteIndexRow>
+        {
+            ["blocked"] = MakeIndexRow(),
+            ["distilled"] = MakeIndexRow(),
+            ["approved"] = MakeIndexRow(approvalStatus: "approved"),
+            ["published"] = MakeIndexRow("approved", DateTimeOffset.UtcNow, isVisible: true),
+        };
+        var expected = new Dictionary<string, VideoStatus>
+        {
+            ["blocked"] = VideoStatus.Blocked,
+            ["distilled"] = VideoStatus.Distilled,
+            ["approved"] = VideoStatus.Approved,
+            ["published"] = VideoStatus.Published,
+            ["harvested"] = VideoStatus.Harvested,
+            ["missing"] = VideoStatus.NotHarvested,
+        };
+        var sourceStore = new FakeSourceStore([MakeSource(1), MakeSource(2, "source-two")]);
+        var resolver = new VideoStatusResolver(
+            new FakeBlockedVideoStore((id, _) => Task.FromResult(id == "blocked")),
+            new FakeSiteIndexStore(id => indexRows.GetValueOrDefault(id)),
+            sourceStore,
+            new FakeVideoStore(2, "harvested", MakeVideo(10, "harvested")));
+
+        var statuses = await resolver.ResolveStatusesAsync(expected.Keys.ToArray());
+
+        Assert.Equal(1, sourceStore.ListCount);
+        Assert.Equal(expected.Count, statuses.Count);
+        foreach (var (id, expectedStatus) in expected)
+        {
+            Assert.Equal(expectedStatus, statuses[id]);
+            Assert.Equal(await resolver.ResolveStatusAsync(id), statuses[id]);
+        }
+    }
+
+    [Fact]
+    public async Task ResolveStatusesAsync_AllBlockedOrIndexed_DoesNotListSources()
+    {
+        var sourceStore = new FakeSourceStore([MakeSource(1)]);
+        var videoStore = new FakeVideoStore(0, "", null);
+        var resolver = new VideoStatusResolver(
+            new FakeBlockedVideoStore((id, _) => Task.FromResult(id == "blocked")),
+            new FakeSiteIndexStore(MakeIndexRow()),
+            sourceStore,
+            videoStore);
+
+        var statuses = await resolver.ResolveStatusesAsync(["blocked", "indexed"]);
+
+        Assert.Equal(VideoStatus.Blocked, statuses["blocked"]);
+        Assert.Equal(VideoStatus.Distilled, statuses["indexed"]);
+        Assert.Equal(0, sourceStore.ListCount);
+        Assert.Empty(videoStore.Lookups);
+    }
+
+    [Fact]
+    public async Task ResolveStatusesAsync_EmptyInput_DoesNotCallStores()
+    {
+        var blockedStore = new FakeBlockedVideoStore(false);
+        var indexStore = new FakeSiteIndexStore(row: null);
+        var sourceStore = new FakeSourceStore([MakeSource(1)]);
+        var videoStore = new FakeVideoStore(0, "", null);
+        var resolver = new VideoStatusResolver(blockedStore, indexStore, sourceStore, videoStore);
+
+        Assert.Empty(await resolver.ResolveStatusesAsync([]));
+
+        Assert.Equal(0, blockedStore.LookupCount);
+        Assert.Equal(0, indexStore.LookupCount);
+        Assert.Equal(0, sourceStore.ListCount);
+        Assert.Empty(videoStore.Lookups);
+    }
+
+    [Fact]
+    public async Task ResolveStatusesAsync_DuplicateIds_ResolvesOnce()
+    {
+        var blockedStore = new FakeBlockedVideoStore(false);
+        var indexStore = new FakeSiteIndexStore(row: null);
+        var sourceStore = new FakeSourceStore([MakeSource(1)]);
+        var videoStore = new FakeVideoStore(0, "", null);
+        var resolver = new VideoStatusResolver(blockedStore, indexStore, sourceStore, videoStore);
+
+        var statuses = await resolver.ResolveStatusesAsync(["same", "same"]);
+
+        Assert.Equal(new KeyValuePair<string, VideoStatus>("same", VideoStatus.NotHarvested), Assert.Single(statuses));
+        Assert.Equal(1, blockedStore.LookupCount);
+        Assert.Equal(1, indexStore.LookupCount);
+        Assert.Equal(1, sourceStore.ListCount);
+        Assert.Single(videoStore.Lookups);
+    }
+
+    [Fact]
+    public async Task ResolveStatusesAsync_StoreFailure_PropagatesException()
+    {
+        var failure = new InvalidOperationException("Enabled sources are unavailable.");
+        var sourceStore = new FakeSourceStore([], failure);
+        var resolver = new VideoStatusResolver(
+            new FakeBlockedVideoStore(false),
+            new FakeSiteIndexStore(row: null),
+            sourceStore,
+            new FakeVideoStore(0, "", null));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => resolver.ResolveStatusesAsync(["missing-first", "missing-second"]));
+
+        Assert.Same(failure, exception);
+        Assert.Equal(1, sourceStore.ListCount);
+    }
+
+    [Fact]
+    public async Task ResolveStatusesAsync_LimitsConcurrentResolutionsToFour()
+    {
+        var fourStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var countLock = new object();
+        var inFlight = 0;
+        var peak = 0;
+        var blockedStore = new FakeBlockedVideoStore(async (_, token) =>
+        {
+            lock (countLock)
+            {
+                inFlight++;
+                peak = Math.Max(peak, inFlight);
+                if (inFlight == 4)
+                {
+                    fourStarted.TrySetResult();
+                }
+            }
+
+            try
+            {
+                await release.Task.WaitAsync(token);
+                return true;
+            }
+            finally
+            {
+                lock (countLock)
+                {
+                    inFlight--;
+                }
+            }
+        });
+        var resolver = new VideoStatusResolver(
+            blockedStore,
+            new FakeSiteIndexStore(row: null),
+            new FakeSourceStore([]),
+            new FakeVideoStore(0, "", null));
+        var ids = Enumerable.Range(1, 10).Select(id => $"video-{id}").ToArray();
+        var resolution = resolver.ResolveStatusesAsync(ids);
+
+        try
+        {
+            await fourStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            release.SetResult();
+        }
+
+        var statuses = await resolution;
+
+        Assert.Equal(ids.Length, statuses.Count);
+        Assert.Equal(ids.Length, blockedStore.LookupCount);
+        Assert.Equal(4, peak);
+    }
+
+    [Fact]
+    public async Task ResolveStatusesAsync_CanceledToken_ThrowsBeforeCallingStores()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var blockedStore = new FakeBlockedVideoStore(false);
+        var resolver = new VideoStatusResolver(
+            blockedStore,
+            new FakeSiteIndexStore(row: null),
+            new FakeSourceStore([]),
+            new FakeVideoStore(0, "", null));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => resolver.ResolveStatusesAsync(["video"], cts.Token));
+
+        Assert.Equal(0, blockedStore.LookupCount);
     }
 }
