@@ -32,6 +32,7 @@ public sealed class CategoryKnowledgeHttpReaderTests
         { nameof(ICategoryKnowledgeReader.GetCardDeckTotalsAsync), CategoryKnowledgeApiRoutes.CardDeckTotals },
         { "GetCategoriesForNamesAsync(plain)", CategoryKnowledgeApiRoutes.CategoriesForNames },
         { "GetCategoriesForNamesAsync(options)", CategoryKnowledgeApiRoutes.CategoriesForNames },
+        { nameof(ICategoryKnowledgeReader.GetBoardRolesForNamesAsync), CategoryKnowledgeApiRoutes.BoardRolesForNames },
     };
 
     [Theory]
@@ -46,7 +47,8 @@ public sealed class CategoryKnowledgeHttpReaderTests
         var sent = Assert.Single(handler.Requests);
         Assert.Equal("/" + CategoryKnowledgeApiRoutes.Prefix + "/" + route, sent.Path);
         Assert.Equal(ApiKey, sent.AgentKey);
-        Assert.Equal(route == CategoryKnowledgeApiRoutes.CategoriesForNames ? "POST" : "GET", sent.Method);
+        Assert.Equal(route is CategoryKnowledgeApiRoutes.CategoriesForNames or CategoryKnowledgeApiRoutes.BoardRolesForNames
+            ? "POST" : "GET", sent.Method);
     }
 
     [Theory]
@@ -77,6 +79,31 @@ public sealed class CategoryKnowledgeHttpReaderTests
         Assert.Equal(0.15, body.MinimumObservationShare);
         Assert.Equal(3, body.MaximumCategoriesPerCard);
         Assert.Equal(new[] { "Ramp" }, result["SOL RING"]);
+    }
+
+    [Fact]
+    public async Task GetBoardRolesForNamesAsync_SendsBoardAndThresholdsAndRestoresCaseInsensitiveMap()
+    {
+        var role = new BoardCategoryRole("draw", 5, 20);
+        var handler = new StubHandler(_ => Json(new Dictionary<string, BoardCategoryRole[]> { ["Sol Ring"] = [role] }));
+        using var reader = CreateReader(handler, new CategoryKnowledgeHealth());
+        var options = new CategoryLookupOptions(0.4, 8)
+        {
+            MinimumDistinctDecks = 4,
+            MinimumRoleShare = 0.25,
+            MaximumRolesPerCard = 2
+        };
+
+        var result = await reader.GetBoardRolesForNamesAsync(["Sol Ring"], "sideboard", options);
+
+        var body = JsonSerializer.Deserialize<BoardRolesForNamesRequest>(Assert.Single(handler.Requests).Body!, WebJson)!;
+        Assert.Equal(new[] { "Sol Ring" }, body.Names);
+        Assert.Equal("sideboard", body.Board);
+        Assert.Equal(4, body.MinimumDistinctDecks);
+        Assert.Equal(0.25, body.MinimumRoleShare);
+        Assert.Equal(2, body.MaximumRolesPerCard);
+        Assert.Equal(role, Assert.Single(result["SOL RING"]));
+        Assert.Equal(0.25, result["SOL RING"][0].Share);
     }
 
     [Fact]
@@ -364,6 +391,9 @@ public sealed class CategoryKnowledgeHttpReaderTests
             case nameof(ICategoryKnowledgeReader.GetCategoryDeckCountsAsync): await reader.GetCategoryDeckCountsAsync("Sol Ring"); break;
             case nameof(ICategoryKnowledgeReader.GetCardDeckTotalsAsync): await reader.GetCardDeckTotalsAsync("Sol Ring", "mainboard"); break;
             case "GetCategoriesForNamesAsync(plain)": await reader.GetCategoriesForNamesAsync(new[] { "Sol Ring" }); break;
+            case nameof(ICategoryKnowledgeReader.GetBoardRolesForNamesAsync):
+                await reader.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard");
+                break;
             case "GetCategoriesForNamesAsync(options)": await reader.GetCategoriesForNamesAsync(new[] { "Sol Ring" }, CategoryLookupOptions.CutLabMeaningful); break;
             default: throw new ArgumentOutOfRangeException(nameof(call), call, null);
         }
@@ -376,6 +406,7 @@ public sealed class CategoryKnowledgeHttpReaderTests
         CategoryKnowledgeApiRoutes.CardCategories => Array.Empty<string>(),
         CategoryKnowledgeApiRoutes.CardDeckTotals => new CardDeckTotals(0, new Dictionary<string, int>()),
         CategoryKnowledgeApiRoutes.CategoriesForNames => new Dictionary<string, string[]>(),
+        CategoryKnowledgeApiRoutes.BoardRolesForNames => new Dictionary<string, BoardCategoryRole[]>(),
         _ => new Dictionary<string, int>(),
     };
 

@@ -203,7 +203,7 @@ else
 </section>
 
 <section id="harvest-maintenance" class="admin-card">
-    <h2 class="admin-card__title">Retention maintenance</h2>
+    <h2 class="admin-card__title">Harvest maintenance</h2>
     <div id="harvest-maintenance-status" class="admin-banner admin-banner--@maintenanceText.Tone" role="status" aria-live="polite" data-maintenance-state="@maintenanceText.State" data-maintenance-active="@maintenanceText.IsActive.ToString().ToLowerInvariant()">
         <p data-maintenance-headline>@maintenanceText.Headline</p>
         <ul data-maintenance-details>
@@ -225,6 +225,9 @@ else
         <form method="post" asp-action="MaintenanceBackfill" class="admin-action-form" data-maintenance-operation="backfill" data-maintenance-label="@DeckFlow.Web.Services.Harvest.HarvestMaintenanceStatusText.Label(DeckFlow.Web.Services.Harvest.HarvestMaintenanceOperation.Backfill)">
             @Html.AntiForgeryToken()<label><input type="checkbox" name="confirmed" value="true" /> Confirm Marker backfill</label><button class="admin-button admin-button--primary" type="submit" disabled="@(Model.Maintenance.IsRunning ? "disabled" : null)">Marker backfill</button>
         </form>
+        <form method="post" asp-action="MaintenanceBackfillSourceHarvestedUtc" class="admin-action-form" data-maintenance-operation="backfill-source-harvested-utc" data-maintenance-label="@DeckFlow.Web.Services.Harvest.HarvestMaintenanceStatusText.Label(DeckFlow.Web.Services.Harvest.HarvestMaintenanceOperation.BackfillSourceHarvestedUtc)">
+            @Html.AntiForgeryToken()<label><input type="checkbox" name="confirmed" value="true" /> Confirm Source timestamp backfill</label><button class="admin-button admin-button--primary" type="submit" disabled="@(Model.Maintenance.IsRunning ? "disabled" : null)">Source timestamp backfill</button>
+        </form>
         <form method="post" asp-action="MaintenancePurge" class="admin-action-form" data-maintenance-operation="purge" data-maintenance-label="@DeckFlow.Web.Services.Harvest.HarvestMaintenanceStatusText.Label(DeckFlow.Web.Services.Harvest.HarvestMaintenanceOperation.Purge)">
             @Html.AntiForgeryToken()<label><input type="checkbox" name="confirmed" value="true" /> Confirm Purge</label><button class="admin-button admin-button--primary" type="submit" disabled="@(Model.Maintenance.IsRunning ? "disabled" : null)">Purge</button>
         </form>
@@ -234,7 +237,49 @@ else
         <form method="post" asp-action="MaintenanceRefetch" class="admin-action-form" data-maintenance-operation="refetch" data-maintenance-label="@DeckFlow.Web.Services.Harvest.HarvestMaintenanceStatusText.Label(DeckFlow.Web.Services.Harvest.HarvestMaintenanceOperation.Refetch)">
             @Html.AntiForgeryToken()<label><input type="checkbox" name="confirmed" value="true" /> Confirm Refetch</label><button class="admin-button admin-button--primary" type="submit" disabled="@(Model.Maintenance.IsRunning ? "disabled" : null)">Refetch</button>
         </form>
+        @if (Model.SupportsBoardRoleSummaryRebuild)
+        {
+            <form method="post" asp-action="MaintenanceRebuildBoardRoleSummary" class="admin-action-form" data-maintenance-operation="rebuild-board-role-summary" data-maintenance-label="Board-role summary rebuild">
+                @Html.AntiForgeryToken()
+                <label><input type="checkbox" name="confirmed" value="true" /> Confirm board-role summary rebuild</label>
+                <button class="admin-button admin-button--primary" type="submit" disabled="@(Model.Maintenance.IsRunning ? "disabled" : null)">Rebuild board-role summary</button>
+            </form>
+        }
     </div>
+    @if (Model.SupportsBoardRoleSummaryRebuild)
+    {
+        <h3>Recent board-role summary builds</h3>
+        @if (Model.RecentBoardRoleSummaryBuilds.Count == 0)
+        {
+            <p>No build records to display.</p>
+        }
+        else
+        {
+            <table class="admin-table">
+                <thead>
+                    <tr><th>Started (UTC)</th><th>Ended (UTC)</th><th>Outcome</th><th>Ranges</th><th>Role rows</th><th>Presence rows</th><th>Details</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var build in Model.RecentBoardRoleSummaryBuilds)
+                    {
+                        <tr>
+                            <td>@build.StartedUtc.ToString("u")</td>
+                            <td>@build.EndedUtc.ToString("u")</td>
+                            <td>@build.Status</td>
+                            <td>@(build.RangesDone)/@(build.RangesTotal)</td>
+                            <td>@build.RoleRows</td>
+                            <td>@build.PresenceRows</td>
+                            <td>@build.ErrorText</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else
+    {
+        <p>Board-role summary rebuild requires PostgreSQL.</p>
+    }
 </section>
 
 <details id="harvest-import-panel" class="admin-card">

@@ -1,3 +1,4 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Core.Models;
 
@@ -97,6 +98,39 @@ public sealed class CategoryCounterTests
 
         Assert.Equal(1.0, aggregates["Ramp"]);
         Assert.Equal(1.0, aggregates["Draw"]);
+    }
+
+    [Fact]
+    public void EntryCategoryMap_UsesLocalRolesAndIncludesUntaggedDecksInLift()
+    {
+        var first = Entry("Shared Card");
+        var second = Entry("Shared Card");
+        var commander = Entry("Shared Card") with { Board = "commander" };
+        var third = Entry("Unlabeled Card");
+        var firstDeck = Sample("first", first, commander);
+        var secondDeck = Sample("second", second);
+        var untaggedDeck = Sample("third", third);
+        var categories = new CategoryCounter.EntryCategoryMap(
+            new Dictionary<DeckEntry, IReadOnlyList<string>>(ReferenceEqualityComparer.Instance)
+            {
+                [first] = ["ramp"],
+                [commander] = ["draw"],
+                [second] = ["draw"]
+            });
+        var baseline = new GlobalCategoryBaseline
+        {
+            TotalDecks = 3,
+            DecksWithCategory = new Dictionary<string, int> { ["ramp"] = 1, ["draw"] = 2 },
+            DecksWithCategoryPair = new Dictionary<string, int> { ["draw|ramp"] = 1 }
+        };
+
+        Assert.Equal(1, CategoryCounter.CountPerDeck(firstDeck, categories)["ramp"]);
+        Assert.Equal(1, CategoryCounter.CountPerDeck(firstDeck, categories)["draw"]);
+        Assert.Equal("draw", Assert.Single(CategoryCounter.DeckCategoryPresence(secondDeck, categories)));
+        Assert.Empty(CategoryCounter.DeckCategoryPresence(untaggedDeck, categories));
+        var lift = Assert.Single(LiftCalculator.ComputeLift([firstDeck, secondDeck, untaggedDeck], categories, baseline));
+        Assert.Equal(1, lift.CreatorDecksWithBoth);
+        Assert.Equal(1.5, lift.Lift, 6);
     }
 
     private static CreatorDeckSample Sample(string deckId, params DeckEntry[] entries)

@@ -1,4 +1,5 @@
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Harvest;
 
@@ -15,6 +16,12 @@ public sealed record AdminHarvestViewModel
 
     /// <summary>Current or most recent retention-maintenance operation.</summary>
     public HarvestMaintenanceStatus Maintenance { get; init; } = HarvestMaintenanceStatus.Idle;
+
+    /// <summary>Gets whether to offer the rebuild action for the configured provider.</summary>
+    public bool SupportsBoardRoleSummaryRebuild { get; init; }
+
+    /// <summary>Gets recent rebuild outcomes for display on the harvest admin page.</summary>
+    public IReadOnlyList<BoardRoleSummaryBuildRecord> RecentBoardRoleSummaryBuilds { get; init; } = [];
     /// <summary>Default number of harvested commander rows shown per page.</summary>
     public const int DefaultDeckPageSize = 25;
 

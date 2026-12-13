@@ -103,6 +103,26 @@ public sealed class HarvestMaintenanceChunkLoopTests
     }
 
     [Fact]
+    public async Task RunAsync_SourceTimestampBackfill_ContinuesPastChunkWithoutUpdates()
+    {
+        using var gate = new SemaphoreSlim(1);
+        var results = new Queue<DeckPruningResult>(
+        [
+            new(0, 1, DeckPruningStopReason.MaxDecksReached),
+            new(1, 1, DeckPruningStopReason.MaxDecksReached),
+            new(0, 0, DeckPruningStopReason.Completed),
+        ]);
+
+        var outcome = await HarvestMaintenanceChunkLoop.RunAsync(HarvestMaintenanceOperation.BackfillSourceHarvestedUtc, gate, 1,
+            (_, _, _, _) => Task.FromResult(results.Dequeue()), null, new RecordingLogger(), null, default);
+
+        Assert.Empty(results);
+        Assert.Equal(1, outcome.DecksAffected);
+        Assert.Equal(2, outcome.Batches);
+        Assert.Equal(DeckPruningStopReason.Completed, outcome.StopReason);
+    }
+
+    [Fact]
     public async Task RunAsync_DiskProbeUnavailableChunk_EndsLoopWithThatReason()
     {
         using var gate = new SemaphoreSlim(1, 1);

@@ -676,7 +676,7 @@ public sealed class AdminHarvestControllerTests
                 : null,
         };
 
-    [Fact] public async Task MaintenanceDrain_Confirmed_StartsDrain() { var store = Preview(10, 0, 5); var runner = new StubHarvestMaintenanceRunner(); var controller = Build(store, maintenanceRunner: runner); var result = await controller.MaintenanceDrain(true); Assert.Equal(new[] { HarvestMaintenanceOperation.Drain }, runner.Started); AssertRedirect(result); Assert.Equal(0, store.MaintenancePreviewCalls); Assert.Equal("Retention drain started. The Retention maintenance card shows its progress.", Banner(controller)); }
+    [Fact] public async Task MaintenanceDrain_Confirmed_StartsDrain() { var store = Preview(10, 0, 5); var runner = new StubHarvestMaintenanceRunner(); var controller = Build(store, maintenanceRunner: runner); var result = await controller.MaintenanceDrain(true); Assert.Equal(new[] { HarvestMaintenanceOperation.Drain }, runner.Started); AssertRedirect(result); Assert.Equal(0, store.MaintenancePreviewCalls); Assert.Equal("Retention drain started. The Harvest maintenance card shows its progress.", Banner(controller)); }
     [Fact] public async Task MaintenanceDrain_NotConfirmed_DoesNotStart() { var logger = new CapturingLogger<AdminHarvestController>(); var store = Preview(10, 0, 5); var runner = new StubHarvestMaintenanceRunner(); var controller = Build(store, maintenanceRunner: runner, logger: logger); AssertRedirect(await controller.MaintenanceDrain(false)); Assert.Empty(runner.Started); Assert.Equal("Tick the confirmation box to start Retention drain.", Banner(controller)); Assert.Equal(0, store.MaintenancePreviewCalls); AssertRefusal(logger, HarvestMaintenanceOperation.Drain, "not_confirmed"); }
     [Fact] public async Task MaintenanceDrain_CrossOrigin_Returns403() { var runner = new StubHarvestMaintenanceRunner(); var result = await Build(Preview(0, 0, 0), crossOrigin: true, maintenanceRunner: runner).MaintenanceDrain(true); AssertForbidden(result); Assert.Empty(runner.Started); }
     [Fact] public void MaintenanceDrain_IsPostWithAntiforgery() { var method = typeof(AdminHarvestController).GetMethod("MaintenanceDrain")!; Assert.Contains(method.GetCustomAttributes(typeof(HttpPostAttribute), false), attribute => ((HttpPostAttribute)attribute).Template == "maintenance/drain"); Assert.Single(method.GetCustomAttributes(typeof(ValidateAntiForgeryTokenAttribute), false)); }
@@ -710,7 +710,7 @@ public sealed class AdminHarvestControllerTests
     }
     [Fact] public async Task IndexView_Idle_RendersMaintenanceCardWithDrainForm() { var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = HarvestMaintenanceStatus.Idle }); Assert.Contains("id=\"harvest-maintenance\"", html); Assert.Contains("data-maintenance-state=\"idle\"", html); Assert.Contains("data-maintenance-operation=\"drain\"", html); Assert.Contains("name=\"confirmed\"", html); }
     [Fact] public async Task MaintenancePurge_Confirmed_StartsPurge() { var runner = new StubHarvestMaintenanceRunner(); var controller = Build(Preview(10, 3, 5), maintenanceRunner: runner); AssertRedirect(await controller.MaintenancePurge(true)); Assert.Equal(new[] { HarvestMaintenanceOperation.Purge }, runner.Started); }
-    [Fact] public async Task MaintenanceRefetch_Confirmed_StartsRefetch() { var runner = new StubHarvestMaintenanceRunner(); var store = Preview(0, 0, 16000); var controller = Build(store, maintenanceRunner: runner); AssertRedirect(await controller.MaintenanceRefetch(true)); Assert.Equal(new[] { HarvestMaintenanceOperation.Refetch }, runner.Started); Assert.Equal(0, store.MaintenancePreviewCalls); Assert.Equal("Refetch started. The Retention maintenance card shows its progress.", Banner(controller)); }
+    [Fact] public async Task MaintenanceRefetch_Confirmed_StartsRefetch() { var runner = new StubHarvestMaintenanceRunner(); var store = Preview(0, 0, 16000); var controller = Build(store, maintenanceRunner: runner); AssertRedirect(await controller.MaintenanceRefetch(true)); Assert.Equal(new[] { HarvestMaintenanceOperation.Refetch }, runner.Started); Assert.Equal(0, store.MaintenancePreviewCalls); Assert.Equal("Refetch started. The Harvest maintenance card shows its progress.", Banner(controller)); }
     [Fact] public async Task MaintenancePurge_NotConfirmed_DoesNotStart() { var logger = new CapturingLogger<AdminHarvestController>(); var store = Preview(0, 0, 16000); var runner = new StubHarvestMaintenanceRunner(); var controller = Build(store, maintenanceRunner: runner, logger: logger); AssertRedirect(await controller.MaintenancePurge(false)); Assert.Empty(runner.Started); Assert.Equal("Tick the confirmation box to start Purge.", Banner(controller)); Assert.Equal(0, store.MaintenancePreviewCalls); AssertRefusal(logger, HarvestMaintenanceOperation.Purge, "not_confirmed"); }
     [Fact] public async Task MaintenanceRefetch_NotConfirmed_DoesNotStart() { var logger = new CapturingLogger<AdminHarvestController>(); var store = Preview(0, 0, 16000); var runner = new StubHarvestMaintenanceRunner(); var controller = Build(store, maintenanceRunner: runner, logger: logger); AssertRedirect(await controller.MaintenanceRefetch(false)); Assert.Empty(runner.Started); Assert.Equal("Tick the confirmation box to start Refetch.", Banner(controller)); Assert.Equal(0, store.MaintenancePreviewCalls); AssertRefusal(logger, HarvestMaintenanceOperation.Refetch, "not_confirmed"); }
     [Theory]
@@ -842,8 +842,8 @@ public sealed class AdminHarvestControllerTests
         var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = HarvestMaintenanceStatus.Idle });
         var document = new HtmlParser().ParseDocument(html);
         var forms = document.QuerySelectorAll("form[data-maintenance-label]");
-        Assert.Equal(4, forms.Length);
-        foreach (var pair in new[] { ("backfill", "Marker backfill"), ("purge", "Purge"), ("drain", "Retention drain"), ("refetch", "Refetch") })
+        Assert.Equal(5, forms.Length);
+        foreach (var pair in new[] { ("backfill", "Marker backfill"), ("purge", "Purge"), ("drain", "Retention drain"), ("refetch", "Refetch"), ("backfill-source-harvested-utc", "Source timestamp backfill") })
         {
             Assert.Equal(pair.Item2, Assert.Single(forms, form => form.GetAttribute("data-maintenance-operation") == pair.Item1).GetAttribute("data-maintenance-label"));
         }
@@ -852,15 +852,15 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public void MaintenanceActions_ArePostWithAntiforgery()
     {
-        foreach (var action in new[] { "MaintenancePurge", "MaintenanceRefetch", "MaintenanceStop", "MaintenancePreview" })
+        foreach (var action in new[] { "MaintenancePurge", "MaintenanceRefetch", "MaintenanceStop", "MaintenancePreview", "MaintenanceBackfillSourceHarvestedUtc" })
         {
             var method = typeof(AdminHarvestController).GetMethod(action)!;
             Assert.Single(method.GetCustomAttributes(typeof(HttpPostAttribute), false));
             Assert.Single(method.GetCustomAttributes(typeof(ValidateAntiForgeryTokenAttribute), false));
         }
     }
-    [Fact] public async Task MaintenanceActions_CrossOrigin_Return403() { var runner = new StubHarvestMaintenanceRunner(); var controller = Build(Preview(0, 0, 0), crossOrigin: true, maintenanceRunner: runner); foreach (var result in new IActionResult[] { await controller.MaintenancePurge(true), await controller.MaintenanceRefetch(true), controller.MaintenanceStop(), await controller.MaintenancePreview(default) }) AssertForbidden(result); Assert.Empty(runner.Started); Assert.Equal(0, runner.RequestStopCalls); }
-    [Fact] public async Task IndexView_Running_ShowsStopAndDisablesStarts() { var now = MaintenanceStatusFixtures.CanonicalNow("running"); var html = System.Net.WebUtility.HtmlDecode(await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = MaintenanceStatusFixtures.For("running", now), MaintenanceAsOfUtc = now })); Assert.Contains("data-maintenance-state=\"running\"", html); Assert.Contains("Retention drain running.", html); Assert.Contains("data-maintenance-operation=\"stop\"", html); Assert.Equal(4, Regex.Matches(html, "disabled=\"disabled\"").Count); }
+    [Fact] public async Task MaintenanceActions_CrossOrigin_Return403() { var runner = new StubHarvestMaintenanceRunner(); var controller = Build(Preview(0, 0, 0), crossOrigin: true, maintenanceRunner: runner); foreach (var result in new IActionResult[] { await controller.MaintenancePurge(true), await controller.MaintenanceRefetch(true), await controller.MaintenanceBackfillSourceHarvestedUtc(true), controller.MaintenanceStop(), await controller.MaintenancePreview(default) }) AssertForbidden(result); Assert.Empty(runner.Started); Assert.Equal(0, runner.RequestStopCalls); }
+    [Fact] public async Task IndexView_Running_ShowsStopAndDisablesStarts() { var now = MaintenanceStatusFixtures.CanonicalNow("running"); var html = System.Net.WebUtility.HtmlDecode(await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = MaintenanceStatusFixtures.For("running", now), MaintenanceAsOfUtc = now })); Assert.Contains("data-maintenance-state=\"running\"", html); Assert.Contains("Retention drain running.", html); Assert.Contains("data-maintenance-operation=\"stop\"", html); Assert.Equal(5, Regex.Matches(html, "disabled=\"disabled\"").Count); }
 
     [Fact]
     public void Commanders_Sort_NextDirectionUsesAscendingForInactiveNameColumn()
@@ -1567,7 +1567,8 @@ public sealed class AdminHarvestControllerTests
         var html = await RenderPartialViewAsync("Index", model); Assert.True(html.IndexOf("harvest-rate-limited-banner", StringComparison.Ordinal) < html.IndexOf("Schedule updated.", StringComparison.Ordinal));
     }
 
-    private static AdminHarvestController Build(ICategoryKnowledgeStore store, bool crossOrigin = false, IArchidektDeckImporter? importer = null, ICommanderCategoryService? commanderCategoryService = null, IHarvestRunStore? runStore = null, IArchidektCacheJobService? jobService = null, IHarvestScheduleStore? scheduleStore = null, IHarvestScheduleCache? scheduleCache = null, IHarvestUpdateScheduleStore? updateScheduleStore = null, IHarvestUpdateScheduleCache? updateScheduleCache = null, IHarvestThrottleStore? throttleStore = null, IHarvestMaintenanceRunner? maintenanceRunner = null, ILogger<AdminHarvestController>? logger = null)
+    internal static AdminHarvestController Build(ICategoryKnowledgeStore store, bool crossOrigin = false, IArchidektDeckImporter? importer = null, ICommanderCategoryService? commanderCategoryService = null, IHarvestRunStore? runStore = null, IArchidektCacheJobService? jobService = null, IHarvestScheduleStore? scheduleStore = null, IHarvestScheduleCache? scheduleCache = null, IHarvestUpdateScheduleStore? updateScheduleStore = null, IHarvestUpdateScheduleCache? updateScheduleCache = null, IHarvestThrottleStore? throttleStore = null, IHarvestMaintenanceRunner? maintenanceRunner = null, ILogger<AdminHarvestController>? logger = null,
+        HarvestAdmissionLock? admission = null, IBoardRoleSummaryMaintenance? rebuild = null)
     {
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Scheme = "https";
@@ -1588,11 +1589,34 @@ public sealed class AdminHarvestControllerTests
             commanderCategoryService ?? new CommanderCategoryService(store),
             maintenanceRunner ?? new StubHarvestMaintenanceRunner(),
             new MemoryCache(new MemoryCacheOptions()),
-            logger ?? NullLogger<AdminHarvestController>.Instance)
+            logger ?? NullLogger<AdminHarvestController>.Instance,
+            admission,
+            rebuild)
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext },
             TempData = new TempDataDictionary(httpContext, new StubTempDataProvider()),
         };
+    }
+
+    [Fact]
+    public async Task BoardRoleSummaryRebuild_SqliteIndexAndPostAreGuarded()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var sqlite = DeckFlow.Core.Storage.RelationalDatabaseConnection.FromSqlitePath(
+            Path.Combine(Path.GetTempPath(), $"deckflow-summary-{Guid.NewGuid():N}.db"));
+        var store = new CategoryKnowledgeStore(Path.GetTempPath(), cache, connectionInfo: sqlite);
+        var rebuild = new FakeCategoryKnowledgeStore { IsSupported = store.IsSupported };
+        var runner = new StubHarvestMaintenanceRunner();
+        var controller = Build(Preview(), maintenanceRunner: runner, rebuild: rebuild);
+
+        var page = Assert.IsType<ViewResult>(await controller.Index());
+        var model = Assert.IsType<AdminHarvestViewModel>(page.Model);
+        Assert.False(model.SupportsBoardRoleSummaryRebuild);
+        Assert.Empty(model.RecentBoardRoleSummaryBuilds);
+        Assert.Equal(0, rebuild.RebuildHistoryCalls);
+        AssertRedirect(await controller.MaintenanceRebuildBoardRoleSummary(true));
+        Assert.Equal("Board-role summary rebuild requires PostgreSQL.", Banner(controller));
+        Assert.Empty(runner.Started);
     }
 
     [Fact]
@@ -1681,7 +1705,7 @@ public sealed class AdminHarvestControllerTests
     private static FakeCategoryKnowledgeStore Preview(int? retentionExcess = 0, int purgeCandidates = 0, int refetchCandidates = 0, int queued = 0)
         => new(0) { MaintenancePreview = retentionExcess.HasValue ? new HarvestMaintenancePreview(retentionExcess.Value, purgeCandidates, refetchCandidates) with { QueuedForRefetch = queued } : null };
 
-    private static string Banner(AdminHarvestController controller)
+    internal static string Banner(AdminHarvestController controller)
         => Assert.IsType<string>(controller.TempData["AdminHarvestBanner"]);
 
     private static void AssertRedirect(IActionResult result)

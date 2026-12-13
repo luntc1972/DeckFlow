@@ -28,6 +28,8 @@ public sealed class HarvestScheduleService : BackgroundService
     private readonly IArchidektCacheJobService _jobService;
     private readonly ILogger<HarvestScheduleService> _logger;
     private readonly TimeProvider _timeProvider;
+    private readonly HarvestAdmissionLock _admission;
+    private readonly IHarvestMaintenanceRunner? _maintenanceRunner;
 
     /// <summary>
     /// DI constructor. Registered as an <see cref="IHostedService"/> in Plan 07.
@@ -39,6 +41,8 @@ public sealed class HarvestScheduleService : BackgroundService
     /// <param name="jobService">Bulk-harvest job service called when a tick is due to fire.</param>
     /// <param name="logger">Structured logger for tick / fire / failure events.</param>
     /// <param name="timeProvider">Clock used for due-time checks; defaults to <see cref="TimeProvider.System"/> so tests can pin time.</param>
+    /// <param name="admission">Shared admission lock for durable harvest and maintenance reservations.</param>
+    /// <param name="maintenanceRunner">Provides the active rebuild state.</param>
     public HarvestScheduleService(
         IFeatureFlagCache flagCache,
         IHarvestScheduleCache scheduleCache,
@@ -46,7 +50,9 @@ public sealed class HarvestScheduleService : BackgroundService
         IHarvestRunStore runStore,
         IArchidektCacheJobService jobService,
         ILogger<HarvestScheduleService> logger,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        HarvestAdmissionLock? admission = null,
+        IHarvestMaintenanceRunner? maintenanceRunner = null)
     {
         ArgumentNullException.ThrowIfNull(flagCache);
         ArgumentNullException.ThrowIfNull(scheduleCache);
@@ -54,6 +60,8 @@ public sealed class HarvestScheduleService : BackgroundService
         ArgumentNullException.ThrowIfNull(runStore);
         ArgumentNullException.ThrowIfNull(jobService);
         ArgumentNullException.ThrowIfNull(logger);
+        _admission = admission ?? new HarvestAdmissionLock();
+        _maintenanceRunner = maintenanceRunner;
         _flagCache = flagCache;
         _scheduleCache = scheduleCache;
         _updateScheduleCache = updateScheduleCache;
@@ -148,6 +156,13 @@ public sealed class HarvestScheduleService : BackgroundService
         var failureDue = failureStreak.LastFailureUtc + GetFailureBackoff(failureStreak.ConsecutiveFailures, interval.Value);
         nextDue = Max(nextDue, failureDue);
         if (nextDue.HasValue && now < nextDue.Value) return false;
+        using var admission = await _admission.EnterAsync(cancellationToken).ConfigureAwait(false);
+        if (_maintenanceRunner?.GetStatus().IsRebuildRunning == true)
+        {
+            _logger.LogInformation("Harvest.Schedule.Tick.SkippedRebuild kind={Kind}", kind);
+            return false;
+        }
+
         var activeRun = await _runStore.GetActiveAsync(cancellationToken).ConfigureAwait(false);
         if (activeRun is not null)
         {

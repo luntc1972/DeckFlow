@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace DeckFlow.Web.Services.Harvest;
 
 /// <summary>Persists maintenance runs across process restarts.</summary>
@@ -7,8 +9,12 @@ public interface IHarvestMaintenanceRunStore
     Task EnsureSchemaAsync(CancellationToken cancellationToken = default);
     /// <summary>Records an accepted start.</summary>
     Task InsertAsync(HarvestMaintenanceStatus status, CancellationToken cancellationToken = default);
+    /// <summary>Atomically records a refused rebuild and its rejected build record.</summary>
+    Task InsertRefusedRebuildAsync(HarvestMaintenanceStatus status, Func<DbTransaction, CancellationToken, Task> recordRejection, CancellationToken cancellationToken = default);
+    /// <summary>Repairs terminal run state from authoritative PostgreSQL build outcomes.</summary>
+    Task ReconcileBoardRoleSummaryAsync(CancellationToken cancellationToken = default);
     /// <summary>Updates progress while preserving terminal states.</summary>
     Task SaveAsync(HarvestMaintenanceStatus status, CancellationToken cancellationToken = default);
-    /// <summary>Returns the most recently started run.</summary>
+    /// <summary>Returns the latest relevant run, preferring active or interrupted runs over refusals.</summary>
     Task<HarvestMaintenanceStatus?> GetLatestAsync(CancellationToken cancellationToken = default);
 }

@@ -1,6 +1,7 @@
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Services.Http;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Caching.Memory;
@@ -60,6 +61,7 @@ public static class CategoryKnowledgeServiceCollectionExtensions
         services.AddSingleton<ICategoryKnowledgeReader>(sp => sp.GetRequiredService<ICategoryKnowledgeStore>());
         services.AddSingleton<ICategoryObservationWriter>(sp => sp.GetRequiredService<ICategoryKnowledgeStore>());
         services.AddSingleton<IHarvestJobStore>(sp => sp.GetRequiredService<ICategoryKnowledgeStore>());
+        services.AddSingleton<IBoardRoleSummaryMaintenance>(sp => (IBoardRoleSummaryMaintenance)sp.GetRequiredService<ICategoryKnowledgeStore>());
         services.AddSingleton<IHarvestStatsStore>(sp => sp.GetRequiredService<ICategoryKnowledgeStore>());
         return services;
     }

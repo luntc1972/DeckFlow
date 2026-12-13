@@ -1,0 +1,353 @@
+using System.Data.Common;
+using Dapper;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Storage;
+using Npgsql;
+
+namespace DeckFlow.Core.Tests.Knowledge;
+
+public sealed class BoardRoleSummaryPostgresTests
+{
+    private static readonly BoardRoleSummaryBuildOptions OneDeckPerRange = new()
+    {
+        DecksPerRange = 1,
+        RangeTimeoutSeconds = 20,
+        PublishTimeoutSeconds = 40
+    };
+
+    [CreatorSuppressionPostgresFact]
+    public Task InvalidOptions_ReleaseReservationAndRecordFailure()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var handle = await ReserveAsync(repository);
+            var runId = Guid.NewGuid();
+            var outcome = await repository.RunBoardRoleSummaryBuildAsync(handle, runId, OneDeckPerRange with { DecksPerRange = 0 });
+
+            var record = Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record);
+            Assert.Equal(handle.BuildId, record.BuildId);
+            Assert.Equal((Guid?)runId, record.MaintenanceRunId);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Failed, record.Status);
+            Assert.Contains(nameof(BoardRoleSummaryBuildOptions.DecksPerRange), record.ErrorText);
+            Assert.Equal(record, Assert.Single(await repository.GetRecentBoardRoleSummaryBuildsAsync(10)));
+            await using var nextHandle = await ReserveAsync(repository);
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task FailedAndCancelledRange_PreservePreviousGeneration()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            var previous = await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+
+            await using var failedHandle = await ReserveAsync(repository);
+            var failedRun = Guid.NewGuid();
+            var failed = await repository.RunBoardRoleSummaryBuildAsync(failedHandle, failedRun, OneDeckPerRange, (progress, _) =>
+                progress is { Phase: "Accumulate deck range", RangesDone: 1 }
+                    ? throw new InvalidOperationException("Injected second-range failure")
+                    : Task.CompletedTask);
+
+            var failureRecord = Assert.IsType<BoardRoleSummaryBuildRecord>(failed.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Failed, failureRecord.Status);
+            Assert.Equal(failedHandle.BuildId, failureRecord.BuildId);
+            Assert.Equal((Guid?)failedRun, failureRecord.MaintenanceRunId);
+            Assert.Equal("Injected second-range failure", failureRecord.ErrorText);
+            Assert.Equal((1, 2), (failureRecord.RangesDone, failureRecord.RangesTotal));
+            Assert.False(await repository.HasSucceededBoardRoleSummaryBuildAsync(failedRun));
+            await AssertOnlyGenerationAsync(connection, previous);
+
+            await using var cancelledHandle = await ReserveAsync(repository);
+            using var cancellation = new CancellationTokenSource();
+            var cancelled = await repository.RunBoardRoleSummaryBuildAsync(
+                cancelledHandle, null, OneDeckPerRange, (progress, _) =>
+                {
+                    if (progress is { Phase: "Accumulate deck range", RangesDone: 1 })
+                    {
+                        cancellation.Cancel();
+                    }
+
+                    return Task.CompletedTask;
+                },
+                cancellation.Token);
+
+            var cancelRecord = Assert.IsType<BoardRoleSummaryBuildRecord>(cancelled.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Cancelled, cancelRecord.Status);
+            Assert.Equal(cancelledHandle.BuildId, cancelRecord.BuildId);
+            Assert.Equal((1, 2), (cancelRecord.RangesDone, cancelRecord.RangesTotal));
+            await AssertOnlyGenerationAsync(connection, previous);
+            Assert.Equal(new BoardCategoryRole("draw", 2, 2), await ReadDrawAsync(repository));
+            Assert.Equal(3, (await repository.GetRecentBoardRoleSummaryBuildsAsync(10)).Count);
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task Rebuild_DisablesNestedLoopsForDeckRangesAndRestoresForArchive()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            await using var handle = await ReserveAsync(repository);
+            var plannerSettings = new List<(string Phase, string Setting)>();
+
+            var outcome = await repository.RunBoardRoleSummaryBuildAsync(
+                handle, null, OneDeckPerRange, async (progress, cancellationToken) =>
+                {
+                    if (progress.Phase is "Accumulate deck range" or "Accumulate archived roles")
+                    {
+                        var setting = await handle.Connection.QuerySingleAsync<string>(new CommandDefinition(
+                            "SHOW enable_nestloop;", transaction: handle.Transaction, cancellationToken: cancellationToken));
+                        plannerSettings.Add((progress.Phase, setting));
+                    }
+                });
+
+            var record = Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, record.Status);
+            Assert.Equal(new[]
+            {
+                ("Accumulate deck range", "off"),
+                ("Accumulate deck range", "off"),
+                ("Accumulate archived roles", "on")
+            }, plannerSettings);
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task Rebuild_PreservesDisabledNestedLoopsForArchive()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            await using var handle = await ReserveAsync(repository);
+            await handle.Connection.ExecuteAsync(
+                "SELECT set_config('enable_nestloop','off',false);", transaction: handle.Transaction);
+            var plannerSettings = new List<(string Phase, string Setting)>();
+
+            var outcome = await repository.RunBoardRoleSummaryBuildAsync(
+                handle, null, OneDeckPerRange, async (progress, cancellationToken) =>
+                {
+                    if (progress.Phase is "Accumulate deck range" or "Accumulate archived roles")
+                    {
+                        var setting = await handle.Connection.QuerySingleAsync<string>(new CommandDefinition(
+                            "SHOW enable_nestloop;", transaction: handle.Transaction, cancellationToken: cancellationToken));
+                        plannerSettings.Add((progress.Phase, setting));
+                    }
+                });
+
+            var record = Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, record.Status);
+            Assert.Equal(new[]
+            {
+                ("Accumulate deck range", "off"),
+                ("Accumulate deck range", "off"),
+                ("Accumulate archived roles", "off")
+            }, plannerSettings);
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task Publishing_KeepsOldLookupVisibleUntilCommit_AndSuccessSurvivesFailureResolution()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            var previous = await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+            Assert.Equal(new BoardCategoryRole("draw", 2, 2), await ReadDrawAsync(repository));
+            await SeedDeckAsync(connection, 3);
+
+            await using var handle = await ReserveAsync(repository);
+            var runId = Guid.NewGuid();
+            var observed = new List<BoardRoleSummaryBuildProgress>();
+            var outcome = await repository.RunBoardRoleSummaryBuildAsync(handle, runId, OneDeckPerRange, async (progress, _) =>
+            {
+                observed.Add(progress);
+                if (progress.Phase == "Commit generation")
+                {
+                    // Why: the writer has moved the pointer and deleted the old rows inside its uncommitted transaction.
+                    await AssertOnlyGenerationAsync(connection, previous);
+                    Assert.Equal(new BoardCategoryRole("draw", 2, 2), await ReadDrawAsync(repository));
+                    Assert.False(await repository.HasSucceededBoardRoleSummaryBuildAsync(runId));
+                }
+            });
+
+            var current = Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, current.Status);
+            Assert.Equal(handle.BuildId, current.BuildId);
+            Assert.Equal((Guid?)runId, current.MaintenanceRunId);
+            Assert.Equal((3, 3), (current.RangesDone, current.RangesTotal));
+            await AssertOnlyGenerationAsync(connection, current);
+            Assert.Equal(new BoardCategoryRole("draw", 3, 3), await ReadDrawAsync(repository));
+            Assert.Equal(new[] { 0, 1, 2 }, observed.Where(p => p.Phase == "Accumulate deck range").Select(p => p.RangesDone));
+            Assert.All(observed.Take(5), p => Assert.Equal(20, p.CommandTimeoutSeconds));
+            Assert.All(observed.Skip(5), p =>
+            {
+                Assert.Equal(40, p.CommandTimeoutSeconds);
+                Assert.Equal((3, 3), (p.RangesDone, p.RangesTotal));
+            });
+            Assert.Equal(new[]
+            {
+                "Accumulate archived roles", "Accumulate archived presence", "Write generation roles", "Write generation presence",
+                "Publish generation pointer", "Delete previous roles", "Delete previous presence", "Record successful build", "Commit generation"
+            }, observed.Skip(5).Select(p => p.Phase));
+
+            var resolved = await repository.ResolveBoardRoleSummaryBuildForTestsAsync(current with
+            {
+                Status = BoardRoleSummaryBuildStatus.Failed,
+                ErrorText = "Simulated lost response after commit"
+            });
+            Assert.Equal(current, resolved.Record);
+            Assert.True(await repository.HasSucceededBoardRoleSummaryBuildAsync(runId));
+            Assert.Equal((DateTime?)current.EndedUtc, await repository.GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync());
+            Assert.Equal(current, Assert.Single(await repository.GetRecentBoardRoleSummaryBuildsAsync(1)));
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task ReservedSnapshot_ExcludesSourcesCommittedBeforeAndAfterQuantileDiscovery()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            await using var handle = await ReserveAsync(repository);
+            // Why: the advisory-lock SELECT already fixed the snapshot, before the worker runs quantiles.
+            await SeedDeckAsync(connection, 3);
+            var insertedAfterQuantiles = false;
+            var outcome = await repository.RunBoardRoleSummaryBuildAsync(handle, null, OneDeckPerRange, async (progress, _) =>
+            {
+                if (progress is { Phase: "Accumulate deck range", RangesDone: 0 })
+                {
+                    Assert.Equal(2, progress.RangesTotal);
+                    await SeedDeckAsync(connection, 4);
+                    insertedAfterQuantiles = true;
+                }
+            });
+
+            Assert.True(insertedAfterQuantiles);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record).Status);
+            Assert.Equal(new BoardCategoryRole("draw", 2, 2), await ReadDrawAsync(repository));
+
+            await BoardCategoryRoleLookupTests.RebuildAsync(repository);
+            Assert.Equal(new BoardCategoryRole("draw", 4, 4), await ReadDrawAsync(repository));
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task BusyReservation_RefusalIsAtomic_AndPredispatchStopReleasesLock()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            var contender = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            await using (var holder = await ReserveAsync(repository))
+            {
+                Assert.Null(await contender.BeginBoardRoleSummaryBuildAsync());
+            }
+
+            await connection.ExecuteAsync("CREATE TABLE refused_maintenance_runs (run_id UUID PRIMARY KEY);");
+            var refusedRunId = Guid.NewGuid();
+            await using (var transaction = await connection.BeginTransactionAsync())
+            {
+                await connection.ExecuteAsync("INSERT INTO refused_maintenance_runs VALUES (@refusedRunId);", new { refusedRunId }, transaction);
+                await repository.RecordRejectedBoardRoleSummaryBuildAsync(transaction, refusedRunId, "Another rebuild holds the lock.");
+                await transaction.RollbackAsync();
+            }
+
+            Assert.Empty(await repository.GetRecentBoardRoleSummaryBuildsAsync(10));
+            Assert.Equal(0, await connection.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM refused_maintenance_runs;"));
+            Guid rejectedBuildId;
+            await using (var transaction = await connection.BeginTransactionAsync())
+            {
+                await connection.ExecuteAsync("INSERT INTO refused_maintenance_runs VALUES (@refusedRunId);", new { refusedRunId }, transaction);
+                rejectedBuildId = await repository.RecordRejectedBoardRoleSummaryBuildAsync(transaction, refusedRunId,
+                    "Another rebuild holds the lock.");
+                await transaction.CommitAsync();
+            }
+
+            var rejection = Assert.Single(await repository.GetRecentBoardRoleSummaryBuildsAsync(10));
+            Assert.Equal(rejectedBuildId, rejection.BuildId);
+            Assert.Equal((Guid?)refusedRunId, rejection.MaintenanceRunId);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Rejected, rejection.Status);
+            Assert.Equal(refusedRunId, await connection.QuerySingleAsync<Guid>("SELECT run_id FROM refused_maintenance_runs;"));
+            Assert.False(await repository.HasSucceededBoardRoleSummaryBuildAsync(refusedRunId));
+
+            await using var pending = await ReserveAsync(repository);
+            var stoppedRunId = Guid.NewGuid();
+            var cancel = await repository.CancelBoardRoleSummaryBuildAsync(pending, stoppedRunId);
+            var cancelRecord = Assert.IsType<BoardRoleSummaryBuildRecord>(cancel.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Cancelled, cancelRecord.Status);
+            Assert.Equal((Guid?)stoppedRunId, cancelRecord.MaintenanceRunId);
+            Assert.Equal((0, 0), (cancelRecord.RangesDone, cancelRecord.RangesTotal));
+            Assert.Null(await repository.GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync());
+            await using var next = await ReserveAsync(contender);
+        });
+
+    [CreatorSuppressionPostgresFact]
+    public Task PreSummarySchema_UpgradesIdempotentlyAndPreservesFacts()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var before = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, before);
+            await connection.ExecuteAsync("""
+                DROP TABLE board_role_summary_current, board_role_summary_roles,
+                    board_role_summary_presence, board_role_summary_builds;
+                """);
+
+            // Why: a new connection string exercises schema initialization rather than its process-local ready cache.
+            var builder = new NpgsqlConnectionStringBuilder(info.ConnectionString) { ApplicationName = "board-role-schema-upgrade" };
+            var upgraded = new CategoryKnowledgeRepository(info with { ConnectionString = builder.ConnectionString });
+            await upgraded.EnsureSchemaAsync();
+            builder.ApplicationName = "board-role-schema-reapply";
+            var reapplied = new CategoryKnowledgeRepository(info with { ConnectionString = builder.ConnectionString });
+            await reapplied.EnsureSchemaAsync();
+            Assert.Empty(await upgraded.GetRecentBoardRoleSummaryBuildsAsync(10));
+            var withoutBuild = await upgraded.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard");
+            Assert.Empty(withoutBuild["Sol Ring"]);
+
+            var record = await BoardCategoryRoleLookupTests.RebuildAsync(upgraded);
+            await AssertOnlyGenerationAsync(connection, record);
+            Assert.Equal(new BoardCategoryRole("draw", 2, 2), await ReadDrawAsync(upgraded));
+        });
+
+    private static async Task<DbConnection> CreateFixtureAsync(RelationalDatabaseConnection info, CategoryKnowledgeRepository repository)
+    {
+        await repository.EnsureSchemaAsync();
+        var connection = info.CreateConnection();
+        try
+        {
+            await connection.OpenAsync();
+            await connection.ExecuteAsync("INSERT INTO cards (id, normalized_card_name, display_name) VALUES (1, 'sol ring', 'Sol Ring');");
+            await SeedDeckAsync(connection, 1);
+            await SeedDeckAsync(connection, 2);
+            return connection;
+        }
+        catch
+        {
+            await connection.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static Task SeedDeckAsync(DbConnection connection, int id)
+        => connection.ExecuteAsync("""
+            INSERT INTO deck_queue (id, deck_id, inserted_utc, processed) VALUES (@id, CAST(@id AS TEXT), '2026-12-12', 1);
+            INSERT INTO sources (id, source, deck_queue_id) VALUES (@id, 'archidekt_live:' || CAST(@id AS TEXT), @id);
+            INSERT INTO card_deck_totals (source_id, card_id, board, deck_count, last_seen_utc)
+                VALUES (@id, 1, 'mainboard', 1, '2026-12-12');
+            INSERT INTO card_category_observations (source_id, card_id, card_name, category, board, deck_count, count, last_seen_utc)
+                VALUES (@id, 1, 'Sol Ring', 'Draw', 'mainboard', 1, 1, '2026-12-12');
+            """, new { id });
+
+    private static async Task<BoardRoleSummaryBuildHandle> ReserveAsync(CategoryKnowledgeRepository repository)
+        => Assert.IsType<BoardRoleSummaryBuildHandle>(await repository.BeginBoardRoleSummaryBuildAsync());
+
+    private static async Task<BoardCategoryRole> ReadDrawAsync(CategoryKnowledgeRepository repository)
+    {
+        var roles = await repository.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard",
+            CategoryLookupOptions.CutLabMeaningful with { MinimumDistinctDecks = 1, MinimumRoleShare = 0 });
+        return Assert.Single(roles["Sol Ring"]);
+    }
+
+    private static async Task AssertOnlyGenerationAsync(DbConnection connection, BoardRoleSummaryBuildRecord expected)
+    {
+        Assert.Equal(expected.BuildId, await connection.QuerySingleAsync<Guid>("SELECT generation FROM board_role_summary_current;"));
+        Assert.Equal(expected.BuildId, await connection.QuerySingleAsync<Guid>("SELECT DISTINCT generation FROM board_role_summary_roles;"));
+        Assert.Equal(expected.BuildId, await connection.QuerySingleAsync<Guid>("SELECT DISTINCT generation FROM board_role_summary_presence;"));
+        Assert.Equal(expected.RoleRows, await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM board_role_summary_roles;"));
+        Assert.Equal(expected.PresenceRows, await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM board_role_summary_presence;"));
+    }
+}

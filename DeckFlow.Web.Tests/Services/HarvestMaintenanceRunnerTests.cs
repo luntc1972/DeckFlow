@@ -231,6 +231,35 @@ public sealed class HarvestMaintenanceRunnerTests
         var logger = new ExceptionRecordingLogger(); using var runner = CreateRunner(new FakeCategoryKnowledgeStore(), logger, runStore: new FakeHarvestMaintenanceRunStore { ThrowOnGetLatest = true }); Assert.Equal(HarvestMaintenanceStatus.Idle, await runner.GetStatusAsync()); Assert.Contains(logger.Fields, x => Equals(x.Value, "Harvest.Maintenance.StatusUnavailable"));
     }
 
+    /// <summary>Verifies status survives a history failure and skips the history lookup when rebuilds are unsupported.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetStatusAsync_FinishedRebuildWithoutAvailableCounts_ReturnsSavedStatus(bool isSupported)
+    {
+        var rebuild = new FakeCategoryKnowledgeStore { IsSupported = isSupported };
+        var logger = new ExceptionRecordingLogger();
+        var row = HarvestMaintenanceRunStoreTests.Row(HarvestMaintenanceRunState.Finished) with
+        {
+            Operation = HarvestMaintenanceOperation.RebuildBoardRoleSummary
+        };
+        using var runner = new HarvestMaintenanceRunner(rebuild, new FakeHarvestMaintenanceRunStore { Latest = row }, logger, rebuild: rebuild);
+
+        Assert.Equal(row, await runner.GetStatusAsync());
+        Assert.Equal(isSupported ? 1 : 0, rebuild.RebuildHistoryCalls);
+        if (isSupported)
+        {
+            var warning = Assert.Single(logger.Snapshot);
+            Assert.Equal(LogLevel.Warning, warning.Level);
+            Assert.IsType<NotSupportedException>(warning.Exception);
+            Assert.Contains(logger.Fields, field => field.Key == "RunId" && Equals(field.Value, row.RunId));
+        }
+        else
+        {
+            Assert.Empty(logger.Snapshot);
+        }
+    }
+
     [Fact]
     public async Task PersistFailure_LogsPersistFailedAndRunFinishes()
     {
@@ -342,8 +371,10 @@ public sealed class HarvestMaintenanceRunnerTests
         finally { await runner.StopAsync(default); }
     }
 
-    [Fact]
-    public async Task Backfill_SkipsPreview()
+    [Theory]
+    [InlineData(HarvestMaintenanceOperation.Backfill)]
+    [InlineData(HarvestMaintenanceOperation.BackfillSourceHarvestedUtc)]
+    public async Task Backfill_SkipsPreview(HarvestMaintenanceOperation operation)
     {
         var now = DateTimeOffset.Parse("2026-11-11T07:00:00Z");
         var store = new FakeCategoryKnowledgeStore { MaintenancePreviewException = new InvalidOperationException("must not read") };
@@ -353,10 +384,13 @@ public sealed class HarvestMaintenanceRunnerTests
         await runner.StartAsync(default);
         try
         {
-            await runner.TryStartAsync(HarvestMaintenanceOperation.Backfill);
+            Assert.Equal(HarvestMaintenanceStartResult.Started, await runner.TryStartAsync(operation));
             var status = await WaitForCompletionAsync(runner);
             await runner.StopAsync(default);
             Assert.Equal(HarvestMaintenanceRunState.Finished, status.State); Assert.Equal(0, store.MaintenancePreviewCalls);
+            Assert.Null(status.PreviewAtStart);
+            Assert.Equal(1, store.RunMaintenanceCalls);
+            Assert.Equal(operation, store.LastMaintenanceOperation);
             Assert.Equal(status.State, runs.Saved[^1].State);
         }
         finally { await runner.StopAsync(default); }
@@ -507,6 +541,78 @@ public sealed class HarvestMaintenanceRunnerTests
         {
             resume.TrySetResult();
             await runner.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task RequestStop_DuringSourceTimestampBackfill_RecordsStoppedAndKeepsCommittedBatch()
+    {
+        var directory = Directory.CreateTempSubdirectory("deckflow-source-timestamp-backfill-");
+        try
+        {
+            var connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = Path.Combine(directory.FullName, "category-knowledge.db"),
+                Pooling = false,
+            }.ToString();
+            var connectionInfo = new RelationalDatabaseConnection(RelationalDatabaseProvider.Sqlite, connectionString);
+            var repository = new CategoryKnowledgeRepository(connectionInfo);
+            await repository.PersistCardDeckTotalsAsync("first", "A");
+            await repository.PersistCardDeckTotalsAsync("second", "B");
+
+            await using var connection = new SqliteConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE sources SET harvested_utc = NULL;";
+            await command.ExecuteNonQueryAsync();
+
+            using var cache = new MemoryCache(new MemoryCacheOptions());
+            var backfill = new CategoryKnowledgeStore(directory.FullName, cache,
+                retentionOptions: Options.Create(new HarvestRetentionOptions { MaintenanceChunkDecks = 1 }),
+                connectionInfo: connectionInfo);
+            var store = new FakeCategoryKnowledgeStore();
+            var runs = new FakeHarvestMaintenanceRunStore();
+            using var runner = CreateRunner(store, runStore: runs);
+            var batchBoundaries = 0;
+            store.RunMaintenanceHandler = (operation, progress, stop, token) =>
+                backfill.RunMaintenanceAsync(operation, progress, () =>
+                {
+                    if (++batchBoundaries == 2)
+                    {
+                        Assert.True(runner.RequestStop());
+                    }
+                    return stop!();
+                }, token);
+
+            await runner.StartAsync(default);
+            try
+            {
+                Assert.Equal(HarvestMaintenanceStartResult.Started,
+                    await runner.TryStartAsync(HarvestMaintenanceOperation.BackfillSourceHarvestedUtc));
+                var status = await WaitForCompletionAsync(runner);
+                Assert.Equal(HarvestMaintenanceRunState.Stopped, status.State);
+                Assert.Null(status.StopReason);
+                Assert.Equal(1, status.DecksAffected);
+                Assert.Equal(1, status.Batches);
+            }
+            finally
+            {
+                await runner.StopAsync(default);
+            }
+
+            Assert.Equal(HarvestMaintenanceRunState.Stopped, runs.Saved[^1].State);
+            Assert.Null(runs.Saved[^1].StopReason);
+            command.CommandText = "SELECT harvested_utc IS NOT NULL FROM sources ORDER BY id;";
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.True(reader.GetBoolean(0));
+            Assert.True(await reader.ReadAsync());
+            Assert.False(reader.GetBoolean(0));
+            Assert.False(await reader.ReadAsync());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
         }
     }
 

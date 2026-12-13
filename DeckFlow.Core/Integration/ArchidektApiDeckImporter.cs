@@ -124,6 +124,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
                     ? collectorNumberElement.GetString()?.Replace("★", string.Empty, StringComparison.Ordinal)
                     : null,
                 Category = userCategories.Count == 0 ? (board == "maybeboard" ? "Maybeboard" : null) : string.Join(",", userCategories),
+                CategoryLabels = userCategories.Count == 0 && board == "maybeboard" ? ["Maybeboard"] : userCategories,
                 IsFoil = item.TryGetProperty("modifier", out var modifierElement)
                     && string.Equals(modifierElement.GetString(), "Foil", StringComparison.OrdinalIgnoreCase),
             });
