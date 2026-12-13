@@ -6,9 +6,11 @@ The freshly restored production copy measured **1,719 MB observation heap + 1,03
 
 Deploy the additive build when no harvest, maintenance run, or summary rebuild is active. If startup fails with a timeout on the `ADD COLUMN` for `sources.harvested_utc`, wait for activity to finish and redeploy.
 
-Schema bootstrap adds nullable `sources.harvested_utc` with no default. Current writers continue writing both legacy columns and set the source timestamp in the same transaction. In **Admin → Harvest**, select **Confirm Source timestamp backfill**, then **Source timestamp backfill**. If a run stops or the app restarts, start the same operation again. Batches already committed stay committed, and sources without facts can remain null.
+Schema bootstrap adds nullable `sources.harvested_utc` with no default. Current writers continue writing both legacy columns and set the source timestamp in the same transaction. In **Admin → Harvest**, check **Confirm Source timestamp backfill** on the **Source timestamp backfill** form and submit it. The checked box posts `confirmed=true`. If a run stops or the app restarts, start the same operation again. Batches already committed stay committed, and sources without facts can remain null.
 
 The additive deployment can roll back to the previous application while keeping the nullable column. Stop the maintenance run before redeploying. On redeploying the additive build after any legacy writer has run, reconcile source timestamps against the newest facts during a write pause. Legacy writers can make existing non-null stamps stale, and the maintenance operation only fills nulls. Investigate discrepancies before switching consumers.
+
+On the 2026-12-13 logical restore, backfill took 64.35 s and updated 157,121 sources in 864 batches. Afterward, `sources_pending` was 0 and 0 source stamps differed from the newest fact timestamp. PostgreSQL stores `last_seen_utc` as text in both fact tables. Cast it to `timestamptz` before comparing timestamps or finding the newest fact.
 
 On PostgreSQL, count sources with facts that still need a timestamp after backfill:
 
@@ -26,6 +28,10 @@ WHERE s.harvested_utc IS NULL
 | --- | --- | --- |
 | `card_category_observations.last_seen_utc`, `card_deck_totals.last_seen_utc` | `CardCategoryRepository.BackfillSourceHarvestedUtcBatchAsync` aggregates both tables. The application SQL census found no other production readers. Confirm external reporting and operational SQL with their owners. | `UpsertCategoryObservationAsync` writes observations on insert and update. `UpsertCardDeckTotalAsync` writes totals on insert and conflict update. Their entry points are `ReplaceSourceRowsAsync`, `PersistObservedCategoriesAsync`, `PersistUrlImportDeckAsync`, `PersistDeckCategoryBatchAsync`, `ReplaceDeckCategoryBatchAsync`, and `PersistCardDeckTotalsAsync`. |
 | `card_category_observations.card_name` | `CardCategoryRepository.GetCategoryRowsForCardAsync` and `GetCategoryRowsForCommanderAsync` group and return fact names. `GetCommanderCategoryKnowledgeAsync` uses names in its distinct deck/card/category rows. `GetCategoryDeckMembershipForCommanderAsync` returns names in membership rows. | `UpsertCategoryObservationAsync` writes fact names on insert and update. It is called by the same entry points except `PersistCardDeckTotalsAsync`. `CategoryCacheSchema` defines all three legacy fact columns in both dialects. |
+
+### Open blocker for column retirement: name parity
+
+The 2026-12-13 logical restore had 0 missing cards and 450 mismatched observation rows across 33 name groups. Most were Archidekt token or placeholder names, including `_____ Goblin` (279 rows), `Monster // Virtuous` vs. `Monster // Sorcerer` (46), `Start Your Engines! // Max Speed` (30), `Rhino-`, `Bat-`, and double-faced tokens of the form `X // X`. Real-card examples included `Sol Ring // Sol Ring` and `Rampant, Growth`. Acceptance criteria are an owner decision still pending, including whether to exclude or remap token and placeholder rows. Keep column retirement parked until the owner decides and the agreed behavior is verified.
 
 Verify PostgreSQL name parity on the restored copy and after the production write pause. Use the exact-name comparison because spelling and case can affect grouping and displayed results.
 
@@ -74,15 +80,17 @@ SELECT coalesce(sum(size), 0) AS retained_wal_bytes FROM pg_ls_waldir();
 SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(), '0/0'::pg_lsn) AS wal_generated_bytes;
 ```
 
-Use the PostgreSQL storage dashboard or `df` on the data, WAL, and temp tablespace volumes for peak usage and available capacity. `pg_ls_tmpdir()` covers the default temp location. Call `pg_ls_tmpdir(tablespace_oid)` for configured temp tablespaces where permitted. Use database temp counter deltas and monitor real volume usage when managed PostgreSQL restricts directory functions. WAL figures are cluster-wide. Use an otherwise idle clone for comparisons and track replication lag and WAL retention during any production operation.
+Use the PostgreSQL storage dashboard or `df` on the data, WAL, and temp tablespace volumes for peak usage and available capacity. `pg_ls_tmpdir()` covers the default temp location. Call `pg_ls_tmpdir(tablespace_oid)` for configured temp tablespaces where permitted. Use database temp counter deltas and actual volume usage to measure temporary activity and peak space. During the 2026-12-13 logical-restore rehearsal, `pg_ls_tmpdir()` samples showed 0 bytes during `VACUUM FULL` while `pg_stat_database.temp_bytes` rose by about 1.8 GB. WAL figures are cluster-wide. Use an otherwise idle clone for comparisons and track replication lag and WAL retention during any production operation.
 
-1. Record the production baseline with the size queries. The 2026-12-12 logical restore on `127.0.0.1:5433` is the compact reference for read-only measurements. Prepare a disposable physical clone or storage snapshot for the rewrite-only timing and peak-space rehearsal so it retains production bloat. Compare the production baseline with the logical restore when a physical clone is unavailable and label the rewrite timing and peak-space estimates accordingly.
+1. Record the production baseline with the size queries. A logical restore is already compact. On 2026-12-13, rewrite-only `VACUUM FULL` reclaimed 1,097,728 bytes total on the logical restore (524,288 from observations and 573,440 from totals). Use its timing and peak-space figures as rehearsal references. Measuring production reclaim requires a disposable physical clone or storage snapshot that retains production bloat.
 2. **Rewrite-only stage.** With writes paused on the disposable clone, run the following commands individually outside a transaction. Measure before and after each. This establishes the compact baseline while retaining both legacy columns.
 
    ```sql
    VACUUM (FULL, ANALYZE) card_category_observations;
    VACUUM (FULL, ANALYZE) card_deck_totals;
    ```
+
+   On the 2026-12-13 logical restore, observations took 35.3 s and used 2.78 GB of WAL, 3.47 GB of peak extra volume space, and 1.83 GB of temp writes. Totals took 23.3 s and used 1.86 GB of WAL, 2.26 GB of peak extra volume space, and 0.93 GB of temp writes.
 
 3. **Column-retirement stage, parked.** First deploy and verify a compatible build on the clone. Move name reads to `cards.display_name`, validate equivalent results, retire the timestamp backfill once complete, and remove legacy-column writes, schema definitions, and test dependencies. Pause all app writers and prevent old binaries from starting. Take a backup and rehearse restoration. Drop the legacy columns on the clone only, then rewrite again with the same vacuum commands and repeat the measurements.
 

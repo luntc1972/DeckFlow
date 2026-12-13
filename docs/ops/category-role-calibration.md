@@ -1,10 +1,10 @@
 # Cut Lab category-role calibration
 
-Run from the repository root against the restored PostgreSQL copy on `127.0.0.1:5433`, database `deckflow`. Start a local DeckFlow Web host against the same copy and keep Cut Lab in `Legacy` while collecting baseline measurements. Use your existing local database authentication and an authorized agent API key for that host.
+Run from the repository root against the restored PostgreSQL copy on `127.0.0.1:5433`, database `deckflow`. Start a local DeckFlow Web host against the same copy and keep Cut Lab in `Legacy` while collecting baseline measurements. Set `DECKFLOW_DATABASE_PROVIDER`, `DECKFLOW_DATABASE_CONNECTION_STRING`, and `DECKFLOW_AGENT_API_KEY` in the Web host environment. Use your existing local database authentication and an authorized agent key.
 
 ## Rebuild the PostgreSQL summary
 
-Run a board-role summary rebuild before collecting PostgreSQL measurements. In Web, open **Admin → Harvest**, confirm and select **Rebuild board-role summary**, then wait for **Succeeded** in the recent build history. A Core maintenance harness can reserve the transaction with `CategoryKnowledgeRepository.BeginBoardRoleSummaryBuildAsync` and pass the returned handle to `RunBoardRoleSummaryBuildAsync`. Check for a `Succeeded` outcome and confirm that its build id is the current generation. Rebuild twice on a restored copy to measure both initial publication and replacement of an existing generation.
+Run a board-role summary rebuild before collecting PostgreSQL measurements. In Web, open **Admin → Harvest**, confirm and select **Rebuild board-role summary**, then wait for **Succeeded** in the recent build history. A Core maintenance harness can reserve the transaction with `CategoryKnowledgeRepository.BeginBoardRoleSummaryBuildAsync` and pass the returned handle to `RunBoardRoleSummaryBuildAsync`. Check for a `Succeeded` outcome and confirm that its build id is the current generation. Measure initial publication only on a database where `board_role_summary_current` has no row. Rebuild again to measure replacement. A restored copy with a current generation can measure replacement only. There is no documented operational reset.
 
 The rebuild reads live and archived facts from the repeatable-read snapshot taken when it acquires the advisory lock. Subsequent harvest, archive, and restore commits appear in the next successful rebuild. A failed or cancelled attempt leaves the previous generation available.
 Deck range statements disable nested-loop joins because a small range took more than 180 seconds with a nested loop over `ix_obs_card_board` and 1.6 seconds with nested loops disabled.
@@ -38,7 +38,7 @@ SHOW data_directory;
 SHOW temp_tablespaces;
 ```
 
-Record wall time around the rebuild call and timestamps from heartbeats to estimate how long each command ran. If `pg_stat_statements` is enabled, compare `calls`, `total_exec_time`, `max_exec_time`, and `temp_blks_written` from before and after the run. Inspect statements that mention `board_role_summary_accumulator` for range, archive, and publish costs. Multiply temp blocks by `current_setting('block_size')::bigint` for bytes. Check filesystem free space with `df -h` on the host for the data directory and any configured temporary tablespaces. Allow room for the accumulator, sort spills, WAL, and both generations during publication. Deleted generation rows remain part of the on-disk relation size until PostgreSQL can reclaim or reuse the space.
+Record wall time around the rebuild call and timestamps from heartbeats to estimate how long each command ran. `pg_stat_statements` requires preloading through `shared_preload_libraries` and creating the extension in the calibration database. It was not preloaded on the 2026-12-13 logical restore. Without it, use rebuild wall time, heartbeats, and database temp counter deltas, and use the lookup `EXPLAIN (ANALYZE, BUFFERS)` below for query timing. If `pg_stat_statements` is available, compare `calls`, `total_exec_time`, `max_exec_time`, and `temp_blks_written` from before and after the run. Inspect statements that mention `board_role_summary_accumulator` for range, archive, and publish costs. Multiply temp blocks by `current_setting('block_size')::bigint` for bytes. Check filesystem free space with `df -h` on the host for the data directory and any configured temporary tablespaces. Allow room for the accumulator, sort spills, WAL, and both generations during publication. Deleted generation rows remain part of the on-disk relation size until PostgreSQL can reclaim or reuse the space.
 
 ## Database query and execution plan
 
@@ -120,9 +120,11 @@ hot = prepare("hot_roles", "mainboard", ":'hot_names'::text[]")
 print("EXPLAIN (ANALYZE, BUFFERS) " + hot)
 print(hot)
 PY
-psql -h 127.0.0.1 -p 5433 -d deckflow -X -v ON_ERROR_STOP=1 \
+psql -h '<postgres-host>' -p '<postgres-port>' -U '<postgres-user>' -d '<postgres-database>' -X -v ON_ERROR_STOP=1 \
   -f /tmp/category-role-calibration.sql > /tmp/category-role-calibration.log
 ```
+
+Replace the connection placeholders with the restored copy's connection details. Run `psql` in the same client environment as the Python scripts. `\copy` writes `/tmp/category-role-hot-names.csv` to the client filesystem, where the comparison script reads it.
 
 - Review the mainboard rows for **Sol Ring**, **Swords to Plowshares**, **Rhystic Study**, **Skullclamp**, and **Hardened Scales**. Use the returned role, numerator, and denominator to verify the share. Empty rows for a fixture mean it has no qualifying role. The defaults are five distinct decks, 15% of board appearances, and at most three roles.
 - Pick a card with a qualifying row from the maybeboard results and record its normalized name. Use the exact same card for the mainboard and maybeboard requests below. If the restored dataset yields no qualifying maybeboard candidate, record the missing fixture and use the controlled SQLite and PostgreSQL board-isolation tests for that assertion.
@@ -132,14 +134,13 @@ The 2026-12-12 restored-copy census found 23 linked rows with `deck_count > 1`. 
 
 ## Compare coverage, roles, and host cost
 
-Set `CALIBRATION_WEB_URL` to the running local Web host's base URL. Set `CALIBRATION_MAYBE_CARD` to the chosen fixture and use the authorized agent key when prompted. The API requests do their own lookup regardless of the Cut Lab mode.
+Set `CALIBRATION_WEB_URL` to the running local Web host's base URL. Set `CALIBRATION_MAYBE_CARD` to the chosen fixture and export `DECKFLOW_AGENT_API_KEY` with the authorized key in the comparison script's environment. The API requests do their own lookup regardless of the Cut Lab mode.
 
 ```bash
 export CALIBRATION_WEB_URL
 export CALIBRATION_MAYBE_CARD
 python3 - <<'PY'
 import csv
-import getpass
 import json
 import os
 from time import perf_counter
@@ -147,7 +148,7 @@ from urllib.request import Request, urlopen
 
 base = os.environ["CALIBRATION_WEB_URL"].rstrip("/") + "/api/category-knowledge/"
 fixture = os.environ["CALIBRATION_MAYBE_CARD"]
-key = getpass.getpass("Local DeckFlow agent key: ")
+key = os.environ["DECKFLOW_AGENT_API_KEY"]
 
 def lookup(route, **body):
     request = Request(base + route, data=json.dumps(body).encode(), headers={
@@ -188,12 +189,16 @@ compare(hot_names)
 PY
 ```
 
-- Review role additions and removals as well as coverage. The output keeps the raw legacy labels and board-role counts so you can distinguish spelling and alias changes from actual role changes. Verify cards without qualifying roles still receive their expected heuristic roles in Cut Lab.
+- Review role additions and removals as well as coverage. The output keeps the raw legacy labels and board-role counts so you can distinguish spelling and alias changes from actual role changes.
 - Record peak working set for an isolated, warmed Web process around the 100-card requests. On Linux, record `VmHWM` from `/proc/<web-pid>/status` before and after. On Windows, record `PeakWorkingSet64` from `Get-Process -Id <web-pid>` before and after. These process high-water marks include earlier work, so start an isolated instance for the measurement.
-- Save the fixture output, coverage and role differences, hot-query plan, row count, wall times, and peak working set with the calibration decision. Keep the default until the lead accepts the results.
+- Save the fixture output, coverage and role differences, hot-query plan, row count, wall times, and peak working set with the calibration decision. Pass/fail thresholds are an owner decision still pending. Keep the default until the lead accepts the results.
+
+On the 2026-12-13 logical restore, rebuilds took 129–150 s, wrote about 2.65 GB of temp per build, and generated 0.72–0.80 GB of WAL. The roles table grew from 421 to 700 MiB across two replacement rebuilds. Publication inserts the new generation, switches the pointer, and deletes the previous generation's rows in the same transaction. Vacuum can make the space occupied by deleted rows reusable within the table. Returning space to the filesystem generally requires a rewrite.
+
+Legacy and board-role lookups each covered 100% of the 6 fixtures and 100 hot cards, with 0 role differences. The hot lookup took 93.8 ms DB-side and 66–128 ms over HTTP. Web working set increased by about 3.9 MB. The summary contained 59,016 card-boards with one role, 535 with two, and 7 with three.
 
 ## Enable or roll back
 
 Set Web configuration `CutLab:CategoryLookup:Mode` to `BoardRole`, or set `CutLab__CategoryLookup__Mode=BoardRole` in the Web process environment, then restart the host. Load the same Cut Lab pool again and compare assigned roles and fallback behavior. Remove the setting or set it to `Legacy` and restart to return to the default.
 
-In `BoardRole` mode, Cut Lab excludes commanders from the crowd lookup and uses heuristic roles for them. Include commanders in the calibration comparison.
+In `BoardRole` mode, Cut Lab excludes commanders from the crowd lookup and uses heuristic roles for them. The comparison script's fixture and hot-card lists do not cover the commander and heuristic fallback checks. With `BoardRole` enabled, use a separate name list and Cut Lab pool that include a designated commander and a non-commander card without a qualifying board role. Verify the expected heuristic roles for both in Cut Lab.
