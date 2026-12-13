@@ -4,9 +4,13 @@ Run from the repository root against the restored PostgreSQL copy on `127.0.0.1:
 
 ## Rebuild the PostgreSQL summary
 
-Run a board-role summary rebuild before collecting PostgreSQL measurements. Use the host's operator rebuild command when available. A Core maintenance harness can reserve the transaction with `CategoryKnowledgeRepository.BeginBoardRoleSummaryBuildAsync` and pass the returned handle to `RunBoardRoleSummaryBuildAsync`. Check for a `Succeeded` outcome and confirm that its build id is the current generation. Rebuild twice on a restored copy to measure both initial publication and replacement of an existing generation.
+Run a board-role summary rebuild before collecting PostgreSQL measurements. In Web, open **Admin → Harvest**, confirm and select **Rebuild board-role summary**, then wait for **Succeeded** in the recent build history. A Core maintenance harness can reserve the transaction with `CategoryKnowledgeRepository.BeginBoardRoleSummaryBuildAsync` and pass the returned handle to `RunBoardRoleSummaryBuildAsync`. Check for a `Succeeded` outcome and confirm that its build id is the current generation. Rebuild twice on a restored copy to measure both initial publication and replacement of an existing generation.
 
 The rebuild reads live and archived facts from the repeatable-read snapshot taken when it acquires the advisory lock. Subsequent harvest, archive, and restore commits appear in the next successful rebuild. A failed or cancelled attempt leaves the previous generation available.
+
+Web rebuild admission assumes a single web host. Scheduled harvest skips a slot while a rebuild is active, and manual harvest starts are refused. A restarted rebuild starts from the first range. SQLite uses the live lookup and does not offer a rebuild.
+
+The nightly trigger is disabled by default. Set `Harvest__BoardRoleSummary__Enabled=true` to enable it. `Harvest__BoardRoleSummary__UtcHour` defaults to 3 UTC, and `Harvest__BoardRoleSummary__RetryDelayMinutes` defaults to 15. On startup and each minute the host checks the most recent UTC slot. A successful manual build in that slot satisfies it. Refused or failed attempts can retry after the configured delay.
 
 Capture the following before and after each build in separate autocommit sessions. Compare changes in the cumulative temp counters while the restored copy is otherwise idle.
 

@@ -39,6 +39,8 @@ public sealed class AdminHarvestController : Controller
     private readonly ICategoryKnowledgeStore _categoryStore;
     private readonly ICommanderCategoryService _commanderCategoryService;
     private readonly IHarvestMaintenanceRunner _maintenanceRunner;
+    private readonly HarvestAdmissionLock _admission;
+    private readonly IBoardRoleSummaryMaintenance? _boardRoleSummary;
     private readonly IMemoryCache _memoryCache;
     private readonly ILogger<AdminHarvestController> _logger;
 
@@ -59,7 +61,9 @@ public sealed class AdminHarvestController : Controller
         ICommanderCategoryService commanderCategoryService,
         IHarvestMaintenanceRunner maintenanceRunner,
         IMemoryCache memoryCache,
-        ILogger<AdminHarvestController> logger)
+        ILogger<AdminHarvestController> logger,
+        HarvestAdmissionLock? admission = null,
+        IBoardRoleSummaryMaintenance? boardRoleSummary = null)
     {
         ArgumentNullException.ThrowIfNull(jobService);
         ArgumentNullException.ThrowIfNull(runStore);
@@ -88,6 +92,8 @@ public sealed class AdminHarvestController : Controller
         _categoryStore = categoryStore;
         _commanderCategoryService = commanderCategoryService;
         _maintenanceRunner = maintenanceRunner;
+        _admission = admission ?? new HarvestAdmissionLock();
+        _boardRoleSummary = boardRoleSummary;
         _memoryCache = memoryCache;
         _logger = logger;
     }
@@ -121,6 +127,20 @@ public sealed class AdminHarvestController : Controller
             _logger.LogError(exception, "Harvest stats aggregation failed for /Admin/Harvest.");
         }
 
+        var supportsRebuild = _boardRoleSummary?.IsSupported == true;
+        IReadOnlyList<BoardRoleSummaryBuildRecord> builds = [];
+        if (supportsRebuild)
+        {
+            try
+            {
+                builds = await _boardRoleSummary!.GetRecentBuildsAsync(10, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "Harvest.Maintenance.RebuildHistoryUnavailable");
+            }
+        }
+
         var viewModel = new AdminHarvestViewModel
         {
             ActiveRun = activeRun,
@@ -135,6 +155,8 @@ public sealed class AdminHarvestController : Controller
             Stats = stats,
             Maintenance = await _maintenanceRunner.GetStatusAsync(cancellationToken).ConfigureAwait(false),
             MaintenanceAsOfUtc = DateTimeOffset.UtcNow,
+            SupportsBoardRoleSummaryRebuild = supportsRebuild,
+            RecentBoardRoleSummaryBuilds = builds,
         };
 
         return View(viewModel);
@@ -186,6 +208,26 @@ public sealed class AdminHarvestController : Controller
             : RefuseMaintenance(HarvestMaintenanceOperation.Backfill, "not_confirmed", "Tick the confirmation box to start Marker backfill.");
     }
 
+    /// <summary>Starts a PostgreSQL board-role summary rebuild.</summary>
+    [HttpPost("maintenance/rebuild-board-role-summary")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MaintenanceRebuildBoardRoleSummary(bool confirmed)
+    {
+        var sameOriginFailure = ValidateSameOriginRequest();
+        if (sameOriginFailure is not null) return sameOriginFailure;
+
+        const HarvestMaintenanceOperation operation = HarvestMaintenanceOperation.RebuildBoardRoleSummary;
+        if (_boardRoleSummary?.IsSupported != true)
+        {
+            SetBanner("Board-role summary rebuild requires PostgreSQL.", isError: true);
+            return RedirectToAction(nameof(Index));
+        }
+
+        return confirmed
+            ? await StartMaintenance(operation).ConfigureAwait(false)
+            : RefuseMaintenance(operation, "not_confirmed", "Tick the confirmation box to start the board-role summary rebuild.");
+    }
+
     /// <summary>Requests that the active maintenance operation stop.</summary>
     [HttpPost("maintenance/stop")]
     [ValidateAntiForgeryToken]
@@ -193,10 +235,11 @@ public sealed class AdminHarvestController : Controller
     {
         var sameOriginFailure = ValidateSameOriginRequest();
         if (sameOriginFailure is not null) return sameOriginFailure;
+        var operation = _maintenanceRunner.GetStatus().Operation;
         var requested = _maintenanceRunner.RequestStop();
         if (requested)
         {
-            SetBanner(HarvestMaintenanceStatusText.StopRequestedHeadline, tone: "info");
+            SetBanner(HarvestMaintenanceStatusText.StopRequestedMessage(operation), tone: "info");
         }
         else SetBanner("Nothing to stop.", isError: true);
         return RedirectToAction(nameof(Index));
@@ -263,13 +306,24 @@ public sealed class AdminHarvestController : Controller
             SetBanner($"{label} was not started: its run record could not be saved. Nothing was changed; see the logs.", isError: true);
             return RedirectToAction(nameof(Index));
         }
+        if (result.RefusalReason is { } refusal)
+        {
+            SetBanner(refusal, isError: true);
+            return RedirectToAction(nameof(Index));
+        }
         var started = result == HarvestMaintenanceStartResult.Started;
         _logger.LogInformation("Harvest.Maintenance.Requested operation={Operation} result={Result}", operation, result);
-        if (started) SetBanner($"{label} started. The Retention maintenance card shows its progress.");
+        if (started) SetBanner($"{label} started. The Harvest maintenance card shows its progress.");
         else
         {
             SetBanner(HarvestMaintenanceStatusText.AlreadyActive(_maintenanceRunner.GetStatus()), tone: "info");
         }
+        return RedirectToAction(nameof(Index));
+    }
+
+    private IActionResult RefuseHarvestDuringRebuild()
+    {
+        SetBanner("A board-role summary rebuild is active. No harvest run was queued.", isError: true);
         return RedirectToAction(nameof(Index));
     }
 
@@ -446,6 +500,9 @@ public sealed class AdminHarvestController : Controller
             duration = TimeSpan.FromSeconds(durationSeconds);
         }
 
+        using var admission = await _admission.EnterAsync(cancellationToken).ConfigureAwait(false);
+        if (_maintenanceRunner.GetStatus().IsRebuildRunning) return RefuseHarvestDuringRebuild();
+
         var result = await _jobService.EnqueueAsync(selectedKind, duration, HarvestTriggerSource.Manual, cancellationToken).ConfigureAwait(false);
         if (!result.StartedNewJob)
         {
@@ -519,13 +576,19 @@ public sealed class AdminHarvestController : Controller
         }
 
         var requestedUtc = DateTimeOffset.UtcNow;
-        var runId = await _runStore.InsertQueuedAsync(
-            HarvestRunKind.Url,
-            durationSeconds: 0,
-            url,
-            requestedUtc,
-            triggerSource: HarvestTriggerSource.Manual,
-            cancellationToken).ConfigureAwait(false);
+        Guid runId;
+        using (await _admission.EnterAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (_maintenanceRunner.GetStatus().IsRebuildRunning) return RefuseHarvestDuringRebuild();
+
+            runId = await _runStore.InsertQueuedAsync(
+                HarvestRunKind.Url,
+                durationSeconds: 0,
+                url,
+                requestedUtc,
+                triggerSource: HarvestTriggerSource.Manual,
+                cancellationToken).ConfigureAwait(false);
+        }
 
         await _runStore.UpdateStateAsync(
             runId,

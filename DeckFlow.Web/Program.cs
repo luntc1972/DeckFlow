@@ -84,7 +84,13 @@ public partial class Program
             await app.Services.GetRequiredService<IHarvestScheduleStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestUpdateScheduleStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestThrottleStore>().EnsureSchemaAsync();
-            await app.Services.GetRequiredService<IHarvestMaintenanceRunStore>().EnsureSchemaAsync();
+            var maintenanceRunStore = app.Services.GetRequiredService<IHarvestMaintenanceRunStore>();
+            if (app.Services.GetRequiredService<IBoardRoleSummaryMaintenance>().IsSupported)
+            {
+                await app.Services.GetRequiredService<CategoryKnowledgeRepository>().EnsureSchemaAsync();
+            }
+            await maintenanceRunStore.EnsureSchemaAsync();
+            await maintenanceRunStore.ReconcileBoardRoleSummaryAsync();
             app.Logger.LogInformation("Harvest store schemas ensured during startup.");
             await ApplyHarvestThrottleRateAsync(app.Services, app.Logger);
 
@@ -248,6 +254,8 @@ public partial class Program
         builder.Services.AddDeckFlowFeatureFlags();
         builder.Services.AddDeckFlowTools();
         builder.Services.AddDeckFlowHarvest(builder.Environment);
+        builder.Services.Configure<BoardRoleSummaryScheduleOptions>(
+            builder.Configuration.GetSection(BoardRoleSummaryScheduleOptions.SectionName));
         builder.Services.AddDeckFlowAnalytics(builder.Environment);
 
         // Honor X-Forwarded-* headers from the reverse proxy so request.Scheme reflects

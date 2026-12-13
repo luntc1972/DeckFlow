@@ -1,3 +1,4 @@
+using System.Data.Common;
 using DeckFlow.Web.Services.Harvest;
 namespace DeckFlow.Web.Tests;
 
@@ -19,6 +20,11 @@ internal sealed class FakeHarvestMaintenanceRunStore : IHarvestMaintenanceRunSto
         if (ThrowOnInsert) throw new InvalidOperationException("insert failed");
         lock (_lock) { Inserted.Add(status); Latest = status; }
     }
+    public Task InsertRefusedRebuildAsync(HarvestMaintenanceStatus status, Func<DbTransaction, CancellationToken, Task> recordRejection, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException("Use the PostgreSQL run store to verify atomic refusals.");
+
+    public Task ReconcileBoardRoleSummaryAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     public Task SaveAsync(HarvestMaintenanceStatus status, CancellationToken cancellationToken = default)
     {
         if (ThrowOnSave) throw new InvalidOperationException("save failed");

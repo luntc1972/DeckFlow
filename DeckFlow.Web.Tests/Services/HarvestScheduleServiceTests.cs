@@ -3,6 +3,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Harvest;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Services;
@@ -39,6 +40,35 @@ public sealed class HarvestScheduleServiceTests
         await (Task)tick.Invoke(service, new object[] { CancellationToken.None })!;
 
         Assert.Equal(expectFire ? 1 : 0, job.Calls);
+    }
+
+    [Fact]
+    public async Task Nightly_EnabledOnSqliteStaysInert()
+    {
+        var sqlite = new FakeCategoryKnowledgeStore();
+        var runStore = new FakeHarvestMaintenanceRunStore();
+        using var runner = new HarvestMaintenanceRunner(sqlite, runStore, NullLogger<HarvestMaintenanceRunner>.Instance);
+        using var service = new BoardRoleSummaryScheduleService(
+            Options.Create(new BoardRoleSummaryScheduleOptions { Enabled = true }),
+            sqlite, runner, NullLogger<BoardRoleSummaryScheduleService>.Instance);
+
+        await service.TickAsync(default);
+
+        Assert.False(new BoardRoleSummaryScheduleOptions().Enabled);
+        Assert.Empty(runStore.Inserted);
+    }
+
+    [Fact]
+    public async Task TickAsync_DueHarvestSkipsActiveBoardRoleSummaryRebuild()
+    {
+        var store = await CreateStoreAsync();
+        var job = new RecordingJob();
+        using var service = new HarvestScheduleService(
+            new FakeFeatureFlagCache(), new FixedSchedule(1), new FixedUpdateSchedule(15), store, job,
+            NullLogger<HarvestScheduleService>.Instance, new FakeTimeProvider(Now), new HarvestAdmissionLock(), new RebuildInProgress());
+
+        await InvokeTickAsync(service);
+        Assert.Empty(job.Enqueued);
     }
 
     [Fact]
@@ -407,6 +437,20 @@ public sealed class HarvestScheduleServiceTests
         public HarvestUpdateScheduleSnapshot Snapshot() => new(minutes, paused, DateTimeOffset.UtcNow);
         public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void ForcePausedSnapshot() { /* Why: these tests never drive a rate-limit trip. */ }
+    }
+
+    private sealed class RebuildInProgress : IHarvestMaintenanceRunner
+    {
+        public HarvestMaintenanceStatus GetStatus() => new()
+        {
+            Operation = HarvestMaintenanceOperation.RebuildBoardRoleSummary,
+            State = HarvestMaintenanceRunState.Running
+        };
+
+        public Task<HarvestMaintenanceStatus> GetStatusAsync(CancellationToken cancellationToken = default) => Task.FromResult(GetStatus());
+        public Task<HarvestMaintenanceStartResult> TryStartAsync(HarvestMaintenanceOperation operation, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+        public bool RequestStop() => throw new NotSupportedException();
     }
 
     private sealed class RecordingJob : IArchidektCacheJobService

@@ -52,6 +52,8 @@ public sealed class HarvestServiceCollectionExtensionsTests
         var hostedServices = provider.GetServices<IHostedService>().ToArray();
         Assert.Contains(hostedServices, service => service is HarvestScheduleCache);
         Assert.Contains(hostedServices, service => service is HarvestScheduleService);
+        Assert.Contains(hostedServices, service => service is BoardRoleSummaryScheduleService);
+        Assert.Same(provider.GetRequiredService<ICategoryKnowledgeStore>(), provider.GetRequiredService<IBoardRoleSummaryMaintenance>());
         Assert.Contains(hostedServices, service => service is HarvestUpdateScheduleCache);
         Assert.True(Array.FindIndex(hostedServices, service => service is HarvestUpdateScheduleCache) < Array.FindIndex(hostedServices, service => service is HarvestScheduleService));
     }

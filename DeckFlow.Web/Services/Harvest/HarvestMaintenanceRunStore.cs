@@ -78,9 +78,50 @@ public sealed class HarvestMaintenanceRunStore : IHarvestMaintenanceRunStore
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await InsertAsync(connection, null, status, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    public async Task InsertRefusedRebuildAsync(HarvestMaintenanceStatus status, Func<DbTransaction, CancellationToken, Task> recordRejection, CancellationToken cancellationToken = default)
+    {
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await InsertAsync(connection, transaction, status, cancellationToken).ConfigureAwait(false);
+        await recordRejection(transaction, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task InsertAsync(DbConnection connection, DbTransaction? transaction, HarvestMaintenanceStatus status, CancellationToken cancellationToken)
+    {
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = "INSERT INTO harvest_maintenance_runs (run_id,operation,state,started_utc,last_progress_utc,ended_utc,decks_affected,batches,stop_reason,stop_requested,refusal_reason,preview_retention_excess,preview_purge_candidates,preview_refetch_candidates,preview_as_of_utc) VALUES (@id,@operation,@state,@started,@progress,@ended,@decks,@batches,@stop,@requested,@refusal,@retention,@purge,@refetch,@preview)";
         Bind(command, status);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    public async Task ReconcileBoardRoleSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_connectionInfo.IsPostgres) return;
+
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE harvest_maintenance_runs AS run
+            SET state = 'Finished', ended_utc = succeeded.ended_utc, stop_reason = NULL
+            FROM (
+                SELECT maintenance_run_id, MAX(ended_utc) AS ended_utc
+                FROM board_role_summary_builds
+                WHERE status = 'Succeeded'
+                GROUP BY maintenance_run_id
+            ) AS succeeded
+            WHERE run.run_id = succeeded.maintenance_run_id
+                AND run.operation = 'RebuildBoardRoleSummary'
+                AND run.state IN ('Interrupted', 'Stopped', 'Failed')
+            """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -90,7 +131,11 @@ public sealed class HarvestMaintenanceRunStore : IHarvestMaintenanceRunStore
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        const string allowState = "state IN ('Starting','Running') OR @state IN ('Finished','Stopped','Failed','Refused')";
+        const string allowState = """
+            state IN ('Starting','Running')
+            OR (state = 'Interrupted' AND @state IN ('Finished','Stopped','Failed','Refused'))
+            OR (operation = 'RebuildBoardRoleSummary' AND state IN ('Stopped','Failed') AND @state = 'Finished')
+            """;
         command.CommandText = $"""
             UPDATE harvest_maintenance_runs SET
                 last_progress_utc=@progress, decks_affected=@decks, batches=@batches, stop_requested=@requested,
@@ -111,7 +156,13 @@ public sealed class HarvestMaintenanceRunStore : IHarvestMaintenanceRunStore
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         await using var connection = await _connectionInfo.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT * FROM harvest_maintenance_runs ORDER BY started_utc DESC LIMIT 1";
+        command.CommandText = """
+            SELECT * FROM harvest_maintenance_runs
+            ORDER BY CASE WHEN state = 'Refused' AND EXISTS (
+                SELECT 1 FROM harvest_maintenance_runs WHERE state IN ('Starting','Running','Interrupted')
+            ) THEN 1 ELSE 0 END, started_utc DESC, run_id DESC
+            LIMIT 1
+            """;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) return null;
         string? Text(string column) => reader[column] is DBNull ? null : Convert.ToString(reader[column], CultureInfo.InvariantCulture);

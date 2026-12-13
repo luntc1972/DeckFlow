@@ -21,7 +21,7 @@ using Microsoft.Extensions.Options;
 namespace DeckFlow.Web.Services;
 
 /// <inheritdoc/>
-public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
+public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRoleSummaryMaintenance
 {
     private const int HarvestDeckCount = 20;
     // Why: legacy skipped rows predate the skip_reason column.
@@ -65,12 +65,12 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
     }
 
     // Why: internal so web DI continues selecting the public environment constructor.
-    internal CategoryKnowledgeStore(string contentRootPath, IMemoryCache memoryCache, ILogger<CategoryKnowledgeStore>? logger = null, IOptions<HarvestRetentionOptions>? retentionOptions = null, RenderDiskHeadroomProbe? renderDiskProbe = null)
+    internal CategoryKnowledgeStore(string contentRootPath, IMemoryCache memoryCache, ILogger<CategoryKnowledgeStore>? logger = null, IOptions<HarvestRetentionOptions>? retentionOptions = null, RenderDiskHeadroomProbe? renderDiskProbe = null, RelationalDatabaseConnection? connectionInfo = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
         ArgumentNullException.ThrowIfNull(memoryCache);
 
-        _connectionInfo = DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath);
+        _connectionInfo = connectionInfo ?? DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath);
         _artifactsPath = DeckFlowDatabaseConnectionFactory.ResolveArtifactsPath(contentRootPath);
         _databasePath = _connectionInfo.IsSqlite
             ? Path.Combine(_artifactsPath, "category-knowledge.db")
@@ -115,6 +115,40 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
             _sweepGate.Release();
         }
     }
+
+    /// <inheritdoc/>
+    public bool IsSupported => _connectionInfo.IsPostgres;
+
+    /// <inheritdoc/>
+    public Task<BoardRoleSummaryBuildHandle?> BeginAsync(CancellationToken cancellationToken)
+        => _repository.BeginBoardRoleSummaryBuildAsync(cancellationToken);
+
+    // The reserved rebuild owns its own transaction and never enters the harvest chunk loop.
+    /// <inheritdoc/>
+    public Task<BoardRoleSummaryBuildOutcome> RunMaintenanceAsync(
+        BoardRoleSummaryBuildHandle handle, Guid runId,
+        Func<BoardRoleSummaryBuildProgress, CancellationToken, Task> heartbeat, CancellationToken cancellationToken)
+        => _repository.RunBoardRoleSummaryBuildAsync(handle, runId, heartbeat: heartbeat, cancellationToken: cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<BoardRoleSummaryBuildOutcome> CancelAsync(BoardRoleSummaryBuildHandle handle, Guid runId)
+        => _repository.CancelBoardRoleSummaryBuildAsync(handle, runId);
+
+    /// <inheritdoc/>
+    public Task RecordRejectionAsync(DbTransaction transaction, Guid runId, string reason, CancellationToken cancellationToken)
+        => _repository.RecordRejectedBoardRoleSummaryBuildAsync(transaction, runId, reason, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<bool> HasSucceededAsync(Guid runId, CancellationToken cancellationToken)
+        => _repository.HasSucceededBoardRoleSummaryBuildAsync(runId, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken)
+        => _repository.GetLatestSucceededBoardRoleSummaryBuildEndUtcAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken)
+        => _repository.GetRecentBoardRoleSummaryBuildsAsync(limit, cancellationToken);
 
     /// <inheritdoc/>
     public async Task<HarvestMaintenanceOutcome> RunMaintenanceAsync(HarvestMaintenanceOperation operation, IProgress<DeckPruningProgress>? progress = null, Func<bool>? stopBeforeBatch = null, CancellationToken cancellationToken = default)

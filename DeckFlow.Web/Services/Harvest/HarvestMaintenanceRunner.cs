@@ -12,25 +12,38 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
     private readonly object _lock = new();
     private readonly IHarvestJobStore _store;
     private readonly IHarvestMaintenanceRunStore _runStore;
+    private readonly HarvestAdmissionLock _admission;
+    private readonly IHarvestRunStore? _harvestRuns;
+    private readonly IBoardRoleSummaryMaintenance? _rebuild;
+    private bool _accepting = true;
     private readonly TimeSpan _persistInterval;
     private readonly TimeSpan _stopGrace;
     private bool _batchInFlight;
     private readonly ILogger<HarvestMaintenanceRunner> _logger;
     private readonly Func<DateTimeOffset> _utcNow;
-    private readonly Channel<HarvestMaintenanceOperation> _queue = Channel.CreateUnbounded<HarvestMaintenanceOperation>();
+    private readonly Channel<QueuedRun> _queue = Channel.CreateUnbounded<QueuedRun>();
+
+    private sealed record QueuedRun(HarvestMaintenanceOperation Operation, Guid RunId, BoardRoleSummaryBuildHandle? Rebuild);
     private HarvestMaintenanceStatus _status = HarvestMaintenanceStatus.Idle;
+    private HarvestMaintenanceStatus? _pendingStart;
     private CancellationTokenSource? _operationCts;
 
     /// <summary>Initializes a maintenance runner using UTC time.</summary>
-    public HarvestMaintenanceRunner(IHarvestJobStore store, IHarvestMaintenanceRunStore runStore, ILogger<HarvestMaintenanceRunner> logger)
-        : this(store, runStore, logger, () => DateTimeOffset.UtcNow)
+    public HarvestMaintenanceRunner(
+        IHarvestJobStore store, IHarvestMaintenanceRunStore runStore, ILogger<HarvestMaintenanceRunner> logger,
+        HarvestAdmissionLock? admission = null, IHarvestRunStore? harvestRuns = null, IBoardRoleSummaryMaintenance? rebuild = null)
+        : this(store, runStore, logger, () => DateTimeOffset.UtcNow, admission: admission, harvestRuns: harvestRuns, rebuild: rebuild)
     {
     }
 
-    internal HarvestMaintenanceRunner(IHarvestJobStore store, IHarvestMaintenanceRunStore runStore, ILogger<HarvestMaintenanceRunner> logger, Func<DateTimeOffset> utcNow, TimeSpan? persistInterval = null, TimeSpan? stopGrace = null)
+    internal HarvestMaintenanceRunner(IHarvestJobStore store, IHarvestMaintenanceRunStore runStore, ILogger<HarvestMaintenanceRunner> logger, Func<DateTimeOffset> utcNow, TimeSpan? persistInterval = null, TimeSpan? stopGrace = null,
+        HarvestAdmissionLock? admission = null, IHarvestRunStore? harvestRuns = null, IBoardRoleSummaryMaintenance? rebuild = null)
     {
         _store = store;
         _runStore = runStore;
+        _admission = admission ?? new HarvestAdmissionLock();
+        _harvestRuns = harvestRuns;
+        _rebuild = rebuild;
         _persistInterval = persistInterval ?? TimeSpan.FromSeconds(15);
         _stopGrace = stopGrace ?? TimeSpan.FromSeconds(30);
         _logger = logger;
@@ -38,35 +51,154 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
     }
 
     /// <inheritdoc/>
-    public async Task<HarvestMaintenanceStartResult> TryStartAsync(HarvestMaintenanceOperation operation, CancellationToken cancellationToken = default)
+    public Task<HarvestMaintenanceStartResult> TryStartAsync(HarvestMaintenanceOperation operation, CancellationToken cancellationToken = default)
+        => TryStartAsync(operation, null, cancellationToken);
+
+    internal Task<HarvestMaintenanceStartResult> TryStartNightlyAsync(DateTime slotUtc, CancellationToken cancellationToken)
+        => TryStartAsync(HarvestMaintenanceOperation.RebuildBoardRoleSummary, slotUtc, cancellationToken);
+
+    private async Task<HarvestMaintenanceStartResult> TryStartAsync(
+        HarvestMaintenanceOperation operation, DateTime? slotUtc, CancellationToken cancellationToken)
     {
+        if (operation == HarvestMaintenanceOperation.RebuildBoardRoleSummary)
+            return await ReserveAsync(operation, slotUtc, null, cancellationToken).ConfigureAwait(false);
+
         cancellationToken.ThrowIfCancellationRequested();
-        HarvestMaintenanceStatus previous;
         HarvestMaintenanceStatus starting;
         lock (_lock)
         {
-            if (_status.IsRunning) return HarvestMaintenanceStartResult.AlreadyActive;
-            previous = _status;
-            _operationCts?.Dispose();
-            _operationCts = new CancellationTokenSource();
-            _batchInFlight = false;
-            starting = _status = new HarvestMaintenanceStatus { RunId = Guid.NewGuid(), State = HarvestMaintenanceRunState.Starting, Operation = operation, StartedUtc = _utcNow() };
+            if (_status.IsRunning || _pendingStart is not null) return HarvestMaintenanceStartResult.AlreadyActive;
+
+            // Publish the attempt before waiting so duplicate starts can return while the insert is in flight.
+            starting = _pendingStart = CreateStartingStatus(operation);
         }
+
         try
         {
-            // Why: browser disconnects must not erase an accepted start.
+            return await ReserveAsync(operation, slotUtc, starting, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_lock)
+            {
+                if (_pendingStart?.RunId == starting.RunId) _pendingStart = null;
+            }
+        }
+    }
+
+    private HarvestMaintenanceStatus CreateStartingStatus(HarvestMaintenanceOperation operation) => new()
+    {
+        RunId = Guid.NewGuid(),
+        State = HarvestMaintenanceRunState.Starting,
+        Operation = operation,
+        StartedUtc = _utcNow()
+    };
+
+    private async Task<HarvestMaintenanceStartResult> ReserveAsync(
+        HarvestMaintenanceOperation operation, DateTime? slotUtc, HarvestMaintenanceStatus? pendingStart, CancellationToken cancellationToken)
+    {
+        using var admission = await _admission.EnterAsync(cancellationToken).ConfigureAwait(false);
+        if (!_accepting) return HarvestMaintenanceStartResult.NotRecorded;
+
+        var isRebuild = operation == HarvestMaintenanceOperation.RebuildBoardRoleSummary;
+        if (!isRebuild)
+        {
+            lock (_lock)
+            {
+                if (_status.IsRunning) return HarvestMaintenanceStartResult.AlreadyActive;
+            }
+        }
+        if (isRebuild && _rebuild?.IsSupported != true)
+            return HarvestMaintenanceStartResult.Refused("Board-role summary rebuild requires PostgreSQL.");
+
+        var starting = pendingStart ?? CreateStartingStatus(operation);
+        BoardRoleSummaryBuildHandle? handle = null;
+        try
+        {
+            // Browser disconnects must not erase an accepted start.
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            if (isRebuild)
+            {
+                if (slotUtc is { } slot && await _rebuild!.GetLatestSucceededEndUtcAsync(timeout.Token).ConfigureAwait(false) >= slot)
+                    return HarvestMaintenanceStartResult.NotDue;
+
+                var reason = await GetRebuildConflictAsync(timeout.Token).ConfigureAwait(false);
+                if (reason is null)
+                {
+                    handle = await _rebuild!.BeginAsync(timeout.Token).ConfigureAwait(false);
+                    if (handle is null) reason = "A board-role summary rebuild holds the PostgreSQL lock.";
+                }
+                if (reason is not null)
+                {
+                    var refused = starting with
+                    {
+                        State = HarvestMaintenanceRunState.Refused,
+                        RefusalReason = reason,
+                        EndedUtc = _utcNow()
+                    };
+                    await _runStore.InsertRefusedRebuildAsync(refused,
+                        (transaction, token) => _rebuild!.RecordRejectionAsync(transaction, refused.RunId!.Value, reason, token),
+                        timeout.Token).ConfigureAwait(false);
+                    _logger.LogInformation("Harvest.Maintenance.Refused operation={Operation} reason={Reason}", operation, reason);
+                    return HarvestMaintenanceStartResult.Refused(reason);
+                }
+            }
+
             await _runStore.InsertAsync(starting, timeout.Token).ConfigureAwait(false);
+            lock (_lock)
+            {
+                // The worker reads the operation token under this same lock after dequeuing.
+                if (!_queue.Writer.TryWrite(new QueuedRun(operation, starting.RunId!.Value, handle)))
+                    throw new InvalidOperationException("The maintenance worker stopped accepting reservations.");
+
+                _operationCts?.Dispose();
+                _operationCts = new CancellationTokenSource();
+                _batchInFlight = false;
+                _status = isRebuild ? starting : _pendingStart!;
+                if (!isRebuild) _pendingStart = null;
+                if (_status.StopRequested) _operationCts.Cancel();
+                handle = null;
+            }
         }
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "Harvest.Maintenance.PersistFailed operation={Operation} state={State}", operation, starting.State);
-            lock (_lock) { _status = previous; _operationCts?.Dispose(); _operationCts = null; }
             return HarvestMaintenanceStartResult.NotRecorded;
         }
-        lock (_lock) { _queue.Writer.TryWrite(operation); }
+        finally
+        {
+            if (handle is not null) await handle.DisposeAsync().ConfigureAwait(false);
+        }
+
         _logger.LogInformation("Harvest.Maintenance.Started operation={Operation}", operation);
         return HarvestMaintenanceStartResult.Started;
+    }
+
+    private async Task<string?> GetRebuildConflictAsync(CancellationToken cancellationToken)
+    {
+        HarvestMaintenanceStatus status;
+        lock (_lock)
+        {
+            // A pending ordinary start still needs admission and will recheck after acquiring the lock.
+            status = _status;
+        }
+        if (status.IsRebuildRunning) return "A board-role summary rebuild is already running.";
+        if (status.IsRunning) return "Another maintenance operation is running.";
+        if (_harvestRuns is null) throw new InvalidOperationException("Rebuild admission requires the harvest run store.");
+        if (await _harvestRuns.GetActiveAsync(cancellationToken).ConfigureAwait(false) is not null)
+            return "A harvest run is queued or running.";
+        return null;
+    }
+
+    /// <inheritdoc/>
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        using (await _admission.EnterAsync(cancellationToken).ConfigureAwait(false))
+        {
+            _accepting = false;
+            _queue.Writer.TryComplete();
+        }
+        await base.StopAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
@@ -75,6 +207,11 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
         CancellationTokenSource cancellation;
         lock (_lock)
         {
+            if (!_status.IsRunning && _pendingStart is { } pending)
+            {
+                _pendingStart = pending with { StopRequested = true };
+                return true;
+            }
             if (!_status.IsRunning || _operationCts is null) return false;
             if (_status.StopRequested) return true;
             _status = _status with { StopRequested = true };
@@ -110,7 +247,7 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
     {
         lock (_lock)
         {
-            return _status;
+            return _status.IsRunning ? _status : _pendingStart ?? _status;
         }
     }
 
@@ -118,18 +255,27 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
     public async Task<HarvestMaintenanceStatus> GetStatusAsync(CancellationToken cancellationToken = default)
     {
         var status = GetStatus();
-        if (status.State is not null) return status;
-        try { return await _runStore.GetLatestAsync(cancellationToken).ConfigureAwait(false) ?? HarvestMaintenanceStatus.Idle; }
+        if (status.IsRunning) return status;
+        try
+        {
+            var persisted = await _runStore.GetLatestAsync(cancellationToken).ConfigureAwait(false);
+            status = GetStatus();
+            return status.IsRunning || persisted is null || persisted.RunId == status.RunId ||
+                (status.State is not null && persisted.StartedUtc < status.StartedUtc) ||
+                (persisted.State == HarvestMaintenanceRunState.Refused && status.State == HarvestMaintenanceRunState.Interrupted)
+                ? status : persisted;
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception exception) { _logger.LogWarning(exception, "Harvest.Maintenance.StatusUnavailable"); return HarvestMaintenanceStatus.Idle; }
+        catch (Exception exception) { _logger.LogWarning(exception, "Harvest.Maintenance.StatusUnavailable"); return GetStatus(); }
     }
 
     // Why: a hosted service, not a fire-and-forget task, so host shutdown cancels the run and waits for the loop.
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var operation in _queue.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
+        await foreach (var run in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
         {
+            var operation = run.Operation;
             CancellationToken operationToken;
             lock (_lock)
             {
@@ -138,6 +284,13 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
             }
 
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, operationToken);
+            if (run.Rebuild is not null)
+            {
+                await ExecuteRebuildAsync(run.Rebuild, run.RunId, linkedCts.Token, stoppingToken).ConfigureAwait(false);
+                continue;
+            }
+
+            HarvestMaintenanceStatus terminal;
             try
             {
                 linkedCts.Token.ThrowIfCancellationRequested();
@@ -157,43 +310,142 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
                 {
                     _status = _status with { PreviewAtStart = preview, PreviewAsOfUtc = preview is null ? null : _utcNow() };
                     if (refusal is not null) _status = _status with { State = HarvestMaintenanceRunState.Refused, RefusalReason = refusal, EndedUtc = _utcNow() };
+                    terminal = _status;
                 }
                 if (refusal is not null)
                 {
                     _logger.LogInformation("Harvest.Maintenance.Refused operation={Operation} reason={Reason}", operation, refusal);
-                    await PersistAsync().ConfigureAwait(false);
+                    await PersistAsync(terminal).ConfigureAwait(false);
                     continue;
                 }
                 lock (_lock) { _status = _status with { State = HarvestMaintenanceRunState.Running }; }
                 await PersistAsync().ConfigureAwait(false);
                 var lastSaved = GetStatus();
                 var work = _store.RunMaintenanceAsync(operation, new InlineProgress(UpdateProgress), StopBeforeBatch, linkedCts.Token);
-                while (!work.IsCompleted)
-                {
-                    using var tick = new CancellationTokenSource();
-                    var delay = Task.Delay(_persistInterval, tick.Token);
-                    if (await Task.WhenAny(work, delay).ConfigureAwait(false) == work) { tick.Cancel(); break; }
-                    var current = GetStatus();
-                    if (current != lastSaved) { await PersistAsync().ConfigureAwait(false); lastSaved = current; }
-                }
-                var outcome = await work.ConfigureAwait(false);
-                Complete(outcome.DecksAffected, outcome.StopReason, operationToken, stoppingToken, null);
+                var outcome = await TrackProgressAsync(work, lastSaved).ConfigureAwait(false);
+                terminal = Complete(outcome.DecksAffected, outcome.StopReason, operationToken, stoppingToken, null);
             }
             catch (OperationCanceledException) when (linkedCts.IsCancellationRequested)
             {
-                Complete(null, null, operationToken, stoppingToken, null);
+                terminal = Complete(null, null, operationToken, stoppingToken, null);
             }
             catch (Exception exception)
             {
-                Complete(null, null, operationToken, stoppingToken, exception);
+                terminal = Complete(null, null, operationToken, stoppingToken, exception);
             }
-            await PersistAsync().ConfigureAwait(false);
+            await PersistAsync(terminal).ConfigureAwait(false);
         }
     }
 
-    private async Task PersistAsync()
+    private async Task ExecuteRebuildAsync(
+        BoardRoleSummaryBuildHandle handle, Guid runId, CancellationToken operationToken, CancellationToken stoppingToken)
     {
-        var status = GetStatus();
+        BoardRoleSummaryBuildOutcome? outcome = null;
+        Exception? failure = null;
+        try
+        {
+            if (operationToken.IsCancellationRequested)
+            {
+                outcome = await _rebuild!.CancelAsync(handle, runId).ConfigureAwait(false);
+            }
+            else
+            {
+                lock (_lock)
+                {
+                    _status = _status with { State = HarvestMaintenanceRunState.Running, LastProgressUtc = _utcNow() };
+                }
+                await PersistAsync().ConfigureAwait(false);
+                var lastSaved = GetStatus();
+                var work = _rebuild!.RunMaintenanceAsync(handle, runId, ReportRebuildProgressAsync, operationToken);
+                outcome = await TrackProgressAsync(work, lastSaved).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+        }
+        finally
+        {
+            await handle.DisposeAsync().ConfigureAwait(false);
+        }
+
+        bool succeeded;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            succeeded = await _rebuild!.HasSucceededAsync(runId, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Harvest.Maintenance.RebuildOutcomeUnavailable runId={RunId}", runId);
+            succeeded = false;
+            outcome = null;
+            failure = null;
+        }
+
+        if (!succeeded && outcome?.Record is null && failure is null)
+        {
+            // Keep the durable run pending so startup can reconcile it against the build record.
+            lock (_lock)
+            {
+                _status = _status with { State = HarvestMaintenanceRunState.Interrupted, EndedUtc = _utcNow() };
+            }
+            return;
+        }
+
+        HarvestMaintenanceStatus terminal;
+        lock (_lock)
+        {
+            var record = outcome?.Record;
+            var state = succeeded ? HarvestMaintenanceRunState.Finished
+                : _status.StopRequested && operationToken.IsCancellationRequested ? HarvestMaintenanceRunState.Stopped
+                : stoppingToken.IsCancellationRequested ? HarvestMaintenanceRunState.Interrupted
+                : HarvestMaintenanceRunState.Failed;
+            terminal = _status = _status with
+            {
+                State = state,
+                EndedUtc = record is null ? _utcNow() : new DateTimeOffset(record.EndedUtc),
+                SummaryRoleRows = record?.RoleRows,
+                SummaryPresenceRows = record?.PresenceRows
+            };
+        }
+
+        if (terminal.State == HarvestMaintenanceRunState.Failed)
+            _logger.LogError(failure, "Harvest.Maintenance.RebuildFailed runId={RunId} reason={Reason}", runId, outcome?.Record?.ErrorText);
+        await PersistAsync(terminal).ConfigureAwait(false);
+    }
+
+    private Task ReportRebuildProgressAsync(BoardRoleSummaryBuildProgress progress, CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _status = _status with { RebuildProgress = progress, LastProgressUtc = _utcNow() };
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task<T> TrackProgressAsync<T>(Task<T> work, HarvestMaintenanceStatus lastSaved)
+    {
+        while (!work.IsCompleted)
+        {
+            using var tick = new CancellationTokenSource();
+            var delay = Task.Delay(_persistInterval, tick.Token);
+            if (await Task.WhenAny(work, delay).ConfigureAwait(false) == work)
+            {
+                tick.Cancel();
+                break;
+            }
+            var current = GetStatus();
+            if (current == lastSaved) continue;
+            await PersistAsync(current).ConfigureAwait(false);
+            lastSaved = current;
+        }
+        return await work.ConfigureAwait(false);
+    }
+
+    private async Task PersistAsync(HarvestMaintenanceStatus? captured = null)
+    {
+        var status = captured ?? GetStatus();
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -221,7 +473,7 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
         base.Dispose();
     }
 
-    private void Complete(int? decksAffected, DeckPruningStopReason? stopReason, CancellationToken operationToken, CancellationToken stoppingToken, Exception? exception)
+    private HarvestMaintenanceStatus Complete(int? decksAffected, DeckPruningStopReason? stopReason, CancellationToken operationToken, CancellationToken stoppingToken, Exception? exception)
     {
         HarvestMaintenanceStatus status;
         lock (_lock)
@@ -248,6 +500,7 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
                 _logger.LogInformation("Harvest.Maintenance.Finished operation={Operation} decksAffected={DecksAffected} stopReason={StopReason}", status.Operation, status.DecksAffected, stopReason);
                 break;
         }
+        return status;
     }
 
     private void UpdateProgress(DeckPruningProgress progress)

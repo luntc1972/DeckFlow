@@ -1,6 +1,7 @@
 using DeckFlow.Core.Reporting;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
+using System.Data.Common;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Harvest;
 using Microsoft.Extensions.Logging;
@@ -11,8 +12,19 @@ namespace DeckFlow.Web.Tests;
 /// Stateful fake <see cref="ICategoryKnowledgeStore"/> that returns configurable processed-deck counts
 /// and captures submitted knowledge rows for assertion in tests.
 /// </summary>
-public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
+public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRoleSummaryMaintenance
 {
+    public bool IsSupported => false;
+
+    public Task<BoardRoleSummaryBuildHandle?> BeginAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<BoardRoleSummaryBuildOutcome> RunMaintenanceAsync(BoardRoleSummaryBuildHandle handle, Guid runId,
+        Func<BoardRoleSummaryBuildProgress, CancellationToken, Task> heartbeat, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<BoardRoleSummaryBuildOutcome> CancelAsync(BoardRoleSummaryBuildHandle handle, Guid runId) => throw new NotSupportedException();
+    public Task RecordRejectionAsync(DbTransaction transaction, Guid runId, string reason, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<bool> HasSucceededAsync(Guid runId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
     private readonly Queue<int> _processedDeckCounts = new();
     private int _lastProcessedDeckCount;
 
