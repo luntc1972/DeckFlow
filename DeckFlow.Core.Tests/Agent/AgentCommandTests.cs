@@ -57,7 +57,7 @@ public sealed class AgentCommandTests
     {
         using var run = new Fixture();
         await run.InitAsync();
-        var result = await run.InvokeAsync("", "observe", run.RunId, run.InitialId.ToString("D"), "analysis");
+        var result = await run.InvokeAsync("", "observe", run.RunId, run.InitialId.ToString("D"), "primer");
         AssertError(result, "observe", nameof(AgentErrorCode.ObservationUnsupported), AgentCommandExitCodes.Rejected);
         Assert.Empty(run.State.Reservations);
         Assert.Equal(0, run.ProviderCalls);
@@ -410,6 +410,7 @@ public sealed class AgentCommandTests
         var args = await DeckToolArgsAsync(run, tool);
         var evidence = await run.ObserveDeckToolAsync(tool);
         var evidenceType = typeof(AgentEvidence<>).MakeGenericType(projection);
+        Assert.NotNull(evidence);
         Assert.Equal(evidenceType, evidence.GetType());
         Assert.Equal(projection, evidenceType.GetProperty("Result")!.GetValue(evidence)!.GetType());
         Assert.Equal(1, run.State.GetChargedCost().Observations);

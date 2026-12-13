@@ -182,21 +182,7 @@ internal sealed class AgentCommandSession(
         }
 
         var state = request.State!;
-        if (tool == AgentObservationSession.Discover)
-        {
-            if (state.RunSpec.Mode == AgentMode.Trim && state.RunSpec.Pool.Mode == AgentPoolMode.OriginalOnly)
-            {
-                throw new AgentCommandException("Discovery is unsupported for original-pool-only trim runs.",
-                    AgentErrorCode.UnsupportedPool);
-            }
-
-            if (role is null || !CutLabRoleKeys.Scorable.Contains(role, StringComparer.Ordinal))
-            {
-                throw new AgentCommandException("Use --role with a scorable Cut Lab role key.",
-                    AgentErrorCode.InvalidRunInput);
-            }
-        }
-        else if (role is not null)
+        if (tool != AgentObservationSession.Discover && role is not null)
         {
             throw new AgentCommandException("--role is supported only for discover.");
         }
@@ -217,6 +203,21 @@ internal sealed class AgentCommandSession(
         }
 
         CheckBudget(state);
+        if (tool == AgentObservationSession.Discover)
+        {
+            if (state.RunSpec.Mode == AgentMode.Trim && state.RunSpec.Pool.Mode == AgentPoolMode.OriginalOnly)
+            {
+                throw new AgentCommandException("Discovery is unsupported for original-pool-only trim runs.",
+                    AgentErrorCode.UnsupportedPool);
+            }
+
+            if (role is null || !CutLabRoleKeys.Scorable.Contains(role, StringComparer.Ordinal))
+            {
+                throw new AgentCommandException("Use --role with a scorable Cut Lab role key.",
+                    AgentErrorCode.InvalidRunInput);
+            }
+        }
+
         if (revisionId != state.CurrentRevisionId)
         {
             throw new AgentCommandException("The observation requires the current stored revision.", AgentErrorCode.StaleRevision);

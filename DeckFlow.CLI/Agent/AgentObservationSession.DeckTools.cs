@@ -141,7 +141,7 @@ public sealed partial class AgentObservationSession
                 empty: result => result.Diff is
                     { ToAdd.Count: 0, CountMismatch.Count: 0, OnlyInArchidekt.Count: 0, PrintingConflicts.Count: 0 }),
             "category-suggest" => await Run<CategorySuggestionResult, ObservedCategorySuggest>(
-                (services, token) => services.GetRequiredService<ICategorySuggestionService>().SuggestAsync(new CategorySuggestionRequest
+            (services, token) => services.GetRequiredService<ICategorySuggestionService>().SuggestAsync(new CategorySuggestionRequest
                 {
                     CardName = commander!,
                     Mode = CategorySuggestionMode.CachedData,
