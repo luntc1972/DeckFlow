@@ -101,7 +101,7 @@ public sealed class BlockedPageTests : BunitContext
             () =>
             {
                 Assert.Contains("abc123", fake.UnblockCalls);
-                state.AssertEligibilityBumped(initialVersion);
+                state.AssertVersionBumped(initialVersion);
                 Assert.DoesNotContain("abc123", cut.Markup);
             },
             UnblockTimeout);

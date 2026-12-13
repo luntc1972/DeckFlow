@@ -33,7 +33,7 @@ public sealed class VideoExclusionCoordinator
         var removed = await _skippedVideoStore.RemoveSkipAsync(videoId, cancellationToken);
         if (removed)
         {
-            _sessionState.InvalidatePendingEligibility();
+            _sessionState.NotifyExclusionsChanged();
         }
 
         return removed;
@@ -50,7 +50,7 @@ public sealed class VideoExclusionCoordinator
         var result = await _maintenanceOrchestrator.UnblockVideoAsync(videoId, progress, cancellationToken);
         if (result.Success)
         {
-            _sessionState.InvalidatePendingEligibility();
+            _sessionState.NotifyExclusionsChanged();
         }
 
         return result;

@@ -25,19 +25,9 @@ public sealed class HarvestSessionStateTests
         var completedVersion = state.Version;
         Assert.Equal(completedVersion, state.LastCompletedVersion);
 
-        state.InvalidatePendingEligibility();
+        state.NotifyExclusionsChanged();
 
+        Assert.Equal(completedVersion + 1, state.Version);
         Assert.Equal(completedVersion, state.LastCompletedVersion);
-    }
-
-    [Fact]
-    public void InvalidatePendingEligibility_IncrementsVersion()
-    {
-        using var state = new HarvestSessionState();
-        var initialVersion = state.Version;
-
-        state.InvalidatePendingEligibility();
-
-        Assert.Equal(initialVersion + 1, state.Version);
     }
 }

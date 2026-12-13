@@ -2,9 +2,9 @@ using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.ViewModels;
 using Xunit;
 
-namespace DeckFlow.Studio.Tests;
+namespace DeckFlow.Studio.Tests.ViewModels;
 
-public sealed class VideoExclusionCoordinatorTests
+public sealed class VideoExclusionCoordinatorTests : IDisposable
 {
     private const string VideoId = "video-1";
 
@@ -18,10 +18,12 @@ public sealed class VideoExclusionCoordinatorTests
         _coordinator = new VideoExclusionCoordinator(_skippedStore, _maintenanceOrchestrator, _sessionState);
     }
 
+    public void Dispose() => _sessionState.Dispose();
+
     [Theory]
-    [InlineData(true, 1)]
-    [InlineData(false, 0)]
-    public async Task UnskipVideoAsync_InvalidatesEligibilityOnlyWhenSkipIsRemoved(bool skipped, int expectedVersion)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnskipVideoAsync_InvalidatesEligibilityOnlyWhenSkipIsRemoved(bool skipped)
     {
         if (skipped)
         {
@@ -31,13 +33,13 @@ public sealed class VideoExclusionCoordinatorTests
         var removed = await _coordinator.UnskipVideoAsync(VideoId);
 
         Assert.Equal(skipped, removed);
-        Assert.Equal(expectedVersion, _sessionState.Version);
+        Assert.Equal(skipped ? 1 : 0, _sessionState.Version);
     }
 
     [Theory]
-    [InlineData(true, 1)]
-    [InlineData(false, 0)]
-    public async Task UnblockVideoAsync_InvalidatesEligibilityOnlyOnSuccess(bool success, int expectedVersion)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task UnblockVideoAsync_InvalidatesEligibilityOnlyOnSuccess(bool success)
     {
         var expected = new ContentMaintenanceResult { Success = success };
         _maintenanceOrchestrator.CannedMaintenanceResult = expected;
@@ -45,7 +47,7 @@ public sealed class VideoExclusionCoordinatorTests
         var result = await _coordinator.UnblockVideoAsync(VideoId);
 
         Assert.Same(expected, result);
-        Assert.Equal(expectedVersion, _sessionState.Version);
+        Assert.Equal(success ? 1 : 0, _sessionState.Version);
     }
 
     [Fact]

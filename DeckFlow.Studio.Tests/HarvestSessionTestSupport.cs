@@ -12,6 +12,6 @@ internal static class HarvestSessionTestSupport
         services.AddScoped<VideoExclusionCoordinator>();
     }
 
-    public static void AssertEligibilityBumped(this HarvestSessionState state, int initialVersion)
+    public static void AssertVersionBumped(this HarvestSessionState state, int initialVersion)
         => Assert.Equal(initialVersion + 1, state.Version);
 }

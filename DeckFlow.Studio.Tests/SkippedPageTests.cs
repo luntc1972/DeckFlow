@@ -64,7 +64,7 @@ public sealed class SkippedPageTests : BunitContext
         {
             Assert.Contains("vid-1", store.RemoveCalls);
             Assert.Contains("No skipped videos", cut.Markup);
-            state.AssertEligibilityBumped(initialVersion);
+            state.AssertVersionBumped(initialVersion);
         });
     }
 
