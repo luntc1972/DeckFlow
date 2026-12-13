@@ -1435,6 +1435,13 @@ public partial class Harvest
             skippedIds ??= await LoadSkippedVideoIdsAsync(pageToken);
             await RefreshBadgesAsync(_channelVideos.Select(vm => vm.VideoId).ToArray(), pageToken);
             pageToken.ThrowIfCancellationRequested();
+
+            // Why: keep newer skip changes and leave the browse version stale for the next visit.
+            if (SessionState.Version != version)
+            {
+                return;
+            }
+
             _skippedVideoIds = skippedIds;
             SessionState.BrowseVersion = version;
         }
