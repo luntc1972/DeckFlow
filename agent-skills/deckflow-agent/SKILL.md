@@ -17,7 +17,7 @@ Use this skill only in the supervised session started by the user through `launc
 - Never invoke `discover`, including through `observe`, under an original-pool-only trim seal. The CLI rejects discovery before reservation in that mode.
 - Never reset or work around the budget. The CLI enforces it cumulatively across processes.
 
-Use the repository root for CLI calls. Read [the command reference](references/commands.md) for argument order, typed JSON, and result codes, and [the runtime boundary](references/runtime-boundary.md) for supervision requirements.
+Use the repository root for CLI calls. Read the command reference appended below for argument order, typed JSON, and result codes. See [the runtime boundary](references/runtime-boundary.md) for supervision requirements.
 
 ## Workflow
 

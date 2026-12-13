@@ -60,6 +60,10 @@ private_dir=${private_dir%$'\n.'}
 if contains_dir "$repo_root" "$private_dir" || contains_dir "$private_dir" "$repo_root"; then
     fail '--private-dir must be outside the repository and must not contain it.'
 fi
+home_claude_dir=$(realpath -m -- "$HOME/.claude")
+if contains_dir "$home_claude_dir" "$private_dir"; then
+    fail '--private-dir must be outside ~/.claude.'
+fi
 
 case "$private_dir" in
     *'*'*|*'?'*|*'['*|*']'*|*'('*|*')'*|*'\'*|*$'\n'*|*$'\r'*)
@@ -68,7 +72,9 @@ case "$private_dir" in
 esac
 
 temp_parent=$(cd -P -- "${TMPDIR:-/tmp}" && pwd -P)
-home_claude_dir=$(realpath -m -- "$HOME/.claude")
+if contains_dir "$repo_root" "$temp_parent"; then
+    fail 'TMPDIR must be outside the repository.'
+fi
 if contains_dir "$home_claude_dir" "$temp_parent" || contains_dir "$private_dir" "$temp_parent"; then
     fail 'TMPDIR must be outside the private directory and ~/.claude.'
 fi
@@ -77,23 +83,58 @@ session_dir=$(mktemp -d "$temp_parent/deckflow-agent.XXXXXXXX")
 settings_path=$session_dir/settings.json
 prompt_path=$session_dir/system-prompt.md
 
-python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" <<'PY'
+python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$home_claude_dir" "$repo_root" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-template, output, private_dir = sys.argv[1:]
+def reject_non_json_constant(value):
+    raise ValueError(f"invalid JSON constant {value}")
+
+
+template, output, private_dir, home_config, repo_root = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
-settings["permissions"]["deny"].extend([
+permissions = settings["permissions"]
+permissions["deny"].extend([
     f"Read(/{private_dir}/**)",
     f"Bash(*{private_dir}*)",
 ])
+
+approved = set(permissions["allow"])
+denied = set(permissions["deny"])
+for config_dir in (Path(home_config), Path(repo_root) / ".claude"):
+    for name in ("settings.json", "settings.local.json"):
+        path = config_dir / name
+        try:
+            with path.open(encoding="utf-8") as source:
+                config = json.load(source, parse_constant=reject_non_json_constant)
+            if not isinstance(config, dict):
+                raise ValueError("settings must be a JSON object")
+            inherited_permissions = config.get("permissions", {})
+            if not isinstance(inherited_permissions, dict):
+                raise ValueError("permissions must be a JSON object")
+            inherited_allow = inherited_permissions.get("allow", [])
+            if not isinstance(inherited_allow, list) or not all(isinstance(rule, str) for rule in inherited_allow):
+                raise ValueError("permissions.allow must be an array of strings")
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError) as error:
+            print(f"Cannot read Claude settings {path}: {error}", file=sys.stderr)
+            sys.exit(2)
+
+        for rule in inherited_allow:
+            if rule not in approved and rule not in denied:
+                permissions["deny"].append(rule)
+                denied.add(rule)
+
 Path(output).write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
 PY
 
 {
     printf 'Use the following local skill for this supervised DeckFlow session. The user supplied run ID %s.\n\n' "$run_id"
     sed '1,/^---$/d' "$skill_dir/SKILL.md"
+    printf '\n## Appended command reference\n\n'
+    cat -- "$skill_dir/references/commands.md"
 } > "$prompt_path"
 
 claude_args=(

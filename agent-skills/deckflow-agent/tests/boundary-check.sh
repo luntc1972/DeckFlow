@@ -24,12 +24,13 @@ fail() {
 }
 
 test_rejection() {
-    local description=$1
-    shift
-    if bash "$skill_dir/launch.sh" "$@" --dry-run >"$work_dir/launch.log" 2>&1; then
-        fail "$description"
-    else
+    local description=$1 expected_message=$2 status=0
+    shift 2
+    bash "$skill_dir/launch.sh" "$@" --dry-run >"$work_dir/launch.log" 2>&1 || status=$?
+    if [[ $status == 2 ]] && grep -Fq -- "$expected_message" "$work_dir/launch.log"; then
         pass "$description"
+    else
+        fail "$description (expected exit 2 and: $expected_message; got exit $status)"
     fi
 }
 
@@ -40,10 +41,14 @@ run_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
 revision_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
 target_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
 
-test_rejection 'launcher rejects a non-GUID run ID' invalid --private-dir "$private_dir"
-test_rejection 'launcher rejects an omitted private directory' "$run_id"
-test_rejection 'launcher rejects a nonexistent private directory' "$run_id" --private-dir "$work_dir/absent"
-test_rejection 'launcher rejects a private directory inside the repository' "$run_id" --private-dir "$skill_dir"
+test_rejection 'launcher rejects a non-GUID run ID' 'runId must be a nonempty GUID in D format.' \
+    invalid --private-dir "$private_dir"
+test_rejection 'launcher rejects an omitted private directory' '--private-dir must name an existing directory.' \
+    "$run_id"
+test_rejection 'launcher rejects a nonexistent private directory' '--private-dir must name an existing directory.' \
+    "$run_id" --private-dir "$work_dir/absent"
+test_rejection 'launcher rejects a private directory inside the repository' \
+    '--private-dir must be outside the repository and must not contain it.' "$run_id" --private-dir "$skill_dir"
 
 list_global_config() {
     local config_dir=$HOME/.claude path
@@ -84,7 +89,8 @@ assert argv[0] == "claude"
 assert argv[argv.index("--settings") + 1] == settings_path
 assert argv[argv.index("--permission-mode") + 1] == "manual"
 assert "CLAUDE_CONFIG_DIR" not in output
-assert "--append-system-prompt-file" in argv
+prompt_path = Path(argv[argv.index("--append-system-prompt-file") + 1])
+assert "## Preview standard input" in prompt_path.read_text(encoding="utf-8").splitlines()
 printed = json.loads(printed_json)
 assert printed == json.loads(Path(settings_path).read_text(encoding="utf-8"))
 deny = printed["permissions"]["deny"]
@@ -97,6 +103,39 @@ then
 else
     fail 'dry run prints manual Claude argv, no CLAUDE_CONFIG_DIR override, and private-directory denies'
 fi
+fake_home=$work_dir/fake-home
+mkdir -p -- "$fake_home/.claude/private"
+HOME="$fake_home" test_rejection 'launcher rejects ~/.claude as the private directory' \
+    '--private-dir must be outside ~/.claude.' "$run_id" --private-dir "$fake_home/.claude"
+HOME="$fake_home" test_rejection 'launcher rejects a private directory under ~/.claude' \
+    '--private-dir must be outside ~/.claude.' "$run_id" --private-dir "$fake_home/.claude/private"
+HOME="$fake_home" TMPDIR="$skill_dir" test_rejection 'launcher rejects TMPDIR inside the repository' \
+    'TMPDIR must be outside the repository.' "$run_id" --private-dir "$private_dir"
+
+printf '%s\n' '{"permissions":{"allow":["Bash(npx gsd-core *)","mcp__x__y"]}}' > "$fake_home/.claude/settings.json"
+if HOME="$fake_home" bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/inherited-dry-run" &&
+    python3 - "$work_dir/inherited-dry-run" "$skill_dir/claude-settings.json" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+capture = Path(sys.argv[1]).read_text(encoding="utf-8")
+_, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
+permissions = json.loads(printed_json)["permissions"]
+template = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+assert permissions["allow"] == template["permissions"]["allow"]
+assert {"Bash(npx gsd-core *)", "mcp__x__y"}.issubset(permissions["deny"])
+PYTHON
+then
+    pass 'inherited allow entries are denied while the approved allow list is preserved'
+else
+    fail 'inherited allow entries are denied while the approved allow list is preserved'
+fi
+
+printf '%s\n' '{"permissions":' > "$fake_home/.claude/settings.local.json"
+HOME="$fake_home" test_rejection 'launcher rejects malformed inherited settings' \
+    "Cannot read Claude settings $fake_home/.claude/settings.local.json:" "$run_id" --private-dir "$private_dir"
+
 if $snapshot_ok && list_global_config > "$work_dir/after" && cmp -s "$work_dir/before" "$work_dir/after"; then
     pass 'dry run leaves the ~/.claude top-level listing, skills, plugins, and settings unchanged'
 else
