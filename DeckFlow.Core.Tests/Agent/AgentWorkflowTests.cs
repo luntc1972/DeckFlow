@@ -16,8 +16,9 @@ public sealed class AgentWorkflowTests
     {
         var restored = Card(Id(1));
         var removedByAncestor = Card(Id(2));
-        var removedBySelected = Card(Id(3));
-        var deck = Deck(102, restored, removedByAncestor, removedBySelected);
+        var removedBySecondAncestor = Card(Id(3));
+        var removedBySelected = Card(Id(4));
+        var deck = Deck(103, restored, removedByAncestor, removedBySecondAncestor, removedBySelected);
         using var run = new AgentWorkflowFixture(Request(AgentMode.Trim, deck));
 
         var discarded = run.Apply(run.Preview([], [restored])).CurrentRevisionId;
@@ -28,6 +29,7 @@ public sealed class AgentWorkflowTests
             TargetRevisionId = run.Initial.RevisionId
         }));
         var ancestor = run.Apply(run.Preview([], [removedByAncestor])).CurrentRevisionId;
+        var secondAncestor = run.Apply(run.Preview([], [removedBySecondAncestor])).CurrentRevisionId;
         var selected = run.Apply(run.Preview([], [removedBySelected])).CurrentRevisionId;
 
         Assert.Equal(selected, run.Finish().SelectedRevisionId);
@@ -48,11 +50,18 @@ public sealed class AgentWorkflowTests
             },
             revision =>
             {
+                Assert.Equal(secondAncestor, revision.RevisionId);
+                Assert.True(revision.IsInSelectedLineage);
+                Assert.Equal(removedBySecondAncestor, Assert.Single(revision.Removes).Card);
+            },
+            revision =>
+            {
                 Assert.Equal(selected, revision.RevisionId);
                 Assert.True(revision.IsInSelectedLineage);
                 Assert.Equal(removedBySelected, Assert.Single(revision.Removes).Card);
             });
-        Assert.Equal(deck.Except([removedByAncestor, removedBySelected]).OrderBy(card => card.Zone).ThenBy(card => card.CardId),
+        var removed = new[] { removedByAncestor, removedBySecondAncestor, removedBySelected };
+        Assert.Equal(deck.Except(removed).OrderBy(card => card.Zone).ThenBy(card => card.CardId),
             outcome.Decklist);
         Assert.Equal(100, outcome.Decklist.Sum(card => card.Quantity));
     }
