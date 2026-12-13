@@ -98,6 +98,8 @@ public sealed record CutLabProcessResult
     /// <summary>The server-computed metric snapshot for the current derived working list.</summary>
     public CutLabMetricSnapshot? CurrentSnapshot { get; init; }
 
+    internal CutLabSimulationResult? TransientBaseline { get; init; }
+
     /// <summary>Actual lands in the current working-pool simulation, when available.</summary>
     public int? CurrentActualLands { get; init; }
 
@@ -150,6 +152,8 @@ internal sealed class CutLabPageService : ICutLabPageService
     private readonly IRoleFloorBaselineProvider? _roleFloorBaseline;
     private readonly ICutLabAnalysisContextBuilder _analysisContextBuilder;
     private readonly ICutLabSimulationService _simulationService;
+    private readonly ICutLabSimMode? _simMode;
+    private readonly ICutLabSimRolesProvider _simRolesProvider;
     private readonly ICutLabFloorResolver _floorResolver;
     private readonly IFeatureFlagCache? _featureFlags;
     private readonly ILogger<CutLabPageService> _logger;
@@ -170,6 +174,8 @@ internal sealed class CutLabPageService : ICutLabPageService
     /// <param name="floorResolver">Optional shared floor resolver used to re-derive defaults per request.</param>
     /// <param name="planAffinityFactory">Optional shared plan-affinity factory used to resolve the checked plan profile against the pool.</param>
     /// <param name="themeService">Optional EDHREC commander-theme source used to build the plan panel's theme list and resolve checked theme slugs.</param>
+    /// <param name="simMode">Optional request-scoped final-roles flag.</param>
+    /// <param name="simRolesProvider">Optional provider for original-pool simulator roles.</param>
     public CutLabPageService(
         IDeckEntryLoader deckEntryLoader,
         IScryfallCardResolver cardResolver,
@@ -183,7 +189,9 @@ internal sealed class CutLabPageService : ICutLabPageService
         IFeatureFlagCache? featureFlags = null,
         ICutLabFloorResolver? floorResolver = null,
         ICutLabPlanAffinityFactory? planAffinityFactory = null,
-        IEdhrecCommanderThemeService? themeService = null)
+        IEdhrecCommanderThemeService? themeService = null,
+        ICutLabSimMode? simMode = null,
+        ICutLabSimRolesProvider? simRolesProvider = null)
     {
         ArgumentNullException.ThrowIfNull(deckEntryLoader);
         ArgumentNullException.ThrowIfNull(cardResolver);
@@ -211,6 +219,8 @@ internal sealed class CutLabPageService : ICutLabPageService
             ?? new CutLabFloorResolver(_manabaseBaseline, _cedhBaseline, _roleFloorBaseline, _featureFlags);
         _planAffinityFactory = planAffinityFactory ?? NullCutLabPlanAffinityFactory.Instance;
         _themeService = themeService ?? NullEdhrecCommanderThemeService.Instance;
+        _simMode = simMode;
+        _simRolesProvider = simRolesProvider ?? new CutLabSimRolesProvider(_analysisContextBuilder);
     }
 
     /// <summary>
@@ -461,28 +471,88 @@ internal sealed class CutLabPageService : ICutLabPageService
             commanderNames,
             cancellationToken);
 
-        if (state.BaselineSnapshot is null)
+        bool flagOn = _simMode?.FinalRolesOn == true;
+        CutLabSimRoles? simRoles = flagOn ? CutLabSimRoles.From(analysisContext) : null;
+        string? expectedStamp = null;
+        CutLabSimulationResult? transientBaseline = null;
+
+        if (!flagOn && state.BaselineRoleSource is not null)
+        {
+            state = ClearBaseline(state);
+        }
+
+        if (flagOn || state.BaselineSnapshot is null)
         {
             try
             {
-                CutLabSimulationResult baselineResult = await _simulationService.BuildSnapshotResult(
-                    state.Pool,
-                    request.PlayExperience,
-                    trialsOverride: null,
-                    poolKey: null,
-                    goals: state.Goals,
-                    roleOverrides: state.RoleOverrides,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-                state = state with
+                CutLabSimRoles? poolRoles = simRoles;
+                if (flagOn)
                 {
-                    BaselineSnapshot = baselineResult.Snapshot,
-                    BaselineActualLands = baselineResult.ActualLands,
-                    BaselineTargetLands = baselineResult.TargetLands,
-                    Pool = CutLabSimulationResult.ApplySimulationCardData(state.Pool, baselineResult.CastabilityByCardName),
-                };
+                    string fullPoolKey = CutLabResolvedCardCache.ComputePoolKey(state.Pool);
+                    if (!string.Equals(poolKey, fullPoolKey, StringComparison.Ordinal))
+                    {
+                        poolRoles = await _simRolesProvider.BuildAsync(
+                            state.Pool,
+                            request.PlayExperience,
+                            commanderNames,
+                            state.RoleOverrides,
+                            preResolvedCards: finalResolvedCards,
+                            poolKey: fullPoolKey,
+                            cancellationToken: cancellationToken).ConfigureAwait(false);
+                    }
+
+                    if (poolRoles is { Degraded: false })
+                    {
+                        expectedStamp = poolRoles.BaselineStampFor(
+                            state.Pool, commanderNames, CutLabRoleAssigner.ResolveMode(request.PlayExperience), state.Goals);
+                    }
+                }
+
+                if (state.BaselineSnapshot is null
+                    || (flagOn && (expectedStamp is null || state.BaselineRoleSource != expectedStamp)))
+                {
+                    if (flagOn)
+                    {
+                        state = ClearBaseline(state);
+                    }
+
+                    CutLabSimulationResult baselineResult = await _simulationService.BuildSnapshotResult(
+                        state.Pool,
+                        request.PlayExperience,
+                        trialsOverride: null,
+                        poolKey: null,
+                        goals: state.Goals,
+                        roleOverrides: state.RoleOverrides,
+                        simRoles: poolRoles,
+                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                    state = state with
+                    {
+                        Pool = CutLabSimulationResult.ApplySimulationCardData(state.Pool, baselineResult.CastabilityByCardName),
+                    };
+
+                    if (poolRoles is { Degraded: true })
+                    {
+                        transientBaseline = baselineResult;
+                    }
+                    else
+                    {
+                        state = state with
+                        {
+                            BaselineSnapshot = baselineResult.Snapshot,
+                            BaselineActualLands = baselineResult.ActualLands,
+                            BaselineTargetLands = baselineResult.TargetLands,
+                            BaselineRoleSource = expectedStamp,
+                        };
+                    }
+                }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                if (flagOn)
+                {
+                    state = ClearBaseline(state);
+                }
+
                 _logger.LogWarning(exception, "Cut Lab: baseline snapshot failed; continuing without D-12 baseline.");
                 warnings.Add("Baseline snapshot unavailable right now - continuing without original-pool metrics.");
             }
@@ -504,6 +574,9 @@ internal sealed class CutLabPageService : ICutLabPageService
         double? currentTargetLands = null;
         if (state.Decisions.Count == 0
             && state.QuantityAdjustments.Count == 0
+            && (flagOn
+                ? expectedStamp is not null && state.BaselineRoleSource == expectedStamp
+                : state.BaselineRoleSource is null)
             && state.BaselineSnapshot is { } baseline
             && baseline.Metrics.All(metric => CutLabGoalRules.MatchesGoalTurn(metric, state.Goals)))
         {
@@ -522,6 +595,7 @@ internal sealed class CutLabPageService : ICutLabPageService
                     poolKey: poolKey,
                     goals: state.Goals,
                     roleOverrides: state.RoleOverrides,
+                    simRoles: simRoles,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 currentSnapshot = currentResult.Snapshot;
                 currentActualLands = currentResult.ActualLands;
@@ -551,6 +625,7 @@ internal sealed class CutLabPageService : ICutLabPageService
                     poolKey: poolKey,
                     goals: state.Goals,
                     roleOverrides: state.RoleOverrides,
+                    simRoles: simRoles,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -607,6 +682,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             RoundPlan = roundPlan,
             InitialProposalDeltas = initialProposalDeltas,
             CurrentSnapshot = currentSnapshot,
+            TransientBaseline = transientBaseline,
             CurrentActualLands = currentActualLands,
             CurrentTargetLands = currentTargetLands,
             CommanderFloorsEnabled = commanderFloorsEnabled,
@@ -625,6 +701,14 @@ internal sealed class CutLabPageService : ICutLabPageService
         IReadOnlyList<ScryfallCardData> FinalResolvedCards,
         IReadOnlyList<string> StillUnresolvedNames,
         string PoolKey);
+
+    private static CutLabState ClearBaseline(CutLabState state) => state with
+    {
+        BaselineSnapshot = null,
+        BaselineActualLands = null,
+        BaselineTargetLands = null,
+        BaselineRoleSource = null,
+    };
 
     private async Task<AnalysisPass> RunAnalysisPassAsync(
         CutLabState priorState,
@@ -1084,6 +1168,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             Goals = goals,
             GoalsCustomized = goalsCustomized,
             BaselineSnapshot = priorState.BaselineSnapshot,
+            BaselineRoleSource = priorState.BaselineRoleSource,
             BaselineActualLands = priorState.BaselineActualLands,
             BaselineTargetLands = priorState.BaselineTargetLands,
             // Why: Floors are re-derived per request against the freshly resolved commander, so

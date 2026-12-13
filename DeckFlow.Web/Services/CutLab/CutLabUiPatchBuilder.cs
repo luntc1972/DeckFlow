@@ -161,6 +161,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
 {
     private readonly ICutLabAnalysisContextBuilder _analysisContextBuilder;
     private readonly ICutLabSimulationService _simulationService;
+    private readonly ICutLabSimMode? _simMode;
     private readonly ICutLabFloorResolver _floorResolver;
     private readonly ICutLabPlanAffinityFactory _planAffinityFactory;
 
@@ -169,16 +170,19 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
     /// <param name="simulationService">Shared Cut Lab simulation service.</param>
     /// <param name="floorResolver">Shared floor resolver reused across Cut Lab transports.</param>
     /// <param name="planAffinityFactory">Optional shared plan-affinity factory used to resolve the checked plan profile against the pool.</param>
+    /// <param name="simMode">Optional request-scoped final-roles flag.</param>
     public CutLabUiPatchBuilder(
         ICutLabAnalysisContextBuilder analysisContextBuilder,
         ICutLabSimulationService simulationService,
         ICutLabFloorResolver floorResolver,
-        ICutLabPlanAffinityFactory? planAffinityFactory = null)
+        ICutLabPlanAffinityFactory? planAffinityFactory = null,
+        ICutLabSimMode? simMode = null)
     {
         _analysisContextBuilder = analysisContextBuilder ?? throw new ArgumentNullException(nameof(analysisContextBuilder));
         _simulationService = simulationService ?? throw new ArgumentNullException(nameof(simulationService));
         _floorResolver = floorResolver ?? throw new ArgumentNullException(nameof(floorResolver));
         _planAffinityFactory = planAffinityFactory ?? NullCutLabPlanAffinityFactory.Instance;
+        _simMode = simMode;
     }
 
     /// <inheritdoc />
@@ -209,6 +213,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             resolvedPoolKey,
             cancellationToken).ConfigureAwait(false);
         context = CutLabRoleOverrideApplier.Apply(context, state.RoleOverrides);
+        CutLabSimRoles? simRoles = _simMode?.FinalRolesOn == true ? CutLabSimRoles.From(context) : null;
         IReadOnlyList<CutLabResolvedFloor> resolvedFloors = _floorResolver.Resolve(state, context.CommanderManaValue, commanderNames);
         IReadOnlyDictionary<string, int> floorByRole = resolvedFloors
             .ToDictionary(
@@ -231,6 +236,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
                 poolKey: resolvedPoolKey,
                 goals: state.Goals,
                 roleOverrides: state.RoleOverrides,
+                simRoles: simRoles,
                 cancellationToken: cancellationToken);
             CutLabPlanAffinityFactoryResult planAffinityResult = await planAffinitiesTask.ConfigureAwait(false);
             planAffinities = planAffinityResult.Affinities;
@@ -252,6 +258,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             poolKey: resolvedPoolKey,
             goals: state.Goals,
             roleOverrides: state.RoleOverrides,
+            simRoles: simRoles,
             cancellationToken: cancellationToken);
         CutLabSimulationResult snapshotResult = await snapshotResultTask.ConfigureAwait(false);
         state = state with
@@ -270,6 +277,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
                 poolKey: resolvedPoolKey,
                 goals: state.Goals,
                 roleOverrides: state.RoleOverrides,
+                simRoles: simRoles,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
             proposalDeltas = BuildProposalDeltas(deltas);
         }

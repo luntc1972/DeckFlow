@@ -21,6 +21,7 @@ public static class CutLabServiceCollectionExtensions
         services.AddSingleton<CutLabDeltaCache>();
         services.AddScoped<ICutLabAnalysisContextBuilder, CutLabAnalysisContextBuilder>();
         services.AddScoped<ICutLabSimMode, CutLabSimMode>();
+        services.AddScoped<ICutLabSimRolesProvider, CutLabSimRolesProvider>();
         services.AddScoped<ICutLabSimulationService, CutLabSimulationService>();
         services.AddScoped<ICutLabRoleEditService, CutLabRoleEditService>();
         services.AddScoped<ICutLabUiPatchBuilder, CutLabUiPatchBuilder>();
