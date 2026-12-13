@@ -56,6 +56,26 @@ public sealed class CategoryCacheSchemaParityTests : IDisposable
     }
 
     [Fact]
+    public async Task PersistUrlImportDeckAsync_SkipsTokenEntries()
+    {
+        var repository = CreateRepository();
+        DeckEntry[] entries =
+        [
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard", Category = "Ramp" },
+            new() { Name = "Treasure", NormalizedName = "treasure", Quantity = 1, Board = "mainboard", Category = "Ramp", IsToken = true },
+        ];
+
+        await repository.PersistUrlImportDeckAsync("777", "archidekt_url:https://archidekt.com/decks/777", entries);
+
+        await using var connection = await OpenConnectionAsync();
+        Assert.Equal(1L, await QuerySingleInt64Async(connection, "SELECT COUNT(*) FROM card_category_observations WHERE card_name = 'Sol Ring';"));
+        Assert.Equal(0L, await QuerySingleInt64Async(connection, "SELECT COUNT(*) FROM card_category_observations WHERE card_name = 'Treasure';"));
+        Assert.Equal(0L, await QuerySingleInt64Async(connection, """
+            SELECT COUNT(*) FROM card_deck_totals t JOIN cards c ON c.id = t.card_id WHERE c.normalized_card_name = 'treasure';
+            """));
+    }
+
+    [Fact]
     public async Task FactWriters_OnSqlite_UseTheSameUtcTimestampForFactsAndSource()
     {
         var repository = CreateRepository();

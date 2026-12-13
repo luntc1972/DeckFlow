@@ -74,6 +74,8 @@ The public site no longer hosts the content knowledge base or creator admin page
 
 PostgreSQL board-role lookups use the latest published summary. Harvest, archive, and restore changes become visible after a rebuild captures those changes and publishes successfully. Operators can rebuild from **Admin → Harvest**. Enable the optional nightly trigger with `Harvest__BoardRoleSummary__Enabled=true`. SQLite uses live lookups. See the [category-role calibration runbook](ops/category-role-calibration.md).
 
+Category knowledge records no Archidekt tokens, emblems, or art-series cards when harvesting or importing a deck by URL. The deck list retains those cards.
+
 Card-level category knowledge survives retention in a compact archive, while retained deck lists remain available for deck-level analysis. Admin URL import refuses archived decks and displays a refusal banner, preventing an archived deck from being counted again.
 
 - **Legal-Commander gate:** bulk, update, and admin URL harvests keep only Commander-format decks with a commander and legal Commander deck size. Illegal or repeatedly failed decks stay recorded with a skip reason, while any harvested category rows for a deck that becomes illegal are removed. A deck reported as not found is marked with the `not_found` skip reason and is not requeued by Refetch, even when its archive step fails and its card rows stay live.
