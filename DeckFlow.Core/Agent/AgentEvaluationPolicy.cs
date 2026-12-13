@@ -89,7 +89,7 @@ public static class AgentEvaluationPolicy
         }
 
         var benefit = goals.FirstOrDefault(IsBenefit);
-        if (benefit is null && !trimProgress)
+        if (benefit is null && !trimProgress && !request.ConformProgress)
         {
             return Result(AgentEvaluationDecision.ExplorationOnly,
                 "No measured improvement or supported qualitative benefit was found.", searchStop);
@@ -105,7 +105,9 @@ public static class AgentEvaluationPolicy
                 $"The sealed priorities do not put a benefit ahead of the regression. {blockingDownside.Reason}", searchStop);
         }
 
-        var reason = benefit?.Reason ?? "The trim proposal reduces the count toward the target while preserving the hard requirements.";
+        var reason = benefit?.Reason ?? (request.ConformProgress
+            ? "The proposal strictly reduces inherited violating quantities while preserving the hard requirements."
+            : "The trim proposal reduces the count toward the target while preserving the hard requirements.");
         if (downside is not null)
         {
             reason += downside.Goal.Priority == benefit?.Goal.Priority

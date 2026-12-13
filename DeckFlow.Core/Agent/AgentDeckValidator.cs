@@ -75,6 +75,7 @@ public sealed class AgentDeckValidator
         }
 
         var resolvedEntries = new List<DeckEntry>();
+        var canonicalIdsByName = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
         var missingCommanderName = false;
         foreach (var entry in deck)
         {
@@ -88,6 +89,7 @@ public sealed class AgentDeckValidator
 
             if (entry.Quantity > 0 && Enum.IsDefined(entry.Zone))
             {
+                canonicalIdsByName.TryAdd(name, entry.CardId);
                 resolvedEntries.Add(new DeckEntry
                 {
                     Name = name,
@@ -108,7 +110,7 @@ public sealed class AgentDeckValidator
         CheckCommanders(spec, deck, quantities, canonicalNames, failures, unknowns);
         CheckPool(spec, quantities, failures);
         CheckConstraints(spec, quantities, failures, unknowns);
-        CheckCardLegality(resolvedEntries, missingCommanderName, failures, unknowns);
+        CheckCardLegality(resolvedEntries, canonicalIdsByName, missingCommanderName, failures, unknowns);
 
         var gameChangerCap = spec.Constraints.GameChangerCap.HasValue
             ? AgentGameChangerCap.Evaluate(spec, _readGameChangerCatalog?.Invoke(), deck, canonicalNames)
@@ -238,9 +240,16 @@ public sealed class AgentDeckValidator
 
         foreach (var prohibited in spec.Constraints.ProhibitedCards)
         {
-            if (quantities.Keys.Any(key => key.CardId == prohibited))
+            var quantity = quantities.Where(entry => entry.Key.CardId == prohibited).Sum(entry => entry.Value);
+            if (quantity > 0)
             {
-                Add(failures, AgentDeckValidationReason.ProhibitedCard, prohibited.ToString());
+                failures.Add(new AgentDeckValidationIssue
+                {
+                    Reason = AgentDeckValidationReason.ProhibitedCard,
+                    Detail = prohibited.ToString(),
+                    CardId = prohibited,
+                    ViolatingQuantity = quantity
+                });
             }
         }
 
@@ -270,7 +279,8 @@ public sealed class AgentDeckValidator
         }
     }
 
-    private void CheckCardLegality(IReadOnlyList<DeckEntry> entries, bool missingCommanderName,
+    private void CheckCardLegality(
+        IReadOnlyList<DeckEntry> entries, IReadOnlyDictionary<string, Guid> canonicalIdsByName, bool missingCommanderName,
         List<AgentDeckValidationIssue> failures, List<AgentDeckValidationIssue> unknowns)
     {
         if (_legalityCatalog is null)
@@ -288,7 +298,9 @@ public sealed class AgentDeckValidator
 
         var diagnostics = new List<ModularDeckDiagnostic>();
         var commandZone = entries.Where(DeckCommanderResolver.IsCommanderEntry).ToArray();
-        new ModularDeckCompiler(_legalityCatalog).AddLegalityDiagnostics(entries, commandZone, diagnostics);
+        var factsByName = entries.Select(entry => entry.NormalizedName).Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(name => name, _legalityCatalog.GetFacts, StringComparer.OrdinalIgnoreCase);
+        new ModularDeckCompiler(new LegalitySnapshot(factsByName)).AddLegalityDiagnostics(entries, commandZone, diagnostics);
         if (missingCommanderName)
         {
             Add(unknowns, AgentDeckValidationReason.ColorIdentityUnknown, "A commander name is unresolved.");
@@ -310,7 +322,17 @@ public sealed class AgentDeckValidator
                         Add(failures, AgentDeckValidationReason.BannedCard, identifier);
                         break;
                     case ModularDeckDiagnosticRule.Singleton:
-                        Add(failures, AgentDeckValidationReason.CopyLimit, identifier);
+                        var card = entries.First(entry => string.Equals(entry.Name, identifier, StringComparison.OrdinalIgnoreCase)
+                            && !DeckCommanderResolver.IsCommanderEntry(entry));
+                        var facts = factsByName[card.NormalizedName];
+                        var limit = facts?.IsSingletonExempt == true ? facts.MaxCopies : 1;
+                        failures.Add(new AgentDeckValidationIssue
+                        {
+                            Reason = AgentDeckValidationReason.CopyLimit,
+                            Detail = identifier,
+                            CardId = canonicalIdsByName[identifier],
+                            ViolatingQuantity = limit is { } max && card.Quantity > max ? card.Quantity - (long)max : null
+                        });
                         break;
                     case ModularDeckDiagnosticRule.ColorIdentity when !missingCommanderName:
                         Add(failures, AgentDeckValidationReason.ColorIdentity, identifier);
@@ -318,6 +340,12 @@ public sealed class AgentDeckValidator
                 }
             }
         }
+    }
+
+    private sealed class LegalitySnapshot(IReadOnlyDictionary<string, ModularCardLegalityFacts?> facts)
+        : IModularCardLegalityCatalog
+    {
+        public ModularCardLegalityFacts? GetFacts(string normalizedCardName) => facts.GetValueOrDefault(normalizedCardName);
     }
 
     private static Dictionary<(Guid CardId, AgentZone Zone), long> Quantities(IEnumerable<AgentCardQuantity> entries) =>

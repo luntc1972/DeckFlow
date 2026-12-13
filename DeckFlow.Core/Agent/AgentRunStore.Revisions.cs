@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace DeckFlow.Core.Agent;
@@ -8,19 +7,22 @@ public sealed partial class AgentRunStore
     internal DateTimeOffset RevisionTime => _timeProvider.GetUtcNow();
 
     internal static string RevisionContentHash<T>(T value) =>
-        Convert.ToHexStringLower(SHA256.HashData(CanonicalBytes(value)));
+        Hash(CanonicalBytes(value));
 
-    internal AgentRunStoreResult<AgentReservation> ReserveRevisionPreview(string runId, Guid baseId, string previewId)
+    internal AgentRunStoreResult<AgentReservation> ReserveRevisionProposal(string runId, Guid baseId, string? previewId = null)
     {
         AgentReservation? reservation = null;
         var result = Update(runId, (_, state) =>
         {
             EnsureCurrentRevision(state, baseId);
-            reservation = state.Reservations.LastOrDefault(entry => entry.PreviewKey == previewId
-                && entry.Status is AgentReservationStatus.Pending or AgentReservationStatus.Succeeded);
-            if (reservation is not null)
+            if (previewId is not null)
             {
-                return state;
+                reservation = state.Reservations.LastOrDefault(entry => entry.PreviewKey == previewId
+                    && entry.Status is AgentReservationStatus.Pending or AgentReservationStatus.Succeeded);
+                if (reservation is not null)
+                {
+                    return state;
+                }
             }
 
             reservation = CreateReservation(state, AgentOperation.Preview, RevisionTime) with { PreviewKey = previewId };
@@ -91,7 +93,7 @@ public sealed partial class AgentRunStore
                     if (rejection is null)
                     {
                         return ApplyRevision(runDirectory, state, preview.Changes.BaseRevisionId, revision, now,
-                            preview.Evaluation.Reason, [hash]);
+                            preview.Evaluation.Reason, [hash], reuseStored: true);
                     }
                     rejectionReason = preview.Evaluation.Reason;
                 }
@@ -127,7 +129,7 @@ public sealed partial class AgentRunStore
             ? LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash)
             : throw new StoreException(AgentErrorCode.RevisionPreviewNotFound);
 
-    private static T LoadRevisionArtifact<T>(string runDirectory, string hash)
+    private static T LoadRevisionArtifact<T>(string runDirectory, string hash) where T : class
     {
         var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash)
             ?? throw new StoreException(AgentErrorCode.StateCorrupt);

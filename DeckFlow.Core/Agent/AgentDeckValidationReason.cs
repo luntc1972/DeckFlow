@@ -70,5 +70,8 @@ public enum AgentDeckValidationReason
     GameChangerCapUnknown,
 
     /// <summary>Locked and required cards alone exceed the Game Changer cap.</summary>
-    RequiredGameChangersExceedCap
+    RequiredGameChangersExceedCap,
+
+    /// <summary>The change did not conform to the restrictions violated by its immediate parent.</summary>
+    Conform
 }

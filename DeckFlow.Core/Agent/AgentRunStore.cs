@@ -312,19 +312,20 @@ public sealed partial class AgentRunStore
 
     private AgentRunState ApplyRevision(
         string runDirectory, AgentRunState state, Guid expectedBaseRevisionId, AgentDeckRevision newRevision,
-        DateTimeOffset now, string? rationale = null, IReadOnlyList<string>? evidenceHashes = null)
+        DateTimeOffset now, string? rationale = null, IReadOnlyList<string>? evidenceHashes = null, bool reuseStored = false)
     {
         EnsureCurrentRevision(state, expectedBaseRevisionId);
+        var alreadyStored = state.RevisionHashes.TryGetValue(newRevision.RevisionId, out var existingHash);
         if (!IsValidRevision(newRevision)
             || newRevision.BaseRevisionId != expectedBaseRevisionId
             || newRevision.RevisionId == InitialRevisionId(state)
-            || state.RevisionHashes.ContainsKey(newRevision.RevisionId))
+            || (alreadyStored && (!reuseStored || existingHash != RevisionContentHash(newRevision))))
         {
             throw new StoreException(AgentErrorCode.InvalidRunInput);
         }
 
         var reservation = CreateReservation(state, AgentOperation.Apply, now) with { Status = AgentReservationStatus.Succeeded };
-        var next = StoreRevision(runDirectory, state, newRevision) with
+        var next = (alreadyStored ? state : StoreRevision(runDirectory, state, newRevision)) with
         {
             CurrentRevisionId = newRevision.RevisionId,
             Reservations = [.. state.Reservations, reservation],
@@ -355,8 +356,7 @@ public sealed partial class AgentRunStore
                 throw new StoreException(AgentErrorCode.InvalidRunInput);
             }
 
-            return RecordDecision(state with { CurrentRevisionId = baseRevisionId },
-                AgentOperation.Rollback, expectedCurrentRevisionId, _timeProvider.GetUtcNow());
+            return RestoreRevision(state, baseRevisionId, expectedCurrentRevisionId, _timeProvider.GetUtcNow());
         });
 
     /// <summary>Finalizes a stored revision or returns its original finalization on retry.</summary>

@@ -1,4 +1,5 @@
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Modular;
 using DeckFlow.Core.Normalization;
 using Xunit;
@@ -38,6 +39,13 @@ public sealed class AgentRevisionTests
         Assert.Equal(AgentEvaluationDecision.Accepted, ranked.Decision);
         Assert.Contains(ranked.Goals, goal => goal.Status == AgentGoalEvaluationStatus.Improved);
         Assert.Equal(2, run.State.GetChargedCost().Proposals);
+
+        var declined = Value(run.Workflow.Reject(run.RunId, first.Id, "The other preview has better measured progress."));
+        var decision = Assert.Single(declined.Decisions);
+        Assert.Equal(AgentOperation.Reject, decision.Operation);
+        Assert.Equal("The other preview has better measured progress.", decision.Rationale);
+        Assert.Single(decision.EvidenceHashes);
+        Assert.Equal(run.Initial.RevisionId, declined.CurrentRevisionId);
     }
 
     [Fact]
@@ -113,7 +121,7 @@ public sealed class AgentRevisionTests
     [Fact]
     public void Finish_LatestExploratoryCandidate_SelectsPriorEligible()
     {
-        using var run = new Fixture(Deck(100, Card(First)), AgentMode.Tune, goals: [Castability()]);
+        using var run = new Fixture(Deck(100, Card(First)), AgentMode.Tune, goals: [Castability() with { Floor = null }]);
         var prior = run.Evaluate(run.Preview(adds: [Card(Second)], removes: [Card(First)]), 40, 60);
         run.Apply(prior);
         var latest = run.Evaluate(run.Preview(adds: [Card(Third)], removes: [Card(Second)]), 60, 60);
@@ -124,12 +132,261 @@ public sealed class AgentRevisionTests
         var selected = Value(run.Workflow.Finish(run.RunId));
         Assert.Equal(prior.Candidate.Revision.RevisionId, selected.SelectedRevisionId);
         Assert.Equal(AgentOperation.Finish, run.State.Decisions[^1].Operation);
-        Assert.Contains("satisfies the sealed goals", run.State.Decisions[^1].Rationale!);
+        Assert.Contains("accepted comparative evaluation", run.State.Decisions[^1].Rationale!);
         Assert.Equal(selected, Value(run.Workflow.Finish(run.RunId)));
 
         using var satisfied = new Fixture(Deck(100));
         Assert.Equal(satisfied.Initial.RevisionId, Value(satisfied.Workflow.Finish(satisfied.RunId)).SelectedRevisionId);
         Assert.Equal(0, satisfied.State.GetChargedCost().AcceptedRevisions);
+    }
+
+    [Fact]
+    public void Rollback_DeadlineExpires_OnlyLocalRestore()
+    {
+        using var run = new Fixture(Deck(101, Card(First)), constraints: new AgentConstraints { GameChangerCap = 2 });
+        var applied = run.Apply(run.Preview(removes: [Card(First)]));
+        var charges = run.State.GetChargedCost();
+        var catalogReads = run.LocalCatalogReads;
+        run.Clock.UtcNow = applied.RunSpec.Authorization.Budget.Deadline;
+
+        var expired = run.Workflow.Rollback(run.RunId, applied.CurrentRevisionId, run.Initial.RevisionId);
+        Assert.Equal(AgentErrorCode.DeadlineExpired, expired.Error);
+        Assert.Equal(catalogReads, run.LocalCatalogReads);
+        Assert.Equal(applied.CurrentRevisionId, run.State.CurrentRevisionId);
+
+        var restored = Value(run.Workflow.Rollback(run.RunId, applied.CurrentRevisionId, run.Initial.RevisionId,
+            run.Authorize(run.Initial.RevisionId)));
+        Assert.Equal(run.Initial.RevisionId, restored.Revision.RevisionId);
+        Assert.Equal(run.Initial.DeckHash, restored.Revision.DeckHash);
+        Assert.Equal(catalogReads + 1, run.LocalCatalogReads);
+        Assert.Equal(charges, run.State.GetChargedCost());
+        Assert.Empty(run.State.ObservationHealth);
+        Assert.Equal(AgentOperation.Rollback, run.State.Decisions[^1].Operation);
+        Assert.Contains("User authorization", run.State.Decisions[^1].Rationale!);
+    }
+
+    [Fact]
+    public void Apply_ConformOffendingSet_OnlyShrinksVsParent()
+    {
+        using var run = new Fixture(Deck(103, Card(First), Card(Second, 2)),
+            constraints: new AgentConstraints { ProhibitedCards = [First, Second] });
+        var reduced = run.Preview(removes: [Card(First), Card(Second)]);
+        Assert.Equal(AgentEvaluationDecision.Accepted, reduced.Evaluation.Decision);
+        Assert.Contains("strictly reduces", reduced.Evaluation.Reason);
+        var remaining = Assert.Single(reduced.Candidate.InheritedViolations);
+        Assert.Equal(AgentDeckValidationReason.ProhibitedCard, remaining.Reason);
+        Assert.Equal(Second, remaining.CardId!.Value);
+        Assert.Equal(1L, remaining.ViolatingQuantity!.Value);
+        Assert.Contains(reduced.Evaluation.Gates, gate => gate.Status == AgentEvaluationGateStatus.Diagnostic
+            && gate.ValidationReason == AgentDeckValidationReason.ProhibitedCard);
+        Assert.Equal(reduced.Candidate.Revision.RevisionId, run.Apply(reduced).CurrentRevisionId);
+
+        var cleared = run.Preview(removes: [Card(Second)]);
+        Assert.Empty(cleared.Candidate.InheritedViolations);
+        Assert.Equal(cleared.Candidate.Revision.RevisionId, run.Apply(cleared).CurrentRevisionId);
+
+        using var hard = new Fixture(Deck(103, Card(First), Card(Third)),
+            constraints: new AgentConstraints { ProhibitedCards = [First] }, thirdIllegal: true);
+        var stillInvalid = hard.Preview(removes: [Card(First)]);
+        AssertRejected(hard, stillInvalid, AgentDeckValidationReason.Pool);
+        Assert.Empty(stillInvalid.Candidate.InheritedViolations);
+        Assert.Contains(stillInvalid.Evaluation.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.BannedCard
+            && gate.Status == AgentEvaluationGateStatus.Failed);
+        Assert.Contains(stillInvalid.Evaluation.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.ColorIdentity
+            && gate.Status == AgentEvaluationGateStatus.Failed);
+
+        var valid = hard.Preview(removes: [Card(First), Card(Third)]);
+        Assert.Equal(valid.Candidate.Revision.RevisionId, hard.Apply(valid).CurrentRevisionId);
+    }
+
+    [Fact]
+    public void Apply_ConformSwapOffender_Rejects()
+    {
+        using var run = new Fixture(Deck(100, Card(First), Card(Second)), AgentMode.Tune,
+            constraints: new AgentConstraints { GameChangerCap = 1 });
+        var swap = run.Preview(adds: [Card(Third)], removes: [Card(First)]);
+        AssertRejected(run, swap, AgentDeckValidationReason.Conform);
+        Assert.Contains($"new offender, {Third}", swap.Evaluation.Reason);
+
+        var repair = run.Preview(adds: [Card(Land)], removes: [Card(First)]);
+        Assert.Equal(AgentGameChangerCapStatus.Pass, repair.Candidate.Validation.GameChangerCap!.Status);
+        Assert.Equal(repair.Candidate.Revision.RevisionId, run.Apply(repair).CurrentRevisionId);
+    }
+
+    [Fact]
+    public void Apply_ConformRetainedOffenderQuantityIncrease_Rejects()
+    {
+        using var run = new Fixture(Deck(100, Card(First, 2), Card(Second, 3)), AgentMode.Tune);
+        var increase = run.Preview(adds: [Card(First), Card(Land, 2)], removes: [Card(Second, 3)]);
+        AssertRejected(run, increase, AgentDeckValidationReason.Conform);
+        Assert.Contains($"increase the violating quantity of retained offender {First}", increase.Evaluation.Reason);
+
+        var reduction = run.Preview(adds: [Card(Land, 4)], removes: [Card(First), Card(Second, 3)]);
+        Assert.Equal(AgentEvaluationDecision.Accepted, reduction.Evaluation.Decision);
+        Assert.Empty(reduction.Candidate.InheritedViolations);
+        Assert.Equal(reduction.Candidate.Revision.RevisionId, run.Apply(reduction).CurrentRevisionId);
+
+        using var retained = new Fixture(Deck(100, Card(First, 3)), AgentMode.Tune);
+        var partial = retained.Preview(adds: [Card(Land)], removes: [Card(First)]);
+        var violation = Assert.Single(partial.Candidate.InheritedViolations);
+        Assert.Equal(AgentDeckValidationReason.CopyLimit, violation.Reason);
+        Assert.Equal(1L, violation.ViolatingQuantity!.Value);
+        Assert.Contains(partial.Evaluation.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.CopyLimit
+            && gate.Status == AgentEvaluationGateStatus.Diagnostic);
+        Assert.Equal(partial.Candidate.Revision.RevisionId, retained.Apply(partial).CurrentRevisionId);
+    }
+
+    [Fact]
+    public void Apply_ConformNoProgress_Rejects()
+    {
+        using var run = new Fixture(Deck(102, Card(First)), constraints: new AgentConstraints { ProhibitedCards = [First] });
+        var stalled = run.Preview(removes: [Card(Land)]);
+        AssertRejected(run, stalled, AgentDeckValidationReason.Conform);
+        Assert.Contains("must strictly reduce", stalled.Evaluation.Reason);
+
+        var repaired = run.Preview(removes: [Card(First)]);
+        Assert.Equal(repaired.Candidate.Revision.RevisionId, run.Apply(repaired).CurrentRevisionId);
+    }
+
+    [Fact]
+    public void Apply_ConformRecomputedFromParentAfterRollback()
+    {
+        using var run = new Fixture(Deck(102, Card(First)), constraints: new AgentConstraints { ProhibitedCards = [First] });
+        var repaired = run.Preview(removes: [Card(First)]);
+        var cleaned = run.Apply(repaired);
+        Assert.Empty(repaired.Candidate.Validation.Failures);
+        Value(run.Workflow.Rollback(run.RunId, cleaned.CurrentRevisionId, run.Initial.RevisionId, run.Authorize(run.Initial.RevisionId)));
+
+        var stalled = run.Preview(removes: [Card(Land)]);
+        AssertRejected(run, stalled, AgentDeckValidationReason.Conform);
+        Assert.Contains("must strictly reduce", stalled.Evaluation.Reason);
+
+        var retry = run.Preview(removes: [Card(First)]);
+        Assert.Equal(repaired.Id, retry.Id);
+        Assert.Equal(repaired.Candidate.Revision.RevisionId, run.Apply(retry).CurrentRevisionId);
+        Assert.Equal(2, run.State.GetChargedCost().Proposals);
+    }
+
+    [Fact]
+    public void Apply_RestrictionCleared_LegalGameChangerMayReturn()
+    {
+        using var run = new Fixture(Deck(100, Card(First), Card(Second), Card(Third)), AgentMode.Tune,
+            new AgentConstraints { GameChangerCap = 2 }, [Castability()]);
+        var repaired = run.Evaluate(run.Preview(adds: [Card(Land, 2)], removes: [Card(First), Card(Second)]), 40, 60);
+        Assert.Equal(AgentGameChangerCapStatus.Pass, repaired.Candidate.Validation.GameChangerCap!.Status);
+        run.Apply(repaired);
+
+        var returned = run.Evaluate(run.Preview(adds: [Card(First)], removes: [Card(Land)]), 60, 70);
+        Assert.Equal(AgentGameChangerCapStatus.Pass, returned.Candidate.Validation.GameChangerCap!.Status);
+        Assert.Equal(2L, returned.Candidate.Validation.GameChangerCap.GameChangerQuantity!.Value);
+        Assert.Empty(returned.Candidate.InheritedViolations);
+        Assert.Equal(AgentEvaluationDecision.Accepted, returned.Evaluation.Decision);
+        Assert.Equal(returned.Candidate.Revision.RevisionId, run.Apply(returned).CurrentRevisionId);
+
+        var over = run.Evaluate(run.Preview(adds: [Card(Second)], removes: [Card(Land)]), 70, 80);
+        AssertRejected(run, over, AgentDeckValidationReason.GameChangerCap);
+        Assert.Empty(over.Candidate.InheritedViolations);
+    }
+
+    [Fact]
+    public void Apply_TrimRemovalsOnly_RemovedCardNotReaddable()
+    {
+        using var run = new Fixture(Deck(102, Card(First)));
+        var removed = run.Preview(removes: [Card(First)]);
+        run.Apply(removed);
+        var readded = run.Preview(adds: [Card(First)], removes: [Card(Land, 2)]);
+        AssertRejected(run, readded, AgentDeckValidationReason.Pool);
+        Assert.Contains("permits only removals", readded.Evaluation.Reason);
+
+        var final = run.Preview(removes: [Card(Land)]);
+        Assert.Equal(final.Candidate.Revision.RevisionId, run.Apply(final).CurrentRevisionId);
+        Assert.DoesNotContain(final.Candidate.Revision.Entries, card => card.CardId == First);
+    }
+
+    [Fact]
+    public void Rollback_UserAuthorized_ExemptButViolationsReported()
+    {
+        using var run = new Fixture(Deck(100, Card(First, 2)), AgentMode.Tune,
+            new AgentConstraints { ProhibitedCards = [First] });
+        var fixedDeck = run.Apply(run.Preview(adds: [Card(Land, 2)], removes: [Card(First, 2)]));
+        var charges = run.State.GetChargedCost();
+        var wrongRun = run.Authorize(run.Initial.RevisionId) with { RunId = Id(99) };
+        var unauthorized = run.Workflow.Rollback(run.RunId, fixedDeck.CurrentRevisionId, run.Initial.RevisionId, wrongRun);
+        Assert.Equal(AgentErrorCode.UserAuthorizationRequired, unauthorized.Error);
+        Assert.Equal(fixedDeck.CurrentRevisionId, run.State.CurrentRevisionId);
+
+        var restored = Value(run.Workflow.Rollback(run.RunId, fixedDeck.CurrentRevisionId, run.Initial.RevisionId,
+            run.Authorize(run.Initial.RevisionId)));
+        Assert.Equal(run.Initial.RevisionId, restored.Revision.RevisionId);
+        Assert.Equal(run.Initial.Entries.ToArray(), restored.Revision.Entries.ToArray());
+        Assert.Equal(AgentEvaluationDecision.Rejected, restored.Evaluation.Decision);
+        Assert.Contains(restored.Evaluation.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.CopyLimit
+            && gate.Status == AgentEvaluationGateStatus.Failed);
+        Assert.Contains(restored.Evaluation.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.ProhibitedCard
+            && gate.Status == AgentEvaluationGateStatus.Failed);
+        Assert.Equal(charges, run.State.GetChargedCost());
+        Assert.Single(run.State.Decisions[^1].EvidenceHashes);
+    }
+
+    [Fact]
+    public void Rollback_ModelInvoked_ConformCheckedAndCharged()
+    {
+        var constraints = new AgentConstraints { ProhibitedCards = [First, Second] };
+        using var run = new Fixture(Deck(100, Card(First)), AgentMode.Tune, constraints);
+        run.SeedChild(Deck(100, Card(Second)));
+        var before = run.State.GetChargedCost();
+        var failed = run.Workflow.Rollback(run.RunId, run.State.CurrentRevisionId, run.Initial.RevisionId);
+        Assert.Equal(AgentErrorCode.RevisionRejected, failed.Error);
+        Assert.Contains($"new offender, {First}", failed.Diagnostic!);
+        Assert.Equal(before.Proposals + 1, run.State.GetChargedCost().Proposals);
+        Assert.Equal(before.AcceptedRevisions, run.State.GetChargedCost().AcceptedRevisions);
+        Assert.Equal(AgentReservationStatus.Failed, run.State.Reservations[^1].Status);
+        Assert.Equal(AgentOperation.Reject, run.State.Decisions[^1].Operation);
+
+        using var reparable = new Fixture(Deck(100), AgentMode.Tune, constraints);
+        reparable.SeedChild(Deck(100, Card(First)));
+        var baselineCharges = reparable.State.GetChargedCost();
+        var repaired = Value(reparable.Workflow.Rollback(reparable.RunId, reparable.State.CurrentRevisionId, reparable.Initial.RevisionId));
+        Assert.Equal(reparable.Initial.RevisionId, repaired.Revision.RevisionId);
+        Assert.Contains("strictly reduces", repaired.Evaluation.Reason);
+        Assert.Equal(baselineCharges.Proposals + 1, reparable.State.GetChargedCost().Proposals);
+        Assert.Equal(baselineCharges.AcceptedRevisions, reparable.State.GetChargedCost().AcceptedRevisions);
+        Assert.Equal(AgentReservationStatus.Succeeded, reparable.State.Reservations[^1].Status);
+    }
+
+    [Fact]
+    public void Finish_InheritedViolationRemaining_Rejects()
+    {
+        using var run = new Fixture(Deck(100, Card(First, 2)), AgentMode.Tune,
+            constraints: new AgentConstraints { ProhibitedCards = [First] });
+        var partial = run.Preview(adds: [Card(Land)], removes: [Card(First)]);
+        Assert.Equal(AgentEvaluationDecision.Accepted, partial.Evaluation.Decision);
+        Assert.Equal(AgentDeckValidationReason.ProhibitedCard, Assert.Single(partial.Candidate.InheritedViolations).Reason);
+        run.Apply(partial);
+
+        var blocked = run.Workflow.Finish(run.RunId);
+        Assert.Equal(AgentErrorCode.NoEligibleRevision, blocked.Error);
+        Assert.Contains(nameof(AgentDeckValidationReason.ProhibitedCard), blocked.Diagnostic!);
+        Assert.Null(run.State.Finalization);
+
+        var complete = run.Preview(adds: [Card(Land)], removes: [Card(First)]);
+        run.Apply(complete);
+        Assert.Equal(complete.Candidate.Revision.RevisionId, Value(run.Workflow.Finish(run.RunId)).SelectedRevisionId);
+    }
+
+    [Fact]
+    public void Finish_UnknownGameChangerCap_Blocked()
+    {
+        using var run = new Fixture(Deck(100), constraints: new AgentConstraints { GameChangerCap = 1 });
+        run.CatalogAvailable = false;
+        var blocked = run.Workflow.Finish(run.RunId);
+        Assert.Equal(AgentErrorCode.GameChangerCapUnknown, blocked.Error);
+        Assert.Contains("catalog", blocked.Diagnostic!, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(run.State.Finalization);
+
+        run.CatalogAvailable = true;
+        Assert.Equal(run.Initial.RevisionId, Value(run.Workflow.Finish(run.RunId)).SelectedRevisionId);
+        Assert.Equal(0, run.State.GetChargedCost().AcceptedRevisions);
     }
 
     private static void AssertRejected(Fixture run, AgentRevisionPreview preview, AgentDeckValidationReason reason)
@@ -189,9 +446,11 @@ public sealed class AgentRevisionTests
     {
         private readonly string _root = Directory.CreateTempSubdirectory("deckflow-revisions-").FullName;
         private readonly AgentRunStore _store;
+        private static readonly DateOnly EffectiveDate = new(2026, 12, 12);
+        private static readonly string Digest = new('a', 64);
 
         internal Fixture(AgentCardQuantity[] entries, AgentMode mode = AgentMode.Trim,
-            AgentConstraints? constraints = null, IReadOnlyList<AgentGoal>? goals = null)
+            AgentConstraints? constraints = null, IReadOnlyList<AgentGoal>? goals = null, bool thirdIllegal = false)
         {
             var runId = Id(10);
             RunId = runId.ToString("D");
@@ -206,9 +465,14 @@ public sealed class AgentRevisionTests
                 {
                     Mode = mode == AgentMode.Trim ? AgentPoolMode.OriginalOnly : AgentPoolMode.AllLegal,
                     OriginalEntries = entries,
-                    Entries = entries,
+                    Entries = thirdIllegal ? entries.Where(card => card.CardId != Third).ToArray() : entries,
                     RemovalsOnly = mode == AgentMode.Trim,
                     ExplicitUserApproval = mode != AgentMode.Trim
+                },
+                ToolSettings = new AgentToolSettings
+                {
+                    GameChangerCatalogEffectiveDate = "2026-12-12",
+                    GameChangerCatalogSha256 = Digest
                 },
                 Goals = goals ?? [],
                 Constraints = constraints ?? new AgentConstraints(),
@@ -229,8 +493,8 @@ public sealed class AgentRevisionTests
             };
             _store = new AgentRunStore(_root, new Probe(), Clock);
             Value(_store.Create(spec, Initial));
-            var facts = new Facts();
-            Workflow = new AgentRevisionWorkflow(_store, new AgentDeckValidator(facts, facts), new Dictionary<Guid, string>
+            var facts = new Facts(thirdIllegal);
+            Workflow = new AgentRevisionWorkflow(_store, new AgentDeckValidator(facts, facts, ReadLocalCatalog), new Dictionary<Guid, string>
             {
                 [Commander] = "Fixture Commander", [Land] = "Island", [First] = "Fixture First",
                 [Second] = "Fixture Second", [Third] = "Fixture Third"
@@ -242,6 +506,29 @@ public sealed class AgentRevisionTests
         internal AgentRevisionWorkflow Workflow { get; init; }
         internal FixedClock Clock { get; init; } = new();
         internal AgentRunState State => Value(_store.Open(RunId));
+        internal bool CatalogAvailable { get; set; } = true;
+        internal int LocalCatalogReads { get; private set; }
+
+        internal AgentRollbackAuthorization Authorize(Guid target) => new()
+        {
+            AuthorizedBy = AgentAuthority.User,
+            RunId = Guid.Parse(RunId),
+            TargetRevisionId = target
+        };
+
+        internal void SeedChild(IReadOnlyList<AgentCardQuantity> cards) =>
+            Value(_store.Apply(RunId, Initial.RevisionId, Initial with
+            {
+                RevisionId = Id(20), BaseRevisionId = Initial.RevisionId, DeckHash = "fixture-child", Entries = cards
+            }));
+
+        private GameChangerCatalogSnapshot? ReadLocalCatalog()
+        {
+            LocalCatalogReads++;
+            return CatalogAvailable ? new GameChangerCatalogSnapshot(
+                new GameChangerCatalog(EffectiveDate, ["Fixture First", "Fixture Second", "Fixture Third"], [], [], []),
+                EffectiveDate, Digest) : null;
+        }
 
         internal AgentRevisionPreview Preview(IReadOnlyList<AgentCardQuantity>? adds = null, IReadOnlyList<AgentCardQuantity>? removes = null) =>
             Value(Workflow.Preview(RunId, new AgentRevisionChangeSet { BaseRevisionId = State.CurrentRevisionId, Adds = adds ?? [], Removes = removes ?? [] }));
@@ -267,17 +554,21 @@ public sealed class AgentRevisionTests
         public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 
-    private sealed class Facts : IAgentCommanderFacts, IModularCardLegalityCatalog
+    private sealed class Facts(bool thirdIllegal) : IAgentCommanderFacts, IModularCardLegalityCatalog
     {
         public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == Commander
             ? new AgentCommanderFacts { TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = [] }
             : null;
 
-        public ModularCardLegalityFacts GetFacts(string normalizedCardName) => new()
+        public ModularCardLegalityFacts GetFacts(string normalizedCardName)
         {
-            ColorIdentity = ["U"],
-            IsBanned = false,
-            IsSingletonExempt = normalizedCardName == CardNormalizer.Normalize("Island")
-        };
+            var illegal = thirdIllegal && normalizedCardName == CardNormalizer.Normalize("Fixture Third");
+            return new ModularCardLegalityFacts
+            {
+                ColorIdentity = illegal ? ["R"] : ["U"],
+                IsBanned = illegal,
+                IsSingletonExempt = normalizedCardName == CardNormalizer.Normalize("Island")
+            };
+        }
     }
 }

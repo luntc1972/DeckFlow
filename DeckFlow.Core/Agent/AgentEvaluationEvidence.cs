@@ -66,7 +66,7 @@ internal static class AgentEvaluationEvidence
         return null;
     }
 
-    internal static string? Compare(AgentEvidence<AgentGoalObservation> before, AgentEvidence<AgentGoalObservation> after)
+    internal static string? Compare<T>(AgentEvidence<T> before, AgentEvidence<T> after)
     {
         if (before.Tool != after.Tool || before.Provider != after.Provider
             || before.ParameterHash != after.ParameterHash || before.SolverVersion != after.SolverVersion

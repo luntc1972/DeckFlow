@@ -107,7 +107,7 @@ internal static class AgentEvaluationGates
             };
         }
 
-        var cost = AgentCostTable.For(AgentOperation.Apply);
+        var cost = AgentCostTable.For(request.IsModelRollback ? AgentOperation.Rollback : AgentOperation.Apply);
         if (charged.Observations > limits.Observations - cost.Observations
             || charged.Proposals > limits.Proposals - cost.Proposals
             || charged.AcceptedRevisions > limits.AcceptedRevisions - cost.AcceptedRevisions)
@@ -138,7 +138,8 @@ internal static class AgentEvaluationGates
                 ValidationReason = AgentDeckValidationReason.GameChangerCapUnknown,
                 Reason = result is { Status: AgentGameChangerCapStatus.Unknown, Cap: var checkedCap } && checkedCap == cap
                     ? result.Diagnostic ?? "Game Changer cap status is unknown."
-                    : "Game Changer cap status for the sealed cap is missing."
+                    : "Game Changer cap status for the sealed cap is missing.",
+                ErrorCode = AgentErrorCode.GameChangerCapUnknown
             };
         }
 
@@ -171,7 +172,8 @@ internal static class AgentEvaluationGates
             && (issue.Reason switch
             {
                 AgentDeckValidationReason.ProhibitedCard or AgentDeckValidationReason.CopyLimit =>
-                    request.Baseline.Validation.Failures.Contains(issue),
+                    request.Baseline.Validation.Failures.Any(parent => parent.Reason == issue.Reason
+                        && (issue.CardId is { } cardId ? parent.CardId == cardId : parent == issue)),
                 AgentDeckValidationReason.GameChangerCap =>
                     request.Baseline.Validation.GameChangerCap is { Status: AgentGameChangerCapStatus.Fail },
                 _ => false

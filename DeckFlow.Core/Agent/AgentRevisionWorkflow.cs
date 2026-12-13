@@ -1,17 +1,19 @@
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Validates and evaluates typed revision proposals within a sealed run.</summary>
-/// <param name="store">The authoritative local run store.</param>
+/// <param name="store">The authoritative local run _store.</param>
 /// <param name="validator">The deck validator backed by local legality and catalog snapshots.</param>
 /// <param name="canonicalNames">The local canonical ID-to-name lookup.</param>
 public sealed partial class AgentRevisionWorkflow(
     AgentRunStore store, AgentDeckValidator validator, IReadOnlyDictionary<Guid, string> canonicalNames)
 {
+    private readonly AgentRunStore _store = store;
+
     /// <summary>Charges and evaluates a change set, or reuses its existing preview.</summary>
     public AgentRunStoreResult<AgentRevisionPreview> Preview(
         string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence = null)
     {
-        var opened = store.Open(runId);
+        var opened = _store.Open(runId);
         if (opened.Error is { } error)
         {
             return Fail<AgentRevisionPreview>(error, opened.Diagnostic);
@@ -20,22 +22,33 @@ public sealed partial class AgentRevisionWorkflow(
         var state = opened.Value!;
         var limits = state.RunSpec.Authorization.BatchLimits;
         var removalsOnly = IsRemovalsOnly(state.RunSpec);
-        if (changes.BaseRevisionId == Guid.Empty || changes.Removes.Count > limits.Removes
-            || (!removalsOnly && changes.Adds.Count > limits.Adds)
-            || (removalsOnly && changes.Adds.Count > 1))
+        if (changes.BaseRevisionId == Guid.Empty)
         {
-            return Fail<AgentRevisionPreview>(AgentErrorCode.InvalidChangeSet, "Change set exceeds the sealed batch bounds or has no base.");
+            return Fail<AgentRevisionPreview>(AgentErrorCode.InvalidChangeSet, "A change set must specify its base revision.");
+        }
+
+        if (changes.Removes.Count > limits.Removes || changes.Adds.Count > (removalsOnly ? 1 : limits.Adds))
+        {
+            var attempted = _store.ReserveRevisionProposal(runId, changes.BaseRevisionId);
+            if (attempted.Error is { } attemptError)
+            {
+                return Fail<AgentRevisionPreview>(attemptError, attempted.Diagnostic);
+            }
+            var failed = _store.Complete(runId, attempted.Value!.ReservationId, AgentReservationStatus.Failed);
+            return failed.Error is { } completionError
+                ? Fail<AgentRevisionPreview>(completionError, failed.Diagnostic)
+                : Fail<AgentRevisionPreview>(AgentErrorCode.InvalidChangeSet, "Change set exceeds the sealed batch bounds.");
         }
 
         var normalized = changes with { Adds = Ordered(changes.Adds), Removes = Ordered(changes.Removes) };
         var previewId = AgentRunStore.RevisionContentHash(normalized);
-        var existing = store.ReadRevisionPreview(runId, previewId);
+        var existing = _store.ReadRevisionPreview(runId, previewId);
         if (existing.Error != AgentErrorCode.RevisionPreviewNotFound)
         {
             return existing;
         }
 
-        var reserved = store.ReserveRevisionPreview(runId, normalized.BaseRevisionId, previewId);
+        var reserved = _store.ReserveRevisionProposal(runId, normalized.BaseRevisionId, previewId);
         if (reserved.Error is { } reserveError)
         {
             return Fail<AgentRevisionPreview>(reserveError, reserved.Diagnostic);
@@ -44,14 +57,14 @@ public sealed partial class AgentRevisionWorkflow(
         var reservationId = reserved.Value!.ReservationId;
         if (reserved.Value.Status == AgentReservationStatus.Succeeded)
         {
-            return store.ReadRevisionPreview(runId, previewId);
+            return _store.ReadRevisionPreview(runId, previewId);
         }
 
-        var baseline = store.ReadRevision(runId, normalized.BaseRevisionId);
-        var reloaded = store.Open(runId);
+        var baseline = _store.ReadRevision(runId, normalized.BaseRevisionId);
+        var reloaded = _store.Open(runId);
         if (baseline.Value is not { } baseRevision || reloaded.Value is not { } currentState)
         {
-            store.Complete(runId, reservationId, AgentReservationStatus.Failed);
+            _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
             return Fail<AgentRevisionPreview>(baseline.Error ?? reloaded.Error ?? AgentErrorCode.StateCorrupt);
         }
 
@@ -66,10 +79,10 @@ public sealed partial class AgentRevisionWorkflow(
             CreatedAt = reserved.Value.CreatedAt
         };
         var preview = AssessPreview(currentState, previewId, normalized, baseRevision, candidate, baselineEvidence, null, issue);
-        var saved = store.SaveRevisionPreview(runId, preview, reservationId);
+        var saved = _store.SaveRevisionPreview(runId, preview, reservationId);
         if (saved.Error is not null)
         {
-            store.Complete(runId, reservationId, AgentReservationStatus.Failed);
+            _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
         }
         return saved;
     }
@@ -78,24 +91,24 @@ public sealed partial class AgentRevisionWorkflow(
     public AgentRunStoreResult<AgentRevisionPreview> Evaluate(
         string runId, string previewId, AgentRevisionEvidence? baselineEvidence, AgentRevisionEvidence? candidateEvidence)
     {
-        var opened = store.Open(runId);
-        var existing = store.ReadRevisionPreview(runId, previewId);
+        var opened = _store.Open(runId);
+        var existing = _store.ReadRevisionPreview(runId, previewId);
         if (opened.Value is not { } state || existing.Value is not { } preview)
         {
             return Fail<AgentRevisionPreview>(opened.Error ?? existing.Error ?? AgentErrorCode.StateCorrupt);
         }
 
         var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
-        return store.SaveRevisionPreview(runId, AssessPreview(state, previewId, preview.Changes,
+        return _store.SaveRevisionPreview(runId, AssessPreview(state, previewId, preview.Changes,
             preview.Baseline.Revision, preview.Candidate.Revision, baselineEvidence, candidateEvidence, issue), reservationId: null);
     }
 
     /// <summary>Compares two previews of the same baseline using compatible revision evidence.</summary>
     public AgentRunStoreResult<AgentEvaluationResult> Compare(string runId, string referenceId, string candidateId)
     {
-        var opened = store.Open(runId);
-        var before = store.ReadRevisionPreview(runId, referenceId);
-        var after = store.ReadRevisionPreview(runId, candidateId);
+        var opened = _store.Open(runId);
+        var before = _store.ReadRevisionPreview(runId, referenceId);
+        var after = _store.ReadRevisionPreview(runId, candidateId);
         if (opened.Value is not { } state || before.Value is not { } reference || after.Value is not { } candidate)
         {
             return Fail<AgentEvaluationResult>(opened.Error ?? before.Error ?? after.Error ?? AgentErrorCode.StateCorrupt);
@@ -104,6 +117,14 @@ public sealed partial class AgentRevisionWorkflow(
         if (reference.Changes.BaseRevisionId != candidate.Changes.BaseRevisionId)
         {
             return Fail<AgentEvaluationResult>(AgentErrorCode.RevisionNotComparable, "Previews have different base revisions.");
+        }
+
+        if (state.RunSpec.Constraints.RequiredPackages.Any(package => package.RequiresSpellbookEvidence)
+            && (reference.Candidate.PackageEvidence is not { } left || candidate.Candidate.PackageEvidence is not { } right
+                || AgentEvaluationEvidence.Compare(left, right) is not null))
+        {
+            return Fail<AgentEvaluationResult>(AgentErrorCode.RevisionNotComparable,
+                "Previews lack compatible evidence for the required packages.");
         }
 
         var request = EvaluationRequest(state, reference.Candidate, candidate.Candidate);
@@ -123,7 +144,7 @@ public sealed partial class AgentRevisionWorkflow(
 
     /// <summary>Applies the current stored evaluation of a preview using its exact base.</summary>
     public AgentRunStoreResult<AgentRunState> Apply(string runId, string previewId) =>
-        store.DecideRevisionPreview(runId, previewId, (state, preview) =>
+        _store.DecideRevisionPreview(runId, previewId, (state, preview) =>
         {
             var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
             return AssessPreview(state, previewId, preview.Changes, preview.Baseline.Revision,
@@ -132,12 +153,12 @@ public sealed partial class AgentRevisionWorkflow(
 
     /// <summary>Records a preview rejection and its supporting evidence without advancing the deck.</summary>
     public AgentRunStoreResult<AgentRunState> Reject(string runId, string previewId, string rationale) =>
-        store.DecideRevisionPreview(runId, previewId, rationale: rationale);
+        _store.DecideRevisionPreview(runId, previewId, rationale: rationale);
 
     /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
     public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, AgentRevisionEvidence? currentEvidence = null)
     {
-        var opened = store.Open(runId);
+        var opened = _store.Open(runId);
         if (opened.Value is not { } state)
         {
             return Fail<AgentRunFinalization>(opened.Error!.Value, opened.Diagnostic);
@@ -150,8 +171,8 @@ public sealed partial class AgentRevisionWorkflow(
         AgentEvaluationResult? currentEvaluation = null;
         for (Guid? id = state.CurrentRevisionId; id is { } revisionId;)
         {
-            var read = store.ReadRevision(runId, revisionId);
-            var recorded = store.ReadAppliedPreview(runId, revisionId);
+            var read = _store.ReadRevision(runId, revisionId);
+            var recorded = _store.ReadAppliedPreview(runId, revisionId);
             if (read.Value is not { } revision || recorded.Error is not null)
             {
                 return Fail<AgentRunFinalization>(read.Error ?? recorded.Error ?? AgentErrorCode.StateCorrupt);
@@ -166,7 +187,17 @@ public sealed partial class AgentRevisionWorkflow(
                 currentEvaluation ??= result;
                 if (result.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
                 {
-                    return store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result);
+                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result);
+                }
+
+                if (recorded.Value?.Evaluation.Decision == AgentEvaluationDecision.Accepted
+                    && result.Gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed)
+                    && result.Goals.All(goal => goal.Status != AgentGoalEvaluationStatus.Unknown))
+                {
+                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result with
+                    {
+                        Reason = "The selected revision passed final validation and has an accepted comparative evaluation."
+                    });
                 }
             }
             id = revision.BaseRevisionId;
@@ -178,7 +209,7 @@ public sealed partial class AgentRevisionWorkflow(
             : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, currentEvaluation?.Reason);
     }
 
-    internal static AgentErrorCode? EvaluationRejection(AgentEvaluationResult evaluation)
+    internal static AgentErrorCode? EvaluationRejection(AgentEvaluationResult evaluation, bool requireProgress = true)
     {
         var failed = evaluation.Gates.FirstOrDefault(gate => gate.Status == AgentEvaluationGateStatus.Failed);
         if (failed is not null)
@@ -195,7 +226,7 @@ public sealed partial class AgentRevisionWorkflow(
         return evaluation.Decision switch
         {
             AgentEvaluationDecision.Accepted => null,
-            AgentEvaluationDecision.ExplorationOnly => AgentErrorCode.RevisionExplorationOnly,
+            AgentEvaluationDecision.ExplorationOnly => requireProgress ? AgentErrorCode.RevisionExplorationOnly : null,
             _ => AgentErrorCode.RevisionRejected
         };
     }
@@ -212,13 +243,17 @@ public sealed partial class AgentRevisionWorkflow(
             candidate = AddFailure(candidate, issue);
         }
 
+        var (conformed, progress) = CheckConform(baseline, candidate);
         return new AgentRevisionPreview
         {
             Id = id,
             Changes = changes,
             Baseline = baseline,
-            Candidate = candidate,
-            Evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, baseline, candidate))
+            Candidate = conformed,
+            Evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, baseline, conformed) with
+            {
+                ConformProgress = progress
+            })
         };
     }
 
@@ -235,7 +270,7 @@ public sealed partial class AgentRevisionWorkflow(
     private AgentEvaluationRequest EvaluationRequest(
         AgentRunState state, AgentEvaluationRevision baseline, AgentEvaluationRevision? candidate = null, bool final = false)
     {
-        var now = store.RevisionTime;
+        var now = _store.RevisionTime;
         return new AgentEvaluationRequest
         {
             Spec = state.RunSpec,

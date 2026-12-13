@@ -15,6 +15,10 @@ public sealed record AgentEvaluationRequest
     /// <summary>Whether the evaluated revision must meet all finalization requirements.</summary>
     public bool IsFinal { get; init; }
 
+    internal bool ConformProgress { get; init; }
+
+    internal bool IsModelRollback { get; init; }
+
     /// <summary>Inclusive start of the common evidence observation window.</summary>
     public DateTimeOffset EvidenceWindowStart { get; init; }
 
