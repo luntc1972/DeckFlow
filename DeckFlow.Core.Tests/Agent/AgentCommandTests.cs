@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
 using System.CommandLine;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Manabase;
@@ -451,6 +454,41 @@ public sealed class AgentCommandTests
     }
 
     [Theory]
+    [InlineData("cutlab", AgentProvider.Local, "EDHREC commander themes were suppressed.")]
+    [InlineData("category-suggest", AgentProvider.ProductionCategories, "EDHREC card categories were suppressed.")]
+    public async Task Command_ObserveDeckTools_SealedHostSuppressesUnauthorizedProviders(
+        string tool, AgentProvider knowledgeSource, string suppression)
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        using var run = new Fixture(complete: true, knowledgeSource: knowledgeSource, requests: requests);
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, tool));
+        var evidence = AssertOk(response, "observe").GetProperty("data");
+        Assert.Equal(nameof(AgentEvidenceCompleteness.Partial), Text(evidence, "completeness"));
+        Assert.Equal(nameof(AgentEvidenceStatus.Partial), Text(evidence, "status"));
+        var warnings = evidence.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString()).ToArray();
+        Assert.Contains(warnings, warning => warning?.Contains(suppression, StringComparison.Ordinal) == true);
+
+        Assert.All(requests, uri => Assert.True(DeckToolTransport.IsFixtureHost(uri.Host), uri.AbsoluteUri));
+        var providers = requests.Select(uri => DeckToolTransport.Provider(uri.Host)).OfType<AgentProvider>()
+            .Distinct().Order().ToArray();
+        Assert.Contains(tool == "cutlab" ? AgentProvider.Scryfall : AgentProvider.ProductionCategories, providers);
+        Assert.Equal(providers[0].ToString(), Text(evidence, "provider"));
+        Assert.Equal(requests.First(uri => DeckToolTransport.Provider(uri.Host) == providers[0]).GetLeftPart(UriPartial.Authority),
+            Text(evidence.GetProperty("fingerprint"), "remoteEndpoint"));
+        var contacted = warnings.Where(warning => warning?.StartsWith("Contacted providers include ", StringComparison.Ordinal) == true);
+        if (providers.Length > 1)
+        {
+            Assert.Equal($"Contacted providers include {string.Join(", ", providers)}.", Assert.Single(contacted));
+        }
+        else
+        {
+            Assert.Empty(contacted);
+        }
+    }
+
+    [Theory]
     [InlineData("cutlab", typeof(ObservedCutLab))]
     [InlineData("manabase", typeof(ObservedManabase))]
     [InlineData("analysis", typeof(ObservedAnalysis))]
@@ -575,12 +613,15 @@ public sealed class AgentCommandTests
     {
         private readonly FixtureFacts _facts;
         private readonly DeckToolFakes? _deckTools;
+        private readonly ConcurrentQueue<Uri>? _requests;
 
         internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
-            bool hasCommanderFacts = true, DeckToolFakes? deckTools = null)
+            bool hasCommanderFacts = true, DeckToolFakes? deckTools = null,
+            AgentProvider knowledgeSource = AgentProvider.Local, ConcurrentQueue<Uri>? requests = null)
         {
             _facts = new FixtureFacts(hasCommanderFacts);
             _deckTools = deckTools;
+            _requests = requests;
             Spec = new AgentCommandRunSpec
             {
                 SchemaVersion = 1,
@@ -596,8 +637,8 @@ public sealed class AgentCommandTests
                     }
                 ],
                 InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, complete ? 98 : 99), Card(Cut)],
-                KnowledgeSource = AgentProvider.Local,
-                Providers = deckTools is null ? [] :
+                KnowledgeSource = knowledgeSource,
+                Providers = deckTools is null && requests is null ? [] :
                 [
                     new AgentProviderPermission
                     {
@@ -608,7 +649,15 @@ public sealed class AgentCommandTests
                     {
                         Provider = AgentProvider.Spellbook,
                         AllowedData = [AgentProviderData.CardName]
-                    }
+                    },
+                    ..(knowledgeSource == AgentProvider.ProductionCategories ? new[]
+                    {
+                        new AgentProviderPermission
+                        {
+                            Provider = AgentProvider.ProductionCategories,
+                            AllowedData = [AgentProviderData.CommanderName, AgentProviderData.CardName]
+                        }
+                    } : Array.Empty<AgentProviderPermission>())
                 ],
                 Goals = goals ?? [],
                 CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
@@ -738,7 +787,14 @@ public sealed class AgentCommandTests
         public void Dispose() => Directory.Delete(Root, recursive: true);
 
         private AgentObservationSession Observe(AgentRunStore store, string runId, string root) =>
-            new(store, runId, root, null, Clock, _ => null,
+            _requests is { } requests
+                ? new AgentObservationSession(store, runId, root, null, Clock, name => name switch
+                {
+                    CategoryKnowledgeApiClientOptions.UrlEnvVar => $"https://{DeckToolTransport.CategoryHost}",
+                    CategoryKnowledgeApiClientOptions.KeyEnvVar => "fixture-key",
+                    _ => null,
+                }, transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards))
+                : new AgentObservationSession(store, runId, root, null, Clock, _ => null,
                 (invocation, invoke, _, token) =>
                 {
                     ProviderCalls++;
@@ -762,6 +818,90 @@ public sealed class AgentCommandTests
             .AddSingleton<IAgentCardFacts>(_facts)
             .AddSingleton<IModularCardLegalityResolver>(_facts)
             .BuildServiceProvider();
+    }
+
+    private sealed class DeckToolTransport(ConcurrentQueue<Uri> requests,
+        IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> cards) : HttpMessageHandler
+    {
+        internal const string CategoryHost = "observe-categories.example";
+
+        internal static AgentProvider? Provider(string host) => host switch
+        {
+            CategoryHost => AgentProvider.ProductionCategories,
+            "api.scryfall.com" => AgentProvider.Scryfall,
+            "backend.commanderspellbook.com" => AgentProvider.Spellbook,
+            _ => null,
+        };
+
+        internal static bool IsFixtureHost(string host) => Provider(host) is not null || host == "mtgcommander.net";
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            requests.Enqueue(uri);
+            switch (uri.Host, uri.AbsolutePath.Split('/').Last(segment => segment.Length > 0))
+            {
+                case (CategoryHost, "card-categories"):
+                    return Json("[]");
+                case (CategoryHost, "card-category-deck-counts" or "categories-for-names"):
+                    return Json("{}");
+                case (CategoryHost, "card-deck-totals"):
+                    return Json("""{"totalDeckCount":0,"boardDeckCounts":{}}""");
+                case ("mtgcommander.net", "banned-list"):
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("<details><summary>Black Lotus</summary></details>")
+                    };
+                case ("backend.commanderspellbook.com", "find-my-combos"):
+                    return Json("""{"results":{"included":[],"almostIncluded":[]}}""");
+                case ("api.scryfall.com", "collection"):
+                    using (var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)))
+                    {
+                        var data = body.RootElement.GetProperty("identifiers").EnumerateArray()
+                            .Select(identifier => CardData(identifier.GetProperty("name").GetString()!)).ToArray();
+                        return Json(JsonSerializer.Serialize(new
+                        {
+                            @object = "list",
+                            data,
+                            not_found = Array.Empty<object>()
+                        }));
+                    }
+                case ("api.scryfall.com", "named"):
+                    var value = uri.Query.TrimStart('?').Split('&').First(part => part.StartsWith("exact=", StringComparison.Ordinal));
+                    return Json(JsonSerializer.Serialize(CardData(WebUtility.UrlDecode(value[6..]))));
+                default:
+                    throw new InvalidOperationException($"Unexpected fixture request: {request.Method} {uri}");
+            }
+        }
+
+        private object CardData(string name)
+        {
+            var card = cards.Single(pair => string.Equals(pair.Value.Name, name, StringComparison.OrdinalIgnoreCase));
+            var isLand = card.Key == Land;
+            return new
+            {
+                @object = "card",
+                id = card.Key,
+                oracle_id = card.Key,
+                name = card.Value.Name,
+                mana_cost = isLand ? "" : "{2}{U}",
+                cmc = isLand ? 0 : 3,
+                type_line = isLand ? "Basic Land — Island" : card.Key == Commander ? "Legendary Creature — Human Wizard" : "Creature — Human Wizard",
+                oracle_text = isLand ? "({T}: Add {U}.)" : "",
+                color_identity = new[] { "U" },
+                produced_mana = isLand ? new[] { "U" } : Array.Empty<string>(),
+                keywords = Array.Empty<string>(),
+                power = isLand ? null : "2",
+                toughness = isLand ? null : "2",
+                layout = "normal",
+                legalities = new { commander = "legal" }
+            };
+        }
+
+        private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+        };
     }
 
     private sealed class NoNetworkHandler : HttpMessageHandler
