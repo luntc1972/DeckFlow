@@ -9,6 +9,9 @@ public sealed record AgentAppliedRevisionOutcome
     /// <summary>Gets the revision that the changes were applied to.</summary>
     public required Guid BaseRevisionId { get; init; }
 
+    /// <summary>Gets whether this revision is the selected revision or one of its ancestors.</summary>
+    public bool IsInSelectedLineage { get; init; }
+
     /// <summary>Gets the added cards and quantities.</summary>
     public IReadOnlyList<AgentCardQuantity> Adds { get; init; } = [];
 

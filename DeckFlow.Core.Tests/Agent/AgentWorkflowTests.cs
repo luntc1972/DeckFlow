@@ -10,6 +10,53 @@ namespace DeckFlow.Core.Tests.Agent;
 /// <summary>Exercises the stored revision workflow with scripted proposals and fixed synthetic observations.</summary>
 public sealed class AgentWorkflowTests
 {
+    /// <summary>Checks that finish identifies which applied revisions contributed to the selected deck.</summary>
+    [Fact]
+    public void Finish_AfterRollback_MarksOnlySelectedLineage()
+    {
+        var restored = Card(Id(1));
+        var removedByAncestor = Card(Id(2));
+        var removedBySelected = Card(Id(3));
+        var deck = Deck(102, restored, removedByAncestor, removedBySelected);
+        using var run = new AgentWorkflowFixture(Request(AgentMode.Trim, deck));
+
+        var discarded = run.Apply(run.Preview([], [restored])).CurrentRevisionId;
+        Value(run.Workflow.Rollback(run.RunId, discarded, run.Initial.RevisionId, new AgentRollbackAuthorization
+        {
+            AuthorizedBy = AgentAuthority.User,
+            RunId = Guid.Parse(run.RunId),
+            TargetRevisionId = run.Initial.RevisionId
+        }));
+        var ancestor = run.Apply(run.Preview([], [removedByAncestor])).CurrentRevisionId;
+        var selected = run.Apply(run.Preview([], [removedBySelected])).CurrentRevisionId;
+
+        Assert.Equal(selected, run.Finish().SelectedRevisionId);
+        var outcome = run.Outcome();
+        Assert.Equal(selected, outcome.SelectedRevisionId);
+        Assert.Collection(outcome.AppliedRevisions,
+            revision =>
+            {
+                Assert.Equal(discarded, revision.RevisionId);
+                Assert.False(revision.IsInSelectedLineage);
+                Assert.Equal(restored, Assert.Single(revision.Removes).Card);
+            },
+            revision =>
+            {
+                Assert.Equal(ancestor, revision.RevisionId);
+                Assert.True(revision.IsInSelectedLineage);
+                Assert.Equal(removedByAncestor, Assert.Single(revision.Removes).Card);
+            },
+            revision =>
+            {
+                Assert.Equal(selected, revision.RevisionId);
+                Assert.True(revision.IsInSelectedLineage);
+                Assert.Equal(removedBySelected, Assert.Single(revision.Removes).Card);
+            });
+        Assert.Equal(deck.Except([removedByAncestor, removedBySelected]).OrderBy(card => card.Zone).ThenBy(card => card.CardId),
+            outcome.Decklist);
+        Assert.Equal(100, outcome.Decklist.Sum(card => card.Quantity));
+    }
+
     /// <summary>Trims an oversized sealed pool while preserving required paths, locks and cast intent.</summary>
     [Fact]
     public async Task Trim_150CardComboPool_Exactly100PreservesRequiredPaths()

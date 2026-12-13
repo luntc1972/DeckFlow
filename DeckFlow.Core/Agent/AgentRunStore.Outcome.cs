@@ -15,6 +15,19 @@ public sealed partial class AgentRunStore
         var selectedId = state.Finalization?.SelectedRevisionId ?? state.CurrentRevisionId;
         var selected = LoadRevision(runDirectory, state, selectedId)
             ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
+        var selectedLineage = new HashSet<Guid> { selectedId };
+        for (var parentId = selected.BaseRevisionId; parentId is { } id;)
+        {
+            if (!selectedLineage.Add(id))
+            {
+                throw new StoreException(AgentErrorCode.StateCorrupt);
+            }
+
+            var parent = LoadRevision(runDirectory, state, id)
+                ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
+            parentId = parent.BaseRevisionId;
+        }
+
         var uncertainties = state.ObservationHealth.Select(health => health.Reason).ToList();
         var applied = new List<AgentAppliedRevisionOutcome>();
         AgentRevisionPreview? selectedPreview = null;
@@ -26,7 +39,8 @@ public sealed partial class AgentRunStore
                 selectedPreview = preview;
             }
 
-            applied.Add(SummarizeApplied(runDirectory, state, decision, preview, inventory, uncertainties));
+            applied.Add(SummarizeApplied(runDirectory, state, decision, preview, inventory, uncertainties,
+                selectedLineage.Contains(decision.RevisionId)));
         }
 
         var selectedInventory = UsableInventory(selectedPreview?.Candidate.PackageEvidence);
@@ -100,7 +114,7 @@ public sealed partial class AgentRunStore
 
     private static AgentAppliedRevisionOutcome SummarizeApplied(
         string runDirectory, AgentRunState state, AgentRunDecision decision, AgentRevisionPreview? preview,
-        AgentComboInventory? inventory, List<string> uncertainties)
+        AgentComboInventory? inventory, List<string> uncertainties, bool isInSelectedLineage)
     {
         var revision = LoadRevision(runDirectory, state, decision.RevisionId)
             ?? throw new StoreException(AgentErrorCode.RevisionNotFound);
@@ -129,6 +143,7 @@ public sealed partial class AgentRunStore
         {
             RevisionId = revision.RevisionId,
             BaseRevisionId = parentId,
+            IsInSelectedLineage = isInSelectedLineage,
             Adds = adds,
             Removes = removalOutcomes,
             Rationale = preview?.Rationale
