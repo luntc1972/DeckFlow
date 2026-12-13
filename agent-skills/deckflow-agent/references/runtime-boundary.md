@@ -12,7 +12,7 @@ From the repository, run `bash agent-skills/deckflow-agent/launch.sh <runId> --p
 
 The launcher runs Claude from the repository root with `--settings <session-settings>`, `--permission-mode manual`, and `--append-system-prompt-file <session-prompt>`. The captured `claude --help` lists `manual` and mentions the prompt-file flag among the explicit flags. Appending the skill text and run ID loads them only for this session, with no global install. The user’s existing credentials, global settings, and hooks still load. The permission-mode flag overrides the global `defaultMode` for this session. Plain `claude` skips the generated settings, mode override, and skill prompt. `--dry-run` prints the final argv and generated settings without starting Claude. The temporary directory remains available for inspection or removal after the command exits. Launch with the same data-directory environment used for initialization. The launcher inherits it. [Claude Code settings locations](https://code.claude.com/docs/en/settings)
 
-Before launching Claude, the launcher reads `permissions.allow` from `settings.json` and `settings.local.json` under both `CLAUDE_CONFIG_DIR` (default `~/.claude`) and the repository’s `.claude` directory, plus any platform [managed-settings.json](https://code.claude.com/docs/en/managed-settings). It copies inherited allow entries outside the sixteen approved entries into the generated deny list. If a new deny rule would overlap an approved Bash command, the launcher stops and names the conflicting rule. Missing files are allowed. Malformed or unreadable settings stop the launcher before it starts Claude. The launcher never modifies global or project settings files. Claude’s built-in read-only commands, such as `echo`, can still run without a prompt.
+Before launching Claude, the launcher reads `permissions.allow` from `settings.json` and `settings.local.json` under both `CLAUDE_CONFIG_DIR` (default `~/.claude`) and the repository’s `.claude` directory, plus the platform [managed settings](https://code.claude.com/docs/en/managed-settings) in `managed-settings.json` and `managed-settings.d/*.json`. It copies inherited allow entries outside the sixteen approved entries into the generated deny list. If a new deny rule would overlap an approved Bash command, the launcher stops and names the conflicting rule. Missing files are allowed. Malformed or unreadable settings stop the launcher before it starts Claude. The launcher never modifies global or project settings files. Claude’s built-in read-only commands, such as `echo`, can still run without a prompt.
 
 Under WSL, forward `MTG_DATA_DIR` to Windows `dotnet.exe` through `WSLENV` (for example, `WSLENV=MTG_DATA_DIR/p` for a WSL path). `boundary-check.sh` sets the forwarding itself and supplies an already converted Windows path.
 
@@ -34,6 +34,8 @@ The CLI provides these enforced checks. The tests are in `DeckFlow.Core.Tests/Ag
 | Rollback receives a budget exemption only with valid authorization for the run and target. | `Command_RollbackWithoutUserAuthorization_ExemptionDenied` |
 
 ## Unsupported assurances
+
+The launcher does not scan macOS MDM profiles, Windows registry policy, server-managed settings, the `--managed-settings` flag, or allow rules added mid-session. An allow from any of these sources can permit a tool call without a prompt.
 
 User hooks still load. A hook that automatically approves a tool call can bypass manual prompting, so manual mode alone cannot guarantee that the user reviews every otherwise unapproved call.
 

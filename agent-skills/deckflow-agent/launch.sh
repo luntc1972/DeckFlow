@@ -60,6 +60,9 @@ private_dir=${private_dir%$'\n.'}
 if contains_dir "$repo_root" "$private_dir" || contains_dir "$private_dir" "$repo_root"; then
     fail '--private-dir must be outside the repository and must not contain it.'
 fi
+if [[ ${CLAUDE_CONFIG_DIR+x} == x && -z ${CLAUDE_CONFIG_DIR:-} ]]; then
+    fail 'CLAUDE_CONFIG_DIR is set but empty. Set it to a directory or unset it.'
+fi
 claude_config_dir=$(realpath -m -- "${CLAUDE_CONFIG_DIR:-$HOME/.claude}")
 if contains_dir "$claude_config_dir" "$private_dir"; then
     fail '--private-dir must be outside the Claude config directory.'
@@ -80,16 +83,19 @@ if contains_dir "$claude_config_dir" "$temp_parent" || contains_dir "$private_di
 fi
 
 case "$(uname -s)" in
-    Darwin) managed_settings='/Library/Application Support/ClaudeCode/managed-settings.json' ;;
-    MINGW*|MSYS*|CYGWIN*) managed_settings=$(cygpath -u 'C:/Program Files/ClaudeCode/managed-settings.json') ;;
-    *) managed_settings=/etc/claude-code/managed-settings.json ;;
+    Darwin) managed_root='/Library/Application Support/ClaudeCode' ;;
+    MINGW*|MSYS*|CYGWIN*) managed_root=$(cygpath -u 'C:/Program Files/ClaudeCode') ;;
+    *) managed_root=/etc/claude-code ;;
 esac
+if $dry_run && [[ -n ${DECKFLOW_AGENT_TEST_MANAGED_ROOT:-} ]]; then
+    managed_root=$DECKFLOW_AGENT_TEST_MANAGED_ROOT
+fi
 
 session_dir=$(mktemp -d "$temp_parent/deckflow-agent.XXXXXXXX")
 settings_path=$session_dir/settings.json
 prompt_path=$session_dir/system-prompt.md
 
-python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$claude_config_dir" "$repo_root" "$managed_settings" <<'PY'
+python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$claude_config_dir" "$repo_root" "$managed_root" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -117,7 +123,7 @@ def overlaps_approved_bash(rule, commands):
     return False
 
 
-template, output, private_dir, user_config, repo_root, managed_settings = sys.argv[1:]
+template, output, private_dir, user_config, repo_root, managed_root = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
 permissions = settings["permissions"]
 permissions["deny"].extend([
@@ -133,7 +139,19 @@ inherited_files = [
     for directory in (Path(user_config), Path(repo_root) / ".claude")
     for name in ("settings.json", "settings.local.json")
 ]
-inherited_files.append(Path(managed_settings))
+managed_dir = Path(managed_root)
+inherited_files.append(managed_dir / "managed-settings.json")
+drop_in_dir = managed_dir / "managed-settings.d"
+try:
+    inherited_files.extend(sorted(
+        (path for path in drop_in_dir.iterdir() if path.name.endswith(".json")),
+        key=lambda path: path.name,
+    ))
+except FileNotFoundError:
+    pass
+except OSError as error:
+    print(f"Cannot read Claude managed settings directory {drop_in_dir}: {error}", file=sys.stderr)
+    sys.exit(2)
 for path in inherited_files:
     try:
         with path.open(encoding="utf-8") as source:
