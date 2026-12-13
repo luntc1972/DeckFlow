@@ -2058,29 +2058,88 @@ public static class CastabilitySimulator
         };
     }
 
-    // Keep prioritizing on-color lands until enough are online to cover multiple pips.
-    // A multicolor land counts toward each color it produces here. ColorsCoverable checks exact payment.
+    // A color is needed when adding one land of that color increases the maximum number of payable pips.
+    // Each online land can pay one pip, so counting a dual land toward both colors overstates coverage.
     private static int MissingColorMask(List<int> landMasks, (int Bit, int Count)[] pipReq)
     {
-        int missing = 0;
+        int totalPips = 0;
         foreach ((int Bit, int Count) pip in pipReq)
         {
-            int matchingLands = 0;
-            foreach (int mask in landMasks)
-            {
-                if ((mask & pip.Bit) != 0)
-                {
-                    matchingLands++;
-                }
-            }
+            totalPips += pip.Count;
+        }
 
-            if (matchingLands < pip.Count)
+        if (totalPips == 0)
+        {
+            return 0;
+        }
+
+        const int StackPipLimit = 16;
+        Span<int> demands = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
+        Span<int> assignedLandMasks = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
+        Span<bool> visited = totalPips <= StackPipLimit ? stackalloc bool[totalPips] : new bool[totalPips];
+        assignedLandMasks.Clear();
+
+        int demandIndex = 0;
+        int pipColors = 0;
+        foreach ((int Bit, int Count) pip in pipReq)
+        {
+            if (pip.Count > 0)
             {
-                missing |= pip.Bit;
+                demands.Slice(demandIndex, pip.Count).Fill(pip.Bit);
+                demandIndex += pip.Count;
+                pipColors |= pip.Bit;
+            }
+        }
+
+        // Why: An augmenting path can move a dual land to another pip while keeping each land assigned at most once.
+        int matchedPips = 0;
+        foreach (int landMask in landMasks)
+        {
+            visited.Clear();
+            if (TryMatchLandToPip(landMask, demands, assignedLandMasks, visited) && ++matchedPips == totalPips)
+            {
+                return 0;
+            }
+        }
+
+        Span<int> candidateAssignments = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
+        int missing = 0;
+        // Starting from the baseline, adding one land can increase the matching by at most one pip.
+        while (pipColors != 0)
+        {
+            int color = pipColors & -pipColors;
+            pipColors ^= color;
+            assignedLandMasks.CopyTo(candidateAssignments);
+            visited.Clear();
+            if (TryMatchLandToPip(color, demands, candidateAssignments, visited))
+            {
+                missing |= color;
             }
         }
 
         return missing;
+    }
+
+    private static bool TryMatchLandToPip(
+        int landMask, ReadOnlySpan<int> demands, Span<int> assignedLandMasks, Span<bool> visited)
+    {
+        for (int pip = 0; pip < demands.Length; pip++)
+        {
+            if (visited[pip] || (landMask & demands[pip]) == 0)
+            {
+                continue;
+            }
+
+            visited[pip] = true;
+            int assignedLandMask = assignedLandMasks[pip];
+            if (assignedLandMask == 0 || TryMatchLandToPip(assignedLandMask, demands, assignedLandMasks, visited))
+            {
+                assignedLandMasks[pip] = landMask;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Total mana online this turn (MQ-02): each source contributes its Amount, not 1.

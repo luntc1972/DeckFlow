@@ -8,7 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
-- **Mana Base:** Fixed on-curve castability estimates for spells with two or more pips of the same color. The simulator now prioritizes lands that help pay repeated pips and can play a tapped land earlier to have another needed color ready in time. Some decks may see higher castability percentages, lower required source counts, or a better health verdict.
+- **Mana Base:** Fixed on-curve castability estimates for spells with two or more pips of the same color. The simulator now prioritizes lands that help pay repeated pips and can play a tapped land earlier to have another needed color ready in time. Some decks may see higher castability percentages, lower required source counts, or a better health verdict. Land choice also no longer counts a dual land toward both of its colors at once when a spell needs one pip of each.
 - **Studio published artifacts:** The selected artifact's details stay visible while scrolling the list on wide screens and scroll into view when needed on narrow screens.
 - **Studio distill failures:** A clip that quotes more than 25 words is now dropped instead of failing the whole video. If fewer than three clips are left, distill retries once and then fails with a stated reason. Failed videos show a red **Failed** badge in the pending-distill list instead of **Harvested**. The failure message, or the classifier's reason for filtering a video, is saved and shown under the video title.
 - **Studio Harvest:** Skip or block videos from the pending-distill list, see how many videos are selected to distill, and keep Harvest rows, selections, and results when navigating within Studio.

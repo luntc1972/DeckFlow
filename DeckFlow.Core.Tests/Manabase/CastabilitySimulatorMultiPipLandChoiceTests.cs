@@ -59,6 +59,48 @@ public sealed class CastabilitySimulatorMultiPipLandChoiceTests
             $"The tapped blue land adds no new color, while Island provides the second blue pip immediately. Played: {chosen}.");
     }
 
+    [Fact]
+    public void PlayOneLand_DualLandCoversOnlyOneOfTwoColoredPips_PlaysOnColorLand()
+    {
+        string? chosen = CastabilitySimulator.PlayOneLandChoiceForTest(
+            [[ManaColor.White, ManaColor.Blue]],
+            [("Mountain", [ManaColor.Red], false), ("Island", [ManaColor.Blue], false)],
+            [(ManaColor.White, 1), (ManaColor.Blue, 1)],
+            currentTurn: 2,
+            turn: 2);
+
+        Assert.True(chosen == "Island",
+            $"The dual land can pay only one colored pip, so Island must supply the other. Played: {chosen}.");
+    }
+
+    [Fact]
+    public void PlayOneLand_SeparateLandsCoverBothColoredPips_PlaysFirstUntappedLand()
+    {
+        string? chosen = CastabilitySimulator.PlayOneLandChoiceForTest(
+            [[ManaColor.White], [ManaColor.Blue]],
+            [("Mountain", [ManaColor.Red], false), ("Island", [ManaColor.Blue], false)],
+            [(ManaColor.White, 1), (ManaColor.Blue, 1)],
+            currentTurn: 2,
+            turn: 2);
+
+        Assert.True(chosen == "Mountain",
+            $"Both colored pips are already payable, so the first untapped land is sufficient. Played: {chosen}.");
+    }
+
+    [Fact]
+    public void PlayOneLand_TwoDualLandsCoverOnlyTwoOfThreeColoredPips_PlaysOnColorLand()
+    {
+        string? chosen = CastabilitySimulator.PlayOneLandChoiceForTest(
+            [[ManaColor.White, ManaColor.Blue], [ManaColor.White, ManaColor.Blue]],
+            [("Mountain", [ManaColor.Red], false), ("Island", [ManaColor.Blue], false)],
+            [(ManaColor.White, 2), (ManaColor.Blue, 1)],
+            currentTurn: 2,
+            turn: 2);
+
+        Assert.True(chosen == "Island",
+            $"The two dual lands can pay both white pips if Island supplies blue. Played: {chosen}.");
+    }
+
     [Theory]
     [InlineData(0, 2, 30)]
     [InlineData(1, 2, 28)]
