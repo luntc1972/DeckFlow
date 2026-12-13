@@ -119,7 +119,9 @@ public sealed class AgentEvaluationPolicyTests
         var after = Deck(98, LockedCard, PackageCard, IntentCard);
         var spec = Spec(AgentMode.Trim, before, new AgentGoal
         {
-            Kind = AgentGoalKind.DeckCount, Unit = AgentGoalUnit.Count, Direction = AgentGoalDirection.Decrease
+            Kind = AgentGoalKind.DeckCount,
+            Unit = AgentGoalUnit.Count,
+            Direction = AgentGoalDirection.Decrease
         }, RoleCount() with { IsHard = true, Floor = 2 }) with
         {
             CardIntents = [RequiredIntent()],
@@ -363,21 +365,21 @@ public sealed class AgentEvaluationPolicyTests
 
     private static AgentEvidence<AgentGoalObservation> Evidence(
         AgentEvaluationRevision revision, int index, AgentGoalObservation observation) => new()
-    {
-        EvidenceId = new Guid(index + 1, 0, 0, revision.Revision.RevisionId.ToByteArray()[8..]),
-        Tool = "fixture",
-        Provider = AgentProvider.Local,
-        DeckRevisionId = revision.Revision.RevisionId,
-        IntentRevisionId = revision.Revision.IntentRevisionId,
-        ParameterHash = "fixture-parameters",
-        Settings = new AgentToolSettings { Seed = 17 },
-        ObservedAt = ObservedAt,
-        Fingerprint = new AgentSourceFingerprint { Source = "fixture", LocalContentHash = "fixture-snapshot" },
-        Status = AgentEvidenceStatus.Available,
-        Freshness = AgentEvidenceFreshness.Fresh,
-        Completeness = AgentEvidenceCompleteness.Complete,
-        Result = observation
-    };
+        {
+            EvidenceId = new Guid(index + 1, 0, 0, revision.Revision.RevisionId.ToByteArray()[8..]),
+            Tool = "fixture",
+            Provider = AgentProvider.Local,
+            DeckRevisionId = revision.Revision.RevisionId,
+            IntentRevisionId = revision.Revision.IntentRevisionId,
+            ParameterHash = "fixture-parameters",
+            Settings = new AgentToolSettings { Seed = 17 },
+            ObservedAt = ObservedAt,
+            Fingerprint = new AgentSourceFingerprint { Source = "fixture", LocalContentHash = "fixture-snapshot" },
+            Status = AgentEvidenceStatus.Available,
+            Freshness = AgentEvidenceFreshness.Fresh,
+            Completeness = AgentEvidenceCompleteness.Complete,
+            Result = observation
+        };
 
     private static AgentCardQuantity[] Deck(int lands, params Guid[] cards) =>
         [Entry(Commander) with { Zone = AgentZone.CommandZone }, Entry(Land) with { Quantity = lands }, .. cards.Select(Entry)];
