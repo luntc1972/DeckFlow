@@ -16,6 +16,8 @@ The launcher runs Claude from the repository root with `--settings <session-sett
 
 The permission configuration alone cannot enforce this boundary. Skill frontmatter `allowed-tools` is not a restriction. Bash rules match command spelling and a prefix match does not validate the meaning of flags, arguments, or stdin. A wrapper such as `bash -c` itself matches none of the launcher’s allow prefixes and prompts in manual mode unless another loaded permission rule applies. The wildcard deny for `--authorization` is best-effort. A Read deny rule does not prevent Bash from reading a file. The user must keep manual permission mode and never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Review every call outside the approved prefixes and decline any call that invokes a user-only action or accesses private input files. [Claude Code Bash permissions](https://code.claude.com/docs/en/permissions#what-a-bash-rule-matches)
 
+Claude Code also runs its own built-in read-only commands (for example `echo`) without a prompt, even in manual mode, so "every call outside the approved prefixes prompts" does not hold for those. Live check on 2026-12-13 (headless, `--permission-prompts none`, launcher-generated settings): an allowed `agent status` ran and `echo` ran; `agent init`, `rollback --authorization`, `cat` of the private directory, an allowed verb chained with that `cat`, `touch`, `curl` and `bash -c` were all refused.
+
 The CLI provides these enforced checks. The tests are in `DeckFlow.Core.Tests/Agent/AgentCommandTests.cs`.
 
 | CLI behavior | Test |
