@@ -20,6 +20,54 @@ public sealed class VideoExclusionCoordinatorTests : IDisposable
 
     public void Dispose() => _sessionState.Dispose();
 
+    [Fact]
+    public async Task SkipVideoAsync_AddsSkipAndInvalidatesEligibility()
+    {
+        await _coordinator.SkipVideoAsync(VideoId);
+
+        Assert.Equal(VideoId, Assert.Single(_skippedStore.AddCalls));
+        Assert.Equal(1, _sessionState.Version);
+    }
+
+    [Fact]
+    public async Task SkipVideoAsync_PropagatesStoreExceptionWithoutInvalidatingEligibility()
+    {
+        var expected = new InvalidOperationException("Skip add failed.");
+        _skippedStore.ThrowOnAdd = expected;
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => _coordinator.SkipVideoAsync(VideoId));
+
+        Assert.Same(expected, exception);
+        Assert.Equal(0, _sessionState.Version);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BlockVideoAsync_InvalidatesEligibilityOnlyOnSuccess(bool success)
+    {
+        var expected = new ContentMaintenanceResult { Success = success };
+        _maintenanceOrchestrator.CannedMaintenanceResult = expected;
+
+        var result = await _coordinator.BlockVideoAsync(VideoId);
+
+        Assert.Equal(VideoId, Assert.Single(_maintenanceOrchestrator.BlockCalls));
+        Assert.Same(expected, result);
+        Assert.Equal(success ? 1 : 0, _sessionState.Version);
+    }
+
+    [Fact]
+    public async Task BlockVideoAsync_PropagatesOrchestratorExceptionWithoutInvalidatingEligibility()
+    {
+        var expected = new InvalidOperationException("Block failed.");
+        _maintenanceOrchestrator.ThrowOnBlock = expected;
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => _coordinator.BlockVideoAsync(VideoId));
+
+        Assert.Same(expected, exception);
+        Assert.Equal(0, _sessionState.Version);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

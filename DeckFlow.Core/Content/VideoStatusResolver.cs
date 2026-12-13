@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Core.Content;
@@ -9,6 +10,9 @@ namespace DeckFlow.Core.Content;
 /// </summary>
 public sealed class VideoStatusResolver
 {
+    // Why: each store call opens its own connection, so limit concurrent reads to keep SQLite and Postgres load modest.
+    private const int MaxConcurrentResolutions = 4;
+
     private readonly IBlockedVideoStore _blockedStore;
     private readonly IContentSiteIndexStore _indexStore;
     private readonly IContentSourceStore _sourceStore;
@@ -89,7 +93,40 @@ public sealed class VideoStatusResolver
     /// <param name="youtubeVideoId">YouTube video identifier to resolve.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The resolved badge status.</returns>
-    public async Task<VideoStatus> ResolveStatusAsync(string youtubeVideoId, CancellationToken ct = default)
+    public Task<VideoStatus> ResolveStatusAsync(string youtubeVideoId, CancellationToken ct = default)
+        => ResolveVideoStatusAsync(youtubeVideoId, () => _sourceStore.ListEnabledSourcesAsync(ct), ct);
+
+    /// <summary>
+    /// Resolves one status per distinct YouTube video identifier using the same rules as
+    /// <see cref="ResolveStatusAsync"/>. Enabled sources are listed once if any video needs a source lookup.
+    /// </summary>
+    /// <param name="youtubeVideoIds">YouTube video identifiers to resolve.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The resolved statuses keyed by YouTube video identifier.</returns>
+    public async Task<IReadOnlyDictionary<string, VideoStatus>> ResolveStatusesAsync(
+        IReadOnlyList<string> youtubeVideoIds,
+        CancellationToken ct = default)
+    {
+        var statuses = new ConcurrentDictionary<string, VideoStatus>(StringComparer.Ordinal);
+        var sources = new Lazy<Task<IReadOnlyList<ContentSource>>>(() => _sourceStore.ListEnabledSourcesAsync(ct));
+        var options = new ParallelOptions
+        {
+            MaxDegreeOfParallelism = MaxConcurrentResolutions,
+            CancellationToken = ct,
+        };
+
+        await Parallel.ForEachAsync(youtubeVideoIds.Distinct(StringComparer.Ordinal), options, async (videoId, token) =>
+        {
+            statuses[videoId] = await ResolveVideoStatusAsync(videoId, () => sources.Value, token).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+
+        return statuses;
+    }
+
+    private async Task<VideoStatus> ResolveVideoStatusAsync(
+        string youtubeVideoId,
+        Func<Task<IReadOnlyList<ContentSource>>> listSourcesAsync,
+        CancellationToken ct)
     {
         // 1. Blocked wins — checked first regardless of any other signals.
         if (await _blockedStore.IsBlockedAsync(youtubeVideoId, ct).ConfigureAwait(false))
@@ -113,7 +150,7 @@ public sealed class VideoStatusResolver
 
         // 3. Harvested: the video exists in at least one enabled source.
         // Iterate all enabled sources and stop on the first hit.
-        var sources = await _sourceStore.ListEnabledSourcesAsync(ct).ConfigureAwait(false);
+        var sources = await listSourcesAsync().ConfigureAwait(false);
         foreach (var source in sources)
         {
             var video = await _videoStore.GetVideoByYoutubeIdAsync(source.Id, youtubeVideoId, ct).ConfigureAwait(false);
