@@ -24,6 +24,8 @@ public sealed partial class AgentObservationSession
 
     private readonly AgentRunStore _store;
     private readonly string _runId;
+    private readonly Guid? _expectedRevisionId;
+    private readonly IReadOnlyDictionary<string, bool>? _sealedFeatureFlags;
     private readonly string _dataDir;
     private readonly string _contentRoot;
     private readonly TimeProvider _clock;
@@ -52,10 +54,14 @@ public sealed partial class AgentObservationSession
         Func<AgentToolInvocation, Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>>,
             AgentObservationRequestBudget, CancellationToken, Task<AgentToolEnvelope>>? execute = null,
         IAgentObservationSanitizer? sanitizer = null,
-        Func<HttpMessageHandler>? transportHandlerFactory = null)
+        Func<HttpMessageHandler>? transportHandlerFactory = null,
+        Guid? expectedRevisionId = null,
+        IReadOnlyDictionary<string, bool>? sealedFeatureFlags = null)
     {
         _store = store;
         _runId = runId;
+        _expectedRevisionId = expectedRevisionId;
+        _sealedFeatureFlags = sealedFeatureFlags;
         _dataDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDir));
         _contentRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(contentRoot ?? AgentToolInvocation.DefaultContentRoot));
         _clock = timeProvider;
@@ -214,6 +220,11 @@ public sealed partial class AgentObservationSession
         if (opened.Value is not { } state)
         {
             return Failure<T>(opened.Error!.Value);
+        }
+
+        if (_expectedRevisionId is { } expected && expected != state.CurrentRevisionId)
+        {
+            return Failure<T>(AgentErrorCode.StaleRevision);
         }
 
         var authorization = state.RunSpec.Authorization;
@@ -483,8 +494,10 @@ public sealed partial class AgentObservationSession
         AgentObservationRequestBudget budget,
         CancellationToken cancellationToken)
     {
-        var runner = new AgentToolRunner(options => AgentToolHost.Build(options, budget),
-            CliFeatureFlagServices.InitializeFeatureFlagsAsync,
+        var runner = new AgentToolRunner(
+            options => AgentToolHost.Build(options, budget, _sealedFeatureFlags, needsLocalKnowledge: invocation.Tool != Spellbook
+                || _sealedFeatureFlags is null),
+            _sealedFeatureFlags is null ? CliFeatureFlagServices.InitializeFeatureFlagsAsync : (_, _) => Task.CompletedTask,
             name => name == CategoryKnowledgeApiClientOptions.KeyEnvVar ? _apiKey : _categoryUrl,
             TextWriter.Null, TextWriter.Null);
         return await runner.RunStructuredAsync(invocation, invoke, cancellationToken);

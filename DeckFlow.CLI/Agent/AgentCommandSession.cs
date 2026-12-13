@@ -1,0 +1,378 @@
+using System.Text.Json;
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Agent;
+using DeckFlow.Web.Services.Discovery;
+using Microsoft.Extensions.DependencyInjection;
+using Request = DeckFlow.CLI.Agent.AgentCommands.Request;
+
+namespace DeckFlow.CLI.Agent;
+
+internal sealed class AgentCommandSession(
+    Func<string, string?> getEnvironment,
+    TextReader stdin,
+    TimeProvider clock,
+    IAgentRunRootProbe? rootProbe,
+    Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory)
+{
+    private const int MaximumRationaleLength = 2048;
+    private readonly string? _dataDir = getEnvironment("MTG_DATA_DIR");
+
+    internal AgentRunState Open(string runId)
+    {
+        using var services = BuildServices();
+        return AgentCommandException.Require(services.GetRequiredService<AgentRunStore>().Open(runId));
+    }
+
+    internal object Init(string specPath, string budgetPath, Request request)
+    {
+        AgentCommandRunSpec input;
+        try
+        {
+            input = AgentCommandJson.Parse<AgentCommandRunSpec>(AgentCommandJson.ReadFile(specPath));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException)
+        {
+            throw new AgentCommandException("The user run-spec file could not be read.", AgentErrorCode.UserAuthorizationRequired);
+        }
+
+        if (input.SchemaVersion != 1)
+        {
+            throw new AgentCommandException("Run-spec schemaVersion must be 1.");
+        }
+
+        using var services = BuildServices();
+        var store = services.GetRequiredService<AgentRunStore>();
+        if (input.RunId is { } existing)
+        {
+            request.RunId = existing.ToString("D");
+            request.State = AgentCommandException.Require(store.Open(request.RunId));
+            throw new AgentCommandException("This run already exists.", AgentErrorCode.RunAlreadyExists);
+        }
+
+        ValidateCatalog(input);
+        var now = clock.GetUtcNow();
+        var initialized = AgentValidationComposition.Initialize(services, input.ToRequest(budgetPath), new AgentCommandBudgetFiles(), now);
+        if (initialized.Spec is not { } spec)
+        {
+            var error = initialized.Error ?? AgentErrorCode.InvalidRunInput;
+            throw new AgentCommandException(error.ToString(), error);
+        }
+
+        var revision = new AgentDeckRevision
+        {
+            RevisionId = Guid.NewGuid(),
+            DeckHash = spec.InitialDeckHash,
+            Entries = input.InitialDeck,
+            CreatedAt = now
+        };
+        var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind, input.CanonicalCards);
+        request.RunId = spec.RunId.ToString("D");
+        request.State = AgentCommandException.Require(store.Create(spec, revision,
+            [JsonSerializer.SerializeToElement(catalog, AgentCommandJson.Stored)]));
+        request.RevisionId = revision.RevisionId;
+        return new { revision.DeckHash };
+    }
+
+    internal async Task<object?> PreviewAsync(Request request, CancellationToken cancellationToken)
+    {
+        var changes = await AgentCommandJson.ReadAsync<ChangeInput>(stdin, cancellationToken);
+        if (changes.BaseRevisionId == Guid.Empty || changes.Adds.Any(IsInvalidChange) || changes.Removes.Any(IsInvalidChange)
+            || changes.Rationale?.Length > MaximumRationaleLength)
+        {
+            throw new AgentCommandException("Change input requires valid revision and card IDs, positive quantities, and a bounded rationale.");
+        }
+
+        request.BaseRevisionId = changes.BaseRevisionId;
+        CheckBudget(request.State!);
+        using var services = BuildServices();
+        var workflow = CreateWorkflow(services, request);
+        var preview = AgentCommandException.Require(workflow.Preview(request.RunId!, new AgentRevisionChangeSet
+        {
+            BaseRevisionId = changes.BaseRevisionId,
+            Adds = changes.Adds.Select(card => card.ToQuantity()).ToArray(),
+            Removes = changes.Removes.Select(card => card.ToQuantity()).ToArray()
+        }));
+        request.PreviewId = preview.Id;
+        request.RevisionId = preview.Candidate.Revision.RevisionId;
+        return new
+        {
+            preview.Changes,
+            preview.Evaluation,
+            Untrusted = new { changes.Rationale }
+        };
+    }
+
+    internal object Apply(Request request, string previewId)
+    {
+        SetPreviewId(request, previewId);
+        CheckBudget(request.State!);
+        using var services = BuildServices();
+        var state = AgentCommandException.Require(CreateWorkflow(services, request).Apply(request.RunId!, previewId));
+        request.State = state;
+        request.RevisionId = state.CurrentRevisionId;
+        return new { Applied = true };
+    }
+
+    internal object Reject(Request request, string previewId, string rationale)
+    {
+        SetPreviewId(request, previewId);
+        if (string.IsNullOrWhiteSpace(rationale) || rationale.Length > MaximumRationaleLength)
+        {
+            throw new AgentCommandException("Reject rationale must be between 1 and 2048 characters.");
+        }
+
+        using var services = BuildServices();
+        var state = AgentCommandException.Require(CreateWorkflow(services, request).Reject(request.RunId!, previewId, rationale));
+        request.State = state;
+        request.RevisionId = state.Decisions.LastOrDefault(decision => decision.Operation == AgentOperation.Reject)?.RevisionId;
+        return new { Untrusted = new { Rationale = rationale } };
+    }
+
+    internal object Rollback(Request request, Guid expected, Guid target, string? path)
+    {
+        request.BaseRevisionId = expected;
+        request.RevisionId = target;
+        var authorization = ReadRollbackAuthorization(request.State!.RunId, target, path);
+        if (authorization is null)
+        {
+            CheckBudget(request.State);
+        }
+
+        using var services = BuildServices();
+        var result = AgentCommandException.Require(CreateWorkflow(services, request).Rollback(request.RunId!, expected, target, authorization));
+        return new { result.Evaluation };
+    }
+
+    internal object Finish(Request request)
+    {
+        using var services = BuildServices();
+        var store = services.GetRequiredService<AgentRunStore>();
+        var catalog = ReadCatalog(store, request.State!);
+        var workflow = CreateWorkflow(services, request, catalog);
+        var finalization = AgentCommandException.Require(workflow.Finish(request.RunId!));
+        request.RevisionId = finalization.SelectedRevisionId;
+        request.State = AgentCommandException.Require(store.Open(request.RunId!));
+        return AgentCommandReport.Finish(store, request.State, finalization, catalog, clock.GetUtcNow());
+    }
+
+    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken)
+    {
+        request.RevisionId = revisionId;
+        if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover or "spellbook"))
+        {
+            throw new AgentCommandException("The observation tool is not supported.", AgentErrorCode.ObservationUnsupported);
+        }
+
+        if (tool == AgentObservationSession.Discover
+            ? string.IsNullOrWhiteSpace(role) || role.Length > 128
+            : role is not null)
+        {
+            throw new AgentCommandException("Use --role with a nonempty discovery role key of at most 128 characters.");
+        }
+
+        var state = request.State!;
+        CheckBudget(state);
+        if (revisionId != state.CurrentRevisionId)
+        {
+            throw new AgentCommandException("The observation requires the current stored revision.", AgentErrorCode.StaleRevision);
+        }
+
+        using var services = BuildServices();
+        var store = services.GetRequiredService<AgentRunStore>();
+        var revision = AgentCommandException.Require(store.ReadRevision(request.RunId!, revisionId));
+        var catalog = ReadCatalog(store, state);
+        if (revision.Entries.Any(card => !catalog.Names.ContainsKey(card.CardId)))
+        {
+            throw new AgentCommandException("The stored deck has unresolved card names.", AgentErrorCode.InvalidRunInput);
+        }
+
+        var dir = _dataDir!;
+        var observation = observationFactory?.Invoke(store, request.RunId!, dir)
+            ?? new AgentObservationSession(store, request.RunId!, dir, null, clock, getEnvironment,
+                expectedRevisionId: revisionId, sealedFeatureFlags: state.RunSpec.ToolSettings.FeatureFlags);
+        var source = state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local
+            ? AgentKnowledgeSource.Local
+            : AgentKnowledgeSource.Prod;
+        var commanderNames = state.RunSpec.Commanders.OrderBy(commander => commander.Slot)
+            .Where(commander => revision.Entries.Any(entry => entry.CardId == commander.CardId && entry.Zone == AgentZone.CommandZone))
+            .Select(commander => catalog.Names[commander.CardId]).ToArray();
+
+        switch (tool)
+        {
+            case "spellbook":
+                var identities = revision.Entries.Select(entry => entry.CardId).Distinct()
+                    .ToDictionary(id => catalog.Names[id], catalog.Identity, StringComparer.Ordinal);
+                var entries = revision.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
+                return AgentCommandException.Require(await observation.ObserveSpellbookAsync(source, entries, identities, cancellationToken));
+            case AgentObservationSession.Discover:
+                return AgentCommandException.Require(await observation.ObserveDiscoverAsync(source, new CardDiscoveryRequest
+                {
+                    CommanderNames = commanderNames,
+                    RoleKey = role!,
+                    Exclude = revision.Entries.Select(card => catalog.Names[card.CardId]).ToArray()
+                }, cancellationToken));
+            default:
+                if (commanderNames.Length == 0)
+                {
+                    throw new AgentCommandException("The stored revision has no commander.", AgentErrorCode.InvalidRunInput);
+                }
+
+                return AgentCommandException.Require(await observation.ObserveCommanderCategoriesAsync(source, commanderNames[0], cancellationToken));
+        }
+    }
+
+    internal object DescribeStatus(Request request)
+    {
+        using var services = BuildServices();
+        var store = services.GetRequiredService<AgentRunStore>();
+        var refreshed = store.Open(request.RunId!);
+        var state = refreshed.Value ?? request.State!;
+        return AgentCommandReport.Status(store, state, clock.GetUtcNow());
+    }
+
+    private ServiceProvider BuildServices()
+    {
+        var services = AgentValidationComposition.AddRunStore(new ServiceCollection(), getEnvironment: _ => PrivateDataDir());
+        services.AddSingleton(clock);
+        if (rootProbe is not null)
+        {
+            services.AddSingleton(rootProbe);
+        }
+
+        return services.BuildServiceProvider();
+    }
+
+    private string? PrivateDataDir()
+    {
+        if (string.IsNullOrWhiteSpace(_dataDir))
+        {
+            return null;
+        }
+
+        for (var directory = new DirectoryInfo(Path.GetFullPath(_dataDir)); directory is not null; directory = directory.Parent)
+        {
+            var marker = Path.Combine(directory.FullName, ".git");
+            if (Directory.Exists(marker) || File.Exists(marker))
+            {
+                return null;
+            }
+        }
+
+        return _dataDir;
+    }
+
+    private static AgentRevisionWorkflow CreateWorkflow(IServiceProvider services, Request request, AgentCommandCardCatalog? catalog = null)
+    {
+        var store = services.GetRequiredService<AgentRunStore>();
+        catalog ??= ReadCatalog(store, request.State!);
+        return new AgentRevisionWorkflow(store, new AgentDeckValidator(catalog, catalog,
+            () => AgentValidationComposition.ReadGameChangerCatalog(services)), catalog.Names);
+    }
+
+    private static AgentCommandCardCatalog ReadCatalog(AgentRunStore store, AgentRunState state)
+    {
+        foreach (var hash in state.BlobHashes)
+        {
+            var blob = AgentCommandException.Require(store.ReadBlob(state.RunId.ToString("D"), hash));
+            if (blob.ValueKind == JsonValueKind.Object && blob.TryGetProperty("kind", out var kind)
+                && kind.ValueKind == JsonValueKind.String && kind.GetString() == AgentCommandCardCatalog.BlobKind)
+            {
+                var catalog = blob.Deserialize<AgentCommandCardCatalog.Snapshot>(AgentCommandJson.Stored);
+                return new AgentCommandCardCatalog(catalog!.Cards);
+            }
+        }
+
+        return new AgentCommandCardCatalog(new Dictionary<Guid, AgentCommandCardCatalog.Card>());
+    }
+
+    private static void ValidateCatalog(AgentCommandRunSpec input)
+    {
+        if (input.CanonicalCards.Any(pair => pair.Key == Guid.Empty || pair.Value is null
+                || string.IsNullOrWhiteSpace(pair.Value.Name) || pair.Value.Name != pair.Value.Name.Trim()
+                || pair.Value.Name.Length > 256 || pair.Value.Name.Any(char.IsControl))
+            || input.CanonicalCards.Values.Select(card => AgentCommandCardCatalog.Normalize(card.Name)).Distinct().Count()
+                != input.CanonicalCards.Count
+            || input.InitialDeck.Any(entry => entry is null || !input.CanonicalCards.ContainsKey(entry.CardId)
+                || entry.Quantity <= 0 || !Enum.IsDefined(entry.Zone))
+            || input.Commanders.Any(commander => commander is null || !input.CanonicalCards.ContainsKey(commander.CardId)))
+        {
+            throw new AgentCommandException("Run spec requires unique canonical names for every initial card and commander.");
+        }
+    }
+
+    private void CheckBudget(AgentRunState state)
+    {
+        var error = AgentCommandReport.BudgetError(state, clock.GetUtcNow());
+        if (error is { } code)
+        {
+            throw new AgentCommandException(code.ToString(), code);
+        }
+    }
+
+    private static void SetPreviewId(Request request, string previewId)
+    {
+        if (previewId.Length != 64 || previewId.Any(character => character is not (>= '0' and <= '9' or >= 'a' and <= 'f')))
+        {
+            throw new AgentCommandException("Preview ID must be a lowercase SHA-256 hash.");
+        }
+
+        request.PreviewId = previewId;
+    }
+
+    private static AgentRollbackAuthorization? ReadRollbackAuthorization(Guid runId, Guid target, string? path)
+    {
+        if (path is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var authorization = AgentCommandJson.Parse<RollbackInput>(AgentCommandJson.ReadFile(path));
+            return authorization.RunId == runId && authorization.TargetRevisionId == target
+                ? new AgentRollbackAuthorization
+                {
+                    RunId = runId,
+                    TargetRevisionId = target,
+                    AuthorizedBy = AgentAuthority.User
+                }
+                : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or JsonException or AgentCommandException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsInvalidChange(ChangeCard card) => card is null || card.CardId == Guid.Empty || card.Quantity <= 0;
+
+    private sealed record ChangeInput
+    {
+        public required Guid BaseRevisionId { get; init; }
+        public required IReadOnlyList<ChangeCard> Adds { get; init; }
+        public required IReadOnlyList<ChangeCard> Removes { get; init; }
+        public string? Rationale { get; init; }
+    }
+
+    private sealed record ChangeCard
+    {
+        public required Guid CardId { get; init; }
+        public required int Quantity { get; init; }
+        public required AgentZone Zone { get; init; }
+
+        internal AgentCardQuantity ToQuantity() => new()
+        {
+            CardId = CardId,
+            Quantity = Quantity,
+            Zone = Zone
+        };
+    }
+
+    private sealed record RollbackInput
+    {
+        public required Guid RunId { get; init; }
+        public required Guid TargetRevisionId { get; init; }
+    }
+}

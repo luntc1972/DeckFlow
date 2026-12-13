@@ -1,0 +1,228 @@
+using System.Text.Json;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Exporting;
+
+namespace DeckFlow.CLI.Agent;
+
+internal static class AgentCommandReport
+{
+    internal static object Status(AgentRunStore store, AgentRunState state, DateTimeOffset now)
+    {
+        var evaluation = state.Finalization is { } final
+            ? ReadDecision<AgentEvaluationResult>(store, state, AgentOperation.Finish, final.SelectedRevisionId)
+            : ReadDecision<AgentRevisionPreview>(store, state, AgentOperation.Apply, state.CurrentRevisionId)?.Evaluation;
+        return new
+        {
+            State = state.Finalization is not null ? "Finalized" : BudgetError(state, now)?.ToString() ?? "Active",
+            state.CurrentRevisionId,
+            SelectedRevisionId = state.Finalization?.SelectedRevisionId,
+            Budget = Cost(state, now),
+            state.RunSpec.Authorization.Budget.Deadline,
+            EnabledFlags = state.RunSpec.ToolSettings.FeatureFlags.Where(flag => flag.Value).Select(flag => flag.Key).Order().ToArray(),
+            Evidence = new
+            {
+                CachedObservations = state.ObservationCache.Count,
+                ObservationHealth = state.ObservationHealth.Select(health => new
+                {
+                    health.Tool,
+                    health.Source,
+                    health.Status,
+                    health.ObservedAt
+                }).ToArray()
+            },
+            UnmetRequirements = UnmetGoals(state, evaluation),
+            UnverifiedGates = evaluation?.Gates.Where(gate => gate.Status != AgentEvaluationGateStatus.Passed).ToArray()
+        };
+    }
+
+    internal static object Finish(AgentRunStore store, AgentRunState state,
+        AgentRunFinalization finalization, AgentCommandCardCatalog catalog, DateTimeOffset now)
+    {
+        var runId = state.RunId.ToString("D");
+        var selected = AgentCommandException.Require(store.ReadRevision(runId, finalization.SelectedRevisionId));
+        var initial = AgentCommandException.Require(store.ReadRevision(runId, state.InitialRevisionId ?? state.CurrentRevisionId));
+        var evaluation = ReadDecision<AgentEvaluationResult>(store, state, AgentOperation.Finish, selected.RevisionId);
+        if (evaluation is null || selected.Entries.Any(card => !catalog.Names.ContainsKey(card.CardId)))
+        {
+            throw new AgentCommandException("The selected revision is missing its stored evaluation or canonical names.",
+                AgentErrorCode.RevisionEvidenceMissing);
+        }
+
+        var preview = ReadDecision<AgentRevisionPreview>(store, state, AgentOperation.Apply, selected.RevisionId);
+        var initialEvidence = preview?.Baseline.Revision.RevisionId == initial.RevisionId ? preview.Baseline : null;
+        var (adds, removes) = Diff(initial, selected);
+        var entries = selected.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToList();
+        return new
+        {
+            finalization.SelectedRevisionId,
+            finalization.DeckHash,
+            InitialRevisionId = initial.RevisionId,
+            RuleValid = evaluation.Gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed),
+            StrategicallyComplete = evaluation.StoppingReason is AgentEvaluationStoppingReason.AlreadySatisfied
+                or AgentEvaluationStoppingReason.Satisfied,
+            evaluation.StoppingReason,
+            Adds = adds,
+            Removes = removes,
+            CardIntent = state.GetIntentModel().GetCardIntents(selected.RevisionId),
+            RequiredPackages = new
+            {
+                Before = Packages(state, initial, initialEvidence?.PackageEvidence),
+                After = Packages(state, selected, preview?.Candidate.PackageEvidence)
+            },
+            FactualEvidence = new
+            {
+                evaluation.Gates,
+                Measurements = evaluation.Goals.Where(goal => goal.Measurement is not null)
+                    .Select(goal => new { goal.GoalIndex, goal.Measurement, goal.EvidenceIds }).ToArray()
+            },
+            QualitativeJudgment = evaluation.Goals.Where(goal => goal.Goal.Kind == AgentGoalKind.StrategicAssessment)
+                .Select(goal => new { goal.GoalIndex, goal.Status, goal.CandidateAssessment, goal.Reason, goal.EvidenceIds }).ToArray(),
+            Budget = Cost(state, now),
+            UnmetRequirements = UnmetGoals(state, evaluation),
+            Uncertainties = evaluation.Gates.Where(gate => gate.Status != AgentEvaluationGateStatus.Passed)
+                .Select(gate => gate.Reason).Concat(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
+                    .Select(goal => goal.Reason)).ToArray(),
+            Untrusted = new { Decklist = MoxfieldTextExporter.ToText(entries, includeCommanderSection: true) }
+        };
+    }
+
+    internal static AgentErrorCode? BudgetError(AgentRunState state, DateTimeOffset now)
+    {
+        var seal = state.RunSpec.Authorization.Budget;
+        if (now >= seal.Deadline)
+        {
+            return AgentErrorCode.DeadlineExpired;
+        }
+
+        var used = state.GetChargedCost();
+        return used.Observations >= seal.Limits.Observations || used.Proposals >= seal.Limits.Proposals
+            || used.AcceptedRevisions >= seal.Limits.AcceptedRevisions
+            ? AgentErrorCode.BudgetExhausted
+            : null;
+    }
+
+    private static object Cost(AgentRunState state, DateTimeOffset now)
+    {
+        var seal = state.RunSpec.Authorization.Budget;
+        var elapsed = (state.Finalization?.FinalizedAt ?? now) - seal.StartedAt;
+        elapsed = elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
+        var used = state.GetChargedCost();
+        return new
+        {
+            Limits = seal.Limits,
+            Used = new
+            {
+                used.Observations,
+                used.Proposals,
+                used.AcceptedRevisions,
+                Duration = elapsed
+            },
+            Remaining = new
+            {
+                Observations = Math.Max(0, seal.Limits.Observations - used.Observations),
+                Proposals = Math.Max(0, seal.Limits.Proposals - used.Proposals),
+                AcceptedRevisions = Math.Max(0, seal.Limits.AcceptedRevisions - used.AcceptedRevisions),
+                Duration = seal.Limits.Duration > elapsed ? seal.Limits.Duration - elapsed : TimeSpan.Zero
+            }
+        };
+    }
+
+    private static object[] UnmetGoals(AgentRunState state, AgentEvaluationResult? evaluation)
+    {
+        if (evaluation is null)
+        {
+            return state.RunSpec.Goals.Select((goal, index) => (object)new
+            {
+                GoalIndex = index,
+                goal.Kind,
+                Status = AgentGoalEvaluationStatus.Unknown,
+                Reason = "No stored evaluation verifies this goal."
+            }).ToArray();
+        }
+
+        return evaluation.Goals.Where(goal => !MeetsGoal(goal)).Select(goal => (object)new
+        {
+            goal.GoalIndex,
+            goal.Goal.Kind,
+            goal.Status,
+            goal.Reason,
+            goal.MeetsBounds
+        }).ToArray();
+    }
+
+    private static bool MeetsGoal(AgentGoalEvaluation goal)
+    {
+        if (goal.Status is AgentGoalEvaluationStatus.Unknown or AgentGoalEvaluationStatus.RegressionBeyondTolerance
+            || goal.MeetsBounds == false)
+        {
+            return false;
+        }
+
+        return goal.Goal.Kind switch
+        {
+            AgentGoalKind.DeckCount or AgentGoalKind.RequiredPackage => true,
+            AgentGoalKind.StrategicAssessment => goal.CandidateAssessment == AgentQualitativeAssessment.Favorable,
+            _ => goal.Goal.Direction == AgentGoalDirection.Maintain || goal.Goal.Floor.HasValue || goal.Goal.Ceiling.HasValue
+        };
+    }
+
+    private static object[] Packages(AgentRunState state, AgentDeckRevision revision, AgentEvidence<AgentComboInventory>? evidence) =>
+        state.RunSpec.Constraints.RequiredPackages.Select(package => (object)new
+        {
+            package.Id,
+            Cards = package.Cards.Select(card => new
+            {
+                card.CardId,
+                card.Zone,
+                Required = card.Quantity,
+                Present = revision.Entries.Where(entry => entry.CardId == card.CardId && entry.Zone == card.Zone)
+                    .Sum(entry => entry.Quantity)
+            }).ToArray(),
+            package.RequiresSpellbookEvidence,
+            EvidenceId = evidence?.EvidenceId,
+            EvidenceStatus = evidence?.Status,
+            Blockers = evidence?.Result?.RequiredPackageBlockers
+        }).ToArray();
+
+    private static (IReadOnlyList<AgentCardQuantity> Adds, IReadOnlyList<AgentCardQuantity> Removes) Diff(
+        AgentDeckRevision initial, AgentDeckRevision selected)
+    {
+        var before = Quantities(initial);
+        var after = Quantities(selected);
+        var adds = new List<AgentCardQuantity>();
+        var removes = new List<AgentCardQuantity>();
+        foreach (var key in before.Keys.Union(after.Keys).OrderBy(key => key.Zone).ThenBy(key => key.CardId))
+        {
+            var delta = after.GetValueOrDefault(key) - before.GetValueOrDefault(key);
+            if (delta != 0)
+            {
+                var changes = delta > 0 ? adds : removes;
+                changes.Add(new AgentCardQuantity
+                {
+                    CardId = key.CardId,
+                    Quantity = Math.Abs(delta),
+                    Zone = key.Zone
+                });
+            }
+        }
+
+        return (adds, removes);
+    }
+
+    private static Dictionary<(Guid CardId, AgentZone Zone), int> Quantities(AgentDeckRevision revision) =>
+        revision.Entries.GroupBy(card => (card.CardId, card.Zone)).ToDictionary(group => group.Key, group => group.Sum(card => card.Quantity));
+
+    private static T? ReadDecision<T>(AgentRunStore store, AgentRunState state, AgentOperation operation, Guid revisionId)
+        where T : class
+    {
+        var hash = state.Decisions.LastOrDefault(decision => decision.Operation == operation && decision.RevisionId == revisionId)?
+            .EvidenceHashes.FirstOrDefault();
+        if (hash is null)
+        {
+            return null;
+        }
+
+        var blob = store.ReadBlob(state.RunId.ToString("D"), hash);
+        return blob.Error is null ? blob.Value.Deserialize<T>(AgentCommandJson.Stored) : null;
+    }
+}

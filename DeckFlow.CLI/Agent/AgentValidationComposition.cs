@@ -13,10 +13,11 @@ namespace DeckFlow.CLI.Agent;
 internal static class AgentValidationComposition
 {
     /// <summary>Registers the private run store using the raw data-dir option or MTG_DATA_DIR.</summary>
-    public static IServiceCollection AddRunStore(IServiceCollection services, string? dataDirOption = null)
+    public static IServiceCollection AddRunStore(IServiceCollection services, string? dataDirOption = null,
+        Func<string, string?>? getEnvironment = null)
     {
         var runRoot = string.IsNullOrWhiteSpace(dataDirOption)
-            ? Environment.GetEnvironmentVariable("MTG_DATA_DIR")
+            ? (getEnvironment ?? Environment.GetEnvironmentVariable)("MTG_DATA_DIR")
             : dataDirOption;
 
         services.AddSingleton<IAgentRunRootProbe, DriveInfoAgentRunRootProbe>();
@@ -65,7 +66,7 @@ internal static class AgentValidationComposition
         return new AgentDeckValidator(commanderFacts, catalog, () => ReadGameChangerCatalog(services));
     }
 
-    private static GameChangerCatalogSnapshot? ReadGameChangerCatalog(IServiceProvider services)
+    internal static GameChangerCatalogSnapshot? ReadGameChangerCatalog(IServiceProvider services)
     {
         try
         {

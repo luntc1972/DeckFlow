@@ -1,0 +1,192 @@
+using System.CommandLine;
+using System.CommandLine.Invocation;
+using System.Text.Json;
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Agent;
+
+namespace DeckFlow.CLI.Agent;
+
+internal sealed class AgentCommands : Command
+{
+    private readonly AgentCommandSession _session;
+    private readonly TextWriter _stdout;
+    private readonly TextWriter _stderr;
+
+    private AgentCommands(AgentCommandSession session, TextWriter stdout, TextWriter stderr)
+        : base("agent", "Manage a sealed DeckFlow agent run and emit a single JSON result.")
+    {
+        _session = session;
+        _stdout = stdout;
+        _stderr = stderr;
+    }
+
+    /// <summary>Builds session commands with injected console, environment, and optional local test dependencies.</summary>
+    public static AgentCommands Build(
+        Func<string, string?> getEnvironment,
+        TextWriter stdout,
+        TextWriter stderr,
+        TextReader stdin,
+        TimeProvider? clock = null,
+        IAgentRunRootProbe? rootProbe = null,
+        Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory = null)
+    {
+        var group = new AgentCommands(
+            new AgentCommandSession(getEnvironment, stdin, clock ?? TimeProvider.System, rootProbe, observationFactory),
+            stdout, stderr);
+        group.Configure();
+        return group;
+    }
+
+    internal Task<int> UsageAsync(string command, bool help)
+    {
+        const string usage = "Use agent init, status, observe, discover, preview, apply, reject, rollback, or finish.";
+        return WriteAsync(command, new Request(), help ? new { Usage = usage } : null, null,
+            help ? null : new { Code = "MalformedInput", Message = usage },
+            help ? AgentCommandExitCodes.Ok : AgentCommandExitCodes.MalformedInput);
+    }
+
+    private void Configure()
+    {
+        var run = new Argument<string>("runId");
+        var revision = new Argument<string>("revisionId");
+        var preview = new Argument<string>("previewId");
+        var spec = new Argument<string>("runSpecPath");
+        var budget = new Argument<string>("budgetPath");
+        var rationale = new Argument<string>("rationale");
+        var target = new Argument<string>("targetRevisionId");
+        var expected = new Argument<string>("expectedCurrentRevisionId");
+        var tool = new Argument<string>("tool");
+        var role = new Option<string?>("--role", "Discovery role key (required for discover).");
+        var authorization = new Option<string?>("--authorization", "Path to user rollback authorization JSON.");
+
+        Add("init", "Create a user-authorized run.", [spec, budget], null,
+            (context, request) => Task.FromResult<object?>(_session.Init(
+                context.ParseResult.GetValueForArgument(spec), context.ParseResult.GetValueForArgument(budget), request)));
+        Add("status", "Read state, budget and observation health.", [run], run,
+            (_, _) => Task.FromResult<object?>(null));
+        Add("observe", "Observe commander-categories, discover, or spellbook.", [run, revision, tool, role], run,
+            (context, request) => _session.ObserveAsync(request, context.ParseResult.GetValueForArgument(tool),
+                ReadId(context, revision), context.ParseResult.GetValueForOption(role), context.GetCancellationToken()));
+        Add("discover", "Discover cards for a role on a stored revision.", [run, revision, role], run,
+            (context, request) => _session.ObserveAsync(request, AgentObservationSession.Discover,
+                ReadId(context, revision), context.ParseResult.GetValueForOption(role), context.GetCancellationToken()));
+        Add("preview", "Read a typed change set from stdin and evaluate it.", [run], run,
+            (context, request) => _session.PreviewAsync(request, context.GetCancellationToken()));
+        Add("apply", "Apply a stored preview.", [run, preview], run,
+            (context, request) => Task.FromResult<object?>(_session.Apply(request, context.ParseResult.GetValueForArgument(preview))));
+        Add("reject", "Reject a stored preview with a textual rationale.", [run, preview, rationale], run,
+            (context, request) => Task.FromResult<object?>(_session.Reject(request, context.ParseResult.GetValueForArgument(preview),
+                context.ParseResult.GetValueForArgument(rationale))));
+        Add("rollback", "Restore an ancestor of the current revision.", [run, expected, target, authorization], run,
+            (context, request) => Task.FromResult<object?>(_session.Rollback(request, ReadId(context, expected), ReadId(context, target),
+                context.ParseResult.GetValueForOption(authorization))));
+        Add("finish", "Finalize from stored evidence and report the selected deck.", [run], run,
+            (_, request) => Task.FromResult<object?>(_session.Finish(request)));
+    }
+
+    private void Add(string name, string description, IReadOnlyList<Symbol> symbols, Argument<string>? run,
+        Func<InvocationContext, Request, Task<object?>> action)
+    {
+        var command = new Command(name, description);
+        foreach (var symbol in symbols)
+        {
+            if (symbol is Option option)
+            {
+                command.AddOption(option);
+            }
+            else
+            {
+                command.AddArgument((Argument)symbol);
+            }
+        }
+
+        command.SetHandler(async (InvocationContext context) =>
+            context.ExitCode = await ExecuteAsync(name, context, run, action));
+        AddCommand(command);
+    }
+
+    private async Task<int> ExecuteAsync(string name, InvocationContext context, Argument<string>? run,
+        Func<InvocationContext, Request, Task<object?>> action)
+    {
+        var request = new Request();
+        object? data = null;
+        object? error = null;
+        object? status = null;
+        var exitCode = AgentCommandExitCodes.Ok;
+        try
+        {
+            if (run is not null)
+            {
+                request.RunId = ReadId(context, run).ToString("D");
+                request.State = _session.Open(request.RunId);
+            }
+
+            data = await action(context, request);
+        }
+        catch (AgentCommandException exception)
+        {
+            error = new { Code = exception.Code?.ToString() ?? "MalformedInput", exception.Message };
+            exitCode = exception.Code switch
+            {
+                null => AgentCommandExitCodes.MalformedInput,
+                AgentErrorCode.BudgetExhausted or AgentErrorCode.DeadlineExpired => AgentCommandExitCodes.Exhausted,
+                _ => AgentCommandExitCodes.Rejected
+            };
+        }
+        catch (JsonException)
+        {
+            error = new { Code = "MalformedInput", Message = "JSON does not match the command input schema." };
+            exitCode = AgentCommandExitCodes.MalformedInput;
+        }
+        catch (Exception exception)
+        {
+            await _stderr.WriteLineAsync($"Agent command failed ({exception.GetType().Name}).");
+            error = new { Code = "ExecutionFailure", Message = "The agent command could not complete." };
+            exitCode = AgentCommandExitCodes.ExecutionFailure;
+        }
+
+        if (request.State is not null)
+        {
+            status = _session.DescribeStatus(request);
+        }
+
+        return await WriteAsync(name, request, data, status, error, exitCode);
+    }
+
+    private async Task<int> WriteAsync(string command, Request request, object? data, object? status, object? error, int exitCode)
+    {
+        await _stdout.WriteLineAsync(JsonSerializer.Serialize(new
+        {
+            SchemaVersion = 1,
+            Command = command,
+            Ok = exitCode == AgentCommandExitCodes.Ok,
+            request.RunId,
+            RevisionId = request.RevisionId ?? request.State?.CurrentRevisionId,
+            request.BaseRevisionId,
+            request.PreviewId,
+            Data = data,
+            Status = status,
+            Error = error
+        }, AgentCommandJson.Output));
+        return exitCode;
+    }
+
+    private static Guid ReadId(InvocationContext context, Argument<string> argument)
+    {
+        if (!Guid.TryParseExact(context.ParseResult.GetValueForArgument(argument), "D", out var id) || id == Guid.Empty)
+        {
+            throw new AgentCommandException($"A nonempty GUID is required for {argument.Name}.");
+        }
+
+        return id;
+    }
+
+    internal sealed class Request
+    {
+        internal string? RunId { get; set; }
+        internal Guid? RevisionId { get; set; }
+        internal Guid? BaseRevisionId { get; set; }
+        internal string? PreviewId { get; set; }
+        internal AgentRunState? State { get; set; }
+    }
+}

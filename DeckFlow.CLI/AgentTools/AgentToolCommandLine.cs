@@ -21,6 +21,17 @@ internal static class AgentToolCommandLine
 
         var helpRequested = parsed.CommandResult.Children.OfType<OptionResult>()
             .Any(option => option.Option.HasAlias("--help") && !option.IsImplicit);
+        if (parsed.CommandResult.Command is DeckFlow.CLI.Agent.AgentCommands group)
+        {
+            return group.UsageAsync(group.Name, helpRequested);
+        }
+
+        if (parsed.CommandResult.Parent is CommandResult { Command: DeckFlow.CLI.Agent.AgentCommands agent }
+            && (parsed.Errors.Count > 0 || helpRequested))
+        {
+            return agent.UsageAsync(parsed.CommandResult.Command.Name, helpRequested);
+        }
+
         IConsole console = new SystemConsole();
         if (isTool && parsed.Errors.Count > 0 && !helpRequested)
         {
