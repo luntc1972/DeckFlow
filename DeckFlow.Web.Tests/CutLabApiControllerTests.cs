@@ -11,6 +11,8 @@ using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -1960,6 +1962,44 @@ public sealed class CutLabApiControllerTests
     }
 
     [Fact]
+    public async Task RoleEdit_FlagFlippedBetweenEditAndPatch_SameModeThroughout()
+    {
+        string flag = CutLabSimPlanRoleMapper.SimFinalRolesFlagKey;
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [flag] = true,
+            [CutLabStructuralFindings.FunctionalTwinsFlagKey] = false,
+        });
+        var simulation = new FakeSimulationService { AfterBaseline = () => flags.Flags[flag] = false };
+        var builder = new FakeAnalysisContextBuilder(_ => CreateAnalysisContext());
+        var floors = new PassThroughFloorResolver();
+        using var services = new ServiceCollection()
+            .AddSingleton<IFeatureFlagCache>(flags)
+            .AddScoped<ICutLabSimMode, CutLabSimMode>()
+            .AddSingleton<ICutLabSimulationService>(simulation)
+            .AddSingleton<ICutLabSimRolesProvider, CutLabRoleEditServiceTests.CapturingRolesProvider>()
+            .AddSingleton<ICutLabAnalysisContextBuilder>(builder)
+            .AddSingleton<ICutLabFloorResolver>(floors)
+            .AddSingleton<ILogger<CutLabRoleEditService>>(NullLogger<CutLabRoleEditService>.Instance)
+            .AddScoped<ICutLabRoleEditService, CutLabRoleEditService>()
+            .AddScoped<ICutLabUiPatchBuilder, CutLabUiPatchBuilder>()
+            .BuildServiceProvider();
+        using var scope = services.CreateScope();
+        var controller = CreateController(builder, simulation,
+            scope.ServiceProvider.GetRequiredService<ICutLabUiPatchBuilder>(),
+            floorResolver: floors, featureFlags: flags,
+            roleEditService: scope.ServiceProvider.GetRequiredService<ICutLabRoleEditService>());
+
+        var response = await controller.PostRoleOverrideAsync(RoleRequest(), default);
+
+        var payload = Assert.IsType<CutLabRoleOverrideApiResponse>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        Assert.NotNull(payload.Patch);
+        Assert.False(flags.Flags[flag]);
+        Assert.Equal(2 + simulation.DeltaCalls, simulation.RoleCarriers.Count);
+        Assert.All(simulation.RoleCarriers, roles => Assert.NotNull(roles));
+    }
+
+    [Fact]
     public async Task PostRoleOverrideAsync_PatchBuildThrows_ReturnsFormFallbackBadRequest()
     {
         var controller = CreateController(new FakeAnalysisContextBuilder(_ => CreateAnalysisContext()), new FakeSimulationService(), new ThrowingPatchBuilder());
@@ -2311,6 +2351,10 @@ public sealed class CutLabApiControllerTests
 
         public bool ThrowOnBaseline { get; init; }
 
+        public Action? AfterBaseline { get; init; }
+
+        public List<CutLabSimRoles?> RoleCarriers { get; } = [];
+
         public (int Actual, double Target) LandCounts { get; init; }
 
         public int DeltaCalls { get; private set; }
@@ -2327,6 +2371,12 @@ public sealed class CutLabApiControllerTests
         {
             Calls++;
             RoleOverrides = roleOverrides;
+            RoleCarriers.Add(simRoles);
+            if (trialsOverride == ICutLabSimulationService.InLoopTrials && poolKey is null)
+            {
+                AfterBaseline?.Invoke();
+            }
+
             if (ThrowOnBaseline && trialsOverride == ICutLabSimulationService.InLoopTrials && poolKey is null)
             {
                 throw new InvalidOperationException("Baseline rebuild failed.");
@@ -2368,6 +2418,7 @@ public sealed class CutLabApiControllerTests
             Calls++;
             RoleOverrides = roleOverrides;
             DeltaCalls++;
+            RoleCarriers.Add(simRoles);
             return Task.FromResult(new CutLabProposalDeltas
             {
                 CardName = candidateCardName,

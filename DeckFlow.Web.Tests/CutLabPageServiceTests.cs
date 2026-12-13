@@ -2448,6 +2448,55 @@ public sealed class CutLabPageServiceTests
     }
 
     [Fact]
+    public async Task Process_AfterLegacyRoleOverrideAddAndReset_RebuildsDisplayedRoleBaseline()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        Assert.NotNull(initial.State!.BaselineRoleSource);
+        var edit = new CutLabRoleEditService(scenario.Simulation, NullLogger<CutLabRoleEditService>.Instance,
+            scenario.Provider, new CutLabRoleEditServiceTests.SimMode(false));
+
+        var added = await edit.ApplyAsync(initial.State, "Card 002", "draw", CutLabRoleOverrideOperation.Add);
+        var reset = await edit.ApplyAsync(added.State, "Card 002", null, CutLabRoleOverrideOperation.Reset);
+        Assert.True(reset.Changed);
+        Assert.Empty(reset.State.RoleOverrides);
+        scenario.Request.CutLabStateJson = CutLabStateSerializer.Serialize(reset.State);
+
+        var reopened = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.Equal(initial.State.BaselineRoleSource, reopened.State!.BaselineRoleSource);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_FlagOn_DegradedRoles_NoBaselineSerialized()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.Degraded = true;
+        var edit = new CutLabRoleEditService(scenario.Simulation, NullLogger<CutLabRoleEditService>.Instance,
+            scenario.Provider, scenario);
+
+        var edited = await edit.ApplyAsync(initial.State!, "Card 002", "draw", CutLabRoleOverrideOperation.Add);
+        scenario.Request.CutLabStateJson = CutLabStateSerializer.Serialize(edited.State);
+        var saved = CutLabStateSerializer.Deserialize(scenario.Request.CutLabStateJson);
+        Assert.NotNull(saved);
+        Assert.True(edited.Changed);
+        Assert.Equal(["draw"], Assert.Single(saved.RoleOverrides).Added);
+        Assert.Null(saved.BaselineSnapshot);
+        Assert.Null(saved.BaselineActualLands);
+        Assert.Null(saved.BaselineTargetLands);
+        Assert.Null(saved.BaselineRoleSource);
+        scenario.FlagOn = false;
+
+        var reopened = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.NotNull(reopened.State!.BaselineSnapshot);
+        Assert.Null(reopened.State.BaselineRoleSource);
+    }
+
+    [Fact]
     public async Task Process_FlagOffAfterOn_RebuildsBaselineAndClearsStamp()
     {
         var scenario = new BaselineScenario();
@@ -2493,6 +2542,9 @@ public sealed class CutLabPageServiceTests
         Assert.NotSame(initial.TransientBaseline.Snapshot, initial.CurrentSnapshot);
         Assert.Equal(37, initial.TransientBaseline.ActualLands);
         Assert.Equal(36.5, initial.TransientBaseline.TargetLands);
+        var model = CutLabViewModel.From(scenario.Request, initial);
+        Assert.NotEmpty(model.CompareRows);
+        Assert.NotEmpty(Assert.Single(model.GoalRows, row => row.Kind == CutLabMetricKind.CommanderByTurn).BaselineProbability);
         scenario.Reopen(initial);
         scenario.Degraded = false;
 

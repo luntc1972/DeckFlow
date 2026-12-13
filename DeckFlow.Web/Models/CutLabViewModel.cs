@@ -388,10 +388,11 @@ public sealed record CutLabViewModel
         int lockedCount = pool.Where(card => card.IsLocked).Sum(card => card.Quantity);
         IReadOnlyList<string> whatifCardOutOptions = CutLabSharedHelpers.BuildWhatifCardOutOptions(derivedWorkingList);
         IReadOnlyList<string> whatifCardInOptions = CutLabSharedHelpers.BuildWhatifCardInOptions(pool, result.State?.Decisions);
+        CutLabMetricSnapshot? baselineSnapshot = result.State?.BaselineSnapshot ?? result.TransientBaseline?.Snapshot;
         IReadOnlyList<CutLabGoalRowView> goalRows = BuildGoalRows(
             result.State?.Goals ?? new(),
             result.CurrentSnapshot,
-            result.State?.BaselineSnapshot,
+            baselineSnapshot,
             request.PlayExperience);
         CutLabStickyBarView stickyBar = BuildStickyBar(result.RoundPlan, result.State?.Decisions, lockedCount, currentCount);
         CutLabProposalView proposal = BuildProposal(
@@ -402,7 +403,7 @@ public sealed record CutLabViewModel
             result.RoleAssignmentsByCardName,
             countsByRole,
             findingHeadingsByKind);
-        IReadOnlyList<CutLabCompareRowView> compareRows = BuildCompareRows(result.State?.BaselineSnapshot, result.CurrentSnapshot);
+        IReadOnlyList<CutLabCompareRowView> compareRows = BuildCompareRows(baselineSnapshot, result.CurrentSnapshot);
 
         var roleOverrideCardsByName = pool
             .Where(card => !card.IsCommander && result.RoleAssignmentsByCardName.TryGetValue(card.Name, out var roles) && roles.Count > 0)

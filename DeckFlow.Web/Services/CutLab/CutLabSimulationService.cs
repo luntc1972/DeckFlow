@@ -138,7 +138,6 @@ public sealed record CutLabSimulationResult
 /// <summary>Cut Lab simulation service that projects existing engine output into the shared metric contract.</summary>
 internal sealed class CutLabSimulationService : ICutLabSimulationService
 {
-
     private readonly CutLabResolvedCardCache _resolvedCardCache;
     private readonly CutLabDeltaCache _deltaCache;
     private readonly IScryfallCardResolver _resolver;

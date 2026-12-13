@@ -263,6 +263,7 @@ public static class CutLabRoleOverrideRules
             BaselineSnapshot = null,
             BaselineActualLands = null,
             BaselineTargetLands = null,
+            BaselineRoleSource = null,
         };
         return true;
     }

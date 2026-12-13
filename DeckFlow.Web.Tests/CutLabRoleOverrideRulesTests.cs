@@ -422,12 +422,20 @@ public sealed class CutLabRoleOverrideRulesTests
     [Fact]
     public void RoleOverrideTryApplyEdit_ChangedEdit_NullsBaselines()
     {
-        CutLabState state = new() { Pool = Pool(), BaselineActualLands = 1, BaselineTargetLands = 2 };
+        CutLabState state = new()
+        {
+            Pool = Pool(),
+            BaselineSnapshot = new(),
+            BaselineActualLands = 1,
+            BaselineTargetLands = 2,
+            BaselineRoleSource = "old",
+        };
 
         Assert.True(CutLabRoleOverrideRules.TryApplyEdit(state, "Card", "draw", CutLabRoleOverrideOperation.Add, out CutLabState updated, out _));
         Assert.Null(updated.BaselineSnapshot);
         Assert.Null(updated.BaselineActualLands);
         Assert.Null(updated.BaselineTargetLands);
+        Assert.Null(updated.BaselineRoleSource);
     }
 
     [Fact]
