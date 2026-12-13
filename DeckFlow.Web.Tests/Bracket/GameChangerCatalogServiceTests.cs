@@ -3,8 +3,10 @@ using System.Text;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Bracket;
@@ -264,4 +266,18 @@ public sealed class GameChangerCatalogServiceTests
                 "tiers": []
             }
             """);
+
+    [Fact]
+    public void AddDeckFlowBundledDataProviders_GameChangerCatalogInterfaces_ResolveSameInstance()
+    {
+        var services = new ServiceCollection();
+        services.AddMemoryCache();
+        services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
+        using var provider = services.BuildServiceProvider();
+
+        var catalog = provider.GetRequiredService<IGameChangerCatalogService>();
+        var digestSource = provider.GetRequiredService<IGameChangerCatalogDigestSource>();
+
+        Assert.Same(catalog, digestSource);
+    }
 }

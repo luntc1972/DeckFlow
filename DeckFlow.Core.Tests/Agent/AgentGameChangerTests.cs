@@ -171,18 +171,7 @@ public sealed class AgentGameChangerTests
     [Fact]
     public void Validate_UnknownCap_DetectedBeforeChargedPreview()
     {
-        var source = new CatalogSource { Current = null };
-        var constraints = new AgentConstraints { GameChangerCap = 0 };
-
-        var missing = Initialize(source, Deck(), constraints);
-        source.Unreadable = true;
-        var unreadable = Initialize(source, Deck(), constraints);
-
-        Assert.Equal(AgentErrorCode.GameChangerCapUnknown, missing.Error);
-        Assert.Null(missing.Spec);
-        Assert.Equal(AgentErrorCode.GameChangerCapUnknown, unreadable.Error);
-        Assert.Null(unreadable.Spec);
-        Assert.Equal(2, source.Reads);
+        AssertPreviewRejectedBeforeCharge(null, "The shipped Game Changer catalog is unavailable or unreadable.");
     }
 
     [Fact]
@@ -375,5 +364,138 @@ public sealed class AgentGameChangerTests
             IsBanned = false,
             IsSingletonExempt = true
         };
+    }
+
+    [Fact]
+    public void Init_UnavailableCatalog_RejectsSealingCap()
+    {
+        var source = new CatalogSource { Current = null };
+        var constraints = new AgentConstraints { GameChangerCap = 0 };
+
+        var missing = Initialize(source, Deck(), constraints);
+        source.Unreadable = true;
+        var unreadable = Initialize(source, Deck(), constraints);
+
+        Assert.Equal(AgentErrorCode.GameChangerCapUnknown, missing.Error);
+        Assert.Null(missing.Spec);
+        Assert.Equal(AgentErrorCode.GameChangerCapUnknown, unreadable.Error);
+        Assert.Null(unreadable.Spec);
+        Assert.Equal(2, source.Reads);
+    }
+
+    [Fact]
+    public void ReservePreview_CatalogDigestChanged_RejectsWithoutCharging()
+    {
+        AssertPreviewRejectedBeforeCharge(NewSnapshot(ChangedDigest), Digest, ChangedDigest);
+    }
+
+    private static void AssertPreviewRejectedBeforeCharge(
+        GameChangerCatalogSnapshot? currentSnapshot, params string[] expectedDiagnosticParts)
+    {
+        var source = new CatalogSource();
+        var deck = Deck(Card(First));
+        var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 1 });
+        var initial = new AgentDeckRevision
+        {
+            RevisionId = Guid.NewGuid(),
+            DeckHash = spec.InitialDeckHash,
+            Entries = deck,
+            IntentRevisionId = Guid.NewGuid(),
+            CreatedAt = spec.Authorization.Budget.StartedAt
+        };
+        var runId = spec.RunId.ToString("D");
+        var root = Directory.CreateTempSubdirectory();
+
+        try
+        {
+            var registrations = new ServiceCollection().AddSingleton<IGameChangerCatalogDigestSource>(source);
+            AgentValidationComposition.AddRunStore(registrations, root.FullName);
+            registrations.AddSingleton<IAgentRunRootProbe>(new LocalRunRootProbe());
+            registrations.AddSingleton<TimeProvider>(new RunClock(spec.Authorization.Budget.StartedAt));
+
+            using var services = registrations.BuildServiceProvider();
+            var store = services.GetRequiredService<AgentRunStore>();
+            Assert.Null(store.Create(spec, initial).Error);
+            var before = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+
+            source.Current = currentSnapshot;
+            var rejected = store.ReservePreview(runId, initial.RevisionId, Names());
+
+            Assert.Equal(AgentErrorCode.GameChangerCapUnknown, rejected.Error);
+            Assert.Null(rejected.Value);
+            var diagnostic = Assert.IsType<string>(rejected.Diagnostic);
+            foreach (var part in expectedDiagnosticParts)
+            {
+                Assert.Contains(part, diagnostic);
+            }
+
+            var after = Assert.IsType<AgentRunState>(store.Open(runId).Value);
+            Assert.Equal(before.GetChargedCost(), after.GetChargedCost());
+            Assert.Empty(after.Reservations);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    private sealed class LocalRunRootProbe : IAgentRunRootProbe
+    {
+        public AgentRunRootVolume GetVolume(string fullPath) => AgentRunRootVolume.LocalFixedNtfs;
+    }
+
+    private sealed class RunClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
+    public async Task Validate_GameChangerCommander_CountsTowardCap()
+    {
+        var names = Names();
+        var snapshot = NewSnapshot();
+        var source = new CatalogSource
+        {
+            Current = snapshot with
+            {
+                Catalog = snapshot.Catalog with { GameChangers = [names[Commander]] }
+            }
+        };
+        var deck = Deck();
+        var spec = Seal(source, deck, new AgentConstraints { GameChangerCap = 0 });
+
+        var result = await Validate(source, spec, deck, names);
+
+        var cap = Cap(result);
+        Assert.Equal(AgentGameChangerCapStatus.Fail, cap.Status);
+        Assert.Equal(1L, cap.GameChangerQuantity);
+        var offender = Assert.Single(cap.Offenders);
+        Assert.Equal(Commander, offender.CardId);
+        Assert.Equal(1L, offender.Quantity);
+    }
+
+    [Fact]
+    public void Init_MalformedCatalogSnapshots_RejectsSealingCap()
+    {
+        var valid = NewSnapshot();
+        GameChangerCatalogSnapshot[] malformed =
+        [
+            valid with { Sha256 = Digest[..^1] },
+            valid with { Sha256 = "g" + Digest[1..] },
+            valid with { EffectiveDate = default, Catalog = valid.Catalog with { EffectiveDate = default } },
+            valid with { EffectiveDate = EffectiveDate.AddDays(1) },
+            valid with { Catalog = valid.Catalog with { GameChangers = null! } },
+            valid with { Catalog = valid.Catalog with { GameChangers = [" ", .. valid.Catalog.GameChangers] } }
+        ];
+        var deck = Deck();
+        var constraints = new AgentConstraints { GameChangerCap = 0 };
+
+        Assert.All(malformed, snapshot =>
+        {
+            var result = Initialize(new CatalogSource { Current = snapshot }, deck, constraints);
+
+            Assert.Equal(AgentErrorCode.GameChangerCapUnknown, result.Error);
+            Assert.Null(result.Spec);
+        });
     }
 }
