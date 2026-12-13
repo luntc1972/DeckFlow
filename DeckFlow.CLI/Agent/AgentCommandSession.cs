@@ -1,3 +1,4 @@
+using DeckFlow.Web.Services.CutLab;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
@@ -180,11 +181,24 @@ internal sealed class AgentCommandSession(
             throw new AgentCommandException("The observation tool is not supported.", AgentErrorCode.ObservationUnsupported);
         }
 
-        if (tool == AgentObservationSession.Discover
-            ? string.IsNullOrWhiteSpace(role) || role.Length > 128
-            : role is not null)
+        var state = request.State!;
+        if (tool == AgentObservationSession.Discover)
         {
-            throw new AgentCommandException("Use --role with a nonempty discovery role key of at most 128 characters.");
+            if (state.RunSpec.Mode == AgentMode.Trim && state.RunSpec.Pool.Mode == AgentPoolMode.OriginalOnly)
+            {
+                throw new AgentCommandException("Discovery is unsupported for original-pool-only trim runs.",
+                    AgentErrorCode.UnsupportedPool);
+            }
+
+            if (role is null || !CutLabRoleKeys.Scorable.Contains(role, StringComparer.Ordinal))
+            {
+                throw new AgentCommandException("Use --role with a scorable Cut Lab role key.",
+                    AgentErrorCode.InvalidRunInput);
+            }
+        }
+        else if (role is not null)
+        {
+            throw new AgentCommandException("--role is supported only for discover.");
         }
 
         Guid? againstId = null;
@@ -202,7 +216,6 @@ internal sealed class AgentCommandSession(
             throw new AgentCommandException("--against is supported only for compare and diff.");
         }
 
-        var state = request.State!;
         CheckBudget(state);
         if (revisionId != state.CurrentRevisionId)
         {
