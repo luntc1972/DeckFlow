@@ -38,9 +38,14 @@ public sealed class TagRoleMapTests
     }
 
     [Fact]
-    public void TagRoleMap_ShippedRoleOverrides_AreEmpty()
+    public void TagRoleMap_ShippedRoleOverrides_RemoveMassInteractionFromAmalia()
     {
-        Assert.Empty(LoadShippedMap().RoleOverrides);
+        var map = LoadShippedMap();
+        var roleOverride = Assert.Single(map.RoleOverrides);
+
+        Assert.Equal(Guid.Parse("85eefda9-4aab-467d-a08c-be026cb8ff42"), roleOverride.OracleId);
+        Assert.Empty(roleOverride.Add);
+        Assert.Equal("interaction-mass", Assert.Single(roleOverride.Remove));
     }
 
     [Fact]

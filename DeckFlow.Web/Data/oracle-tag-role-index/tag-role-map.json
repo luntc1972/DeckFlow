@@ -96,5 +96,13 @@
       "reason": "Cycling alone replaces the card and does not provide a separate draw effect."
     }
   ],
-  "roleOverrides": []
+  "roleOverrides": [
+    {
+      "oracleId": "85eefda9-4aab-467d-a08c-be026cb8ff42",
+      "name": "Amalia Benavides Aguirre",
+      "add": [],
+      "remove": ["interaction-mass"],
+      "reason": "Amalia destroys all other creatures only when her power is exactly 20, making the wipe a combo finish rather than dependable mass removal."
+    }
+  ]
 }
