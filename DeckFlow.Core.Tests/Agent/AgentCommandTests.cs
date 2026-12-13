@@ -6,6 +6,13 @@ using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Manabase;
+using DeckFlow.Core.Models;
+using DeckFlow.Core.Reporting;
+using DeckFlow.Web.Models;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
@@ -355,6 +362,110 @@ public sealed class AgentCommandTests
         Assert.Equal(run.InitialId, run.State.CurrentRevisionId);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Command_DiscoverUnderPoolOnlyTrim_RejectsNoProviderCall(bool useObserve)
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes());
+        await run.InitAsync();
+        var budget = run.State.GetChargedCost();
+        var args = DiscoverArgs(run, useObserve, CutLabRoleKeys.Scorable[0]);
+
+        AssertError(await run.InvokeAsync("", args), args[0], nameof(AgentErrorCode.UnsupportedPool),
+            AgentCommandExitCodes.Rejected);
+        Assert.Equal(budget, run.State.GetChargedCost());
+        Assert.Empty(run.State.Reservations);
+        Assert.Equal(0, run.ProviderCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Command_DiscoverUnknownRole_RejectsNoProviderCall(bool useObserve)
+    {
+        using var run = new Fixture(complete: true, deckTools: new DeckToolFakes());
+        await run.InitAsync();
+        var budget = run.State.GetChargedCost();
+        var args = DiscoverArgs(run, useObserve, "unknown-role");
+
+        AssertError(await run.InvokeAsync("", args), args[0], nameof(AgentErrorCode.InvalidRunInput),
+            AgentCommandExitCodes.Rejected);
+        Assert.Equal(budget, run.State.GetChargedCost());
+        Assert.Empty(run.State.Reservations);
+        Assert.Equal(0, run.ProviderCalls);
+    }
+
+    [Theory]
+    [InlineData("cutlab", typeof(ObservedCutLab))]
+    [InlineData("manabase", typeof(ObservedManabase))]
+    [InlineData("analysis", typeof(ObservedAnalysis))]
+    [InlineData("compare", typeof(ObservedCompare))]
+    [InlineData("diff", typeof(ObservedDiff))]
+    [InlineData("category-suggest", typeof(ObservedCategorySuggest))]
+    public async Task Command_ObserveRemainingTools_TypedStructuredDataOnly(string tool, Type projection)
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes());
+        await run.InitAsync();
+        var args = await DeckToolArgsAsync(run, tool);
+        var evidence = await run.ObserveDeckToolAsync(tool);
+        var evidenceType = typeof(AgentEvidence<>).MakeGenericType(projection);
+        Assert.Equal(evidenceType, evidence.GetType());
+        Assert.Equal(projection, evidenceType.GetProperty("Result")!.GetValue(evidence)!.GetType());
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        Assert.Equal(1, run.ProviderCalls);
+
+        var output = AssertOk(await run.InvokeAsync("", args), "observe").GetProperty("data");
+        var result = output.GetProperty("result");
+        var declared = projection.GetProperties()
+            .Select(property => JsonNamingPolicy.CamelCase.ConvertName(property.Name)).Order().ToArray();
+        Assert.Equal(declared, result.EnumerateObject().Select(property => property.Name).Order().ToArray());
+        Assert.False(string.IsNullOrWhiteSpace(Text(output.GetProperty("fingerprint"), "localVersion")));
+        Assert.Equal(2, run.State.GetChargedCost().Observations);
+    }
+
+    [Theory]
+    [InlineData("cutlab")]
+    [InlineData("manabase")]
+    [InlineData("analysis")]
+    [InlineData("compare")]
+    [InlineData("diff")]
+    [InlineData("category-suggest")]
+    public async Task Command_ObserveRemainingTools_NoPromptPackets(string tool)
+    {
+        using var run = new Fixture(deckTools: new DeckToolFakes());
+        await run.InitAsync();
+        var args = await DeckToolArgsAsync(run, tool);
+        var output = AssertOk(await run.InvokeAsync("", args), "observe");
+        var json = output.GetRawText();
+
+        Assert.Equal(1, run.ProviderCalls);
+        Assert.DoesNotContain(DeckToolFakes.Sentinel, json, StringComparison.Ordinal);
+        Assert.DoesNotContain("packet", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("prompt", json, StringComparison.OrdinalIgnoreCase);
+        var resultJson = output.GetProperty("data").GetProperty("result").GetRawText();
+        foreach (var dropped in DeckToolFakes.DroppedFields(tool))
+        {
+            Assert.DoesNotContain($"\"{dropped}\"", resultJson, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static string[] DiscoverArgs(Fixture run, bool useObserve, string role) =>
+        useObserve
+            ? ["observe", run.RunId, run.InitialId.ToString("D"), "discover", "--role", role]
+            : ["discover", run.RunId, run.InitialId.ToString("D"), "--role", role];
+
+    private static async Task<string[]> DeckToolArgsAsync(Fixture run, string tool)
+    {
+        if (tool is not ("compare" or "diff"))
+        {
+            return ["observe", run.RunId, run.InitialId.ToString("D"), tool];
+        }
+
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, await run.PreviewCutAsync()), "apply");
+        return ["observe", run.RunId, run.State.CurrentRevisionId.ToString("D"), tool, "--against", run.InitialId.ToString("D")];
+    }
+
     private static JsonElement AssertOk(CommandResult result, string command)
     {
         Assert.True(result.Code == AgentCommandExitCodes.Ok, result.Json.GetRawText());
@@ -408,11 +519,13 @@ public sealed class AgentCommandTests
     private sealed class Fixture : IDisposable
     {
         private readonly FixtureFacts _facts;
+        private readonly DeckToolFakes? _deckTools;
 
         internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
-            bool hasCommanderFacts = true)
+            bool hasCommanderFacts = true, DeckToolFakes? deckTools = null)
         {
             _facts = new FixtureFacts(hasCommanderFacts);
+            _deckTools = deckTools;
             Spec = new AgentCommandRunSpec
             {
                 SchemaVersion = 1,
@@ -430,6 +543,19 @@ public sealed class AgentCommandTests
                 ],
                 InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, complete ? 98 : 99), Card(Cut)],
                 KnowledgeSource = AgentProvider.Local,
+                Providers = deckTools is null ? [] :
+                [
+                    new AgentProviderPermission
+                    {
+                        Provider = AgentProvider.Scryfall,
+                        AllowedData = [AgentProviderData.CardName]
+                    },
+                    new AgentProviderPermission
+                    {
+                        Provider = AgentProvider.Spellbook,
+                        AllowedData = [AgentProviderData.CardName]
+                    }
+                ],
                 Goals = goals ?? [],
                 CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
                 {
@@ -500,6 +626,19 @@ public sealed class AgentCommandTests
             return new CommandResult(code, json.RootElement.Clone());
         }
 
+        internal async Task<object?> ObserveDeckToolAsync(string tool)
+        {
+            var session = new AgentCommandSession(name => name == "MTG_DATA_DIR" ? Root : null, TextReader.Null,
+                Clock, new Probe(), Observe, BuildCardResolutionServices);
+            var state = State;
+            return await session.ObserveAsync(new AgentCommands.Request
+            {
+                RunId = RunId,
+                State = state
+            }, tool, state.CurrentRevisionId, null, CancellationToken.None,
+                tool is "compare" or "diff" ? InitialId.ToString("D") : null);
+        }
+
         internal string Authorization(Guid run, Guid target) =>
             WriteFile("rollback.json", JsonSerializer.Serialize(new
             {
@@ -546,9 +685,14 @@ public sealed class AgentCommandTests
 
         private AgentObservationSession Observe(AgentRunStore store, string runId, string root) =>
             new(store, runId, root, null, Clock, _ => null,
-                (_, _, _, _) =>
+                (invocation, invoke, _, token) =>
                 {
                     ProviderCalls++;
+                    if (_deckTools is not null)
+                    {
+                        return _deckTools.ExecuteAsync(invocation, invoke, token);
+                    }
+
                     return Task.FromResult(new AgentToolEnvelope
                     {
                         Ok = true,
@@ -564,6 +708,130 @@ public sealed class AgentCommandTests
             .AddSingleton<IAgentCardFacts>(_facts)
             .AddSingleton<IModularCardLegalityResolver>(_facts)
             .BuildServiceProvider();
+    }
+
+    private sealed class DeckToolFakes : ICutLabPageService, IManabaseRunService, IDeckAnalysisPacketService,
+        IDeckComparisonService, IDeckSyncService, ICategorySuggestionService
+    {
+        internal const string Sentinel = "forbidden-provider-text-93043";
+
+        private static DeckEntry Island => new()
+        {
+            Name = "Island",
+            NormalizedName = "island",
+            Quantity = 1,
+            Board = "mainboard"
+        };
+
+        internal static IReadOnlyList<string> DroppedFields(string tool) => tool switch
+        {
+            "cutlab" => ["CutLabData", "DeckName", "SerializedStateJson", "ErrorMessage", "CardTextByCardName", "Warnings"],
+            "manabase" => ["ImportWarning", "InputSummary", "PromptSwapPrompt", "NotAppliedOverrides"],
+            "analysis" => ["DecklistText", "ReferenceText", "InputSummary", "ImportWarning", "AnalysisPromptText",
+                "SuggestedChatTitle", "DeckProfileSchemaJson", "SetUpgradePromptText", "RequestContextText", "TimingSummary",
+                "SetUpgradeCardText"],
+            "compare" => ["DeckAListText", "DeckBListText", "DeckAComboText", "DeckBComboText", "ComparisonContextText",
+                "FollowUpPromptText", "InputSummary", "ComparisonPromptText", "ComparisonSchemaJson", "TimingSummary",
+                "RequestContextText"],
+            "diff" => ["DeltaText", "FullImportText", "ReportText", "InstructionsText", "CategoryLabels"],
+            "category-suggest" => ["MergedCategoriesText", "NoSuggestionsMessage"],
+            _ => throw new ArgumentOutOfRangeException(nameof(tool))
+        };
+
+        internal async Task<AgentToolEnvelope> ExecuteAsync(AgentToolInvocation invocation,
+            Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke, CancellationToken cancellationToken)
+        {
+            var services = new ServiceCollection();
+            invocation.ConfigureServices?.Invoke(services);
+            services.AddSingleton<ICutLabPageService>(this);
+            services.AddSingleton<IManabaseRunService>(this);
+            services.AddSingleton<IDeckAnalysisPacketService>(this);
+            services.AddSingleton<IDeckComparisonService>(this);
+            services.AddSingleton<IDeckSyncService>(this);
+            services.AddSingleton<ICategorySuggestionService>(this);
+            using var provider = services.BuildServiceProvider();
+            var outcome = await invoke(provider, cancellationToken);
+
+            // Legacy presentation fields such as DeltaText do not exist on the underlying service result.
+            // Model their presence at the tool boundary as packet metadata, in addition to poisoning raw fields.
+            var legacyOutput = DroppedFields(invocation.Tool).ToDictionary(field => field, _ => Sentinel);
+            return new AgentToolEnvelope
+            {
+                Ok = outcome.ErrorMessage is null,
+                Tool = invocation.Tool,
+                KnowledgeSource = "local",
+                Data = outcome.Data,
+                Packet = JsonSerializer.Serialize(legacyOutput),
+                Warnings = [Sentinel]
+            };
+        }
+
+        public Task<CutLabProcessResult> ProcessAsync(CutLabRequest request, CancellationToken cancellationToken = default)
+        {
+            Assert.True(Guid.TryParse(request.DeckText, out _));
+            return Task.FromResult(new CutLabProcessResult
+            {
+                HasResult = true,
+                CardCount = 101,
+                DeckName = Sentinel,
+                SerializedStateJson = Sentinel,
+                Warnings = [Sentinel]
+            });
+        }
+
+        public bool IsValidBracket(int bracket) => bracket is >= 2 and <= 5;
+
+        public Task<ManabaseRunResult> RunAsync(ManabaseRequest request, ManabaseStageTracker? stageTracker,
+            CancellationToken cancellationToken = default)
+        {
+            Assert.True(Guid.TryParse(request.DeckText, out _));
+            var analysis = new ManabaseAnalysisResult(null, Sentinel, [], Sentinel, Sentinel, [], null, null, false);
+            return Task.FromResult(new ManabaseRunResult(analysis, [Sentinel], null, null, false, false, ManabaseMode.Casual));
+        }
+
+        public Task<DeckAnalysisPacketResult> BuildAsync(DeckAnalysisRequest request, CancellationToken cancellationToken = default)
+        {
+            Assert.True(Guid.TryParse(request.DeckText, out _));
+            return Task.FromResult(new DeckAnalysisPacketResult(Sentinel, Sentinel, Sentinel, Sentinel, Sentinel, Sentinel,
+                Sentinel, Sentinel, ImportWarning: Sentinel, ResolvedCommanderName: "Fixture Commander", DecklistText: Sentinel,
+                SetUpgradeCardText: new Dictionary<string, string> { ["Island"] = Sentinel }));
+        }
+
+        public Task<DeckComparisonResult> BuildAsync(DeckComparisonRequest request, CancellationToken cancellationToken = default)
+        {
+            Assert.True(Guid.TryParse(request.DeckAText, out _));
+            Assert.True(Guid.TryParse(request.DeckBText, out _));
+            Assert.NotEqual(request.DeckAText, request.DeckBText);
+            return Task.FromResult(new DeckComparisonResult(Sentinel, Sentinel, Sentinel, Sentinel, Sentinel, Sentinel,
+                Sentinel, Sentinel, Sentinel, null, Sentinel, "Fixture Commander", "Fixture Commander", Sentinel));
+        }
+
+        public Task<string?> TryComputeCacheKeyAsync(DeckAnalysisRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<string?> TryComputeCacheKeyAsync(DeckComparisonRequest request, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<DeckSyncResult> CompareDecksAsync(DeckDiffRequest request, CancellationToken cancellationToken)
+        {
+            Assert.True(Guid.TryParse(request.MoxfieldText, out _));
+            Assert.True(Guid.TryParse(request.ArchidektText, out _));
+            Assert.NotEqual(request.MoxfieldText, request.ArchidektText);
+
+            // The diff formatter would render this target category into its output text.
+            var categorized = Island with { Category = "Ramp" };
+            return Task.FromResult(new DeckSyncResult(new DeckDiff([categorized], [], [], []),
+                new LoadedDecks([Island], [categorized])));
+        }
+
+        public Task<CategorySuggestionResult> SuggestAsync(CategorySuggestionRequest request, CancellationToken cancellationToken = default)
+        {
+            Assert.Equal("Fixture Commander", request.CardName);
+            Assert.Equal(CategorySuggestionMode.CachedData, request.Mode);
+            return Task.FromResult(new CategorySuggestionResult(request.CardName, [], ["Ramp"], [Sentinel], [Sentinel],
+                new Dictionary<string, int> { ["Ramp"] = 2 }, new CardDeckTotals(4, new Dictionary<string, int>()),
+                [Sentinel], NothingFound: false));
+        }
     }
 
     private sealed class FixtureFacts(bool hasCommanderFacts)
