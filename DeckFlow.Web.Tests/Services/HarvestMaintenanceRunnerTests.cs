@@ -371,8 +371,10 @@ public sealed class HarvestMaintenanceRunnerTests
         finally { await runner.StopAsync(default); }
     }
 
-    [Fact]
-    public async Task Backfill_SkipsPreview()
+    [Theory]
+    [InlineData(HarvestMaintenanceOperation.Backfill)]
+    [InlineData(HarvestMaintenanceOperation.BackfillSourceHarvestedUtc)]
+    public async Task Backfill_SkipsPreview(HarvestMaintenanceOperation operation)
     {
         var now = DateTimeOffset.Parse("2026-11-11T07:00:00Z");
         var store = new FakeCategoryKnowledgeStore { MaintenancePreviewException = new InvalidOperationException("must not read") };
@@ -382,10 +384,13 @@ public sealed class HarvestMaintenanceRunnerTests
         await runner.StartAsync(default);
         try
         {
-            await runner.TryStartAsync(HarvestMaintenanceOperation.Backfill);
+            Assert.Equal(HarvestMaintenanceStartResult.Started, await runner.TryStartAsync(operation));
             var status = await WaitForCompletionAsync(runner);
             await runner.StopAsync(default);
             Assert.Equal(HarvestMaintenanceRunState.Finished, status.State); Assert.Equal(0, store.MaintenancePreviewCalls);
+            Assert.Null(status.PreviewAtStart);
+            Assert.Equal(1, store.RunMaintenanceCalls);
+            Assert.Equal(operation, store.LastMaintenanceOperation);
             Assert.Equal(status.State, runs.Saved[^1].State);
         }
         finally { await runner.StopAsync(default); }

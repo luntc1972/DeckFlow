@@ -32,6 +32,7 @@ public sealed class HarvestMaintenanceRolloutGateTests
     [InlineData(HarvestMaintenanceOperation.Refetch, "clean", null)]
     [InlineData(HarvestMaintenanceOperation.Purge, "null", null)]
     [InlineData(HarvestMaintenanceOperation.Backfill, "null", null)]
+    [InlineData(HarvestMaintenanceOperation.BackfillSourceHarvestedUtc, "null", null)]
     public void Evaluate_OperationAndPreview_ReturnsReason(HarvestMaintenanceOperation operation, string previewKind, string? expected)
     {
         var preview = previewKind == "null" ? null : new HarvestMaintenancePreview(previewKind == "retention" ? 7 : 0, previewKind == "purge" ? 5 : 0, 0) { MarkerBackfillPending = previewKind == "pending" };
