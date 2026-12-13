@@ -4,7 +4,9 @@ The freshly restored production copy measured **1,719 MB observation heap + 1,03
 
 ## Additive deployment and rollback
 
-Deploy the additive build. Schema bootstrap adds nullable `sources.harvested_utc` with no default. Current writers continue writing both legacy columns and set the source timestamp in the same transaction. In **Admin → Harvest**, select **Confirm Source timestamp backfill**, then **Source timestamp backfill**. If a run stops or the app restarts, start the same operation again. Batches already committed stay committed, and sources without facts can remain null.
+Deploy the additive build when no harvest, maintenance run, or summary rebuild is active. If startup fails with a timeout on the `ADD COLUMN` for `sources.harvested_utc`, wait for activity to finish and redeploy.
+
+Schema bootstrap adds nullable `sources.harvested_utc` with no default. Current writers continue writing both legacy columns and set the source timestamp in the same transaction. In **Admin → Harvest**, select **Confirm Source timestamp backfill**, then **Source timestamp backfill**. If a run stops or the app restarts, start the same operation again. Batches already committed stay committed, and sources without facts can remain null.
 
 The additive deployment can roll back to the previous application while keeping the nullable column. Stop the maintenance run before redeploying. On redeploying the additive build after any legacy writer has run, reconcile source timestamps against the newest facts during a write pause. Legacy writers can make existing non-null stamps stale, and the maintenance operation only fills nulls. Investigate discrepancies before switching consumers.
 
