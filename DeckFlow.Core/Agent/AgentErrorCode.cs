@@ -132,5 +132,8 @@ public enum AgentErrorCode
     RevisionNotComparable = 41,
 
     /// <summary>No valid evaluated revision is available for finalization.</summary>
-    NoEligibleRevision = 42
+    NoEligibleRevision = 42,
+
+    /// <summary>Sealed constraints prove that revision changes cannot produce a legal deck.</summary>
+    BlockedInfeasible = 43
 }

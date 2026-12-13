@@ -52,8 +52,12 @@ public static class AgentEvaluationPolicy
 
         if (failedGate is not null)
         {
-            var failureStop = failedGate.ErrorCode is AgentErrorCode.DeadlineExpired or AgentErrorCode.BudgetExhausted
-                ? AgentEvaluationStoppingReason.Exhausted : AgentEvaluationStoppingReason.Blocked;
+            var failureStop = failedGate.ErrorCode switch
+            {
+                AgentErrorCode.BlockedInfeasible => AgentEvaluationStoppingReason.BlockedInfeasible,
+                AgentErrorCode.DeadlineExpired or AgentErrorCode.BudgetExhausted => AgentEvaluationStoppingReason.Exhausted,
+                _ => AgentEvaluationStoppingReason.Blocked
+            };
             return Result(AgentEvaluationDecision.Rejected, failedGate.Reason, failureStop);
         }
 

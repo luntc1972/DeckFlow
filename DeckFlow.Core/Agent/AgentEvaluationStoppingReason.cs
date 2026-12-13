@@ -16,5 +16,8 @@ public enum AgentEvaluationStoppingReason
     Exhausted,
 
     /// <summary>Evaluation found no policy-supported progress in the candidates considered.</summary>
-    NoImprovementAmongEvaluated
+    NoImprovementAmongEvaluated,
+
+    /// <summary>Sealed constraints prove that revision changes cannot produce a legal deck.</summary>
+    BlockedInfeasible
 }

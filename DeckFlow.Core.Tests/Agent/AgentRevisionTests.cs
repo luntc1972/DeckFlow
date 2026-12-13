@@ -575,4 +575,161 @@ public sealed class AgentRevisionTests
             };
         }
     }
+
+    [Fact]
+    public void Validate_LockedOrRequiredOffender_BlockedInfeasible()
+    {
+        using var locked = new Fixture(Deck(102, Card(Third)), thirdIllegal: true,
+            constraints: new AgentConstraints { LockedCards = [Card(Third)] });
+        var lockedPreview = locked.Preview(removes: [Card(Land)]);
+        var lockedFeasibility = AssertFeasibility(lockedPreview, blocked: true, mandatory: 1, excess: 0);
+        var lockedConflict = Assert.Single(lockedFeasibility.Conflicts);
+        Assert.Equal(AgentDeckValidationReason.LockedQuantity, lockedConflict.Reason);
+        Assert.Equal(Third, lockedConflict.CardId);
+        Assert.Contains(nameof(AgentDeckValidationReason.BannedCard), lockedConflict.Detail);
+        var apply = locked.Workflow.Apply(locked.RunId, lockedPreview.Id);
+        Assert.Equal(AgentErrorCode.BlockedInfeasible, apply.Error);
+        Assert.Equal(locked.Initial.RevisionId, locked.State.CurrentRevisionId);
+
+        using var packaged = new Fixture(Deck(102, Card(Third)), thirdIllegal: true,
+            constraints: new AgentConstraints
+            {
+                RequiredPackages = [new AgentRequiredPackage { Id = "banned-package", Cards = [Card(Third)] }]
+            });
+        var packagedFeasibility = AssertFeasibility(packaged.Preview(removes: [Card(Land)]),
+            blocked: true, mandatory: 1, excess: 0);
+        var packageConflict = Assert.Single(packagedFeasibility.Conflicts);
+        Assert.Equal(AgentDeckValidationReason.RequiredPackage, packageConflict.Reason);
+        Assert.Contains(nameof(AgentDeckValidationReason.BannedCard), packageConflict.Detail);
+
+        var protectedCards = new AgentConstraints
+        {
+            LockedCards = [Card(First)],
+            RequiredPackages = [new AgentRequiredPackage { Id = "protected", Cards = [Card(First), Card(Second)] }],
+            GameChangerCap = 1
+        };
+        using var capped = new Fixture(Deck(102, Card(First), Card(Second)), constraints: protectedCards);
+        var cappedPreview = capped.Preview(removes: [Card(Land)]);
+        var cappedFeasibility = AssertFeasibility(cappedPreview, blocked: true, mandatory: 0, excess: 1);
+        var capConflict = Assert.Single(cappedFeasibility.Conflicts);
+        Assert.Equal(AgentDeckValidationReason.RequiredGameChangersExceedCap, capConflict.Reason);
+        Assert.Contains(nameof(AgentDeckValidationReason.GameChangerCap), capConflict.Detail);
+        Assert.Contains("protect 2 Game Changers", capConflict.Detail);
+
+        using var atCap = new Fixture(Deck(102, Card(First), Card(Second)),
+            constraints: protectedCards with { GameChangerCap = 2 });
+        AssertFeasibility(atCap.Preview(removes: [Card(Land)]), blocked: false, mandatory: 0, excess: 0);
+    }
+
+    [Fact]
+    public void Validate_PoolAndLocksCannotReach100_BlockedInfeasible()
+    {
+        using var locked = new Fixture(Deck(102), constraints: new AgentConstraints { LockedCards = [Card(Land, 101)] });
+        var lockedFeasibility = AssertFeasibility(locked.Preview(removes: [Card(Land)]), blocked: true, mandatory: 0, excess: 0);
+        var lockConflict = Assert.Single(lockedFeasibility.Conflicts);
+        Assert.Equal(AgentDeckValidationReason.LockedQuantity, lockConflict.Reason);
+        Assert.Contains("101 cards", lockConflict.Detail);
+
+        using var shortPool = new Fixture(Deck(99));
+        var poolFeasibility = AssertFeasibility(shortPool.Preview(removes: [Card(Land)]), blocked: true, mandatory: 0, excess: 0);
+        var poolConflict = Assert.Single(poolFeasibility.Conflicts, issue => issue.Reason == AgentDeckValidationReason.Pool);
+        Assert.Contains("permit 99 cards", poolConflict.Detail);
+    }
+
+    [Fact]
+    public void Validate_RemovalsOnlyTrimBannedAt100_BlockedInfeasible()
+    {
+        using var run = new Fixture(Deck(101, Card(Third)), thirdIllegal: true);
+        run.SeedChild(Deck(100, Card(Third)));
+        var preview = run.Preview(removes: [Card(Third)]);
+        var feasibility = AssertFeasibility(preview, blocked: true, mandatory: 1, excess: 0);
+        var conflict = Assert.Single(feasibility.Conflicts);
+        Assert.Equal(AgentDeckValidationReason.CardCount, conflict.Reason);
+        Assert.Contains(nameof(AgentDeckValidationReason.BannedCard), conflict.Detail);
+        Assert.Contains("at most 99 cards", conflict.Detail);
+    }
+
+    [Fact]
+    public void Validate_FeasibleMultiStep_NotProvenInfeasibleContinues()
+    {
+        using var run = new Fixture(Deck(103, Card(First, 2)),
+            constraints: new AgentConstraints { ProhibitedCards = [First], GameChangerCap = 2 });
+        var first = run.Preview(removes: [Card(First)]);
+        AssertFeasibility(first, blocked: false, mandatory: 2, excess: 0);
+        Assert.Equal(AgentEvaluationDecision.Accepted, first.Evaluation.Decision);
+        Assert.Equal(1L, Assert.IsType<AgentRevisionFeasibility>(first.Candidate.Validation.Feasibility).MinimumRequiredRemovals);
+        run.Apply(first);
+
+        var second = run.Preview(removes: [Card(First)]);
+        AssertFeasibility(second, blocked: false, mandatory: 1, excess: 0);
+        run.Apply(second);
+
+        var third = run.Preview(removes: [Card(Land)]);
+        AssertFeasibility(third, blocked: false, mandatory: 0, excess: 0);
+        var state = run.Apply(third);
+        Assert.Equal(state.CurrentRevisionId, Value(run.Workflow.Finish(run.RunId)).SelectedRevisionId);
+    }
+
+    [Fact]
+    public void Validate_ExcessGameChangerRemovable_NotProvenInfeasibleReaches100()
+    {
+        using var run = new Fixture(Deck(101, Card(First), Card(Second)),
+            constraints: new AgentConstraints { LockedCards = [Card(First)], GameChangerCap = 1 });
+        var preview = run.Preview(removes: [Card(Second)]);
+        AssertFeasibility(preview, blocked: false, mandatory: 0, excess: 1);
+        Assert.Equal(100L, preview.Candidate.Validation.TotalCardCount);
+        Assert.Empty(preview.Candidate.Validation.Failures);
+        Assert.Equal(AgentGameChangerCapStatus.Pass, Assert.IsType<AgentGameChangerCapResult>(preview.Candidate.Validation.GameChangerCap).Status);
+        var state = run.Apply(preview);
+        Assert.Equal(state.CurrentRevisionId, Value(run.Workflow.Finish(run.RunId)).SelectedRevisionId);
+    }
+
+    [Fact]
+    public void Validate_RemovalSatisfiesTwoRestrictions_CountedOnce()
+    {
+        using var run = new Fixture(Deck(101, Card(First), Card(Third)), thirdIllegal: true,
+            constraints: new AgentConstraints { GameChangerCap = 1 });
+        var preview = run.Preview(removes: [Card(Third)]);
+        AssertFeasibility(preview, blocked: false, mandatory: 1, excess: 0);
+        Assert.Equal(AgentGameChangerCapStatus.Fail, Assert.IsType<AgentGameChangerCapResult>(preview.Baseline.Validation.GameChangerCap).Status);
+        Assert.Empty(preview.Candidate.Validation.Failures);
+
+        run.SeedChild(Deck(100, Card(First), Card(Third)));
+        var tighter = run.Preview(removes: [Card(Third)]);
+        var feasibility = AssertFeasibility(tighter, blocked: true, mandatory: 1, excess: 0);
+        var conflict = Assert.Single(feasibility.Conflicts);
+        Assert.Equal(AgentDeckValidationReason.CardCount, conflict.Reason);
+        Assert.Contains(nameof(AgentDeckValidationReason.BannedCard), conflict.Detail);
+        Assert.Contains("minimum removal count is 1", conflict.Detail);
+
+        var finish = run.Workflow.Finish(run.RunId);
+        Assert.Equal(AgentErrorCode.BlockedInfeasible, finish.Error);
+        Assert.Contains(nameof(AgentDeckValidationReason.CardCount), finish.Diagnostic!);
+    }
+
+    private static AgentRevisionFeasibility AssertFeasibility(
+        AgentRevisionPreview preview, bool blocked, long mandatory, long excess)
+    {
+        var feasibility = Assert.IsType<AgentRevisionFeasibility>(preview.Baseline.Validation.Feasibility);
+        Assert.Equal(mandatory, feasibility.MandatoryRemovals);
+        Assert.Equal(excess, feasibility.RemainingGameChangerExcess);
+        Assert.Equal(mandatory + excess, feasibility.MinimumRequiredRemovals);
+        if (blocked)
+        {
+            Assert.NotEmpty(feasibility.Conflicts);
+            Assert.Equal(AgentEvaluationStoppingReason.BlockedInfeasible, preview.Evaluation.StoppingReason);
+            var gate = Assert.Single(preview.Evaluation.Gates, gate => gate.ErrorCode == AgentErrorCode.BlockedInfeasible);
+            foreach (var conflict in feasibility.Conflicts)
+            {
+                Assert.Contains(conflict.Reason.ToString(), gate.Reason);
+            }
+        }
+        else
+        {
+            Assert.Empty(feasibility.Conflicts);
+            Assert.DoesNotContain(preview.Evaluation.Gates, gate => gate.ErrorCode == AgentErrorCode.BlockedInfeasible);
+        }
+
+        return feasibility;
+    }
 }

@@ -11,7 +11,7 @@ namespace DeckFlow.Core.Agent;
 /// Checks a canonical Commander deck against shared legality rules and the run's sealed card constraints.
 /// Independent strategic, metric and Game Changer gates are not evaluated here.
 /// </summary>
-public sealed class AgentDeckValidator
+public sealed partial class AgentDeckValidator
 {
     private readonly IAgentCommanderFacts _commanderFacts;
     private readonly IModularCardLegalityCatalog? _legalityCatalog;
@@ -46,7 +46,17 @@ public sealed class AgentDeckValidator
         AgentRunSpec spec,
         IReadOnlyList<AgentCardQuantity> deck,
         IReadOnlyDictionary<Guid, string> canonicalNames,
-        bool requireComplete = true)
+        bool requireComplete = true) =>
+        ValidateCore(spec, deck, canonicalNames, requireComplete, assessFeasibility: false);
+
+    internal AgentDeckValidationResult ValidateRevision(
+        AgentRunSpec spec, IReadOnlyList<AgentCardQuantity> deck,
+        IReadOnlyDictionary<Guid, string> canonicalNames, bool requireComplete) =>
+        ValidateCore(spec, deck, canonicalNames, requireComplete, assessFeasibility: true);
+
+    private AgentDeckValidationResult ValidateCore(
+        AgentRunSpec spec, IReadOnlyList<AgentCardQuantity> deck,
+        IReadOnlyDictionary<Guid, string> canonicalNames, bool requireComplete, bool assessFeasibility)
     {
         var failures = new List<AgentDeckValidationIssue>();
         var unknowns = new List<AgentDeckValidationIssue>();
@@ -108,12 +118,14 @@ public sealed class AgentDeckValidator
         }
 
         CheckCommanders(spec, deck, quantities, canonicalNames, failures, unknowns);
-        CheckPool(spec, quantities, failures);
+        var poolLimits = MainDeckPoolLimits(spec);
+        CheckPool(spec, quantities, poolLimits, failures);
         CheckConstraints(spec, quantities, failures, unknowns);
         CheckCardLegality(resolvedEntries, canonicalIdsByName, missingCommanderName, failures, unknowns);
 
+        IReadOnlyDictionary<Guid, bool>? classifiedCards = null;
         var gameChangerCap = spec.Constraints.GameChangerCap.HasValue
-            ? AgentGameChangerCap.Evaluate(spec, _readGameChangerCatalog?.Invoke(), deck, canonicalNames)
+            ? AgentGameChangerCap.Evaluate(spec, _readGameChangerCatalog?.Invoke(), deck, canonicalNames, out classifiedCards)
             : null;
         if (gameChangerCap is { Status: AgentGameChangerCapStatus.Unknown })
         {
@@ -136,7 +148,10 @@ public sealed class AgentDeckValidator
             TotalCardCount = count,
             Failures = failures.AsReadOnly(),
             Unknowns = unknowns.AsReadOnly(),
-            GameChangerCap = gameChangerCap
+            GameChangerCap = gameChangerCap,
+            Feasibility = assessFeasibility
+                ? CheckFeasibility(spec, quantities, poolLimits, failures, gameChangerCap, classifiedCards, count)
+                : null
         };
     }
 
@@ -193,7 +208,9 @@ public sealed class AgentDeckValidator
     }
 
     private static void CheckPool(AgentRunSpec spec,
-        IReadOnlyDictionary<(Guid CardId, AgentZone Zone), long> quantities, List<AgentDeckValidationIssue> failures)
+        IReadOnlyDictionary<(Guid CardId, AgentZone Zone), long> quantities,
+        IReadOnlyDictionary<(Guid CardId, AgentZone Zone), long>? poolLimits,
+        List<AgentDeckValidationIssue> failures)
     {
         if (!Enum.IsDefined(spec.Pool.Mode)
             || (spec.Mode == AgentMode.Trim && spec.Pool.Mode != AgentPoolMode.OriginalOnly)
@@ -202,12 +219,10 @@ public sealed class AgentDeckValidator
             Add(failures, AgentDeckValidationReason.InvalidRunSpec, "Unsupported or unapproved candidate pool.");
         }
 
-        var allowed = Quantities(spec.Pool.Entries);
-        var original = Quantities(spec.Pool.OriginalEntries);
         if (spec.Mode is AgentMode.Trim or AgentMode.Tune)
         {
-            var originalCommanders = original.Where(entry => entry.Key.Zone == AgentZone.CommandZone).ToArray();
-            if (originalCommanders.Length != spec.Commanders.Count
+            var originalCommanders = Quantities(spec.Pool.OriginalEntries.Where(entry => entry.Zone == AgentZone.CommandZone));
+            if (originalCommanders.Count != spec.Commanders.Count
                 || originalCommanders.Any(entry => quantities.GetValueOrDefault(entry.Key) != entry.Value))
             {
                 Add(failures, AgentDeckValidationReason.CommanderSlots, "Command zone changed from the original sealed deck.");
@@ -217,9 +232,7 @@ public sealed class AgentDeckValidator
         foreach (var (key, quantity) in quantities)
         {
             // Commander slots are independent, exact commitments, not candidates in the main-deck pool.
-            if (key.Zone == AgentZone.MainDeck
-                && ((spec.Pool.Mode != AgentPoolMode.AllLegal && quantity > allowed.GetValueOrDefault(key))
-                    || ((spec.Mode == AgentMode.Trim || spec.Pool.RemovalsOnly) && quantity > original.GetValueOrDefault(key))))
+            if (key.Zone == AgentZone.MainDeck && poolLimits is not null && quantity > poolLimits.GetValueOrDefault(key))
             {
                 Add(failures, AgentDeckValidationReason.Pool, $"{key.CardId} ({key.Zone})");
             }
@@ -319,7 +332,7 @@ public sealed class AgentDeckValidator
                         Add(unknowns, AgentDeckValidationReason.ColorIdentityUnknown, identifier);
                         break;
                     case ModularDeckDiagnosticRule.BannedCard:
-                        Add(failures, AgentDeckValidationReason.BannedCard, identifier);
+                        Add(failures, AgentDeckValidationReason.BannedCard, identifier, canonicalIdsByName[identifier]);
                         break;
                     case ModularDeckDiagnosticRule.Singleton:
                         var card = entries.First(entry => string.Equals(entry.Name, identifier, StringComparison.OrdinalIgnoreCase)
@@ -335,7 +348,7 @@ public sealed class AgentDeckValidator
                         });
                         break;
                     case ModularDeckDiagnosticRule.ColorIdentity when !missingCommanderName:
-                        Add(failures, AgentDeckValidationReason.ColorIdentity, identifier);
+                        Add(failures, AgentDeckValidationReason.ColorIdentity, identifier, canonicalIdsByName[identifier]);
                         break;
                 }
             }
@@ -352,9 +365,10 @@ public sealed class AgentDeckValidator
         entries.GroupBy(entry => (entry.CardId, entry.Zone))
             .ToDictionary(group => group.Key, group => group.Sum(entry => (long)entry.Quantity));
 
-    private static void Add(List<AgentDeckValidationIssue> issues, AgentDeckValidationReason reason, string detail)
+    private static void Add(
+        List<AgentDeckValidationIssue> issues, AgentDeckValidationReason reason, string detail, Guid? cardId = null)
     {
-        var issue = new AgentDeckValidationIssue { Reason = reason, Detail = detail };
+        var issue = new AgentDeckValidationIssue { Reason = reason, Detail = detail, CardId = cardId };
         if (!issues.Contains(issue))
         {
             issues.Add(issue);

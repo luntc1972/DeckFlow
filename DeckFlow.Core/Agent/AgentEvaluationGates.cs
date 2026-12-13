@@ -12,6 +12,18 @@ internal static class AgentEvaluationGates
     {
         var validation = revision.Validation;
         var gates = new List<AgentEvaluationGate>();
+        var feasibility = request.Baseline.Validation.Feasibility is { Conflicts.Count: > 0 } baseline
+            ? baseline : validation.Feasibility;
+        if (feasibility is { Conflicts.Count: > 0 })
+        {
+            gates.Add(new AgentEvaluationGate
+            {
+                Status = AgentEvaluationGateStatus.Failed,
+                ErrorCode = AgentErrorCode.BlockedInfeasible,
+                Reason = feasibility.DescribeConflicts()
+            });
+        }
+
         foreach (var issue in validation.Failures)
         {
             if (issue.Reason != AgentDeckValidationReason.GameChangerCap)

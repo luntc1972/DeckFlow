@@ -178,11 +178,23 @@ public sealed partial class AgentRevisionWorkflow(
                 return Fail<AgentRunFinalization>(read.Error ?? recorded.Error ?? AgentErrorCode.StateCorrupt);
             }
 
-            if (currentEvidence is not null && revisionId == state.CurrentRevisionId
-                || revision.BaseRevisionId is null || recorded.Value is not null)
+            var isCurrent = revisionId == state.CurrentRevisionId;
+            var evidence = isCurrent && currentEvidence is not null ? currentEvidence : EvidenceFrom(recorded.Value?.Candidate);
+            var eligibleForEvaluation = evidence is not null || revision.BaseRevisionId is null || recorded.Value is not null;
+            if (isCurrent || eligibleForEvaluation)
             {
-                var assessment = AssessRevision(state.RunSpec, revision, currentEvidence is not null
-                    && revisionId == state.CurrentRevisionId ? currentEvidence : EvidenceFrom(recorded.Value?.Candidate), final: true);
+                var assessment = AssessRevision(state.RunSpec, revision, evidence, final: true);
+                if (isCurrent && assessment.Validation.Feasibility is { Conflicts.Count: > 0 } feasibility)
+                {
+                    return Fail<AgentRunFinalization>(AgentErrorCode.BlockedInfeasible, feasibility.DescribeConflicts());
+                }
+
+                if (!eligibleForEvaluation)
+                {
+                    id = revision.BaseRevisionId;
+                    continue;
+                }
+
                 var result = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessment, final: true));
                 currentEvaluation ??= result;
                 if (result.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
@@ -262,7 +274,7 @@ public sealed partial class AgentRevisionWorkflow(
         new()
         {
             Revision = revision,
-            Validation = validator.Validate(spec, revision.Entries, canonicalNames, requireComplete: final),
+            Validation = validator.ValidateRevision(spec, revision.Entries, canonicalNames, requireComplete: final),
             GoalEvidence = evidence?.Goals ?? new Dictionary<int, AgentEvidence<AgentGoalObservation>>(),
             PackageEvidence = evidence?.Packages
         };

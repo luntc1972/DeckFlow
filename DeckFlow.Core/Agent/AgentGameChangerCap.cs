@@ -15,8 +15,17 @@ public static class AgentGameChangerCap
         AgentRunSpec spec,
         GameChangerCatalogSnapshot? snapshot,
         IReadOnlyList<AgentCardQuantity> deck,
-        IReadOnlyDictionary<Guid, string> canonicalNames)
+        IReadOnlyDictionary<Guid, string> canonicalNames) =>
+        Evaluate(spec, snapshot, deck, canonicalNames, out _);
+
+    internal static AgentGameChangerCapResult? Evaluate(
+        AgentRunSpec spec,
+        GameChangerCatalogSnapshot? snapshot,
+        IReadOnlyList<AgentCardQuantity> deck,
+        IReadOnlyDictionary<Guid, string> canonicalNames,
+        out IReadOnlyDictionary<Guid, bool>? classifiedCards)
     {
+        classifiedCards = null;
         if (spec.Constraints.GameChangerCap is not { } cap)
         {
             return null;
@@ -61,6 +70,8 @@ public static class AgentGameChangerCap
             }
             identities.Add(cardId, catalogNames.Contains(name));
         }
+
+        classifiedCards = identities;
 
         // The known subtotal can already prove infeasibility even when another required card is unresolved.
         var requiredQuantity = required.Where(entry => identities.GetValueOrDefault(entry.CardId))

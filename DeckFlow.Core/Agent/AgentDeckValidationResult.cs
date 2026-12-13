@@ -20,4 +20,8 @@ public sealed record AgentDeckValidationResult
     /// <summary>Independent Game Changer cap result when the run seals a cap.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AgentGameChangerCapResult? GameChangerCap { get; init; }
+
+    /// <summary>Gets the feasibility bounds and conflicts for revision workflow validation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentRevisionFeasibility? Feasibility { get; init; }
 }
