@@ -52,7 +52,7 @@ test_rejection 'launcher rejects a private directory inside the repository' \
 test_rejection 'launcher rejects a private directory that contains the repository' \
     '--private-dir must be outside the repository and must not contain it.' "$run_id" --private-dir "$(dirname -- "$(pwd -P)")"
 TMPDIR="$private_dir/session" test_rejection 'launcher rejects TMPDIR inside the private directory' \
-    'TMPDIR must be outside the private directory and ~/.claude.' "$run_id" --private-dir "$private_dir"
+    'TMPDIR must be outside the private directory and the Claude config directory.' "$run_id" --private-dir "$private_dir"
 
 list_global_config() {
     local config_dir=$HOME/.claude path
@@ -111,11 +111,11 @@ else
 fi
 fake_home=$work_dir/fake-home
 mkdir -p -- "$fake_home/.claude/private"
-HOME="$fake_home" test_rejection 'launcher rejects ~/.claude as the private directory' \
-    '--private-dir must be outside ~/.claude.' "$run_id" --private-dir "$fake_home/.claude"
-HOME="$fake_home" test_rejection 'launcher rejects a private directory under ~/.claude' \
-    '--private-dir must be outside ~/.claude.' "$run_id" --private-dir "$fake_home/.claude/private"
-HOME="$fake_home" TMPDIR="$skill_dir" test_rejection 'launcher rejects TMPDIR inside the repository' \
+HOME="$fake_home" CLAUDE_CONFIG_DIR= test_rejection 'launcher rejects ~/.claude as the private directory' \
+    '--private-dir must be outside the Claude config directory.' "$run_id" --private-dir "$fake_home/.claude"
+HOME="$fake_home" CLAUDE_CONFIG_DIR= test_rejection 'launcher rejects a private directory under ~/.claude' \
+    '--private-dir must be outside the Claude config directory.' "$run_id" --private-dir "$fake_home/.claude/private"
+HOME="$fake_home" CLAUDE_CONFIG_DIR= TMPDIR="$skill_dir" test_rejection 'launcher rejects TMPDIR inside the repository' \
     'TMPDIR must be outside the repository.' "$run_id" --private-dir "$private_dir"
 
 printf '%s\n' '{"permissions":{"allow":["Bash(npx gsd-core *)","mcp__x__y"]}}' > "$fake_home/.claude/settings.json"
@@ -128,7 +128,7 @@ cp -- "$skill_dir"/{launch.sh,SKILL.md,claude-settings.json} "$fixture_skill/"
 cp -- "$skill_dir/references/commands.md" "$fixture_skill/references/"
 printf '%s\n' '{"permissions":{"allow":["Read(./repo-shared)"]}}' > "$fixture_repo/.claude/settings.json"
 printf '%s\n' '{"permissions":{"allow":["Read(./repo-local)"]}}' > "$fixture_repo/.claude/settings.local.json"
-if HOME="$fake_home" bash "$fixture_skill/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/inherited-dry-run" &&
+if HOME="$fake_home" CLAUDE_CONFIG_DIR= bash "$fixture_skill/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/inherited-dry-run" &&
     python3 - "$work_dir/inherited-dry-run" "$skill_dir/claude-settings.json" <<'PYTHON'
 import json
 import sys
@@ -149,13 +149,36 @@ fi
 
 for rule in 'Bash(dotnet run:*)' 'Bash(dotnet:*)' 'Bash(*)' 'Bash' 'Bash(dotnet run * status *)'; do
     printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
-    HOME="$fake_home" test_rejection "launcher rejects inherited $rule that overlaps approved commands" \
+    HOME="$fake_home" CLAUDE_CONFIG_DIR= test_rejection "launcher rejects inherited $rule that overlaps approved commands" \
         "Cannot deny inherited Bash rule '$rule'" "$run_id" --private-dir "$private_dir"
 done
 
 printf '%s\n' '{"permissions":' > "$fake_home/.claude/settings.local.json"
-HOME="$fake_home" test_rejection 'launcher rejects malformed inherited settings' \
+HOME="$fake_home" CLAUDE_CONFIG_DIR= test_rejection 'launcher rejects malformed inherited settings' \
     "Cannot read Claude settings $fake_home/.claude/settings.local.json:" "$run_id" --private-dir "$private_dir"
+
+custom_config=$work_dir/custom-config
+mkdir -p -- "$custom_config/private"
+printf '%s\n' '{"permissions":{"allow":["Bash(git push:*)"]}}' > "$custom_config/settings.json"
+if CLAUDE_CONFIG_DIR="$custom_config" bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/custom-dry-run" &&
+    python3 - "$work_dir/custom-dry-run" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+capture = Path(sys.argv[1]).read_text(encoding="utf-8")
+_, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
+assert "Bash(git push:*)" in json.loads(printed_json)["permissions"]["deny"]
+PY
+then
+    pass 'launcher denies inherited allows from CLAUDE_CONFIG_DIR'
+else
+    fail 'launcher denies inherited allows from CLAUDE_CONFIG_DIR'
+fi
+CLAUDE_CONFIG_DIR="$custom_config" test_rejection 'launcher rejects a private directory under CLAUDE_CONFIG_DIR' \
+    '--private-dir must be outside the Claude config directory.' "$run_id" --private-dir "$custom_config/private"
+CLAUDE_CONFIG_DIR="$custom_config" TMPDIR="$custom_config" test_rejection 'launcher rejects TMPDIR in CLAUDE_CONFIG_DIR' \
+    'TMPDIR must be outside the private directory and the Claude config directory.' "$run_id" --private-dir "$private_dir"
 
 if $snapshot_ok && list_global_config > "$work_dir/after" && cmp -s "$work_dir/before" "$work_dir/after"; then
     pass 'dry run leaves the ~/.claude top-level listing, skills, plugins, and settings unchanged'
