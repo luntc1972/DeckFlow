@@ -104,6 +104,11 @@ internal sealed partial class CardCategoryRepository
             rangesTotal = bounds.Length;
             await ExecuteAsync("Create accumulator", rangeTimeout, CreateBoardRoleSummaryAccumulatorSql).ConfigureAwait(false);
 
+            // Why: A small range took over 180 s with a nested loop over ix_obs_card_board and 1.6 s with nested loops disabled.
+            await handle.Connection.ExecuteAsync(new CommandDefinition(
+                "SET LOCAL enable_nestloop = off;", transaction: handle.Transaction,
+                commandTimeout: rangeTimeout, cancellationToken: buildToken)).ConfigureAwait(false);
+
             for (var index = 0; index < bounds.Length; index++)
             {
                 var parameters = new DynamicParameters(BoardRoleEligibilityParameters);
@@ -118,6 +123,10 @@ internal sealed partial class CardCategoryRepository
                     .ConfigureAwait(false);
                 rangesDone++;
             }
+
+            await handle.Connection.ExecuteAsync(new CommandDefinition(
+                "SET LOCAL enable_nestloop = on;", transaction: handle.Transaction,
+                commandTimeout: publishTimeout, cancellationToken: buildToken)).ConfigureAwait(false);
 
             await ExecuteAsync("Accumulate archived roles", publishTimeout, AccumulateBoardRoleArchiveSql).ConfigureAwait(false);
             await ExecuteAsync("Accumulate archived presence", publishTimeout, AccumulateBoardRolePresenceArchiveSql).ConfigureAwait(false);

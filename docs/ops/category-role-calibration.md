@@ -7,6 +7,7 @@ Run from the repository root against the restored PostgreSQL copy on `127.0.0.1:
 Run a board-role summary rebuild before collecting PostgreSQL measurements. In Web, open **Admin → Harvest**, confirm and select **Rebuild board-role summary**, then wait for **Succeeded** in the recent build history. A Core maintenance harness can reserve the transaction with `CategoryKnowledgeRepository.BeginBoardRoleSummaryBuildAsync` and pass the returned handle to `RunBoardRoleSummaryBuildAsync`. Check for a `Succeeded` outcome and confirm that its build id is the current generation. Rebuild twice on a restored copy to measure both initial publication and replacement of an existing generation.
 
 The rebuild reads live and archived facts from the repeatable-read snapshot taken when it acquires the advisory lock. Subsequent harvest, archive, and restore commits appear in the next successful rebuild. A failed or cancelled attempt leaves the previous generation available.
+Deck range statements disable nested-loop joins because a small range took more than 180 seconds with a nested loop over `ix_obs_card_board` and 1.6 seconds with nested loops disabled.
 
 Web rebuild admission assumes a single web host. Scheduled harvest skips a slot while a rebuild is active, and manual harvest starts are refused. A restarted rebuild starts from the first range. SQLite uses the live lookup and does not offer a rebuild.
 
