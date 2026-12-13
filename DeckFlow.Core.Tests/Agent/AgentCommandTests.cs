@@ -929,16 +929,20 @@ public sealed class AgentCommandTests
 
         public void Dispose() => Directory.Delete(Root, recursive: true);
 
-        private AgentObservationSession Observe(AgentRunStore store, string runId, string root) =>
-            _requests is { } requests
-                ? new AgentObservationSession(store, runId, root, null, Clock, name => name switch
+        private AgentObservationSession Observe(AgentRunStore store, string runId, string root)
+        {
+            if (_requests is { } requests)
+            {
+                return new AgentObservationSession(store, runId, root, root, Clock, name => name switch
                 {
                     CategoryKnowledgeApiClientOptions.UrlEnvVar => $"https://{DeckToolTransport.CategoryHost}",
                     CategoryKnowledgeApiClientOptions.KeyEnvVar => "fixture-key",
                     _ => null,
                 }, transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards),
-                    sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags)
-                : new AgentObservationSession(store, runId, root, null, Clock, _ => null,
+                    sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags);
+            }
+
+            return new AgentObservationSession(store, runId, root, null, Clock, _ => null,
                 (invocation, invoke, _, token) =>
                 {
                     ProviderCalls++;
@@ -956,6 +960,7 @@ public sealed class AgentCommandTests
                             new CardDeckTotalsData(0, new Dictionary<string, int>()))
                     });
                 });
+        }
 
         private ServiceProvider BuildCardResolutionServices() => new ServiceCollection()
             .AddSingleton<IAgentCommanderFacts>(_facts)

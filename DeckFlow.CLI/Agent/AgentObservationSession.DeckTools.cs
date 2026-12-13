@@ -80,8 +80,8 @@ public sealed partial class AgentObservationSession
         var suppressionReasons = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         var settingsFingerprint = Hash(new
         {
-            // The prior cache may contain results that incorporated unauthorized provider data.
-            ProviderPolicyVersion = 1,
+            // Older cached evidence may omit suppression reasons or include unattributed requests.
+            ProviderPolicyVersion = 2,
             FeatureFlags = settings.FeatureFlags.OrderBy(flag => flag.Key, StringComparer.Ordinal).ToArray(),
             CutLabCategoryMode = categoryLookup,
             CutLabStructuralMode = tool == "cutlab" ? (int?)CutLabRoleAssigner.ResolveMode(null) : null,
