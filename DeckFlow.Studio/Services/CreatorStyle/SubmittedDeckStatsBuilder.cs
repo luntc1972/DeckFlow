@@ -1,5 +1,6 @@
 using DeckFlow.Web.Services;
 using System.Net;
+using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Knowledge.CreatorStyleRubric;
@@ -165,12 +166,12 @@ public sealed class SubmittedDeckStatsBuilder : ISubmittedDeckStatsBuilder
                 : 0d;
         }
 
-        metrics["combo_density:included_per_deck"] = comboResult?.IncludedCombos.Count ?? 0;
+        metrics[CreatorDeckMetricKeys.IncludedCombosPerDeck] = comboResult?.IncludedCombos.Count ?? 0;
         if (resolution.HasResolvedDeck)
         {
             metrics["karsten:land_delta"] = resolution.Report.LandDelta;
             metrics["karsten:target_lands"] = resolution.Report.TargetLands;
-            metrics["karsten:health_score"] = CreatorStyleDeckAnalysis.ToHealthScore(resolution.Report.Health);
+            metrics[CreatorDeckMetricKeys.HealthScore] = CreatorStyleDeckAnalysis.ToHealthScore(resolution.Report.Health);
         }
 
         return new SubmittedDeckAnalysis

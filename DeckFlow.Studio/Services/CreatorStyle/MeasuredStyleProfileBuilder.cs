@@ -41,6 +41,8 @@ public sealed class MeasuredStyleProfileBuilder
     private readonly IScryfallCardResolver _scryfallCardResolver;
     private readonly ICreatorStyleProfileStore _profileStore;
     private readonly ICreatorProfileSourceStore _profileSourceStore;
+    private readonly ICreatorDeckCacheStore _deckCacheStore;
+    private readonly ICreatorDeckCurationStore _curationStore;
     private readonly ILogger<MeasuredStyleProfileBuilder> _logger;
     private readonly Func<DateTimeOffset> _nowUtc;
 
@@ -55,6 +57,8 @@ public sealed class MeasuredStyleProfileBuilder
         IScryfallCardResolver scryfallCardResolver,
         ICreatorStyleProfileStore profileStore,
         ICreatorProfileSourceStore profileSourceStore,
+        ICreatorDeckCacheStore deckCacheStore,
+        ICreatorDeckCurationStore curationStore,
         ILogger<MeasuredStyleProfileBuilder>? logger = null)
         : this(
             deckCrawler,
@@ -64,6 +68,8 @@ public sealed class MeasuredStyleProfileBuilder
             scryfallCardResolver,
             profileStore,
             profileSourceStore,
+            deckCacheStore,
+            curationStore,
             logger,
             null)
     {
@@ -77,6 +83,8 @@ public sealed class MeasuredStyleProfileBuilder
         IScryfallCardResolver scryfallCardResolver,
         ICreatorStyleProfileStore profileStore,
         ICreatorProfileSourceStore profileSourceStore,
+        ICreatorDeckCacheStore deckCacheStore,
+        ICreatorDeckCurationStore curationStore,
         ILogger<MeasuredStyleProfileBuilder>? logger,
         Func<DateTimeOffset>? nowUtc)
     {
@@ -87,6 +95,8 @@ public sealed class MeasuredStyleProfileBuilder
         ArgumentNullException.ThrowIfNull(scryfallCardResolver);
         ArgumentNullException.ThrowIfNull(profileStore);
         ArgumentNullException.ThrowIfNull(profileSourceStore);
+        ArgumentNullException.ThrowIfNull(deckCacheStore);
+        ArgumentNullException.ThrowIfNull(curationStore);
         _deckCrawler = deckCrawler;
         _categoryResolver = categoryResolver;
         _categoryKnowledgeRepository = categoryKnowledgeRepository;
@@ -94,6 +104,8 @@ public sealed class MeasuredStyleProfileBuilder
         _scryfallCardResolver = scryfallCardResolver;
         _profileStore = profileStore;
         _profileSourceStore = profileSourceStore;
+        _deckCacheStore = deckCacheStore;
+        _curationStore = curationStore;
         _logger = logger ?? NullLogger<MeasuredStyleProfileBuilder>.Instance;
         _nowUtc = nowUtc ?? (() => DateTimeOffset.UtcNow);
     }
@@ -164,24 +176,37 @@ public sealed class MeasuredStyleProfileBuilder
         IReadOnlyList<CreatorDeckSample> samples,
         CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<CreatorDeckSample> filteredSamples = StapleStripper.FilterOversized(samples);
-        IReadOnlyList<CreatorDeckSample> flaggedSamples = StapleStripper.FlagNearPrecons(filteredSamples);
-        IReadOnlyDictionary<string, IReadOnlyList<string>> cardCategories = await _categoryResolver
-            .ResolveAsync(flaggedSamples, cancellationToken)
+        // Why: Crawl and cache can return different orders, but must mark the same later near-precon.
+        IReadOnlyList<CreatorDeckSample> filteredSamples = StapleStripper.FilterOversized(samples)
+            .OrderBy(sample => sample.Platform, StringComparer.Ordinal)
+            .ThenBy(sample => sample.DeckId, StringComparer.Ordinal)
+            .ToArray();
+        IReadOnlyList<CreatorDeckCacheEntry> cacheEntries = await _deckCacheStore
+            .GetByCreatorAsync(creatorSlug, cancellationToken)
             .ConfigureAwait(false);
-        IReadOnlySet<string> personalStaples = StapleStripper.ComputePersonalStaples(flaggedSamples);
-        IReadOnlyList<CreatorDeckSample> strippedSamples = StapleStripper.StripStaples(flaggedSamples, personalStaples);
+        HashSet<(string? Platform, string DeckId)> cachedDecks = cacheEntries
+            .Where(entry => entry.Platform is not null)
+            .Select(entry => (entry.Platform, entry.DeckId))
+            .ToHashSet();
+        (IReadOnlyList<CreatorDeckSample> countedSamples, IReadOnlyList<string> excludedDeckIds) =
+            await ApplyDeckSelectionAsync(creatorSlug, filteredSamples, cachedDecks, cancellationToken).ConfigureAwait(false);
+
+        IReadOnlyDictionary<string, IReadOnlyList<string>> cardCategories = await _categoryResolver
+            .ResolveAsync(countedSamples, cancellationToken)
+            .ConfigureAwait(false);
+        IReadOnlySet<string> personalStaples = StapleStripper.ComputePersonalStaples(countedSamples);
+        IReadOnlyList<CreatorDeckSample> strippedSamples = StapleStripper.StripStaples(countedSamples, personalStaples);
         CreatorProfileSource? profileSource = await _profileSourceStore.GetBySlugAsync(creatorSlug, cancellationToken).ConfigureAwait(false);
         // Why (CR-03): use the persisted flag, matching CreatorProfileDeckCrawler, rather than derive it from sample weights.
         bool weightsUncurated = profileSource?.WeightsUncurated ?? true;
-        IReadOnlyDictionary<int, double> folderWeights = BuildFolderWeights(flaggedSamples);
+        IReadOnlyDictionary<int, double> folderWeights = BuildFolderWeights(countedSamples);
         IReadOnlyList<CreatorDeckSample> weightedSamples = FolderWeighting.ApplyWeights(
             strippedSamples,
             folderWeights,
             weightsUncurated: weightsUncurated);
         IReadOnlyList<double> sampleWeights = weightedSamples.Select(sample => sample.FolderWeight).ToArray();
         IReadOnlyList<CreatorDeckSample> unstrippedWeightedSamples = FolderWeighting.ApplyWeights(
-            flaggedSamples,
+            countedSamples,
             folderWeights,
             weightsUncurated: weightsUncurated);
         IReadOnlyList<double> unstrippedSampleWeights = unstrippedWeightedSamples.Select(sample => sample.FolderWeight).ToArray();
@@ -194,13 +219,32 @@ public sealed class MeasuredStyleProfileBuilder
             .GetGlobalCategoryBaselineAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        List<MeasuredMetric> metrics = BuildCategoryMetrics(weightedSamples, sampleWeights, cardCategories, rawDeckCount, effectiveSampleSize);
+        var deckMetrics = new List<(string Platform, string DeckId, string Metric, double Value)>();
+        void CaptureDeckMetric(IReadOnlyList<CreatorDeckSample> metricSamples, string metric, IReadOnlyList<double> values)
+        {
+            for (int index = 0; index < metricSamples.Count; index++)
+            {
+                CreatorDeckSample sample = metricSamples[index];
+                // Why: A cross-platform collision can be measured without owning the matching cache row.
+                if (sample.Platform is string samplePlatform && cachedDecks.Contains((samplePlatform, sample.DeckId)))
+                {
+                    deckMetrics.Add((samplePlatform, sample.DeckId, metric, values[index]));
+                }
+            }
+        }
+
+        List<MeasuredMetric> metrics = BuildCategoryMetrics(
+            weightedSamples, sampleWeights, cardCategories, rawDeckCount, effectiveSampleSize, CaptureDeckMetric);
         metrics.AddRange(BuildLiftMetrics(weightedSamples, cardCategories, baseline, rawDeckCount, effectiveSampleSize));
         // Why (WR-03): each of these already fans out per-deck work at MaxConcurrentDeckAnalyses;
         // starting them concurrently doubles peak concurrency to 8 on the 512MB Render tier the
         // cap exists to protect, so they run sequentially instead.
-        MeasuredMetric comboDensity = await BuildComboDensityMetricAsync(unstrippedWeightedSamples, unstrippedSampleWeights, unstrippedRawDeckCount, unstrippedEffectiveSampleSize, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<MeasuredMetric> karstenMetrics = await BuildKarstenMetricsAsync(unstrippedWeightedSamples, unstrippedSampleWeights, unstrippedRawDeckCount, unstrippedEffectiveSampleSize, cancellationToken).ConfigureAwait(false);
+        MeasuredMetric comboDensity = await BuildComboDensityMetricAsync(
+            unstrippedWeightedSamples, unstrippedSampleWeights, unstrippedRawDeckCount, unstrippedEffectiveSampleSize,
+            CaptureDeckMetric, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<MeasuredMetric> karstenMetrics = await BuildKarstenMetricsAsync(
+            unstrippedWeightedSamples, unstrippedSampleWeights, unstrippedRawDeckCount, unstrippedEffectiveSampleSize,
+            CaptureDeckMetric, cancellationToken).ConfigureAwait(false);
         metrics.Add(comboDensity);
         metrics.AddRange(karstenMetrics);
         metrics = metrics
@@ -229,13 +273,89 @@ public sealed class MeasuredStyleProfileBuilder
         };
 
         await _profileStore.UpsertAsync(profile, cancellationToken).ConfigureAwait(false);
+        await _curationStore.ReplaceDeckMetricsAsync(creatorSlug, deckMetrics
+            .Select(metric => new CreatorDeckMetricValue
+            {
+                Platform = metric.Platform,
+                DeckId = metric.DeckId,
+                Metric = metric.Metric,
+                Value = metric.Value,
+                MeasuredUtc = profile.UpdatedUtc
+            })
+            .ToArray(), cancellationToken).ConfigureAwait(false);
         return new MeasuredStyleBuildResult
         {
             Profile = profile,
-            Samples = filteredSamples,
+            Samples = countedSamples,
+            ExcludedDeckIds = excludedDeckIds,
             CardCategories = cardCategories,
             Baseline = baseline
         };
+    }
+
+    private async Task<(IReadOnlyList<CreatorDeckSample> CountedSamples, IReadOnlyList<string> ExcludedDeckIds)> ApplyDeckSelectionAsync(
+        string creatorSlug,
+        IReadOnlyList<CreatorDeckSample> filteredSamples,
+        IReadOnlySet<(string? Platform, string DeckId)> cachedDecks,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<CreatorSkippedDeck> skipped = await _curationStore
+            .GetSkippedAsync(creatorSlug, cancellationToken)
+            .ConfigureAwait(false);
+        HashSet<(string? Platform, string DeckId)> skippedDecks =
+            skipped.Select(deck => ((string?)deck.Platform, deck.DeckId)).ToHashSet();
+
+        // Why: An older cached copy of a skipped deck must neither receive a flag nor cause a valid deck to be flagged.
+        IReadOnlyList<CreatorDeckSample> flaggedSamples = StapleStripper.FlagNearPrecons(filteredSamples
+            .Where(sample => !skippedDecks.Contains((sample.Platform, sample.DeckId)))
+            .ToArray());
+        var reasons = new List<(string Platform, string DeckId, string Reason)>();
+        foreach (CreatorDeckSample sample in flaggedSamples)
+        {
+            if (sample.Platform is string platform
+                && cachedDecks.Contains((platform, sample.DeckId))
+                && sample.ConfidenceMarker == StapleStripper.NearPreconMarker)
+            {
+                reasons.Add((platform, sample.DeckId, StapleStripper.NearPreconMarker));
+            }
+        }
+
+        // Why: Reasons describe all eligible samples, even when an override changes which decks count.
+        await _curationStore.ReplaceAutoExclusionsAsync(creatorSlug, reasons, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<CreatorDeckSelection> selections = await _curationStore
+            .GetSelectionsAsync(creatorSlug, cancellationToken)
+            .ConfigureAwait(false);
+        Dictionary<(string? Platform, string DeckId), CreatorDeckSelection> selectionsByDeck =
+            selections.ToDictionary(selection => (selection.Platform, selection.DeckId));
+
+        var countedSamples = new List<CreatorDeckSample>(flaggedSamples.Count);
+        var excludedDeckIds = new List<string>();
+        int flaggedIndex = 0;
+        foreach (CreatorDeckSample filteredSample in filteredSamples)
+        {
+            bool isSkipped = skippedDecks.Contains((filteredSample.Platform, filteredSample.DeckId));
+            // Why: Flagging preserves input order, so skipped decks can retain their original positions for reporting.
+            CreatorDeckSample sample = isSkipped ? filteredSample : flaggedSamples[flaggedIndex++];
+            if (sample.Platform is not string platform)
+            {
+                countedSamples.Add(sample);
+                continue;
+            }
+
+            (string Platform, string DeckId) deck = (platform, sample.DeckId);
+            // Why: Skips are platform observations, while a selection belongs to its exact cache row.
+            CreatorDeckSelection? selection = cachedDecks.Contains(deck) ? selectionsByDeck.GetValueOrDefault(deck) : null;
+            if (!CreatorDeckSelection.IsDeckCounted(isSkipped, selection))
+            {
+                excludedDeckIds.Add(sample.DeckId);
+            }
+            else
+            {
+                countedSamples.Add(sample);
+            }
+        }
+
+        return (countedSamples, excludedDeckIds);
     }
 
     private static IReadOnlyList<StatedRuleCandidate> ToCandidates(IReadOnlyList<StatedRule> statedRules)
@@ -270,7 +390,8 @@ public sealed class MeasuredStyleProfileBuilder
         IReadOnlyList<double> weights,
         IReadOnlyDictionary<string, IReadOnlyList<string>> cardCategories,
         int rawDeckCount,
-        double effectiveSampleSize)
+        double effectiveSampleSize,
+        Action<IReadOnlyList<CreatorDeckSample>, string, IReadOnlyList<double>> captureDeckMetric)
     {
         var metrics = new List<MeasuredMetric>();
         List<IReadOnlyDictionary<string, int>> perDeckCounts = samples
@@ -289,9 +410,11 @@ public sealed class MeasuredStyleProfileBuilder
                     : (perDeckCounts[index].TryGetValue(category, out var count) ? (double)count : 0d) / sample.CardCount)
                 .ToArray();
 
+            string metricName = $"category_ratio:{category}";
+            captureDeckMetric(samples, metricName, perDeckValues);
             metrics.Add(new MeasuredMetric
             {
-                Metric = $"category_ratio:{category}",
+                Metric = metricName,
                 Value = perDeckValues.Count == 0 ? 0 : WeightedAverage(weights, perDeckValues),
                 NumDecks = rawDeckCount,
                 Distribution = BuildDistribution(perDeckValues, weights, effectiveSampleSize)
@@ -324,6 +447,7 @@ public sealed class MeasuredStyleProfileBuilder
         IReadOnlyList<double> weights,
         int rawDeckCount,
         double effectiveSampleSize,
+        Action<IReadOnlyList<CreatorDeckSample>, string, IReadOnlyList<double>> captureDeckMetric,
         CancellationToken cancellationToken)
     {
         var comboCounts = new double[samples.Count];
@@ -335,7 +459,8 @@ public sealed class MeasuredStyleProfileBuilder
                 comboCounts[index] = await ResolveComboCountAsync(samples[index].Entries, ct).ConfigureAwait(false);
             }).ConfigureAwait(false);
 
-        return AverageMetric("combo_density:included_per_deck", weights, comboCounts, rawDeckCount, effectiveSampleSize);
+        captureDeckMetric(samples, CreatorDeckMetricKeys.IncludedCombosPerDeck, comboCounts);
+        return AverageMetric(CreatorDeckMetricKeys.IncludedCombosPerDeck, weights, comboCounts, rawDeckCount, effectiveSampleSize);
     }
 
     private async Task<IReadOnlyList<MeasuredMetric>> BuildKarstenMetricsAsync(
@@ -343,6 +468,7 @@ public sealed class MeasuredStyleProfileBuilder
         IReadOnlyList<double> weights,
         int rawDeckCount,
         double effectiveSampleSize,
+        Action<IReadOnlyList<CreatorDeckSample>, string, IReadOnlyList<double>> captureDeckMetric,
         CancellationToken cancellationToken)
     {
         var reports = new ManabaseReport[samples.Count];
@@ -358,11 +484,17 @@ public sealed class MeasuredStyleProfileBuilder
         IReadOnlyList<double> targetLands = reports.Select(report => report.TargetLands).ToArray();
         IReadOnlyList<double> healthScores = reports.Select(report => CreatorStyleDeckAnalysis.ToHealthScore(report.Health)).ToArray();
 
+        const string landDeltaMetric = "karsten:land_delta";
+        const string targetLandsMetric = "karsten:target_lands";
+        captureDeckMetric(samples, landDeltaMetric, landDelta);
+        captureDeckMetric(samples, targetLandsMetric, targetLands);
+        captureDeckMetric(samples, CreatorDeckMetricKeys.HealthScore, healthScores);
+
         return
         [
-            AverageMetric("karsten:land_delta", weights, landDelta, rawDeckCount, effectiveSampleSize),
-            AverageMetric("karsten:target_lands", weights, targetLands, rawDeckCount, effectiveSampleSize),
-            AverageMetric("karsten:health_score", weights, healthScores, rawDeckCount, effectiveSampleSize)
+            AverageMetric(landDeltaMetric, weights, landDelta, rawDeckCount, effectiveSampleSize),
+            AverageMetric(targetLandsMetric, weights, targetLands, rawDeckCount, effectiveSampleSize),
+            AverageMetric(CreatorDeckMetricKeys.HealthScore, weights, healthScores, rawDeckCount, effectiveSampleSize)
         ];
     }
 

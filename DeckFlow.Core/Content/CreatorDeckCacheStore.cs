@@ -9,7 +9,7 @@ namespace DeckFlow.Core.Content;
 /// <summary>
 /// Default implementation of <see cref="ICreatorDeckCacheStore"/> for creator-scoped Archidekt deck caches.
 /// </summary>
-public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
+public sealed partial class CreatorDeckCacheStore : ICreatorDeckCacheStore, ICreatorDeckCurationStore
 {
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ICreatorSuppressionStore? _suppressionStore;
@@ -74,6 +74,18 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             await connection.ExecuteAsync(new CommandDefinition(
                 SqliteCreateMembershipTableSql,
                 cancellationToken: cancellationToken)).ConfigureAwait(false);
+            var hasDeckName = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM pragma_table_info('creator_deck_cache') WHERE name = 'deck_name');",
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+            if (hasDeckName == 0)
+            {
+                await CreatorSchemaColumns.TryAddColumnAsync(
+                    connection, "ALTER TABLE creator_deck_cache ADD COLUMN deck_name TEXT NULL;", cancellationToken).ConfigureAwait(false);
+            }
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                SqliteCreateCurationTablesSql,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
             _schemaReady = true;
         }
         finally
@@ -89,10 +101,9 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await connection.ExecuteAsync(new CommandDefinition(
-            UpsertSql,
-            parameters,
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await WriteCacheRowAsync(connection, transaction, parameters, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -141,6 +152,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             SELECT creator_slug AS CreatorSlug,
                    deck_id AS DeckId,
                    platform AS Platform,
+                   deck_name AS DeckName,
                    content_hash AS ContentHash,
                    folder_id AS FolderId,
                    folder_name AS FolderName,
@@ -194,8 +206,12 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             new { slugKeys },
             transaction,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
-        var sql = "DELETE FROM creator_deck_cache WHERE creator_slug IN @slugKeys;";
-        var count = await connection.ExecuteAsync(new CommandDefinition(sql, new { slugKeys }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        const string predicate = "WHERE creator_slug IN @slugKeys";
+        var parameters = new { slugKeys };
+        await CreatorDeckCurationCommands.DeleteForCreatorAsync(
+            connection, transaction, predicate, parameters, cancellationToken).ConfigureAwait(false);
+        var count = await connection.ExecuteAsync(new CommandDefinition(
+            $"DELETE FROM creator_deck_cache {predicate};", parameters, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
     }
@@ -212,17 +228,16 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         var predicate = deckIds.Length == 0
             ? "WHERE creator_slug = @creatorSlug"
             : "WHERE creator_slug = @creatorSlug AND deck_id NOT IN @deckIds";
+        var manualExemption = await CreatorDeckCurationCommands.GetManualExemptionAsync(
+            connection, transaction, cancellationToken).ConfigureAwait(false);
         var parameters = new { creatorSlug, deckIds };
         await connection.ExecuteAsync(new CommandDefinition(
-            $"DELETE FROM creator_deck_membership {predicate};",
+            $"DELETE FROM creator_deck_membership AS target {predicate} {manualExemption};",
             parameters,
             transaction,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
-        var count = await connection.ExecuteAsync(new CommandDefinition(
-            $"DELETE FROM creator_deck_cache {predicate};",
-            parameters,
-            transaction,
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
+        var count = await CreatorDeckCurationCommands.DeleteCacheRowsAsync(
+            connection, transaction, predicate + manualExemption, parameters, cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return count;
     }
@@ -270,6 +285,21 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
              WHERE creator_slug = @creatorSlug
                AND platform IS NULL
                {{accountGuard}};
+            DELETE FROM creator_skipped_deck
+             WHERE creator_slug = @creatorSlug AND platform = @platform
+               AND deck_id IN (
+                   SELECT deck_id FROM creator_deck_cache
+                    WHERE creator_slug = @creatorSlug AND platform IS NULL
+               )
+               {{accountGuard}};
+            UPDATE creator_deck_selection
+               SET platform = @platform
+             WHERE creator_slug = @creatorSlug
+               AND deck_id IN (
+                   SELECT deck_id FROM creator_deck_cache
+                    WHERE creator_slug = @creatorSlug AND platform IS NULL
+               )
+               {{accountGuard}};
             UPDATE creator_deck_cache
                SET platform = @platform
              WHERE creator_slug = @creatorSlug
@@ -313,12 +343,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             return false;
         }
 
-        var written = await connection.ExecuteAsync(new CommandDefinition(
-            UpsertSql,
-            parameters,
-            transaction,
-            cancellationToken: cancellationToken)).ConfigureAwait(false);
-        if (written == 0)
+        if (!await WriteCacheRowAsync(connection, transaction, parameters, cancellationToken).ConfigureAwait(false))
         {
             return false;
         }
@@ -415,7 +440,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             connection, "ALTER TABLE creator_deck_cache ADD COLUMN platform TEXT NULL;", cancellationToken);
     }
 
-    private static DynamicParameters CreateUpsertParameters(CreatorDeckCacheEntry entry)
+    private static DynamicParameters CreateUpsertParameters(CreatorDeckCacheEntry entry, bool preserveFolders = false)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentException.ThrowIfNullOrWhiteSpace(entry.CreatorSlug);
@@ -428,6 +453,8 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         parameters.Add("creatorSlug", entry.CreatorSlug);
         parameters.Add("deckId", entry.DeckId);
         parameters.Add("platform", entry.Platform is null ? null : CreatorAccountNames.NormalizePlatform(entry.Platform));
+        parameters.Add("deckName", entry.DeckName);
+        parameters.Add("preserveFolders", preserveFolders);
         parameters.Add("contentHash", entry.ContentHash);
         parameters.Add("folderId", entry.FolderId);
         parameters.Add("folderName", entry.FolderName);
@@ -456,6 +483,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             CreatorSlug = row.CreatorSlug,
             DeckId = row.DeckId,
             Platform = row.Platform,
+            DeckName = row.DeckName,
             ContentHash = row.ContentHash,
             FolderId = row.FolderId,
             FolderName = row.FolderName,
@@ -474,6 +502,8 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
         public required string DeckId { get; init; }
 
         public string? Platform { get; init; }
+
+        public string? DeckName { get; init; }
 
         public required string ContentHash { get; init; }
 
@@ -496,6 +526,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             creator_slug,
             deck_id,
             platform,
+            deck_name,
             content_hash,
             folder_id,
             folder_name,
@@ -507,6 +538,7 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             @creatorSlug,
             @deckId,
             @platform,
+            @deckName,
             @contentHash,
             @folderId,
             @folderName,
@@ -516,8 +548,9 @@ public sealed class CreatorDeckCacheStore : ICreatorDeckCacheStore
             @cachedUtc)
         ON CONFLICT (creator_slug, deck_id) DO UPDATE
         SET content_hash = EXCLUDED.content_hash,
-            folder_id = EXCLUDED.folder_id,
-            folder_name = EXCLUDED.folder_name,
+            deck_name = COALESCE(EXCLUDED.deck_name, creator_deck_cache.deck_name),
+            folder_id = CASE WHEN @preserveFolders THEN COALESCE(creator_deck_cache.folder_id, EXCLUDED.folder_id) ELSE EXCLUDED.folder_id END,
+            folder_name = CASE WHEN @preserveFolders THEN COALESCE(creator_deck_cache.folder_name, EXCLUDED.folder_name) ELSE EXCLUDED.folder_name END,
             size = EXCLUDED.size,
             confidence_marker = EXCLUDED.confidence_marker,
             entries_json = EXCLUDED.entries_json,

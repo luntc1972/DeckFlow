@@ -9,6 +9,7 @@ namespace DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 public static class StapleStripper
 {
     internal const int MaxDeckSize = 105;
+    internal const string NearPreconMarker = "near-precon";
     // Why: 0.70 Jaccard is a conservative cut for near-precon detection - high enough that two
     // genuinely distinct decks in the same archetype are not merged, low enough to catch reprints.
     private const double NearPreconJaccardThreshold = 0.70;
@@ -48,7 +49,7 @@ public static class StapleStripper
             {
                 if (ComputeJaccard(currentSet, priorSet) > NearPreconJaccardThreshold)
                 {
-                    confidenceMarker = "near-precon";
+                    confidenceMarker = NearPreconMarker;
                     break;
                 }
             }

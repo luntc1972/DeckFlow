@@ -19,6 +19,8 @@ public sealed class CreatorProfileCoordinator
 
     private readonly ICreatorProfileSourceStore _sourceStore;
     private readonly ICreatorSuppressionGate _suppressionGate;
+    private readonly ICreatorDeckCurationStore _curationStore;
+    private readonly Func<string, string, CancellationToken, Task<ManualDeckImportResult>> _importManualDeckAsync;
     private readonly Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> _buildDetailedAsync;
     private readonly Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> _measureFromCacheAsync;
     private readonly TimeProvider _timeProvider;
@@ -31,12 +33,16 @@ public sealed class CreatorProfileCoordinator
     /// <param name="sourceStore">Store persisting the creator profile-source mapping.</param>
     /// <param name="builder">Builder that runs the crawl-plus-measure pipeline.</param>
     /// <param name="suppressionGate">Gate that determines whether a creator is suppressed.</param>
+    /// <param name="curationStore">Store persisting owner deck selections and manual decks.</param>
+    /// <param name="crawler">Crawler that imports individual manual decks.</param>
     /// <param name="timeProvider">Clock used to timestamp profile updates.</param>
     /// <param name="logger">Logger.</param>
     public CreatorProfileCoordinator(
         ICreatorProfileSourceStore sourceStore,
         MeasuredStyleProfileBuilder builder,
         ICreatorSuppressionGate suppressionGate,
+        ICreatorDeckCurationStore curationStore,
+        CreatorProfileDeckCrawler crawler,
         TimeProvider timeProvider,
         ILogger<CreatorProfileCoordinator>? logger = null)
         : this(
@@ -46,7 +52,9 @@ public sealed class CreatorProfileCoordinator
             logger: logger,
             runTimeout: null,
             suppressionGate: suppressionGate,
-            measureFromCacheAsync: builder.BuildDetailedFromCacheAsync)
+            measureFromCacheAsync: builder.BuildDetailedFromCacheAsync,
+            curationStore: curationStore,
+            importManualDeckAsync: crawler.ImportManualDeckAsync)
     {
     }
 
@@ -63,7 +71,9 @@ public sealed class CreatorProfileCoordinator
     /// supply a short deterministic interval instead of waiting out the real timeout.
     /// </param>
     /// <param name="suppressionGate">Gate that determines whether a creator is suppressed.</param>
-    /// <param name="measureFromCacheAsync">Delegate that measures the remaining cached decks after removal.</param>
+    /// <param name="measureFromCacheAsync">Delegate that measures cached decks after a committed change.</param>
+    /// <param name="curationStore">Store persisting owner deck selections and manual decks.</param>
+    /// <param name="importManualDeckAsync">Delegate that imports a manual deck from its URL.</param>
     internal CreatorProfileCoordinator(
         ICreatorProfileSourceStore sourceStore,
         Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> buildDetailedAsync,
@@ -71,14 +81,20 @@ public sealed class CreatorProfileCoordinator
         ILogger<CreatorProfileCoordinator>? logger,
         TimeSpan? runTimeout,
         ICreatorSuppressionGate suppressionGate,
-        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> measureFromCacheAsync)
+        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> measureFromCacheAsync,
+        ICreatorDeckCurationStore curationStore,
+        Func<string, string, CancellationToken, Task<ManualDeckImportResult>> importManualDeckAsync)
     {
         ArgumentNullException.ThrowIfNull(sourceStore);
         ArgumentNullException.ThrowIfNull(buildDetailedAsync);
         ArgumentNullException.ThrowIfNull(suppressionGate);
         ArgumentNullException.ThrowIfNull(measureFromCacheAsync);
+        ArgumentNullException.ThrowIfNull(curationStore);
+        ArgumentNullException.ThrowIfNull(importManualDeckAsync);
         _sourceStore = sourceStore;
         _suppressionGate = suppressionGate;
+        _curationStore = curationStore;
+        _importManualDeckAsync = importManualDeckAsync;
         _buildDetailedAsync = buildDetailedAsync;
         _measureFromCacheAsync = measureFromCacheAsync;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -304,6 +320,89 @@ public sealed class CreatorProfileCoordinator
             return new AccountChangeResult(exception.Message);
         }
 
+        return await RemeasureAfterChangeAsync(normalizedSlug,
+            static exception => new AccountRemovalMeasurementException(exception), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Saves or clears the owner's inclusion override for the next Crawl + Measure.</summary>
+    /// <param name="slug">Creator profile slug.</param>
+    /// <param name="deckId">ID of the cached deck.</param>
+    /// <param name="included">Whether to include the deck. Null restores automatic selection.</param>
+    /// <param name="cancellationToken">Token that cancels the operation.</param>
+    /// <returns>A save result or an error if the change is refused.</returns>
+    public async Task<AccountChangeResult> SetDeckIncludedAsync(string slug, string deckId, bool? included, CancellationToken cancellationToken = default)
+    {
+        string normalizedSlug = NormalizeKey(slug);
+        if (await IsNonblankSlugSuppressedAsync(normalizedSlug, cancellationToken).ConfigureAwait(false))
+        {
+            return new AccountChangeResult(SuppressedCreatorError);
+        }
+
+        // Why: Blank deck IDs get the same feedback as unknown cached decks.
+        if (normalizedSlug.Length == 0 || string.IsNullOrWhiteSpace(deckId) ||
+            !await _curationStore.SetIncludedOverrideAsync(normalizedSlug, deckId.Trim(), included, cancellationToken).ConfigureAwait(false))
+        {
+            return new AccountChangeResult("No such deck on this builder.");
+        }
+
+        return new AccountChangeResult(null);
+    }
+
+    /// <summary>Imports a deck by URL for the next Crawl + Measure.</summary>
+    /// <param name="slug">Creator profile slug.</param>
+    /// <param name="deckUrl">Archidekt or Moxfield deck URL.</param>
+    /// <param name="cancellationToken">Token that cancels the operation.</param>
+    /// <returns>A save result or the import error.</returns>
+    public async Task<AccountChangeResult> AddManualDeckAsync(string slug, string deckUrl, CancellationToken cancellationToken = default)
+    {
+        string normalizedSlug = NormalizeKey(slug);
+        if (await IsNonblankSlugSuppressedAsync(normalizedSlug, cancellationToken).ConfigureAwait(false))
+        {
+            return new AccountChangeResult(SuppressedCreatorError);
+        }
+
+        if (normalizedSlug.Length == 0 || string.IsNullOrWhiteSpace(deckUrl))
+        {
+            return new AccountChangeResult("Enter a builder slug and an Archidekt or Moxfield deck URL.");
+        }
+
+        ManualDeckImportResult import = await _importManualDeckAsync(normalizedSlug, deckUrl.Trim(), cancellationToken).ConfigureAwait(false);
+        if (import.Error is not null)
+        {
+            return new AccountChangeResult(import.Error);
+        }
+
+        return new AccountChangeResult(null);
+    }
+
+    /// <summary>Removes a manual deck from future measurements.</summary>
+    /// <param name="slug">Creator profile slug.</param>
+    /// <param name="deckId">ID of the manual deck.</param>
+    /// <param name="cancellationToken">Token that cancels the operation.</param>
+    /// <returns>A save result or an error if the manual deck does not exist.</returns>
+    public async Task<AccountChangeResult> RemoveManualDeckAsync(string slug, string deckId, CancellationToken cancellationToken = default)
+    {
+        string normalizedSlug = NormalizeKey(slug);
+        if (await IsNonblankSlugSuppressedAsync(normalizedSlug, cancellationToken).ConfigureAwait(false))
+        {
+            return new AccountChangeResult(SuppressedCreatorError);
+        }
+
+        // Why: A cached deck can exist without a manual row to remove.
+        if (normalizedSlug.Length == 0 || string.IsNullOrWhiteSpace(deckId) ||
+            !await _curationStore.RemoveManualDeckAsync(normalizedSlug, deckId.Trim(), cancellationToken).ConfigureAwait(false))
+        {
+            return new AccountChangeResult("No such manual deck on this builder.");
+        }
+
+        return new AccountChangeResult(null);
+    }
+
+    private async Task<AccountChangeResult> RemeasureAfterChangeAsync(
+        string normalizedSlug,
+        Func<Exception, Exception> wrapMeasurementFailure,
+        CancellationToken cancellationToken)
+    {
         try
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -321,12 +420,16 @@ public sealed class CreatorProfileCoordinator
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // Why: The page must distinguish a failed refresh from a failed removal.
-            throw new AccountRemovalMeasurementException(exception);
+            // Why: The page must distinguish a failed measurement after a commit from a refused change.
+            throw wrapMeasurementFailure(exception);
         }
 
         return new AccountChangeResult(null);
     }
+
+    private async Task<bool> IsNonblankSlugSuppressedAsync(string normalizedSlug, CancellationToken cancellationToken)
+        // Why: The suppression gate requires a nonblank slug.
+        => normalizedSlug.Length != 0 && await _suppressionGate.IsSuppressedAsync(normalizedSlug, cancellationToken).ConfigureAwait(false);
 
     private static string NormalizeKey(string? key)
         => (key ?? string.Empty).Trim().ToLowerInvariant();

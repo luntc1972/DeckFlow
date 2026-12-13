@@ -5,11 +5,13 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Studio.Models;
 using DeckFlow.Studio.Pages;
+using DeckFlow.Studio.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Studio.Tests.ViewModels;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeckFlow.Studio.Tests;
 
@@ -97,7 +99,6 @@ public sealed class CreatorProfilePageTests : BunitContext
                 new DeckTendencyDeckRow
                 {
                     DeckId = "deck-1",
-                    DeckName = "Sample Deck",
                     CardCount = 100,
                     FolderName = "Brew Box",
                     Commanders = ["Atraxa, Praetors' Voice"],
@@ -116,7 +117,12 @@ public sealed class CreatorProfilePageTests : BunitContext
                 new CategoryTendencyRow { Category = "Ramp", AverageCountPerDeck = 2.5, PresenceRatio = 1.0 },
             ],
         };
-        var vm = new CreatorProfileViewModel { Profile = profile, Report = report };
+        var vm = new CreatorProfileViewModel
+        {
+            Profile = profile,
+            Report = report,
+            DeckCuration = [new CreatorDeckCurationRow { DeckId = "deck-1", DeckName = "Sample Deck" }]
+        };
 
         var html = RenderModel(vm);
 
@@ -150,7 +156,6 @@ public sealed class CreatorProfilePageTests : BunitContext
                 new DeckTendencyDeckRow
                 {
                     DeckId = "deck-1",
-                    DeckName = malicious,
                     CardCount = 100,
                     FolderName = malicious,
                     Commanders = [malicious],
@@ -166,12 +171,18 @@ public sealed class CreatorProfilePageTests : BunitContext
                 new CategoryTendencyRow { Category = malicious, AverageCountPerDeck = 1.0, PresenceRatio = 1.0 },
             ],
         };
-        var vm = new CreatorProfileViewModel { Profile = profile, Report = report };
+        var vm = new CreatorProfileViewModel
+        {
+            Profile = profile,
+            Report = report,
+            DeckCuration = [new CreatorDeckCurationRow { DeckId = "deck-1", DeckName = malicious }]
+        };
 
         var html = RenderModel(vm);
 
         Assert.DoesNotContain("<script>alert('x')</script>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(malicious, new HtmlParser().ParseDocument(html).QuerySelector("[data-label=Deck] span")!.TextContent);
     }
 
     [Theory]
@@ -238,7 +249,7 @@ public sealed class CreatorProfilePageTests : BunitContext
     {
         var model = CreateReportModel(emptyCollections: true);
         var document = new HtmlParser().ParseDocument(RenderModel(model));
-        foreach (var (id, colspan, text) in new[] { ("creator-profile-decks", 5, "No decks."), ("creator-profile-repeat-cards", 4, "No repeat cards."), ("creator-profile-repeat-commanders", 4, "No repeat commanders."), ("creator-profile-category-tendencies", 5, "No category tendencies.") })
+        foreach (var (id, colspan, text) in new[] { ("creator-profile-decks", 8, "No decks."), ("creator-profile-repeat-cards", 4, "No repeat cards."), ("creator-profile-repeat-commanders", 4, "No repeat commanders."), ("creator-profile-category-tendencies", 5, "No category tendencies.") })
         {
             var card = Assert.Single(document.QuerySelectorAll($"body > div > section.card[aria-labelledby='{id}']"));
             var row = Assert.Single(card.QuerySelectorAll("table.table.table-striped tbody tr"));
@@ -256,11 +267,13 @@ public sealed class CreatorProfilePageTests : BunitContext
 
         Assert.Equal(4, cells.Length);
         Assert.Equal(["No decks.", "No repeat cards.", "No repeat commanders.", "No category tendencies."], cells.Select(cell => cell.TextContent.Trim()).ToArray());
-        Assert.Equal(["5", "4", "4", "5"], cells.Select(cell => cell.GetAttribute("colspan")!).ToArray());
+        Assert.Equal(["8", "4", "4", "5"], cells.Select(cell => cell.GetAttribute("colspan")!).ToArray());
     }
 
     private static CreatorProfileViewModel CreateReportModel(bool emptyCollections = false) => new()
     {
+        Slug = "sample-creator",
+        DeckCuration = emptyCollections ? [] : [new CreatorDeckCurationRow { DeckId = "deck", DeckName = "Deck" }],
         Profile = new CreatorStyleProfile { Slug = "sample-creator", Platform = "archidekt", MinDecks = 7, UpdatedUtc = DateTimeOffset.UtcNow, MeasuredMetrics = [new MeasuredMetric { Metric = "ramp", Value = 1, NumDecks = 2 }] },
         Report = new DeckTendenciesReport
         {
@@ -305,7 +318,7 @@ public sealed class CreatorProfilePageTests : BunitContext
         page.WaitForAssertion(() =>
         {
             Assert.Equal("3.5", page.Find("[aria-labelledby=creator-profile-metrics] [data-label=Value]").TextContent);
-            var deck = Assert.Single(page.FindAll("[aria-labelledby=creator-profile-decks] [data-label='Deck Id']"));
+            var deck = Assert.Single(page.FindAll("[aria-labelledby=creator-profile-decks] [data-label='Deck'] code"));
             Assert.Equal("deck-2", deck.TextContent);
             Assert.Equal("other", page.Find("#creator-profile-username").GetAttribute("value"));
             Assert.Equal("moxfield", page.Find("#creator-profile-platform").GetAttribute("value"));
@@ -328,7 +341,8 @@ public sealed class CreatorProfilePageTests : BunitContext
             Assert.Equal(
                 "The account was removed, but the profile could not be re-measured. Run the builder again to refresh it.",
                 page.Find("#creator-profile-accounts [role=alert]").TextContent.Trim());
-            Assert.Empty(page.FindAll("#creator-profile-summary, #creator-profile-metrics, #creator-profile-decks"));
+            Assert.Empty(page.FindAll("#creator-profile-summary, #creator-profile-metrics, #creator-profile-repeat-cards"));
+            Assert.Equal("deck-2", Assert.Single(page.FindAll("[aria-labelledby=creator-profile-decks] [data-label='Deck'] code")).TextContent);
             Assert.Equal("other", page.Find("#creator-profile-username").GetAttribute("value"));
         });
     }
@@ -446,25 +460,249 @@ public sealed class CreatorProfilePageTests : BunitContext
         Assert.Equal("Alice Builds", model.DisplayName);
     }
 
-    private async Task<IRenderedComponent<CreatorProfile>> RenderWithTwoMeasuredAccountsAsync(
-        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> measureFromCacheAsync)
+    /// <summary>Displays exclusion reasons, source and metrics for the curation rows.</summary>
+    [Fact]
+    public void CreatorProfileForm_RendersCurationRowsWithReasons()
     {
-        await _fixtures.Sources.UpsertAsync(new CreatorProfileSource
+        var model = new CreatorProfileViewModel
+        {
+            DeckCuration =
+            [
+                new CreatorDeckCurationRow
+                {
+                    DeckId = "duplicate", Platform = "archidekt", CardCount = 100, HasAutomaticExclusion = true,
+                    Reason = "Near-duplicate of another of this builder's decks (excluded by default)"
+                },
+                new CreatorDeckCurationRow
+                {
+                    DeckId = "excluded", DeckName = "Excluded deck", IncludedOverride = false, Reason = "Excluded by owner"
+                },
+                new CreatorDeckCurationRow
+                {
+                    DeckId = "oversized", CardCount = 700, IsSkipped = true, Reason = "Oversized (700 cards) — never measured"
+                },
+                new CreatorDeckCurationRow
+                {
+                    DeckId = "manual", IsManual = true, IsCounted = true, Health = 0.75, Combos = 2
+                }
+            ]
+        };
+        var form = Render<CreatorProfileForm>(p => p.Add(x => x.Model, model));
+
+        Assert.Equal(new[]
+        {
+            "Near-duplicate of another of this builder's decks (excluded by default)",
+            "Excluded by owner", "Oversized (700 cards) — never measured", ""
+        }, form.FindAll("[data-label=Reason]").Select(cell => cell.TextContent.Trim()));
+        Assert.Equal(new[] { "crawled", "crawled", "crawled", "manual" },
+            form.FindAll("[data-label=Source]").Select(cell => cell.TextContent.Trim()));
+        Assert.Equal(new[] { "", "", "", "0.75" }, form.FindAll("[data-label=Health]").Select(cell => cell.TextContent));
+        Assert.Equal(new[] { "", "", "", "2" }, form.FindAll("[data-label=Combos]").Select(cell => cell.TextContent));
+        Assert.Equal("Reset", Assert.Single(form.FindAll("[data-label=Include] button")).TextContent);
+    }
+
+    /// <summary>Disables inclusion for oversized decks.</summary>
+    [Fact]
+    public void CreatorProfileForm_SkippedRow_CheckboxDisabled()
+    {
+        var model = new CreatorProfileViewModel
+        {
+            DeckCuration = [new CreatorDeckCurationRow { DeckId = "oversized", IsSkipped = true }]
+        };
+        var form = Render<CreatorProfileForm>(p => p.Add(x => x.Model, model));
+
+        Assert.True(form.Find("[data-label=Include] input").HasAttribute("disabled"));
+    }
+
+    /// <summary>Passes an explicit false override when the owner unchecks a counted deck.</summary>
+    [Fact]
+    public void CreatorProfileForm_UntickRaisesSetIncludedFalse()
+    {
+        var model = new CreatorProfileViewModel
+        {
+            DeckCuration = [new CreatorDeckCurationRow { DeckId = "deck-1", IsCounted = true }]
+        };
+        (string DeckId, bool? Included)? change = null;
+        var form = Render<CreatorProfileForm>(p => p.Add(x => x.Model, model)
+            .Add(x => x.OnSetDeckIncluded, ((string DeckId, bool? Included) choice) => { change = choice; }));
+
+        form.Find("[data-label=Include] input").Change(false);
+
+        Assert.Equal<(string DeckId, bool? Included)?>(("deck-1", false), change);
+    }
+
+    /// <summary>Passes the manual deck identifier when the owner clicks Remove.</summary>
+    [Fact]
+    public void CreatorProfileForm_ManualRow_RemoveRaisesEvent()
+    {
+        var model = new CreatorProfileViewModel
+        {
+            DeckCuration = [new CreatorDeckCurationRow { DeckId = "manual", IsManual = true }]
+        };
+        string? removed = null;
+        var form = Render<CreatorProfileForm>(p => p.Add(x => x.Model, model)
+            .Add(x => x.OnRemoveManualDeck, (string deckId) => { removed = deckId; }));
+
+        form.Find("[data-label=Deck] button").Click();
+
+        Assert.Equal("manual", removed);
+    }
+
+    /// <summary>Submits the deck URL separately from the profile run form.</summary>
+    [Fact]
+    public void CreatorProfileForm_AddByUrl_RaisesEvent()
+    {
+        const string deckUrl = "https://archidekt.com/decks/42/example";
+        var model = new CreatorProfileViewModel { Slug = "sample" };
+        string? added = null;
+        var form = Render<CreatorProfileForm>(p => p.Add(x => x.Model, model)
+            .Add(x => x.CurationSlug, model.Slug).Add(x => x.OnAddManualDeck, (string url) => { added = url; }));
+
+        form.Find("#creator-profile-deck-url").Change(deckUrl);
+        form.Find("[aria-labelledby=creator-profile-decks] form").Submit();
+
+        Assert.Equal(deckUrl, added);
+    }
+
+    /// <summary>Shows saved curation immediately and replaces the measurement on the next run.</summary>
+    [Fact]
+    public async Task CreatorProfilePage_ExcludeDeck_KeepsMetricsAndShowsPendingUntilRun()
+    {
+        var page = await RenderWithTwoMeasuredAccountsAsync(
+            (_, _, _) => throw new InvalidOperationException("Unexpected cache-only measurement."),
+            buildDetailedAsync: async (slug, platform, cancellationToken) =>
+            {
+                var result = CreatorProfileCoordinatorTests.NewBuildResult(slug, platform);
+                var selections = await _fixtures.DeckDatabase.Cache.GetSelectionsAsync(slug, cancellationToken);
+                if (selections.Count == 0)
+                {
+                    return result;
+                }
+
+                var selection = Assert.Single(selections);
+                Assert.Equal("deck-1", selection.DeckId);
+                Assert.Equal(false, selection.IncludedOverride);
+                return result with { Profile = result.Profile with { MinDecks = 1 }, Samples = [result.Samples[1]] };
+            });
+
+        const string minDecksCell = "[aria-labelledby=creator-profile-summary] tr:nth-child(3) td";
+        const string metricsCell = "[aria-labelledby=creator-profile-metrics] [data-label=Value]";
+        const string repeatCards = "[aria-labelledby=creator-profile-repeat-cards]";
+        const string pendingNotice = "p[role=status]";
+        string previousRepeatCards = page.Find(repeatCards).TextContent;
+
+        page.Find("[data-label=Include] input").Change(false);
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.False(page.Find("[data-label=Include] input").HasAttribute("checked"));
+            Assert.Equal("Excluded by owner", page.Find("[data-label=Reason]").TextContent);
+            Assert.Equal("7", page.Find(minDecksCell).TextContent);
+            Assert.Equal("12.346", page.Find(metricsCell).TextContent);
+            Assert.Equal(previousRepeatCards, page.Find(repeatCards).TextContent);
+            Assert.Equal("Deck changes are saved. Run Crawl + Measure to update the measured profile.",
+                page.Find(pendingNotice).TextContent);
+        });
+
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("1", page.Find(minDecksCell).TextContent);
+            Assert.Empty(page.FindAll(pendingNotice));
+        });
+    }
+
+    /// <summary>Selecting another builder clears the pending deck change notice.</summary>
+    [Fact]
+    public async Task CreatorProfilePage_PickDifferentBuilder_ClearsPendingNotice()
+    {
+        _fixtures.Creators.Seed(("Alpha", "https://youtube.com/@Alpha"));
+        _fixtures.Resolver.Identities["Alpha"] = new CreatorIdentity("alpha", [], [], []);
+        var page = await RenderWithTwoMeasuredAccountsAsync(
+            (_, _, _) => throw new InvalidOperationException("Unexpected cache-only measurement."));
+
+        page.Find("[data-label=Include] input").Change(false);
+        page.WaitForAssertion(() => Assert.Single(page.FindAll("p[role=status]")));
+
+        page.Find("#creator-profile-saved-creator").Change("alpha");
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("alpha", page.Find("#creator-profile-slug").GetAttribute("value"));
+            Assert.Empty(page.FindAll("p[role=status]"));
+        });
+    }
+
+    /// <summary>A refused deck change shows its error without marking the measurement pending.</summary>
+    [Fact]
+    public async Task CreatorProfilePage_DeckChangeRejected_ShowsErrorWithoutPendingNotice()
+    {
+        var suppressionStore = new FakeCreatorSuppressionStore();
+        var page = await RenderWithTwoMeasuredAccountsAsync(
+            (_, _, _) => throw new InvalidOperationException("Unexpected cache-only measurement."), suppressionStore);
+        suppressionStore.Suppressed.Add("sample");
+
+        page.Find("[data-label=Include] input").Change(false);
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("This creator is suppressed and cannot be rebuilt.",
+                page.Find("[aria-labelledby=creator-profile-decks] [role=alert]").TextContent);
+            Assert.Empty(page.FindAll("p[role=status]"));
+        });
+    }
+
+    /// <summary>Reloads curation from the store when a deck change throws.</summary>
+    [Fact]
+    public async Task CreatorProfilePage_DeckChangeFails_ShowsErrorAndReloadsRows()
+    {
+        var suppressionStore = new FakeCreatorSuppressionStore();
+        var page = await RenderWithTwoMeasuredAccountsAsync(
+            (_, _, _) => throw new InvalidOperationException("Unexpected measurement."), suppressionStore);
+
+        Assert.DoesNotContain(page.FindAll("[data-label=Reason]"), reason => reason.TextContent == "Excluded by owner");
+        Assert.True(await _fixtures.DeckDatabase.Cache.SetIncludedOverrideAsync("sample", "deck-1", false));
+        suppressionStore.ReadException = new InvalidOperationException("Suppression check failed.");
+
+        page.Find("[data-label=Include] input").Change(false);
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("Could not complete the deck change.",
+                page.Find("[aria-labelledby=creator-profile-decks] [role=alert]").TextContent);
+            Assert.Contains(page.FindAll("[data-label=Reason]"), reason => reason.TextContent == "Excluded by owner");
+        });
+    }
+
+    private async Task<IRenderedComponent<CreatorProfile>> RenderWithTwoMeasuredAccountsAsync(
+        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> measureFromCacheAsync,
+        FakeCreatorSuppressionStore? suppressionStore = null,
+        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? buildDetailedAsync = null)
+    {
+        var database = _fixtures.DeckDatabase;
+        await database.Sources.UpsertAsync(new CreatorProfileSource
         {
             Slug = "sample",
             Platform = "archidekt",
             ProfileUsername = "user",
             UpdatedUtc = DateTimeOffset.UnixEpoch,
         });
-        await _fixtures.Sources.AddAccountAsync(new CreatorProfileAccount
+        await database.Sources.AddAccountAsync(new CreatorProfileAccount
         {
             Slug = "sample",
             Platform = "moxfield",
             Username = "other",
             AddedUtc = DateTimeOffset.UnixEpoch.AddDays(1),
         });
+        Assert.True(await database.Cache.UpsertForAccountAsync(CreateCachedDeck("deck-1", "archidekt"), "user"));
+        Assert.True(await database.Cache.UpsertForAccountAsync(CreateCachedDeck("deck-2", "moxfield"), "other"));
+        Services.AddSingleton(new CreatorProfileLinkService(database.Sources, _fixtures.Profiles,
+            NullLogger<CreatorProfileLinkService>.Instance));
         Services.AddSingleton(CreatorProfileCoordinatorTests.Build(
-            store: _fixtures.Sources, measureFromCacheAsync: measureFromCacheAsync));
+            store: database.Sources, buildDetailedAsync: buildDetailedAsync, measureFromCacheAsync: measureFromCacheAsync,
+            curationStore: database.Cache,
+            suppressionStore: suppressionStore));
 
         var page = Render<CreatorProfile>();
         page.Find("#creator-profile-slug").Change("sample");
@@ -474,11 +712,24 @@ public sealed class CreatorProfilePageTests : BunitContext
         page.WaitForAssertion(() =>
         {
             Assert.Equal("12.346", page.Find("[aria-labelledby=creator-profile-metrics] [data-label=Value]").TextContent);
-            Assert.Equal(2, page.FindAll("[aria-labelledby=creator-profile-decks] [data-label='Deck Id']").Count);
+            Assert.Equal(2, page.FindAll("[aria-labelledby=creator-profile-decks] [data-label='Deck']").Count);
             Assert.Equal(2, page.FindAll("#creator-profile-accounts button.btn-outline-danger").Count);
         });
         return page;
     }
 
-    private string RenderModel(CreatorProfileViewModel model) => Render<CreatorProfileForm>(p => p.Add(x => x.Model, model)).Markup;
+    private static CreatorDeckCacheEntry CreateCachedDeck(string deckId, string platform) => new()
+    {
+        CreatorSlug = "sample",
+        DeckId = deckId,
+        Platform = platform,
+        ContentHash = deckId,
+        Size = 100,
+        ConfidenceMarker = "ok",
+        Entries = [],
+        CachedUtc = DateTimeOffset.UnixEpoch
+    };
+
+    private string RenderModel(CreatorProfileViewModel model) => Render<CreatorProfileForm>(p => p.Add(x => x.Model, model)
+        .Add(x => x.CurationSlug, string.IsNullOrEmpty(model.Slug) ? null : model.Slug)).Markup;
 }

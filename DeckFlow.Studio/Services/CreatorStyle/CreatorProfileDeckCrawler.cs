@@ -24,6 +24,7 @@ public sealed class CreatorProfileDeckCrawler
     private readonly MoxfieldRequestPacer _moxfieldPacer;
     private readonly ICreatorProfileSourceStore _profileSourceStore;
     private readonly ICreatorDeckCacheStore _deckCacheStore;
+    private readonly ICreatorDeckCurationStore _curationStore;
     private readonly ILogger<CreatorProfileDeckCrawler> _logger;
     private readonly TimeSpan _freshnessWindow;
     private readonly Func<DateTimeOffset> _nowUtc;
@@ -40,6 +41,7 @@ public sealed class CreatorProfileDeckCrawler
         MoxfieldRequestPacer moxfieldPacer,
         ICreatorProfileSourceStore profileSourceStore,
         ICreatorDeckCacheStore deckCacheStore,
+        ICreatorDeckCurationStore curationStore,
         ILogger<CreatorProfileDeckCrawler>? logger = null,
         TimeSpan? freshnessWindow = null,
         Func<DateTimeOffset>? nowUtc = null,
@@ -52,6 +54,7 @@ public sealed class CreatorProfileDeckCrawler
         ArgumentNullException.ThrowIfNull(moxfieldPacer);
         ArgumentNullException.ThrowIfNull(profileSourceStore);
         ArgumentNullException.ThrowIfNull(deckCacheStore);
+        ArgumentNullException.ThrowIfNull(curationStore);
         _archidektOwnerClient = archidektOwnerClient;
         _archidektDeckImporter = archidektDeckImporter;
         _moxfieldOwnerClient = moxfieldOwnerClient;
@@ -59,6 +62,7 @@ public sealed class CreatorProfileDeckCrawler
         _moxfieldPacer = moxfieldPacer;
         _profileSourceStore = profileSourceStore;
         _deckCacheStore = deckCacheStore;
+        _curationStore = curationStore;
         _logger = logger ?? NullLogger<CreatorProfileDeckCrawler>.Instance;
         _freshnessWindow = freshnessWindow ?? TimeSpan.FromHours(24);
         _nowUtc = nowUtc ?? (() => DateTimeOffset.UtcNow);
@@ -85,6 +89,9 @@ public sealed class CreatorProfileDeckCrawler
         var memberships = await _deckCacheStore.GetMembershipsAsync(creatorSlug, cancellationToken).ConfigureAwait(false);
         var samples = new List<CreatorDeckSample>();
         var sampledDecks = new HashSet<(string Platform, string DeckId)>();
+        var importedDecks = new HashSet<(string Platform, string DeckId)>();
+        var manualDecks = await _curationStore.GetManualDecksAsync(creatorSlug, cancellationToken).ConfigureAwait(false);
+        HashSet<(string Platform, string DeckId)> manualDeckKeys = manualDecks.Select(deck => (deck.Platform, deck.DeckId)).ToHashSet();
         var refusedDeckIds = new HashSet<string>(StringComparer.Ordinal);
         var stampedAnyAccount = false;
         foreach (var account in accounts)
@@ -103,13 +110,9 @@ public sealed class CreatorProfileDeckCrawler
             else
             {
                 var platformRows = cacheEntries.Where(entry => entry.Platform == account.Platform).ToArray();
-                var context = new AccountCrawlContext(source, account, platformRows, ownedDeckIds, refusedDeckIds, forceRefresh, cancellationToken);
-                AccountCrawlResult crawl = account.Platform switch
-                {
-                    CreatorPlatforms.Moxfield => await CrawlMoxfieldAsync(context).ConfigureAwait(false),
-                    CreatorPlatforms.Archidekt => await CrawlArchidektAsync(context).ConfigureAwait(false),
-                    _ => throw new InvalidOperationException($"Unsupported creator platform '{account.Platform}'.")
-                };
+                var context = new AccountCrawlContext(source, account, platformRows, ownedDeckIds, refusedDeckIds,
+                    importedDecks, manualDeckKeys, forceRefresh, cancellationToken);
+                var crawl = await CrawlAccountAsync(context).ConfigureAwait(false);
 
                 accountSamples = crawl.Samples;
                 if (crawl.ListingCompleted && !crawl.HasUncachedSample)
@@ -133,10 +136,23 @@ public sealed class CreatorProfileDeckCrawler
             await _profileSourceStore.SetLastCrawledAsync(creatorSlug, _nowUtc(), cancellationToken).ConfigureAwait(false);
         }
 
+        if (forceRefresh)
+        {
+            foreach (var deck in manualDecks)
+            {
+                // Why: An account import already fetched this exact platform deck during this crawl.
+                if (!importedDecks.Contains((deck.Platform, deck.DeckId)))
+                {
+                    await RefreshManualDeckAsync(source.Slug, deck, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        await AppendManualSamplesAsync(source, sampledDecks, samples, cacheEntries: null, cancellationToken).ConfigureAwait(false);
         return samples;
     }
 
-    /// <summary>Serves the cached decks owned by the builder's current accounts.</summary>
+    /// <summary>Serves the builder's cached account and manual decks.</summary>
     /// <param name="creatorSlug">Creator slug.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The cached samples, with each deck included once.</returns>
@@ -161,7 +177,179 @@ public sealed class CreatorProfileDeckCrawler
             AppendUniqueSamples(accountSamples, account.Platform, sampledDecks, samples);
         }
 
+        await AppendManualSamplesAsync(source, sampledDecks, samples, cacheEntries, cancellationToken).ConfigureAwait(false);
         return samples;
+    }
+
+    /// <summary>Imports a supported deck URL and adds it to the builder's manual decks.</summary>
+    /// <param name="slug">Creator slug.</param>
+    /// <param name="deckUrl">An Archidekt or Moxfield deck URL.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The added deck identifier or an owner-facing error.</returns>
+    public async Task<ManualDeckImportResult> ImportManualDeckAsync(string slug, string deckUrl, CancellationToken ct = default)
+    {
+        if (!Uri.TryCreate(deckUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return new("Enter an Archidekt or Moxfield deck URL.", null);
+        }
+
+        string platform;
+        string deckId;
+        if (DeckSourceHost.IsArchidekt(uri) && ArchidektApiUrl.TryGetDeckId(deckUrl, out deckId))
+        {
+            platform = CreatorPlatforms.Archidekt;
+        }
+        else if (DeckSourceHost.IsMoxfield(uri) && MoxfieldApiUrl.TryGetDeckId(deckUrl, out deckId))
+        {
+            platform = CreatorPlatforms.Moxfield;
+        }
+        else
+        {
+            return new("Enter a valid Archidekt or Moxfield deck URL.", null);
+        }
+
+        (CreatorProfileSource? source, IReadOnlyList<CreatorProfileAccount> _) =
+            await PrepareAccountsAsync(slug, ct).ConfigureAwait(false);
+        if (source is null)
+        {
+            return new("This builder has no supported profile source.", null);
+        }
+
+        (CreatorDeckCacheEntry? entry, string? error) = await ImportSingleDeckAsync(slug, platform, deckId, ct).ConfigureAwait(false);
+        if (entry is null)
+        {
+            return new(error, null);
+        }
+
+        if (entry.Size > StapleStripper.MaxDeckSize)
+        {
+            return new($"This deck has {entry.Size} cards. The maximum is {StapleStripper.MaxDeckSize}.", null);
+        }
+
+        if (!await _curationStore.AddManualDeckAsync(slug, entry, deckUrl, ct).ConfigureAwait(false))
+        {
+            return new("This deck could not be added because its ID is already in use.", null);
+        }
+
+        return new(null, deckId);
+    }
+
+    private async Task RefreshManualDeckAsync(string slug, CreatorManualDeck deck, CancellationToken cancellationToken)
+    {
+        (CreatorDeckCacheEntry? entry, string? error) = await ImportSingleDeckAsync(
+            slug, deck.Platform, deck.DeckId, cancellationToken).ConfigureAwait(false);
+        if (entry is null)
+        {
+            _logger.LogWarning("Could not refresh manual deck {DeckId} for {CreatorSlug}: {Error}", deck.DeckId, slug, error);
+            return;
+        }
+
+        if (entry.Size > StapleStripper.MaxDeckSize)
+        {
+            var skip = OversizedDeck(deck.Platform, string.Empty, deck.DeckId, entry.DeckName, entry.Size);
+            await _curationStore.ReplaceSkippedForAccountAsync(
+                slug, deck.Platform, string.Empty, [skip], merge: true, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Why: The guarded update leaves a deck removed during the import removed.
+        await _curationStore.RefreshManualDeckAsync(slug, entry, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task AppendManualSamplesAsync(
+        CreatorProfileSource source,
+        HashSet<(string Platform, string DeckId)> sampledDecks,
+        List<CreatorDeckSample> samples,
+        IReadOnlyList<CreatorDeckCacheEntry>? cacheEntries,
+        CancellationToken cancellationToken)
+    {
+        var manualDecks = await _curationStore.GetManualDecksAsync(source.Slug, cancellationToken).ConfigureAwait(false);
+        if (manualDecks.Count == 0)
+        {
+            return;
+        }
+
+        cacheEntries ??= await _deckCacheStore.GetByCreatorAsync(source.Slug, cancellationToken).ConfigureAwait(false);
+        var cacheByDeckId = cacheEntries.ToDictionary(entry => entry.DeckId, StringComparer.Ordinal);
+        foreach (var deck in manualDecks)
+        {
+            if (cacheByDeckId.TryGetValue(deck.DeckId, out var entry) && entry.Platform == deck.Platform)
+            {
+                AppendUniqueSamples([RebuildSampleFromCache(entry, source)], deck.Platform, sampledDecks, samples);
+            }
+        }
+    }
+
+    private async Task<(CreatorDeckCacheEntry? Entry, string? Error)> ImportSingleDeckAsync(
+        string slug, string platform, string deckId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            switch (platform)
+            {
+                case CreatorPlatforms.Archidekt:
+                    var archidekt = await _archidektDeckImporter.ImportWithNameAsync(deckId, cancellationToken).ConfigureAwait(false);
+                    return (CreateCacheEntry(slug, platform, deckId, archidekt.Entries, archidekt.DeckName), null);
+                case CreatorPlatforms.Moxfield:
+                    var moxfield = await ImportMoxfieldAsync(deckId, cancellationToken).ConfigureAwait(false);
+                    if (moxfield is null)
+                    {
+                        return (null, "Moxfield took too long to respond. Try importing again.");
+                    }
+
+                    if (moxfield.Source == MoxfieldImportSource.CommanderSpellbookFallback)
+                    {
+                        return (null, "Moxfield returned a fallback deck. Try importing again later.");
+                    }
+
+                    return (CreateCacheEntry(slug, platform, deckId, moxfield.Entries, moxfield.DeckName), null);
+                default:
+                    return (null, "This deck platform is unsupported.");
+            }
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Could not import {Platform} deck {DeckId} for {CreatorSlug}.", platform, deckId, slug);
+            return (null, "The deck could not be imported. Check the URL and try again.");
+        }
+    }
+
+    private async Task<MoxfieldImportResult?> ImportMoxfieldAsync(string deckId, CancellationToken cancellationToken)
+    {
+        using var importTimeout = new CancellationTokenSource(_moxfieldImportTimeout);
+        using var importCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, importTimeout.Token);
+        try
+        {
+            return await _moxfieldPacer.RunAsync(
+                ct => _moxfieldDeckImporter.ImportWithSourceAsync(deckId, ct), importCancellation.Token).ConfigureAwait(false);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested && importTimeout.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    private CreatorDeckCacheEntry CreateCacheEntry(
+        string slug, string platform, string deckId, IReadOnlyList<DeckEntry> importedEntries, string? name,
+        int? folderId = null, string? folderName = null)
+    {
+        // Why: The size limit and canonical hash both apply to the main deck.
+        var entries = CreatorMainDeck.GetEntries(importedEntries);
+        return new CreatorDeckCacheEntry
+        {
+            CreatorSlug = slug,
+            DeckId = deckId,
+            Platform = platform,
+            DeckName = name,
+            ContentHash = ComputeCanonicalHash(entries),
+            FolderId = folderId,
+            FolderName = folderName,
+            Size = entries.Sum(entry => entry.Quantity),
+            ConfidenceMarker = ConfidenceMarker,
+            Entries = entries,
+            CachedUtc = _nowUtc()
+        };
     }
 
     private async Task<(CreatorProfileSource? Source, IReadOnlyList<CreatorProfileAccount> Accounts)> PrepareAccountsAsync(
@@ -238,17 +426,68 @@ public sealed class CreatorProfileDeckCrawler
         IReadOnlyList<CreatorDeckCacheEntry> CacheEntries,
         HashSet<string> OwnedDeckIds,
         HashSet<string> RefusedDeckIds,
+        HashSet<(string Platform, string DeckId)> ImportedDecks,
+        HashSet<(string Platform, string DeckId)> ManualDecks,
         bool ForceRefresh,
-        CancellationToken CancellationToken);
+        CancellationToken CancellationToken)
+    {
+        public List<CreatorSkippedDeck> Skipped { get; init; } = [];
+        public List<(string DeckId, string? Name)> ReusedDecks { get; init; } = [];
+    }
 
     private sealed record AccountCrawlResult(
         IReadOnlyList<CreatorDeckSample> Samples,
         bool ListingCompleted,
-        bool HasUncachedSample);
+        bool HasUncachedSample,
+        bool ListingTruncated = false);
+
+    private async Task<AccountCrawlResult> CrawlAccountAsync(AccountCrawlContext context)
+    {
+        var account = context.Account;
+        AccountCrawlResult result;
+        try
+        {
+            result = account.Platform switch
+            {
+                CreatorPlatforms.Moxfield => await CrawlMoxfieldAsync(context).ConfigureAwait(false),
+                CreatorPlatforms.Archidekt => await CrawlArchidektAsync(context).ConfigureAwait(false),
+                _ => throw new InvalidOperationException($"Unsupported creator platform '{account.Platform}'.")
+            };
+        }
+        catch (Exception) when (!context.CancellationToken.IsCancellationRequested && context.Skipped.Count > 0)
+        {
+            await SaveAccountSkipsAsync(context, merge: true).ConfigureAwait(false);
+            throw;
+        }
+
+        if (result.ListingCompleted || context.Skipped.Count > 0)
+        {
+            // Why: Partial listings only establish facts about decks seen before truncation or failure.
+            await SaveAccountSkipsAsync(context, merge: !result.ListingCompleted || result.ListingTruncated).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    private Task<bool> SaveAccountSkipsAsync(AccountCrawlContext context, bool merge)
+        => _curationStore.ReplaceSkippedForAccountAsync(context.Source.Slug, context.Account.Platform,
+            context.Account.Username, context.Skipped, merge, context.CancellationToken);
+
+    private CreatorSkippedDeck OversizedDeck(string platform, string username, string deckId, string? name, int size)
+        => new()
+        {
+            Platform = platform,
+            AccountUsername = username,
+            DeckId = deckId,
+            DeckName = name,
+            CardCount = size,
+            Reason = "oversized",
+            SeenUtc = _nowUtc()
+        };
 
     private async Task<AccountCrawlResult> CrawlArchidektAsync(AccountCrawlContext context)
     {
-        var (source, account, cacheEntries, ownedDeckIds, refusedDeckIds, forceRefresh, cancellationToken) = context;
+        var (source, account, cacheEntries, _, refusedDeckIds, importedDecks, manualDecks, forceRefresh, cancellationToken) = context;
         var creatorSlug = source.Slug;
         var resolvedUsername = await _archidektOwnerClient.ResolveUsernameAsync(account.Username, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(resolvedUsername))
@@ -261,13 +500,21 @@ public sealed class CreatorProfileDeckCrawler
         }
 
         var listing = await _archidektOwnerClient.ListDeckSummariesAsync(resolvedUsername, cancellationToken).ConfigureAwait(false);
+        // Why: Failed pagination still returns summaries collected from earlier pages.
+        foreach (var summary in listing.Decks)
+        {
+            if (summary.Size > StapleStripper.MaxDeckSize)
+            {
+                context.Skipped.Add(OversizedDeck(account.Platform, account.Username, summary.Id, summary.Name, summary.Size));
+            }
+        }
+
         if (listing.HasUpstreamFailure)
         {
             _logger.LogWarning("Archidekt enumeration failed for {CreatorSlug}; leaving freshness stamp untouched.", creatorSlug);
-            return new AccountCrawlResult(RebuildOwnedSamples(cacheEntries, account, ownedDeckIds, source), false, false);
+            return new AccountCrawlResult(RebuildOwnedSamples(cacheEntries, account, context.OwnedDeckIds, source), false, false);
         }
 
-        var deckIdsToAttribute = new List<string>();
         var cacheByDeckId = cacheEntries.ToDictionary(entry => entry.DeckId, StringComparer.Ordinal);
         var samples = new List<CreatorDeckSample>();
         var hasUncachedSample = false;
@@ -286,45 +533,32 @@ public sealed class CreatorProfileDeckCrawler
                 var sample = RebuildSampleFromCache(cachedEntry, source);
                 if (sample.CardCount <= StapleStripper.MaxDeckSize)
                 {
-                    AddCachedSample(sample, deckIdsToAttribute, ownedDeckIds, samples);
+                    AddValidCachedSample(context, sample, summary.Name, samples);
                 }
 
                 continue;
             }
 
-            var importedEntries = await _archidektDeckImporter.ImportAsync(summary.Id, cancellationToken).ConfigureAwait(false);
-            // Why: StapleStripper.FilterOversized sums every board downstream, so cache only the main deck.
-            var entries = CreatorMainDeck.GetEntries(importedEntries);
-            var size = entries.Sum(entry => entry.Quantity);
-            if (size > StapleStripper.MaxDeckSize)
+            importedDecks.Add((account.Platform, summary.Id));
+            var imported = await _archidektDeckImporter.ImportWithNameAsync(summary.Id, cancellationToken).ConfigureAwait(false);
+            cacheByDeckId.TryGetValue(summary.Id, out var existing);
+            var manual = manualDecks.Contains((account.Platform, summary.Id));
+            // Why: A refresh through the account listing must also preserve existing manual-deck folders.
+            var cacheEntry = CreateCacheEntry(creatorSlug, account.Platform, summary.Id, imported.Entries,
+                imported.DeckName ?? summary.Name, (manual ? existing?.FolderId : null) ?? summary.ParentFolderId,
+                (manual ? existing?.FolderName : null) ?? summary.ParentFolderName);
+            if (cacheEntry.Size > StapleStripper.MaxDeckSize)
             {
-                // Why: warm reads return every cache row, so oversized decks must never be cached.
-                _logger.LogDebug("Skipping oversized Archidekt deck {DeckId} for {CreatorSlug} with {CardCount} cards.", summary.Id, creatorSlug, size);
+                context.Skipped.Add(OversizedDeck(account.Platform, account.Username, summary.Id, cacheEntry.DeckName, cacheEntry.Size));
+                _logger.LogDebug("Skipping oversized Archidekt deck {DeckId} for {CreatorSlug} with {CardCount} cards.", summary.Id, creatorSlug, cacheEntry.Size);
                 continue;
             }
 
-            var contentHash = ComputeCanonicalHash(entries);
-            cacheByDeckId.TryGetValue(summary.Id, out var cachedEntryForHashCompare);
-            if (cachedEntryForHashCompare is not null && string.Equals(cachedEntryForHashCompare.ContentHash, contentHash, StringComparison.Ordinal))
+            if (existing is not null && string.Equals(existing.ContentHash, cacheEntry.ContentHash, StringComparison.Ordinal))
             {
-                // Why: The import confirms the content; attribution preserves the original cache timestamp.
-                AddCachedSample(RebuildSampleFromCache(cachedEntryForHashCompare, source), deckIdsToAttribute, ownedDeckIds, samples);
+                AddValidCachedSample(context, RebuildSampleFromCache(existing, source), cacheEntry.DeckName, samples);
                 continue;
             }
-
-            var cacheEntry = new CreatorDeckCacheEntry
-            {
-                CreatorSlug = creatorSlug,
-                DeckId = summary.Id,
-                Platform = account.Platform,
-                ContentHash = contentHash,
-                FolderId = summary.ParentFolderId,
-                FolderName = summary.ParentFolderName,
-                Size = size,
-                ConfidenceMarker = ConfidenceMarker,
-                Entries = entries,
-                CachedUtc = _nowUtc()
-            };
 
             if (!await TryCacheImportedDeckAsync(cacheEntry, account, refusedDeckIds, cancellationToken).ConfigureAwait(false))
             {
@@ -333,22 +567,30 @@ public sealed class CreatorProfileDeckCrawler
             samples.Add(RebuildSampleFromCache(cacheEntry, source));
         }
 
-        await FlushAttributionsAsync(source, account, deckIdsToAttribute, cancellationToken).ConfigureAwait(false);
+        await FlushAttributionsAsync(context).ConfigureAwait(false);
         return new AccountCrawlResult(samples, true, hasUncachedSample);
     }
 
     private async Task<AccountCrawlResult> CrawlMoxfieldAsync(AccountCrawlContext context)
     {
-        var (source, account, cacheEntries, ownedDeckIds, refusedDeckIds, forceRefresh, cancellationToken) = context;
+        var (source, account, cacheEntries, ownedDeckIds, refusedDeckIds, importedDecks, manualDecks, forceRefresh, cancellationToken) = context;
         var creatorSlug = source.Slug;
         var listing = await _moxfieldOwnerClient.ListDeckSummariesAsync(account.Username, cancellationToken).ConfigureAwait(false);
+        // Why: The listing can establish an oversized deck even if another deck's import fails.
+        foreach (var summary in listing.Decks)
+        {
+            if (summary.MainboardCount is int listingSize && listingSize > StapleStripper.MaxDeckSize)
+            {
+                context.Skipped.Add(OversizedDeck(account.Platform, account.Username, summary.PublicId, summary.Name, listingSize));
+            }
+        }
+
         if (listing.HasUpstreamFailure)
         {
             _logger.LogWarning("Moxfield enumeration failed for {CreatorSlug}; leaving freshness stamp untouched.", creatorSlug);
             return new AccountCrawlResult(RebuildOwnedSamples(cacheEntries, account, ownedDeckIds, source), false, false);
         }
 
-        var deckIdsToAttribute = new List<string>();
         var cacheByDeckId = cacheEntries.ToDictionary(entry => entry.DeckId, StringComparer.Ordinal);
         var samples = new List<CreatorDeckSample>();
         var hasUncachedSample = false;
@@ -366,67 +608,47 @@ public sealed class CreatorProfileDeckCrawler
                 var sample = RebuildSampleFromCache(cachedEntry, source);
                 if (sample.CardCount <= StapleStripper.MaxDeckSize)
                 {
-                    AddCachedSample(sample, deckIdsToAttribute, ownedDeckIds, samples);
+                    AddValidCachedSample(context, sample, summary.Name, samples);
                 }
 
                 continue;
             }
 
-            using var importTimeout = new CancellationTokenSource(_moxfieldImportTimeout);
-            using var importCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, importTimeout.Token);
-            MoxfieldImportResult imported;
-            try
-            {
-                imported = await _moxfieldPacer.RunAsync(
-                    ct => _moxfieldDeckImporter.ImportWithSourceAsync(summary.PublicId, ct), importCancellation.Token).ConfigureAwait(false);
-            }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested && importTimeout.IsCancellationRequested)
+            importedDecks.Add((account.Platform, summary.PublicId));
+            var imported = await ImportMoxfieldAsync(summary.PublicId, cancellationToken).ConfigureAwait(false);
+            if (imported is null)
             {
                 _logger.LogWarning("Moxfield deck {DeckId} import timed out for {CreatorSlug}; stopping crawl and leaving freshness stamp untouched.", summary.PublicId, creatorSlug);
-                await FlushAttributionsAsync(source, account, deckIdsToAttribute, cancellationToken).ConfigureAwait(false);
+                await FlushAttributionsAsync(context).ConfigureAwait(false);
                 var fallback = await ServeListedCacheAsync(source, account, ownedDeckIds, listing, cancellationToken).ConfigureAwait(false);
                 return new AccountCrawlResult(fallback, false, hasUncachedSample);
             }
             if (imported.Source == MoxfieldImportSource.CommanderSpellbookFallback)
             {
                 _logger.LogWarning("Moxfield deck {DeckId} for {CreatorSlug} came from the Spellbook fallback; stopping crawl and leaving freshness stamp untouched.", summary.PublicId, creatorSlug);
-                await FlushAttributionsAsync(source, account, deckIdsToAttribute, cancellationToken).ConfigureAwait(false);
+                await FlushAttributionsAsync(context).ConfigureAwait(false);
                 var fallback = await ServeListedCacheAsync(source, account, ownedDeckIds, listing, cancellationToken).ConfigureAwait(false);
                 return new AccountCrawlResult(fallback, false, hasUncachedSample);
             }
 
             // Why: StapleStripper.FilterOversized sums every board downstream, so the stored set must already be the main deck (l8z D-01).
-            var entries = CreatorMainDeck.GetEntries(imported.Entries);
-            var size = entries.Sum(entry => entry.Quantity);
-            if (size > StapleStripper.MaxDeckSize)
+            cacheByDeckId.TryGetValue(summary.PublicId, out var existing);
+            var manual = manualDecks.Contains((account.Platform, summary.PublicId));
+            var cacheEntry = CreateCacheEntry(creatorSlug, account.Platform, summary.PublicId, imported.Entries,
+                imported.DeckName ?? summary.Name, manual ? existing?.FolderId : null, manual ? existing?.FolderName : null);
+            if (cacheEntry.Size > StapleStripper.MaxDeckSize)
             {
-                // Why: warm reads return every cache row, so oversized decks must never be cached.
-                _logger.LogDebug("Skipping oversized Moxfield deck {DeckId} for {CreatorSlug} with {CardCount} cards.", summary.PublicId, creatorSlug, size);
+                context.Skipped.Add(OversizedDeck(account.Platform, account.Username, summary.PublicId, cacheEntry.DeckName, cacheEntry.Size));
+                _logger.LogDebug("Skipping oversized Moxfield deck {DeckId} for {CreatorSlug} with {CardCount} cards.", summary.PublicId, creatorSlug, cacheEntry.Size);
                 continue;
             }
 
-            var contentHash = ComputeCanonicalHash(entries);
-            cacheByDeckId.TryGetValue(summary.PublicId, out var cachedEntryForHashCompare);
-            if (cachedEntryForHashCompare is not null && string.Equals(cachedEntryForHashCompare.ContentHash, contentHash, StringComparison.Ordinal))
+            if (existing is not null && string.Equals(existing.ContentHash, cacheEntry.ContentHash, StringComparison.Ordinal))
             {
-                // Why: The import confirms the content; attribution preserves the original cache timestamp.
-                AddCachedSample(RebuildSampleFromCache(cachedEntryForHashCompare, source), deckIdsToAttribute, ownedDeckIds, samples);
+                AddValidCachedSample(context, RebuildSampleFromCache(existing, source), cacheEntry.DeckName, samples);
                 continue;
             }
 
-            var cacheEntry = new CreatorDeckCacheEntry
-            {
-                CreatorSlug = creatorSlug,
-                DeckId = summary.PublicId,
-                Platform = account.Platform,
-                ContentHash = contentHash,
-                FolderId = null,
-                FolderName = null,
-                Size = size,
-                ConfidenceMarker = ConfidenceMarker,
-                Entries = entries,
-                CachedUtc = _nowUtc()
-            };
             if (await TryCacheImportedDeckAsync(cacheEntry, account, refusedDeckIds, cancellationToken).ConfigureAwait(false))
             {
                 ownedDeckIds.Add(cacheEntry.DeckId);
@@ -438,7 +660,7 @@ public sealed class CreatorProfileDeckCrawler
             samples.Add(RebuildSampleFromCache(cacheEntry, source));
         }
 
-        await FlushAttributionsAsync(source, account, deckIdsToAttribute, cancellationToken).ConfigureAwait(false);
+        await FlushAttributionsAsync(context).ConfigureAwait(false);
         if (listing.IsTruncated)
         {
             _logger.LogWarning("Moxfield listing for {CreatorSlug} was truncated; preserving cache rows not returned by the listing.", creatorSlug);
@@ -449,25 +671,33 @@ public sealed class CreatorProfileDeckCrawler
             await _deckCacheStore.PruneAccountAsync(
                 creatorSlug, account.Platform, account.Username, samples.Select(sample => sample.DeckId).ToArray(), cancellationToken).ConfigureAwait(false);
         }
-        return new AccountCrawlResult(samples, true, hasUncachedSample);
+        return new AccountCrawlResult(samples, true, hasUncachedSample, listing.IsTruncated);
     }
 
-    private static void AddCachedSample(
-        CreatorDeckSample sample, List<string> deckIdsToAttribute, HashSet<string> ownedDeckIds, List<CreatorDeckSample> samples)
+    private static void AddValidCachedSample(
+        AccountCrawlContext context, CreatorDeckSample sample, string? name, List<CreatorDeckSample> samples)
     {
-        // Why: Cache content can be shared across accounts, but each listing needs its own membership.
-        deckIdsToAttribute.Add(sample.DeckId);
-        ownedDeckIds.Add(sample.DeckId);
+        context.ReusedDecks.Add((sample.DeckId, name));
+        context.OwnedDeckIds.Add(sample.DeckId);
         samples.Add(sample);
     }
 
-    private async Task FlushAttributionsAsync(
-        CreatorProfileSource source, CreatorProfileAccount account, IReadOnlyCollection<string> deckIds, CancellationToken cancellationToken)
+    private async Task FlushAttributionsAsync(AccountCrawlContext context)
     {
-        // Why: Persist accepted memberships before serving fallback rows or pruning a complete listing.
-        if (deckIds.Count > 0)
+        if (context.ReusedDecks.Count == 0)
         {
-            await _deckCacheStore.AttributeAsync(source.Slug, account.Platform, account.Username, deckIds, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var account = context.Account;
+        var slug = context.Source.Slug;
+        var cancellationToken = context.CancellationToken;
+        var deckIds = context.ReusedDecks.Select(deck => deck.DeckId).ToArray();
+        // Why: A reused row needs a live membership before MarkValidAsync can clear a skip.
+        await _deckCacheStore.AttributeAsync(slug, account.Platform, account.Username, deckIds, cancellationToken).ConfigureAwait(false);
+        foreach ((string deckId, string? name) in context.ReusedDecks)
+        {
+            await _curationStore.MarkValidAsync(slug, account.Platform, deckId, name, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -531,6 +761,7 @@ public sealed class CreatorProfileDeckCrawler
         return new CreatorDeckSample
         {
             DeckId = entry.DeckId,
+            Platform = entry.Platform,
             Entries = entries,
             CardCount = entries.Sum(deckEntry => deckEntry.Quantity),
             FolderId = entry.FolderId,

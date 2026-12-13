@@ -437,6 +437,80 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task EnsureSchemaAsync_LegacyDb_AddsDeckNameAndCurationTables()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        await CreateLegacyCacheTableAsync(connection);
+
+        await _store.EnsureSchemaAsync();
+
+        Assert.Equal(1L, await ExecuteScalarAsync(connection, """
+            SELECT COUNT(*) FROM pragma_table_info('creator_deck_cache')
+             WHERE name = 'deck_name' AND type = 'TEXT' AND [notnull] = 0;
+            """));
+        Assert.Equal(4L, await ExecuteScalarAsync(connection, """
+            SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN (
+                'creator_deck_selection', 'creator_manual_deck', 'creator_skipped_deck', 'creator_deck_metric'
+            );
+            """));
+        Assert.Null(Assert.Single(await _store.GetByCreatorAsync("creator-a")).DeckName);
+    }
+
+    [Fact]
+    public async Task Upsert_NullDeckName_KeepsStoredName()
+    {
+        var entry = CreateDeckSet("creator-a")[0] with { DeckName = "Original" };
+        await _store.UpsertAsync(entry);
+
+        await _store.UpsertAsync(entry with { DeckName = null, ContentHash = "new hash" });
+
+        var actual = Assert.Single(await _store.GetByCreatorAsync(entry.CreatorSlug));
+        Assert.Equal("Original", actual.DeckName);
+        Assert.Equal("new hash", actual.ContentHash);
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_Phase1DbWithoutCurationTables_Succeeds()
+    {
+        await using var connection = await OpenDatabaseAsync();
+        await CreateLegacyCacheTableAsync(connection);
+        await CreatorDeckCacheStore.TryAddPlatformColumnAsync(connection);
+        await ExecuteSqlAsync(connection, """
+            CREATE TABLE creator_deck_membership (
+                creator_slug TEXT NOT NULL,
+                platform TEXT NOT NULL COLLATE NOCASE,
+                account_username TEXT NOT NULL COLLATE NOCASE,
+                deck_id TEXT NOT NULL,
+                PRIMARY KEY (creator_slug, platform, account_username, deck_id)
+            );
+            UPDATE creator_deck_cache SET platform = 'moxfield' WHERE creator_slug = 'creator-a';
+            INSERT INTO creator_deck_membership VALUES ('creator-a', 'moxfield', 'alice', 'd5');
+            """);
+        var sources = new CreatorProfileSourceStore(_dbPath);
+        await sources.UpsertAsync(new CreatorProfileSource
+        {
+            Slug = "creator-a",
+            Platform = "moxfield",
+            ProfileUsername = "alice",
+            UpdatedUtc = CachedUtc
+        });
+        await sources.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "creator-a",
+            Platform = "moxfield",
+            Username = "bob",
+            AddedUtc = CachedUtc
+        });
+
+        Assert.True(await sources.RemoveAccountAsync("creator-a", "moxfield", "alice"));
+
+        Assert.Equal("bob", Assert.Single(await sources.ListAccountsAsync("creator-a")).Username);
+        Assert.Equal("creator-b", await ExecuteScalarAsync(connection, "SELECT creator_slug FROM creator_deck_cache;"));
+        Assert.Equal(0L, await ExecuteScalarAsync(connection, "SELECT COUNT(*) FROM creator_deck_membership;"));
+        Assert.Equal(0L, await ExecuteScalarAsync(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'creator_deck_selection';"));
+    }
+
+    [Fact]
     public async Task EnsureSchemaAsync_ColumnAddedConcurrently_DoesNotThrow()
     {
         await using var firstConnection = await OpenDatabaseAsync();

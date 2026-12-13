@@ -27,6 +27,7 @@ else
                     <th scope="col">Name</th>
                     <th scope="col">Accounts</th>
                     <th scope="col">Decks</th>
+                    <th scope="col">Included</th>
                     <th scope="col">Last crawled</th>
                 </tr>
             </thead>
@@ -37,7 +38,8 @@ else
                         <td><a href="@($"creator-profile?slug={Uri.EscapeDataString(row.Builder.Slug)}")">@(string.IsNullOrWhiteSpace(row.Builder.DisplayName) ? row.Builder.Slug : row.Builder.DisplayName)</a></td>
                         <td>@(string.Join(", ", row.Builder.Accounts.Select(account => $"{account.Platform}: {account.Username}")))</td>
                         <td>@row.DeckCount</td>
-                        <td>@(row.Builder.LastCrawledUtc?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "never")</td>
+                        <td data-label="Included">@row.IncludedCount</td>
+                        <td data-label="Last crawled">@(row.Builder.LastCrawledUtc?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "never")</td>
                     </tr>
                 }
             </tbody>

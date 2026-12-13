@@ -6,5 +6,8 @@
 <p class="text-muted">Upsert a creator source, run crawl plus measurement, and render the current deck tendencies report.</p>
 <article class="content px-4">
     <CreatorProfileForm Model="_model" Run="RunAsync" Busy="_inFlight" Creators="_creators" OnCreatorPicked="PickCreatorAsync"
-                        Accounts="_accounts" OnRemoveAccount="RemoveAccountAsync" OnAddAccount="AddAccountAsync" AccountError="@_accountError" />
+                        Accounts="_accounts" OnRemoveAccount="RemoveAccountAsync" OnAddAccount="AddAccountAsync" AccountError="@_accountError"
+                        CurationSlug="@_curationSlug" DeckError="@_deckError" DeckChangesPending="@(_pendingDeckChangesSlug is not null)"
+                        OnSetDeckIncluded="SetDeckIncludedAsync"
+                        OnAddManualDeck="AddManualDeckAsync" OnRemoveManualDeck="RemoveManualDeckAsync" />
 </article>

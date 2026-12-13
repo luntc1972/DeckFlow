@@ -164,6 +164,48 @@ public sealed class CreatorPurgeStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteByCreatorAsync_RemovesAllCurationRows()
+    {
+        var store = new CreatorDeckCacheStore(_dbPath);
+        foreach (var slug in new[] { "elk-canon", "3-3-elk-old", "control-canon" })
+        {
+            var deck = CreateDeckCacheEntry(slug, "d1") with { Platform = "moxfield" };
+            Assert.True(await store.AddManualDeckAsync(slug, deck, "https://moxfield.com/decks/d1"));
+            Assert.True(await store.SetIncludedOverrideAsync(slug, deck.DeckId, true));
+            Assert.True(await store.ReplaceSkippedForAccountAsync(slug, "moxfield", "", [new CreatorSkippedDeck
+            {
+                DeckId = deck.DeckId,
+                Platform = "moxfield",
+                CardCount = 110,
+                Reason = "oversized",
+                SeenUtc = deck.CachedUtc
+            }], merge: true));
+            await store.ReplaceDeckMetricsAsync(slug, [new CreatorDeckMetricValue
+            {
+                DeckId = deck.DeckId,
+                Platform = "moxfield",
+                Metric = "ramp",
+                Value = 4,
+                MeasuredUtc = deck.CachedUtc
+            }]);
+        }
+
+        Assert.Equal(2, await store.DeleteByCreatorAsync(Target));
+
+        await using var connection = new SqliteConnection($"Data Source={Path.GetFullPath(_dbPath)}");
+        await connection.OpenAsync();
+        foreach (var table in new[] { "creator_deck_selection", "creator_manual_deck", "creator_skipped_deck", "creator_deck_metric" })
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = $"SELECT creator_slug FROM {table};";
+            await using var rows = await command.ExecuteReaderAsync();
+            Assert.True(await rows.ReadAsync());
+            Assert.Equal("control-canon", rows.GetString(0));
+            Assert.False(await rows.ReadAsync());
+        }
+    }
+
+    [Fact]
     public async Task CreatorProfileSourceStore_DeleteByCreatorAsync_RemovesCanonicalAndHistoricalSlugsOnly()
     {
         var store = new CreatorProfileSourceStore(_dbPath);

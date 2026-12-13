@@ -15,7 +15,7 @@ public sealed class DeckBuildersPageTests : BunitContext
     [Fact]
     public void DeckBuilders_ListsBuilderWithoutYouTubeCreator()
     {
-        // Why: Register only builder and cache stores so this page cannot rely on a YouTube creator.
+        // Why: Register only builder and deck stores so this page cannot rely on a YouTube creator.
         RegisterStores(new FakeCreatorProfileSourceStore(CreateSource("standalone")));
 
         var page = Render<DeckBuilders>();
@@ -25,7 +25,8 @@ public sealed class DeckBuildersPageTests : BunitContext
         Assert.Equal("standalone", link.TextContent);
         Assert.Equal("creator-profile?slug=standalone", link.GetAttribute("href"));
         Assert.Equal("0", row.QuerySelector("td:nth-child(3)")!.TextContent);
-        Assert.Equal("never", row.QuerySelector("td:nth-child(4)")!.TextContent);
+        Assert.Equal("never", row.QuerySelector("td[data-label='Last crawled']")!.TextContent);
+        Assert.Equal("0", row.QuerySelector("td[data-label=Included]")!.TextContent);
     }
 
     /// <summary>Displays the saved name, both accounts, the builder's cached deck count, and its latest crawl.</summary>
@@ -46,11 +47,56 @@ public sealed class DeckBuildersPageTests : BunitContext
 
         var page = Render<DeckBuilders>();
 
-        Assert.Equal(new[] { "Name", "Accounts", "Decks", "Last crawled" }, page.FindAll("thead th").Select(cell => cell.TextContent));
+        Assert.Equal(new[] { "Name", "Accounts", "Decks", "Included", "Last crawled" }, page.FindAll("thead th").Select(cell => cell.TextContent));
         Assert.Equal("Standalone Builder", page.Find("tbody a").TextContent);
         Assert.Equal("archidekt: first-account, moxfield: second-account", page.Find("tbody td:nth-child(2)").TextContent);
         Assert.Equal("2", page.Find("tbody td:nth-child(3)").TextContent);
-        Assert.Equal("2026-12-11 20:00:00 UTC", page.Find("tbody td:nth-child(4)").TextContent);
+        Assert.Equal("2026-12-11 20:00:00 UTC", page.Find("tbody td[data-label='Last crawled']").TextContent);
+        Assert.Equal("2", page.Find("tbody td[data-label=Included]").TextContent);
+    }
+
+    /// <summary>Counts stored decks using automatic exclusions, owner overrides and skipped observations.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task DeckBuildersPage_ShowsIncludedCount(bool autoExcludeForcedDeck, bool autoExcludeOwnerExcludedDeck)
+    {
+        using var database = new CreatorDeckTestDatabase();
+        var source = CreateSource("standalone");
+        await database.Sources.UpsertAsync(source);
+        foreach (string deckId in new[] { "default", "forced", "duplicate", "excluded", "oversized" })
+        {
+            Assert.True(await database.Cache.UpsertForAccountAsync(
+                CreateDeck(source.Slug, deckId) with { Platform = "archidekt" }, source.ProfileUsername));
+        }
+
+        // Why: Ignoring IncludedOverride changes the count when only one owner override affects it.
+        List<(string Platform, string DeckId, string Reason)> autoExclusions =
+            [("archidekt", "duplicate", "near-precon")];
+        if (autoExcludeForcedDeck)
+            autoExclusions.Add(("archidekt", "forced", "near-precon"));
+        if (autoExcludeOwnerExcludedDeck)
+            autoExclusions.Add(("archidekt", "excluded", "near-precon"));
+        await database.Cache.ReplaceAutoExclusionsAsync(source.Slug, autoExclusions);
+        Assert.True(await database.Cache.SetIncludedOverrideAsync(source.Slug, "forced", true));
+        Assert.True(await database.Cache.SetIncludedOverrideAsync(source.Slug, "excluded", false));
+        Assert.True(await database.Cache.SetIncludedOverrideAsync(source.Slug, "oversized", true));
+        Assert.True(await database.Cache.ReplaceSkippedForAccountAsync(source.Slug, "archidekt", source.ProfileUsername,
+            [new CreatorSkippedDeck { DeckId = "oversized", Platform = "archidekt", CardCount = 700, Reason = "oversized", SeenUtc = UpdatedUtc }],
+            merge: false));
+        Services.AddLogging();
+        Services.AddSingleton<ICreatorProfileSourceStore>(database.Sources);
+        Services.AddSingleton<ICreatorDeckCacheStore>(database.Cache);
+        Services.AddSingleton<ICreatorDeckCurationStore>(database.Cache);
+
+        var page = Render<DeckBuilders>();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("5", page.Find("tbody td:nth-child(3)").TextContent);
+            Assert.Equal("2", page.Find("tbody td[data-label=Included]").TextContent);
+        });
     }
 
     /// <summary>Shows the empty-state prompt with a link to Creator Profile.</summary>
@@ -83,6 +129,8 @@ public sealed class DeckBuildersPageTests : BunitContext
         Services.AddLogging();
         Services.AddSingleton<ICreatorProfileSourceStore>(sources);
         Services.AddSingleton<ICreatorDeckCacheStore>(new FakeDeckCacheStore(decks));
+        Services.AddSingleton(_ => new CreatorDeckTestDatabase());
+        Services.AddSingleton<ICreatorDeckCurationStore>(provider => provider.GetRequiredService<CreatorDeckTestDatabase>().Cache);
     }
 
     private static CreatorProfileSource CreateSource(string slug) => new()

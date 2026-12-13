@@ -16,6 +16,9 @@ public sealed record CreatorDeckCacheEntry
     /// <summary>Deck platform in lowercase, or null for a legacy row.</summary>
     public string? Platform { get; init; }
 
+    /// <summary>Deck display name when known.</summary>
+    public string? DeckName { get; init; }
+
     /// <summary>Canonical content hash for freshness checks.</summary>
     public required string ContentHash { get; init; }
 

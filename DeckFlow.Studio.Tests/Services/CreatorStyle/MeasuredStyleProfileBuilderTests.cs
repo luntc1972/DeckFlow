@@ -20,7 +20,528 @@ namespace DeckFlow.Studio.Tests.Services.CreatorStyle;
 /// </summary>
 public sealed class MeasuredStyleProfileBuilderTests
 {
+    private const string CurationSlug = "curation";
+    private const string CurationPlatform = BrambleSeedCorpusFixture.Platform;
+    private const string FirstDeckId = CurationSlug + "-current-1";
+    private const string BudgetDeckId = CurationSlug + "-budget-1";
+    private const string NearDuplicateId = CurationSlug + "-secondary-2";
+
+    private static readonly SortedDictionary<string, double> ExpectedNoExclusionsMetrics = new(StringComparer.Ordinal)
+    {
+        ["category_ratio:blink"] = 0.125d,
+        ["category_ratio:blink.Distribution.EffectiveSampleSize"] = 4d,
+        ["category_ratio:blink.Distribution.Max"] = 0.4d,
+        ["category_ratio:blink.Distribution.Mean"] = 0.125d,
+        ["category_ratio:blink.Distribution.Min"] = 0d,
+        ["category_ratio:blink.Distribution.StdDev"] = 0.1713913650100261d,
+        ["category_ratio:blink.NumDecks"] = 5d,
+        ["category_ratio:draw"] = 0.25d,
+        ["category_ratio:draw.Distribution.EffectiveSampleSize"] = 4d,
+        ["category_ratio:draw.Distribution.Max"] = 0.6d,
+        ["category_ratio:draw.Distribution.Mean"] = 0.25d,
+        ["category_ratio:draw.Distribution.Min"] = 0.2d,
+        ["category_ratio:draw.Distribution.StdDev"] = 0.1322875655532295d,
+        ["category_ratio:draw.NumDecks"] = 5d,
+        ["category_ratio:ramp"] = 0.07500000000000001d,
+        ["category_ratio:ramp.Distribution.EffectiveSampleSize"] = 4d,
+        ["category_ratio:ramp.Distribution.Max"] = 0.2d,
+        ["category_ratio:ramp.Distribution.Mean"] = 0.07500000000000001d,
+        ["category_ratio:ramp.Distribution.Min"] = 0d,
+        ["category_ratio:ramp.Distribution.StdDev"] = 0.09682458365518543d,
+        ["category_ratio:ramp.NumDecks"] = 5d,
+        ["category_ratio:removal"] = 0.1d,
+        ["category_ratio:removal.Distribution.EffectiveSampleSize"] = 4d,
+        ["category_ratio:removal.Distribution.Max"] = 0.2d,
+        ["category_ratio:removal.Distribution.Mean"] = 0.1d,
+        ["category_ratio:removal.Distribution.Min"] = 0d,
+        ["category_ratio:removal.Distribution.StdDev"] = 0.1d,
+        ["category_ratio:removal.NumDecks"] = 5d,
+        ["category_ratio:sacrifice"] = 0.05d,
+        ["category_ratio:sacrifice.Distribution.EffectiveSampleSize"] = 4d,
+        ["category_ratio:sacrifice.Distribution.Max"] = 0.2d,
+        ["category_ratio:sacrifice.Distribution.Mean"] = 0.05d,
+        ["category_ratio:sacrifice.Distribution.Min"] = 0d,
+        ["category_ratio:sacrifice.Distribution.StdDev"] = 0.08660254037844388d,
+        ["category_ratio:sacrifice.NumDecks"] = 5d,
+        ["category_ratio:tokens"] = 0.1d,
+        ["category_ratio:tokens.Distribution.EffectiveSampleSize"] = 4d,
+        ["category_ratio:tokens.Distribution.Max"] = 0.2d,
+        ["category_ratio:tokens.Distribution.Mean"] = 0.1d,
+        ["category_ratio:tokens.Distribution.Min"] = 0d,
+        ["category_ratio:tokens.Distribution.StdDev"] = 0.1d,
+        ["category_ratio:tokens.NumDecks"] = 5d,
+        ["category_ratio:value"] = 0.1d,
+        ["category_ratio:value.Distribution.EffectiveSampleSize"] = 4d,
+        ["category_ratio:value.Distribution.Max"] = 0.4d,
+        ["category_ratio:value.Distribution.Mean"] = 0.1d,
+        ["category_ratio:value.Distribution.Min"] = 0d,
+        ["category_ratio:value.Distribution.StdDev"] = 0.17320508075688776d,
+        ["category_ratio:value.NumDecks"] = 5d,
+        ["combo_density:included_per_deck"] = 0.25d,
+        ["combo_density:included_per_deck.Distribution.EffectiveSampleSize"] = 4d,
+        ["combo_density:included_per_deck.Distribution.Max"] = 1d,
+        ["combo_density:included_per_deck.Distribution.Mean"] = 0.25d,
+        ["combo_density:included_per_deck.Distribution.Min"] = 0d,
+        ["combo_density:included_per_deck.Distribution.StdDev"] = 0.4330127018922193d,
+        ["combo_density:included_per_deck.NumDecks"] = 5d,
+        ["karsten:health_score"] = 0d,
+        ["karsten:health_score.Distribution.EffectiveSampleSize"] = 4d,
+        ["karsten:health_score.Distribution.Max"] = 0d,
+        ["karsten:health_score.Distribution.Mean"] = 0d,
+        ["karsten:health_score.Distribution.Min"] = 0d,
+        ["karsten:health_score.Distribution.StdDev"] = 0d,
+        ["karsten:health_score.NumDecks"] = 5d,
+        ["karsten:land_delta"] = 37.54552916666667d,
+        ["karsten:land_delta.Distribution.EffectiveSampleSize"] = 4d,
+        ["karsten:land_delta.Distribution.Max"] = 38.32260000000001d,
+        ["karsten:land_delta.Distribution.Mean"] = 37.54552916666667d,
+        ["karsten:land_delta.Distribution.Min"] = 36.9014d,
+        ["karsten:land_delta.Distribution.StdDev"] = 0.5320765593897964d,
+        ["karsten:land_delta.NumDecks"] = 5d,
+        ["karsten:target_lands"] = 24.204470833333332d,
+        ["karsten:target_lands.Distribution.EffectiveSampleSize"] = 4d,
+        ["karsten:target_lands.Distribution.Max"] = 25.098599999999998d,
+        ["karsten:target_lands.Distribution.Mean"] = 24.204470833333332d,
+        ["karsten:target_lands.Distribution.Min"] = 23.30935d,
+        ["karsten:target_lands.Distribution.StdDev"] = 0.7369978844737274d,
+        ["karsten:target_lands.NumDecks"] = 5d,
+        ["lift:blink|tokens"] = 4.999999999999999d,
+        ["lift:blink|tokens.NumDecks"] = 5d,
+        ["lift:draw|ramp"] = 2d,
+        ["lift:draw|ramp.NumDecks"] = 5d,
+        ["lift:draw|removal"] = 3.3333333333333335d,
+        ["lift:draw|removal.NumDecks"] = 5d,
+    };
+
     private static void ClearPool(string path) => SqliteConnection.ClearPool(new SqliteConnection($"Data Source={Path.GetFullPath(path)}"));
+
+    [Fact]
+    public async Task MeasureAsync_NoExclusions_MatchesPreviousMetrics()
+    {
+        const string slug = "baseline-capture";
+        const string nearDuplicateId = "snail-secondary-2";
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await TestHarness.CreateAsync(now);
+
+        // Why: Omitting the near-duplicate leaves five distinct decks across all three weighted folders.
+        IReadOnlyList<CreatorDeckSample> samples = BrambleSeedCorpusFixture.Samples
+            .Where(sample => sample.DeckId != nearDuplicateId)
+            .OrderBy(sample => sample.DeckId, StringComparer.Ordinal)
+            .ToArray();
+
+        // Why: All listings share the Archidekt platform, so ordinal ID order matches (platform, deck id) order.
+        IReadOnlyList<ArchidektDeckSummary> summaries = BrambleSeedCorpusFixture.DeckSummaries
+            .Where(summary => summary.Id != nearDuplicateId)
+            .OrderBy(summary => summary.Id, StringComparer.Ordinal)
+            .ToArray();
+        await harness.SeedSourceAsync(slug, slug, summaries, samples);
+        await harness.SeedCategoriesAsync();
+        await harness.SeedBaselineAsync();
+
+        // Why: Give the Teysa deck an included combo so the baseline captures nonzero combo density.
+        var comboService = new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>(StringComparer.Ordinal)
+        {
+            ["builder-general-current-1"] = new CommanderSpellbookResult(
+                [new SpellbookCombo(["Viscera Seer"], ["Loop"], "Loop line")],
+                [])
+        });
+        var builder = harness.CreateBuilder(comboService);
+        await builder.BuildDetailedAsync(slug, BrambleSeedCorpusFixture.Platform);
+
+        // Why: Read back the numeric fields saved by the profile store so the baseline covers the round trip.
+        CreatorStyleProfile? stored = await harness.ProfileStore.GetBySlugAsync(slug);
+        Assert.NotNull(stored);
+        var actual = new SortedDictionary<string, double>(StringComparer.Ordinal);
+        foreach (MeasuredMetric metric in stored.MeasuredMetrics)
+        {
+            actual.Add(metric.Metric, metric.Value);
+            actual.Add($"{metric.Metric}.NumDecks", metric.NumDecks);
+            if (metric.Distribution is MetricDistribution distribution)
+            {
+                actual.Add($"{metric.Metric}.Distribution.Mean", distribution.Mean);
+                actual.Add($"{metric.Metric}.Distribution.Min", distribution.Min);
+                actual.Add($"{metric.Metric}.Distribution.Max", distribution.Max);
+                actual.Add($"{metric.Metric}.Distribution.StdDev", distribution.StdDev);
+                if (distribution.EffectiveSampleSize is double effectiveSampleSize)
+                {
+                    actual.Add($"{metric.Metric}.Distribution.EffectiveSampleSize", effectiveSampleSize);
+                }
+            }
+        }
+
+        // Why: Round-trip double literals let the first failure seed the expected dictionary without rounding.
+        string initializer = string.Join(
+            Environment.NewLine,
+            actual.Select(entry => FormattableString.Invariant($"    [\"{entry.Key}\"] = {entry.Value:R}d,")));
+        Assert.True(
+            ExpectedNoExclusionsMetrics.SequenceEqual(actual),
+            $"Persisted metrics differ from the baseline. Actual C# initializer:{Environment.NewLine}{{{Environment.NewLine}{initializer}{Environment.NewLine}}}");
+    }
+
+    /// <summary>Verifies that an automatic reason excludes a near-duplicate by default.</summary>
+    [Fact]
+    public async Task MeasureAsync_NearDuplicate_ExcludedByDefaultWithReason()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        var builder = CreateCurationBuilder(harness);
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+
+        // Why: Six decks are eligible for measurement before the automatic exclusion removes one.
+        Assert.Equal(5, result.Profile.MinDecks);
+        Assert.False(result.Profile.InsufficientSample);
+        Assert.Equal(NearDuplicateId, Assert.Single(result.ExcludedDeckIds));
+        Assert.DoesNotContain(result.Samples, sample => sample.DeckId == NearDuplicateId);
+        CreatorDeckSelection selection = Assert.Single(await harness.CacheStore.GetSelectionsAsync(CurationSlug));
+        Assert.Equal(NearDuplicateId, selection.DeckId);
+        Assert.Equal(CurationPlatform, selection.Platform);
+        Assert.Equal("near-precon", selection.AutoExclusionReason);
+        Assert.Null(selection.IncludedOverride);
+    }
+
+    /// <summary>Verifies that an owner can count a near-duplicate while preserving its reason.</summary>
+    [Fact]
+    public async Task MeasureAsync_NearDuplicateOwnerIncluded_Counts()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        var builder = CreateCurationBuilder(harness);
+        await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, NearDuplicateId, true));
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+
+        // Why: The owner's opt-in restores the one automatically excluded deck to the five counted by default.
+        Assert.Equal(6, result.Profile.MinDecks);
+        Assert.Empty(result.ExcludedDeckIds);
+        Assert.Contains(result.Samples, sample => sample.DeckId == NearDuplicateId);
+        CreatorDeckSelection selection = Assert.Single(await harness.CacheStore.GetSelectionsAsync(CurationSlug));
+        Assert.True(selection.IncludedOverride);
+        Assert.Equal("near-precon", selection.AutoExclusionReason);
+    }
+
+    /// <summary>Verifies that an owner exclusion can drop the profile below its deck floor.</summary>
+    [Fact]
+    public async Task MeasureAsync_OwnerExcluded_NotCountedAndMinDecksDrops()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        var builder = CreateCurationBuilder(harness);
+        MeasuredStyleBuildResult initial = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        // Why: The automatic exclusion takes the count from six to five. The owner then removes a second deck.
+        Assert.Equal(5, initial.Profile.MinDecks);
+        Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, FirstDeckId, false));
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+
+        Assert.Equal(4, result.Profile.MinDecks);
+        Assert.True(result.Profile.InsufficientSample);
+        Assert.Equal(new[] { FirstDeckId, NearDuplicateId }, result.ExcludedDeckIds);
+        Assert.DoesNotContain(result.Samples, sample => sample.DeckId == FirstDeckId);
+        Assert.All(result.Profile.MeasuredMetrics, metric => Assert.Equal(4, metric.NumDecks));
+    }
+
+    /// <summary>Verifies that crawl order and owner exclusions leave the same automatic reason.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MeasureAsync_NearPreconMark_SameForCrawlAndServeOrder(bool crossPlatform)
+    {
+        // Why: The fake lists the near-precon ahead of its match, while the cache reads decks by ascending ID.
+        await using var harness = await CreateCurationHarnessAsync(
+            [.. BrambleSeedCorpusFixture.DeckSummaries.Reverse()
+                .Where(summary => !crossPlatform || summary.Id != "snail-secondary-2")]);
+        const string moxfield = "moxfield";
+        string expectedDuplicateId = crossPlatform ? "aaa-near-duplicate" : NearDuplicateId;
+        if (crossPlatform)
+        {
+            // Why: Sorting by deck ID alone would put the Moxfield deck first and flag its Archidekt match.
+            CreatorDeckSample duplicate = PadCurationDeck(
+                BrambleSeedCorpusFixture.Samples.Single(sample => sample.DeckId == "snail-secondary-2"));
+            Assert.True(await harness.CacheStore.AddManualDeckAsync(CurationSlug, new CreatorDeckCacheEntry
+            {
+                CreatorSlug = CurationSlug,
+                Platform = moxfield,
+                DeckId = expectedDuplicateId,
+                ContentHash = "cross-platform-near-duplicate",
+                Size = duplicate.CardCount,
+                ConfidenceMarker = "ok",
+                Entries = duplicate.Entries,
+                CachedUtc = harness.Now
+            }, $"https://moxfield.com/decks/{expectedDuplicateId}"));
+        }
+
+        var builder = CreateCurationBuilder(harness);
+        MeasuredStyleBuildResult crawled = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        MeasuredStyleBuildResult cached = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+
+        Assert.Equal(expectedDuplicateId, Assert.Single(crawled.ExcludedDeckIds));
+        Assert.Equal(crawled.ExcludedDeckIds, cached.ExcludedDeckIds);
+        Assert.Equal(crawled.Samples.Select(sample => sample.DeckId), cached.Samples.Select(sample => sample.DeckId));
+        Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, FirstDeckId, false));
+        await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+        CreatorDeckSelection reason = Assert.Single(await harness.CacheStore.GetSelectionsAsync(CurationSlug),
+            selection => selection.AutoExclusionReason is not null);
+        Assert.Equal(expectedDuplicateId, reason.DeckId);
+        Assert.Equal(crossPlatform ? moxfield : CurationPlatform, reason.Platform);
+        Assert.Equal("near-precon", reason.AutoExclusionReason);
+    }
+
+    /// <summary>Verifies that counted decks persist the per-deck inputs to measured aggregates.</summary>
+    [Fact]
+    public async Task MeasureAsync_WritesPerDeckMetricsForCountedDecksOnly()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        var cards = TestHarness.BuildScryfallCardMap();
+        cards["Swamp"] = cards["Swamp"] with { ProducedMana = ["B"] };
+        cards["Command Tower"] = cards["Command Tower"] with { ProducedMana = ["W", "B"] };
+        var scryfallResolver = new FakeScryfallCardResolver(cards);
+        var builder = CreateCurationBuilder(harness, scryfallResolver);
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        IReadOnlyList<CreatorDeckMetricValue> rows = await harness.CacheStore.GetDeckMetricsAsync(CurationSlug);
+
+        string[] expectedMetricNames = result.Profile.MeasuredMetrics
+            .Select(metric => metric.Metric)
+            .Where(metric => !metric.StartsWith("lift:", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(result.Samples.Select(sample => sample.DeckId), rows.Select(row => row.DeckId).Distinct());
+        foreach (IGrouping<string, CreatorDeckMetricValue> deck in rows.GroupBy(row => row.DeckId))
+        {
+            Assert.Equal(expectedMetricNames, deck.Select(row => row.Metric));
+            Assert.All(deck, row =>
+            {
+                Assert.Equal(CurationPlatform, row.Platform);
+                Assert.Equal(result.Profile.UpdatedUtc, row.MeasuredUtc);
+            });
+        }
+
+        CreatorDeckMetricValue[] firstDeck = rows.Where(row => row.DeckId == FirstDeckId).ToArray();
+        double Value(string metric) => Assert.Single(firstDeck, row => row.Metric == metric).Value;
+        // Why: One Viscera Seer contributes to sacrifice. Staple stripping leaves five original cards and ten fillers.
+        Assert.Equal(1d / 15d, Value("category_ratio:sacrifice"), 12);
+        // Why: The fake Spellbook result provides one included combo for this deck.
+        Assert.Equal(1d, Value("combo_density:included_per_deck"));
+        // Why: Delta plus target recovers the actual land count: thirty Plains, thirty Swamp, and one Command Tower.
+        Assert.Equal(61d, Value("karsten:land_delta") + Value("karsten:target_lands"), 10);
+        Assert.Contains(firstDeck, row => row.Metric == "karsten:health_score");
+        // Why: White and black sources give this deck a nonzero computed score, so persisting zero fails.
+        CreatorDeckSample firstSample = Assert.Single(result.Samples, sample => sample.DeckId == FirstDeckId);
+        var report = await CreatorStyleDeckAnalysis.AnalyzeDeckAsync(
+            firstSample.Entries,
+            (request, token) => scryfallResolver.ExecuteCollectionAsync(request, token),
+            scryfallResolver.SearchFallbackCardAsync,
+            _ => { },
+            "in the per-deck metric fixture.",
+            default);
+        double expectedHealthScore = CreatorStyleDeckAnalysis.ToHealthScore(report.Health);
+        Assert.True(expectedHealthScore > 0);
+        Assert.Equal(expectedHealthScore, Value("karsten:health_score"));
+        Assert.DoesNotContain(rows, row => row.DeckId == NearDuplicateId);
+    }
+
+    /// <summary>Verifies that only counted decks contribute their folder weights.</summary>
+    [Fact]
+    public async Task MeasureAsync_FolderWeightsAppliedAfterSelection()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        var builder = CreateCurationBuilder(harness);
+        MeasuredStyleBuildResult initial = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        foreach (CreatorDeckSample sample in initial.Samples)
+        {
+            if (sample.DeckId != FirstDeckId && sample.DeckId != BudgetDeckId)
+            {
+                Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, sample.DeckId, false));
+            }
+        }
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+
+        Assert.Equal(new[] { BudgetDeckId, FirstDeckId }, result.Samples.Select(sample => sample.DeckId));
+        MeasuredMetric combo = Assert.Single(result.Profile.MeasuredMetrics, metric => metric.Metric == "combo_density:included_per_deck");
+        Assert.Equal(2, combo.NumDecks);
+        Assert.Equal(2d / 3d, combo.Value, 12);
+        Assert.Equal(1.5, combo.Distribution?.EffectiveSampleSize);
+    }
+
+    /// <summary>Verifies that an empty counted set keeps zero aggregates and removes previous deck metrics.</summary>
+    [Fact]
+    public async Task MeasureAsync_AllExcluded_KeepsZeroAggregatesClearsPerDeckRows()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        var builder = CreateCurationBuilder(harness);
+        MeasuredStyleBuildResult initial = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        Assert.NotEmpty(await harness.CacheStore.GetDeckMetricsAsync(CurationSlug));
+        foreach (CreatorDeckSample sample in initial.Samples)
+        {
+            Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, sample.DeckId, false));
+        }
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+        CreatorStyleProfile? stored = await harness.ProfileStore.GetBySlugAsync(CurationSlug);
+
+        Assert.Empty(result.Samples);
+        Assert.Equal(6, result.ExcludedDeckIds.Count);
+        Assert.NotNull(stored);
+        Assert.Equal(0, stored.MinDecks);
+        Assert.True(stored.InsufficientSample);
+        Assert.Equal(
+            new[] { "combo_density:included_per_deck", "karsten:health_score", "karsten:land_delta", "karsten:target_lands" },
+            stored.MeasuredMetrics.Select(metric => metric.Metric));
+        Assert.All(stored.MeasuredMetrics, metric =>
+        {
+            Assert.Equal(0d, metric.Value);
+            Assert.Equal(0, metric.NumDecks);
+        });
+        Assert.Empty(await harness.CacheStore.GetDeckMetricsAsync(CurationSlug));
+    }
+
+    /// <summary>Verifies that shared raw IDs do not transfer curation between platforms.</summary>
+    [Fact]
+    public async Task MeasureAsync_CrossPlatformCollision_PersistsOnlyForCachedDeck()
+    {
+        const string cachedPlatform = "moxfield";
+        await using var harness = await CreateCurationHarnessAsync(
+            [.. BrambleSeedCorpusFixture.DeckSummaries.Where(summary => summary.Id is "snail-current-1" or "snail-secondary-2")]);
+        CreatorDeckSample distinctDeck = PadCurationDeck(
+            BrambleSeedCorpusFixture.Samples.Single(sample => sample.DeckId == "snail-budget-1"));
+        // Why: The manual deck owns the shared cache ID, while the Archidekt copy is an uncached near-precon.
+        Assert.True(await harness.CacheStore.AddManualDeckAsync(CurationSlug, new CreatorDeckCacheEntry
+        {
+            CreatorSlug = CurationSlug,
+            Platform = cachedPlatform,
+            DeckId = NearDuplicateId,
+            ContentHash = "cached-manual",
+            Size = distinctDeck.CardCount,
+            ConfidenceMarker = "ok",
+            Entries = distinctDeck.Entries,
+            CachedUtc = harness.Now
+        }, $"https://moxfield.com/decks/{NearDuplicateId}"));
+        var builder = CreateCurationBuilder(harness);
+
+        MeasuredStyleBuildResult initial = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+
+        // Why: Both crawled decks count because the near-precon lacks a matching platform cache row. The manual deck also counts.
+        Assert.Equal(3, initial.Profile.MinDecks);
+        CreatorDeckSample uncached = Assert.Single(initial.Samples,
+            sample => sample.Platform == CurationPlatform && sample.DeckId == NearDuplicateId);
+        Assert.Equal("near-precon", uncached.ConfidenceMarker);
+        Assert.Empty(await harness.CacheStore.GetSelectionsAsync(CurationSlug));
+        CreatorDeckMetricValue[] collisionRows = (await harness.CacheStore.GetDeckMetricsAsync(CurationSlug))
+            .Where(row => row.DeckId == NearDuplicateId).ToArray();
+        Assert.NotEmpty(collisionRows);
+        Assert.All(collisionRows, row => Assert.Equal(cachedPlatform, row.Platform));
+
+        Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, NearDuplicateId, false));
+        MeasuredStyleBuildResult result = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        // Why: The override removes only the manual deck. Both crawled decks still count.
+        Assert.Equal(2, result.Profile.MinDecks);
+        Assert.All(result.Samples, sample => Assert.Equal(CurationPlatform, sample.Platform));
+        Assert.Contains(result.Samples, sample => sample.DeckId == NearDuplicateId);
+        Assert.DoesNotContain(await harness.CacheStore.GetDeckMetricsAsync(CurationSlug), row => row.DeckId == NearDuplicateId);
+    }
+
+    [Fact]
+    public async Task MeasureAsync_ManualOversizedSkip_ExcludesRetainedCacheDeck()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        const string deckId = "manual";
+        Assert.True(await harness.CacheStore.AddManualDeckAsync(CurationSlug, new CreatorDeckCacheEntry
+        {
+            CreatorSlug = CurationSlug,
+            Platform = CurationPlatform,
+            DeckId = deckId,
+            DeckName = "Manual Deck",
+            ContentHash = "manual-hash",
+            Size = 1,
+            ConfidenceMarker = "cached",
+            Entries = [new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }],
+            CachedUtc = harness.Now
+        }, $"https://{CurationPlatform}.com/decks/{deckId}"));
+        var builder = harness.CreateBuilder(new NoComboCommanderSpellbookService());
+        var beforeSkip = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+        Assert.Equal(deckId, Assert.Single(beforeSkip.Samples).DeckId);
+
+        // Why: Ignoring empty-account manual skips in measurement would count the retained cached deck again.
+        Assert.True(await harness.CacheStore.ReplaceSkippedForAccountAsync(
+            CurationSlug, CurationPlatform, string.Empty,
+            [new CreatorSkippedDeck
+            {
+                Platform = CurationPlatform,
+                AccountUsername = string.Empty,
+                DeckId = deckId,
+                CardCount = 106,
+                Reason = "oversized",
+                SeenUtc = harness.Now
+            }],
+            merge: true));
+
+        var afterSkip = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+
+        Assert.Equal(0, afterSkip.Profile.MinDecks);
+        Assert.Empty(afterSkip.Samples);
+        Assert.Equal(deckId, Assert.Single(afterSkip.ExcludedDeckIds));
+    }
+
+    /// <summary>Verifies that a skip takes precedence over both a cached deck and an owner opt-in.</summary>
+    [Fact]
+    public async Task MeasureAsync_SkippedRowOnCachedDeck_NotCounted()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        var builder = CreateCurationBuilder(harness);
+        await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, FirstDeckId, true));
+        Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, NearDuplicateId, false));
+        // Why: A newer oversized observation takes precedence over the retained cached deck and owner opt-in.
+        Assert.True(await harness.CacheStore.ReplaceSkippedForAccountAsync(
+            CurationSlug, CurationPlatform, CurationSlug,
+            [new CreatorSkippedDeck
+            {
+                Platform = CurationPlatform,
+                AccountUsername = CurationSlug,
+                DeckId = FirstDeckId,
+                CardCount = 106,
+                Reason = "oversized",
+                SeenUtc = harness.Now
+            }],
+            merge: false));
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+
+        Assert.Contains(await harness.CacheStore.GetByCreatorAsync(CurationSlug), entry => entry.DeckId == FirstDeckId);
+        // Why: Six seeded decks minus the owner-excluded deck and the skipped deck leaves four counted decks.
+        Assert.Equal(4, result.Profile.MinDecks);
+        Assert.Equal(new[] { FirstDeckId, NearDuplicateId }, result.ExcludedDeckIds);
+        Assert.DoesNotContain(result.Samples, sample => sample.DeckId == FirstDeckId);
+        Assert.DoesNotContain(await harness.CacheStore.GetDeckMetricsAsync(CurationSlug), row => row.DeckId == FirstDeckId);
+    }
+
+    [Fact]
+    public async Task MeasureAsync_SkippedCachedDeck_DoesNotFlagValidNearDuplicate()
+    {
+        await using var harness = await CreateCurationHarnessAsync();
+        var builder = CreateCurationBuilder(harness);
+        await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+        Assert.True(await harness.CacheStore.ReplaceSkippedForAccountAsync(
+            CurationSlug, CurationPlatform, CurationSlug,
+            [new CreatorSkippedDeck
+            {
+                Platform = CurationPlatform,
+                AccountUsername = CurationSlug,
+                DeckId = FirstDeckId,
+                CardCount = 106,
+                Reason = "oversized",
+                SeenUtc = harness.Now
+            }],
+            merge: false));
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+
+        // Why: The assertion that the companion deck counts fails when the skipped earlier deck still flags it as near-precon.
+        Assert.Contains(result.Samples, sample => sample.DeckId == NearDuplicateId);
+        Assert.DoesNotContain(await harness.CacheStore.GetSelectionsAsync(CurationSlug),
+            selection => selection.DeckId == NearDuplicateId && selection.AutoExclusionReason == "near-precon");
+        Assert.Equal(FirstDeckId, Assert.Single(result.ExcludedDeckIds));
+    }
+
     [Fact]
     public async Task BuildAsync_PersistsProfile_RoundTripsMetricsAndHandlesNullComboGracefully()
     {
@@ -31,6 +552,7 @@ public sealed class MeasuredStyleProfileBuilderTests
             "builder-general",
             BrambleSeedCorpusFixture.DeckSummaries,
             BrambleSeedCorpusFixture.Samples);
+        await harness.IncludeBrambleNearDuplicateAsync("builder-general");
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
 
@@ -89,6 +611,7 @@ public sealed class MeasuredStyleProfileBuilderTests
             BrambleSeedCorpusFixture.DeckSummaries,
             BrambleSeedCorpusFixture.Samples,
             weightsUncurated: true);
+        await harness.IncludeBrambleNearDuplicateAsync(BrambleSeedCorpusFixture.CreatorSlug);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
 
@@ -243,6 +766,7 @@ public sealed class MeasuredStyleProfileBuilderTests
             "snail-seed-thin",
             [.. BrambleSeedCorpusFixture.DeckSummaries.Take(4)],
             BrambleSeedCorpusFixture.BelowMinFloorSubset);
+        await harness.IncludeBrambleNearDuplicateAsync(BrambleSeedCorpusFixture.CreatorSlug);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
 
@@ -315,6 +839,7 @@ public sealed class MeasuredStyleProfileBuilderTests
             BrambleSeedCorpusFixture.Username,
             BrambleSeedCorpusFixture.DeckSummaries,
             BrambleSeedCorpusFixture.Samples);
+        await harness.IncludeBrambleNearDuplicateAsync(BrambleSeedCorpusFixture.CreatorSlug);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
         var builder = harness.CreateBuilder(new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>(StringComparer.Ordinal)));
@@ -461,6 +986,61 @@ public sealed class MeasuredStyleProfileBuilderTests
         Assert.Null(Assert.Single(await harness.SourceStore.ListAccountsAsync(slug)).LastCrawledUtc);
     }
 
+    private static async Task<TestHarness> CreateCurationHarnessAsync(IReadOnlyList<ArchidektDeckSummary>? summaries = null)
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        var harness = await TestHarness.CreateAsync(now);
+        try
+        {
+            var samplesById = BrambleSeedCorpusFixture.Samples.Select(PadCurationDeck)
+                .ToDictionary(sample => sample.DeckId, StringComparer.Ordinal);
+            ArchidektDeckSummary[] paddedSummaries = (summaries ?? BrambleSeedCorpusFixture.DeckSummaries)
+                .Select(summary => summary with { Size = samplesById[summary.Id].CardCount })
+                .ToArray();
+            await harness.SeedSourceAsync(CurationSlug, CurationSlug, paddedSummaries, samplesById.Values.ToArray());
+            await harness.SeedCategoriesAsync();
+            await harness.SeedBaselineAsync();
+            return harness;
+        }
+        catch
+        {
+            await harness.DisposeAsync();
+            throw;
+        }
+    }
+
+    private static CreatorDeckSample PadCurationDeck(CreatorDeckSample sample)
+    {
+        // Why: Ten singleton fillers bring each deck to the twenty-name Jaccard floor. The matched pair
+        // shares nine original names and ten fillers, scoring 19/21. Every other pair scores at most 6/34.
+        string fillerDeckId = sample.DeckId == "snail-secondary-2" ? "snail-current-1" : sample.DeckId;
+        IEnumerable<DeckEntry> fillers = Enumerable.Range(1, 10).Select(number =>
+        {
+            string name = $"Curation Filler {fillerDeckId} {number}";
+            return new DeckEntry
+            {
+                Name = name,
+                NormalizedName = name.ToLowerInvariant(),
+                Quantity = 1,
+                Board = "mainboard"
+            };
+        });
+        DeckEntry[] entries = [.. sample.Entries, .. fillers];
+        return sample with { Entries = entries, CardCount = entries.Sum(entry => entry.Quantity) };
+    }
+
+    private static MeasuredStyleProfileBuilder CreateCurationBuilder(
+        TestHarness harness, IScryfallCardResolver? scryfallResolver = null)
+    {
+        var comboService = new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>(StringComparer.Ordinal)
+        {
+            ["builder-general-current-1"] = new CommanderSpellbookResult(
+                [new SpellbookCombo(["Viscera Seer"], ["Loop"], "Loop line")],
+                [])
+        });
+        return harness.CreateBuilder(comboService, scryfallResolverOverride: scryfallResolver);
+    }
+
     private sealed class SequencingTrackingCommanderSpellbookService(List<string> log, object lockObject) : ICommanderSpellbookService
     {
         public async Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken)
@@ -592,17 +1172,23 @@ public sealed class MeasuredStyleProfileBuilderTests
             await SeedProcessedDeckAsync("baseline-10", "Commander Ten", ["tokens"]);
         }
 
-        public MeasuredStyleProfileBuilder CreateBuilder(
-            ICommanderSpellbookService comboService,
-            CategoryKnowledgeRepository? baselineRepositoryOverride = null,
-            IScryfallCardResolver? scryfallResolverOverride = null)
+        /// <summary>Caches the corpus and opts the creator into its near-duplicate deck.</summary>
+        public async Task IncludeBrambleNearDuplicateAsync(string slug)
+        {
+            // Why: These extractor tests exercise the full six-deck corpus, including the owner-included near-precon.
+            await CreateCrawler().CrawlAsync(slug);
+            Assert.True(await CacheStore.SetIncludedOverrideAsync(
+                slug, $"{slug}-secondary-2", true));
+        }
+
+        private CreatorProfileDeckCrawler CreateCrawler()
         {
             var ownerClient = new FakeOwnerClient(_deckSummariesByUsername);
             var importer = new FakeDeckImporter(_decksById);
             var moxfieldOwnerClient = new ThrowingMoxfieldOwnerClient();
             var moxfieldImporter = new ThrowingMoxfieldDeckImporter();
             var moxfieldPacer = new MoxfieldRequestPacer(TimeSpan.Zero);
-            var crawler = new CreatorProfileDeckCrawler(
+            return new CreatorProfileDeckCrawler(
                 ownerClient,
                 importer,
                 moxfieldOwnerClient,
@@ -610,8 +1196,16 @@ public sealed class MeasuredStyleProfileBuilderTests
                 moxfieldPacer,
                 SourceStore,
                 CacheStore,
+                CacheStore,
                 freshnessWindow: TimeSpan.Zero,
                 nowUtc: () => Now);
+        }
+
+        public MeasuredStyleProfileBuilder CreateBuilder(
+            ICommanderSpellbookService comboService,
+            CategoryKnowledgeRepository? baselineRepositoryOverride = null,
+            IScryfallCardResolver? scryfallResolverOverride = null)
+        {
             var tagger = new FakeTaggerLookupService(new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
             {
                 ["Bident of Thassa"] = ["draw"],
@@ -622,13 +1216,15 @@ public sealed class MeasuredStyleProfileBuilderTests
             var scryfallResolver = scryfallResolverOverride ?? new FakeScryfallCardResolver(BuildScryfallCardMap());
 
             return new MeasuredStyleProfileBuilder(
-                crawler,
+                CreateCrawler(),
                 resolver,
                 baselineRepositoryOverride ?? CategoryKnowledgeRepository,
                 comboService,
                 scryfallResolver,
                 ProfileStore,
                 SourceStore,
+                CacheStore,
+                CacheStore,
                 nowUtc: () => Now,
                 logger: null);
         }
@@ -820,6 +1416,14 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         public Task<IReadOnlyList<string>> LookupOracleTagsAsync(string cardName, CancellationToken cancellationToken = default)
             => Task.FromResult(tagsByCardName.TryGetValue(cardName, out var tags) ? tags : []);
+    }
+
+    private sealed class NoComboCommanderSpellbookService : ICommanderSpellbookService
+    {
+        public Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<CommanderSpellbookResult?>(null);
+        }
     }
 
     private sealed class FakeCommanderSpellbookService(IReadOnlyDictionary<string, CommanderSpellbookResult?> resultsByDeckId) : ICommanderSpellbookService

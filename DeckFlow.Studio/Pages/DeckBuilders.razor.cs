@@ -1,4 +1,5 @@
 using DeckFlow.Core.Content;
+using DeckFlow.Studio.ViewModels;
 using Microsoft.AspNetCore.Components;
 
 namespace DeckFlow.Studio.Pages;
@@ -13,9 +14,12 @@ public sealed partial class DeckBuilders
     private ICreatorDeckCacheStore DeckCache { get; set; } = default!;
 
     [Inject]
+    private ICreatorDeckCurationStore DeckCuration { get; set; } = default!;
+
+    [Inject]
     private ILogger<DeckBuilders> Logger { get; set; } = default!;
 
-    private IReadOnlyList<(CreatorProfileBuilderSummary Builder, int DeckCount)>? _rows;
+    private IReadOnlyList<(CreatorProfileBuilderSummary Builder, int DeckCount, int IncludedCount)>? _rows;
     private bool _loadFailed;
 
     /// <inheritdoc />
@@ -27,12 +31,12 @@ public sealed partial class DeckBuilders
             // Why: The builder store also holds profiles without a YouTube creator.
             var builders = await Sources.ListBuildersAsync(cancellationToken);
             // Why: A cached row represents one deck even when several accounts list it.
-            var deckCounts = await DeckCache.CountByCreatorAsync(cancellationToken);
-            var rows = new List<(CreatorProfileBuilderSummary Builder, int DeckCount)>(builders.Count);
+            var rows = new List<(CreatorProfileBuilderSummary Builder, int DeckCount, int IncludedCount)>(builders.Count);
 
             foreach (var builder in builders)
             {
-                rows.Add((builder, deckCounts.TryGetValue(builder.Slug, out var count) ? count : 0));
+                var curation = await CreatorDeckCuration.LoadAsync(DeckCache, DeckCuration, builder.Slug, cancellationToken);
+                rows.Add((builder, curation.CachedCount, curation.IncludedCount));
             }
 
             _rows = rows;

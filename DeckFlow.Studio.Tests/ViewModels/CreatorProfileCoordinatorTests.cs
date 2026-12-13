@@ -1,12 +1,19 @@
+using System.Net;
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Storage;
 using DeckFlow.Studio.Models;
 using DeckFlow.Studio.ViewModels;
 using DeckFlow.Studio.Services.CreatorStyle;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using RestSharp;
 using Xunit;
 
 namespace DeckFlow.Studio.Tests.ViewModels;
@@ -585,6 +592,234 @@ public sealed class CreatorProfileCoordinatorTests
         Assert.Equal(1, measureCalls);
     }
 
+    /// <summary>Excluding a cached deck saves the override without measuring.</summary>
+    [Fact]
+    public async Task SetDeckIncluded_Excluding_SavesOverrideWithoutMeasurement()
+    {
+        using var fixture = new DeckActionFixture();
+        await fixture.SeedManualDeckAsync("123");
+        await fixture.SeedManualDeckAsync("456");
+
+        AccountChangeResult result = await fixture.Coordinator.SetDeckIncludedAsync(DeckActionFixture.Slug, "123", false);
+
+        Assert.Null(result.Error);
+        Assert.Null(result.Profile);
+        Assert.Null(result.Report);
+        Assert.Equal(0, fixture.MeasurementCalls);
+        var selection = Assert.Single(await fixture.CacheStore.GetSelectionsAsync(DeckActionFixture.Slug));
+        Assert.Equal("123", selection.DeckId);
+        Assert.False(selection.IncludedOverride);
+        Assert.Equal(0, fixture.ListingCalls);
+    }
+
+    /// <summary>An override requires a cached deck and a refused write skips measurement.</summary>
+    [Fact]
+    public async Task SetDeckIncluded_UnknownDeck_ReturnsErrorNoMeasure()
+    {
+        using var fixture = new DeckActionFixture();
+
+        AccountChangeResult result = await fixture.Coordinator.SetDeckIncludedAsync(DeckActionFixture.Slug, "123", false);
+
+        Assert.Equal("No such deck on this builder.", result.Error);
+        Assert.Null(result.Report);
+        Assert.Null(await fixture.ProfileStore.GetBySlugAsync(DeckActionFixture.Slug));
+        Assert.Equal(0, fixture.ListingCalls);
+    }
+
+    /// <summary>A successful URL import saves the manual deck without measuring.</summary>
+    [Fact]
+    public async Task AddManualDeck_Valid_SavesDeckWithoutMeasurement()
+    {
+        using var fixture = new DeckActionFixture();
+        const string url = "https://archidekt.com/decks/123/manual";
+
+        AccountChangeResult result = await fixture.Coordinator.AddManualDeckAsync(DeckActionFixture.Slug, url);
+
+        Assert.Null(result.Error);
+        Assert.Null(result.Profile);
+        Assert.Null(result.Report);
+        Assert.Equal(0, fixture.MeasurementCalls);
+        Assert.Equal(url, Assert.Single(await fixture.CacheStore.GetManualDecksAsync(DeckActionFixture.Slug)).DeckUrl);
+        Assert.Equal(0, fixture.ListingCalls);
+    }
+
+    /// <summary>The crawler's import error is returned without measuring the profile.</summary>
+    [Fact]
+    public async Task AddManualDeck_ImportError_ReturnsErrorNoMeasure()
+    {
+        using var fixture = new DeckActionFixture();
+
+        AccountChangeResult result = await fixture.Coordinator.AddManualDeckAsync(DeckActionFixture.Slug, "https://example.com/decks/123");
+
+        Assert.Equal("Enter a valid Archidekt or Moxfield deck URL.", result.Error);
+        Assert.Null(result.Report);
+        Assert.Null(await fixture.ProfileStore.GetBySlugAsync(DeckActionFixture.Slug));
+        Assert.Empty(await fixture.CacheStore.GetManualDecksAsync(DeckActionFixture.Slug));
+        Assert.Equal(0, fixture.ListingCalls);
+    }
+
+    /// <summary>Removing a manual deck saves the removal without measuring.</summary>
+    [Fact]
+    public async Task RemoveManualDeck_SavesRemovalWithoutMeasurement()
+    {
+        using var fixture = new DeckActionFixture();
+        await fixture.SeedManualDeckAsync("123");
+        await fixture.SeedManualDeckAsync("456");
+
+        AccountChangeResult result = await fixture.Coordinator.RemoveManualDeckAsync(DeckActionFixture.Slug, "123");
+
+        Assert.Null(result.Error);
+        Assert.Null(result.Profile);
+        Assert.Null(result.Report);
+        Assert.Equal(0, fixture.MeasurementCalls);
+        Assert.Equal("456", Assert.Single(await fixture.CacheStore.GetManualDecksAsync(DeckActionFixture.Slug)).DeckId);
+        Assert.Equal(0, fixture.ListingCalls);
+    }
+
+    /// <summary>Removing an account still re-measures the profile through the cached report path.</summary>
+    [Fact]
+    public async Task RemoveAccount_StillRemeasures()
+    {
+        using var fixture = new DeckActionFixture();
+        await fixture.SeedManualDeckAsync("123");
+        await fixture.SourceStore.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = DeckActionFixture.Slug,
+            Platform = "moxfield",
+            Username = "other",
+            AddedUtc = new DateTimeOffset(2026, 9, 2, 12, 0, 0, TimeSpan.Zero)
+        });
+
+        AccountChangeResult result = await fixture.Coordinator.RemoveAccountAsync(DeckActionFixture.Slug, "moxfield", "other");
+
+        AssertRemainingDeck(result, "123");
+        Assert.Equal("snail", Assert.Single(await fixture.SourceStore.ListAccountsAsync(DeckActionFixture.Slug)).Username);
+        Assert.Equal(0, fixture.ListingCalls);
+    }
+
+    private static void AssertRemainingDeck(AccountChangeResult result, string deckId)
+    {
+        Assert.Null(result.Error);
+        Assert.Equal(1, Assert.IsType<CreatorStyleProfile>(result.Profile).MinDecks);
+        var report = Assert.IsType<DeckTendenciesReport>(result.Report);
+        Assert.Equal(1, report.DeckCount);
+        Assert.Equal(deckId, Assert.Single(report.Decks).DeckId);
+    }
+
+    private sealed class DeckActionFixture : IDisposable
+    {
+        public const string Slug = "slug";
+
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory();
+        private readonly DeckActionServices _services = new();
+        private readonly CreatorProfileDeckCrawler _crawler;
+
+        public DeckActionFixture()
+        {
+            var source = ExistingSourceForAccountTests("snail");
+            var clock = new FakeSuppressionTimeProvider(source.UpdatedUtc);
+            SourceStore = new FakeCreatorProfileSourceStore(source);
+            CacheStore = new CreatorDeckCacheStore(Path.Combine(_directory.FullName, "cache.sqlite"));
+            ProfileStore = new CreatorStyleProfileStore(Path.Combine(_directory.FullName, "profiles.sqlite"));
+            var knowledge = new CategoryKnowledgeRepository(RelationalDatabaseConnection.FromSqlitePath(
+                Path.Combine(_directory.FullName, "knowledge.sqlite")));
+            _crawler = new CreatorProfileDeckCrawler(_services, _services, _services, _services,
+                new MoxfieldRequestPacer(TimeSpan.Zero), SourceStore, CacheStore, CacheStore, nowUtc: clock.GetUtcNow);
+            var builder = new MeasuredStyleProfileBuilder(_crawler, new CreatorDeckCategoryResolver(knowledge, _services),
+                knowledge, _services, _services, ProfileStore, SourceStore, CacheStore, CacheStore, logger: null, nowUtc: clock.GetUtcNow);
+            Coordinator = new CreatorProfileCoordinator(
+                SourceStore, builder.BuildDetailedAsync, clock, logger: null, runTimeout: null,
+                suppressionGate: new FakeCreatorSuppressionGate(new FakeCreatorSuppressionStore()),
+                measureFromCacheAsync: (slug, platform, cancellationToken) =>
+                {
+                    MeasurementCalls++;
+                    return builder.BuildDetailedFromCacheAsync(slug, platform, cancellationToken);
+                },
+                curationStore: CacheStore,
+                importManualDeckAsync: _crawler.ImportManualDeckAsync);
+        }
+
+        public FakeCreatorProfileSourceStore SourceStore { get; }
+        public CreatorDeckCacheStore CacheStore { get; }
+        public CreatorStyleProfileStore ProfileStore { get; }
+        public CreatorProfileCoordinator Coordinator { get; }
+        public int ListingCalls => _services.ListingCalls;
+        public int MeasurementCalls { get; private set; }
+
+        public async Task SeedManualDeckAsync(string deckId)
+        {
+            ManualDeckImportResult result = await _crawler.ImportManualDeckAsync(Slug, $"https://archidekt.com/decks/{deckId}/manual");
+            Assert.Null(result.Error);
+            Assert.Equal(deckId, result.DeckId);
+        }
+
+        public void Dispose()
+        {
+            foreach (FileInfo database in _directory.EnumerateFiles("*.sqlite"))
+            {
+                using var connection = new SqliteConnection($"Data Source={database.FullName}");
+                SqliteConnection.ClearPool(connection);
+            }
+
+            _directory.Delete(recursive: true);
+        }
+    }
+
+    private sealed class DeckActionServices : IArchidektOwnerClient, IArchidektDeckImporter, IMoxfieldOwnerClient,
+        IMoxfieldDeckImporter, IScryfallTaggerLookupService, ICommanderSpellbookService, IScryfallCardResolver
+    {
+        public int ListingCalls { get; private set; }
+
+        public Task<string?> ResolveUsernameAsync(string usernameOrUrl, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Cache-only measurement must not resolve an owner.");
+
+        Task<ArchidektDeckListResult> IArchidektOwnerClient.ListDeckSummariesAsync(string ownerUsername, CancellationToken cancellationToken)
+        {
+            ListingCalls++;
+            return Task.FromResult(new ArchidektDeckListResult { Decks = [], HasUpstreamFailure = false });
+        }
+
+        Task<MoxfieldDeckListResult> IMoxfieldOwnerClient.ListDeckSummariesAsync(string username, CancellationToken cancellationToken)
+        {
+            ListingCalls++;
+            return Task.FromResult(new MoxfieldDeckListResult { Decks = [], HasUpstreamFailure = false });
+        }
+
+        public Task<List<DeckEntry>> ImportAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
+        {
+            // Why: Each deck has twenty unique names and no overlap, so selection is independent of near-precon filtering.
+            return Task.FromResult(Enumerable.Range(1, 20)
+                .Select(number => NewEntry($"Deck {urlOrDeckId} card {number}", "mainboard"))
+                .ToList());
+        }
+
+        public Task<MoxfieldImportResult> ImportWithSourceAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The fixture only imports Archidekt decks.");
+
+        public Task<IReadOnlyList<string>> LookupOracleTagsAsync(string cardName, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<string>>([]);
+
+        public Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
+            => Task.FromResult<CommanderSpellbookResult?>(null);
+
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
+            => Task.FromResult<ScryfallCard?>(null);
+
+        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+            => Task.FromResult<ScryfallCard?>(null);
+
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
+            => Task.FromResult<ScryfallCard?>(null);
+
+        public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
+            RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
+            => Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            {
+                StatusCode = HttpStatusCode.OK,
+                Data = new ScryfallCollectionResponse([], null)
+            });
+    }
+
     private static CreatorProfileSource ExistingSourceForAccountTests(string username)
         => new()
         {
@@ -852,14 +1087,15 @@ public sealed class CreatorProfileCoordinatorTests
     }
 
     internal static CreatorProfileCoordinator Build(
-        FakeCreatorProfileSourceStore? store = null,
+        ICreatorProfileSourceStore? store = null,
         Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? buildDetailedAsync = null,
         TimeProvider? timeProvider = null,
         TimeSpan? runTimeout = null,
         ICreatorSuppressionStore? suppressionStore = null,
         ICreatorSuppressionGate? suppressionGate = null,
         ILogger<CreatorProfileCoordinator>? logger = null,
-        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? measureFromCacheAsync = null)
+        Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>>? measureFromCacheAsync = null,
+        ICreatorDeckCurationStore? curationStore = null)
     {
         return new CreatorProfileCoordinator(
             store ?? new FakeCreatorProfileSourceStore(),
@@ -868,7 +1104,9 @@ public sealed class CreatorProfileCoordinatorTests
             logger ?? NullLogger<CreatorProfileCoordinator>.Instance,
             runTimeout,
             suppressionGate ?? new FakeCreatorSuppressionGate(suppressionStore ?? new FakeCreatorSuppressionStore()),
-            measureFromCacheAsync ?? ((slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform))));
+            measureFromCacheAsync ?? ((slug, platform, ct) => Task.FromResult(NewBuildResult(slug, platform))),
+            curationStore ?? new CreatorDeckCacheStore(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.sqlite")),
+            (_, _, _) => throw new InvalidOperationException("Unexpected manual deck import."));
     }
 
     private static CreatorStyleProfile NewProfile(string slug, string platform) =>

@@ -100,6 +100,7 @@ public sealed class CreatorStyleIndexExportTests : IDisposable
             CreatorSlug = slug,
             DeckId = "deck-1",
             Platform = "moxfield",
+            DeckName = "Named deck",
             ContentHash = "hash-1",
             Size = 100,
             ConfidenceMarker = "high",
@@ -169,16 +170,18 @@ public sealed class CreatorStyleIndexExportTests : IDisposable
             Assert.Equal(2, writtenEntries!.Length);
             var writtenDeckOne = Assert.Single(writtenEntries, e => e.DeckId == "deck-1");
             Assert.Equal(deckOne.Platform, writtenDeckOne.Platform);
+            Assert.Equal(deckOne.DeckName, writtenDeckOne.DeckName);
             Assert.NotEmpty(writtenDeckOne.Entries);
             Assert.Equal("Sol Ring", writtenDeckOne.Entries[0].Name);
             var writtenDeckTwo = Assert.Single(writtenEntries, e => e.DeckId == "deck-2");
             Assert.Null(writtenDeckTwo.Platform);
+            Assert.Null(writtenDeckTwo.DeckName);
             Assert.NotEmpty(writtenDeckTwo.Entries);
         }
     }
 
     [Fact]
-    public void LegacyDeckCacheJson_WithoutPlatform_DeserializesWithNullPlatform()
+    public void LegacyDeckCacheJson_WithoutPlatformOrDeckName_DeserializesWithNulls()
     {
         const string legacyJson = """
             [
@@ -200,6 +203,7 @@ public sealed class CreatorStyleIndexExportTests : IDisposable
         var entry = Assert.Single(entries);
         Assert.Equal("legacy", entry.DeckId);
         Assert.Null(entry.Platform);
+        Assert.Null(entry.DeckName);
     }
 
     [Fact]
