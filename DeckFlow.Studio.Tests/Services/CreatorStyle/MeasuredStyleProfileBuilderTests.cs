@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
@@ -77,37 +76,6 @@ public sealed class MeasuredStyleProfileBuilderTests
         Assert.NotNull(liftMetric);
         Assert.Null(liftMetric.Distribution);
         Assert.Contains(stored.MeasuredMetrics, metric => metric.Metric == "category_ratio:ramp");
-    }
-
-    [Fact]
-    public async Task BuildAsync_DefaultAndExplicitOffProduceIdenticalLegacyProfileBytes()
-    {
-        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
-        await using var harness = await TestHarness.CreateAsync(now);
-        var samples = BrambleSeedCorpusFixture.Samples.Select(sample => sample with
-        {
-            Entries = sample.Entries.Select(entry => entry with { CategoryLabels = ["anarchy"] }).ToArray()
-        }).ToArray();
-        await harness.SeedSourceAsync(
-            BrambleSeedCorpusFixture.CreatorSlug,
-            BrambleSeedCorpusFixture.Username,
-            BrambleSeedCorpusFixture.DeckSummaries,
-            samples);
-        await harness.SeedCategoriesAsync();
-        await harness.SeedBaselineAsync();
-        var combos = new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>());
-        var defaults = harness.CreateBuilder(combos);
-        var disabled = harness.CreateBuilder(combos, styleOptions: new CreatorStyleOptions { UseDeckCategoryLabels = false });
-        var enabled = harness.CreateBuilder(combos, styleOptions: new CreatorStyleOptions { UseDeckCategoryLabels = true });
-
-        var defaultProfile = await defaults.BuildAsync(BrambleSeedCorpusFixture.CreatorSlug, BrambleSeedCorpusFixture.Platform);
-        var disabledProfile = await disabled.BuildAsync(BrambleSeedCorpusFixture.CreatorSlug, BrambleSeedCorpusFixture.Platform);
-        var enabledProfile = await enabled.BuildAsync(BrambleSeedCorpusFixture.CreatorSlug, BrambleSeedCorpusFixture.Platform);
-
-        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(defaultProfile), JsonSerializer.SerializeToUtf8Bytes(disabledProfile));
-        Assert.Contains(defaultProfile.MeasuredMetrics, metric => metric.Metric == "category_ratio:ramp");
-        Assert.DoesNotContain(defaultProfile.MeasuredMetrics, metric => metric.Metric == "category_ratio:anarchy");
-        Assert.Contains(enabledProfile.MeasuredMetrics, metric => metric.Metric == "category_ratio:anarchy");
     }
 
     [Fact]

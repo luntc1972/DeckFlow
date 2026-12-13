@@ -190,6 +190,14 @@ public sealed class CreatorProfileDeckCrawler
             samples.Add(RebuildSampleFromCache(cacheEntry, source));
         }
 
+        var crawledDeckIds = samples.Select(sample => sample.DeckId).ToHashSet(StringComparer.Ordinal);
+        if (cacheEntries.Any(entry => !IsCurrentCacheFormat(entry) && !crawledDeckIds.Contains(entry.DeckId)))
+        {
+            // Archidekt caps its listing. Preserve current rows and remove legacy rows this crawl could not upgrade.
+            crawledDeckIds.UnionWith(cacheEntries.Where(IsCurrentCacheFormat).Select(entry => entry.DeckId));
+            await _deckCacheStore.DeleteExceptAsync(creatorSlug, crawledDeckIds, cancellationToken).ConfigureAwait(false);
+        }
+
         await _profileSourceStore.SetLastCrawledAsync(creatorSlug, _nowUtc(), cancellationToken).ConfigureAwait(false);
         return samples;
     }

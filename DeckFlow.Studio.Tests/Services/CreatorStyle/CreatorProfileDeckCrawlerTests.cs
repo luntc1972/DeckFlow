@@ -315,6 +315,51 @@ public sealed class CreatorProfileDeckCrawlerTests
         Assert.Equal(new[] { "Draw, ramp" }, Assert.Single(Assert.Single(warmSamples).Entries).CategoryLabels!);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CrawlAsync_ArchidektIneligibleLegacyRow_DoesNotPreventNextWarmCacheHit(bool isListedOversized)
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, lastCrawledUtc: now.AddMinutes(-5));
+        var legacyEntry = new CreatorDeckCacheEntry
+        {
+            CreatorSlug = "snail",
+            DeckId = "eligible",
+            ContentHash = "pre-t1",
+            Size = 1,
+            ConfidenceMarker = "cached",
+            Entries = [MainboardEntry("Mystic Remora")],
+            CachedUtc = now.AddDays(-3)
+        };
+        await harness.CacheStore.UpsertAsync(legacyEntry);
+        await harness.CacheStore.UpsertAsync(legacyEntry with { DeckId = "stale" });
+        var eligible = new ArchidektDeckSummary { Id = "eligible", Name = "Eligible", Size = 100 };
+        var oversized = new ArchidektDeckSummary { Id = "stale", Name = "Oversized", Size = StapleStripper.MaxDeckSize + 1 };
+        var ownerClient = new CountingOwnerClient
+        {
+            ResolvedUsername = "snail",
+            DeckSummaries = isListedOversized ? [eligible, oversized] : [eligible]
+        };
+        var importer = new CountingDeckImporter();
+        importer.Decks["eligible"] = [MainboardEntry("Mystic Remora") with { CategoryLabels = ["Draw"] }];
+        var crawler = CreateCrawler(harness, ownerClient, importer, now);
+
+        var samples = await crawler.CrawlAsync("snail");
+        Assert.Equal("eligible", Assert.Single(samples).DeckId);
+        Assert.Equal(1, ownerClient.ListDeckSummariesCalls);
+        Assert.Equal(1, importer.ImportCalls);
+
+        var warmSamples = await crawler.CrawlAsync("snail");
+
+        Assert.Equal(1, ownerClient.ResolveUsernameCalls);
+        Assert.Equal(1, ownerClient.ListDeckSummariesCalls);
+        Assert.Equal(1, importer.ImportCalls);
+        Assert.Equal("eligible", Assert.Single(warmSamples).DeckId);
+        Assert.Equal("eligible", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).DeckId);
+    }
+
     [Fact]
     public async Task CrawlAsync_ForceRefreshUpdatesHashWhenOnlyStructuredLabelsChange()
     {
