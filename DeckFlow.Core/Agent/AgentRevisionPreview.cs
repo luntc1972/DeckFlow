@@ -9,6 +9,9 @@ public sealed record AgentRevisionPreview
     /// <summary>Gets the exact change set.</summary>
     public required AgentRevisionChangeSet Changes { get; init; }
 
+    /// <summary>Gets the bounded untrusted rationale supplied by the proposer.</summary>
+    public AgentUntrustedText? Rationale { get; init; }
+
     /// <summary>Gets the baseline snapshot, validation and evidence.</summary>
     public required AgentEvaluationRevision Baseline { get; init; }
 

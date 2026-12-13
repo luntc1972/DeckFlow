@@ -11,7 +11,12 @@ public sealed partial class AgentRevisionWorkflow(
 
     /// <summary>Charges and evaluates a change set, or reuses its existing preview.</summary>
     public AgentRunStoreResult<AgentRevisionPreview> Preview(
-        string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence = null)
+        string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence = null) =>
+        Preview(runId, changes, baselineEvidence, rationale: null);
+
+    /// <summary>Previews a change set with optional untrusted proposer rationale.</summary>
+    public AgentRunStoreResult<AgentRevisionPreview> Preview(
+        string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence, string? rationale)
     {
         var opened = _store.Open(runId);
         if (opened.Error is { } error)
@@ -78,7 +83,8 @@ public sealed partial class AgentRevisionWorkflow(
             IntentRevisionId = baseRevision.IntentRevisionId,
             CreatedAt = reserved.Value.CreatedAt
         };
-        var preview = AssessPreview(currentState, previewId, normalized, baseRevision, candidate, baselineEvidence, null, issue);
+        var preview = AssessPreview(currentState, previewId, normalized, baseRevision, candidate, baselineEvidence, null, issue,
+            rationale is null ? null : AgentUntrustedText.FromProvider(rationale));
         var saved = _store.SaveRevisionPreview(runId, preview, reservationId);
         if (saved.Error is not null)
         {
@@ -100,7 +106,8 @@ public sealed partial class AgentRevisionWorkflow(
 
         var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
         return _store.SaveRevisionPreview(runId, AssessPreview(state, previewId, preview.Changes,
-            preview.Baseline.Revision, preview.Candidate.Revision, baselineEvidence, candidateEvidence, issue), reservationId: null);
+            preview.Baseline.Revision, preview.Candidate.Revision, baselineEvidence, candidateEvidence, issue, preview.Rationale),
+            reservationId: null);
     }
 
     /// <summary>Compares two previews of the same baseline using compatible revision evidence.</summary>
@@ -155,7 +162,7 @@ public sealed partial class AgentRevisionWorkflow(
         {
             var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
             return AssessPreview(state, previewId, preview.Changes, preview.Baseline.Revision,
-                preview.Candidate.Revision, EvidenceFrom(preview.Baseline), EvidenceFrom(preview.Candidate), issue);
+                preview.Candidate.Revision, EvidenceFrom(preview.Baseline), EvidenceFrom(preview.Candidate), issue, preview.Rationale);
         });
 
     /// <summary>Records a preview rejection and its supporting evidence without advancing the deck.</summary>
@@ -253,7 +260,7 @@ public sealed partial class AgentRevisionWorkflow(
     private AgentRevisionPreview AssessPreview(
         AgentRunState state, string id, AgentRevisionChangeSet changes, AgentDeckRevision baseRevision,
         AgentDeckRevision candidateRevision, AgentRevisionEvidence? baselineEvidence, AgentRevisionEvidence? candidateEvidence,
-        AgentDeckValidationIssue? issue)
+        AgentDeckValidationIssue? issue, AgentUntrustedText? rationale)
     {
         var baseline = AssessRevision(state.RunSpec, baseRevision, baselineEvidence);
         var candidate = AssessRevision(state.RunSpec, candidateRevision, candidateEvidence);
@@ -267,6 +274,7 @@ public sealed partial class AgentRevisionWorkflow(
         {
             Id = id,
             Changes = changes,
+            Rationale = rationale,
             Baseline = baseline,
             Candidate = conformed,
             Evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, baseline, conformed) with

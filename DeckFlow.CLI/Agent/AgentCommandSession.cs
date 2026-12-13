@@ -101,7 +101,7 @@ internal sealed class AgentCommandSession(
             BaseRevisionId = changes.BaseRevisionId,
             Adds = changes.Adds.Select(card => card.ToQuantity()).ToArray(),
             Removes = changes.Removes.Select(card => card.ToQuantity()).ToArray()
-        }));
+        }, baselineEvidence: null, rationale: changes.Rationale));
         request.PreviewId = preview.Id;
         request.RevisionId = preview.Candidate.Revision.RevisionId;
         if (request.State!.RunSpec.Mode == AgentMode.Tune
@@ -115,7 +115,7 @@ internal sealed class AgentCommandSession(
         {
             preview.Changes,
             preview.Evaluation,
-            Untrusted = new { changes.Rationale }
+            Untrusted = new { Rationale = preview.Rationale?.Text }
         };
     }
 
