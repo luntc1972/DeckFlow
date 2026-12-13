@@ -187,7 +187,8 @@ public static class ManabaseClassifier
 
             // Detect a below-printed effective cost once; reused for the auto-apply decision AND the
             // visible suggestion entry below (so the two never disagree).
-            (string EffectiveCost, string Reason)? selfCost = DetectSelfCost(card, maxCreaturePower, out bool isBoardScaledCost);
+            bool isBoardScaledCost = IsBoardScaledCost(card);
+            (string EffectiveCost, string Reason)? selfCost = DetectSelfCost(card, maxCreaturePower, isBoardScaledCost);
 
             // Intrinsic, always-on "costs {X} less, where X is the greatest power among creatures you
             // control" reducer (The Skullspore Nexus): unlike evoke/pitch (opt-in alternative casts),
@@ -2031,16 +2032,17 @@ public static class ManabaseClassifier
         };
     }
 
+    // The timing decision applies to the face whose mana cost the classifier reads.
+    private static bool IsBoardScaledCost(CardFact card) => ScalingSelfReducerRegex.IsMatch(card.FrontOracleText);
+
     // Detect a card whose realistic cost is below its printed mana value: free/pitch spells,
     // board-scaling self-reducers (Blasphemous Act), and evoke/suspend. Returns a canonical braced
     // effective cost ("0", "{R}", "{1}{B}") plus a short reason, or null when nothing applies.
-    // The board-scaling match also tells the classifier to retain printed cost for sources and
-    // leave timing unscored. The suggested remainder pre-populates the override box.
+    // The board-scaled remainder pre-populates the override box. Classification also uses the
+    // board-scaled flag to retain printed cost for sources and leave timing unscored.
     private static (string EffectiveCost, string Reason)? DetectSelfCost(
-        CardFact card, int maxCreaturePower, out bool isBoardScaledCost)
+        CardFact card, int maxCreaturePower, bool isBoardScaledCost)
     {
-        // The timing decision applies to the face whose mana cost the classifier reads.
-        isBoardScaledCost = ScalingSelfReducerRegex.IsMatch(card.FrontOracleText);
         if (isBoardScaledCost)
         {
             string colored = RenderColoredPips(ManaCostParser.Parse(card.ManaCost).Pips);

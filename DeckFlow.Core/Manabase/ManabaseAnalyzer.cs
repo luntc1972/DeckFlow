@@ -18,6 +18,9 @@ public static class ManabaseAnalyzer
     internal const int FocusedSupportThreshold = 85;
     private const int CedhSupportThreshold = 88;
 
+    // Matches the no-findings rule in ManabaseReport.WorstColorCastPercent.
+    private const double NoScoredSpellCastPercent = 100;
+
     /// <summary>
     /// The companion "to hand" rule tax — accessing a companion from outside the game costs +3
     /// generic mana first (a heuristic).
@@ -958,7 +961,7 @@ public static class ManabaseAnalyzer
                 UnderSupportedCount = underSupported,
                 ColorLimitedUnderSupportedCount = colorLimitedUnderSupported,
                 AverageCastPercent = castCount > 0 ? Math.Round(castSum / castCount, 1) : 0,
-                WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? 100 : worstCast,
+                WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? NoScoredSpellCastPercent : worstCast,
                 WorstSpell = worstSpell,
                 DirectSources = direct,
                 SharedSources = shared,
@@ -1152,7 +1155,7 @@ public static class ManabaseAnalyzer
             UnderSupportedCount = underSupported,
             ColorLimitedUnderSupportedCount = colorLimitedUnderSupported,
             AverageCastPercent = castCount > 0 ? Math.Round(castSum / castCount, 1) : 0,
-            WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? 100 : worstCast,
+            WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? NoScoredSpellCastPercent : worstCast,
             WorstSpell = worstSpell,
             DirectSources = Math.Round(allSources, 1),
             SharedSources = 0.0,

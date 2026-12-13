@@ -32,6 +32,7 @@ public static class CastabilitySimulator
 {
     private const double HighCurveBandLow = 2.75;
     private const double HighCurveBandHigh = 3.25;
+    private const int StackPipLimit = 16;
 
     internal static double MulliganAverage(ManabaseDeck deck) =>
         deck.MulliganAverageManaValue ?? deck.AverageManaValue;
@@ -2058,38 +2059,87 @@ public static class CastabilitySimulator
         };
     }
 
+    private static int TotalPips((int Bit, int Count)[] pipReq)
+    {
+        int totalPips = 0;
+        foreach (var pip in pipReq)
+        {
+            totalPips += pip.Count;
+        }
+
+        return totalPips;
+    }
+
+    private static void ExpandPipDemands((int Bit, int Count)[] pipReq, Span<int> demands)
+    {
+        int demandIndex = 0;
+        foreach (var pip in pipReq)
+        {
+            if (pip.Count > 0)
+            {
+                demands.Slice(demandIndex, pip.Count).Fill(pip.Bit);
+                demandIndex += pip.Count;
+            }
+        }
+    }
+
     // A color is needed when adding one land of that color increases the maximum number of payable pips.
     // Each online land can pay one pip, so counting a dual land toward both colors overstates coverage.
     private static int MissingColorMask(List<int> landMasks, (int Bit, int Count)[] pipReq)
     {
-        int totalPips = 0;
-        foreach ((int Bit, int Count) pip in pipReq)
-        {
-            totalPips += pip.Count;
-        }
+        int totalPips = TotalPips(pipReq);
 
         if (totalPips == 0)
         {
             return 0;
         }
 
-        const int StackPipLimit = 16;
-        Span<int> demands = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
-        Span<int> assignedLandMasks = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
-        Span<bool> visited = totalPips <= StackPipLimit ? stackalloc bool[totalPips] : new bool[totalPips];
-        assignedLandMasks.Clear();
-
-        int demandIndex = 0;
         int pipColors = 0;
-        foreach ((int Bit, int Count) pip in pipReq)
+        int positiveEntries = 0;
+        long positivePips = 0;
+        foreach (var pip in pipReq)
         {
             if (pip.Count > 0)
             {
-                demands.Slice(demandIndex, pip.Count).Fill(pip.Bit);
-                demandIndex += pip.Count;
                 pipColors |= pip.Bit;
+                positiveEntries++;
+                positivePips += pip.Count;
             }
         }
+
+        // Why: Land choice checks every turn of every trial, and most spells need only one color.
+        // Use the shortcuts when the positive demands agree with the total used for matching.
+        if (positivePips == totalPips)
+        {
+            if (landMasks.Count == 0)
+            {
+                return pipColors;
+            }
+
+            if (positiveEntries == 1)
+            {
+                int matchingLands = 0;
+                foreach (int landMask in landMasks)
+                {
+                    if ((landMask & pipColors) != 0 && ++matchingLands == totalPips)
+                    {
+                        return 0;
+                    }
+                }
+
+                return pipColors;
+            }
+        }
+
+        int bufferLength = checked(totalPips * 3);
+        Span<int> buffer = totalPips <= StackPipLimit ? stackalloc int[bufferLength] : new int[bufferLength];
+        Span<int> demands = buffer[..totalPips];
+        Span<int> assignedLandMasks = buffer.Slice(totalPips, totalPips);
+        Span<int> candidateAssignments = buffer[(totalPips * 2)..];
+        Span<bool> visited = totalPips <= StackPipLimit ? stackalloc bool[totalPips] : new bool[totalPips];
+        assignedLandMasks.Clear();
+
+        ExpandPipDemands(pipReq, demands);
 
         // Why: An augmenting path can move a dual land to another pip while keeping each land assigned at most once.
         int matchedPips = 0;
@@ -2102,7 +2152,6 @@ public static class CastabilitySimulator
             }
         }
 
-        Span<int> candidateAssignments = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
         int missing = 0;
         // Starting from the baseline, adding one land can increase the matching by at most one pip.
         while (pipColors != 0)
@@ -2390,22 +2439,11 @@ public static class CastabilitySimulator
         // are tiny (a handful of pips, a handful of online sources), so DFS with capacity + single-color
         // lock per source is cheap and correct. Total mana >= effectiveCost is already checked, so
         // covering every colored pip guarantees the generic part too.
-        int totalPips = 0;
-        foreach ((int Bit, int Count) p in pipReq)
-        {
-            totalPips += p.Count;
-        }
+        int totalPips = TotalPips(pipReq);
 
         // Why: this runs on each castability check, so keep ordinary pip sets off the heap.
-        Span<int> demands = totalPips <= 16 ? stackalloc int[totalPips] : new int[totalPips];
-        int di = 0;
-        foreach ((int Bit, int Count) p in pipReq)
-        {
-            for (int k = 0; k < p.Count; k++)
-            {
-                demands[di++] = p.Bit;
-            }
-        }
+        Span<int> demands = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
+        ExpandPipDemands(pipReq, demands);
 
         // Group identical colors together so the DFS tries lock-reuse before consuming a fresh source.
         demands.Sort();
@@ -2460,26 +2498,15 @@ public static class CastabilitySimulator
     {
         // Expand the pip requirement into a flat list of single-color demands, hardest-constrained
         // first (rarest color among the sources). Then greedily assign the most-restrictive source.
-        int totalPips = 0;
-        foreach ((int Bit, int Count) p in pipReq)
-        {
-            totalPips += p.Count;
-        }
+        int totalPips = TotalPips(pipReq);
 
         if (sources.Length < effectiveCost)
         {
             return false;
         }
 
-        Span<int> demands = totalPips <= 16 ? stackalloc int[totalPips] : new int[totalPips];
-        int di = 0;
-        foreach ((int Bit, int Count) p in pipReq)
-        {
-            for (int k = 0; k < p.Count; k++)
-            {
-                demands[di++] = p.Bit;
-            }
-        }
+        Span<int> demands = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
+        ExpandPipDemands(pipReq, demands);
 
         Span<bool> used = sources.Length <= 64 ? stackalloc bool[sources.Length] : new bool[sources.Length];
         used.Clear();
