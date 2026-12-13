@@ -121,6 +121,12 @@ public sealed class AgentWorkflowTests
         Assert.Equal(impact.AffectedPaths.Select(path => path.Id), reported.AffectedPaths.Select(path => path.Id));
         Assert.Equal(alternate.Id, Assert.Single(impact.VerifiedAlternatives).Id);
         Assert.Equal(alternate.Id, Assert.Single(reported.VerifiedAlternatives).Id);
+        var partialOutcome = run.Outcome(originalInventory with { AbsenceKnown = false });
+        var partialImpact = partialOutcome.AppliedRevisions.SelectMany(revision => revision.Removes)
+            .Single(removal => removal.Card == standalone).ComboImpact;
+        Assert.False(partialImpact.AbsenceKnown);
+        Assert.Equal(alternate.Id, Assert.Single(partialImpact.VerifiedAlternatives).Id);
+        Assert.Contains(partialOutcome.Uncertainties, reason => reason.Contains(standalone.CardId.ToString("D"), StringComparison.Ordinal));
 
         var castability = run.State.GetIntentModel().AssessCastability(finished.SelectedRevisionId, [titan.CardId],
             _ => throw new InvalidOperationException("The shuffle-only titan should have no castability assessment."));
@@ -167,6 +173,11 @@ public sealed class AgentWorkflowTests
         Assert.Equal(AgentGoalEvaluationStatus.Improved, goal.Status);
         Assert.Equal(1m, goal.Measurement!.Before);
         Assert.Equal(2m, goal.Measurement.After);
+        Value(run.Workflow.Reject(run.RunId, improved.Id, "Hold for a second review."));
+        var pendingOutcome = run.Outcome();
+        Assert.False(pendingOutcome.IsFinalized);
+        Assert.Null(pendingOutcome.StoppingReason);
+        Assert.Empty(pendingOutcome.AppliedRevisions);
         run.Apply(improved);
 
         Assert.Equal(after.RevisionId, run.Finish().SelectedRevisionId);

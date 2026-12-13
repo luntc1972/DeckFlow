@@ -191,6 +191,7 @@ internal sealed class AgentWorkflowFixture : IDisposable
         return Assert.IsType<T>(result.Value);
     }
 
+    /// <inheritdoc/>
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     private AgentRunStore NewStore() => new(_root, _probe, _clock);

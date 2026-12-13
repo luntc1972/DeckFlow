@@ -115,7 +115,7 @@ internal sealed class AgentCommandSession(
         {
             preview.Changes,
             preview.Evaluation,
-            Untrusted = new { Rationale = preview.Rationale?.Text }
+            Untrusted = new { changes.Rationale }
         };
     }
 

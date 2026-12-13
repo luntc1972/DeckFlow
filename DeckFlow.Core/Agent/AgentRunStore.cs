@@ -618,6 +618,11 @@ public sealed partial class AgentRunStore
         var observations = state.Reservations.Where(reservation => reservation.Operation == AgentOperation.Observe
                 && reservation.Status is AgentReservationStatus.Succeeded or AgentReservationStatus.Failed)
             .Select(reservation => reservation.ReservationId).ToHashSet();
+        if (observations.Count == 0)
+        {
+            return null;
+        }
+
         AgentEvidence<JsonElement>? latest = null;
         foreach (var hash in state.BlobHashes)
         {

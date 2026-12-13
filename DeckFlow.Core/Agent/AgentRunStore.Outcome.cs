@@ -54,8 +54,14 @@ public sealed partial class AgentRunStore
             var lastAttempt = state.Decisions.LastOrDefault(decision =>
                 (decision.Operation is AgentOperation.Apply or AgentOperation.Reject)
                 && decision.CurrentRevisionId == selectedId);
-            assessment = ReadOutcomeEvidence<AgentRevisionPreview>(runDirectory, lastAttempt) ?? assessment;
-            evaluation = assessment?.Evaluation;
+            if (lastAttempt?.Operation == AgentOperation.Reject
+                && ReadOutcomeEvidence<AgentRevisionPreview>(runDirectory, lastAttempt) is { } rejected
+                && rejected.Changes.BaseRevisionId == selectedId
+                && rejected.Evaluation.Decision != AgentEvaluationDecision.Accepted)
+            {
+                assessment = rejected;
+                evaluation = rejected.Evaluation;
+            }
         }
 
         if (evaluation is not null)
@@ -164,7 +170,7 @@ public sealed partial class AgentRunStore
     {
         var charged = state.GetChargedCost();
         var seal = state.RunSpec.Authorization.Budget;
-        return _timeProvider.GetUtcNow() >= seal.Deadline || charged.Observations >= seal.Limits.Observations
+        return _timeProvider.GetUtcNow() >= seal.Deadline
             || charged.Proposals >= seal.Limits.Proposals || charged.AcceptedRevisions >= seal.Limits.AcceptedRevisions;
     }
 }
