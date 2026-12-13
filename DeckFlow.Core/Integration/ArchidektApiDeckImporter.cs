@@ -126,7 +126,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
                     : null,
                 Category = userCategories.Count == 0 ? (board == "maybeboard" ? "Maybeboard" : null) : string.Join(",", userCategories),
                 CategoryLabels = userCategories.Count == 0 && board == "maybeboard" ? ["Maybeboard"] : userCategories,
-                IsToken = IsNonDeckCard(oracleCard),
+                IsNonDeckCard = IsNonDeckCard(oracleCard),
                 IsFoil = item.TryGetProperty("modifier", out var modifierElement)
                     && string.Equals(modifierElement.GetString(), "Foil", StringComparison.OrdinalIgnoreCase),
             });
@@ -301,6 +301,14 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
         return "mainboard";
     }
 
+    private static readonly HashSet<string> NonDeckLayouts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "token",
+        "double_faced_token",
+        "emblem",
+        "art_series",
+    };
+
     /// <summary>Checks whether Archidekt identifies the oracle card as a token, emblem, or art-series card.</summary>
     /// <param name="oracleCard">The Archidekt oracle card object.</param>
     private static bool IsNonDeckCard(JsonElement oracleCard)
@@ -318,11 +326,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
             return false;
         }
 
-        var layoutName = layout.GetString();
-        return string.Equals(layoutName, "token", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(layoutName, "double_faced_token", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(layoutName, "emblem", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(layoutName, "art_series", StringComparison.OrdinalIgnoreCase);
+        return NonDeckLayouts.Contains(layout.GetString() ?? string.Empty);
     }
 
     /// <summary>

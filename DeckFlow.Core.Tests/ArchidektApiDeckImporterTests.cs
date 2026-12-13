@@ -140,7 +140,7 @@ public sealed class ArchidektApiDeckImporterTests : IDisposable
 
         var entries = await importer.ImportAsync("https://archidekt.com/decks/3674983");
 
-        Assert.Equal(isToken, Assert.Single(entries, entry => entry.Name == name).IsToken);
+        Assert.Equal(isToken, Assert.Single(entries, entry => entry.Name == name).IsNonDeckCard);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class ArchidektApiDeckImporterTests : IDisposable
         var entries = await importer.ImportAsync("https://archidekt.com/decks/3674983");
 
         Assert.NotEmpty(entries);
-        Assert.All(entries, entry => Assert.False(entry.IsToken));
+        Assert.All(entries, entry => Assert.False(entry.IsNonDeckCard));
     }
 
     [Fact]

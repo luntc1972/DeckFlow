@@ -831,7 +831,7 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
             Category = "Ramp",
             Quantity = 1,
             Board = "maybeboard",
-            IsToken = true,
+            IsNonDeckCard = true,
         };
         var entries = LegalCommanderDeck.Complete([CategoryEntry("Ramp"), token]);
 

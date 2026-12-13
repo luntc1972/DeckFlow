@@ -32,7 +32,7 @@ public sealed record DeckEntry
     public IReadOnlyList<string>? CategoryLabels { get; init; }
 
     /// <summary><see langword="true"/> for a non-deck card such as a token, emblem, or art-series card.</summary>
-    public bool IsToken { get; init; }
+    public bool IsNonDeckCard { get; init; }
 
     /// <summary><see langword="true"/> if the card is marked as a foil printing.</summary>
     public bool IsFoil { get; init; }

@@ -62,7 +62,7 @@ public sealed class CategoryCacheSchemaParityTests : IDisposable
         DeckEntry[] entries =
         [
             new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard", Category = "Ramp" },
-            new() { Name = "Treasure", NormalizedName = "treasure", Quantity = 1, Board = "mainboard", Category = "Ramp", IsToken = true },
+            new() { Name = "Treasure", NormalizedName = "treasure", Quantity = 1, Board = "mainboard", Category = "Ramp", IsNonDeckCard = true },
         ];
 
         await repository.PersistUrlImportDeckAsync("777", "archidekt_url:https://archidekt.com/decks/777", entries);

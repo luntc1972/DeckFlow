@@ -54,7 +54,7 @@ internal static class DeckCategoryCacheWriter
         await repository.PersistDeckCategoryBatchAsync(source, batch.Observations, batch.Totals, cancellationToken);
     }
 
-    internal static (IReadOnlyList<(string CardName, string Category, string Board, int Quantity, int DeckCountIncrement)> Observations, IReadOnlyList<(string CardName, string Board)> Totals) BuildCanonicalBatch(IEnumerable<DeckEntry>? entries, bool useLegacyLabels = false)
+    internal static (IReadOnlyList<(string CardName, string Category, string Board, int Quantity, int DeckCountIncrement)> Observations, IReadOnlyList<(string CardName, string Board)> Totals) BuildCanonicalBatch(IEnumerable<DeckEntry>? entries, bool useLegacyLabels = false, bool includeNonDeckCards = false)
     {
         var counts = new Dictionary<(string CardName, string Category, string Board), (string Category, int Quantity)>(BoardCategoryComparer.Instance);
         var cardBoardHits = new HashSet<(string CardName, string Board)>(CardBoardComparer.Instance);
@@ -63,8 +63,8 @@ internal static class DeckCategoryCacheWriter
         {
             foreach (var entry in entries)
             {
-                // Why: category facts exclude tokens, while stored retention fingerprints still count them.
-                if (!useLegacyLabels && entry.IsToken)
+                // Why: category facts exclude non-deck cards, while stored retention fingerprints still count them.
+                if (!includeNonDeckCards && entry.IsNonDeckCard)
                 {
                     continue;
                 }
@@ -146,7 +146,7 @@ internal static class DeckCategoryCacheWriter
     internal static string ComputeCoreFingerprint(IEnumerable<DeckEntry>? entries)
     {
         // Why: retention hashes already stored in the queue use the legacy split and summing rules.
-        var batch = BuildCanonicalBatch(entries, useLegacyLabels: true);
+        var batch = BuildCanonicalBatch(entries, useLegacyLabels: true, includeNonDeckCards: true);
         return ComputeCoreFingerprint(
             batch.Observations.Select(row => (row.CardName, row.Category, row.Board, row.Quantity)),
             batch.Totals);

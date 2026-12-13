@@ -54,10 +54,10 @@ public sealed class DeckCategoryCacheWriterTests : IDisposable
         var repository = new CategoryKnowledgeRepository(_databasePath);
         DeckEntry[] entries =
         [
-            CreateEntry("Goblin", "Tokens") with { Board = "commander", IsToken = true },
-            CreateEntry("Treasure", "Ramp") with { IsToken = true },
-            CreateEntry("Soldier", "Tokens") with { Board = "sideboard", IsToken = true },
-            CreateEntry("Clue", "Draw") with { Board = "maybeboard", IsToken = true },
+            CreateEntry("Goblin", "Tokens") with { Board = "commander", IsNonDeckCard = true },
+            CreateEntry("Treasure", "Ramp") with { IsNonDeckCard = true },
+            CreateEntry("Soldier", "Tokens") with { Board = "sideboard", IsNonDeckCard = true },
+            CreateEntry("Clue", "Draw") with { Board = "maybeboard", IsNonDeckCard = true },
             CreateEntry("Sol Ring", "Ramp"),
         ];
 
@@ -167,7 +167,7 @@ public sealed class DeckCategoryCacheWriterTests : IDisposable
     public void ComputeCanonicalHash_IgnoresTokenEntries()
     {
         var card = CreateEntry("Sol Ring", "Ramp");
-        var token = CreateEntry("Treasure", "Ramp") with { IsToken = true };
+        var token = CreateEntry("Treasure", "Ramp") with { IsNonDeckCard = true };
 
         Assert.Equal(DeckCategoryCacheWriter.ComputeCanonicalHash([card]),
             DeckCategoryCacheWriter.ComputeCanonicalHash([card, token]));
@@ -180,7 +180,7 @@ public sealed class DeckCategoryCacheWriterTests : IDisposable
         var token = CreateEntry("Treasure", "Ramp");
 
         Assert.Equal(DeckCategoryCacheWriter.ComputeCoreFingerprint([card, token]),
-            DeckCategoryCacheWriter.ComputeCoreFingerprint([card, token with { IsToken = true }]));
+            DeckCategoryCacheWriter.ComputeCoreFingerprint([card, token with { IsNonDeckCard = true }]));
     }
 
     [Fact]
