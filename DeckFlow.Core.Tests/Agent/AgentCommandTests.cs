@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
@@ -228,6 +229,61 @@ public sealed class AgentCommandTests
         AssertError(await run.InvokeAsync("", "init", run.SpecPath, unknownBudgetField),
             "init", "MalformedInput", AgentCommandExitCodes.MalformedInput);
         Assert.False(Directory.Exists(Path.Combine(run.Root, "agent-runs")));
+    }
+
+    [Fact]
+    public async Task Init_RejectsCardFactsInRunSpec()
+    {
+        using var run = new Fixture();
+        var spec = JsonSerializer.SerializeToNode(run.Spec, AgentCommandJson.Output)!;
+        var commander = spec["canonicalCards"]![Commander.ToString("D")]!.AsObject();
+        foreach (var factField in new[] { "commanderFacts", "legality", "colorIdentity" })
+        {
+            commander[factField] = new JsonObject();
+            File.WriteAllText(run.SpecPath, spec.ToJsonString());
+            AssertError(await run.InvokeAsync("", "init", run.SpecPath, run.BudgetPath),
+                "init", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+            commander.Remove(factField);
+        }
+
+        Assert.False(Directory.Exists(Path.Combine(run.Root, "agent-runs")));
+    }
+
+    [Fact]
+    public async Task Preview_MissingResolvedCommanderFacts_ReportsUnknown()
+    {
+        using var run = new Fixture(hasCommanderFacts: false);
+        await run.InitAsync();
+
+        var preview = AssertOk(await run.InvokeAsync(Change(run.InitialId, removes: [Card(Cut)]),
+            "preview", run.RunId), "preview");
+        var evaluation = preview.GetProperty("data").GetProperty("evaluation");
+        Assert.Equal("ExplorationOnly", Text(evaluation, "decision"));
+        Assert.Contains(evaluation.GetProperty("gates").EnumerateArray(), gate =>
+            Text(gate, "status") == "Unknown"
+            && Text(gate, "validationReason") == nameof(AgentDeckValidationReason.CommanderEligibilityUnknown));
+
+        var result = await run.InvokeAsync("", "apply", run.RunId, Text(preview, "previewId"));
+        AssertError(result, "apply", nameof(AgentErrorCode.RevisionEvidenceMissing), AgentCommandExitCodes.Rejected);
+        Assert.Contains(nameof(AgentDeckValidationReason.CommanderEligibilityUnknown),
+            Text(result.Json.GetProperty("error"), "message"));
+        Assert.Equal(run.InitialId, run.State.CurrentRevisionId);
+    }
+
+    [Fact]
+    public async Task Preview_TuneAddOutsideResolvedCatalog_RejectsAndChargesProposal()
+    {
+        using var run = new Fixture(complete: true);
+        await run.InitAsync();
+
+        var unresolved = Guid.Parse("00000000-0000-0000-0000-000000000004");
+        var result = await run.InvokeAsync(Change(run.InitialId, [Card(unresolved)], [Card(Cut)]),
+            "preview", run.RunId);
+        AssertError(result, "preview", nameof(AgentErrorCode.RevisionEvidenceMissing), AgentCommandExitCodes.Rejected);
+        Assert.Contains(unresolved.ToString("D"), Text(result.Json.GetProperty("error"), "message"));
+        Assert.Equal(run.InitialId, run.State.CurrentRevisionId);
+        var used = result.Json.GetProperty("status").GetProperty("budget").GetProperty("used");
+        Assert.Equal(1, used.GetProperty("proposals").GetInt32());
     }
 
     [Fact]
