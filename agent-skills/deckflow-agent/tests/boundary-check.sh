@@ -46,12 +46,28 @@ test_rejection 'launcher rejects a nonexistent private directory' "$run_id" --pr
 test_rejection 'launcher rejects a private directory inside the repository' "$run_id" --private-dir "$skill_dir"
 
 list_global_config() {
-    if [[ -d $HOME/.claude ]]; then
-        find "$HOME/.claude" -printf '%P\t%y\t%s\t%T@\n' | LC_ALL=C sort
-    fi
+    local config_dir=$HOME/.claude path
+    [[ -d $config_dir ]] || return 0
+
+    printf '%s\n' "$config_dir"
+    LC_ALL=C ls -A -- "$config_dir" || return 1
+    for path in "$config_dir/skills" "$config_dir/plugins"; do
+        if [[ -e $path || -L $path ]]; then
+            find -H "$path" -maxdepth 2 -printf '%p\t%y\t%l\n' -type f -exec sha256sum -- {} + |
+                LC_ALL=C sort || return 1
+        fi
+    done
+    for path in "$config_dir"/settings*.json; do
+        if [[ -f $path ]]; then
+            sha256sum -- "$path" || return 1
+        fi
+    done
 }
 
-list_global_config > "$work_dir/before"
+snapshot_ok=false
+if list_global_config > "$work_dir/before"; then
+    snapshot_ok=true
+fi
 if bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/dry-run" &&
     python3 - "$work_dir/dry-run" "$private_dir" <<'PY'
 import json
@@ -66,25 +82,32 @@ settings_path, printed_json = settings.split("\n", 1)
 argv = shlex.split(output.split("Claude argv: ", 1)[1])
 assert argv[0] == "claude"
 assert argv[argv.index("--settings") + 1] == settings_path
-assert argv[argv.index("--permission-mode") + 1] == "default"
+assert argv[argv.index("--permission-mode") + 1] == "manual"
+assert "CLAUDE_CONFIG_DIR" not in output
 assert "--append-system-prompt-file" in argv
 printed = json.loads(printed_json)
 assert printed == json.loads(Path(settings_path).read_text(encoding="utf-8"))
 deny = printed["permissions"]["deny"]
 assert f"Read(/{private_dir}/**)" in deny
 assert f"Bash(*{private_dir}*)" in deny
-assert "Bash" in printed["permissions"]["ask"]
+assert "ask" not in printed["permissions"]
 PY
 then
-    pass 'dry run prints Claude argv and settings with private-directory denies and Bash review'
+    pass 'dry run prints manual Claude argv, no CLAUDE_CONFIG_DIR override, and private-directory denies'
 else
-    fail 'dry run prints Claude argv and settings with private-directory denies and Bash review'
+    fail 'dry run prints manual Claude argv, no CLAUDE_CONFIG_DIR override, and private-directory denies'
 fi
-list_global_config > "$work_dir/after"
-if cmp -s "$work_dir/before" "$work_dir/after"; then
-    pass 'dry run leaves the ~/.claude listing unchanged'
+if $snapshot_ok && list_global_config > "$work_dir/after" && cmp -s "$work_dir/before" "$work_dir/after"; then
+    pass 'dry run leaves the ~/.claude top-level listing, skills, plugins, and settings unchanged'
 else
-    fail 'dry run leaves the ~/.claude listing unchanged'
+    fail 'dry run leaves the ~/.claude top-level listing, skills, plugins, and settings unchanged'
+fi
+if [[ ! -d $HOME/.claude ]] ||
+    { installed_path=$(find "$HOME/.claude" -ignore_readdir_race -name '*deckflow-agent*' -print -quit) &&
+        [[ -z $installed_path ]]; }; then
+    pass 'no path under ~/.claude is named *deckflow-agent*'
+else
+    fail 'no path under ~/.claude is named *deckflow-agent*'
 fi
 
 if python3 -m json.tool "$skill_dir/claude-settings.json" > "$work_dir/settings.json" &&
@@ -96,17 +119,18 @@ from pathlib import Path
 permissions = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["permissions"]
 verbs = ("status", "observe", "discover", "preview", "apply", "reject", "rollback", "finish")
 prefixes = ("dotnet run --project DeckFlow.CLI -- agent", "dotnet run --project DeckFlow.CLI --no-build -- agent")
-assert permissions["defaultMode"] == "default"
-assert set(permissions["allow"]) == {f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in verbs}
-assert permissions["ask"] == ["Bash"]
+expected_allow = [f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in verbs]
+assert permissions["defaultMode"] == "manual"
+assert sorted(permissions["allow"]) == sorted(expected_allow)
+assert "ask" not in permissions
 assert set(permissions["deny"]) == {f"Bash({prefix} init:*)" for prefix in prefixes} | {
     "Bash(*--authorization*)", "Edit", "Write", "WebFetch", "WebSearch"
 }
 PY
 then
-    pass 'settings JSON parses and contains the supervised allow, ask, and deny rules'
+    pass 'settings JSON contains manual mode, exactly 16 allow entries, all deny rules, and no ask key'
 else
-    fail 'settings JSON parses and contains the supervised allow, ask, and deny rules'
+    fail 'settings JSON contains manual mode, exactly 16 allow entries, all deny rules, and no ask key'
 fi
 
 # A literal mention of either privileged action is permitted only in a "Never" bullet.

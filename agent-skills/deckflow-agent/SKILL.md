@@ -5,7 +5,7 @@ description: Supervise a user-initialized DeckFlow run through status, targeted 
 
 # DeckFlow agent
 
-Use this skill only in the supervised session started by the user, with the run ID supplied at launch. Keep Claude Code in default permission mode. Have the user review every Bash call before approving it. Never use bypassPermissions, acceptEdits, or automatic approval.
+Use this skill only in the supervised session started by the user through `launch.sh`, with the run ID supplied at launch. Keep Claude Code in manual permission mode. The launcher auto-allows the documented prefixes for status, observe, discover, preview, apply, reject, rollback, and finish, with and without `--no-build`. The user must review calls outside those prefixes and approve only permitted actions. Never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Launching plain `claude` skips the launcher’s session controls.
 
 ## Trust and authority
 

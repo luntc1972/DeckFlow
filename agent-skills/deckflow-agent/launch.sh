@@ -76,8 +76,6 @@ fi
 session_dir=$(mktemp -d "$temp_parent/deckflow-agent.XXXXXXXX")
 settings_path=$session_dir/settings.json
 prompt_path=$session_dir/system-prompt.md
-export CLAUDE_CONFIG_DIR=$session_dir/claude
-mkdir -- "$CLAUDE_CONFIG_DIR"
 
 python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" <<'PY'
 import json
@@ -100,11 +98,10 @@ PY
 
 claude_args=(
     --settings "$settings_path"
-    --permission-mode default
+    --permission-mode manual
     --append-system-prompt-file "$prompt_path"
 )
 if $dry_run; then
-    printf 'CLAUDE_CONFIG_DIR=%q\n' "$CLAUDE_CONFIG_DIR"
     printf 'Claude argv:'
     printf ' %q' claude "${claude_args[@]}"
     printf '\nSettings path: %s\n' "$settings_path"
