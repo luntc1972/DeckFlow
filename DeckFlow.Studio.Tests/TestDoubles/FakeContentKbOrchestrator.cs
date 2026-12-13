@@ -39,6 +39,10 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
 
     public Exception? ThrowOnCopy { get; set; }
 
+    public Exception? ThrowOnBlock { get; set; }
+
+    public Exception? ThrowOnUnblock { get; set; }
+
     public Action? OnCopyArtifacts { get; set; }
 
     // ── IApprovedArtifactPublisher (exercised by Publish.razor) ──────────────────
@@ -88,6 +92,11 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
         CancellationToken cancellationToken = default)
     {
         BlockCalls.Add(youtubeVideoId);
+        if (ThrowOnBlock is not null)
+        {
+            return Task.FromException<ContentMaintenanceResult>(ThrowOnBlock);
+        }
+
         return Task.FromResult(CannedMaintenanceResult);
     }
 
@@ -97,6 +106,11 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
         CancellationToken cancellationToken = default)
     {
         UnblockCalls.Add(youtubeVideoId);
+        if (ThrowOnUnblock is not null)
+        {
+            return Task.FromException<ContentMaintenanceResult>(ThrowOnUnblock);
+        }
+
         return Task.FromResult(CannedMaintenanceResult);
     }
 

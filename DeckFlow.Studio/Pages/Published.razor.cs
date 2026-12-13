@@ -15,6 +15,9 @@ public sealed partial class Published
     private readonly HashSet<(string Dimension, string Value)> _selectedTags = [];
     private string _query = "";
     private PublishedArtifactSummary? _selected;
+    private ElementReference _detailPane;
+    private int _detailSelectionVersion;
+    private bool _scrollToDetail;
     private string? _body;
     private MarkupString _renderedBody;
     private PublishedArea _area;
@@ -46,10 +49,30 @@ public sealed partial class Published
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => RefreshAsync();
 
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_scrollToDetail) return;
+
+        try
+        {
+            var scroll = JS.InvokeVoidAsync("studioScroll.intoViewIfHidden", _detailPane);
+            _scrollToDetail = false;
+            await scroll;
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
     private async Task RefreshAsync()
     {
         _loading = true;
         _selected = null;
+        _scrollToDetail = false;
         ShowNotes();
         _prompts.Clear();
         _body = null;
@@ -125,6 +148,8 @@ public sealed partial class Published
         if (_moving) return;
         _confirmUnpublish = false;
         _selected = item;
+        _detailSelectionVersion++;
+        _scrollToDetail = true;
         ShowNotes();
         _body = null;
         _detailLoading = true;

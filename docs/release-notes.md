@@ -8,7 +8,11 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Studio published artifacts:** The selected artifact's details stay visible while scrolling the list on wide screens and scroll into view when needed on narrow screens.
 - **Studio distill failures:** A clip that quotes more than 25 words is now dropped instead of failing the whole video. If fewer than three clips are left, distill retries once and then fails with a stated reason. Failed videos show a red **Failed** badge in the pending-distill list instead of **Harvested**. The failure message, or the classifier's reason for filtering a video, is saved and shown under the video title.
+- **Studio Harvest:** Skip or block videos from the pending-distill list, see how many videos are selected to distill, and keep Harvest rows, selections, and results when navigating within Studio.
+- **Studio Harvest refresh:** After a harvest or distill job finishes, returning to Harvest also refreshes the browsed videos' skip and block badges. Un-skipping or unblocking a video on any Studio page refreshes Harvest's lists the next time it opens.
+- **Studio Harvest skip/block:** Skipping or blocking a video on Harvest now also refreshes Harvest's lists the next time it opens, so a skip made while badges were refreshing is not lost. Badge lookups after a browse or a finished job now run up to four at a time instead of one by one.
 - **Deck Modules downloads:** Download compiled text is disabled, with the reason shown, when the compiled configuration has structural problems such as a card count other than 100. Copy compiled text remains available. Legality-only findings, such as a banned card, do not block Download.
 - **Mana Base:** The "Biggest fix" headline no longer names a cheap spell as demanding when the analysis classified every late-casting card as a structural miss.
 - **Mana Base:** Structural turn-1 misses no longer select the weakest color on their own. Under-supported card counts now show surviving demanding cards separately from structural misses in the analysis summary and color details.

@@ -1,30 +1,23 @@
 using DeckFlow.Core.Content;
-using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Services.CreatorStyle;
 
 namespace DeckFlow.Studio.ViewModels;
 
 /// <summary>
-/// Creator management + video blocking (SRC-02, HSEL-02), extracted from the <c>Harvest</c> page
-/// code-behind (Phase 82 SRP split). The page keeps all UI state (dropdown selection, confirm-block
-/// focus, in-flight guards) and calls into this coordinator for the store/orchestrator I/O.
-/// Behavior is identical to the prior inline implementation.
+/// Manages local creator sources and creator suppressions for the <c>Harvest</c> page.
 /// </summary>
 public sealed class CreatorManagementCoordinator
 {
     private readonly ICreatorSourceStore _creatorStore;
-    private readonly IContentMaintenanceOrchestrator _maintenanceOrchestrator;
-
     private readonly ICreatorSuppressionStore _suppressionStore;
     private readonly TimeProvider _timeProvider;
     private readonly ICreatorIdentityResolver _resolver;
     private readonly ICreatorSuppressionGate _suppressionGate;
 
-    /// <summary>Creates the coordinator with local creator stores and the content maintenance orchestrator.</summary>
-    public CreatorManagementCoordinator(ICreatorSourceStore creatorStore, IContentMaintenanceOrchestrator maintenanceOrchestrator, ICreatorSuppressionStore suppressionStore, TimeProvider timeProvider, ICreatorIdentityResolver resolver, ICreatorSuppressionGate suppressionGate)
+    /// <summary>Creates the coordinator with local creator stores, identity resolution, and suppression services.</summary>
+    public CreatorManagementCoordinator(ICreatorSourceStore creatorStore, ICreatorSuppressionStore suppressionStore, TimeProvider timeProvider, ICreatorIdentityResolver resolver, ICreatorSuppressionGate suppressionGate)
     {
         ArgumentNullException.ThrowIfNull(creatorStore);
-        ArgumentNullException.ThrowIfNull(maintenanceOrchestrator);
         ArgumentNullException.ThrowIfNull(suppressionStore);
         ArgumentNullException.ThrowIfNull(timeProvider);
         _suppressionStore = suppressionStore;
@@ -34,7 +27,6 @@ public sealed class CreatorManagementCoordinator
         _resolver = resolver;
         _suppressionGate = suppressionGate;
         _creatorStore = creatorStore;
-        _maintenanceOrchestrator = maintenanceOrchestrator;
     }
 
     /// <summary>Lists local creator sources, propagating read failures.</summary>
@@ -135,28 +127,6 @@ public sealed class CreatorManagementCoordinator
             return new List<CreatorSource>();
         }
     }
-
-    /// <summary>
-    /// Blocks a YouTube video from future harvest runs (HSEL-02). The caller owns the busy guard,
-    /// cancellation token source, and badge refresh — this coordinator only relays the orchestrator
-    /// call so it stays independently testable without a bUnit render.
-    /// </summary>
-    public async Task<ContentMaintenanceResult> BlockVideoAsync(
-        string videoId,
-        IOrchestratorProgress progress,
-        CancellationToken cancellationToken)
-        => await _maintenanceOrchestrator.BlockVideoAsync(videoId, reason: null, progress, cancellationToken);
-
-    /// <summary>
-    /// Un-blocks a previously blocked YouTube video (reveal/restore hidden videos). Thin relay to the
-    /// maintenance orchestrator — the caller owns the busy guard, cancellation token, and badge refresh,
-    /// mirroring <see cref="BlockVideoAsync"/> so it stays independently testable without a bUnit render.
-    /// </summary>
-    public async Task<ContentMaintenanceResult> UnblockVideoAsync(
-        string videoId,
-        IOrchestratorProgress? progress,
-        CancellationToken cancellationToken)
-        => await _maintenanceOrchestrator.UnblockVideoAsync(videoId, progress, cancellationToken);
 
     /// <summary>
     /// Links the curated creator identified by <paramref name="creatorRef"/> to the content source it
