@@ -61,7 +61,8 @@ describe('baseline role source transport', () => {
   it('does not invent a baseline role source for legacy state', () => {
     const state = JSON.parse(buildStateJson(98));
     const result = JSON.parse(api().buildCutLabStateJson(state));
-    expect(result.baselineRoleSource ?? null).toBeNull();
+    // Why: flag-off posts must stay byte-identical, so the key must be absent, not null.
+    expect('baselineRoleSource' in result).toBe(false);
   });
 
   it('preserves a null baseline role source in built state JSON', () => {
