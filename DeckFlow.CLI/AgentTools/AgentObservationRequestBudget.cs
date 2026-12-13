@@ -12,11 +12,15 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
     private readonly ConcurrentDictionary<AgentProvider, string> _providerEndpoints = new();
     private readonly ConcurrentDictionary<string, byte> _auxiliaryHosts = new(StringComparer.Ordinal);
     private int _attempts;
+    private int _blockedRequest;
+
+    internal const string BlockedRequestReason = "Observation blocked a request to an unapproved provider or static host.";
 
     internal IEnumerable<KeyValuePair<AgentProvider, string>> ProviderEndpoints => _providerEndpoints;
     internal IEnumerable<string> AuxiliaryHosts => _auxiliaryHosts.Keys;
 
     internal bool Exceeded => Volatile.Read(ref _attempts) > AgentCostTable.MaxNestedRequests;
+    internal bool BlockedRequest => Volatile.Read(ref _blockedRequest) != 0;
 
     /// <inheritdoc />
     public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next) => builder =>
@@ -42,8 +46,7 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
             "commander-spellbook" => AgentProvider.Spellbook,
             _ => (AgentProvider?)null,
         };
-        var auxiliary = builder.Name is "commander-banlist" or AgentObservationSession.WizardsRulesClient;
-        builder.AdditionalHandlers.Add(new CountingHandler(this, provider, auxiliary));
+        builder.AdditionalHandlers.Add(new CountingHandler(this, provider, builder.Name));
     };
 
     internal HttpMessageHandler CreateCategoryHandler() => new CountingHandler(this, AgentProvider.ProductionCategories)
@@ -51,30 +54,44 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
         InnerHandler = transportHandlerFactory?.Invoke() ?? new HttpClientHandler { AllowAutoRedirect = false },
     };
 
-    private sealed class CountingHandler(AgentObservationRequestBudget budget, AgentProvider? provider, bool auxiliary = false)
+    private sealed class CountingHandler(AgentObservationRequestBudget budget, AgentProvider? provider, string? clientName = null)
         : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (AgentCostTable.Observation(Interlocked.Increment(ref budget._attempts)).Error is not null)
+            var cost = AgentCostTable.Observation(Interlocked.Increment(ref budget._attempts));
+            if (request.RequestUri is not { IsAbsoluteUri: true } uri || !IsApprovedHost(uri.Host))
+            {
+                Interlocked.Exchange(ref budget._blockedRequest, 1);
+                throw new HttpRequestException(BlockedRequestReason);
+            }
+
+            if (cost.Error is not null)
             {
                 throw new HttpRequestException("Observation request cap exceeded.");
             }
 
-            if (request.RequestUri is { IsAbsoluteUri: true } uri)
+            if (provider is { } source)
             {
-                if (provider is { } source)
-                {
-                    budget._providerEndpoints.TryAdd(source, uri.GetLeftPart(UriPartial.Authority));
-                }
-                else if (auxiliary)
-                {
-                    budget._auxiliaryHosts.TryAdd(uri.Host, 0);
-                }
+                budget._providerEndpoints.TryAdd(source, uri.GetLeftPart(UriPartial.Authority));
+            }
+            else
+            {
+                budget._auxiliaryHosts.TryAdd(uri.Host, 0);
             }
 
             return base.SendAsync(request, cancellationToken);
         }
+
+        private bool IsApprovedHost(string host) => clientName switch
+        {
+            null => provider == AgentProvider.ProductionCategories,
+            "scryfall-rest" => host == "api.scryfall.com",
+            "commander-spellbook" => host == "backend.commanderspellbook.com",
+            "commander-banlist" => host == "mtgcommander.net",
+            AgentObservationSession.WizardsRulesClient => host is "magic.wizards.com" or "media.wizards.com",
+            _ => false,
+        };
     }
 }

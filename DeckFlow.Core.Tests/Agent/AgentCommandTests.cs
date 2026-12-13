@@ -549,6 +549,61 @@ public sealed class AgentCommandTests
         Assert.Equal(new[] { "magic.wizards.com", "media.wizards.com" }, requests.Select(uri => uri.Host));
     }
 
+    [Theory]
+    [InlineData("edhrec")]
+    [InlineData("scryfall-tagger")]
+    [InlineData("render-api")]
+    [InlineData("unmapped-client")]
+    [InlineData("commander-banlist")]
+    public async Task Observe_BlocksUnapprovedNamedClientRequestsAndChargesFailure(string clientName)
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        var flags = run.State.RunSpec.ToolSettings.FeatureFlags;
+        var options = new AgentToolHostOptions(AgentKnowledgeSource.Local, run.Root, AppContext.BaseDirectory, Api: null);
+        var uri = new Uri("https://api.scryfall.com/cards/named?exact=Island");
+        var requests = new ConcurrentQueue<Uri>();
+        HttpRequestException? blocked = null;
+        var session = new AgentObservationSession(run.Store, run.RunId, run.Root, null, run.Clock, _ => null,
+            async (_, _, budget, token) =>
+            {
+                using var host = AgentToolHost.Build(options, budget, flags, needsLocalKnowledge: false);
+                using var client = host.GetRequiredService<IHttpClientFactory>().CreateClient(clientName);
+                try
+                {
+                    await client.GetStringAsync(uri, token);
+                }
+                catch (HttpRequestException exception)
+                {
+                    blocked = exception;
+                }
+
+                return new AgentToolEnvelope
+                {
+                    Ok = true,
+                    Tool = "commander-categories",
+                    KnowledgeSource = "local",
+                    Data = new CommanderCategoriesData("Fixture Commander", [], [], 0,
+                        new CardDeckTotalsData(0, new Dictionary<string, int>()))
+                };
+            }, transportHandlerFactory: () => new DeckToolTransport(requests, run.Spec.CanonicalCards), sealedFeatureFlags: flags);
+
+        var result = await session.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Local, "Fixture Commander");
+        Assert.NotNull(blocked);
+        Assert.Equal(AgentErrorCode.ObservationFailed, result.Error);
+        Assert.Equal(AgentEvidenceStatus.Unavailable, result.Value!.Status);
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        Assert.Equal(AgentReservationStatus.Failed, Assert.Single(run.State.Reservations).Status);
+        Assert.Empty(requests);
+
+        using var ordinaryHost = AgentToolHost.Build(options, null, flags, needsLocalKnowledge: false,
+            configureServices: services => services.AddHttpClient(clientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new DeckToolTransport(requests, run.Spec.CanonicalCards)));
+        using var ordinaryClient = ordinaryHost.GetRequiredService<IHttpClientFactory>().CreateClient(clientName);
+        await ordinaryClient.GetStringAsync(uri);
+        Assert.Equal(uri, Assert.Single(requests));
+    }
+
     private static readonly Guid FullDeckReplacement = Guid.Parse("00000000-0000-0000-0000-000000000004");
 
     private static IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> FullDeckCards()

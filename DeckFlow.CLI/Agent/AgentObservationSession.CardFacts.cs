@@ -85,7 +85,7 @@ public sealed partial class AgentObservationSession
         catch (Exception exception)
         {
             (error, var status, var reason) = ClassifyFailure(exception, deadline, cancellationToken,
-                transportBudget.Exceeded || logicalRequests > AgentCostTable.MaxNestedRequests);
+                transportBudget.Exceeded || logicalRequests > AgentCostTable.MaxNestedRequests, transportBudget.BlockedRequest);
             evidence = Failed(evidence, status, reason);
         }
 
@@ -167,6 +167,11 @@ public sealed partial class AgentObservationSession
 
             ThrowIfExpired(deadline);
             cancellationToken.ThrowIfCancellationRequested();
+            if (transportBudget.BlockedRequest)
+            {
+                return (Failed(evidence, AgentEvidenceStatus.Unavailable, AgentObservationRequestBudget.BlockedRequestReason), AgentErrorCode.ObservationFailed);
+            }
+
             if (transportBudget.Exceeded || exceeded())
             {
                 return (Failed(evidence, AgentEvidenceStatus.Unavailable, "Provider request cap exceeded."), AgentErrorCode.NestedRequestCap);

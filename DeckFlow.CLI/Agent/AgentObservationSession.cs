@@ -380,7 +380,12 @@ public sealed partial class AgentObservationSession
                 token.ThrowIfCancellationRequested();
                 evidence = evidence with { ObservedAt = _clock.GetUtcNow() };
 
-                if (requestBudget.Exceeded)
+                if (requestBudget.BlockedRequest)
+                {
+                    error = AgentErrorCode.ObservationFailed;
+                    evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, AgentObservationRequestBudget.BlockedRequestReason);
+                }
+                else if (requestBudget.Exceeded)
                 {
                     error = AgentErrorCode.NestedRequestCap;
                     evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, "Provider request cap exceeded.");
@@ -469,7 +474,8 @@ public sealed partial class AgentObservationSession
         catch (Exception exception)
         {
             cacheKey = null;
-            (error, var status, var reason) = ClassifyFailure(exception, deadline, cancellationToken, requestBudget.Exceeded);
+            (error, var status, var reason) = ClassifyFailure(exception, deadline, cancellationToken,
+                requestBudget.Exceeded, requestBudget.BlockedRequest);
             evidence = Failed(evidence with { EvidenceId = reservation.ReservationId, ObservedAt = _clock.GetUtcNow() }, status, reason);
             if (projectInventory is not null)
             {
@@ -627,7 +633,7 @@ public sealed partial class AgentObservationSession
     }
 
     private (AgentErrorCode Error, AgentEvidenceStatus Status, string Reason) ClassifyFailure(
-        Exception exception, DateTimeOffset deadline, CancellationToken caller, bool requestCapExceeded)
+        Exception exception, DateTimeOffset deadline, CancellationToken caller, bool requestCapExceeded, bool requestBlocked)
     {
         if (_clock.GetUtcNow() >= deadline)
         {
@@ -637,6 +643,11 @@ public sealed partial class AgentObservationSession
         if (caller.IsCancellationRequested)
         {
             return (AgentErrorCode.ObservationCancelled, AgentEvidenceStatus.Unavailable, "Observation cancelled by the caller.");
+        }
+
+        if (requestBlocked)
+        {
+            return (AgentErrorCode.ObservationFailed, AgentEvidenceStatus.Unavailable, AgentObservationRequestBudget.BlockedRequestReason);
         }
 
         if (requestCapExceeded)
