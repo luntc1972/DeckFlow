@@ -455,13 +455,16 @@ public sealed class AgentCommandTests
     }
 
     [Theory]
-    [InlineData("cutlab", AgentProvider.Local, "EDHREC commander themes were suppressed.")]
+    [InlineData("cutlab", AgentProvider.ProductionCategories, "EDHREC commander themes were suppressed.")]
     [InlineData("category-suggest", AgentProvider.ProductionCategories, "EDHREC card categories were suppressed.")]
     public async Task Command_ObserveDeckTools_SealedHostSuppressesUnauthorizedProviders(
         string tool, AgentProvider knowledgeSource, string suppression)
     {
         var requests = new ConcurrentQueue<Uri>();
-        using var run = new Fixture(complete: true, knowledgeSource: knowledgeSource, requests: requests);
+        // Why: Cut Lab only trims pools with at least 101 non-commander cards, so it observes a
+        // 102-card trim fixture.
+        using var run = new Fixture(complete: tool != "cutlab", knowledgeSource: knowledgeSource, requests: requests,
+            fullDeck: tool == "cutlab" ? FullDeckCards(oversized: true) : null);
         await run.InitAsync();
 
         var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, tool));
@@ -499,20 +502,24 @@ public sealed class AgentCommandTests
     public async Task Command_ObserveDeckTools_FullDeck_WithinNestedCap(string tool)
     {
         var requests = new ConcurrentQueue<Uri>();
-        var cards = FullDeckCards();
-        using var run = new Fixture(complete: true, knowledgeSource: AgentProvider.ProductionCategories,
+        var cards = FullDeckCards(oversized: tool == "cutlab");
+        // Why: compare and diff need a second stored revision. A trim run from 101 cards makes the
+        // one-card cut an accepted revision; a goal-free tune swap would stay exploration-only.
+        // Cut Lab only trims pools with at least 101 non-commander cards, so it observes a
+        // 102-card initial revision.
+        var twoRevisions = tool is "compare" or "diff";
+        var oversized = tool == "cutlab";
+        using var run = new Fixture(complete: !twoRevisions && !oversized, knowledgeSource: AgentProvider.ProductionCategories,
             requests: requests, fullDeck: cards);
         await run.InitAsync();
         var revision = run.InitialId;
-        if (tool is "compare" or "diff")
+        if (twoRevisions)
         {
-            var change = Change(revision, adds: [Card(FullDeckReplacement)], removes: [Card(Cut)]);
-            var preview = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
-            AssertOk(await run.InvokeAsync("", "apply", run.RunId, Text(preview, "previewId")), "apply");
+            AssertOk(await run.InvokeAsync("", "apply", run.RunId, await run.PreviewCutAsync()), "apply");
             revision = run.State.CurrentRevisionId;
         }
 
-        Assert.Equal(100, Require(run.Store.ReadRevision(run.RunId, revision)).Entries.Count);
+        Assert.Equal(oversized ? 102 : 100, Require(run.Store.ReadRevision(run.RunId, revision)).Entries.Count);
         string[] args = ["observe", run.RunId, revision.ToString("D"), tool];
         if (revision != run.InitialId)
         {
@@ -524,7 +531,7 @@ public sealed class AgentCommandTests
             .Select(group => $"{group.Key}={group.Count()}"));
         var details = $"{tool}: {requests.Count} requests sent ({hostCounts}). {response.Json.GetRawText()}";
         var error = response.Json.GetProperty("error");
-        Assert.True(requests.Count <= AgentCostTable.MaxNestedRequests
+        Assert.True(requests.Count <= AgentCostTable.MaxDeckToolNestedRequests
             && (error.ValueKind == JsonValueKind.Null || Text(error, "code") != nameof(AgentErrorCode.NestedRequestCap)), details);
         Assert.True(response.Code == AgentCommandExitCodes.Ok, details);
         Assert.All(requests, uri => Assert.True(DeckToolTransport.IsFixtureHost(uri.Host), uri.AbsoluteUri));
@@ -606,7 +613,9 @@ public sealed class AgentCommandTests
 
     private static readonly Guid FullDeckReplacement = Guid.Parse("00000000-0000-0000-0000-000000000004");
 
-    private static IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> FullDeckCards()
+    private static readonly Guid FullDeckOversizedExtra = Guid.Parse("00000000-0000-0000-0000-000000000005");
+
+    private static IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> FullDeckCards(bool oversized = false)
     {
         string[] places = ["Moonlit", "Cloudbank", "Mistveil", "Silverfin", "Tideglass", "Stormwatch", "Rimewater", "Windcrest", "Wavecrest", "Starlit", "Frostwake"];
         string[] kinds = ["Harbor", "Cove", "Reef", "Lookout", "Navigator", "Drake", "Sage", "Sentinel", "Skirmisher"];
@@ -624,6 +633,14 @@ public sealed class AgentCommandTests
         {
             Name = "Seabreeze Harbor"
         });
+        if (oversized)
+        {
+            cards.Add(FullDeckOversizedExtra, new AgentCommandRunSpec.CardIdentity
+            {
+                Name = "Seabreeze Lookout"
+            });
+        }
+
         return cards;
     }
 
@@ -778,7 +795,7 @@ public sealed class AgentCommandTests
                 ],
                 InitialDeck = fullDeck is null
                     ? [Card(Commander, zone: AgentZone.CommandZone), Card(Land, complete ? 98 : 99), Card(Cut)]
-                    : fullDeck.Keys.Where(id => id != FullDeckReplacement)
+                    : fullDeck.Keys.Where(id => !complete || id != FullDeckReplacement)
                         .Select(id => Card(id, zone: id == Commander ? AgentZone.CommandZone : AgentZone.MainDeck)).ToArray(),
                 KnowledgeSource = knowledgeSource,
                 Providers = deckTools is null && requests is null ? [] :
