@@ -138,7 +138,6 @@ public sealed record CutLabSimulationResult
 /// <summary>Cut Lab simulation service that projects existing engine output into the shared metric contract.</summary>
 internal sealed class CutLabSimulationService : ICutLabSimulationService
 {
-    // Keep the canonical after-list identity for the lifetime of the cached delta, even if Debug is enabled later.
 
     private readonly CutLabResolvedCardCache _resolvedCardCache;
     private readonly CutLabDeltaCache _deltaCache;
