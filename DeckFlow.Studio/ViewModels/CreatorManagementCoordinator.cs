@@ -148,17 +148,6 @@ public sealed class CreatorManagementCoordinator
         => await _maintenanceOrchestrator.BlockVideoAsync(videoId, reason: null, progress, cancellationToken);
 
     /// <summary>
-    /// Un-blocks a previously blocked YouTube video (reveal/restore hidden videos). Thin relay to the
-    /// maintenance orchestrator — the caller owns the busy guard, cancellation token, and badge refresh,
-    /// mirroring <see cref="BlockVideoAsync"/> so it stays independently testable without a bUnit render.
-    /// </summary>
-    public async Task<ContentMaintenanceResult> UnblockVideoAsync(
-        string videoId,
-        IOrchestratorProgress? progress,
-        CancellationToken cancellationToken)
-        => await _maintenanceOrchestrator.UnblockVideoAsync(videoId, progress, cancellationToken);
-
-    /// <summary>
     /// Links the curated creator identified by <paramref name="creatorRef"/> to the content source it
     /// produced during harvest (P87), stamping the canonical slug. Keyed by the exact normalized
     /// channel ref carried as harvest provenance, so it links the right creator or none — never the

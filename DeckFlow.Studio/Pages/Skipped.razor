@@ -88,7 +88,7 @@
     private ISkippedVideoStore SkippedStore { get; set; } = default!;
 
     [Inject]
-    private HarvestSessionState SessionState { get; set; } = default!;
+    private VideoExclusionCoordinator ExclusionCoordinator { get; set; } = default!;
 
     private bool _loading = true;
     private string _error = string.Empty;
@@ -128,10 +128,9 @@
         _error = string.Empty;
         try
         {
-            var removed = await SkippedStore.RemoveSkipAsync(videoId, Cts.Token);
+            var removed = await ExclusionCoordinator.UnskipVideoAsync(videoId, Cts.Token);
             if (removed)
             {
-                SessionState.InvalidatePendingEligibility();
                 _skipped.RemoveAll(s => s.YoutubeVideoId == videoId);
             }
             else

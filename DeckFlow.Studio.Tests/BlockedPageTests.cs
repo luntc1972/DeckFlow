@@ -1,4 +1,5 @@
 using Bunit;
+using DeckFlow.Core.Content;
 using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Pages;
 using DeckFlow.Studio.ViewModels;
@@ -16,6 +17,7 @@ public sealed class BlockedPageTests : BunitContext
     public BlockedPageTests()
     {
         Services.AddHarvestSessionState();
+        Services.AddSingleton<ISkippedVideoStore, FakeSkippedVideoStore>();
     }
 
     private IRenderedComponent<Blocked> RenderBlocked(
@@ -86,7 +88,7 @@ public sealed class BlockedPageTests : BunitContext
 
         var (cut, fake) = RenderBlockedWithFake(videos);
         var state = Services.GetRequiredService<HarvestSessionState>();
-        var initialVersion = state.PendingEligibilityVersion;
+        var initialVersion = state.Version;
 
         // Why: default 1s timeout flaked when Web+Core suites ran concurrently in a full-solution test run.
         cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
@@ -99,7 +101,7 @@ public sealed class BlockedPageTests : BunitContext
             () =>
             {
                 Assert.Contains("abc123", fake.UnblockCalls);
-                state.AssertEligibilityBumped(initialVersion);
+                state.AssertVersionBumped(initialVersion);
                 Assert.DoesNotContain("abc123", cut.Markup);
             },
             UnblockTimeout);
@@ -133,7 +135,7 @@ public sealed class BlockedPageTests : BunitContext
 
         var cut = Render<Blocked>();
         var state = Services.GetRequiredService<HarvestSessionState>();
-        var initialVersion = state.PendingEligibilityVersion;
+        var initialVersion = state.Version;
 
         cut.WaitForAssertion(() => Assert.Contains("abc123", cut.Markup), UnblockTimeout);
 
@@ -147,7 +149,7 @@ public sealed class BlockedPageTests : BunitContext
             Assert.Contains("abc123", cut.Markup);
             Assert.Contains(safeFailureMessage, cut.Markup);
             Assert.DoesNotContain(rawDbPath, cut.Markup);
-            Assert.Equal(initialVersion, state.PendingEligibilityVersion);
+            Assert.Equal(initialVersion, state.Version);
         }, UnblockTimeout);
     }
 }

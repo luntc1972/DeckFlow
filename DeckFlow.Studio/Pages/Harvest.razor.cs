@@ -64,6 +64,9 @@ public partial class Harvest
     private CreatorManagementCoordinator CreatorCoordinator { get; set; } = default!;
 
     [Inject]
+    private VideoExclusionCoordinator ExclusionCoordinator { get; set; } = default!;
+
+    [Inject]
     private SpendCapCoordinator SpendCapCoordinator { get; set; } = default!;
 
     [Inject]
@@ -194,7 +197,7 @@ public partial class Harvest
             || input.Contains("playlist?", StringComparison.OrdinalIgnoreCase);
 
         var pageToken = Cts.Token;
-        var eligibilityVersion = SessionState.PendingEligibilityVersion;
+        var version = SessionState.Version;
         try
         {
             // Why: Task.Run moves the lister off the Blazor sync context (Pattern 2 — Pitfall 1).
@@ -255,7 +258,7 @@ public partial class Harvest
 
             SessionState.ChannelVideos = candidates;
             _skippedVideoIds = skippedIds;
-            SessionState.BrowseEligibilityVersion = eligibilityVersion;
+            SessionState.BrowseVersion = version;
             // SUI-05: reset creator filter when browsing a new channel so stale A-filter doesn't carry over.
             _browsCreatorFilter = string.Empty;
             _allChannelSelected = false;
@@ -324,13 +327,8 @@ public partial class Harvest
         _blockError = string.Empty;
         try
         {
-            var removed = await SkippedStore.RemoveSkipAsync(vm.VideoId);
+            await ExclusionCoordinator.UnskipVideoAsync(vm.VideoId);
             _skippedVideoIds.Remove(vm.VideoId);
-            if (removed)
-            {
-                SessionState.InvalidatePendingEligibility();
-            }
-
             await RefreshBadgesAsync(new[] { vm.VideoId });
         }
         catch (Exception)
@@ -355,12 +353,11 @@ public partial class Harvest
         try
         {
             var result = await Task.Run(
-                () => CreatorCoordinator.UnblockVideoAsync(vm.VideoId, progress: null, unblockCts.Token),
+                () => ExclusionCoordinator.UnblockVideoAsync(vm.VideoId, progress: null, unblockCts.Token),
                 unblockCts.Token);
 
             if (result.Success)
             {
-                SessionState.InvalidatePendingEligibility();
                 await RefreshBadgesAsync(new[] { vm.VideoId });
             }
             else
@@ -514,17 +511,15 @@ public partial class Harvest
     /// Loads harvested-but-not-yet-distilled videos across all enabled sources from the local DB so
     /// the operator can distill them after an app/circuit restart without re-browsing a channel.
     /// </summary>
-    private Task LoadPendingDistillAsync() => LoadPendingDistillAndReadSkippedIdsAsync();
+    private Task LoadPendingDistillAsync() => LoadPendingDistillAndReadSkippedIdsAsync(SessionState.Version);
 
-    private async Task<HashSet<string>?> LoadPendingDistillAndReadSkippedIdsAsync()
+    private async Task<HashSet<string>?> LoadPendingDistillAndReadSkippedIdsAsync(int version)
     {
         if (IsBusy)
         {
             return null;
         }
 
-        var completion = SessionState.LastRunnerCompletion;
-        var eligibilityVersion = SessionState.PendingEligibilityVersion;
         _loadingPending = true;
         _pendingLoadSettled = false;
         _pendingDistillMessage = string.Empty;
@@ -558,8 +553,7 @@ public partial class Harvest
                         StatusReason = p.DistillReason,
                     })
                 .ToList();
-            SessionState.PendingRowsCompletion = completion;
-            SessionState.PendingRowsEligibilityVersion = eligibilityVersion;
+            SessionState.PendingRowsVersion = version;
             _pendingLoaded = true;
             _pendingLoadSettled = true;
             _allPendingSelected = false;
@@ -1055,14 +1049,14 @@ public partial class Harvest
     {
         SessionState.ObserveRunner(Runner);
         Runner.Changed += OnRunnerChanged;
-        var completion = SessionState.LastRunnerCompletion;
+        var completedVersion = SessionState.LastCompletedVersion;
         var logKind = Runner.CurrentKind;
         // Reconnect: seed the pane for whatever job is running so the live log reappears on return.
         // Why: an unobserved completion also needs the final log, even after the runner goes idle.
-        if (logKind is null && !ReferenceEquals(completion, SessionState.ObservedLogCompletion))
+        var seedCompletedLog = logKind is null && completedVersion != SessionState.ObservedLogVersion;
+        if (seedCompletedLog)
         {
-            logKind = completion?.Kind;
-            SessionState.ObservedLogCompletion = completion;
+            logKind = SessionState.LastCompletedKind;
         }
 
         if (logKind is not null)
@@ -1074,6 +1068,11 @@ public partial class Harvest
             else
             {
                 _logLines = Runner.Log.ToList();
+            }
+
+            if (seedCompletedLog)
+            {
+                SessionState.ObservedLogVersion = completedVersion;
             }
         }
 
@@ -1100,24 +1099,21 @@ public partial class Harvest
             // Why: populate the distill list on arrival so harvested-but-not-distilled videos are
             // visible without a separate click. Non-fatal — LoadPendingDistillAsync swallows failures.
             // Why: subsequent visits within the circuit preserve the loaded rows and their selections.
-            var pendingEligibilityVersion = SessionState.PendingEligibilityVersion;
+            var pendingVersion = SessionState.Version;
             HashSet<string>? skippedIds = null;
-            if ((!_pendingLoaded && !_pendingLoadSettled)
-                || !ReferenceEquals(SessionState.LastRunnerCompletion, SessionState.PendingRowsCompletion)
-                || pendingEligibilityVersion != SessionState.PendingRowsEligibilityVersion)
+            if ((!_pendingLoaded && !_pendingLoadSettled) || pendingVersion != SessionState.PendingRowsVersion)
             {
-                skippedIds = await LoadPendingDistillAndReadSkippedIdsAsync();
+                skippedIds = await LoadPendingDistillAndReadSkippedIdsAsync(pendingVersion);
             }
 
-            var eligibilityVersion = SessionState.PendingEligibilityVersion;
-            // Why: exclusions changed elsewhere can leave the cached skip set and badges stale.
-            // Why: unchanged eligibility lets the circuit restore the browse rows and selections as-is.
-            if (!_disposed && _channelVideos.Count > 0 && eligibilityVersion != SessionState.BrowseEligibilityVersion)
+            var browseVersion = SessionState.Version;
+            // Why: runner completions and exclusion changes can leave the cached skip set and badges stale.
+            if (!_disposed && _channelVideos.Count > 0 && browseVersion != SessionState.BrowseVersion)
             {
                 await RefreshCachedBrowseAsync(
-                    eligibilityVersion,
+                    browseVersion,
                     Cts.Token,
-                    pendingEligibilityVersion == eligibilityVersion ? skippedIds : null);
+                    pendingVersion == browseVersion ? skippedIds : null);
             }
         }
         finally
@@ -1137,7 +1133,7 @@ public partial class Harvest
 
         if (line is null && !Runner.IsRunning)
         {
-            SessionState.ObservedLogCompletion = SessionState.LastRunnerCompletion;
+            SessionState.ObservedLogVersion = SessionState.LastCompletedVersion;
         }
 
         if (line is not null)
@@ -1435,7 +1431,7 @@ public partial class Harvest
     }
 
     private async Task RefreshCachedBrowseAsync(
-        int eligibilityVersion, CancellationToken pageToken, HashSet<string>? skippedIds)
+        int version, CancellationToken pageToken, HashSet<string>? skippedIds)
     {
         try
         {
@@ -1443,7 +1439,7 @@ public partial class Harvest
             await RefreshBadgesAsync(_channelVideos.Select(vm => vm.VideoId).ToArray(), pageToken);
             pageToken.ThrowIfCancellationRequested();
             _skippedVideoIds = skippedIds;
-            SessionState.BrowseEligibilityVersion = eligibilityVersion;
+            SessionState.BrowseVersion = version;
         }
         catch (Exception)
         {

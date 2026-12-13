@@ -11,6 +11,7 @@ internal sealed class FakeSkippedVideoStore : ISkippedVideoStore
 
     public List<string> AddCalls { get; } = new();
     public List<string> RemoveCalls { get; } = new();
+    public Exception? ThrowOnRemove { get; set; }
 
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -24,6 +25,11 @@ internal sealed class FakeSkippedVideoStore : ISkippedVideoStore
     public Task<bool> RemoveSkipAsync(string youtubeVideoId, CancellationToken cancellationToken = default)
     {
         RemoveCalls.Add(youtubeVideoId);
+        if (ThrowOnRemove is not null)
+        {
+            return Task.FromException<bool>(ThrowOnRemove);
+        }
+
         return Task.FromResult(_skipped.Remove(youtubeVideoId));
     }
 

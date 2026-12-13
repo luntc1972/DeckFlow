@@ -7,15 +7,17 @@ namespace DeckFlow.Studio.ViewModels;
 /// </summary>
 public sealed class HarvestSessionState : IDisposable
 {
-    internal sealed record RunnerCompletion(HarvestJobKind Kind);
-
     private HarvestJobRunner? _runner;
     private HarvestJobKind? _runningKind;
-    private volatile RunnerCompletion? _lastRunnerCompletion;
+    private int _version;
+    private int _lastCompletedVersion;
 
-    internal RunnerCompletion? LastRunnerCompletion => _lastRunnerCompletion;
-    internal RunnerCompletion? PendingRowsCompletion { get; set; }
-    internal RunnerCompletion? ObservedLogCompletion { get; set; }
+    internal int Version => Volatile.Read(ref _version);
+    internal HarvestJobKind? LastCompletedKind { get; private set; }
+
+    // Why: exclusion changes invalidate rows without replaying a completed runner log.
+    internal int LastCompletedVersion => Volatile.Read(ref _lastCompletedVersion);
+    internal int ObservedLogVersion { get; set; }
 
     internal void ObserveRunner(HarvestJobRunner runner)
     {
@@ -44,7 +46,8 @@ public sealed class HarvestSessionState : IDisposable
         else if (_runningKind is { } completedKind)
         {
             _runningKind = null;
-            _lastRunnerCompletion = new RunnerCompletion(completedKind);
+            LastCompletedKind = completedKind;
+            Volatile.Write(ref _lastCompletedVersion, Interlocked.Increment(ref _version));
         }
     }
 
@@ -95,15 +98,14 @@ public sealed class HarvestSessionState : IDisposable
     internal bool DistillCancelled { get; set; }
     internal TimeSpan? DistillTotalElapsed { get; set; }
     internal List<VideoViewModel> PendingDistillVideos { get; set; } = new();
-    internal void InvalidatePendingEligibility()
+    internal void NotifyExclusionsChanged()
     {
-        // Why: removing an exclusion can make a cached-out pending row eligible again.
-        PendingEligibilityVersion++;
+        // Why: open and reopened Harvest views use the session version to refresh stale eligibility.
+        Interlocked.Increment(ref _version);
     }
 
-    internal int PendingEligibilityVersion { get; private set; }
-    internal int PendingRowsEligibilityVersion { get; set; }
-    internal int BrowseEligibilityVersion { get; set; }
+    internal int PendingRowsVersion { get; set; }
+    internal int BrowseVersion { get; set; }
     internal bool PendingLoaded { get; set; }
     internal bool PendingLoadSettled { get; set; }
     internal bool AllPendingSelected { get; set; }
