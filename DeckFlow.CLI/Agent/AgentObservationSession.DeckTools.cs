@@ -9,12 +9,57 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DeckFlow.CLI.Agent;
 
 public sealed partial class AgentObservationSession
 {
+    internal const string WizardsRulesClient = "agent-wizards-rules";
+
+    internal static void ConfigureDeckToolServices(IServiceCollection services, IReadOnlyDictionary<string, DeckEntry[]> decks,
+        Action<string> onSuppressed)
+    {
+        services.RemoveAll<IDeckEntryLoader>();
+        services.AddSingleton<IDeckEntryLoader>(new AgentObservationDeckLoader(decks));
+
+        services.RemoveAll<EdhrecCardLookup>();
+        services.RemoveAll<IEdhrecCardLookup>();
+        services.AddSingleton<IEdhrecCardLookup>(new AgentObservationEdhrecLookup(onSuppressed));
+
+        services.RemoveAll<IEdhrecCommanderThemeService>();
+        services.AddSingleton<IEdhrecCommanderThemeService>(new AgentObservationEdhrecTheme(onSuppressed));
+
+        services.RemoveAll<IScryfallTaggerLookupService>();
+        services.AddSingleton<IScryfallTaggerLookupService>(new AgentObservationTaggerLookup(onSuppressed));
+        services.RemoveAll<ScryfallTaggerHttpClient>();
+        services.RemoveAll<IScryfallTaggerHttpClient>();
+        services.AddSingleton<IScryfallTaggerHttpClient>(_ => new AgentObservationTaggerTransport(onSuppressed));
+
+        services.RemoveAll<IEdhTop16Client>();
+        services.AddSingleton<IEdhTop16Client>(new AgentObservationEdhTop16(onSuppressed));
+
+        // Rules downloads contain no deck input and share the observation's request cap.
+        services.AddHttpClient(WizardsRulesClient, client =>
+        {
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("DeckFlow/1.0 (+https://github.com/luntc1972/DeckFlow)");
+            client.DefaultRequestHeaders.Accept.ParseAdd("text/plain, text/html, application/xhtml+xml, */*;q=0.8");
+        });
+        services.RemoveAll<IMechanicLookupService>();
+        services.AddSingleton<IMechanicLookupService>(provider =>
+        {
+            var factory = provider.GetRequiredService<IHttpClientFactory>();
+            return new WotcMechanicLookupService(provider.GetRequiredService<IMemoryCache>(), async (url, cancellationToken) =>
+            {
+                using var client = factory.CreateClient(WizardsRulesClient);
+                var rules = await client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+                return string.IsNullOrWhiteSpace(rules) ? throw new HttpRequestException("Wizards rules content was empty.") : rules;
+            });
+        });
+    }
+
     internal static bool IsDeckTool(string tool) =>
         tool is "cutlab" or "manabase" or "analysis" or "compare" or "diff" or "category-suggest";
 
@@ -41,8 +86,11 @@ public sealed partial class AgentObservationSession
 
         var catalogNames = catalog.Names.Values.ToLookup(AgentCommandCardCatalog.Normalize, StringComparer.Ordinal);
         var categoryLookup = tool == "cutlab" ? CategoryLookupOptions.CutLabMeaningful : null;
+        string? suppressedInput = null;
         var settingsFingerprint = Hash(new
         {
+            // The prior cache may contain results that incorporated unauthorized provider data.
+            ProviderPolicyVersion = 1,
             FeatureFlags = settings.FeatureFlags.OrderBy(flag => flag.Key, StringComparer.Ordinal).ToArray(),
             CutLabCategoryMode = categoryLookup,
             CutLabStructuralMode = tool == "cutlab" ? (int?)CutLabRoleAssigner.ResolveMode(null) : null,
@@ -169,16 +217,10 @@ public sealed partial class AgentObservationSession
                     return new AgentToolOutcome(result, null, [], failed?.Invoke(result) == true ? "Observation tool failed." : null);
                 },
                 result => (empty?.Invoke(result) == true, AgentEvidenceCompleteness.Complete), cancellationToken,
-                project: project, configureServices: ConfigureServices, settingsFingerprint: settingsFingerprint));
-
-        void ConfigureServices(IServiceCollection services)
-        {
-            services.AddSingleton<IDeckEntryLoader>(new AgentObservationDeckLoader(decks));
-            if (tool == "category-suggest")
-            {
-                services.AddSingleton<IEdhrecCardLookup>(new AgentObservationEdhrecLookup());
-            }
-        }
+                project: project,
+                configureServices: services => ConfigureDeckToolServices(services, decks, reason => suppressedInput = reason),
+                settingsFingerprint: settingsFingerprint,
+                suppressedInput: () => suppressedInput));
 
         DeckEntry[] ToEntries(AgentDeckRevision deck) => deck.Entries
             .Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();

@@ -212,7 +212,8 @@ public sealed partial class AgentObservationSession
         Func<AgentEvidence<T>, AgentRunSpec, AgentDeckRevision, AgentComboInventory>? projectInventory = null,
         Func<TRaw, T>? project = null,
         Action<IServiceCollection>? configureServices = null,
-        string? settingsFingerprint = null)
+        string? settingsFingerprint = null,
+        Func<string?>? suppressedInput = null)
         where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Spellbook) && !IsDeckTool(tool))
@@ -290,8 +291,7 @@ public sealed partial class AgentObservationSession
             {
                 Discover => AgentProvider.Scryfall,
                 Spellbook => AgentProvider.Spellbook,
-                _ when needsProductionKnowledge => AgentProvider.ProductionCategories,
-                _ when usesDeckProviders => AgentProvider.Scryfall,
+                _ when !deckTool && needsProductionKnowledge => AgentProvider.ProductionCategories,
                 _ => AgentProvider.Local,
             },
             DeckRevisionId = revision.RevisionId,
@@ -410,19 +410,28 @@ public sealed partial class AgentObservationSession
                     }
 
                     var truncated = completeness == AgentEvidenceCompleteness.Partial;
+                    var suppression = suppressedInput?.Invoke();
+                    var diagnostic = truncated ? "Provider evidence was truncated." : suppression;
+                    if (suppression is not null)
+                    {
+                        completeness = AgentEvidenceCompleteness.Partial;
+                        warnings = [.. warnings, suppression];
+                    }
+
                     var safePayload = project is null
                         ? SanitizeExistingResult<TRaw, T>(tool, payload, usesSpellbook)
                         : RedactResult(project(payload));
                     evidence = evidence with
                     {
-                        Status = truncated ? AgentEvidenceStatus.Partial : empty ? AgentEvidenceStatus.NoData : AgentEvidenceStatus.Available,
+                        Status = completeness == AgentEvidenceCompleteness.Partial ? AgentEvidenceStatus.Partial
+                            : empty ? AgentEvidenceStatus.NoData : AgentEvidenceStatus.Available,
                         Completeness = completeness,
                         Freshness = AgentEvidenceFreshness.Fresh,
                         Result = safePayload,
                         Settings = evidence.Settings with { FeatureFlags = deckTool ? evidence.Settings.FeatureFlags : result.FeatureFlagSnapshot ?? evidence.Settings.FeatureFlags },
                         Truncated = truncated,
-                        Diagnostic = truncated ? "Provider evidence was truncated." : null,
-                        Warnings = truncated ? [.. warnings, "Provider evidence was truncated."] : warnings,
+                        Diagnostic = diagnostic,
+                        Warnings = truncated ? [.. warnings, diagnostic!] : warnings,
                         Fingerprint = remote
                             ? evidence.Fingerprint with { ResponseHash = Hash(safePayload), ResponseObservedAt = evidence.ObservedAt }
                             : evidence.Fingerprint,
@@ -466,6 +475,30 @@ public sealed partial class AgentObservationSession
             {
                 evidence = evidence with { ComboInventory = projectInventory(evidence, state.RunSpec, revision) };
             }
+        }
+
+        if (deckTool && evidence.ReusedEvidenceId is null)
+        {
+            var contacts = requestBudget.ProviderEndpoints.OrderBy(contact => contact.Key).ToArray();
+            var primary = contacts.FirstOrDefault();
+            var warnings = evidence.Warnings;
+            if (contacts.Length > 1)
+            {
+                warnings = [.. warnings, $"Contacted providers include {string.Join(", ", contacts.Select(contact => contact.Key))}."];
+            }
+
+            var auxiliaryHosts = requestBudget.AuxiliaryHosts.Order(StringComparer.Ordinal).ToArray();
+            if (auxiliaryHosts.Length > 0)
+            {
+                warnings = [.. warnings, $"Static data hosts contacted include {string.Join(", ", auxiliaryHosts)}."];
+            }
+
+            evidence = evidence with
+            {
+                Provider = primary.Key,
+                Fingerprint = evidence.Fingerprint with { RemoteEndpoint = primary.Value },
+                Warnings = warnings,
+            };
         }
 
         var incident = evidence.Status is AgentEvidenceStatus.Unavailable or AgentEvidenceStatus.Partial
