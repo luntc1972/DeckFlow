@@ -154,9 +154,10 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRole
     public async Task<HarvestMaintenanceOutcome> RunMaintenanceAsync(HarvestMaintenanceOperation operation, IProgress<DeckPruningProgress>? progress = null, Func<bool>? stopBeforeBatch = null, CancellationToken cancellationToken = default)
     {
         await EnsureSchemaReadyAsync(cancellationToken).ConfigureAwait(false);
-        if (operation is not HarvestMaintenanceOperation.Drain and not HarvestMaintenanceOperation.Purge and not HarvestMaintenanceOperation.Backfill and not HarvestMaintenanceOperation.Refetch) throw new ArgumentOutOfRangeException(nameof(operation), operation, null);
+        if (operation is not HarvestMaintenanceOperation.Drain and not HarvestMaintenanceOperation.Purge and not HarvestMaintenanceOperation.Backfill and not HarvestMaintenanceOperation.Refetch and not HarvestMaintenanceOperation.BackfillSourceHarvestedUtc) throw new ArgumentOutOfRangeException(nameof(operation), operation, null);
         ILogger logger = _logger is null ? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance : _logger;
         var removed = 0;
+        long afterSourceId = 0;
         var outcome = await HarvestMaintenanceChunkLoop.RunAsync(
             operation,
             _sweepGate,
@@ -184,6 +185,22 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRole
                         return result with { StopReason = DeckPruningStopReason.Completed };
                     }
                     return result;
+                }
+                if (operation == HarvestMaintenanceOperation.BackfillSourceHarvestedUtc)
+                {
+                    if (stop?.Invoke() == true)
+                    {
+                        return new DeckPruningResult(0, 0, DeckPruningStopReason.Completed);
+                    }
+                    var (lastSourceId, sourcesUpdated) = await _repository.BackfillSourceHarvestedUtcBatchAsync(
+                        afterSourceId, deckCount, token).ConfigureAwait(false);
+                    if (lastSourceId is null)
+                    {
+                        return new DeckPruningResult(0, 0, DeckPruningStopReason.Completed);
+                    }
+                    afterSourceId = lastSourceId.Value;
+                    batchProgress.Report(new DeckPruningProgress(sourcesUpdated, 1));
+                    return new DeckPruningResult(sourcesUpdated, 1, DeckPruningStopReason.MaxDecksReached);
                 }
                 return await (operation switch
                 {

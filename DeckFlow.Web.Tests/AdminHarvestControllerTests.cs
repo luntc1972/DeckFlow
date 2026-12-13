@@ -842,8 +842,8 @@ public sealed class AdminHarvestControllerTests
         var html = await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = HarvestMaintenanceStatus.Idle });
         var document = new HtmlParser().ParseDocument(html);
         var forms = document.QuerySelectorAll("form[data-maintenance-label]");
-        Assert.Equal(4, forms.Length);
-        foreach (var pair in new[] { ("backfill", "Marker backfill"), ("purge", "Purge"), ("drain", "Retention drain"), ("refetch", "Refetch") })
+        Assert.Equal(5, forms.Length);
+        foreach (var pair in new[] { ("backfill", "Marker backfill"), ("purge", "Purge"), ("drain", "Retention drain"), ("refetch", "Refetch"), ("backfill-source-harvested-utc", "Source timestamp backfill") })
         {
             Assert.Equal(pair.Item2, Assert.Single(forms, form => form.GetAttribute("data-maintenance-operation") == pair.Item1).GetAttribute("data-maintenance-label"));
         }
@@ -852,15 +852,15 @@ public sealed class AdminHarvestControllerTests
     [Fact]
     public void MaintenanceActions_ArePostWithAntiforgery()
     {
-        foreach (var action in new[] { "MaintenancePurge", "MaintenanceRefetch", "MaintenanceStop", "MaintenancePreview" })
+        foreach (var action in new[] { "MaintenancePurge", "MaintenanceRefetch", "MaintenanceStop", "MaintenancePreview", "MaintenanceBackfillSourceHarvestedUtc" })
         {
             var method = typeof(AdminHarvestController).GetMethod(action)!;
             Assert.Single(method.GetCustomAttributes(typeof(HttpPostAttribute), false));
             Assert.Single(method.GetCustomAttributes(typeof(ValidateAntiForgeryTokenAttribute), false));
         }
     }
-    [Fact] public async Task MaintenanceActions_CrossOrigin_Return403() { var runner = new StubHarvestMaintenanceRunner(); var controller = Build(Preview(0, 0, 0), crossOrigin: true, maintenanceRunner: runner); foreach (var result in new IActionResult[] { await controller.MaintenancePurge(true), await controller.MaintenanceRefetch(true), controller.MaintenanceStop(), await controller.MaintenancePreview(default) }) AssertForbidden(result); Assert.Empty(runner.Started); Assert.Equal(0, runner.RequestStopCalls); }
-    [Fact] public async Task IndexView_Running_ShowsStopAndDisablesStarts() { var now = MaintenanceStatusFixtures.CanonicalNow("running"); var html = System.Net.WebUtility.HtmlDecode(await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = MaintenanceStatusFixtures.For("running", now), MaintenanceAsOfUtc = now })); Assert.Contains("data-maintenance-state=\"running\"", html); Assert.Contains("Retention drain running.", html); Assert.Contains("data-maintenance-operation=\"stop\"", html); Assert.Equal(4, Regex.Matches(html, "disabled=\"disabled\"").Count); }
+    [Fact] public async Task MaintenanceActions_CrossOrigin_Return403() { var runner = new StubHarvestMaintenanceRunner(); var controller = Build(Preview(0, 0, 0), crossOrigin: true, maintenanceRunner: runner); foreach (var result in new IActionResult[] { await controller.MaintenancePurge(true), await controller.MaintenanceRefetch(true), await controller.MaintenanceBackfillSourceHarvestedUtc(true), controller.MaintenanceStop(), await controller.MaintenancePreview(default) }) AssertForbidden(result); Assert.Empty(runner.Started); Assert.Equal(0, runner.RequestStopCalls); }
+    [Fact] public async Task IndexView_Running_ShowsStopAndDisablesStarts() { var now = MaintenanceStatusFixtures.CanonicalNow("running"); var html = System.Net.WebUtility.HtmlDecode(await RenderPartialViewAsync("Index", CreateHarvestViewModel(Array.Empty<HarvestRunRow>(), false) with { Maintenance = MaintenanceStatusFixtures.For("running", now), MaintenanceAsOfUtc = now })); Assert.Contains("data-maintenance-state=\"running\"", html); Assert.Contains("Retention drain running.", html); Assert.Contains("data-maintenance-operation=\"stop\"", html); Assert.Equal(5, Regex.Matches(html, "disabled=\"disabled\"").Count); }
 
     [Fact]
     public void Commanders_Sort_NextDirectionUsesAscendingForInactiveNameColumn()

@@ -325,6 +325,10 @@ public sealed partial class CategoryKnowledgeRepository
     public Task PersistCardDeckTotalsAsync(string source, string cardName, string board = "mainboard", int deckCountIncrement = 1, CancellationToken cancellationToken = default)
         => _cardCategory.PersistCardDeckTotalsAsync(source, cardName, board, deckCountIncrement, cancellationToken);
 
+    internal Task<(long? LastSourceId, int SourcesUpdated)> BackfillSourceHarvestedUtcBatchAsync(
+        long afterSourceId, int batchSize, CancellationToken cancellationToken)
+        => _cardCategory.BackfillSourceHarvestedUtcBatchAsync(afterSourceId, batchSize, cancellationToken);
+
     internal Task PersistDeckCategoryBatchAsync(
         string source,
         IReadOnlyList<(string CardName, string Category, string Board, int Quantity, int DeckCountIncrement)> observations,

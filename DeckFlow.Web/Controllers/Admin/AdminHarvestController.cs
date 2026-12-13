@@ -208,6 +208,20 @@ public sealed class AdminHarvestController : Controller
             : RefuseMaintenance(HarvestMaintenanceOperation.Backfill, "not_confirmed", "Tick the confirmation box to start Marker backfill.");
     }
 
+    /// <summary>Starts the source harvest timestamp backfill.</summary>
+    [HttpPost("maintenance/backfill-source-harvested-utc")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MaintenanceBackfillSourceHarvestedUtc(bool confirmed)
+    {
+        var sameOriginFailure = ValidateSameOriginRequest();
+        if (sameOriginFailure is not null) return sameOriginFailure;
+
+        const HarvestMaintenanceOperation operation = HarvestMaintenanceOperation.BackfillSourceHarvestedUtc;
+        return confirmed
+            ? await StartMaintenance(operation).ConfigureAwait(false)
+            : RefuseMaintenance(operation, "not_confirmed", "Tick the confirmation box to start Source timestamp backfill.");
+    }
+
     /// <summary>Starts a PostgreSQL board-role summary rebuild.</summary>
     [HttpPost("maintenance/rebuild-board-role-summary")]
     [ValidateAntiForgeryToken]

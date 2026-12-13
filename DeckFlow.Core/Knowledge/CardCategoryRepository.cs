@@ -615,13 +615,19 @@ internal sealed partial class CardCategoryRepository
             await DeleteCategoryObservationsForSourceAsync(connection, transaction, sourceId.Value, deltas, cancellationToken);
             var normalizedBoard = NormalizeBoard(board);
             var lastSeenUtc = DateTime.UtcNow;
-            foreach (var row in CategoryWriteOrder.Observations(rows.Where(value => !string.IsNullOrWhiteSpace(value.CardName)),
+            var validRows = rows.Where(value => !string.IsNullOrWhiteSpace(value.CardName)).ToArray();
+            foreach (var row in CategoryWriteOrder.Observations(validRows,
                          value => cardIds[CardNormalizer.Normalize(value.CardName)], value => value.Category, _ => normalizedBoard))
             {
                 var cardId = cardIds[CardNormalizer.Normalize(row.CardName)];
                 var deckCountValue = row.DeckCount > 0 ? row.DeckCount : deckCount;
                 await UpsertCategoryObservationAsync(connection, transaction, sourceId.Value, cardId, row.CardName,
                     row.Category, normalizedBoard, row.Count, deckCountValue, lastSeenUtc, deltas, cancellationToken);
+            }
+
+            if (validRows.Length > 0)
+            {
+                await SetHarvestedUtcAsync(connection, transaction, sourceId.Value, lastSeenUtc, cancellationToken);
             }
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
@@ -897,6 +903,8 @@ internal sealed partial class CardCategoryRepository
                     normalizedBoard, quantity, deckCountIncrement, lastSeenUtc, deltas, cancellationToken);
             }
 
+            await SetHarvestedUtcAsync(connection, transaction, sourceId, lastSeenUtc, cancellationToken);
+
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
             await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { sourceId }, _connectionInfo.IsPostgres, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -978,6 +986,12 @@ internal sealed partial class CardCategoryRepository
                             cardIds[CardNormalizer.Normalize(item.CardName)], item.CardName, item.Category,
                             item.Board, item.Quantity, item.DeckCountIncrement, lastSeenUtc, deltas, cancellationToken);
                     }
+
+                    if (observations.Length > 0)
+                    {
+                        await SetHarvestedUtcAsync(connection, transaction, id, lastSeenUtc, cancellationToken);
+                    }
+
                     await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
                     await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { id }, _connectionInfo.IsPostgres, cancellationToken);
                 }
@@ -1006,6 +1020,7 @@ internal sealed partial class CardCategoryRepository
         var sourceId = await ResolveSourceIdAsync(connection, transaction, source, cancellationToken);
         var cardIds = new Dictionary<string, long>(StringComparer.Ordinal);
         var cardId = await ResolveCardIdAsync(connection, transaction, cardName, cardIds, cancellationToken);
+        var lastSeenUtc = DateTime.UtcNow;
         await UpsertCardDeckTotalAsync(
             connection,
             transaction,
@@ -1013,8 +1028,9 @@ internal sealed partial class CardCategoryRepository
             cardId,
             NormalizeBoard(board),
             deckCountIncrement,
-            DateTime.UtcNow,
+            lastSeenUtc,
             cancellationToken);
+        await SetHarvestedUtcAsync(connection, transaction, sourceId, lastSeenUtc, cancellationToken);
 
         await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { sourceId }, _connectionInfo.IsPostgres, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -1062,6 +1078,11 @@ internal sealed partial class CardCategoryRepository
             {
                 await UpsertCardDeckTotalAsync(connection, transaction, sourceId,
                     cardIds[CardNormalizer.Normalize(total.CardName)], NormalizeBoard(total.Board), 1, lastSeenUtc, cancellationToken);
+            }
+
+            if (validObservations.Length > 0 || validTotals.Length > 0)
+            {
+                await SetHarvestedUtcAsync(connection, transaction, sourceId, lastSeenUtc, cancellationToken);
             }
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
@@ -1123,6 +1144,11 @@ internal sealed partial class CardCategoryRepository
                 {
                     await UpsertCardDeckTotalAsync(connection, transaction, sourceId.Value,
                         cardIds[CardNormalizer.Normalize(total.CardName)], NormalizeBoard(total.Board), 1, lastSeenUtc, cancellationToken);
+                }
+
+                if (validObservations.Length > 0 || validTotals.Length > 0)
+                {
+                    await SetHarvestedUtcAsync(connection, transaction, sourceId.Value, lastSeenUtc, cancellationToken);
                 }
 
                 await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
@@ -1440,6 +1466,57 @@ internal sealed partial class CardCategoryRepository
             : "SELECT id FROM sources WHERE source = @source;";
         return await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
             sql, new { source }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
+    private static Task SetHarvestedUtcAsync(DbConnection connection, DbTransaction transaction, long sourceId,
+        DateTime harvestedUtc, CancellationToken cancellationToken)
+        => connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE sources SET harvested_utc = @harvestedUtc WHERE id = @sourceId;",
+            new { sourceId, harvestedUtc }, transaction: transaction, cancellationToken: cancellationToken));
+
+    internal async Task<(long? LastSourceId, int SourcesUpdated)> BackfillSourceHarvestedUtcBatchAsync(
+        long afterSourceId, int batchSize, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
+        await _schema.EnsureSchemaAsync(cancellationToken);
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        // Keep the expanded parameter list within SQLite's limits.
+        var sourceIds = (await connection.QueryAsync<long>(new CommandDefinition(
+            """
+            SELECT id FROM sources
+            WHERE id > @afterSourceId AND harvested_utc IS NULL
+            ORDER BY id
+            LIMIT @limit;
+            """,
+            new { afterSourceId, limit = Math.Min(batchSize, 500) }, cancellationToken: cancellationToken))).ToArray();
+        if (sourceIds.Length == 0)
+        {
+            return (null, 0);
+        }
+
+        var timestamp = _connectionInfo.IsPostgres ? "CAST(last_seen_utc AS TIMESTAMPTZ)" : "last_seen_utc";
+        // Recheck NULL in the update so a concurrent writer's timestamp wins.
+        var updated = await connection.ExecuteAsync(new CommandDefinition(
+            $"""
+            UPDATE sources
+            SET harvested_utc = (
+                SELECT MAX(fact_timestamp)
+                FROM (
+                    SELECT MAX({timestamp}) AS fact_timestamp
+                    FROM card_category_observations WHERE source_id = sources.id
+                    UNION ALL
+                    SELECT MAX({timestamp}) AS fact_timestamp
+                    FROM card_deck_totals WHERE source_id = sources.id
+                ) AS fact_timestamps
+            )
+            WHERE id {(_connectionInfo.IsPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")} AND harvested_utc IS NULL
+              AND (EXISTS (SELECT 1 FROM card_category_observations WHERE source_id = sources.id)
+                   OR EXISTS (SELECT 1 FROM card_deck_totals WHERE source_id = sources.id));
+            """,
+            new { sourceIds }, cancellationToken: cancellationToken));
+        return (sourceIds[^1], updated);
     }
 
     private static async Task<long?> ResolveSourceIdForReadAsync(

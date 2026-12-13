@@ -314,7 +314,7 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
             {
                 linkedCts.Token.ThrowIfCancellationRequested();
                 HarvestMaintenancePreview? preview = null;
-                if (operation != HarvestMaintenanceOperation.Backfill)
+                if (operation is not HarvestMaintenanceOperation.Backfill and not HarvestMaintenanceOperation.BackfillSourceHarvestedUtc)
                 {
                     try { preview = await _store.GetMaintenancePreviewAsync(linkedCts.Token).ConfigureAwait(false); }
                     catch (OperationCanceledException) when (linkedCts.IsCancellationRequested) { throw; }

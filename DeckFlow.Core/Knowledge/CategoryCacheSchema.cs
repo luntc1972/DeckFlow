@@ -87,7 +87,10 @@ internal sealed partial class CategoryCacheSchema
         await connection.OpenAsync(cancellationToken);
 
         await CreateCardsTableAsync(connection, _connectionInfo.Dialect.SurrogateIdColumnType, cancellationToken);
-        await CreateSourcesTableAsync(connection, _connectionInfo.Dialect.SurrogateIdColumnType, cancellationToken);
+        var harvestedUtcColumnType = _connectionInfo.IsPostgres ? "TIMESTAMPTZ" : "TEXT";
+        await CreateSourcesTableAsync(connection, _connectionInfo.Dialect.SurrogateIdColumnType, harvestedUtcColumnType, cancellationToken);
+        await AddMissingColumnsAsync(connection, "sources", [("harvested_utc", harvestedUtcColumnType)], cancellationToken,
+            commandTimeoutSeconds: _connectionInfo.IsPostgres ? 2 : null);
         var command = connection.CreateCommand();
         command.CommandText = $"""
             CREATE TABLE IF NOT EXISTS deck_queue (
@@ -414,7 +417,8 @@ internal sealed partial class CategoryCacheSchema
         DbConnection connection,
         string table,
         IEnumerable<(string Name, string Definition)> columns,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? commandTimeoutSeconds = null)
     {
         var existingColumns = await GetTableColumnsAsync(connection, table, cancellationToken);
         foreach (var (name, definition) in columns)
@@ -424,7 +428,11 @@ internal sealed partial class CategoryCacheSchema
                 continue;
             }
 
-            var addColumnCommand = connection.CreateCommand();
+            using var addColumnCommand = connection.CreateCommand();
+            if (commandTimeoutSeconds is int timeout)
+            {
+                addColumnCommand.CommandTimeout = timeout;
+            }
             addColumnCommand.CommandText = $"ALTER TABLE {table} ADD COLUMN {name} {definition};";
             try
             {
@@ -454,7 +462,7 @@ internal sealed partial class CategoryCacheSchema
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task CreateSourcesTableAsync(DbConnection connection, string surrogateIdColumnType, CancellationToken cancellationToken)
+    private static async Task CreateSourcesTableAsync(DbConnection connection, string surrogateIdColumnType, string harvestedUtcColumnType, CancellationToken cancellationToken)
     {
         var command = connection.CreateCommand();
         // Why: every source string is interned once so facts carry source_id;
@@ -463,7 +471,8 @@ internal sealed partial class CategoryCacheSchema
             CREATE TABLE IF NOT EXISTS sources (
                 id {surrogateIdColumnType},
                 source TEXT NOT NULL,
-                deck_queue_id INTEGER NULL
+                deck_queue_id INTEGER NULL,
+                harvested_utc {harvestedUtcColumnType}
             );
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);

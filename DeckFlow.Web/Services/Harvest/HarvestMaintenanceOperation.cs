@@ -16,5 +16,8 @@ public enum HarvestMaintenanceOperation
     Backfill,
 
     /// <summary>Rebuilds the PostgreSQL board-role summary.</summary>
-    RebuildBoardRoleSummary
+    RebuildBoardRoleSummary,
+
+    /// <summary>Fills missing source harvest timestamps from stored facts.</summary>
+    BackfillSourceHarvestedUtc
 }

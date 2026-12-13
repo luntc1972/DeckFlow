@@ -36,6 +36,49 @@ public sealed class AtomicReharvestPostgresTests : IClassFixture<PostgresContain
         Assert.Equal(before, await SnapshotAsync(database.ConnectionString));
     }
 
+    [PostgresFact]
+    public async Task ReplaceDeckCategoryBatchAsync_SourceTimestampTriggerFailure_RollsBackFactsAndTimestamp()
+    {
+        var adminConnectionString = await _fixture.GetConnectionStringOrSkipAsync();
+        await using var database = await CreateDatabaseAsync(adminConnectionString);
+        var repository = new CategoryKnowledgeRepository(new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, database.ConnectionString));
+        await repository.EnsureSchemaAsync();
+        await repository.AddDeckIdsAsync(["atomic"]);
+        await repository.ReplaceDeckCategoryBatchAsync("atomic", Rows(("A", "Ramp")), Totals("A"), new DeckContentHashWrite("atomic", "h1"));
+
+        await using var connection = new NpgsqlConnection(database.ConnectionString);
+        await connection.OpenAsync();
+        const string snapshotSql = """
+            SELECT concat_ws('|', to_jsonb(s)::text, to_jsonb(o)::text, to_jsonb(t)::text, q.content_hash)
+            FROM sources s
+            JOIN card_category_observations o ON o.source_id = s.id
+            JOIN card_deck_totals t ON t.source_id = s.id
+            CROSS JOIN deck_queue q
+            WHERE q.deck_id = 'atomic'
+              AND s.harvested_utc = CAST(o.last_seen_utc AS TIMESTAMPTZ)
+              AND s.harvested_utc = CAST(t.last_seen_utc AS TIMESTAMPTZ);
+            """;
+        await using var snapshot = new NpgsqlCommand(snapshotSql, connection);
+        var before = Assert.IsType<string>(await snapshot.ExecuteScalarAsync());
+
+        await using var injectFailure = new NpgsqlCommand("""
+            CREATE FUNCTION fail_source_timestamp() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION 'injected source timestamp failure';
+            END;
+            $$;
+            CREATE TRIGGER fail_source_timestamp AFTER UPDATE OF harvested_utc ON sources
+            FOR EACH ROW EXECUTE FUNCTION fail_source_timestamp();
+            """, connection);
+        await injectFailure.ExecuteNonQueryAsync();
+
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => repository.ReplaceDeckCategoryBatchAsync(
+            "atomic", Rows(("B", "Draw")), Totals("B"), new DeckContentHashWrite("atomic", "h2")));
+
+        Assert.Equal("injected source timestamp failure", failure.MessageText);
+        Assert.Equal(before, Assert.IsType<string>(await snapshot.ExecuteScalarAsync()));
+    }
+
     private static (string CardName, string Category, string Board, int Quantity, int DeckCountIncrement)[] Rows(params (string CardName, string Category)[] rows) => rows.Select(row => (row.CardName, row.Category, "mainboard", 1, 1)).ToArray();
     private static (string CardName, string Board)[] Totals(params string[] cards) => cards.Select(card => (card, "mainboard")).ToArray();
 

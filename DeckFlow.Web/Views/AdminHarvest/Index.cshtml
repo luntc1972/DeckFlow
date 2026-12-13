@@ -225,6 +225,9 @@ else
         <form method="post" asp-action="MaintenanceBackfill" class="admin-action-form" data-maintenance-operation="backfill" data-maintenance-label="@DeckFlow.Web.Services.Harvest.HarvestMaintenanceStatusText.Label(DeckFlow.Web.Services.Harvest.HarvestMaintenanceOperation.Backfill)">
             @Html.AntiForgeryToken()<label><input type="checkbox" name="confirmed" value="true" /> Confirm Marker backfill</label><button class="admin-button admin-button--primary" type="submit" disabled="@(Model.Maintenance.IsRunning ? "disabled" : null)">Marker backfill</button>
         </form>
+        <form method="post" asp-action="MaintenanceBackfillSourceHarvestedUtc" class="admin-action-form" data-maintenance-operation="backfill-source-harvested-utc" data-maintenance-label="@DeckFlow.Web.Services.Harvest.HarvestMaintenanceStatusText.Label(DeckFlow.Web.Services.Harvest.HarvestMaintenanceOperation.BackfillSourceHarvestedUtc)">
+            @Html.AntiForgeryToken()<label><input type="checkbox" name="confirmed" value="true" /> Confirm Source timestamp backfill</label><button class="admin-button admin-button--primary" type="submit" disabled="@(Model.Maintenance.IsRunning ? "disabled" : null)">Source timestamp backfill</button>
+        </form>
         <form method="post" asp-action="MaintenancePurge" class="admin-action-form" data-maintenance-operation="purge" data-maintenance-label="@DeckFlow.Web.Services.Harvest.HarvestMaintenanceStatusText.Label(DeckFlow.Web.Services.Harvest.HarvestMaintenanceOperation.Purge)">
             @Html.AntiForgeryToken()<label><input type="checkbox" name="confirmed" value="true" /> Confirm Purge</label><button class="admin-button admin-button--primary" type="submit" disabled="@(Model.Maintenance.IsRunning ? "disabled" : null)">Purge</button>
         </form>

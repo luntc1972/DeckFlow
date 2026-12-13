@@ -18,6 +18,7 @@ public static class HarvestMaintenanceStatusText
     public static string Label(HarvestMaintenanceOperation? operation) => operation switch
     {
         HarvestMaintenanceOperation.Backfill => "Marker backfill",
+        HarvestMaintenanceOperation.BackfillSourceHarvestedUtc => "Source timestamp backfill",
         HarvestMaintenanceOperation.Purge => "Purge",
         HarvestMaintenanceOperation.Drain => "Retention drain",
         HarvestMaintenanceOperation.Refetch => "Refetch",
@@ -41,6 +42,7 @@ public static class HarvestMaintenanceStatusText
 
         var label = Label(status.Operation);
         var isRebuild = status.Operation == HarvestMaintenanceOperation.RebuildBoardRoleSummary;
+        var units = status.Operation == HarvestMaintenanceOperation.BackfillSourceHarvestedUtc ? "sources" : "decks";
         var stallThreshold = isRebuild
             ? TimeSpan.FromSeconds((status.RebuildProgress?.CommandTimeoutSeconds ?? 15) + 60)
             : TimeSpan.FromMinutes(2);
@@ -88,8 +90,8 @@ public static class HarvestMaintenanceStatusText
             "stopped" => $"Stopped by operator at {Time(end)}.",
             "interrupted" when isRebuild => $"{label} interrupted at {Time(end)}.",
             "failed" when isRebuild => $"{label} failed. See the build history and logs.",
-            "interrupted" => FormattableString.Invariant($"{label} interrupted by restart at {Time(end)}, {status.DecksAffected} decks done — press {label} to resume."),
-            "failed" => FormattableString.Invariant($"{label} failed after {status.DecksAffected} decks; see the logs."),
+            "interrupted" => FormattableString.Invariant($"{label} interrupted by restart at {Time(end)}, {status.DecksAffected} {units} done — press {label} to resume."),
+            "failed" => FormattableString.Invariant($"{label} failed after {status.DecksAffected} {units}; see the logs."),
             _ => Refusal(status, label),
         };
         var details = new List<string> { $"Started {Time(status.StartedUtc)}." };
@@ -103,14 +105,14 @@ public static class HarvestMaintenanceStatusText
         else if (state != "refused")
         {
             details.Add(status.LastProgressUtc is null ? "No batch finished yet." : status.Batches > 0
-                ? FormattableString.Invariant($"{status.DecksAffected} decks in {status.Batches} batches; last batch {Clock(status.LastProgressUtc)}.")
-                : FormattableString.Invariant($"{status.DecksAffected} decks; last update {Clock(status.LastProgressUtc)}."));
+                ? FormattableString.Invariant($"{status.DecksAffected} {units} in {status.Batches} batches; last batch {Clock(status.LastProgressUtc)}.")
+                : FormattableString.Invariant($"{status.DecksAffected} {units}; last update {Clock(status.LastProgressUtc)}."));
         }
 
         if (status.IsRunning && status.Batches > 0)
         {
             var minutes = Math.Max(((status.LastProgressUtc ?? status.StartedUtc) - status.StartedUtc)?.TotalMinutes ?? 0, 1.0 / 60);
-            details.Add(FormattableString.Invariant($"Rate: {status.DecksAffected / minutes:0.0} decks/min."));
+            details.Add(FormattableString.Invariant($"Rate: {status.DecksAffected / minutes:0.0} {units}/min."));
         }
 
         if (status.IsRunning && status.PreviewAtStart is { } preview && status.Operation != HarvestMaintenanceOperation.Backfill)
