@@ -6,11 +6,13 @@ using Microsoft.Extensions.Http;
 namespace DeckFlow.CLI.AgentTools;
 
 /// <summary>Counts outbound attempts across the existing transports for one reserved observation.</summary>
-internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? transportHandlerFactory = null)
+internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? transportHandlerFactory = null,
+    int maxNestedRequests = AgentCostTable.MaxNestedRequests)
     : IHttpMessageHandlerBuilderFilter
 {
     private readonly ConcurrentDictionary<AgentProvider, string> _providerEndpoints = new();
     private readonly ConcurrentDictionary<string, byte> _auxiliaryHosts = new(StringComparer.Ordinal);
+    private readonly int _maxNestedRequests = maxNestedRequests;
     private int _attempts;
     private int _blockedRequest;
 
@@ -19,7 +21,7 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
     internal IEnumerable<KeyValuePair<AgentProvider, string>> ProviderEndpoints => _providerEndpoints;
     internal IEnumerable<string> AuxiliaryHosts => _auxiliaryHosts.Keys;
 
-    internal bool Exceeded => Volatile.Read(ref _attempts) > AgentCostTable.MaxNestedRequests;
+    internal bool Exceeded => Volatile.Read(ref _attempts) > _maxNestedRequests;
     internal bool BlockedRequest => Volatile.Read(ref _blockedRequest) != 0;
 
     /// <inheritdoc />
@@ -60,14 +62,14 @@ internal sealed class AgentObservationRequestBudget(Func<HttpMessageHandler>? tr
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var cost = AgentCostTable.Observation(Interlocked.Increment(ref budget._attempts));
+            var attempts = Interlocked.Increment(ref budget._attempts);
             if (request.RequestUri is not { IsAbsoluteUri: true } uri || !IsApprovedHost(uri.Host))
             {
                 Interlocked.Exchange(ref budget._blockedRequest, 1);
                 throw new HttpRequestException(BlockedRequestReason);
             }
 
-            if (cost.Error is not null)
+            if (attempts < 0 || attempts > budget._maxNestedRequests)
             {
                 throw new HttpRequestException("Observation request cap exceeded.");
             }

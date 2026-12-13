@@ -8,6 +8,9 @@ public static class AgentCostTable
     /// <summary>Maximum nested provider requests per observation call, including retries.</summary>
     public const int MaxNestedRequests = 4;
 
+    /// <summary>Maximum nested provider requests per deck-tool observation call, including retries.</summary>
+    public const int MaxDeckToolNestedRequests = 8;
+
     /// <summary>Maximum card IDs in a single Scryfall collection request.</summary>
     public const int MaxScryfallCollectionIds = 75;
 
@@ -26,5 +29,12 @@ public static class AgentCostTable
     {
         Cost = For(AgentOperation.Observe),
         Error = nestedRequests < 0 || nestedRequests > MaxNestedRequests ? AgentErrorCode.NestedRequestCap : null
+    };
+
+    /// <summary>Checks the deck-tool nested request count without refunding the observation charge on failure.</summary>
+    public static AgentCostResult DeckToolObservation(int nestedRequests) => new()
+    {
+        Cost = For(AgentOperation.Observe),
+        Error = nestedRequests < 0 || nestedRequests > MaxDeckToolNestedRequests ? AgentErrorCode.NestedRequestCap : null
     };
 }

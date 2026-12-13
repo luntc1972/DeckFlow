@@ -314,7 +314,9 @@ public sealed partial class AgentObservationSession
             },
         };
 
-        var requestBudget = new AgentObservationRequestBudget(_transportHandlerFactory);
+        var requestBudget = new AgentObservationRequestBudget(
+            _transportHandlerFactory,
+            deckTool ? AgentCostTable.MaxDeckToolNestedRequests : AgentCostTable.MaxNestedRequests);
         AgentErrorCode? error = null;
         string? cacheKey = null;
         var affectsKnowledgeSource = false;
