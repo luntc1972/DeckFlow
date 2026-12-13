@@ -6,6 +6,7 @@ using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
@@ -397,6 +398,33 @@ public sealed class AgentCommandTests
     }
 
     [Theory]
+    [InlineData("cutlab", typeof(ICutLabPageService))]
+    [InlineData("manabase", typeof(IManabaseRunService))]
+    [InlineData("analysis", typeof(IDeckAnalysisPacketService))]
+    [InlineData("compare", typeof(IDeckComparisonService))]
+    [InlineData("diff", typeof(IDeckSyncService))]
+    [InlineData("category-suggest", typeof(ICategorySuggestionService))]
+    public void Command_ObserveDeckTool_SealedHostResolvesRootAndSuppressedProviders(string tool, Type rootType)
+    {
+        var options = new AgentToolHostOptions(AgentKnowledgeSource.Local, Path.GetTempPath(), AppContext.BaseDirectory, Api: null);
+        var budget = new AgentObservationRequestBudget(() => new NoNetworkHandler());
+        using var host = AgentToolHost.Build(options, budget, new Dictionary<string, bool>(), needsLocalKnowledge: false,
+            configureServices: services => AgentObservationSession.ConfigureDeckToolServices(services,
+                new Dictionary<string, DeckEntry[]>(), reason => throw new InvalidOperationException(reason)));
+        using var scope = host.CreateScope();
+        var services = scope.ServiceProvider;
+
+        Assert.True(rootType.IsInstanceOfType(services.GetRequiredService(rootType)), tool);
+        Assert.IsType<AgentObservationEdhrecTheme>(Assert.Single(services.GetServices<IEdhrecCommanderThemeService>()));
+        Assert.IsType<AgentObservationEdhrecLookup>(Assert.Single(services.GetServices<IEdhrecCardLookup>()));
+        Assert.IsType<AgentObservationTaggerLookup>(Assert.Single(services.GetServices<IScryfallTaggerLookupService>()));
+        Assert.IsType<AgentObservationTaggerTransport>(Assert.Single(services.GetServices<IScryfallTaggerHttpClient>()));
+        Assert.IsType<AgentObservationEdhTop16>(Assert.Single(services.GetServices<IEdhTop16Client>()));
+        Assert.Null(services.GetService<EdhrecCardLookup>());
+        Assert.Null(services.GetService<ScryfallTaggerHttpClient>());
+    }
+
+    [Theory]
     [InlineData("cutlab", typeof(ObservedCutLab))]
     [InlineData("manabase", typeof(ObservedManabase))]
     [InlineData("analysis", typeof(ObservedAnalysis))]
@@ -709,6 +737,12 @@ public sealed class AgentCommandTests
             .AddSingleton<IAgentCardFacts>(_facts)
             .AddSingleton<IModularCardLegalityResolver>(_facts)
             .BuildServiceProvider();
+    }
+
+    private sealed class NoNetworkHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Sealed host wiring must resolve without HTTP requests.");
     }
 
     private sealed class DeckToolFakes : ICutLabPageService, IManabaseRunService, IDeckAnalysisPacketService,
