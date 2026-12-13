@@ -376,6 +376,116 @@ public sealed class AgentWorkflowTests
         Assert.DoesNotContain(outcome.Decklist, card => card.CardId == first.CardId || card.CardId == second.CardId);
     }
 
+    /// <summary>Resolves an approved addition and uses the persisted name in subsequent commands.</summary>
+    [Fact]
+    public async Task TunePreview_AddOutsideCatalog_ResolvesAndPersists()
+    {
+        using var run = new AgentPreviewResolutionFixture();
+        await run.InitAsync();
+
+        var card = AgentPreviewResolutionFixture.AddedCard;
+        var (previewId, preview) = await run.PreviewAsync(card);
+        Assert.Equal("Accepted", preview.GetProperty("evaluation").GetProperty("decision").GetString());
+        Assert.InRange(run.Requests, 1, 2);
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
+        Assert.Single(run.State.CatalogExtensionHashes);
+
+        var requests = run.Requests;
+        var (secondId, _) = await run.PreviewAsync(card, removeLand: true);
+        Assert.NotEqual(previewId, secondId);
+        Assert.Equal(requests, run.Requests);
+        Assert.Single(run.State.CatalogExtensionHashes);
+
+        run.Apply(previewId);
+        var finish = run.Finish();
+        var decklist = finish.GetProperty("untrusted").GetProperty("decklist").GetString();
+        Assert.Contains("1 " + AgentPreviewResolutionFixture.ResolvedName, decklist);
+        Assert.DoesNotContain("Untrusted Input Name", decklist);
+        Assert.Equal(requests, run.Requests);
+    }
+
+    /// <summary>Charges resolution attempts that return no card or a different Scryfall ID.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TunePreview_ResolutionFailsOrMismatched_RevisionEvidenceMissingCharged(bool mismatchedId)
+    {
+        using var run = new AgentPreviewResolutionFixture
+        {
+            ReturnMissingCard = !mismatchedId,
+            ReturnMismatchedId = mismatchedId
+        };
+        await run.InitAsync();
+        var before = run.State;
+
+        var error = await Assert.ThrowsAsync<AgentCommandException>(
+            () => run.PreviewAsync(AgentPreviewResolutionFixture.AddedCard));
+
+        Assert.Equal(AgentErrorCode.RevisionEvidenceMissing, error.Code);
+        Assert.Equal(1, run.Requests);
+        AssertChargedWithoutCatalogExtension(before, run.State);
+    }
+
+    /// <summary>Blocks the fifth nested request and retains its proposal charge.</summary>
+    [Fact]
+    public async Task TunePreview_NestedRequestCapExceeded_FailsCharged()
+    {
+        using var run = new AgentPreviewResolutionFixture { IdentityAttempts = AgentCostTable.MaxNestedRequests + 1 };
+        await run.InitAsync();
+        var before = run.State;
+
+        var error = await Assert.ThrowsAsync<AgentCommandException>(
+            () => run.PreviewAsync(AgentPreviewResolutionFixture.AddedCard));
+
+        Assert.Equal(AgentErrorCode.RevisionEvidenceMissing, error.Code);
+        Assert.Equal(AgentCostTable.MaxNestedRequests, run.Requests);
+        AssertChargedWithoutCatalogExtension(before, run.State);
+    }
+
+    /// <summary>Rejects a Trim addition through the sealed pool without calling Scryfall.</summary>
+    [Fact]
+    public async Task TrimPreview_OutsideCard_NoResolutionCalls()
+    {
+        using var run = new AgentPreviewResolutionFixture(AgentMode.Trim);
+        await run.InitAsync();
+
+        var (_, preview) = await run.PreviewAsync(AgentPreviewResolutionFixture.AddedCard);
+
+        var evaluation = preview.GetProperty("evaluation");
+        Assert.Equal("Rejected", evaluation.GetProperty("decision").GetString());
+        Assert.Contains(evaluation.GetProperty("gates").EnumerateArray(), gate =>
+            gate.TryGetProperty("validationReason", out var reason) && reason.GetString() == "Pool");
+        Assert.Equal(0, run.Requests);
+        Assert.Empty(run.State.CatalogExtensionHashes);
+    }
+
+    /// <summary>Rejects an addition outside the ApprovedList pool without calling Scryfall.</summary>
+    [Fact]
+    public async Task TunePreview_OutsideApprovedPool_NoResolutionCalls()
+    {
+        using var run = new AgentPreviewResolutionFixture();
+        await run.InitAsync();
+
+        var (_, preview) = await run.PreviewAsync(AgentPreviewResolutionFixture.OutsideCard);
+
+        var evaluation = preview.GetProperty("evaluation");
+        Assert.Equal("Rejected", evaluation.GetProperty("decision").GetString());
+        Assert.Contains(evaluation.GetProperty("gates").EnumerateArray(), gate =>
+            gate.TryGetProperty("validationReason", out var reason) && reason.GetString() == "Pool");
+        Assert.Equal(0, run.Requests);
+        Assert.Empty(run.State.CatalogExtensionHashes);
+    }
+
+    private static void AssertChargedWithoutCatalogExtension(AgentRunState before, AgentRunState after)
+    {
+        Assert.Equal(before.GetChargedCost().Proposals + 1, after.GetChargedCost().Proposals);
+        var reservation = Assert.Single(after.Reservations);
+        Assert.Equal(AgentReservationStatus.Failed, reservation.Status);
+        Assert.Equal(before.BlobHashes.ToArray(), after.BlobHashes.ToArray());
+        Assert.Empty(after.CatalogExtensionHashes);
+        Assert.Empty(after.RevisionPreviews);
+    }
+
     private static AgentGoal ConversionGoal() => new()
     {
         Kind = AgentGoalKind.RoleCount,
