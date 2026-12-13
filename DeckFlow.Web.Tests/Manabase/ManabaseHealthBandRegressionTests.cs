@@ -176,19 +176,27 @@ public sealed class ManabaseHealthBandRegressionTests
     }
 
     [Fact]
-    public async Task HealthBandHeadlineFloor_SevereColorDeficit_StaysNeedsWork()
+    public void HealthBandHeadlineFloor_SevereColorDeficit_StaysNeedsWork()
     {
-        // The Necrobloom has a max color deficit of 3.0 and stays Needs work with either flag setting.
-        // Marchesa no longer carries a >2-source deficit after the multi-pip land-choice fix.
-        CalibrationDeck severe = CalibrationDecks.Single(d => d.Name.StartsWith("Archidekt 8066726", StringComparison.Ordinal));
-        IReadOnlyList<CardFact> facts = await LoadFactsAsync(severe);
-        ManabaseDeck deck = ManabaseClassifier.Classify(facts, isSingleton: true);
-        ManabaseReport report = ManabaseAnalyzer.Analyze(
-            deck, ManabaseMode.Casual, CommanderImportance.Standard,
-            useHealthBandHeadlineFloor: true);
+        // Use a synthetic report so this threshold test does not depend on a real fixture's
+        // simulation margin. The old Necrobloom fixture had a 3.0 deficit against the > 2 cutoff.
+        var severe = new ColorSourceFinding
+        {
+            Color = ManaColor.Black,
+            ActualSources = 20,
+            RequiredSources = 23,
+            DrivingSpell = "Source short",
+            WorstSpell = "Source short",
+            WorstSpellCastPercent = 90,
+        };
 
-        Assert.Contains(report.ColorFindings, f => f.Deficit > 2);
-        Assert.Equal("Needs work", ManabaseDisplay.HealthLabel(report.Health));
+        ManabaseReport off = SyntheticReport(false, false, severe);
+        ManabaseReport on = SyntheticReport(false, true, severe);
+        ManabaseReport boundary = SyntheticReport(false, true, severe with { ActualSources = 21 });
+
+        Assert.Equal(ManabaseHealth.NeedsWork, off.Health);
+        Assert.Equal(ManabaseHealth.NeedsWork, on.Health);
+        Assert.Equal(ManabaseHealth.Workable, boundary.Health);
     }
 
     [Fact]
