@@ -61,12 +61,10 @@ internal sealed partial class CardCategoryRepository
     {
         ArgumentNullException.ThrowIfNull(handle);
         options ??= new BoardRoleSummaryBuildOptions();
-        options.Validate();
         handle.Claim(this);
 
-        using var deadline = new CancellationTokenSource(options.BuildTimeout);
-        using var buildCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
-        var buildToken = buildCancellation.Token;
+        CancellationTokenSource? deadline = null;
+        CancellationToken buildToken = default;
         var rangesDone = 0;
         var rangesTotal = 0;
         BoardRoleSummaryBuildRecord terminalRecord;
@@ -93,6 +91,11 @@ internal sealed partial class CardCategoryRepository
 
         try
         {
+            options.Validate();
+            deadline = new CancellationTokenSource(options.BuildTimeout);
+            using var buildCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+            buildToken = buildCancellation.Token;
+
             var rangeTimeout = options.RangeTimeoutSeconds;
             var publishTimeout = options.PublishTimeoutSeconds;
             var bounds = (await handle.Connection.QueryAsync<int>(await PrepareCommandAsync(
@@ -150,9 +153,9 @@ internal sealed partial class CardCategoryRepository
         }
         catch (Exception exception)
         {
-            var cancelled = cancellationToken.IsCancellationRequested;
+            var cancelled = deadline is not null && cancellationToken.IsCancellationRequested;
             var status = cancelled ? BoardRoleSummaryBuildStatus.Cancelled : BoardRoleSummaryBuildStatus.Failed;
-            var error = deadline.IsCancellationRequested && !cancelled
+            var error = deadline?.IsCancellationRequested == true && !cancelled
                 ? $"The rebuild exceeded its {options.BuildTimeout} time limit. {exception.Message}"
                 : exception.Message;
             terminalRecord = CreateBuildRecord(handle.BuildId, runId, handle.StartedUtc, status, rangesDone, rangesTotal, error);
@@ -161,6 +164,7 @@ internal sealed partial class CardCategoryRepository
         }
         finally
         {
+            deadline?.Dispose();
             await ReleaseBoardRoleSummaryBuildAsync(handle).ConfigureAwait(false);
         }
 

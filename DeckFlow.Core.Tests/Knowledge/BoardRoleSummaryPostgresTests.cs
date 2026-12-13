@@ -16,6 +16,24 @@ public sealed class BoardRoleSummaryPostgresTests
     };
 
     [CreatorSuppressionPostgresFact]
+    public Task InvalidOptions_ReleaseReservationAndRecordFailure()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var handle = await ReserveAsync(repository);
+            var runId = Guid.NewGuid();
+            var outcome = await repository.RunBoardRoleSummaryBuildAsync(handle, runId, OneDeckPerRange with { DecksPerRange = 0 });
+
+            var record = Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record);
+            Assert.Equal(handle.BuildId, record.BuildId);
+            Assert.Equal((Guid?)runId, record.MaintenanceRunId);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Failed, record.Status);
+            Assert.Contains(nameof(BoardRoleSummaryBuildOptions.DecksPerRange), record.ErrorText);
+            Assert.Equal(record, Assert.Single(await repository.GetRecentBoardRoleSummaryBuildsAsync(10)));
+            await using var nextHandle = await ReserveAsync(repository);
+        });
+
+    [CreatorSuppressionPostgresFact]
     public Task FailedAndCancelledRange_PreservePreviousGeneration()
         => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
         {
@@ -211,7 +229,9 @@ public sealed class BoardRoleSummaryPostgresTests
             var builder = new NpgsqlConnectionStringBuilder(info.ConnectionString) { ApplicationName = "board-role-schema-upgrade" };
             var upgraded = new CategoryKnowledgeRepository(info with { ConnectionString = builder.ConnectionString });
             await upgraded.EnsureSchemaAsync();
-            await upgraded.EnsureSchemaAsync();
+            builder.ApplicationName = "board-role-schema-reapply";
+            var reapplied = new CategoryKnowledgeRepository(info with { ConnectionString = builder.ConnectionString });
+            await reapplied.EnsureSchemaAsync();
             Assert.Empty(await upgraded.GetRecentBoardRoleSummaryBuildsAsync(10));
             var withoutBuild = await upgraded.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard");
             Assert.Empty(withoutBuild["Sol Ring"]);
