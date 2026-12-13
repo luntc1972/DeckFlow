@@ -1,0 +1,196 @@
+namespace DeckFlow.Core.Agent;
+
+/// <summary>Measures and explains outcomes for the goals in the sealed policy.</summary>
+internal static class AgentEvaluationGoals
+{
+    internal static AgentGoalEvaluation Assess(
+        AgentEvaluationRequest request, AgentGoal goal, int index, IReadOnlyList<string> packageBlockers)
+    {
+        var result = new AgentGoalEvaluation
+        {
+            GoalIndex = index,
+            Goal = goal,
+            Status = AgentGoalEvaluationStatus.Unknown,
+            Reason = "The goal has no supported evaluation evidence."
+        };
+
+        var current = request.Candidate ?? request.Baseline;
+        if (goal.Kind == AgentGoalKind.DeckCount)
+        {
+            return Measure(result, request.Baseline.Validation.TotalCardCount, current.Validation.TotalCardCount, request.Candidate is not null);
+        }
+
+        if (goal.Kind == AgentGoalKind.RequiredPackage)
+        {
+            var package = request.Spec.Constraints.RequiredPackages.FirstOrDefault(package => package.Id == goal.Subject);
+            if (package is null || packageBlockers.Contains(package.Id, StringComparer.Ordinal))
+            {
+                return result with { Reason = "The required package could not be verified on the evaluated revision." };
+            }
+
+            return result with
+            {
+                Status = AgentGoalEvaluationStatus.Assessed,
+                Reason = $"Required package '{package.Id}' is verified on the evaluated revision.",
+                EvidenceIds = package.RequiresSpellbookEvidence && current.PackageEvidence is { } evidence
+                    ? [evidence.ReusedEvidenceId ?? evidence.EvidenceId] : []
+            };
+        }
+
+        if (goal.Kind is not (AgentGoalKind.StrategicAssessment or AgentGoalKind.Castability or AgentGoalKind.RoleCount))
+        {
+            return result;
+        }
+
+        var before = request.Baseline.GoalEvidence.GetValueOrDefault(index);
+        var after = current.GoalEvidence.GetValueOrDefault(index);
+        result = result with { EvidenceIds = EvidenceIds(before, after) };
+
+        var problem = AgentEvaluationEvidence.Check(request, current.Revision, after);
+        if (problem is not null)
+        {
+            return result with { Reason = $"Evaluated revision evidence could not be used. {problem}" };
+        }
+
+        if (request.Candidate is not null)
+        {
+            problem = AgentEvaluationEvidence.Check(request, request.Baseline.Revision, before);
+            if (problem is not null)
+            {
+                return result with { Reason = $"Baseline revision evidence could not be used. {problem}" };
+            }
+
+            problem = AgentEvaluationEvidence.Compare(before!, after!);
+            if (problem is not null)
+            {
+                return result with { Reason = problem };
+            }
+        }
+
+        var baselineObservation = before!.Result!;
+        var candidateObservation = after!.Result!;
+        if (goal.Kind == AgentGoalKind.StrategicAssessment)
+        {
+            return AssessStrategy(result, baselineObservation, candidateObservation);
+        }
+
+        if (baselineObservation.Value is not { } baselineValue || candidateObservation.Value is not { } candidateValue
+            || !HasValidUnitValue(goal.Unit, baselineValue) || !HasValidUnitValue(goal.Unit, candidateValue))
+        {
+            return result with { Reason = "The observation lacks a valid measurement in the sealed unit." };
+        }
+
+        result = Measure(result, baselineValue, candidateValue, request.Candidate is not null);
+        return result with { Reason = result.Reason + Explain(candidateObservation.Reason) };
+    }
+
+    internal static AgentEvaluationGate CheckHardGoal(AgentGoalEvaluation goal)
+    {
+        var (status, reason) = goal.Status == AgentGoalEvaluationStatus.Unknown
+            ? (AgentEvaluationGateStatus.Unknown, $"Required goal evidence is unknown. {goal.Reason}")
+            : goal.MeetsBounds == false
+                ? (AgentEvaluationGateStatus.Failed, $"Hard goal floor or ceiling is violated. {goal.Reason}")
+                : (AgentEvaluationGateStatus.Passed, $"Required goal evidence is available and any sealed bounds are met. {goal.Reason}");
+        return new AgentEvaluationGate { Status = status, GoalIndex = goal.GoalIndex, Reason = reason };
+    }
+
+    private static AgentGoalEvaluation AssessStrategy(
+        AgentGoalEvaluation result, AgentGoalObservation before, AgentGoalObservation after)
+    {
+        if (before.Assessment is not { } baseline || after.Assessment is not { } candidate
+            || !Enum.IsDefined(baseline) || !Enum.IsDefined(candidate)
+            || string.IsNullOrWhiteSpace(before.Reason) || string.IsNullOrWhiteSpace(after.Reason))
+        {
+            return result with { Reason = "Qualitative assessment lacks a supported judgment and reason for each revision." };
+        }
+
+        return result with
+        {
+            Status = AgentGoalEvaluationStatus.Assessed,
+            BaselineAssessment = baseline,
+            CandidateAssessment = candidate,
+            Reason = (baseline == candidate
+                ? $"Qualitative assessment remains {candidate}."
+                : $"Qualitative assessment changed from {baseline} to {candidate}.")
+                + Explain(after.Reason)
+        };
+    }
+
+    private static AgentGoalEvaluation Measure(AgentGoalEvaluation result, decimal before, decimal after, bool hasCandidate)
+    {
+        var goal = result.Goal;
+        var delta = after - before;
+        var signedProgress = goal.Direction switch
+        {
+            AgentGoalDirection.Increase => delta,
+            AgentGoalDirection.Decrease => -delta,
+            _ => -Math.Abs(delta)
+        };
+        var meetsBounds = (!goal.Floor.HasValue || after >= goal.Floor) && (!goal.Ceiling.HasValue || after <= goal.Ceiling);
+        var (status, reason) = Classify(signedProgress, goal);
+        if (!meetsBounds)
+        {
+            var violation = after < goal.Floor
+                ? FormattableString.Invariant($"Observed {after} violates the sealed floor {goal.Floor}.")
+                : FormattableString.Invariant($"Observed {after} violates the sealed ceiling {goal.Ceiling}.");
+            reason = $"{violation} {reason}";
+        }
+
+        return result with
+        {
+            Status = status,
+            Reason = reason,
+            Measurement = new AgentMeasuredCriterion
+            {
+                Goal = goal,
+                Before = before,
+                After = hasCandidate ? after : null,
+                Status = AgentEvidenceStatus.Available,
+                EvidenceIds = result.EvidenceIds
+            },
+            Delta = hasCandidate ? delta : null,
+            MeetsBounds = meetsBounds
+        };
+    }
+
+    private static (AgentGoalEvaluationStatus Status, string Reason) Classify(decimal progress, AgentGoal goal)
+    {
+        if (progress < 0)
+        {
+            var tolerance = goal.RegressionTolerance ?? 0;
+            return -progress <= tolerance
+                ? (AgentGoalEvaluationStatus.ToleratedRegression,
+                    FormattableString.Invariant($"Regression {-progress} is within sealed tolerance {tolerance}."))
+                : (AgentGoalEvaluationStatus.RegressionBeyondTolerance,
+                    FormattableString.Invariant($"Regression {-progress} exceeds sealed tolerance {tolerance}."));
+        }
+
+        var minimum = goal.MinimumImprovement ?? 0;
+        if (progress > 0)
+        {
+            return progress >= minimum
+                ? (AgentGoalEvaluationStatus.Improved,
+                    FormattableString.Invariant($"Progress {progress} meets sealed minimum improvement {minimum}."))
+                : (AgentGoalEvaluationStatus.Neutral,
+                    FormattableString.Invariant($"Progress {progress} falls below sealed minimum improvement {minimum}."));
+        }
+
+        return (AgentGoalEvaluationStatus.Neutral, "The measurement is unchanged and provides no measured improvement.");
+    }
+
+    private static bool HasValidUnitValue(AgentGoalUnit unit, decimal value) => unit switch
+    {
+        AgentGoalUnit.Count => value >= 0 && value == decimal.Truncate(value),
+        AgentGoalUnit.PercentagePoints => value is >= 0 and <= 100,
+        _ => false
+    };
+
+    private static Guid[] EvidenceIds(params AgentEvidence<AgentGoalObservation>?[] observations) =>
+        observations.Where(evidence => evidence is not null)
+            .Select(evidence => evidence!.ReusedEvidenceId ?? evidence.EvidenceId)
+            .Distinct().ToArray();
+
+    private static string Explain(string? reason) =>
+        string.IsNullOrWhiteSpace(reason) ? string.Empty
+            : " " + (reason.Length <= 240 ? reason : reason[..240] + "…");
+}

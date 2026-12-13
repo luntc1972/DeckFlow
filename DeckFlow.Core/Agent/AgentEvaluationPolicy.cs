@@ -1,0 +1,152 @@
+using DeckFlow.Core.Knowledge;
+
+namespace DeckFlow.Core.Agent;
+
+/// <summary>Evaluates a proposed revision against the goals and constraints in the run seal.</summary>
+public static class AgentEvaluationPolicy
+{
+    private const int TradeOffLimit = 8;
+
+    /// <summary>Compares revision evidence and explains the disposition under the sealed policy.</summary>
+    public static AgentEvaluationResult Evaluate(AgentEvaluationRequest request)
+    {
+        var current = request.Candidate ?? request.Baseline;
+        var packageBlockers = AgentEvaluationGates.PackageBlockers(request, current);
+        var goals = request.Spec.Goals.Select((goal, index) => AgentEvaluationGoals.Assess(request, goal, index, packageBlockers))
+            .OrderBy(result => result.Goal.Priority).ToArray();
+        var gates = AgentEvaluationGates.Check(request, current, packageBlockers);
+        gates.AddRange(goals.Where(goal => goal.Goal.IsHard).Select(AgentEvaluationGoals.CheckHardGoal));
+        var failedGate = gates.FirstOrDefault(gate => gate.Status == AgentEvaluationGateStatus.Failed);
+        var unknownGate = gates.FirstOrDefault(gate => gate.Status == AgentEvaluationGateStatus.Unknown);
+
+        var isTrim = request.Spec.Mode == AgentMode.Trim;
+        if (isTrim && (failedGate is not null || unknownGate is not null))
+        {
+            goals = goals.Select(goal => goal.Goal.Kind == AgentGoalKind.DeckCount && IsBenefit(goal)
+                ? goal with
+                {
+                    Status = AgentGoalEvaluationStatus.Neutral,
+                    Reason = "Count reduction cannot count as trim progress while a hard requirement is violated or unknown."
+                }
+                : goal).ToArray();
+        }
+
+        var countGoals = goals.Where(goal => goal.Goal.Kind == AgentGoalKind.DeckCount).ToArray();
+        var trimProgress = isTrim && request.Candidate is not null && failedGate is null && unknownGate is null
+            && current.Validation.TotalCardCount >= DeckLegality.CommanderDeckSize
+            && current.Validation.TotalCardCount < request.Baseline.Validation.TotalCardCount
+            && (countGoals.Length == 0 || countGoals.Any(IsBenefit));
+        AgentGoalEvaluation[] tradeOffs = request.Candidate is null ? [] : goals.Where(IsTradeOff).Take(TradeOffLimit).ToArray();
+
+        AgentEvaluationResult Result(AgentEvaluationDecision decision, string reason, AgentEvaluationStoppingReason? stop) =>
+            new()
+            {
+                Decision = decision,
+                Reason = reason,
+                StoppingReason = stop,
+                Goals = goals,
+                Gates = gates.ToArray(),
+                TradeOffs = tradeOffs,
+                TrimCountProgress = trimProgress
+            };
+
+        if (failedGate is not null)
+        {
+            var failureStop = failedGate.ErrorCode is AgentErrorCode.DeadlineExpired or AgentErrorCode.BudgetExhausted
+                ? AgentEvaluationStoppingReason.Exhausted : AgentEvaluationStoppingReason.Blocked;
+            return Result(AgentEvaluationDecision.Rejected, failedGate.Reason, failureStop);
+        }
+
+        if (unknownGate is not null)
+        {
+            return Result(AgentEvaluationDecision.ExplorationOnly, unknownGate.Reason, AgentEvaluationStoppingReason.Blocked);
+        }
+
+        var satisfied = current.Validation.TotalCardCount == DeckLegality.CommanderDeckSize
+            && gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed)
+            && goals.All(goal => IsSatisfied(goal, request.Candidate is not null));
+        var searchStop = request.SearchExhausted ? AgentEvaluationStoppingReason.Exhausted
+            : AgentEvaluationStoppingReason.NoImprovementAmongEvaluated;
+
+        if (request.Candidate is null)
+        {
+            return satisfied
+                ? Result(AgentEvaluationDecision.NoEdit, "The baseline already satisfies the sealed goals without an edit.",
+                    AgentEvaluationStoppingReason.AlreadySatisfied)
+                : Result(AgentEvaluationDecision.NoEdit, "No edit was proposed and the baseline objective remains unmet or unknown.", searchStop);
+        }
+
+        var regression = goals.FirstOrDefault(goal => goal.Status == AgentGoalEvaluationStatus.RegressionBeyondTolerance);
+        if (regression is not null)
+        {
+            return Result(AgentEvaluationDecision.Rejected, regression.Reason, AgentEvaluationStoppingReason.Blocked);
+        }
+
+        var unknownGoal = goals.FirstOrDefault(goal => goal.Status == AgentGoalEvaluationStatus.Unknown);
+        if (unknownGoal is not null)
+        {
+            return Result(AgentEvaluationDecision.ExplorationOnly, $"Goal evidence is incomplete. {unknownGoal.Reason}", searchStop);
+        }
+
+        var benefit = goals.FirstOrDefault(IsBenefit);
+        if (benefit is null && !trimProgress)
+        {
+            return Result(AgentEvaluationDecision.ExplorationOnly,
+                "No measured improvement or supported qualitative benefit was found.", searchStop);
+        }
+
+        var downside = goals.FirstOrDefault(IsDownside);
+        var blockingDownside = goals.FirstOrDefault(goal => IsDownside(goal)
+            && (benefit is null || goal.Goal.Priority < benefit.Goal.Priority
+                || (goal.Goal.Priority == benefit.Goal.Priority && QualitativeChange(goal) < 0)));
+        if (blockingDownside is not null)
+        {
+            return Result(AgentEvaluationDecision.ExplorationOnly,
+                $"The sealed priorities do not put a benefit ahead of the regression. {blockingDownside.Reason}", searchStop);
+        }
+
+        var reason = benefit?.Reason ?? "The trim proposal reduces the count toward the target while preserving the hard requirements.";
+        if (downside is not null)
+        {
+            reason += downside.Goal.Priority == benefit?.Goal.Priority
+                ? $" The sealed tolerance permits the documented regression at the same priority. {downside.Reason}"
+                : $" The higher-priority benefit takes precedence over the documented regression. {downside.Reason}";
+        }
+
+        AgentEvaluationStoppingReason? stop = satisfied ? AgentEvaluationStoppingReason.Satisfied
+            : request.SearchExhausted ? AgentEvaluationStoppingReason.Exhausted : null;
+        return Result(AgentEvaluationDecision.Accepted, reason, stop);
+    }
+
+    private static bool IsBenefit(AgentGoalEvaluation goal) =>
+        goal.Status == AgentGoalEvaluationStatus.Improved || QualitativeChange(goal) > 0;
+
+    private static bool IsDownside(AgentGoalEvaluation goal) =>
+        goal.Status == AgentGoalEvaluationStatus.ToleratedRegression || QualitativeChange(goal) < 0;
+
+    private static int QualitativeChange(AgentGoalEvaluation goal) =>
+        goal.BaselineAssessment is { } before && goal.CandidateAssessment is { } after
+            ? after.CompareTo(before)
+            : 0;
+
+    private static bool IsTradeOff(AgentGoalEvaluation goal) =>
+        IsDownside(goal) || goal.Status == AgentGoalEvaluationStatus.RegressionBeyondTolerance
+        || (goal.EvidenceIds.Count > 0 && (goal.Status is AgentGoalEvaluationStatus.Neutral or AgentGoalEvaluationStatus.Assessed));
+
+    private static bool IsSatisfied(AgentGoalEvaluation goal, bool hasCandidate)
+    {
+        if (goal.Status is AgentGoalEvaluationStatus.Unknown or AgentGoalEvaluationStatus.RegressionBeyondTolerance
+            || goal.MeetsBounds == false)
+        {
+            return false;
+        }
+
+        return goal.Goal.Kind switch
+        {
+            AgentGoalKind.DeckCount or AgentGoalKind.RequiredPackage => true,
+            AgentGoalKind.StrategicAssessment => goal.CandidateAssessment == AgentQualitativeAssessment.Favorable,
+            _ => goal.Goal.Direction == AgentGoalDirection.Maintain || goal.Goal.Floor.HasValue || goal.Goal.Ceiling.HasValue
+                || (hasCandidate && goal.Status == AgentGoalEvaluationStatus.Improved)
+        };
+    }
+}

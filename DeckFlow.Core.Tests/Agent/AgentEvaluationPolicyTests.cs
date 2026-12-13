@@ -1,0 +1,395 @@
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Modular;
+using Xunit;
+
+namespace DeckFlow.Core.Tests.Agent;
+
+/// <summary>Verifies sealed policy decisions with synthetic revision evidence.</summary>
+public sealed class AgentEvaluationPolicyTests
+{
+    private static readonly Guid Commander = new("00000000-0000-0000-0000-000000000001");
+    private static readonly Guid Land = new("00000000-0000-0000-0000-000000000002");
+    private static readonly Guid IntentCard = new("00000000-0000-0000-0000-000000000003");
+    private static readonly Guid PackageCard = new("00000000-0000-0000-0000-000000000004");
+    private static readonly Guid LockedCard = new("00000000-0000-0000-0000-000000000005");
+    private static readonly Guid BaselineId = new("00000000-0000-0000-0000-000000000006");
+    private static readonly Guid CandidateId = new("00000000-0000-0000-0000-000000000007");
+    private static readonly Guid IntentId = new("00000000-0000-0000-0000-000000000008");
+    private static readonly DateTimeOffset ObservedAt = new(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Accepts a higher-priority benefit within the castability tolerance.</summary>
+    [Fact]
+    public void Evaluate_StrategicBenefitWithCastabilityRegression_AllowedByPolicy()
+    {
+        var castability = Castability() with { Priority = 1, RegressionTolerance = 0.5m };
+        var request = Observe(Tune(Strategy(), castability), 0, NeutralStrategy(), FavorableStrategy());
+        request = Observe(request, 1, Measured(80), Measured(79.5m));
+
+        var allowed = Decide(request, AgentEvaluationDecision.Accepted, "higher-priority benefit");
+        var regression = Assert.Single(allowed.Goals, goal => goal.Goal.Kind == AgentGoalKind.Castability);
+        Assert.Equal(AgentGoalEvaluationStatus.ToleratedRegression, regression.Status);
+        Assert.Equal(-0.5m, regression.Delta);
+        Assert.Contains(regression, allowed.TradeOffs);
+
+        Decide(Observe(request, 1, Measured(80), Measured(79.49m)), AgentEvaluationDecision.Rejected, "exceeds sealed tolerance");
+        Decide(request with { Spec = request.Spec with { Goals = [Strategy() with { Priority = 1 }, castability] } },
+            AgentEvaluationDecision.Accepted, "sealed tolerance permits the documented regression at the same priority");
+        Decide(request with { Spec = request.Spec with { Goals = [Strategy() with { Priority = 2 }, castability] } },
+            AgentEvaluationDecision.ExplorationOnly, "priorities do not put a benefit ahead");
+    }
+
+    /// <summary>Rejects known hard floor and ceiling violations even when the measurement improves.</summary>
+    [Fact]
+    public void Evaluate_UserFloorViolation_Rejects()
+    {
+        var floor = Castability() with { IsHard = true, Floor = 80 };
+        var request = Observe(Tune(floor), 0, Measured(79), Measured(79.5m));
+        var rejected = Decide(request, AgentEvaluationDecision.Rejected, "violates the sealed floor 80");
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, rejected.StoppingReason);
+        Assert.Equal(AgentEvaluationGateStatus.Failed, Assert.Single(rejected.Gates, gate => gate.GoalIndex == 0).Status);
+        Assert.False(Assert.Single(rejected.Goals).MeetsBounds);
+
+        Decide(Observe(request, 0, Measured(79), Measured(80)), AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+        var ceiling = floor with { Floor = null, Ceiling = 79 };
+        Decide(request with { Spec = request.Spec with { Goals = [ceiling] } },
+            AgentEvaluationDecision.Rejected, "violates the sealed ceiling 79");
+    }
+
+    /// <summary>Blocks unknown required evidence and keeps optional incomplete evidence exploratory.</summary>
+    [Fact]
+    public void Evaluate_IncompatibleSourceOrSeed_Unknown()
+    {
+        var goal = Castability() with { IsHard = true };
+        var request = Observe(Tune(goal), 0, Measured(70), Measured(72));
+        var candidate = request.Candidate!;
+        var evidence = candidate.GoalEvidence[0];
+        var cases = new (AgentEvidence<AgentGoalObservation> Evidence, string Reason)[]
+        {
+            (evidence with { Fingerprint = evidence.Fingerprint with { LocalContentHash = "changed" } }, "incompatible source fingerprints"),
+            (evidence with { Settings = evidence.Settings with { Seed = 18 } }, "differs from the sealed seed"),
+            (evidence with { ObservedAt = ObservedAt.AddMinutes(2) }, "outside the common evidence window"),
+            (evidence with { Settings = evidence.Settings with { FeatureFlags = new Dictionary<string, bool> { ["changed"] = true } } },
+                "different tools, providers, parameters, solver versions or settings"),
+            (evidence with { Truncated = true }, "stale or incomplete"),
+            (evidence with { Tool = "goldfish" }, "unsupported tool")
+        };
+        foreach (var (incompatible, reason) in cases)
+        {
+            var changed = request with { Candidate = WithEvidence(candidate, 0, incompatible) };
+            var blocked = Decide(changed, AgentEvaluationDecision.ExplorationOnly, reason);
+            Assert.Equal(AgentEvaluationStoppingReason.Blocked, blocked.StoppingReason);
+            Assert.Equal(AgentEvaluationGateStatus.Unknown, Assert.Single(blocked.Gates, gate => gate.GoalIndex == 0).Status);
+            var outcome = Assert.Single(blocked.Goals);
+            Assert.Equal(AgentGoalEvaluationStatus.Unknown, outcome.Status);
+            Assert.Null(outcome.Delta);
+        }
+
+        var optional = request with
+        {
+            Spec = request.Spec with { Goals = [goal with { IsHard = false }] },
+            Candidate = WithEvidence(candidate, 0, evidence with { Completeness = AgentEvidenceCompleteness.Partial })
+        };
+        var exploratory = Decide(optional, AgentEvaluationDecision.ExplorationOnly, "Goal evidence is incomplete");
+        Assert.Equal(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated, exploratory.StoppingReason);
+        Decide(request, AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+    }
+
+    /// <summary>Records supporting evidence for an unchanged proxy without counting it as progress.</summary>
+    [Fact]
+    public void Evaluate_NeutralProxyWithEvidence_Tradeoff()
+    {
+        var goal = Castability() with { MinimumImprovement = 1 };
+        var request = Observe(Tune(goal), 0, Measured(72), Measured(72, "The replacement still leaves the same opening mana choices."));
+        var neutral = Decide(request, AgentEvaluationDecision.ExplorationOnly, "No measured improvement");
+        var tradeOff = Assert.Single(neutral.TradeOffs);
+        Assert.Equal(AgentGoalEvaluationStatus.Neutral, tradeOff.Status);
+        Assert.Equal(0m, tradeOff.Delta);
+        Assert.NotEmpty(tradeOff.EvidenceIds);
+        Assert.Contains("same opening mana choices", tradeOff.Reason);
+
+        Decide(Observe(request, 0, Measured(72), Measured(72.9m)), AgentEvaluationDecision.ExplorationOnly, "No measured improvement");
+        Decide(Observe(request, 0, Measured(72), Measured(73)), AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+    }
+
+    /// <summary>Credits movement toward the trim target only when hard requirements survive.</summary>
+    [Fact]
+    public void Evaluate_TrimCountProgress_PreservesRequirements()
+    {
+        var before = Deck(100, LockedCard, PackageCard, IntentCard);
+        var after = Deck(98, LockedCard, PackageCard, IntentCard);
+        var spec = Spec(AgentMode.Trim, before, new AgentGoal
+        {
+            Kind = AgentGoalKind.DeckCount, Unit = AgentGoalUnit.Count, Direction = AgentGoalDirection.Decrease
+        }, RoleCount() with { IsHard = true, Floor = 2 }) with
+        {
+            CardIntents = [RequiredIntent()],
+            Constraints = new AgentConstraints
+            {
+                LockedCards = [Entry(LockedCard)],
+                RequiredPackages = [new AgentRequiredPackage { Id = "engine", Cards = [Entry(PackageCard)] }]
+            }
+        };
+
+        AgentEvaluationRequest Compare(AgentRunSpec runSpec, AgentCardQuantity[] proposed, decimal afterRoles) =>
+            Observe(CompareDecks(runSpec, before, proposed), 1, Measured(2), Measured(afterRoles));
+
+        var progress = Decide(Compare(spec, after, 2), AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+        Assert.True(progress.TrimCountProgress);
+        Assert.Null(progress.StoppingReason);
+
+        var higherMinimum = spec with { Goals = [spec.Goals[0] with { MinimumImprovement = 3 }, spec.Goals[1]] };
+        var belowMinimum = Decide(Compare(higherMinimum, after, 2), AgentEvaluationDecision.ExplorationOnly, "No measured improvement");
+        Assert.False(belowMinimum.TrimCountProgress);
+        Assert.Contains("falls below sealed minimum improvement 3",
+            Assert.Single(belowMinimum.Goals, goal => goal.Goal.Kind == AgentGoalKind.DeckCount).Reason);
+
+        foreach (var (proposed, reason) in new[]
+        {
+            (Deck(99, PackageCard, IntentCard), "LockedQuantity"),
+            (Deck(99, LockedCard, IntentCard), "RequiredPackage"),
+            (Deck(99, LockedCard, PackageCard), "RequiredIntent")
+        })
+        {
+            var rejected = Decide(Compare(spec, proposed, 2), AgentEvaluationDecision.Rejected, reason);
+            Assert.False(rejected.TrimCountProgress);
+            Assert.Equal(AgentGoalEvaluationStatus.Neutral,
+                Assert.Single(rejected.Goals, outcome => outcome.Goal.Kind == AgentGoalKind.DeckCount).Status);
+        }
+
+        Assert.False(Decide(Compare(spec, after, 1), AgentEvaluationDecision.Rejected, "violates the sealed floor").TrimCountProgress);
+        var exhausted = Compare(spec, after, 2) with { ChargedCost = new AgentCost { AcceptedRevisions = 1 } };
+        var unaffordable = Decide(exhausted, AgentEvaluationDecision.Rejected, "sealed budget has no capacity");
+        Assert.Equal(AgentEvaluationStoppingReason.Exhausted, unaffordable.StoppingReason);
+        Assert.False(unaffordable.TrimCountProgress);
+
+        var spellbookPackage = spec.Constraints.RequiredPackages[0] with { RequiresSpellbookEvidence = true };
+        var unknownPackage = spec with { Constraints = spec.Constraints with { RequiredPackages = [spellbookPackage] } };
+        var unverified = Decide(Compare(unknownPackage, after, 2), AgentEvaluationDecision.ExplorationOnly, "Required package 'engine' lacks verification");
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, unverified.StoppingReason);
+        Assert.False(unverified.TrimCountProgress);
+
+        var unknownCap = spec with { Constraints = spec.Constraints with { GameChangerCap = 0 } };
+        var blocked = Decide(Compare(unknownCap, after, 2), AgentEvaluationDecision.ExplorationOnly, "Game Changer");
+        Assert.Equal(AgentEvaluationStoppingReason.Blocked, blocked.StoppingReason);
+        Assert.False(blocked.TrimCountProgress);
+    }
+
+    /// <summary>Permits zero edits when the baseline already meets an absolute goal.</summary>
+    [Fact]
+    public void Evaluate_AlreadySatisfied_NoEdit()
+    {
+        var floor = RoleCount() with { IsHard = true, Floor = 3 };
+        var request = Observe(Tune(floor), 0, Measured(3), Measured(3)) with { Candidate = null };
+        var result = Decide(request, AgentEvaluationDecision.NoEdit, "already satisfies the sealed goals without an edit");
+        Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, result.StoppingReason);
+        Assert.Null(Assert.Single(result.Goals).Delta);
+
+        var relative = request with { Spec = request.Spec with { Goals = [floor with { Floor = null }] }, SearchExhausted = true };
+        var exhausted = Decide(relative, AgentEvaluationDecision.NoEdit, "baseline objective remains unmet");
+        Assert.Equal(AgentEvaluationStoppingReason.Exhausted, exhausted.StoppingReason);
+    }
+
+    /// <summary>Supports a qualitative improvement without reporting a measured success.</summary>
+    [Fact]
+    public void Evaluate_QualitativeGoal_NotMeasuredSuccess()
+    {
+        var request = Observe(Tune(Strategy()), 0, NeutralStrategy() with { Value = 42 }, FavorableStrategy() with { Value = 84 });
+        var result = Decide(request, AgentEvaluationDecision.Accepted, "Qualitative assessment changed from Neutral to Favorable");
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, result.StoppingReason);
+        var goal = Assert.Single(result.Goals);
+        Assert.Equal(AgentGoalEvaluationStatus.Assessed, goal.Status);
+        Assert.Equal(AgentQualitativeAssessment.Favorable, goal.CandidateAssessment);
+        Assert.Null(goal.Measurement);
+        Assert.Null(goal.Delta);
+
+        var unsupported = Observe(request, 0, NeutralStrategy(), Measured(84));
+        Decide(unsupported, AgentEvaluationDecision.ExplorationOnly, "Qualitative assessment lacks a supported judgment");
+    }
+
+    /// <summary>Rejects removing a sealed required-intent card despite a supported benefit.</summary>
+    [Fact]
+    public void Evaluate_RequiredIntentRemoval_RejectsDespiteTradeoff()
+    {
+        var before = Deck(98, IntentCard);
+        var after = Deck(99);
+        var spec = Spec(AgentMode.Tune, before, Strategy()) with { CardIntents = [RequiredIntent()] };
+        var request = Observe(CompareDecks(spec, before, after), 0, NeutralStrategy(), FavorableStrategy());
+
+        var rejected = Decide(request, AgentEvaluationDecision.Rejected, "RequiredIntent");
+        Assert.Equal(AgentEvaluationGateStatus.Failed, Assert.Single(rejected.Gates,
+            gate => gate.ValidationReason == AgentDeckValidationReason.RequiredIntent).Status);
+        Assert.Equal(AgentQualitativeAssessment.Favorable, Assert.Single(rejected.Goals).CandidateAssessment);
+        Decide(Observe(CompareDecks(spec, before, Deck(98, IntentCard)), 0, NeutralStrategy(), FavorableStrategy()),
+            AgentEvaluationDecision.Accepted, "Qualitative assessment");
+    }
+
+    /// <summary>Allows a supported proposal when the seal expressly permits the intent-card removal.</summary>
+    [Fact]
+    public void Evaluate_SealAuthorizedIntentRemoval_Allows()
+    {
+        var before = Deck(98, IntentCard);
+        var spec = Spec(AgentMode.Tune, before, Strategy()) with
+        {
+            CardIntents = [RequiredIntent()],
+            Constraints = new AgentConstraints { RemovableRequiredIntentCards = [IntentCard] }
+        };
+        var request = Observe(CompareDecks(spec, before, Deck(99)), 0, NeutralStrategy(), FavorableStrategy());
+
+        var accepted = Decide(request, AgentEvaluationDecision.Accepted, "Qualitative assessment");
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, accepted.StoppingReason);
+        Assert.DoesNotContain(accepted.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.RequiredIntent);
+        Decide(Observe(request, 0, NeutralStrategy(), NeutralStrategy()),
+            AgentEvaluationDecision.ExplorationOnly, "No measured improvement");
+    }
+
+    /// <summary>Reports a verified inherited violation diagnostically only on a non-final revision.</summary>
+    [Fact]
+    public void Evaluate_InheritedViolationNonFinal_DiagnosticOnly()
+    {
+        var before = Deck(97, IntentCard, PackageCard);
+        var after = Deck(98, IntentCard);
+        var spec = Spec(AgentMode.Tune, before, RoleCount()) with
+        {
+            Constraints = new AgentConstraints { ProhibitedCards = [IntentCard, PackageCard, LockedCard] }
+        };
+        var request = Observe(CompareDecks(spec, before, after), 0, Measured(1), Measured(2));
+        var candidate = request.Candidate!;
+        var inherited = Assert.Single(candidate.Validation.Failures);
+        var conform = request with { Candidate = candidate with { InheritedViolations = [inherited] } };
+
+        var accepted = Decide(conform, AgentEvaluationDecision.Accepted, "meets sealed minimum improvement");
+        var diagnostic = Assert.Single(accepted.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.ProhibitedCard);
+        Assert.Equal(AgentEvaluationGateStatus.Diagnostic, diagnostic.Status);
+        Assert.Contains("Inherited violation on a non-final conform revision", diagnostic.Reason);
+        Assert.Null(accepted.StoppingReason);
+
+        Decide(conform with { IsFinal = true }, AgentEvaluationDecision.Rejected, "ProhibitedCard");
+        Decide(request, AgentEvaluationDecision.Rejected, "ProhibitedCard");
+        var newOffender = Observe(CompareDecks(spec, before, Deck(97, IntentCard, LockedCard)), 0, Measured(1), Measured(2));
+        var newCandidate = newOffender.Candidate!;
+        Decide(newOffender with { Candidate = newCandidate with { InheritedViolations = newCandidate.Validation.Failures } },
+            AgentEvaluationDecision.Rejected, LockedCard.ToString());
+    }
+
+    private static AgentEvaluationResult Decide(AgentEvaluationRequest request, AgentEvaluationDecision decision, string reason)
+    {
+        var result = AgentEvaluationPolicy.Evaluate(request);
+        Assert.Equal(decision, result.Decision);
+        Assert.Contains(reason, result.Reason);
+        return result;
+    }
+
+    private static AgentGoal Strategy() => new() { Kind = AgentGoalKind.StrategicAssessment };
+    private static AgentGoal Castability() => new() { Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints };
+    private static AgentGoal RoleCount() => new() { Kind = AgentGoalKind.RoleCount, Unit = AgentGoalUnit.Count };
+    private static AgentCardIntent RequiredIntent() => new() { CardId = IntentCard, Required = true, Authority = AgentAuthority.User };
+    private static AgentGoalObservation Measured(decimal value, string? reason = null) => new() { Value = value, Reason = reason };
+    private static AgentGoalObservation NeutralStrategy() =>
+        new() { Assessment = AgentQualitativeAssessment.Neutral, Reason = "The revision has a single outlet for its engine." };
+    private static AgentGoalObservation FavorableStrategy() =>
+        new() { Assessment = AgentQualitativeAssessment.Favorable, Reason = "The revision adds a redundant outlet for its engine." };
+
+    private static AgentEvaluationRequest Tune(params AgentGoal[] goals)
+    {
+        var before = Deck(98, IntentCard);
+        return CompareDecks(Spec(AgentMode.Tune, before, goals), before, Deck(98, PackageCard));
+    }
+
+    private static AgentRunSpec Spec(AgentMode mode, AgentCardQuantity[] before, params AgentGoal[] goals) => new()
+    {
+        Mode = mode,
+        Goals = goals,
+        ToolSettings = new AgentToolSettings { Seed = 17 },
+        Authorization = new AgentRunAuthorization
+        {
+            Budget = new AgentBudgetSeal
+            {
+                StartedAt = ObservedAt.AddMinutes(-5),
+                Deadline = ObservedAt.AddMinutes(5),
+                Limits = new AgentBudget { Observations = 10, Proposals = 5, AcceptedRevisions = 1, Duration = TimeSpan.FromMinutes(10) }
+            }
+        },
+        Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
+        Pool = new AgentPoolSeal
+        {
+            Mode = mode == AgentMode.Trim ? AgentPoolMode.OriginalOnly : AgentPoolMode.AllLegal,
+            OriginalEntries = before,
+            Entries = before,
+            RemovalsOnly = mode == AgentMode.Trim,
+            ExplicitUserApproval = mode != AgentMode.Trim
+        }
+    };
+
+    private static AgentEvaluationRequest CompareDecks(AgentRunSpec spec, AgentCardQuantity[] before, AgentCardQuantity[] after) => new()
+    {
+        Spec = spec,
+        Baseline = Validated(spec, BaselineId, null, before),
+        Candidate = Validated(spec, CandidateId, BaselineId, after),
+        EvaluatedAt = ObservedAt,
+        ChargedCost = new AgentCost(),
+        EvidenceWindowStart = ObservedAt.AddMinutes(-1),
+        EvidenceWindowEnd = ObservedAt.AddMinutes(1)
+    };
+
+    private static AgentEvaluationRevision Validated(AgentRunSpec spec, Guid id, Guid? parent, AgentCardQuantity[] entries)
+    {
+        var names = entries.ToDictionary(entry => entry.CardId, entry => entry.CardId == Land ? "Island" : entry.CardId.ToString());
+        var validator = new AgentDeckValidator(new FixtureFacts(), new FixtureFacts());
+        return new AgentEvaluationRevision
+        {
+            Revision = new AgentDeckRevision { RevisionId = id, BaseRevisionId = parent, IntentRevisionId = IntentId, Entries = entries },
+            Validation = validator.Validate(spec, entries, names, requireComplete: false)
+        };
+    }
+
+    private static AgentEvaluationRequest Observe(
+        AgentEvaluationRequest request, int index, AgentGoalObservation before, AgentGoalObservation after)
+    {
+        var candidate = request.Candidate!;
+        return request with
+        {
+            Baseline = WithEvidence(request.Baseline, index, Evidence(request.Baseline, index, before)),
+            Candidate = WithEvidence(candidate, index, Evidence(candidate, index, after))
+        };
+    }
+
+    private static AgentEvaluationRevision WithEvidence(
+        AgentEvaluationRevision revision, int index, AgentEvidence<AgentGoalObservation> evidence)
+    {
+        var observations = revision.GoalEvidence.ToDictionary(item => item.Key, item => item.Value);
+        observations[index] = evidence;
+        return revision with { GoalEvidence = observations };
+    }
+
+    private static AgentEvidence<AgentGoalObservation> Evidence(
+        AgentEvaluationRevision revision, int index, AgentGoalObservation observation) => new()
+    {
+        EvidenceId = new Guid(index + 1, 0, 0, revision.Revision.RevisionId.ToByteArray()[8..]),
+        Tool = "fixture",
+        Provider = AgentProvider.Local,
+        DeckRevisionId = revision.Revision.RevisionId,
+        IntentRevisionId = revision.Revision.IntentRevisionId,
+        ParameterHash = "fixture-parameters",
+        Settings = new AgentToolSettings { Seed = 17 },
+        ObservedAt = ObservedAt,
+        Fingerprint = new AgentSourceFingerprint { Source = "fixture", LocalContentHash = "fixture-snapshot" },
+        Status = AgentEvidenceStatus.Available,
+        Freshness = AgentEvidenceFreshness.Fresh,
+        Completeness = AgentEvidenceCompleteness.Complete,
+        Result = observation
+    };
+
+    private static AgentCardQuantity[] Deck(int lands, params Guid[] cards) =>
+        [Entry(Commander) with { Zone = AgentZone.CommandZone }, Entry(Land) with { Quantity = lands }, .. cards.Select(Entry)];
+
+    private static AgentCardQuantity Entry(Guid id) => new() { CardId = id, Zone = AgentZone.MainDeck, Quantity = 1 };
+
+    private sealed class FixtureFacts : IAgentCommanderFacts, IModularCardLegalityCatalog
+    {
+        public AgentCommanderFacts? GetFacts(Guid cardId) =>
+            cardId == Commander ? new AgentCommanderFacts { TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = [] } : null;
+
+        public ModularCardLegalityFacts? GetFacts(string normalizedCardName) =>
+            new() { ColorIdentity = ["U"], IsBanned = false, IsSingletonExempt = normalizedCardName == "island" };
+    }
+}
