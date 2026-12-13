@@ -111,6 +111,38 @@ public sealed class BoardRoleSummaryPostgresTests
         });
 
     [CreatorSuppressionPostgresFact]
+    public Task Rebuild_PreservesDisabledNestedLoopsForArchive()
+        => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
+        {
+            var repository = new CategoryKnowledgeRepository(info);
+            await using var connection = await CreateFixtureAsync(info, repository);
+            await using var handle = await ReserveAsync(repository);
+            await handle.Connection.ExecuteAsync(
+                "SELECT set_config('enable_nestloop','off',false);", transaction: handle.Transaction);
+            var plannerSettings = new List<(string Phase, string Setting)>();
+
+            var outcome = await repository.RunBoardRoleSummaryBuildAsync(
+                handle, null, OneDeckPerRange, async (progress, cancellationToken) =>
+                {
+                    if (progress.Phase is "Accumulate deck range" or "Accumulate archived roles")
+                    {
+                        var setting = await handle.Connection.QuerySingleAsync<string>(new CommandDefinition(
+                            "SHOW enable_nestloop;", transaction: handle.Transaction, cancellationToken: cancellationToken));
+                        plannerSettings.Add((progress.Phase, setting));
+                    }
+                });
+
+            var record = Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, record.Status);
+            Assert.Equal(new[]
+            {
+                ("Accumulate deck range", "off"),
+                ("Accumulate deck range", "off"),
+                ("Accumulate archived roles", "off")
+            }, plannerSettings);
+        });
+
+    [CreatorSuppressionPostgresFact]
     public Task Publishing_KeepsOldLookupVisibleUntilCommit_AndSuccessSurvivesFailureResolution()
         => BoardCategoryRoleLookupTests.WithPostgresAsync(async info =>
         {
