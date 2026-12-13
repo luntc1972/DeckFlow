@@ -1,0 +1,144 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace DeckFlow.Core.Agent;
+
+public sealed partial class AgentRunStore
+{
+    internal DateTimeOffset RevisionTime => _timeProvider.GetUtcNow();
+
+    internal static string RevisionContentHash<T>(T value) =>
+        Convert.ToHexStringLower(SHA256.HashData(CanonicalBytes(value)));
+
+    internal AgentRunStoreResult<AgentReservation> ReserveRevisionPreview(string runId, Guid baseId, string previewId)
+    {
+        AgentReservation? reservation = null;
+        var result = Update(runId, (_, state) =>
+        {
+            EnsureCurrentRevision(state, baseId);
+            reservation = state.Reservations.LastOrDefault(entry => entry.PreviewKey == previewId
+                && entry.Status is AgentReservationStatus.Pending or AgentReservationStatus.Succeeded);
+            if (reservation is not null)
+            {
+                return state;
+            }
+
+            reservation = CreateReservation(state, AgentOperation.Preview, RevisionTime) with { PreviewKey = previewId };
+            return state with { Reservations = [.. state.Reservations, reservation] };
+        });
+        return result.Error is { } error
+            ? AgentRunStoreResult<AgentReservation>.Failure(error)
+            : AgentRunStoreResult<AgentReservation>.Success(reservation!);
+    }
+
+    internal AgentRunStoreResult<AgentRevisionPreview> ReadRevisionPreview(string runId, string previewId) =>
+        WithLockedState(runId, create: false, (runDirectory, _, state) =>
+            AgentRunStoreResult<AgentRevisionPreview>.Success(LoadRevisionPreview(runDirectory, state!, previewId)));
+
+    internal AgentRunStoreResult<AgentRevisionPreview> SaveRevisionPreview(
+        string runId, AgentRevisionPreview preview, Guid? reservationId)
+    {
+        AgentRevisionPreview saved = preview;
+        var result = Update(runId, (runDirectory, state) =>
+        {
+            EnsureCurrentRevision(state, preview.Changes.BaseRevisionId);
+            if (reservationId.HasValue && state.RevisionPreviews.ContainsKey(preview.Id))
+            {
+                saved = LoadRevisionPreview(runDirectory, state, preview.Id);
+                return state;
+            }
+
+            if (reservationId is { } reservedId)
+            {
+                state = WithCompletedReservation(state, reservedId, AgentReservationStatus.Succeeded);
+            }
+            else if (!state.RevisionPreviews.ContainsKey(preview.Id))
+            {
+                throw new StoreException(AgentErrorCode.RevisionPreviewNotFound);
+            }
+
+            var stored = StoreRevisionArtifact(runDirectory, state, preview, out var hash);
+            return stored with
+            {
+                RevisionPreviews = new Dictionary<string, string>(state.RevisionPreviews) { [preview.Id] = hash }
+            };
+        });
+        return result.Error is { } error
+            ? AgentRunStoreResult<AgentRevisionPreview>.Failure(error)
+            : AgentRunStoreResult<AgentRevisionPreview>.Success(saved);
+    }
+
+    internal AgentRunStoreResult<AgentRunState> DecideRevisionPreview(
+        string runId, string previewId, Func<AgentRunState, AgentRevisionPreview, AgentRevisionPreview>? assess = null,
+        string? rationale = null)
+    {
+        AgentErrorCode? rejection = null;
+        string? rejectionReason = null;
+        var result = Update(runId, (runDirectory, state) =>
+        {
+            var preview = LoadRevisionPreview(runDirectory, state, previewId);
+            var now = RevisionTime;
+            var revision = preview.Candidate.Revision;
+            var hash = state.RevisionPreviews[previewId];
+            if (assess is not null)
+            {
+                try
+                {
+                    EnsureCurrentRevision(state, preview.Changes.BaseRevisionId);
+                    preview = assess(state, preview);
+                    state = StoreRevisionArtifact(runDirectory, state, preview, out hash);
+                    rejection = AgentRevisionWorkflow.EvaluationRejection(preview.Evaluation);
+                    if (rejection is null)
+                    {
+                        return ApplyRevision(runDirectory, state, preview.Changes.BaseRevisionId, revision, now,
+                            preview.Evaluation.Reason, [hash]);
+                    }
+                    rejectionReason = preview.Evaluation.Reason;
+                }
+                catch (StoreException exception) when (exception.Error is AgentErrorCode.StaleRevision
+                    or AgentErrorCode.DeadlineExpired or AgentErrorCode.BudgetExhausted or AgentErrorCode.InvalidRunInput)
+                {
+                    rejection = exception.Error;
+                    rejectionReason = rejection == AgentErrorCode.StaleRevision
+                        ? "The preview's base is no longer the current revision."
+                        : $"Apply failed with {rejection}.";
+                }
+            }
+
+            return RecordDecision(state, AgentOperation.Reject, revision.RevisionId, now,
+                rejectionReason ?? rationale ?? preview.Evaluation.Reason, [hash]);
+        });
+        return result.Error is null && rejection is { } code
+            ? AgentRunStoreResult<AgentRunState>.Failure(code) with { Diagnostic = rejectionReason }
+            : result;
+    }
+
+    internal AgentRunStoreResult<AgentRevisionPreview?> ReadAppliedPreview(string runId, Guid revisionId) =>
+        WithLockedState(runId, create: false, (runDirectory, _, state) =>
+        {
+            var hash = state!.Decisions.LastOrDefault(decision =>
+                decision.Operation == AgentOperation.Apply && decision.RevisionId == revisionId)?.EvidenceHashes.FirstOrDefault();
+            return AgentRunStoreResult<AgentRevisionPreview?>.Success(
+                hash is null ? null : LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash));
+        });
+
+    private static AgentRevisionPreview LoadRevisionPreview(string runDirectory, AgentRunState state, string previewId) =>
+        state.RevisionPreviews.TryGetValue(previewId, out var hash)
+            ? LoadRevisionArtifact<AgentRevisionPreview>(runDirectory, hash)
+            : throw new StoreException(AgentErrorCode.RevisionPreviewNotFound);
+
+    private static T LoadRevisionArtifact<T>(string runDirectory, string hash)
+    {
+        var bytes = ReadVerifiedBlob(BlobPath(runDirectory, hash), hash)
+            ?? throw new StoreException(AgentErrorCode.StateCorrupt);
+        return JsonSerializer.Deserialize<T>(bytes, JsonOptions)
+            ?? throw new StoreException(AgentErrorCode.StateCorrupt);
+    }
+
+    private AgentRunState StoreRevisionArtifact<T>(
+        string runDirectory, AgentRunState state, T artifact, out string hash)
+    {
+        hash = WriteBlob(runDirectory, JsonSerializer.SerializeToElement(artifact, JsonOptions));
+        return state.BlobHashes.Contains(hash) ? state : state with { BlobHashes = [.. state.BlobHashes, hash] };
+    }
+}

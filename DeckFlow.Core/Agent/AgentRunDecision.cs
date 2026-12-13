@@ -14,4 +14,10 @@ public sealed record AgentRunDecision
 
     /// <summary>Gets the time the decision was recorded.</summary>
     public required DateTimeOffset RecordedAt { get; init; }
+
+    /// <summary>Gets the rationale recorded for the transition.</summary>
+    public string? Rationale { get; init; }
+
+    /// <summary>Gets the hashes of immutable evidence used in the decision.</summary>
+    public IReadOnlyList<string> EvidenceHashes { get; init; } = [];
 }

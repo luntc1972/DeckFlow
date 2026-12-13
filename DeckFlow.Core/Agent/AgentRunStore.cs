@@ -14,7 +14,7 @@ namespace DeckFlow.Core.Agent;
 /// created with a protected ACL granting FullControl to the current user and Local SYSTEM.
 /// Integrity hashes detect corruption and assume a trusted filesystem.
 /// </remarks>
-public sealed class AgentRunStore
+public sealed partial class AgentRunStore
 {
     private const string StateFileName = "state.json";
     private const string TempSuffix = ".tmp-";
@@ -308,25 +308,29 @@ public sealed class AgentRunStore
     /// <summary>Stores a revision and charges its acceptance if the expected base is still current.</summary>
     public AgentRunStoreResult<AgentRunState> Apply(string runId, Guid expectedBaseRevisionId, AgentDeckRevision newRevision) =>
         Update(runId, (runDirectory, state) =>
-        {
-            EnsureCurrentRevision(state, expectedBaseRevisionId);
-            if (!IsValidRevision(newRevision)
-                || newRevision.BaseRevisionId != expectedBaseRevisionId
-                || newRevision.RevisionId == InitialRevisionId(state)
-                || state.RevisionHashes.ContainsKey(newRevision.RevisionId))
-            {
-                throw new StoreException(AgentErrorCode.InvalidRunInput);
-            }
+            ApplyRevision(runDirectory, state, expectedBaseRevisionId, newRevision, _timeProvider.GetUtcNow()));
 
-            var now = _timeProvider.GetUtcNow();
-            var reservation = CreateReservation(state, AgentOperation.Apply, now) with { Status = AgentReservationStatus.Succeeded };
-            var next = StoreRevision(runDirectory, state, newRevision) with
-            {
-                CurrentRevisionId = newRevision.RevisionId,
-                Reservations = [.. state.Reservations, reservation],
-            };
-            return RecordDecision(next, AgentOperation.Apply, newRevision.RevisionId, now);
-        });
+    private AgentRunState ApplyRevision(
+        string runDirectory, AgentRunState state, Guid expectedBaseRevisionId, AgentDeckRevision newRevision,
+        DateTimeOffset now, string? rationale = null, IReadOnlyList<string>? evidenceHashes = null)
+    {
+        EnsureCurrentRevision(state, expectedBaseRevisionId);
+        if (!IsValidRevision(newRevision)
+            || newRevision.BaseRevisionId != expectedBaseRevisionId
+            || newRevision.RevisionId == InitialRevisionId(state)
+            || state.RevisionHashes.ContainsKey(newRevision.RevisionId))
+        {
+            throw new StoreException(AgentErrorCode.InvalidRunInput);
+        }
+
+        var reservation = CreateReservation(state, AgentOperation.Apply, now) with { Status = AgentReservationStatus.Succeeded };
+        var next = StoreRevision(runDirectory, state, newRevision) with
+        {
+            CurrentRevisionId = newRevision.RevisionId,
+            Reservations = [.. state.Reservations, reservation],
+        };
+        return RecordDecision(next, AgentOperation.Apply, newRevision.RevisionId, now, rationale, evidenceHashes);
+    }
 
     /// <summary>Records a rejected preview without charging the run or advancing its current revision.</summary>
     public AgentRunStoreResult<AgentRunState> Reject(string runId, Guid revisionId) =>
@@ -356,7 +360,11 @@ public sealed class AgentRunStore
         });
 
     /// <summary>Finalizes a stored revision or returns its original finalization on retry.</summary>
-    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, Guid selectedRevisionId)
+    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, Guid selectedRevisionId) =>
+        FinishRevision(runId, selectedRevisionId);
+
+    internal AgentRunStoreResult<AgentRunFinalization> FinishRevision(
+        string runId, Guid selectedRevisionId, Guid? expectedCurrentId = null, AgentEvaluationResult? evaluation = null)
     {
         var result = Update(runId, (runDirectory, state) =>
         {
@@ -367,14 +375,22 @@ public sealed class AgentRunStore
                     : throw new StoreException(AgentErrorCode.RunFinalized);
             }
 
-            var revision = LoadRevision(runDirectory, state, selectedRevisionId);
-            var inventory = revision is not null && state.RunSpec.Constraints.RequiredPackages.Any(
-                package => package.RequiresSpellbookEvidence)
-                ? ReadLatestComboInventory(runDirectory, state, revision)
-                : null;
-            if (AgentComboInventory.GetRequiredPackageBlockers(state.RunSpec, revision?.Entries ?? [], inventory).Count > 0)
+            if (expectedCurrentId is { } currentId)
             {
-                throw new StoreException(AgentErrorCode.RequiredPackageUnverified);
+                EnsureCurrentRevision(state, currentId);
+            }
+
+            var revision = LoadRevision(runDirectory, state, selectedRevisionId);
+            if (evaluation is null)
+            {
+                var inventory = revision is not null && state.RunSpec.Constraints.RequiredPackages.Any(
+                    package => package.RequiresSpellbookEvidence)
+                    ? ReadLatestComboInventory(runDirectory, state, revision)
+                    : null;
+                if (AgentComboInventory.GetRequiredPackageBlockers(state.RunSpec, revision?.Entries ?? [], inventory).Count > 0)
+                {
+                    throw new StoreException(AgentErrorCode.RequiredPackageUnverified);
+                }
             }
 
             var now = _timeProvider.GetUtcNow();
@@ -384,7 +400,15 @@ public sealed class AgentRunStore
                 DeckHash = revision?.DeckHash ?? state.RunSpec.InitialDeckHash,
                 FinalizedAt = now,
             };
-            return RecordDecision(state with { Finalization = finalization }, AgentOperation.Finish, selectedRevisionId, now);
+            IReadOnlyList<string> evidenceHashes = [];
+            if (evaluation is not null)
+            {
+                state = StoreRevisionArtifact(runDirectory, state, evaluation, out var hash);
+                evidenceHashes = [hash];
+            }
+
+            return RecordDecision(state with { Finalization = finalization }, AgentOperation.Finish, selectedRevisionId, now,
+                evaluation?.Reason, evidenceHashes);
         }, allowFinalized: true);
         return result.Error is { } error
             ? AgentRunStoreResult<AgentRunFinalization>.Failure(error)
@@ -550,7 +574,9 @@ public sealed class AgentRunStore
         };
     }
 
-    private static AgentRunState RecordDecision(AgentRunState state, AgentOperation operation, Guid revisionId, DateTimeOffset now)
+    private static AgentRunState RecordDecision(
+        AgentRunState state, AgentOperation operation, Guid revisionId, DateTimeOffset now,
+        string? rationale = null, IReadOnlyList<string>? evidenceHashes = null)
     {
         var decision = new AgentRunDecision
         {
@@ -558,6 +584,8 @@ public sealed class AgentRunStore
             RevisionId = revisionId,
             CurrentRevisionId = state.CurrentRevisionId,
             RecordedAt = now,
+            Rationale = rationale,
+            EvidenceHashes = evidenceHashes ?? [],
         };
         return state with { Decisions = [.. state.Decisions, decision] };
     }

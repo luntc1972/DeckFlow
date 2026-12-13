@@ -1,0 +1,332 @@
+namespace DeckFlow.Core.Agent;
+
+/// <summary>Validates and evaluates typed revision proposals within a sealed run.</summary>
+/// <param name="store">The authoritative local run store.</param>
+/// <param name="validator">The deck validator backed by local legality and catalog snapshots.</param>
+/// <param name="canonicalNames">The local canonical ID-to-name lookup.</param>
+public sealed partial class AgentRevisionWorkflow(
+    AgentRunStore store, AgentDeckValidator validator, IReadOnlyDictionary<Guid, string> canonicalNames)
+{
+    /// <summary>Charges and evaluates a change set, or reuses its existing preview.</summary>
+    public AgentRunStoreResult<AgentRevisionPreview> Preview(
+        string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence = null)
+    {
+        var opened = store.Open(runId);
+        if (opened.Error is { } error)
+        {
+            return Fail<AgentRevisionPreview>(error, opened.Diagnostic);
+        }
+
+        var state = opened.Value!;
+        var limits = state.RunSpec.Authorization.BatchLimits;
+        var removalsOnly = IsRemovalsOnly(state.RunSpec);
+        if (changes.BaseRevisionId == Guid.Empty || changes.Removes.Count > limits.Removes
+            || (!removalsOnly && changes.Adds.Count > limits.Adds)
+            || (removalsOnly && changes.Adds.Count > 1))
+        {
+            return Fail<AgentRevisionPreview>(AgentErrorCode.InvalidChangeSet, "Change set exceeds the sealed batch bounds or has no base.");
+        }
+
+        var normalized = changes with { Adds = Ordered(changes.Adds), Removes = Ordered(changes.Removes) };
+        var previewId = AgentRunStore.RevisionContentHash(normalized);
+        var existing = store.ReadRevisionPreview(runId, previewId);
+        if (existing.Error != AgentErrorCode.RevisionPreviewNotFound)
+        {
+            return existing;
+        }
+
+        var reserved = store.ReserveRevisionPreview(runId, normalized.BaseRevisionId, previewId);
+        if (reserved.Error is { } reserveError)
+        {
+            return Fail<AgentRevisionPreview>(reserveError, reserved.Diagnostic);
+        }
+
+        var reservationId = reserved.Value!.ReservationId;
+        if (reserved.Value.Status == AgentReservationStatus.Succeeded)
+        {
+            return store.ReadRevisionPreview(runId, previewId);
+        }
+
+        var baseline = store.ReadRevision(runId, normalized.BaseRevisionId);
+        var reloaded = store.Open(runId);
+        if (baseline.Value is not { } baseRevision || reloaded.Value is not { } currentState)
+        {
+            store.Complete(runId, reservationId, AgentReservationStatus.Failed);
+            return Fail<AgentRevisionPreview>(baseline.Error ?? reloaded.Error ?? AgentErrorCode.StateCorrupt);
+        }
+
+        var (entries, issue) = ChangeDeck(currentState.RunSpec, baseRevision.Entries, normalized);
+        var candidate = new AgentDeckRevision
+        {
+            RevisionId = reservationId,
+            BaseRevisionId = baseRevision.RevisionId,
+            Entries = entries,
+            DeckHash = AgentRunStore.RevisionContentHash(entries),
+            IntentRevisionId = baseRevision.IntentRevisionId,
+            CreatedAt = reserved.Value.CreatedAt
+        };
+        var preview = AssessPreview(currentState, previewId, normalized, baseRevision, candidate, baselineEvidence, null, issue);
+        var saved = store.SaveRevisionPreview(runId, preview, reservationId);
+        if (saved.Error is not null)
+        {
+            store.Complete(runId, reservationId, AgentReservationStatus.Failed);
+        }
+        return saved;
+    }
+
+    /// <summary>Re-evaluates an existing preview using observations for the exact baseline and candidate.</summary>
+    public AgentRunStoreResult<AgentRevisionPreview> Evaluate(
+        string runId, string previewId, AgentRevisionEvidence? baselineEvidence, AgentRevisionEvidence? candidateEvidence)
+    {
+        var opened = store.Open(runId);
+        var existing = store.ReadRevisionPreview(runId, previewId);
+        if (opened.Value is not { } state || existing.Value is not { } preview)
+        {
+            return Fail<AgentRevisionPreview>(opened.Error ?? existing.Error ?? AgentErrorCode.StateCorrupt);
+        }
+
+        var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
+        return store.SaveRevisionPreview(runId, AssessPreview(state, previewId, preview.Changes,
+            preview.Baseline.Revision, preview.Candidate.Revision, baselineEvidence, candidateEvidence, issue), reservationId: null);
+    }
+
+    /// <summary>Compares two previews of the same baseline using compatible revision evidence.</summary>
+    public AgentRunStoreResult<AgentEvaluationResult> Compare(string runId, string referenceId, string candidateId)
+    {
+        var opened = store.Open(runId);
+        var before = store.ReadRevisionPreview(runId, referenceId);
+        var after = store.ReadRevisionPreview(runId, candidateId);
+        if (opened.Value is not { } state || before.Value is not { } reference || after.Value is not { } candidate)
+        {
+            return Fail<AgentEvaluationResult>(opened.Error ?? before.Error ?? after.Error ?? AgentErrorCode.StateCorrupt);
+        }
+
+        if (reference.Changes.BaseRevisionId != candidate.Changes.BaseRevisionId)
+        {
+            return Fail<AgentEvaluationResult>(AgentErrorCode.RevisionNotComparable, "Previews have different base revisions.");
+        }
+
+        var request = EvaluationRequest(state, reference.Candidate, candidate.Candidate);
+        var result = AgentEvaluationPolicy.Evaluate(request);
+        if (result.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
+            || result.Gates.Any(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
+            || AgentEvaluationGates.Check(request, reference.Candidate,
+                AgentEvaluationGates.PackageBlockers(request, reference.Candidate))
+                .Any(gate => gate.Status is AgentEvaluationGateStatus.Failed or AgentEvaluationGateStatus.Unknown))
+        {
+            return Fail<AgentEvaluationResult>(AgentErrorCode.RevisionNotComparable,
+                "At least one preview lacks compatible evidence or fails a shared comparison gate.");
+        }
+
+        return AgentRunStoreResult<AgentEvaluationResult>.Success(result);
+    }
+
+    /// <summary>Applies the current stored evaluation of a preview using its exact base.</summary>
+    public AgentRunStoreResult<AgentRunState> Apply(string runId, string previewId) =>
+        store.DecideRevisionPreview(runId, previewId, (state, preview) =>
+        {
+            var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
+            return AssessPreview(state, previewId, preview.Changes, preview.Baseline.Revision,
+                preview.Candidate.Revision, EvidenceFrom(preview.Baseline), EvidenceFrom(preview.Candidate), issue);
+        });
+
+    /// <summary>Records a preview rejection and its supporting evidence without advancing the deck.</summary>
+    public AgentRunStoreResult<AgentRunState> Reject(string runId, string previewId, string rationale) =>
+        store.DecideRevisionPreview(runId, previewId, rationale: rationale);
+
+    /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
+    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, AgentRevisionEvidence? currentEvidence = null)
+    {
+        var opened = store.Open(runId);
+        if (opened.Value is not { } state)
+        {
+            return Fail<AgentRunFinalization>(opened.Error!.Value, opened.Diagnostic);
+        }
+        if (state.Finalization is { } finalized)
+        {
+            return AgentRunStoreResult<AgentRunFinalization>.Success(finalized);
+        }
+
+        AgentEvaluationResult? currentEvaluation = null;
+        for (Guid? id = state.CurrentRevisionId; id is { } revisionId;)
+        {
+            var read = store.ReadRevision(runId, revisionId);
+            var recorded = store.ReadAppliedPreview(runId, revisionId);
+            if (read.Value is not { } revision || recorded.Error is not null)
+            {
+                return Fail<AgentRunFinalization>(read.Error ?? recorded.Error ?? AgentErrorCode.StateCorrupt);
+            }
+
+            if (currentEvidence is not null && revisionId == state.CurrentRevisionId
+                || revision.BaseRevisionId is null || recorded.Value is not null)
+            {
+                var assessment = AssessRevision(state.RunSpec, revision, currentEvidence is not null
+                    && revisionId == state.CurrentRevisionId ? currentEvidence : EvidenceFrom(recorded.Value?.Candidate), final: true);
+                var result = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessment, final: true));
+                currentEvaluation ??= result;
+                if (result.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
+                {
+                    return store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result);
+                }
+            }
+            id = revision.BaseRevisionId;
+        }
+
+        var reason = currentEvaluation?.Gates.FirstOrDefault(gate => gate.ErrorCode == AgentErrorCode.GameChangerCapUnknown);
+        return reason is not null
+            ? Fail<AgentRunFinalization>(AgentErrorCode.GameChangerCapUnknown, reason.Reason)
+            : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, currentEvaluation?.Reason);
+    }
+
+    internal static AgentErrorCode? EvaluationRejection(AgentEvaluationResult evaluation)
+    {
+        var failed = evaluation.Gates.FirstOrDefault(gate => gate.Status == AgentEvaluationGateStatus.Failed);
+        if (failed is not null)
+        {
+            return failed.ErrorCode ?? AgentErrorCode.RevisionRejected;
+        }
+
+        var unknown = evaluation.Gates.FirstOrDefault(gate => gate.Status == AgentEvaluationGateStatus.Unknown);
+        if (unknown is not null || evaluation.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown))
+        {
+            return unknown?.ErrorCode ?? AgentErrorCode.RevisionEvidenceMissing;
+        }
+
+        return evaluation.Decision switch
+        {
+            AgentEvaluationDecision.Accepted => null,
+            AgentEvaluationDecision.ExplorationOnly => AgentErrorCode.RevisionExplorationOnly,
+            _ => AgentErrorCode.RevisionRejected
+        };
+    }
+
+    private AgentRevisionPreview AssessPreview(
+        AgentRunState state, string id, AgentRevisionChangeSet changes, AgentDeckRevision baseRevision,
+        AgentDeckRevision candidateRevision, AgentRevisionEvidence? baselineEvidence, AgentRevisionEvidence? candidateEvidence,
+        AgentDeckValidationIssue? issue)
+    {
+        var baseline = AssessRevision(state.RunSpec, baseRevision, baselineEvidence);
+        var candidate = AssessRevision(state.RunSpec, candidateRevision, candidateEvidence);
+        if (issue is not null)
+        {
+            candidate = AddFailure(candidate, issue);
+        }
+
+        return new AgentRevisionPreview
+        {
+            Id = id,
+            Changes = changes,
+            Baseline = baseline,
+            Candidate = candidate,
+            Evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, baseline, candidate))
+        };
+    }
+
+    private AgentEvaluationRevision AssessRevision(
+        AgentRunSpec spec, AgentDeckRevision revision, AgentRevisionEvidence? evidence, bool final = false) =>
+        new()
+        {
+            Revision = revision,
+            Validation = validator.Validate(spec, revision.Entries, canonicalNames, requireComplete: final),
+            GoalEvidence = evidence?.Goals ?? new Dictionary<int, AgentEvidence<AgentGoalObservation>>(),
+            PackageEvidence = evidence?.Packages
+        };
+
+    private AgentEvaluationRequest EvaluationRequest(
+        AgentRunState state, AgentEvaluationRevision baseline, AgentEvaluationRevision? candidate = null, bool final = false)
+    {
+        var now = store.RevisionTime;
+        return new AgentEvaluationRequest
+        {
+            Spec = state.RunSpec,
+            Baseline = baseline,
+            Candidate = candidate,
+            IsFinal = final,
+            EvidenceWindowStart = state.RunSpec.Authorization.Budget.StartedAt,
+            EvidenceWindowEnd = now,
+            EvaluatedAt = now,
+            ChargedCost = state.GetChargedCost()
+        };
+    }
+
+    private static AgentRevisionEvidence? EvidenceFrom(AgentEvaluationRevision? revision) =>
+        revision is null ? null : new AgentRevisionEvidence { Goals = revision.GoalEvidence, Packages = revision.PackageEvidence };
+
+    private static AgentEvaluationRevision AddFailure(AgentEvaluationRevision revision, AgentDeckValidationIssue issue) =>
+        revision with
+        {
+            Validation = revision.Validation with
+            {
+                Failures = [issue, .. revision.Validation.Failures],
+                Status = AgentDeckValidationStatus.Fail
+            }
+        };
+
+    private static (IReadOnlyList<AgentCardQuantity> Entries, AgentDeckValidationIssue? Issue) ChangeDeck(
+        AgentRunSpec spec, IReadOnlyList<AgentCardQuantity> entries, AgentRevisionChangeSet changes)
+    {
+        (IReadOnlyList<AgentCardQuantity>, AgentDeckValidationIssue) Failure(AgentDeckValidationReason reason, string detail) =>
+            (entries, new AgentDeckValidationIssue { Reason = reason, Detail = detail });
+
+        var limits = spec.Authorization.BatchLimits;
+        if (IsRemovalsOnly(spec) && (changes.Adds.Count > 0
+            || changes.Removes.Any(card => !spec.Pool.OriginalEntries.Any(original =>
+                original.CardId == card.CardId && original.Zone == card.Zone))))
+        {
+            return Failure(AgentDeckValidationReason.Pool, "This pool permits only removals of cards in the original sealed pool.");
+        }
+
+        var all = changes.Adds.Concat(changes.Removes).ToArray();
+        if (all.Length == 0 || all.Any(card => card.CardId == Guid.Empty || card.Quantity <= 0 || !Enum.IsDefined(card.Zone))
+            || all.Select(card => (card.CardId, card.Zone)).Distinct().Count() != all.Length
+            || changes.Adds.Sum(card => (long)card.Quantity) > limits.Adds
+            || changes.Removes.Sum(card => (long)card.Quantity) > limits.Removes)
+        {
+            return Failure(AgentDeckValidationReason.InvalidQuantity, "Change quantities must be positive, unique per card and zone, and within the sealed batch limits.");
+        }
+
+        if (entries.Any(card => card.Quantity <= 0) || entries.Select(card => card.CardId).Distinct().Count() != entries.Count)
+        {
+            return Failure(AgentDeckValidationReason.InvalidQuantity, "The base revision contains invalid or duplicate quantities.");
+        }
+
+        var quantities = entries.GroupBy(card => (card.CardId, card.Zone))
+            .ToDictionary(group => group.Key, group => group.Sum(card => (long)card.Quantity));
+        foreach (var card in changes.Removes)
+        {
+            var key = (card.CardId, card.Zone);
+            var remaining = quantities.GetValueOrDefault(key) - card.Quantity;
+            if (remaining < 0)
+            {
+                return Failure(AgentDeckValidationReason.InvalidQuantity, "A removal exceeds the quantity in the base revision.");
+            }
+            quantities[key] = remaining;
+        }
+
+        foreach (var card in changes.Adds)
+        {
+            var key = (card.CardId, card.Zone);
+            var added = quantities.GetValueOrDefault(key) + card.Quantity;
+            if (added > int.MaxValue)
+            {
+                return Failure(AgentDeckValidationReason.InvalidQuantity, "An addition exceeds the supported quantity range.");
+            }
+            quantities[key] = added;
+        }
+
+        return (Ordered(quantities.Where(entry => entry.Value > 0).Select(entry => new AgentCardQuantity
+        {
+            CardId = entry.Key.CardId,
+            Zone = entry.Key.Zone,
+            Quantity = (int)entry.Value
+        })), null);
+    }
+
+    private static bool IsRemovalsOnly(AgentRunSpec spec) => spec.Mode == AgentMode.Trim || spec.Pool.RemovalsOnly;
+
+    private static AgentCardQuantity[] Ordered(IEnumerable<AgentCardQuantity> cards) =>
+        cards.OrderBy(card => card.CardId).ThenBy(card => card.Zone).ToArray();
+
+    private static AgentRunStoreResult<T> Fail<T>(AgentErrorCode code, string? reason = null) =>
+        AgentRunStoreResult<T>.Failure(code) with { Diagnostic = reason };
+}

@@ -33,6 +33,9 @@ public sealed record AgentRunState
     /// <summary>Gets the persisted final selection, if any.</summary>
     public AgentRunFinalization? Finalization { get; init; }
 
+    /// <summary>Gets the current immutable preview blob for each normalized change-set hash.</summary>
+    public IReadOnlyDictionary<string, string> RevisionPreviews { get; init; } = new Dictionary<string, string>();
+
     /// <summary>The schema version of the persisted state.</summary>
     [JsonRequired]
     public int SchemaVersion { get; init; } = 1;

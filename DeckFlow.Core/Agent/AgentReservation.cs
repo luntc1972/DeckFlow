@@ -17,4 +17,7 @@ public sealed record AgentReservation
 
     /// <summary>Gets the recorded outcome.</summary>
     public AgentReservationStatus Status { get; init; }
+
+    /// <summary>Gets the change-set hash associated with a write-ahead revision preview.</summary>
+    public string? PreviewKey { get; init; }
 }

@@ -111,5 +111,26 @@ public enum AgentErrorCode
     GameChangerCapUnknown = 34,
 
     /// <summary>The merged locked and required Game Changers alone exceed the sealed cap.</summary>
-    RequiredGameChangersExceedCap = 35
+    RequiredGameChangersExceedCap = 35,
+
+    /// <summary>The change set has invalid entries or exceeds the sealed batch limits.</summary>
+    InvalidChangeSet = 36,
+
+    /// <summary>The requested revision preview does not exist.</summary>
+    RevisionPreviewNotFound = 37,
+
+    /// <summary>The proposal failed a validation or evaluation gate.</summary>
+    RevisionRejected = 38,
+
+    /// <summary>Required revision evidence was absent or could not be verified.</summary>
+    RevisionEvidenceMissing = 39,
+
+    /// <summary>The proposal was evaluated for exploration only.</summary>
+    RevisionExplorationOnly = 40,
+
+    /// <summary>The revisions do not have compatible comparison evidence.</summary>
+    RevisionNotComparable = 41,
+
+    /// <summary>No valid evaluated revision is available for finalization.</summary>
+    NoEligibleRevision = 42
 }
