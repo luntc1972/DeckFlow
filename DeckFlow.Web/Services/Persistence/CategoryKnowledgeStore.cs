@@ -190,7 +190,8 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRole
                 {
                     if (stop?.Invoke() == true)
                     {
-                        return new DeckPruningResult(0, 0, DeckPruningStopReason.Completed);
+                        token.ThrowIfCancellationRequested();
+                        throw new OperationCanceledException();
                     }
                     var (lastSourceId, sourcesUpdated) = await _repository.BackfillSourceHarvestedUtcBatchAsync(
                         afterSourceId, deckCount, token).ConfigureAwait(false);

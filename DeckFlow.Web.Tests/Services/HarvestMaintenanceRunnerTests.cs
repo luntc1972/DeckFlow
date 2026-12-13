@@ -545,6 +545,78 @@ public sealed class HarvestMaintenanceRunnerTests
     }
 
     [Fact]
+    public async Task RequestStop_DuringSourceTimestampBackfill_RecordsStoppedAndKeepsCommittedBatch()
+    {
+        var directory = Directory.CreateTempSubdirectory("deckflow-source-timestamp-backfill-");
+        try
+        {
+            var connectionString = new SqliteConnectionStringBuilder
+            {
+                DataSource = Path.Combine(directory.FullName, "category-knowledge.db"),
+                Pooling = false,
+            }.ToString();
+            var connectionInfo = new RelationalDatabaseConnection(RelationalDatabaseProvider.Sqlite, connectionString);
+            var repository = new CategoryKnowledgeRepository(connectionInfo);
+            await repository.PersistCardDeckTotalsAsync("first", "A");
+            await repository.PersistCardDeckTotalsAsync("second", "B");
+
+            await using var connection = new SqliteConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE sources SET harvested_utc = NULL;";
+            await command.ExecuteNonQueryAsync();
+
+            using var cache = new MemoryCache(new MemoryCacheOptions());
+            var backfill = new CategoryKnowledgeStore(directory.FullName, cache,
+                retentionOptions: Options.Create(new HarvestRetentionOptions { MaintenanceChunkDecks = 1 }),
+                connectionInfo: connectionInfo);
+            var store = new FakeCategoryKnowledgeStore();
+            var runs = new FakeHarvestMaintenanceRunStore();
+            using var runner = CreateRunner(store, runStore: runs);
+            var batchBoundaries = 0;
+            store.RunMaintenanceHandler = (operation, progress, stop, token) =>
+                backfill.RunMaintenanceAsync(operation, progress, () =>
+                {
+                    if (++batchBoundaries == 2)
+                    {
+                        Assert.True(runner.RequestStop());
+                    }
+                    return stop!();
+                }, token);
+
+            await runner.StartAsync(default);
+            try
+            {
+                Assert.Equal(HarvestMaintenanceStartResult.Started,
+                    await runner.TryStartAsync(HarvestMaintenanceOperation.BackfillSourceHarvestedUtc));
+                var status = await WaitForCompletionAsync(runner);
+                Assert.Equal(HarvestMaintenanceRunState.Stopped, status.State);
+                Assert.Null(status.StopReason);
+                Assert.Equal(1, status.DecksAffected);
+                Assert.Equal(1, status.Batches);
+            }
+            finally
+            {
+                await runner.StopAsync(default);
+            }
+
+            Assert.Equal(HarvestMaintenanceRunState.Stopped, runs.Saved[^1].State);
+            Assert.Null(runs.Saved[^1].StopReason);
+            command.CommandText = "SELECT harvested_utc IS NOT NULL FROM sources ORDER BY id;";
+            await using var reader = await command.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+            Assert.True(reader.GetBoolean(0));
+            Assert.True(await reader.ReadAsync());
+            Assert.False(reader.GetBoolean(0));
+            Assert.False(await reader.ReadAsync());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RequestStop_WhileRunning_FinishesCurrentBatchThenStops()
     {
         var inBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
