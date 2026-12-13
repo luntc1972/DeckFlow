@@ -89,8 +89,9 @@ The land-target credit excludes commanders; the draw budget counts commanders an
 
 ### 1.8 Cost reducers & alt/reduced-cost
 - **`DetectCostReducer`** (always-on static generic reducers): needs `(<scope>) spells you cast cost {N} less`; excluded if oracle has "for each / less for / affinity / improvise / convoke / delve / opponent(s)"; amount > 0 — `Cls:938-987`. `ReductionScope` (whole-word): empty→All, instant/sorcery→InstantSorcery, creature→Creature, artifact→Artifact, anything else → dropped — `Cls:1120-1154`.
-- **`DetectSelfCost`** (below-printed cost, most-specific first) — `Cls:994-1062`: free/pitch → "0"; greatest-power reducer (Skullspore Nexus); board-scaling ("costs {1} less for each …") → "0"; evoke cost; suspend cost.
-- **Auto-applied to the analysis**: greatest-power reduction and free/alt-cost (override to "0") — `Cls:149,161-171`. **Suggestion-only** (pre-fills the override box): evoke / suspend / board-scaling — `Cls:157-159`.
+- **`DetectSelfCost`** — `Cls:2039`: detects board-scaling reductions, free/pitch, greatest-power reductions (Skullspore Nexus), evoke, and suspend. For board-scaling reductions it suggests the colored remainder (or `0` with no colored pips).
+- **Auto-applied to the analysis**: greatest-power reduction and free/alt-cost (override to "0") — `Cls:196-218`. Evoke and suspend pre-fill the override box.
+- **Board-scaling self-reducers** such as Blasphemous Act keep their printed mana value and pips for source requirements and driver ranking. Their cast turn depends on a board state the simulator does not model, so they receive no castability row and do not contribute to on-curve percentages, timing-based color findings, or demanding-card advice. A user cost override supplies a concrete cost and restores scoring.
 - `EffectiveTurn`/`GenericReduction` (`MA:411-449`): reduction floors at `max(1, colored pips)`, total generic reduction capped at **2**, reducer applies only when its own MV < the spell's MV and scope matches.
 - **Cost overrides** change a spell's effective MV/pips before analysis but deliberately do **not** touch deck aggregates (land target, avg MV) — "an alt cost changes castability, not the curve" — `MA:213-296`.
 

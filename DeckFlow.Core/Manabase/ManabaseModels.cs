@@ -210,6 +210,14 @@ public sealed record SpellRequirement
     /// </summary>
     public bool IsManaSource { get; init; }
 
+    /// <summary>
+    /// The spell's own discount depends on the board. Keep its printed pips for source requirements,
+    /// but leave its cast turn unscored because the simulator cannot model the discount.
+    /// </summary>
+    public bool IsBoardScaledCost { get; init; }
+
+    internal bool HasUnscoredBoardScaledCost => IsBoardScaledCost && !IsCostOverridden;
+
     /// <summary>The card's broad spell kinds, used to match type-scoped cost reducers.</summary>
     public SpellKinds Kinds { get; init; } = SpellKinds.None;
 
@@ -620,6 +628,9 @@ public sealed record ColorSourceFinding
 
     /// <summary>The spell that drove the requirement (the worst single-spell deficit).</summary>
     public required string DrivingSpell { get; init; }
+
+    /// <summary>True when the source requirement driver has no modeled cast turn due to a board-scaled cost.</summary>
+    public bool IsDrivingSpellUnscored { get; init; }
 
     /// <summary>How many of this color's spells fall below the mode's castability threshold.</summary>
     public int UnderSupportedCount { get; init; }
@@ -1421,7 +1432,7 @@ public sealed record ManabaseReport
                     Amount = ManabaseWording.ApproximateCount(rawShort.Deficit),
                     ActualSources = rawShort.ActualSources,
                     RequiredSources = rawShort.RequiredSources,
-                    Spell = rawShort.DrivingSpell,
+                    Spell = rawShort.IsDrivingSpellUnscored ? "this deck" : rawShort.DrivingSpell,
                 };
             }
 

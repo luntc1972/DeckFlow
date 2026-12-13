@@ -28,7 +28,7 @@ public static class ManabaseClassifier
         @"(?<scope>(?:[a-z]+ )*?)spells you cast cost \{(?<amt>\d+)\} less",
         RegexOptions.Compiled);
 
-    // Self-cost detection (DetectSelfCost). Oracle text is lower-cased before matching.
+    // Self-cost detection (DetectSelfCost). Most patterns match lower-cased Oracle text.
     // Evoke / suspend may carry a braced mana cost (Shriekmaw "evoke {1}{B}", Crashing Footfalls
     // "suspend 1—{g}") or a non-mana cost (Grief "evoke—exile a black card"); capture the braced
     // cost when present, else treat the alternative as free. Dash variants -/–/— are tolerated.
@@ -42,7 +42,7 @@ public static class ManabaseClassifier
     // (Blasphemous Act). Self-anchored on "this spell" so it never fires on a card that discounts
     // OTHER spells with a "for each" rider. Distinct from the deck-wide StaticReducerRegex.
     private static readonly Regex ScalingSelfReducerRegex = new(
-        @"this spell costs \{\d+\} less to cast for each", RegexOptions.Compiled);
+        @"this spell costs \{\d+\} less to cast for each", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // "This spell costs {X} less to cast, where X is the greatest power among creatures you control"
     // (The Skullspore Nexus). The reduction is board-dependent, so it is resolved against the deck's
@@ -187,13 +187,13 @@ public static class ManabaseClassifier
 
             // Detect a below-printed effective cost once; reused for the auto-apply decision AND the
             // visible suggestion entry below (so the two never disagree).
-            (string EffectiveCost, string Reason)? selfCost = DetectSelfCost(card, maxCreaturePower);
+            (string EffectiveCost, string Reason)? selfCost = DetectSelfCost(card, maxCreaturePower, out bool isBoardScaledCost);
 
             // Intrinsic, always-on "costs {X} less, where X is the greatest power among creatures you
             // control" reducer (The Skullspore Nexus): unlike evoke/pitch (opt-in alternative casts),
             // this discount is automatic, so apply it to the default analysis using the deck's
             // greatest fixed creature power. User overrides (the cost box) still take precedence later.
-            string? intrinsicReduced = GreatestPowerEffectiveCost(card, maxCreaturePower);
+            string? intrinsicReduced = isBoardScaledCost ? null : GreatestPowerEffectiveCost(card, maxCreaturePower);
 
             // P3 free-cost auto-apply: a SELF-ANCHORED free cast ("rather than pay this spell's mana
             // cost" / "cast this spell without paying its mana cost" — Force of Negation, Fierce
@@ -218,7 +218,7 @@ public static class ManabaseClassifier
             }
             else
             {
-                AddSpellRequirement(spells, card, cost);
+                AddSpellRequirement(spells, card, cost, isBoardScaledCost: isBoardScaledCost);
             }
 
             // MQ-04: disclose what the analysis cannot fully model rather than silently absorbing it.
@@ -816,7 +816,8 @@ public static class ManabaseClassifier
         };
     }
 
-    private static void AddSpellRequirement(List<SpellRequirement> spells, CardFact card, ParsedManaCost cost, bool costOverridden = false)
+    private static void AddSpellRequirement(
+        List<SpellRequirement> spells, CardFact card, ParsedManaCost cost, bool costOverridden = false, bool isBoardScaledCost = false)
     {
         // X/Y/Z spells: printed mana value is not the real cast turn, so an on-curve source
         // check at that turn is meaningless. Skip them rather than strain colors at a bogus turn.
@@ -840,6 +841,7 @@ public static class ManabaseClassifier
             SnowPips = cost.SnowPips,
             IsGold = cost.DistinctColors >= 2,
             IsManaSource = IsRockOrDork(card),
+            IsBoardScaledCost = isBoardScaledCost,
             Kinds = ClassifyKinds(card.TypeLine),
             IsCommander = card.IsCommander,
             IsCostOverridden = costOverridden,
@@ -2032,13 +2034,20 @@ public static class ManabaseClassifier
     // Detect a card whose realistic cost is below its printed mana value: free/pitch spells,
     // board-scaling self-reducers (Blasphemous Act), and evoke/suspend. Returns a canonical braced
     // effective cost ("0", "{R}", "{1}{B}") plus a short reason, or null when nothing applies.
-    // This is a SUGGESTION only — it pre-populates the override box; it never changes the analysis
-    // by itself. Most-specific category first.
-    private static (string EffectiveCost, string Reason)? DetectSelfCost(CardFact card, int maxCreaturePower)
+    // The board-scaling match also tells the classifier to retain printed cost for sources and
+    // leave timing unscored. The suggested remainder pre-populates the override box.
+    private static (string EffectiveCost, string Reason)? DetectSelfCost(
+        CardFact card, int maxCreaturePower, out bool isBoardScaledCost)
     {
-        // Known limitation: OracleText is joined across faces, so a multi-face card could inherit a
-        // suggestion from a non-front face. Low harm — a suggestion only pre-fills the editable box
-        // and applying it is opt-in; the user sees and can clear a wrong line.
+        // The timing decision applies to the face whose mana cost the classifier reads.
+        isBoardScaledCost = ScalingSelfReducerRegex.IsMatch(card.FrontOracleText);
+        if (isBoardScaledCost)
+        {
+            string colored = RenderColoredPips(ManaCostParser.Parse(card.ManaCost).Pips);
+            return (colored.Length == 0 ? "0" : colored,
+                "scales down with the board — not scored for curve timing unless you enter a cost");
+        }
+
         string text = (card.OracleText ?? string.Empty).ToLowerInvariant();
         if (text.Length == 0)
         {
@@ -2063,7 +2072,7 @@ public static class ManabaseClassifier
         //    Skullspore Nexus). X is board-dependent; resolve it against the deck's greatest fixed
         //    creature power as the optimistic on-board value and reduce the generic cost by it
         //    (floored at the colored pips). Falls back to the colored-pip floor when the deck has no
-        //    fixed-power creature (all *goyf / no creatures) — the same practical floor as case 3.
+        //    fixed-power creature (all *goyf / no creatures).
         // Greatest-power reducer (The Skullspore Nexus). This one is AUTO-APPLIED to the default
         // analysis (see the spell-cost path); the suggestion just surfaces the value in the editable
         // box so the user can see it and override to a different on-board assumption.
@@ -2075,16 +2084,7 @@ public static class ManabaseClassifier
             return (powerCost, reason);
         }
 
-        // 3) Board-scaling self-reduction ("this spell costs {1} less to cast for each ..."):
-        //    drop all generic, keep the colored pips — the practical floor when fully online.
-        if (ScalingSelfReducerRegex.IsMatch(text))
-        {
-            string colored = RenderColoredPips(ManaCostParser.Parse(card.ManaCost).Pips);
-            return (colored.Length == 0 ? "0" : colored,
-                "scales down with the board — assuming the reduction is fully online");
-        }
-
-        // 4) Evoke — use its braced mana cost when it has one (Shriekmaw "evoke {1}{B}"); a
+        // 3) Evoke — use its braced mana cost when it has one (Shriekmaw "evoke {1}{B}"); a
         //    non-mana evoke cost (Grief "exile a black card") is free of mana, so 0.
         if (text.Contains("evoke", StringComparison.Ordinal))
         {
@@ -2094,7 +2094,7 @@ public static class ManabaseClassifier
                 : ("0", "evoke (alternative cost)");
         }
 
-        // 5) Suspend — the suspend cost is a mana cost (Crashing Footfalls "suspend 1—{g}").
+        // 4) Suspend — the suspend cost is a mana cost (Crashing Footfalls "suspend 1—{g}").
         Match suspend = SuspendCostRegex.Match(text);
         if (suspend.Success)
         {

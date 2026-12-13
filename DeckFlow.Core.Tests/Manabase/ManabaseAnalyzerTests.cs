@@ -1638,6 +1638,116 @@ public sealed class ManabaseAnalyzerTests
     }
 
     [Fact]
+    public void Analyze_BoardScalingSelfReducer_LeavesCurveMetricsToScoredSpells()
+    {
+        SpellRequirement reducer = BlasphemousAct();
+        var control = new SpellRequirement { Name = "Lightning Bolt", ManaValue = 1, Pips = Pip((ManaColor.Red, 1)) };
+        ManabaseDeck baselineDeck = SingleSpellDeck(control, ManaColor.Red);
+        ManabaseDeck deck = baselineDeck with { Spells = new[] { control, reducer } };
+
+        ManabaseReport baseline = ManabaseAnalyzer.Analyze(baselineDeck);
+        ManabaseReport report = ManabaseAnalyzer.Analyze(deck);
+
+        CardCastability row = Assert.Single(report.Castability);
+        Assert.Equal("Lightning Bolt", row.Name);
+        Assert.Equal(Assert.Single(baseline.Castability).CastPercent, row.CastPercent);
+        Assert.Equal(baseline.AvgOnCurvePercent, report.AvgOnCurvePercent);
+        Assert.Equal(baseline.WorstColorCastPercent, report.WorstColorCastPercent);
+        ColorSourceFinding red = Assert.Single(report.ColorFindings, f => f.Color == ManaColor.Red);
+        ColorSourceFinding baselineRed = Assert.Single(baseline.ColorFindings, f => f.Color == ManaColor.Red);
+        Assert.Equal("Lightning Bolt", red.WorstSpell);
+        Assert.Equal(baselineRed.WorstSpellCastPercent, red.WorstSpellCastPercent);
+        Assert.Equal(baselineRed.UnderSupportedCount, red.UnderSupportedCount);
+        Assert.Equal(baselineRed.ColorLimitedUnderSupportedCount, red.ColorLimitedUnderSupportedCount);
+        Assert.Equal(baselineRed.DemandingCardCount, red.DemandingCardCount);
+        Assert.DoesNotContain(report.DemandingCards, card => card.Name == reducer.Name);
+        Assert.NotEqual(reducer.Name, report.PrimaryFix.Spell);
+    }
+
+    [Fact]
+    public void Analyze_BoardScalingSelfReducer_OnlyRedSpellStillRequiresRedSources()
+    {
+        SpellRequirement reducer = BlasphemousAct();
+        ManabaseDeck deck = SingleSpellDeck(reducer, ManaColor.Red);
+
+        ManabaseReport report = ManabaseAnalyzer.Analyze(deck);
+
+        ColorSourceFinding red = Assert.Single(report.ColorFindings, f => f.Color == ManaColor.Red);
+        Assert.True(red.RequiredSources > 0);
+        Assert.Equal(reducer.Name, red.DrivingSpell);
+        Assert.Empty(report.Castability);
+        Assert.Empty(report.DemandingCards);
+        Assert.Equal(100.0, red.WorstSpellCastPercent);
+        Assert.Equal(100.0, report.WorstColorCastPercent);
+    }
+
+    [Fact]
+    public void Analyze_BoardScalingSelfReducer_CostOverrideRestoresTimingAtOverrideManaValue()
+    {
+        SpellRequirement reducer = BlasphemousAct();
+        ManabaseDeck deck = SingleSpellDeck(reducer, ManaColor.Red);
+        var overrides = new Dictionary<string, string> { [reducer.Name] = "{2}{R}" };
+
+        ManabaseReport report = ManabaseAnalyzer.Analyze(deck, ManabaseMode.Casual, CommanderImportance.Standard, overrides);
+
+        CardCastability row = Assert.Single(report.Castability);
+        Assert.Equal(reducer.Name, row.Name);
+        Assert.Equal(3, row.ManaValue);
+        Assert.Equal(3, row.OnCurveTurn);
+        Assert.True(row.IsCostOverridden);
+        ColorSourceFinding red = Assert.Single(report.ColorFindings, f => f.Color == ManaColor.Red);
+        Assert.Equal(reducer.Name, red.WorstSpell);
+    }
+
+    [Fact]
+    public void Analyze_BoardScalingSelfReducer_RawSourceFixOmitsSpellName()
+    {
+        SpellRequirement reducer = BlasphemousAct() with { Pips = Pip((ManaColor.Red, 2)) };
+        ManabaseDeck deck = SingleSpellDeck(reducer, ManaColor.White);
+
+        ManabaseReport report = ManabaseAnalyzer.Analyze(deck);
+
+        ColorSourceFinding red = Assert.Single(report.ColorFindings, f => f.Color == ManaColor.Red);
+        Assert.Equal(reducer.Name, red.DrivingSpell);
+        Assert.Equal(ManabaseFixKind.ColorSources, report.PrimaryFix.Kind);
+        Assert.Equal("this deck", report.PrimaryFix.Spell);
+    }
+
+    [Fact]
+    public void Analyze_BoardScalingSelfReducer_SpecialPipsRequireSourcesWithoutTiming()
+    {
+        SpellRequirement reducer = BlasphemousAct() with { TrueColorlessPips = 1, SnowPips = 1 };
+        ManabaseDeck deck = SingleSpellDeck(reducer, ManaColor.Red);
+
+        ManabaseReport report = ManabaseAnalyzer.Analyze(deck, ManabaseMode.Casual, colorlessSnow: true);
+
+        ColorSourceFinding[] special = report.ColorFindings.Where(f => f.IsSpecialCategory).ToArray();
+        Assert.Equal(2, special.Length);
+        Assert.All(special, finding =>
+        {
+            Assert.True(finding.RequiredSources > 0);
+            Assert.Equal(reducer.Name, finding.DrivingSpell);
+            Assert.Equal(0, finding.EvaluatedCardCount);
+            Assert.Equal(0, finding.UnderSupportedCount);
+            Assert.Equal(100.0, finding.WorstSpellCastPercent);
+        });
+    }
+
+    private static SpellRequirement BlasphemousAct() => Assert.Single(ManabaseClassifier.Classify(new[]
+    {
+        new CardFact
+        {
+            Name = "Blasphemous Act",
+            Quantity = 1,
+            ManaCost = "{8}{R}",
+            ManaValue = 9,
+            TypeLine = "Sorcery",
+            OracleText = "This spell costs {1} less to cast for each creature on the battlefield. Destroy all creatures.",
+            ProducedMana = System.Array.Empty<string>(),
+        },
+    }).Spells);
+
+    [Fact]
     public void Analyze_FreeOverride_ZeroesMv_DropsColorDriver_AndMarksRow()
     {
         var spell = new SpellRequirement { Name = "Force of Will", ManaValue = 5, Pips = Pip((ManaColor.Blue, 2)) };

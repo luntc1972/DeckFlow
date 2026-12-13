@@ -526,6 +526,7 @@ public static class ManabaseAnalyzer
             TrueColorlessPips = cost.TrueColorlessPips,
             SnowPips = cost.SnowPips,
             IsGold = cost.DistinctColors >= 2,
+            // A concrete override restores timing even when the printed cost scales with the board.
             IsCostOverridden = true,
         };
     }
@@ -657,8 +658,8 @@ public static class ManabaseAnalyzer
 
         foreach (SpellRequirement spell in deck.Spells)
         {
-            // Never hide a commander row, even if it has a mana ability; otherwise skip sources.
-            if (spell.IsManaSource && !spell.IsCommander)
+            // Keep rows for mana-producing commanders when their cast turn can be modeled.
+            if (spell.HasUnscoredBoardScaledCost || (spell.IsManaSource && !spell.IsCommander))
             {
                 continue;
             }
@@ -794,6 +795,7 @@ public static class ManabaseAnalyzer
 
             int required = 0;
             string driver = "(none)";
+            bool isDrivingSpellUnscored = false;
             double worstDeficit = double.NegativeInfinity;
 
             int underSupported = 0;
@@ -860,6 +862,13 @@ public static class ManabaseAnalyzer
                     worstDeficit = deficit;
                     required = need;
                     driver = spell.Name;
+                    isDrivingSpellUnscored = spell.HasUnscoredBoardScaledCost;
+                }
+
+                // Its pips still drive source requirements, but a missing timing row is not a miss.
+                if (spell.HasUnscoredBoardScaledCost)
+                {
+                    continue;
                 }
 
                 int castPercent = castabilityByName.TryGetValue(spell.Name, out CardCastability? row)
@@ -945,10 +954,11 @@ public static class ManabaseAnalyzer
                 ActualSources = Math.Round(allSources, 1),
                 RequiredSources = required,
                 DrivingSpell = driver,
+                IsDrivingSpellUnscored = isDrivingSpellUnscored,
                 UnderSupportedCount = underSupported,
                 ColorLimitedUnderSupportedCount = colorLimitedUnderSupported,
                 AverageCastPercent = castCount > 0 ? Math.Round(castSum / castCount, 1) : 0,
-                WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? 0 : worstCast,
+                WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? 100 : worstCast,
                 WorstSpell = worstSpell,
                 DirectSources = direct,
                 SharedSources = shared,
@@ -1041,6 +1051,7 @@ public static class ManabaseAnalyzer
 
         int required = 0;
         string driver = "(none)";
+        bool isDrivingSpellUnscored = false;
         double worstDeficit = double.NegativeInfinity;
         int underSupported = 0;
         var belowThresholdNames = new HashSet<string>(StringComparer.Ordinal);
@@ -1084,6 +1095,12 @@ public static class ManabaseAnalyzer
                 worstDeficit = deficit;
                 required = simNeed;
                 driver = spell.Name;
+                isDrivingSpellUnscored = spell.HasUnscoredBoardScaledCost;
+            }
+
+            if (spell.HasUnscoredBoardScaledCost)
+            {
+                continue;
             }
 
             int castPercent = hasRow ? row!.CastPercent : 0;
@@ -1131,10 +1148,11 @@ public static class ManabaseAnalyzer
             ActualSources = Math.Round(allSources, 1),
             RequiredSources = required,
             DrivingSpell = driver,
+            IsDrivingSpellUnscored = isDrivingSpellUnscored,
             UnderSupportedCount = underSupported,
             ColorLimitedUnderSupportedCount = colorLimitedUnderSupported,
             AverageCastPercent = castCount > 0 ? Math.Round(castSum / castCount, 1) : 0,
-            WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? 0 : worstCast,
+            WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? 100 : worstCast,
             WorstSpell = worstSpell,
             DirectSources = Math.Round(allSources, 1),
             SharedSources = 0.0,
