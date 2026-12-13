@@ -935,7 +935,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Assert.True(await skipped.RemoveSkipAsync("browse-video"));
                 var state = Services.GetRequiredService<HarvestSessionState>();
-                var initialVersion = state.PendingEligibilityVersion;
+                var initialVersion = state.Version;
                 state.InvalidatePendingEligibility();
                 state.AssertEligibilityBumped(initialVersion);
             });
@@ -964,7 +964,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Assert.True(blocked.Blocked.Remove("browse-video"));
                 var state = Services.GetRequiredService<HarvestSessionState>();
-                var initialVersion = state.PendingEligibilityVersion;
+                var initialVersion = state.Version;
                 state.InvalidatePendingEligibility();
                 state.AssertEligibilityBumped(initialVersion);
                 return Task.CompletedTask;
@@ -973,6 +973,70 @@ namespace DeckFlow.Studio.Tests
             Assert.Empty(reopened.FindAll("button[aria-label='Un-block Browse title']"));
             Assert.DoesNotContain(">Blocked<", reopened.Markup);
             Assert.Single(reopened.FindAll("input[aria-label='Select Browse title']"));
+        }
+
+        [Fact]
+        public async Task Browse_RefreshesBadgesAndSkippedRowsAfterRunnerCompletesWhileAway()
+        {
+            var runner = new HarvestJobRunner();
+            var index = new MapSiteIndexStore();
+            var skipped = new FakeSkippedVideoStore();
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid("browse-video", "Browse title"), Vid("skip-video", "Skipped title") },
+                new MapBlockedStore(), index, skipped: skipped, runner: runner);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            Assert.DoesNotContain(">Approved<", cut.Markup);
+            Assert.Single(cut.FindAll("input[aria-label='Select Skipped title']"));
+
+            var finish = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var job = runner.RunAsync(HarvestJobKind.Harvest, async _ =>
+            {
+                await finish.Task;
+                index.Rows["browse-video"] = MakeIndexRow("browse-video", "approved", null, false);
+                skipped.Seed("skip-video");
+                return true;
+            });
+
+            var reopened = await ReopenHarvestAsync(cut, async () =>
+            {
+                finish.SetResult(true);
+                await job;
+            });
+
+            Assert.Contains(">Approved<", reopened.Markup);
+            Assert.Empty(reopened.FindAll("input[aria-label='Select Skipped title']"));
+        }
+
+        [Fact]
+        public async Task Browse_ReopensAndRetriesAfterFailedBadgeRefresh()
+        {
+            var failedLookups = new List<string>();
+            var blocked = new MapBlockedStore();
+            var index = new MapSiteIndexStore();
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid("browse-video", "Browse title") }, blocked, index);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
+            Assert.DoesNotContain(">Approved<", cut.Markup);
+
+            var failedVisit = await ReopenHarvestAsync(cut, () =>
+            {
+                Services.GetRequiredService<HarvestSessionState>().InvalidatePendingEligibility();
+                blocked.BlockLookup = (videoId, _) =>
+                {
+                    failedLookups.Add(videoId);
+                    return Task.FromException<bool>(new InvalidOperationException("Badge store unavailable."));
+                };
+                return Task.CompletedTask;
+            });
+            Assert.Equal("browse-video", Assert.Single(failedLookups));
+            Assert.DoesNotContain(">Approved<", failedVisit.Markup);
+
+            blocked.BlockLookup = null;
+            index.Rows["browse-video"] = MakeIndexRow("browse-video", "approved", null, false);
+            var reopened = await ReopenHarvestAsync(failedVisit);
+            Assert.Contains(">Approved<", reopened.Markup);
         }
 
         [Fact]
@@ -998,6 +1062,48 @@ namespace DeckFlow.Studio.Tests
             var reopened = await ReopenHarvestAsync(cut);
             Assert.True(reopened.Find(selection).HasAttribute("checked"));
             Assert.Equal(lookupsBeforeReopen, badgeLookups);
+        }
+
+        [Fact]
+        public async Task Harvest_ReopensWithPageLogAfterExternalUnskip()
+        {
+            const string runnerLine = "Completed harvest runner output";
+            const string pageLine = "Could not block the browse video.";
+            const string logPane = "pre[role='log']";
+            var runner = new HarvestJobRunner();
+            var skipped = new FakeSkippedVideoStore();
+            skipped.Seed("skipped-video");
+            var (cut, maint, _, _) = RenderHarvest(
+                new[] { Vid("browse-video", "Browse title") }, new MapBlockedStore(), new MapSiteIndexStore(),
+                cannedBlock: new ContentMaintenanceResult { Success = false, Message = pageLine },
+                skipped: skipped, runner: runner);
+            await BrowseChannelAsync(cut);
+
+            var state = Services.GetRequiredService<HarvestSessionState>();
+            await cut.InvokeAsync(() => runner.RunAsync(HarvestJobKind.Harvest, _ =>
+            {
+                runner.AppendLog(runnerLine);
+                return Task.FromResult(true);
+            }));
+            Assert.Equal(runnerLine, cut.Find(logPane).TextContent);
+            Assert.Equal(state.LastCompletedVersion, state.ObservedLogVersion);
+
+            await cut.InvokeAsync(() => cut.Find("button[aria-label='Block Browse title']").Click());
+            await cut.Find("button[aria-label='Confirm block Browse title']")
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            var displayedLog = cut.Find(logPane).TextContent;
+            Assert.Contains(pageLine, displayedLog);
+            Assert.Equal(runnerLine, Assert.Single(runner.Log));
+
+            var reopened = await ReopenHarvestAsync(cut, async () =>
+            {
+                var initialVersion = state.Version;
+                var exclusions = new VideoExclusionCoordinator(skipped, maint, state);
+                Assert.True(await exclusions.UnskipVideoAsync("skipped-video"));
+                state.AssertEligibilityBumped(initialVersion);
+            });
+
+            Assert.Equal(displayedLog, reopened.Find(logPane).TextContent);
         }
 
         [Fact]
@@ -1101,6 +1207,31 @@ namespace DeckFlow.Studio.Tests
             Assert.Empty(reopened.FindAll("input[aria-label='Select cached-video']"));
             Assert.Empty(reopened.FindAll("input[aria-label='Select excluded-video']"));
             Assert.Contains("Completed while away", reopened.Markup);
+        }
+
+        [Fact]
+        public async Task PendingDistill_ReopensAndRetriesAfterFailedStaleLoad()
+        {
+            const string failure = "Pending-distill store unavailable.";
+            var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending("cached-video") } };
+            var (cut, _) = RenderPending(distill);
+            Assert.Single(cut.FindAll("input[aria-label='Select cached-video']"));
+
+            var failedVisit = await ReopenHarvestAsync(cut, () =>
+            {
+                Services.GetRequiredService<HarvestSessionState>().InvalidatePendingEligibility();
+                distill.PendingLoader = _ =>
+                    Task.FromException<IReadOnlyList<PendingDistillVideo>>(new InvalidOperationException(failure));
+                return Task.CompletedTask;
+            });
+            Assert.Contains(failure, failedVisit.Markup);
+            Assert.Single(failedVisit.FindAll("input[aria-label='Select cached-video']"));
+
+            distill.PendingLoader = null;
+            distill.Pending = new[] { Pending("recovered-video") };
+            var reopened = await ReopenHarvestAsync(failedVisit);
+            Assert.Single(reopened.FindAll("input[aria-label='Select recovered-video']"));
+            Assert.Empty(reopened.FindAll("input[aria-label='Select cached-video']"));
         }
 
         [Fact]

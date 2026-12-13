@@ -89,7 +89,7 @@
     private IContentMaintenanceOrchestrator MaintenanceOrchestrator { get; set; } = default!;
 
     [Inject]
-    private HarvestSessionState SessionState { get; set; } = default!;
+    private VideoExclusionCoordinator ExclusionCoordinator { get; set; } = default!;
 
     private bool _loading = true;
     private string _loadError = string.Empty;
@@ -133,11 +133,10 @@
         try
         {
             var result = await Task.Run(
-                () => MaintenanceOrchestrator.UnblockVideoAsync(videoId, progress: null, Cts.Token),
+                () => ExclusionCoordinator.UnblockVideoAsync(videoId, progress: null, Cts.Token),
                 Cts.Token);
             if (result.Success)
             {
-                SessionState.InvalidatePendingEligibility();
                 _blocked.RemoveAll(b => b.YoutubeVideoId == videoId);
             }
             else

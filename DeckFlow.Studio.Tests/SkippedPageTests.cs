@@ -1,5 +1,6 @@
 using Bunit;
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Pages;
 using DeckFlow.Studio.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public sealed class SkippedPageTests : BunitContext
     public SkippedPageTests()
     {
         Services.AddHarvestSessionState();
+        Services.AddSingleton<IContentMaintenanceOrchestrator, FakeContentKbOrchestrator>();
     }
 
     private IRenderedComponent<Skipped> RenderPage(FakeSkippedVideoStore store)
@@ -54,7 +56,7 @@ public sealed class SkippedPageTests : BunitContext
         var cut = RenderPage(store);
 
         var state = Services.GetRequiredService<HarvestSessionState>();
-        var initialVersion = state.PendingEligibilityVersion;
+        var initialVersion = state.Version;
         cut.WaitForAssertion(() => Assert.Contains("vid-1", cut.Markup));
         await cut.ClickAsync("button[aria-label='Un-skip vid-1']");
 
@@ -73,7 +75,7 @@ public sealed class SkippedPageTests : BunitContext
         store.Seed("vid-1");
         var cut = RenderPage(store);
         var state = Services.GetRequiredService<HarvestSessionState>();
-        var initialVersion = state.PendingEligibilityVersion;
+        var initialVersion = state.Version;
 
         cut.WaitForAssertion(() => Assert.Contains("vid-1", cut.Markup));
         // Why: model a row removed elsewhere after this page loaded, so the next remove returns false.
@@ -86,7 +88,7 @@ public sealed class SkippedPageTests : BunitContext
             Assert.Equal("vid-1", Assert.Single(store.RemoveCalls));
             cut.Find("button[aria-label='Un-skip vid-1']");
             Assert.Contains("Un-skip failed. Try again.", cut.Markup);
-            Assert.Equal(initialVersion, state.PendingEligibilityVersion);
+            Assert.Equal(initialVersion, state.Version);
         });
     }
 }
