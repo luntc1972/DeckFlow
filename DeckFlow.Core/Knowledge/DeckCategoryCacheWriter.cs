@@ -63,6 +63,12 @@ internal static class DeckCategoryCacheWriter
         {
             foreach (var entry in entries)
             {
+                // Why: category facts exclude tokens, while stored retention fingerprints still count them.
+                if (!useLegacyLabels && entry.IsToken)
+                {
+                    continue;
+                }
+
                 var board = NormalizeBoard(entry.Board);
                 cardBoardHits.Add((entry.Name, board));
                 var labels = useLegacyLabels
