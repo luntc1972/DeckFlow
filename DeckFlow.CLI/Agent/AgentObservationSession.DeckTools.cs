@@ -151,15 +151,20 @@ public sealed partial class AgentObservationSession
                     result.Score?.SpeedBand, result.Score?.ControlBand, result.Score?.ConsistencyBand,
                     result.Score?.BracketNumber, result.Score?.ScoreAlignsBracket)),
             "compare" => await Run<DeckComparisonResult, ObservedCompare>(
-                (services, token) => services.GetRequiredService<IDeckComparisonService>().BuildAsync(new DeckComparisonRequest
+                (services, token) =>
                 {
-                    DeckAInputSource = DeckInputSource.PasteText,
-                    DeckAText = current,
-                    DeckBInputSource = DeckInputSource.PasteText,
-                    DeckBText = against!,
-                    DeckABracket = bracket!,
-                    DeckBBracket = bracket!,
-                }, token),
+                    var request = new DeckComparisonRequest
+                    {
+                        DeckAInputSource = DeckInputSource.PasteText,
+                        DeckAText = current,
+                        DeckBInputSource = DeckInputSource.PasteText,
+                        DeckBText = against!,
+                        DeckABracket = bracket!,
+                        DeckBBracket = bracket!,
+                    };
+                    request.NormalizeDeckSources();
+                    return services.GetRequiredService<IDeckComparisonService>().BuildAsync(request, token);
+                },
                 result => new ObservedCompare(CatalogName(result.ResolvedDeckACommander), CatalogName(result.ResolvedDeckBCommander),
                     decks[current].Sum(entry => entry.Quantity), decks[against!].Sum(entry => entry.Quantity),
                     ObserveStatistics(result.StatTable))),
