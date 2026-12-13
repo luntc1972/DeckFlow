@@ -133,9 +133,13 @@ public sealed partial class AgentRevisionWorkflow(
             Baseline = reference.Baseline,
             Candidate = reference.Candidate
         });
+        var candidateResult = AgentEvaluationPolicy.Evaluate(request with
+        {
+            Baseline = candidate.Baseline
+        });
         var result = AgentEvaluationPolicy.Evaluate(request, candidate.Baseline);
         if (result.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
-            || result.Gates.Concat(referenceResult.Gates)
+            || result.Gates.Concat(referenceResult.Gates).Concat(candidateResult.Gates)
                 .Any(gate => gate.Status is AgentEvaluationGateStatus.Failed or AgentEvaluationGateStatus.Unknown))
         {
             return Fail<AgentEvaluationResult>(AgentErrorCode.RevisionNotComparable,

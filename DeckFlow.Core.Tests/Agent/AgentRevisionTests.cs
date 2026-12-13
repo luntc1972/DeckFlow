@@ -818,4 +818,56 @@ public sealed class AgentRevisionTests
         Assert.Equal(before.Reservations.Count, after.Reservations.Count);
         Assert.Equal(before.Decisions.Count, after.Decisions.Count);
     }
+
+    [Fact]
+    public void Compare_UnknownGateOnEitherPreview_NotComparableBothOrders()
+    {
+        using var run = new Fixture(Deck(103, Card(First), Card(Second)),
+            constraints: new AgentConstraints
+            {
+                GameChangerCap = 2
+            });
+        var first = run.Preview(removes: [Card(First)]);
+        var second = run.Preview(removes: [Card(Second)]);
+        run.CatalogAvailable = false;
+        var unknown = run.Preview(removes: [Card(Land)]);
+        Assert.Contains(unknown.Evaluation.Gates, gate => gate.Status == AgentEvaluationGateStatus.Unknown
+            && gate.ValidationReason == AgentDeckValidationReason.GameChangerCapUnknown);
+        Assert.DoesNotContain(unknown.Evaluation.Gates, gate => gate.Status == AgentEvaluationGateStatus.Failed);
+
+        var unknownFirst = run.Workflow.Compare(run.RunId, unknown.Id, first.Id);
+        var unknownSecond = run.Workflow.Compare(run.RunId, first.Id, unknown.Id);
+        foreach (var comparison in new[] { unknownFirst, unknownSecond })
+        {
+            Assert.Null(comparison.Value);
+            Assert.Equal(AgentErrorCode.RevisionNotComparable, comparison.Error);
+            Assert.Equal("At least one preview lacks compatible evidence or fails a shared comparison gate.",
+                comparison.Diagnostic);
+        }
+
+        Value(run.Workflow.Compare(run.RunId, first.Id, second.Id));
+        Value(run.Workflow.Compare(run.RunId, second.Id, first.Id));
+    }
+
+    [Fact]
+    public void Compare_ArgumentOrder_SameComparability()
+    {
+        using var run = new Fixture(Deck(103, Card(First), Card(Second)),
+            goals: [Castability() with
+            {
+                IsHard = true
+            }]);
+        var preview = run.Preview(removes: [Card(First)]);
+        var missingBaselineEvidence = Value(run.Workflow.Evaluate(run.RunId, preview.Id, null,
+            Evidence(preview.Candidate.Revision, 60, "snapshot")));
+        var fullEvidence = run.Evaluate(run.Preview(removes: [Card(Second)]), 40, 70);
+        Assert.Contains(missingBaselineEvidence.Evaluation.Gates,
+            gate => gate.Status == AgentEvaluationGateStatus.Unknown);
+
+        var missingFirst = run.Workflow.Compare(run.RunId, missingBaselineEvidence.Id, fullEvidence.Id);
+        var missingSecond = run.Workflow.Compare(run.RunId, fullEvidence.Id, missingBaselineEvidence.Id);
+
+        Assert.Equal(AgentErrorCode.RevisionNotComparable, missingFirst.Error);
+        Assert.Equal(missingFirst.Error, missingSecond.Error);
+    }
 }
