@@ -16,6 +16,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
     internal static readonly Guid AddedCard = Id(42);
     internal static readonly Guid OutsideCard = Id(43);
     internal const string ResolvedName = "Resolved Card";
+    internal const string ProposalRationale = "Untrusted Input Name";
 
     private static readonly Guid Commander = Id(1);
     private static readonly Guid Land = Id(2);
@@ -29,6 +30,15 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
     internal int? ProposalsAtFirstRequest { get; private set; }
 
     internal AgentRunState State => Session().Open(_runId);
+
+    internal IReadOnlyDictionary<Guid, string> CatalogNames
+    {
+        get
+        {
+            var store = new AgentRunStore(_root, _probe, TimeProvider.System);
+            return AgentCommandSession.ReadCatalog(store, Value(store.Open(_runId))).Names;
+        }
+    }
 
     internal bool ReturnMissingCard { set => _facts.ReturnMissingCard = value; }
 
@@ -72,7 +82,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
             BaseRevisionId = request.State!.CurrentRevisionId,
             Adds = new[] { new { CardId = cardId, Quantity = 1, Zone = AgentZone.MainDeck } },
             Removes = removeLand ? new[] { Card(Land) } : [],
-            Rationale = "Untrusted Input Name"
+            Rationale = ProposalRationale
         }, AgentCommandJson.Output));
         var result = await Session(input).PreviewAsync(request, CancellationToken.None);
         return (request.PreviewId!, JsonSerializer.SerializeToElement(result, AgentCommandJson.Output));

@@ -472,6 +472,7 @@ public sealed class AgentWorkflowTests
         await run.InitAsync();
 
         var card = AgentPreviewResolutionFixture.AddedCard;
+        Assert.DoesNotContain(card, run.CatalogNames.Keys);
         Assert.Equal(0, run.State.GetChargedCost().Proposals);
         var (previewId, preview) = await run.PreviewAsync(card);
         Assert.Equal("Accepted", preview.GetProperty("evaluation").GetProperty("decision").GetString());
@@ -479,6 +480,10 @@ public sealed class AgentWorkflowTests
         Assert.Equal<int?>(1, run.ProposalsAtFirstRequest);
         Assert.Equal(1, run.State.GetChargedCost().Proposals);
         Assert.Single(run.State.CatalogExtensionHashes);
+        var names = run.CatalogNames;
+        Assert.Equal(AgentPreviewResolutionFixture.ResolvedName, names[card]);
+        Assert.DoesNotContain(names.Values, name =>
+            name.Contains(AgentPreviewResolutionFixture.ProposalRationale, StringComparison.Ordinal));
 
         var requests = run.Requests;
         var (secondId, _) = await run.PreviewAsync(card, removeLand: true);
@@ -488,9 +493,9 @@ public sealed class AgentWorkflowTests
 
         run.Apply(previewId);
         var finish = run.Finish();
-        var decklist = finish.GetProperty("untrusted").GetProperty("decklist").GetString();
-        Assert.Contains("1 " + AgentPreviewResolutionFixture.ResolvedName, decklist);
-        Assert.DoesNotContain("Untrusted Input Name", decklist);
+        var decklist = Assert.IsType<string>(finish.GetProperty("untrusted").GetProperty("decklist").GetString());
+        Assert.Contains("1 " + AgentPreviewResolutionFixture.ResolvedName, decklist.Split('\n').Select(line => line.TrimEnd('\r')));
+        Assert.DoesNotContain(AgentPreviewResolutionFixture.ProposalRationale, decklist);
         Assert.Equal(requests, run.Requests);
     }
 
