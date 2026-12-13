@@ -1,0 +1,215 @@
+{
+  "id": 3674983,
+  "name": "Archidekt token fixture",
+  "deckFormat": 3,
+  "categories": [
+    {
+      "id": 1,
+      "name": "Commander",
+      "isPremier": false,
+      "includedInDeck": true,
+      "includedInPrice": true
+    },
+    {
+      "id": 2,
+      "name": "Ramp",
+      "isPremier": false,
+      "includedInDeck": true,
+      "includedInPrice": true
+    },
+    {
+      "id": 3,
+      "name": "Tribal",
+      "isPremier": false,
+      "includedInDeck": true,
+      "includedInPrice": true
+    },
+    {
+      "id": 4,
+      "name": "Tokens & Extras",
+      "isPremier": false,
+      "includedInDeck": false,
+      "includedInPrice": false
+    },
+    {
+      "id": 5,
+      "name": "Considering",
+      "isPremier": false,
+      "includedInDeck": false,
+      "includedInPrice": false
+    }
+  ],
+  "cards": [
+    {
+      "quantity": 1,
+      "categories": [
+        "Commander"
+      ],
+      "modifier": "Normal",
+      "card": {
+        "collectorNumber": "138",
+        "displayName": null,
+        "edition": {
+          "editioncode": "m13"
+        },
+        "oracleCard": {
+          "name": "Krenko, Mob Boss",
+          "layout": "normal",
+          "types": [
+            "Creature"
+          ]
+        }
+      }
+    },
+    {
+      "quantity": 1,
+      "categories": [
+        "Ramp"
+      ],
+      "modifier": "Normal",
+      "card": {
+        "collectorNumber": "396",
+        "displayName": null,
+        "edition": {
+          "editioncode": "cmm"
+        },
+        "oracleCard": {
+          "name": "Sol Ring",
+          "layout": "normal",
+          "types": [
+            "Artifact"
+          ]
+        }
+      }
+    },
+    {
+      "quantity": 1,
+      "categories": [
+        "Tribal"
+      ],
+      "modifier": "Normal",
+      "card": {
+        "collectorNumber": "107",
+        "displayName": null,
+        "edition": {
+          "editioncode": "unf"
+        },
+        "oracleCard": {
+          "name": "_____ Goblin",
+          "layout": "normal",
+          "types": [
+            "Creature"
+          ]
+        }
+      }
+    },
+    {
+      "quantity": 1,
+      "categories": [
+        "Tokens & Extras"
+      ],
+      "modifier": "Normal",
+      "card": {
+        "collectorNumber": "8",
+        "displayName": null,
+        "edition": {
+          "editioncode": "tmom"
+        },
+        "oracleCard": {
+          "name": "Goblin",
+          "layout": "token",
+          "types": [
+            "Creature",
+            "Token"
+          ]
+        }
+      }
+    },
+    {
+      "quantity": 1,
+      "categories": [
+        "Tokens & Extras"
+      ],
+      "modifier": "Normal",
+      "card": {
+        "collectorNumber": "14",
+        "displayName": null,
+        "edition": {
+          "editioncode": "twoe"
+        },
+        "oracleCard": {
+          "name": "Monster // Virtuous",
+          "layout": "flip",
+          "types": [
+            "Enchantment",
+            "Token"
+          ]
+        }
+      }
+    },
+    {
+      "quantity": 1,
+      "categories": [
+        "Tokens & Extras"
+      ],
+      "modifier": "Normal",
+      "card": {
+        "collectorNumber": "21",
+        "displayName": null,
+        "edition": {
+          "editioncode": "acmm"
+        },
+        "oracleCard": {
+          "name": "Sol Ring // Sol Ring",
+          "layout": "art_series",
+          "types": [
+            "Card"
+          ]
+        }
+      }
+    },
+    {
+      "quantity": 1,
+      "categories": [
+        "Ramp"
+      ],
+      "modifier": "Normal",
+      "card": {
+        "collectorNumber": "17",
+        "displayName": null,
+        "edition": {
+          "editioncode": "tclb"
+        },
+        "oracleCard": {
+          "name": "Treasure",
+          "layout": "token",
+          "types": [
+            "Artifact",
+            "Token"
+          ]
+        }
+      }
+    },
+    {
+      "quantity": 1,
+      "categories": [
+        "Considering"
+      ],
+      "modifier": "Normal",
+      "card": {
+        "collectorNumber": "269",
+        "displayName": null,
+        "edition": {
+          "editioncode": "lci"
+        },
+        "oracleCard": {
+          "name": "Cavern of Souls",
+          "layout": "normal",
+          "types": [
+            "Land"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -49,6 +49,47 @@ public sealed class DeckCategoryCacheWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task ReplaceDeckEntriesAsync_SkipsTokenEntriesOnEveryBoard()
+    {
+        var repository = new CategoryKnowledgeRepository(_databasePath);
+        DeckEntry[] entries =
+        [
+            CreateEntry("Goblin", "Tokens") with { Board = "commander", IsNonDeckCard = true },
+            CreateEntry("Treasure", "Ramp") with { IsNonDeckCard = true },
+            CreateEntry("Soldier", "Tokens") with { Board = "sideboard", IsNonDeckCard = true },
+            CreateEntry("Clue", "Draw") with { Board = "maybeboard", IsNonDeckCard = true },
+            CreateEntry("Sol Ring", "Ramp"),
+        ];
+
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:tokens", entries);
+
+        await using var connection = new SqliteConnection($"Data Source={_databasePath}");
+        var observations = await connection.QueryAsync<string>("SELECT card_name FROM card_category_observations;");
+        var totals = await connection.QueryAsync<string>("""
+            SELECT c.display_name FROM card_deck_totals t JOIN cards c ON c.id = t.card_id;
+            """);
+        Assert.Equal(new[] { "Sol Ring" }, observations);
+        Assert.Equal(new[] { "Sol Ring" }, totals);
+    }
+
+    [Fact]
+    public async Task ReplaceDeckEntriesAsync_KeepsNonTokenExcludedCategoryCardAsMaybeboard()
+    {
+        var repository = new CategoryKnowledgeRepository(_databasePath);
+        var entry = CreateEntry("Cavern of Souls", "Considering") with { Board = "maybeboard" };
+
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:considering", [entry]);
+
+        await using var connection = new SqliteConnection($"Data Source={_databasePath}");
+        var observation = await connection.QuerySingleAsync<(string CardName, string Category, string Board)>(
+            "SELECT card_name, category, board FROM card_category_observations;");
+        var total = await connection.QuerySingleAsync<(string CardName, string Board)>(
+            "SELECT c.display_name, t.board FROM card_deck_totals t JOIN cards c ON c.id = t.card_id;");
+        Assert.Equal(("Cavern of Souls", "Considering", "maybeboard"), observation);
+        Assert.Equal(("Cavern of Souls", "maybeboard"), total);
+    }
+
+    [Fact]
     public async Task ReplaceDeckEntriesAsync_PersistsOnlyCardTypeCategory()
     {
         var repository = new CategoryKnowledgeRepository(_databasePath);
@@ -120,6 +161,26 @@ public sealed class DeckCategoryCacheWriterTests : IDisposable
             Assert.Single(DeckCategoryCacheWriter.BuildCanonicalBatch([structured]).Observations));
         Assert.Equal(DeckCategoryCacheWriter.ComputeCanonicalHash([legacy]),
             DeckCategoryCacheWriter.ComputeCanonicalHash([structured]));
+    }
+
+    [Fact]
+    public void ComputeCanonicalHash_IgnoresTokenEntries()
+    {
+        var card = CreateEntry("Sol Ring", "Ramp");
+        var token = CreateEntry("Treasure", "Ramp") with { IsNonDeckCard = true };
+
+        Assert.Equal(DeckCategoryCacheWriter.ComputeCanonicalHash([card]),
+            DeckCategoryCacheWriter.ComputeCanonicalHash([card, token]));
+    }
+
+    [Fact]
+    public void ComputeCoreFingerprint_UnaffectedByTokenFlag()
+    {
+        var card = CreateEntry("Sol Ring", "Ramp");
+        var token = CreateEntry("Treasure", "Ramp");
+
+        Assert.Equal(DeckCategoryCacheWriter.ComputeCoreFingerprint([card, token]),
+            DeckCategoryCacheWriter.ComputeCoreFingerprint([card, token with { IsNonDeckCard = true }]));
     }
 
     [Fact]
