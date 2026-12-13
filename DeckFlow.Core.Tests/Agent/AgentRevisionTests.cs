@@ -736,4 +736,47 @@ public sealed class AgentRevisionTests
 
         return feasibility;
     }
+
+    [Fact]
+    public void Compare_ConformPhasePreviews_ComparableWhenOffendersInherited()
+    {
+        using var run = new Fixture(Deck(103, Card(First), Card(Second)),
+            constraints: new AgentConstraints
+            {
+                ProhibitedCards = [First, Second]
+            },
+            goals: [Castability()]);
+        var reference = run.Evaluate(run.Preview(removes: [Card(First)]), 40, 60);
+        var candidate = run.Evaluate(run.Preview(removes: [Card(Second)]), 40, 70);
+
+        foreach (var preview in new[] { reference, candidate })
+        {
+            Assert.Equal(AgentEvaluationDecision.Accepted, preview.Evaluation.Decision);
+            Assert.Contains(preview.Evaluation.Gates, gate => gate.Status == AgentEvaluationGateStatus.Diagnostic
+                && gate.ValidationReason == AgentDeckValidationReason.ProhibitedCard);
+        }
+
+        var ranked = Value(run.Workflow.Compare(run.RunId, reference.Id, candidate.Id));
+        Assert.Equal(AgentEvaluationDecision.Accepted, ranked.Decision);
+        var improvement = Assert.Single(ranked.Goals);
+        Assert.Equal(AgentGoalEvaluationStatus.Improved, improvement.Status);
+        Assert.Equal(60m, improvement.Measurement!.Before);
+        Assert.Equal(70m, improvement.Measurement!.After);
+        Assert.Contains(ranked.Gates, gate => gate.Status == AgentEvaluationGateStatus.Diagnostic
+            && gate.ValidationReason == AgentDeckValidationReason.ProhibitedCard);
+
+        var failed = run.Evaluate(run.Preview(removes: [Card(Land)]), 40, 80);
+        Assert.Equal(AgentEvaluationDecision.Rejected, failed.Evaluation.Decision);
+        Assert.Contains(failed.Evaluation.Gates, gate => gate.Status == AgentEvaluationGateStatus.Failed
+            && gate.ValidationReason == AgentDeckValidationReason.Conform);
+
+        var failedCandidate = run.Workflow.Compare(run.RunId, reference.Id, failed.Id);
+        var failedReference = run.Workflow.Compare(run.RunId, failed.Id, candidate.Id);
+        foreach (var comparison in new[] { failedCandidate, failedReference })
+        {
+            Assert.Null(comparison.Value);
+            Assert.Equal(AgentErrorCode.RevisionNotComparable, comparison.Error);
+            Assert.Contains("fails a shared comparison gate", comparison.Diagnostic!);
+        }
+    }
 }

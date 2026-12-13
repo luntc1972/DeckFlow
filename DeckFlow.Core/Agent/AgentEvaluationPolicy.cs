@@ -8,13 +8,16 @@ public static class AgentEvaluationPolicy
     private const int TradeOffLimit = 8;
 
     /// <summary>Compares revision evidence and explains the disposition under the sealed policy.</summary>
-    public static AgentEvaluationResult Evaluate(AgentEvaluationRequest request)
+    public static AgentEvaluationResult Evaluate(AgentEvaluationRequest request) => Evaluate(request, gateBaseline: null);
+
+    internal static AgentEvaluationResult Evaluate(AgentEvaluationRequest request, AgentEvaluationRevision? gateBaseline)
     {
         var current = request.Candidate ?? request.Baseline;
         var packageBlockers = AgentEvaluationGates.PackageBlockers(request, current);
         var goals = request.Spec.Goals.Select((goal, index) => AgentEvaluationGoals.Assess(request, goal, index, packageBlockers))
             .OrderBy(result => result.Goal.Priority).ToArray();
-        var gates = AgentEvaluationGates.Check(request, current, packageBlockers);
+        var gateRequest = gateBaseline is null ? request : request with { Baseline = gateBaseline };
+        var gates = AgentEvaluationGates.Check(gateRequest, current, packageBlockers);
         gates.AddRange(goals.Where(goal => goal.Goal.IsHard).Select(AgentEvaluationGoals.CheckHardGoal));
         var failedGate = gates.FirstOrDefault(gate => gate.Status == AgentEvaluationGateStatus.Failed);
         var unknownGate = gates.FirstOrDefault(gate => gate.Status == AgentEvaluationGateStatus.Unknown);

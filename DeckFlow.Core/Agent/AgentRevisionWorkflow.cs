@@ -128,11 +128,14 @@ public sealed partial class AgentRevisionWorkflow(
         }
 
         var request = EvaluationRequest(state, reference.Candidate, candidate.Candidate);
-        var result = AgentEvaluationPolicy.Evaluate(request);
+        var referenceResult = AgentEvaluationPolicy.Evaluate(request with
+        {
+            Baseline = reference.Baseline,
+            Candidate = reference.Candidate
+        });
+        var result = AgentEvaluationPolicy.Evaluate(request, candidate.Baseline);
         if (result.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
-            || result.Gates.Any(gate => gate.Status == AgentEvaluationGateStatus.Unknown)
-            || AgentEvaluationGates.Check(request, reference.Candidate,
-                AgentEvaluationGates.PackageBlockers(request, reference.Candidate))
+            || result.Gates.Concat(referenceResult.Gates)
                 .Any(gate => gate.Status is AgentEvaluationGateStatus.Failed or AgentEvaluationGateStatus.Unknown))
         {
             return Fail<AgentEvaluationResult>(AgentErrorCode.RevisionNotComparable,
@@ -156,7 +159,7 @@ public sealed partial class AgentRevisionWorkflow(
         _store.DecideRevisionPreview(runId, previewId, rationale: rationale);
 
     /// <summary>Finalizes the most recent eligible revision in the active ancestry.</summary>
-    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId, AgentRevisionEvidence? currentEvidence = null)
+    public AgentRunStoreResult<AgentRunFinalization> Finish(string runId)
     {
         var opened = _store.Open(runId);
         if (opened.Value is not { } state)
@@ -179,7 +182,7 @@ public sealed partial class AgentRevisionWorkflow(
             }
 
             var isCurrent = revisionId == state.CurrentRevisionId;
-            var evidence = isCurrent && currentEvidence is not null ? currentEvidence : EvidenceFrom(recorded.Value?.Candidate);
+            var evidence = EvidenceFrom(recorded.Value?.Candidate);
             var eligibleForEvaluation = evidence is not null || revision.BaseRevisionId is null || recorded.Value is not null;
             if (isCurrent || eligibleForEvaluation)
             {
