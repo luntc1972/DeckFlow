@@ -310,7 +310,14 @@ public sealed class AgentCommandTests
     [Fact]
     public async Task Preview_TuneAddOutsideResolvedCatalog_RejectsAndChargesProposal()
     {
-        using var run = new Fixture(complete: true);
+        using var run = new Fixture(complete: true, providers:
+        [
+            new AgentProviderPermission
+            {
+                Provider = AgentProvider.Scryfall,
+                AllowedData = [AgentProviderData.CardId, AgentProviderData.CardName]
+            }
+        ]);
         await run.InitAsync();
 
         var unresolved = Guid.Parse("00000000-0000-0000-0000-000000000004");
@@ -774,7 +781,8 @@ public sealed class AgentCommandTests
         internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
             bool hasCommanderFacts = true, DeckToolFakes? deckTools = null,
             AgentProvider knowledgeSource = AgentProvider.Local, ConcurrentQueue<Uri>? requests = null,
-            IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity>? fullDeck = null)
+            IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity>? fullDeck = null,
+            IReadOnlyList<AgentProviderPermission>? providers = null)
         {
             _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name));
             _deckTools = deckTools;
@@ -798,7 +806,7 @@ public sealed class AgentCommandTests
                     : fullDeck.Keys.Where(id => !complete || id != FullDeckReplacement)
                         .Select(id => Card(id, zone: id == Commander ? AgentZone.CommandZone : AgentZone.MainDeck)).ToArray(),
                 KnowledgeSource = knowledgeSource,
-                Providers = deckTools is null && requests is null ? [] :
+                Providers = providers ?? (deckTools is null && requests is null ? [] :
                 [
                     new AgentProviderPermission
                     {
@@ -818,7 +826,7 @@ public sealed class AgentCommandTests
                             AllowedData = [AgentProviderData.CommanderName, AgentProviderData.CardName]
                         }
                     } : Array.Empty<AgentProviderPermission>())
-                ],
+                ]),
                 Goals = goals ?? [],
                 CanonicalCards = fullDeck ?? new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
                 {
