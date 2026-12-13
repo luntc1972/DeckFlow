@@ -11,7 +11,19 @@ internal static class AgentToolCommandLine
     /// <summary>Invokes the CLI with tool usage diagnostics routed to stderr.</summary>
     public static Task<int> InvokeAsync(RootCommand rootCommand, string[] args)
     {
-        var parser = new CommandLineBuilder(rootCommand).UseDefaults().Build();
+        var builder = new CommandLineBuilder(rootCommand).UseDefaults();
+        if (args.Length > 0 && args[0] == "agent")
+        {
+            // Keep an @-prefixed rationale literal instead of expanding it as a response file.
+            builder.UseTokenReplacer(static (string _, out IReadOnlyList<string>? tokens, out string? error) =>
+            {
+                tokens = null;
+                error = null;
+                return false;
+            });
+        }
+
+        var parser = builder.Build();
         var parsed = parser.Parse(args);
         var isTool = false;
         for (var command = parsed.CommandResult; command is not null; command = command.Parent as CommandResult)

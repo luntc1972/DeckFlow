@@ -40,9 +40,13 @@ internal sealed class AgentCommandBudgetFiles : IAgentUserBudgetFiles
 
     private sealed record BudgetFile
     {
+        /// <summary>Gets the maximum number of observations.</summary>
         public required int Observations { get; init; }
+        /// <summary>Gets the maximum number of proposals.</summary>
         public required int Proposals { get; init; }
+        /// <summary>Gets the maximum number of accepted revisions.</summary>
         public required int AcceptedRevisions { get; init; }
+        /// <summary>Gets the run duration in minutes.</summary>
         public required double DurationMinutes { get; init; }
     }
 }

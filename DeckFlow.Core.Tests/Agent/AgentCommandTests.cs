@@ -129,10 +129,12 @@ public sealed class AgentCommandTests
         var preview = AssertOk(await run.InvokeAsync(Change(run.InitialId, removes: [Card(Cut)], rationale: rationale),
             "preview", run.RunId), "preview");
         Assert.Equal(rationale, Text(preview.GetProperty("data").GetProperty("untrusted"), "rationale"));
+        var responsePath = run.WriteFile("reject-response.txt", "--help");
+        var rejectRationale = "@" + responsePath;
         var rejected = AssertOk(await run.InvokeAsync("", "reject", run.RunId, Text(preview, "previewId"),
-            "Text: " + rationale), "reject");
-        Assert.Equal("Text: " + rationale, Text(rejected.GetProperty("data").GetProperty("untrusted"), "rationale"));
-        Assert.Equal("Text: " + rationale, run.State.Decisions[^1].Rationale);
+            rejectRationale), "reject");
+        Assert.Equal(rejectRationale, Text(rejected.GetProperty("data").GetProperty("untrusted"), "rationale"));
+        Assert.Equal(rejectRationale, run.State.Decisions[^1].Rationale);
         Assert.Equal(AgentOperation.Reject, run.State.Decisions[^1].Operation);
         Assert.Equal(run.InitialId, run.State.CurrentRevisionId);
         Assert.Null(run.State.Finalization);
@@ -157,8 +159,13 @@ public sealed class AgentCommandTests
         var blocked = await run.InvokeAsync("", "finish", run.RunId);
         AssertError(blocked, "finish", nameof(AgentErrorCode.NoEligibleRevision), AgentCommandExitCodes.Rejected);
         Assert.Equal(JsonValueKind.Null, blocked.Json.GetProperty("data").ValueKind);
-        var unknown = Assert.Single(blocked.Json.GetProperty("status").GetProperty("unmetRequirements").EnumerateArray());
+        var status = blocked.Json.GetProperty("status");
+        Assert.Equal(run.InitialId, status.GetProperty("currentRevisionId").GetGuid());
+        var unknown = Assert.Single(status.GetProperty("unmetRequirements").EnumerateArray());
+        Assert.Equal("Castability", Text(unknown, "kind"));
         Assert.Equal("Unknown", Text(unknown, "status"));
+        Assert.False(string.IsNullOrWhiteSpace(Text(unknown, "reason")));
+        Assert.Null(run.State.Finalization);
 
         var expected = AssertOk(await run.InvokeAsync(Change(run.InitialId, [Card(Land)], [Card(Cut)]),
             "preview", run.RunId), "preview");
@@ -214,6 +221,10 @@ public sealed class AgentCommandTests
         AssertError(missingSpec, "init", nameof(AgentErrorCode.UserAuthorizationRequired), AgentCommandExitCodes.Rejected);
         var missingArgument = await run.InvokeAsync("", "init", run.SpecPath);
         AssertError(missingArgument, "init", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        var unknownBudgetField = run.WriteFile("bad-budget.json",
+            """{"observations":10,"proposals":10,"acceptedRevisions":6,"durationMinutes":20,"override":true}""");
+        AssertError(await run.InvokeAsync("", "init", run.SpecPath, unknownBudgetField),
+            "init", "MalformedInput", AgentCommandExitCodes.MalformedInput);
         Assert.False(Directory.Exists(Path.Combine(run.Root, "agent-runs")));
     }
 
@@ -250,6 +261,7 @@ public sealed class AgentCommandTests
     [InlineData("other run")]
     [InlineData("other target")]
     [InlineData("malformed")]
+    [InlineData("unreadable")]
     public async Task Command_RollbackWithoutUserAuthorization_ExemptionDenied(string kind)
     {
         using var run = new Fixture();
@@ -264,6 +276,7 @@ public sealed class AgentCommandTests
             "other run" => run.Authorization(Land, run.InitialId),
             "other target" => run.Authorization(before.RunId, before.CurrentRevisionId),
             "malformed" => run.WriteFile("rollback.json", "{}"),
+            "unreadable" => Path.Combine(run.Root, "missing-rollback.json"),
             _ => null
         };
         var args = new List<string> { "rollback", run.RunId, current, target };

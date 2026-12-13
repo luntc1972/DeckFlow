@@ -8,16 +8,19 @@ using DeckFlow.CLI;
 using Serilog;
 using Serilog.Events;
 
-var logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
-Directory.CreateDirectory(logDirectory);
-var logPath = Path.Combine(logDirectory, "cli-.log");
-Log.Logger = new LoggerConfiguration()
-    .MinimumLevel.Information()
-    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-    .WriteTo.File(logPath, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
-    .CreateLogger();
+if (args is not ["agent", ..])
+{
+    var logDirectory = Path.Combine(Directory.GetCurrentDirectory(), "logs");
+    Directory.CreateDirectory(logDirectory);
+    var logPath = Path.Combine(logDirectory, "cli-.log");
+    Log.Logger = new LoggerConfiguration()
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .WriteTo.File(logPath, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14)
+        .CreateLogger();
 
-AppDomain.CurrentDomain.ProcessExit += (_, _) => Log.CloseAndFlush();
+    AppDomain.CurrentDomain.ProcessExit += (_, _) => Log.CloseAndFlush();
+}
 
 var compareCommand = new Command("compare", "Compare Moxfield and Archidekt exports.");
 var moxfieldOption = new Option<FileInfo?>("--moxfield");

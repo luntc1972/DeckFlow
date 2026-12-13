@@ -30,7 +30,7 @@ internal static class AgentCommandJson
     {
         using var file = File.OpenRead(path);
         var bytes = new byte[MaximumBytes + 1];
-        var length = file.ReadAtLeast(bytes, bytes.Length, throwIfEndOfStream: false);
+        var length = file.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
         if (length > MaximumBytes)
         {
             throw new AgentCommandException("JSON input exceeds 256 KiB.");

@@ -350,16 +350,23 @@ internal sealed class AgentCommandSession(
 
     private sealed record ChangeInput
     {
+        /// <summary>Gets the stored revision on which the proposal is based.</summary>
         public required Guid BaseRevisionId { get; init; }
+        /// <summary>Gets the proposed card additions.</summary>
         public required IReadOnlyList<ChangeCard> Adds { get; init; }
+        /// <summary>Gets the proposed card removals.</summary>
         public required IReadOnlyList<ChangeCard> Removes { get; init; }
+        /// <summary>Gets the proposed change rationale as text.</summary>
         public string? Rationale { get; init; }
     }
 
     private sealed record ChangeCard
     {
+        /// <summary>Gets the canonical ID of the affected card.</summary>
         public required Guid CardId { get; init; }
+        /// <summary>Gets the number of copies in the change.</summary>
         public required int Quantity { get; init; }
+        /// <summary>Gets the zone affected by the change.</summary>
         public required AgentZone Zone { get; init; }
 
         internal AgentCardQuantity ToQuantity() => new()
@@ -372,7 +379,9 @@ internal sealed class AgentCommandSession(
 
     private sealed record RollbackInput
     {
+        /// <summary>Gets the run authorized for rollback.</summary>
         public required Guid RunId { get; init; }
+        /// <summary>Gets the exact ancestor revision authorized for rollback.</summary>
         public required Guid TargetRevisionId { get; init; }
     }
 }

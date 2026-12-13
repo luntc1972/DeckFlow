@@ -41,7 +41,11 @@ internal sealed class AgentCommands : Command
     {
         const string usage = "Use agent init, status, observe, discover, preview, apply, reject, rollback, or finish.";
         return WriteAsync(command, new Request(), help ? new { Usage = usage } : null, null,
-            help ? null : new { Code = "MalformedInput", Message = usage },
+            help ? null : new
+            {
+                Code = "MalformedInput",
+                Message = usage
+            },
             help ? AgentCommandExitCodes.Ok : AgentCommandExitCodes.MalformedInput);
     }
 
@@ -135,13 +139,21 @@ internal sealed class AgentCommands : Command
         }
         catch (JsonException)
         {
-            error = new { Code = "MalformedInput", Message = "JSON does not match the command input schema." };
+            error = new
+            {
+                Code = "MalformedInput",
+                Message = "JSON does not match the command input schema."
+            };
             exitCode = AgentCommandExitCodes.MalformedInput;
         }
         catch (Exception exception)
         {
             await _stderr.WriteLineAsync($"Agent command failed ({exception.GetType().Name}).");
-            error = new { Code = "ExecutionFailure", Message = "The agent command could not complete." };
+            error = new
+            {
+                Code = "ExecutionFailure",
+                Message = "The agent command could not complete."
+            };
             exitCode = AgentCommandExitCodes.ExecutionFailure;
         }
 

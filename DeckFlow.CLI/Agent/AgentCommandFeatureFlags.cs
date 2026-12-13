@@ -9,4 +9,7 @@ internal sealed class AgentCommandFeatureFlags(IReadOnlyDictionary<string, bool>
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, bool> Snapshot() => flags;
+
+    /// <inheritdoc />
+    public Task ReloadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }

@@ -43,8 +43,11 @@ internal sealed class AgentCommandCardCatalog(IReadOnlyDictionary<Guid, AgentCom
 
     internal sealed record Card
     {
+        /// <summary>Gets the canonical name used for lookup and export.</summary>
         public required string Name { get; init; }
+        /// <summary>Gets the facts used to validate a commander.</summary>
         public AgentCommanderFacts? CommanderFacts { get; init; }
+        /// <summary>Gets the facts used to validate card legality.</summary>
         public ModularCardLegalityFacts? Legality { get; init; }
     }
 }
