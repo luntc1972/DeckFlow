@@ -11,7 +11,8 @@ internal sealed class AgentCommandCardCatalog(IReadOnlyDictionary<Guid, AgentCom
     internal const string BlobKind = "deckflow.agent.card-catalog.v2";
 
     private readonly Dictionary<string, Card> _byName =
-        cards.Values.ToDictionary(card => Normalize(card.Name), StringComparer.Ordinal);
+        cards.Values.GroupBy(card => Normalize(card.Name), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
     internal IReadOnlyDictionary<Guid, string> Names { get; } =
         cards.ToDictionary(pair => pair.Key, pair => pair.Value.Name);

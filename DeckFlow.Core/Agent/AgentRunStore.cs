@@ -441,6 +441,21 @@ public sealed partial class AgentRunStore
             return state with { IntentRevisions = result.Value!.Revisions };
         });
 
+    /// <summary>Appends an immutable card catalog extension to the current revision's run.</summary>
+    public AgentRunStoreResult<AgentRunState> AppendCatalogExtension(string runId, Guid baseRevisionId, JsonElement catalog) =>
+        Update(runId, (runDirectory, state) =>
+        {
+            EnsureCurrentRevision(state, baseRevisionId);
+            var hash = WriteBlob(runDirectory, catalog);
+            return state.CatalogExtensionHashes.Contains(hash, StringComparer.Ordinal)
+                ? state
+                : state with
+                {
+                    BlobHashes = [.. state.BlobHashes, hash],
+                    CatalogExtensionHashes = [.. state.CatalogExtensionHashes, hash]
+                };
+        });
+
     /// <summary>Reads and verifies an immutable JSON blob addressed by its lowercase SHA-256 hash.</summary>
     public AgentRunStoreResult<JsonElement> ReadBlob(string runId, string hash) =>
         WithRun(runId, (runDirectory, _) =>
@@ -879,6 +894,7 @@ public sealed partial class AgentRunStore
             SchemaVersion: 1,
             RunSpec: { SchemaVersion: 1, Authorization.Budget.Limits: not null } spec,
             BlobHashes: { } hashes,
+            CatalogExtensionHashes: { } extensions,
             Reservations: not null,
             Decisions: not null,
             RevisionHashes: { } revisions,
@@ -888,6 +904,7 @@ public sealed partial class AgentRunStore
         }
         && state.RunId == runId
         && spec.RunId == runId
+        && extensions.All(hash => hashes.Contains(hash, StringComparer.Ordinal))
         && state.CurrentRevisionId != Guid.Empty
         && state.Runtime?.ValueKind != JsonValueKind.Undefined
         && hashes.All(IsHash)

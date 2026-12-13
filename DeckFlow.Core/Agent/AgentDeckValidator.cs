@@ -207,6 +207,13 @@ public sealed partial class AgentDeckValidator
         }
     }
 
+    internal static bool IsWithinSealedPool(AgentRunSpec spec, IReadOnlyList<AgentCardQuantity> deck)
+    {
+        var failures = new List<AgentDeckValidationIssue>();
+        CheckPool(spec, Quantities(deck), MainDeckPoolLimits(spec), failures);
+        return failures.Count == 0;
+    }
+
     private static void CheckPool(AgentRunSpec spec,
         IReadOnlyDictionary<(Guid CardId, AgentZone Zone), long> quantities,
         IReadOnlyDictionary<(Guid CardId, AgentZone Zone), long>? poolLimits,

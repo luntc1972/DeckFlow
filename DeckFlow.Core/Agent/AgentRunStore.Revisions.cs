@@ -9,13 +9,14 @@ public sealed partial class AgentRunStore
     internal static string RevisionContentHash<T>(T value) =>
         Hash(CanonicalBytes(value));
 
-    internal AgentRunStoreResult<AgentReservation> ReserveRevisionProposal(string runId, Guid baseId, string? previewId = null)
+    internal AgentRunStoreResult<AgentReservation> ReserveRevisionProposal(
+        string runId, Guid baseId, string? previewId = null, bool reuseReservation = true)
     {
         AgentReservation? reservation = null;
         var result = Update(runId, (_, state) =>
         {
             EnsureCurrentRevision(state, baseId);
-            if (previewId is not null)
+            if (previewId is not null && reuseReservation)
             {
                 reservation = state.Reservations.LastOrDefault(entry => entry.PreviewKey == previewId
                     && entry.Status is AgentReservationStatus.Pending or AgentReservationStatus.Succeeded);
@@ -38,7 +39,7 @@ public sealed partial class AgentRunStore
             AgentRunStoreResult<AgentRevisionPreview>.Success(LoadRevisionPreview(runDirectory, state!, previewId)));
 
     internal AgentRunStoreResult<AgentRevisionPreview> SaveRevisionPreview(
-        string runId, AgentRevisionPreview preview, Guid? reservationId)
+        string runId, AgentRevisionPreview preview, Guid? reservationId, Guid? replaceCandidateId = null)
     {
         AgentRevisionPreview saved = preview;
         var result = Update(runId, (runDirectory, state) =>
@@ -46,8 +47,12 @@ public sealed partial class AgentRunStore
             EnsureCurrentRevision(state, preview.Changes.BaseRevisionId);
             if (reservationId.HasValue && state.RevisionPreviews.ContainsKey(preview.Id))
             {
-                saved = LoadRevisionPreview(runDirectory, state, preview.Id);
-                return state;
+                var existing = LoadRevisionPreview(runDirectory, state, preview.Id);
+                if (existing.Candidate.Revision.RevisionId != replaceCandidateId)
+                {
+                    saved = existing;
+                    return WithCompletedReservation(state, reservationId.Value, AgentReservationStatus.Succeeded);
+                }
             }
 
             if (reservationId is { } reservedId)

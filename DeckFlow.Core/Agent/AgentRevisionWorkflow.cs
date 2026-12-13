@@ -16,7 +16,17 @@ public sealed partial class AgentRevisionWorkflow(
 
     /// <summary>Previews a change set with optional untrusted proposer rationale.</summary>
     public AgentRunStoreResult<AgentRevisionPreview> Preview(
-        string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence, string? rationale)
+        string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence, string? rationale) =>
+        PreviewAsync(runId, changes, baselineEvidence, rationale, resolveCards: null).GetAwaiter().GetResult();
+
+    /// <summary>Charges a proposal before resolving any missing card facts for a pool-permitted Tune preview.</summary>
+    public async Task<AgentRunStoreResult<AgentRevisionPreview>> PreviewAsync(
+        string runId,
+        AgentRevisionChangeSet changes,
+        AgentRevisionEvidence? baselineEvidence,
+        string? rationale,
+        Func<AgentRunState, IReadOnlyList<Guid>, CancellationToken, Task<AgentRunStoreResult<AgentRevisionWorkflow>>>? resolveCards,
+        CancellationToken cancellationToken = default)
     {
         var opened = _store.Open(runId);
         if (opened.Error is { } error)
@@ -47,13 +57,26 @@ public sealed partial class AgentRevisionWorkflow(
 
         var normalized = changes with { Adds = Ordered(changes.Adds), Removes = Ordered(changes.Removes) };
         var previewId = AgentRunStore.RevisionContentHash(normalized);
+        var canResolve = resolveCards is not null && state.RunSpec.Mode == AgentMode.Tune
+            && !removalsOnly && state.RunSpec.Pool.Mode != AgentPoolMode.OriginalOnly;
+        Guid[] addedIds = canResolve ? normalized.Adds.Select(card => card.CardId).Distinct().ToArray() : [];
+        var unresolvedIds = addedIds.Where(id => !canonicalNames.ContainsKey(id)).ToArray();
         var existing = _store.ReadRevisionPreview(runId, previewId);
-        if (existing.Error != AgentErrorCode.RevisionPreviewNotFound)
+        // Earlier CLI versions could save a preview before rejecting its unresolved additions.
+        var replaceCandidateId = existing.Value is { } previous && addedIds.Length > 0
+            && previous.Candidate.Validation.Unknowns.Any(issue => issue.Reason == AgentDeckValidationReason.CanonicalIdentityUnknown
+                && Guid.TryParse(issue.Detail, out var id) && addedIds.Contains(id))
+            && AgentDeckValidator.IsWithinSealedPool(state.RunSpec, previous.Candidate.Revision.Entries)
+            ? previous.Candidate.Revision.RevisionId
+            : (Guid?)null;
+        if (existing.Error != AgentErrorCode.RevisionPreviewNotFound && replaceCandidateId is null)
         {
             return existing;
         }
 
-        var reserved = _store.ReserveRevisionProposal(runId, normalized.BaseRevisionId, previewId);
+        // Each attempt that may contact a provider must own its proposal charge.
+        var reserved = _store.ReserveRevisionProposal(runId, normalized.BaseRevisionId, previewId,
+            reuseReservation: unresolvedIds.Length == 0 && replaceCandidateId is null);
         if (reserved.Error is { } reserveError)
         {
             return Fail<AgentRevisionPreview>(reserveError, reserved.Diagnostic);
@@ -74,6 +97,32 @@ public sealed partial class AgentRevisionWorkflow(
         }
 
         var (entries, issue) = ChangeDeck(currentState.RunSpec, baseRevision.Entries, normalized);
+        var workflow = this;
+        if (resolveCards is not null && unresolvedIds.Length > 0 && issue is null
+            && AgentDeckValidator.IsWithinSealedPool(currentState.RunSpec, entries))
+        {
+            AgentRunStoreResult<AgentRevisionWorkflow> resolved;
+            try
+            {
+                resolved = await resolveCards(currentState, unresolvedIds, cancellationToken);
+            }
+            catch
+            {
+                _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
+                throw;
+            }
+
+            if (resolved.Error is { } resolutionError)
+            {
+                var failed = _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
+                return failed.Error is { } completionError
+                    ? Fail<AgentRevisionPreview>(completionError, failed.Diagnostic)
+                    : Fail<AgentRevisionPreview>(resolutionError, resolved.Diagnostic);
+            }
+
+            workflow = resolved.Value!;
+        }
+
         var candidate = new AgentDeckRevision
         {
             RevisionId = reservationId,
@@ -83,9 +132,9 @@ public sealed partial class AgentRevisionWorkflow(
             IntentRevisionId = baseRevision.IntentRevisionId,
             CreatedAt = reserved.Value.CreatedAt
         };
-        var preview = AssessPreview(currentState, previewId, normalized, baseRevision, candidate, baselineEvidence, null, issue,
+        var preview = workflow.AssessPreview(currentState, previewId, normalized, baseRevision, candidate, baselineEvidence, null, issue,
             rationale is null ? null : AgentUntrustedText.FromProvider(rationale));
-        var saved = _store.SaveRevisionPreview(runId, preview, reservationId);
+        var saved = _store.SaveRevisionPreview(runId, preview, reservationId, replaceCandidateId);
         if (saved.Error is not null)
         {
             _store.Complete(runId, reservationId, AgentReservationStatus.Failed);

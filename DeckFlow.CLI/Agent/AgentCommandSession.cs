@@ -14,8 +14,20 @@ internal sealed class AgentCommandSession(
     TimeProvider clock,
     IAgentRunRootProbe? rootProbe,
     Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
-    Func<ServiceProvider>? cardResolutionServices)
+    Func<AgentObservationRequestBudget?, ServiceProvider>? cardResolutionServices)
 {
+    internal AgentCommandSession(
+        Func<string, string?> getEnvironment,
+        TextReader stdin,
+        TimeProvider clock,
+        IAgentRunRootProbe? rootProbe,
+        Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
+        Func<ServiceProvider>? unbudgetedCardResolutionServices)
+        : this(getEnvironment, stdin, clock, rootProbe, observationFactory,
+            unbudgetedCardResolutionServices is null ? null : _ => unbudgetedCardResolutionServices())
+    {
+    }
+
     private const int MaximumRationaleLength = 2048;
     private readonly string? _dataDir = getEnvironment("MTG_DATA_DIR");
 
@@ -68,11 +80,7 @@ internal sealed class AgentCommandSession(
             Entries = input.InitialDeck,
             CreatedAt = now
         };
-        var dataDir = PrivateDataDir() ?? throw new AgentCommandException("The private run root is unavailable.",
-            AgentErrorCode.RunRootRejected);
-        using var resolverServices = cardResolutionServices?.Invoke()
-            ?? AgentToolHost.Build(new AgentToolHostOptions(AgentKnowledgeSource.Local, dataDir, AppContext.BaseDirectory, null),
-                requestBudget: null, sealedFlags: spec.ToolSettings.FeatureFlags, needsLocalKnowledge: false);
+        using var resolverServices = BuildCardResolutionServices(spec, requestBudget: null);
         var catalog = await AgentValidationComposition.ResolveCardCatalogAsync(resolverServices, input, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         request.RunId = spec.RunId.ToString("D");
@@ -94,22 +102,18 @@ internal sealed class AgentCommandSession(
         request.BaseRevisionId = changes.BaseRevisionId;
         CheckBudget(request.State!);
         using var services = BuildServices();
-        var catalog = ReadCatalog(services.GetRequiredService<AgentRunStore>(), request.State!);
+        var store = services.GetRequiredService<AgentRunStore>();
+        var catalog = ReadCatalog(store, request.State!);
         var workflow = CreateWorkflow(services, request, catalog);
-        var preview = AgentCommandException.Require(workflow.Preview(request.RunId!, new AgentRevisionChangeSet
+        var preview = AgentCommandException.Require(await workflow.PreviewAsync(request.RunId!, new AgentRevisionChangeSet
         {
             BaseRevisionId = changes.BaseRevisionId,
             Adds = changes.Adds.Select(card => card.ToQuantity()).ToArray(),
             Removes = changes.Removes.Select(card => card.ToQuantity()).ToArray()
-        }, baselineEvidence: null, rationale: changes.Rationale));
+        }, baselineEvidence: null, rationale: changes.Rationale,
+            (state, ids, token) => ResolvePreviewCardsAsync(services, request, state, ids, token), cancellationToken));
         request.PreviewId = preview.Id;
         request.RevisionId = preview.Candidate.Revision.RevisionId;
-        if (request.State!.RunSpec.Mode == AgentMode.Tune
-            && changes.Adds.FirstOrDefault(card => !catalog.Names.ContainsKey(card.CardId)) is { } unresolved)
-        {
-            throw new AgentCommandException($"The added card has no resolved evidence in this run. {unresolved.CardId:D}",
-                AgentErrorCode.RevisionEvidenceMissing);
-        }
 
         return new
         {
@@ -117,6 +121,68 @@ internal sealed class AgentCommandSession(
             preview.Evaluation,
             Untrusted = new { changes.Rationale }
         };
+    }
+
+    private async Task<AgentRunStoreResult<AgentRevisionWorkflow>> ResolvePreviewCardsAsync(
+        IServiceProvider services, Request request, AgentRunState state, IReadOnlyList<Guid> cardIds,
+        CancellationToken cancellationToken)
+    {
+        var store = services.GetRequiredService<AgentRunStore>();
+        var catalog = ReadCatalog(store, state);
+        var missing = cardIds.Where(id => !catalog.Names.ContainsKey(id)).ToArray();
+        if (missing.Length == 0)
+        {
+            return new() { Value = CreateWorkflow(services, request, catalog) };
+        }
+
+        AgentRunStoreResult<AgentRevisionWorkflow> MissingEvidence() => new()
+        {
+            Error = AgentErrorCode.RevisionEvidenceMissing,
+            Diagnostic = $"The added card has no resolved evidence in this run. {missing[0]:D}"
+        };
+
+        if (missing.Length > AgentCostTable.MaxScryfallCollectionIds)
+        {
+            return MissingEvidence();
+        }
+
+        var budget = new AgentObservationRequestBudget();
+        AgentCommandCardCatalog.Snapshot extension;
+        try
+        {
+            using var resolverServices = BuildCardResolutionServices(state.RunSpec, budget);
+            extension = await AgentValidationComposition.ResolveCardCatalogAsync(resolverServices, missing, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or InvalidOperationException or JsonException
+            || exception is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return MissingEvidence();
+        }
+
+        if (budget.Exceeded || budget.BlockedRequest || extension.Cards.Count != missing.Length)
+        {
+            return MissingEvidence();
+        }
+
+        var saved = store.AppendCatalogExtension(request.RunId!, state.CurrentRevisionId,
+            JsonSerializer.SerializeToElement(extension, AgentCommandJson.Stored));
+        if (saved.Error is { } error)
+        {
+            return new() { Error = error, Diagnostic = saved.Diagnostic };
+        }
+
+        request.State = saved.Value!;
+        return new() { Value = CreateWorkflow(services, request) };
+    }
+
+    private ServiceProvider BuildCardResolutionServices(AgentRunSpec spec, AgentObservationRequestBudget? requestBudget)
+    {
+        var dataDir = PrivateDataDir() ?? throw new AgentCommandException("The private run root is unavailable.",
+            AgentErrorCode.RunRootRejected);
+        return cardResolutionServices?.Invoke(requestBudget)
+            ?? AgentToolHost.Build(new AgentToolHostOptions(AgentKnowledgeSource.Local, dataDir, AppContext.BaseDirectory, null),
+                requestBudget, sealedFlags: spec.ToolSettings.FeatureFlags, needsLocalKnowledge: false);
     }
 
     internal object Apply(Request request, string previewId)
@@ -331,18 +397,32 @@ internal sealed class AgentCommandSession(
 
     internal static AgentCommandCardCatalog ReadCatalog(AgentRunStore store, AgentRunState state)
     {
-        foreach (var hash in state.BlobHashes)
+        var runId = state.RunId.ToString("D");
+        AgentCommandCardCatalog.Snapshot? ReadSnapshot(string hash)
         {
-            var blob = AgentCommandException.Require(store.ReadBlob(state.RunId.ToString("D"), hash));
-            if (blob.ValueKind == JsonValueKind.Object && blob.TryGetProperty("kind", out var kind)
-                && kind.ValueKind == JsonValueKind.String && kind.GetString() == AgentCommandCardCatalog.BlobKind)
+            var blob = AgentCommandException.Require(store.ReadBlob(runId, hash));
+            return blob.ValueKind == JsonValueKind.Object && blob.TryGetProperty("kind", out var kind)
+                && kind.ValueKind == JsonValueKind.String && kind.GetString() == AgentCommandCardCatalog.BlobKind
+                ? blob.Deserialize<AgentCommandCardCatalog.Snapshot>(AgentCommandJson.Stored)
+                : null;
+        }
+
+        var initial = state.BlobHashes.Except(state.CatalogExtensionHashes, StringComparer.Ordinal)
+            .Select(ReadSnapshot).FirstOrDefault(snapshot => snapshot is not null);
+        var cards = initial is null
+            ? new Dictionary<Guid, AgentCommandCardCatalog.Card>()
+            : new Dictionary<Guid, AgentCommandCardCatalog.Card>(initial.Cards);
+        foreach (var hash in state.CatalogExtensionHashes)
+        {
+            var extension = ReadSnapshot(hash)
+                ?? throw new AgentCommandException("The run's card catalog extension is invalid.", AgentErrorCode.StateCorrupt);
+            foreach (var (id, card) in extension.Cards)
             {
-                var catalog = blob.Deserialize<AgentCommandCardCatalog.Snapshot>(AgentCommandJson.Stored);
-                return new AgentCommandCardCatalog(catalog!.Cards);
+                cards.TryAdd(id, card);
             }
         }
 
-        return new AgentCommandCardCatalog(new Dictionary<Guid, AgentCommandCardCatalog.Card>());
+        return new AgentCommandCardCatalog(cards);
     }
 
     private static void ValidateCatalog(AgentCommandRunSpec input)

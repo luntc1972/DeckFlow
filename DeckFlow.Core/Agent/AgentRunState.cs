@@ -53,6 +53,9 @@ public sealed record AgentRunState
     [JsonRequired]
     public IReadOnlyList<string> BlobHashes { get; init; } = Array.Empty<string>();
 
+    /// <summary>Gets the immutable catalog extension hashes in the order they were appended.</summary>
+    public IReadOnlyList<string> CatalogExtensionHashes { get; init; } = Array.Empty<string>();
+
     /// <summary>The time of the last successful state commit.</summary>
     [JsonRequired]
     public DateTimeOffset UpdatedAt { get; init; }
@@ -90,6 +93,7 @@ public sealed record AgentRunState
         RunSpec == other.RunSpec &&
         CurrentRevisionId == other.CurrentRevisionId &&
         object.Equals(BlobHashes, other.BlobHashes) &&
+        object.Equals(CatalogExtensionHashes, other.CatalogExtensionHashes) &&
         UpdatedAt == other.UpdatedAt &&
         Nullable.Equals(Runtime, other.Runtime);
 
@@ -116,6 +120,7 @@ public sealed record AgentRunState
         hash.Add(RunSpec);
         hash.Add(CurrentRevisionId);
         hash.Add(BlobHashes);
+        hash.Add(CatalogExtensionHashes);
         hash.Add(UpdatedAt);
         hash.Add(Runtime);
         return hash.ToHashCode();
