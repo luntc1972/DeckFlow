@@ -51,7 +51,7 @@ Send one JSON object on stdin. The following shape comes from `ChangeInput`, `Ch
 
 `baseRevisionId`, `adds`, and `removes` are required. Use an empty array for either list with no entries. Each entry requires a nonempty `cardId`, a positive integer `quantity`, and a string `zone` of `MainDeck` or `CommandZone`, subject to the sealed domain constraints. `rationale` is optional, may be null, and has a 2,048-character limit. Keep stdin within 256 KiB of UTF-8 and use the exact property casing shown. Unknown and duplicate fields are rejected.
 
-In tune mode, preview may resolve an added card ID missing from the stored catalog through Scryfall if the sealed pool allows the addition and the run authorizes Scryfall. Resolution uses at most four nested requests per preview. Preview charges one proposal before requesting resolution. If resolution fails, preview returns `RevisionEvidenceMissing` and retains the charge.
+An eligible tune preview can resolve added card IDs missing from the stored catalog when the sealed pool allows the additions. Preview charges one proposal before attempting resolution. Resolution requires sealed Scryfall `CardId` and `CardName` authorization. If either permission is missing, preview returns `UnsupportedProvider` before any provider request. Resolution handles at most 75 distinct unlisted IDs and uses at most four nested requests per preview. More than 75 unlisted IDs returns `RevisionEvidenceMissing` before any provider request. A resolution failure also returns `RevisionEvidenceMissing`. If persisting the resolved catalog fails, preview returns the store's error code. Each of these failures retains the proposal charge.
 
 ## Result and exit status
 
