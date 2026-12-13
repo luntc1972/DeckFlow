@@ -449,6 +449,7 @@ public sealed class AgentCommandTests
         Assert.IsType<AgentObservationTaggerLookup>(Assert.Single(services.GetServices<IScryfallTaggerLookupService>()));
         Assert.IsType<AgentObservationTaggerTransport>(Assert.Single(services.GetServices<IScryfallTaggerHttpClient>()));
         Assert.IsType<AgentObservationEdhTop16>(Assert.Single(services.GetServices<IEdhTop16Client>()));
+        Assert.IsType<AgentObservationMechanicLookup>(Assert.Single(services.GetServices<IMechanicLookupService>()));
         Assert.Null(services.GetService<EdhrecCardLookup>());
         Assert.Null(services.GetService<ScryfallTaggerHttpClient>());
     }
