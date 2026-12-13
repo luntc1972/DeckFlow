@@ -19,26 +19,26 @@ internal static class CutLabSimPlanRoleMapper
         {
             switch (key)
             {
-                case "payoffs" when permanent:
+                case CutLabRoleKeys.Payoffs when permanent:
                     roles |= PlanRole.Payoff;
                     break;
-                case "wincons":
+                case CutLabRoleKeys.Wincons:
                     roles |= PlanRole.TutorCombo;
                     if (permanent)
                     {
                         roles |= PlanRole.Payoff;
                     }
                     break;
-                case "engines":
-                case "draw" when permanent:
+                case CutLabRoleKeys.Engines:
+                case CutLabRoleKeys.Draw when permanent:
                     roles |= PlanRole.Engine;
                     break;
-                case "tutor":
+                case CutLabRoleKeys.Tutor:
                     roles |= PlanRole.TutorCombo;
                     break;
-                case "interaction-targeted":
-                case "interaction-mass":
-                case "protection":
+                case CutLabRoleKeys.InteractionTargeted:
+                case CutLabRoleKeys.InteractionMass:
+                case CutLabRoleKeys.Protection:
                     isInteractionSpell = true;
                     if (permanent)
                     {

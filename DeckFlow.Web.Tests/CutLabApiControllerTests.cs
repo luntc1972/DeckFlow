@@ -2322,6 +2322,7 @@ public sealed class CutLabApiControllerTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             Calls++;
@@ -2345,6 +2346,7 @@ public sealed class CutLabApiControllerTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             Calls++;
@@ -2360,6 +2362,7 @@ public sealed class CutLabApiControllerTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             Calls++;

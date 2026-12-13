@@ -93,14 +93,14 @@ public sealed class CutLabRoleEditServiceTests
             TargetLands = 29,
         };
 
-        public Task<CutLabSimulationResult> BuildSnapshotResult(IReadOnlyList<CutLabPoolCard> workingList, string? playExperience, int? trialsOverride = 4000, string? poolKey = null, CutLabGoalSettings? goals = null, IReadOnlyList<CutLabRoleOverride>? roleOverrides = null, CancellationToken cancellationToken = default)
+        public Task<CutLabSimulationResult> BuildSnapshotResult(IReadOnlyList<CutLabPoolCard> workingList, string? playExperience, int? trialsOverride = 4000, string? poolKey = null, CutLabGoalSettings? goals = null, IReadOnlyList<CutLabRoleOverride>? roleOverrides = null, CutLabSimRoles? simRoles = null, CancellationToken cancellationToken = default)
         {
             Calls.Add((workingList, trialsOverride, poolKey));
             if (Failure is not null) throw Failure;
             return Task.FromResult(Result);
         }
 
-        public Task<CutLabMetricSnapshot> BuildSnapshot(IReadOnlyList<CutLabPoolCard> workingList, string? playExperience, int? trialsOverride = 4000, string? poolKey = null, CutLabGoalSettings? goals = null, IReadOnlyList<CutLabRoleOverride>? roleOverrides = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<CutLabProposalDeltas> ComputeProposalDeltas(IReadOnlyList<CutLabPoolCard> currentWorkingList, string candidateCardName, string? playExperience, int? trialsOverride = 4000, string? poolKey = null, CutLabGoalSettings? goals = null, IReadOnlyList<CutLabRoleOverride>? roleOverrides = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CutLabMetricSnapshot> BuildSnapshot(IReadOnlyList<CutLabPoolCard> workingList, string? playExperience, int? trialsOverride = 4000, string? poolKey = null, CutLabGoalSettings? goals = null, IReadOnlyList<CutLabRoleOverride>? roleOverrides = null, CutLabSimRoles? simRoles = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CutLabProposalDeltas> ComputeProposalDeltas(IReadOnlyList<CutLabPoolCard> currentWorkingList, string candidateCardName, string? playExperience, int? trialsOverride = 4000, string? poolKey = null, CutLabGoalSettings? goals = null, IReadOnlyList<CutLabRoleOverride>? roleOverrides = null, CutLabSimRoles? simRoles = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

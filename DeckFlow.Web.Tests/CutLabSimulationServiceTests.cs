@@ -10,6 +10,7 @@ using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using RestSharp;
 using Xunit;
@@ -791,13 +792,459 @@ public sealed class CutLabSimulationServiceTests
         Assert.Equal(0, provider.Lookups);
     }
 
+    /// <summary>A null carrier preserves the legacy result even with the final-role flag enabled.</summary>
+    [Fact]
+    public async Task FinalRoles_NullSimRoles_FlagsUnchanged()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, flags, _, _) = CreateTagSimulation(logger);
+        await service.BuildSnapshotResult(pool, "cEDH", 32, poolKey: "legacy-off");
+        flags.Flags[CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = true;
+        await service.BuildSnapshotResult(pool, "cEDH", 32, poolKey: "legacy-on", simRoles: null);
+
+        Assert.Equal(2, logger.Traces.Count);
+        Assert.All(logger.Traces, trace => Assert.Equal("legacy", trace["Mode"]));
+        Assert.Equal(TraceSpells(logger.Traces[0]), TraceSpells(logger.Traces[1]));
+    }
+
+    /// <summary>Every simulated spell receives the mapper's flags for its displayed roles and type.</summary>
+    [Fact]
+    public async Task FinalRoles_FlagOn_EveryCardMatchesMapper()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, flags, _, _) = CreateTagSimulation(logger);
+        flags.Flags[CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = true;
+        flags.Flags[CutLabTagRoleMerger.OracleTagRolesFlagKey] = true;
+        var roles = FinalRoles(pool, ["draw", "interaction-targeted", "wincons"]);
+
+        await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: roles);
+
+        var expected = pool.Where(card => !card.TypeLine.Contains("Land", StringComparison.Ordinal)).Select(card =>
+        {
+            var (planRoles, interaction) = CutLabSimPlanRoleMapper.Map(roles.RolesFor(card.Name)!, card.TypeLine);
+            return $"{card.Name}:{planRoles}:{interaction}";
+        });
+        Assert.Equal(expected.Order(StringComparer.Ordinal), TraceSpells(Assert.Single(logger.Traces)).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>A role already present in the carrier survives a separately supplied removal override.</summary>
+    [Fact]
+    public async Task FinalRoles_FlagOn_OverrideIgnoredOutsideRoles()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, flags, _, _) = CreateTagSimulation(logger);
+        flags.Flags[CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = true;
+        var roles = FinalRoles(pool, ["draw"]);
+
+        await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: roles,
+            roleOverrides: [new CutLabRoleOverride { Name = "Filler 01", Removed = ["draw"] }]);
+
+        Assert.Contains("Filler 01:Engine:False", TraceSpells(Assert.Single(logger.Traces)));
+    }
+
+    /// <summary>Names absent from the carrier receive no plan flags and share one warning per operation.</summary>
+    [Fact]
+    public async Task FinalRoles_FlagOn_MissingCard_NoFlagsAndWarns()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, flags, _, _) = CreateTagSimulation(logger);
+        flags.Flags[CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = true;
+        var roles = FinalRoles(pool.Where(card => card.Name is not ("Filler 01" or "Filler 02")).ToArray(), ["draw"]);
+
+        await service.ComputeProposalDeltas(pool, "Filler 03", "cEDH", 32, simRoles: roles);
+
+        foreach (var trace in logger.Traces)
+        {
+            Assert.Contains("Filler 01:None:False", TraceSpells(trace));
+            Assert.Contains("Filler 02:None:False", TraceSpells(trace));
+        }
+        Assert.Equal(2, logger.Traces.Count);
+        string warning = Assert.Single(logger.Warnings);
+        Assert.Contains("Filler 01", warning);
+        Assert.Contains("Filler 02", warning);
+    }
+
+    /// <summary>An instant with a win condition role contributes only the tutor/combo flag.</summary>
+    [Fact]
+    public async Task FinalRoles_FlagOn_WinconsInstant_TutorComboOnly()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, flags, _, _) = CreateTagSimulation(logger);
+        flags.Flags[CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = true;
+        var roles = FinalRoles(pool, ["wincons"]);
+
+        await service.BuildSnapshot(pool, "cEDH", 32, simRoles: roles);
+
+        var instant = pool.First(card => card.TypeLine == "Instant");
+        Assert.Contains($"{instant.Name}:TutorCombo:False", TraceSpells(Assert.Single(logger.Traces)));
+    }
+
+    /// <summary>Different role fingerprints partition result, snapshot and delta entries.</summary>
+    [Fact]
+    public async Task CacheKeys_FinalRolesOn_FingerprintChange_Recomputes()
+    {
+        var (service, pool, _, _, cache) = CreateTagSimulation();
+        var first = FinalRoles(pool, ["draw"], fingerprint: "first");
+        var second = FinalRoles(pool, ["wincons"], fingerprint: "second");
+
+        await AssertSeparateFinalRoleCaches(service, cache, pool, pool, first, second);
+    }
+
+    /// <summary>An explicit null carrier uses the exact legacy cache identities.</summary>
+    [Fact]
+    public async Task CacheKeys_NullSimRoles_IdenticalToCurrent()
+    {
+        var (service, pool, flags, _, cache) = CreateTagSimulation();
+        flags.Flags[CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = true;
+        string key = CutLabResolvedCardCache.ComputePoolKey(pool);
+        var result = await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: null);
+        var snapshot = await service.BuildSnapshot(pool, "cEDH", 32, simRoles: null);
+        var deltas = await service.ComputeProposalDeltas(pool, "Filler 01", "cEDH", 32, simRoles: null);
+
+        Assert.True(cache.TryGetResult(key, "cEDH", 32, out var cachedResult));
+        Assert.True(cache.TryGetSnapshot(key, "cEDH", 32, out var cachedSnapshot));
+        Assert.True(cache.TryGet(key, "Filler 01", "cEDH", out var cachedDeltas, 32));
+        Assert.Same(result, cachedResult);
+        Assert.Same(snapshot, cachedSnapshot);
+        Assert.Same(deltas, cachedDeltas);
+    }
+
+    /// <summary>Degraded operations rebuild on repeated calls and leave simulation caches empty.</summary>
+    [Fact]
+    public async Task FinalRoles_Degraded_BypassesCaches()
+    {
+        TestPool pool = BuildCedhPool();
+        var cache = new CutLabDeltaCache();
+        var resolved = new CutLabResolvedCardCache();
+        int builds = 0;
+        var service = new CutLabSimulationService(resolved, cache, new FakeResolver(pool.Cards),
+            NullLogger<CutLabSimulationService>.Instance,
+            (_, _, _, _, _) => new(),
+            (_, _, _, _, _) => { builds++; return new(); });
+        var roles = FinalRoles(pool.WorkingList, []) with { Degraded = true };
+
+        for (int run = 0; run < 2; run++)
+        {
+            await service.BuildSnapshotResult(pool.WorkingList, "cEDH", 32, simRoles: roles);
+            await service.BuildSnapshot(pool.WorkingList, "cEDH", 32, simRoles: roles);
+            await service.ComputeProposalDeltas(pool.WorkingList, "Filler 01", "cEDH", 32, simRoles: roles);
+        }
+
+        Assert.Equal(8, builds);
+        Assert.False(resolved.TryGet(CutLabResolvedCardCache.ComputePoolKey(pool.WorkingList), out _));
+        AssertNoSimulationCacheEntries(cache, pool.WorkingList, roles);
+    }
+
+    /// <summary>An unresolved role context entry with resolvable simulator facts bypasses caches and maps empty roles.</summary>
+    [Fact]
+    public async Task FinalRoles_UnresolvedCardInRoles_BypassesCaches()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, _, _, cache) = CreateTagSimulation(logger);
+        var roles = FinalRoles(pool, []);
+        var context = new CutLabAnalysisContext([], roles.RolesByNormalizedName, new Dictionary<string, int>(), 0,
+            ManabaseMode.Casual, new CutLabClassificationContext([], true, true,
+                new Dictionary<string, IReadOnlyList<string>>(), new Dictionary<string, CutLabCardComboMembership>()), [])
+        {
+            UnresolvedCardNames = new HashSet<string> { "filler 01" },
+        };
+        var degraded = CutLabSimRoles.From(context);
+
+        Assert.True(degraded.Degraded);
+        var first = await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: degraded);
+        var second = await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: degraded);
+
+        Assert.NotSame(first, second);
+        Assert.Empty(logger.Warnings);
+        Assert.All(logger.Traces, trace =>
+        {
+            Assert.Equal("bypass", trace["CacheHit"]);
+            Assert.Contains("Filler 01:None:False", TraceSpells(trace));
+        });
+        Assert.Equal(2, logger.Traces.Count);
+        AssertNoSimulationCacheEntries(cache, pool, degraded);
+    }
+
+    /// <summary>The carrier selects final-role mode even when the flag cache explicitly disables it.</summary>
+    [Fact]
+    public async Task FinalRoles_SimRolesSupplied_FlagCacheOff_StillUsesRoles()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, flags, _, _) = CreateTagSimulation(logger);
+        flags.Flags[CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = false;
+
+        await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: FinalRoles(pool, ["draw"]));
+
+        var trace = Assert.Single(logger.Traces);
+        Assert.Equal("final", trace["Mode"]);
+        Assert.Contains("Filler 01:Engine:False", TraceSpells(trace));
+    }
+
+    /// <summary>Missing card facts still throw without storing simulation entries or discarding negative resolution.</summary>
+    [Fact]
+    public async Task FinalRoles_UnresolvedCard_FailsAsToday_NoResultSnapshotOrDeltaCached()
+    {
+        TestPool pool = BuildCedhPool();
+        var resolved = new CutLabResolvedCardCache();
+        var cache = new CutLabDeltaCache();
+        var roles = FinalRoles(pool.WorkingList, []);
+        int builds = 0;
+        var service = new CutLabSimulationService(resolved, cache, new FakeResolver([]),
+            NullLogger<CutLabSimulationService>.Instance,
+            (_, _, _, _, _) => { builds++; return new(); },
+            (_, _, _, _, _) => { builds++; return new(); });
+        var legacy = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => CreateService(new FakeResolver([])).BuildSnapshot(pool.WorkingList, "cEDH", 32, simRoles: null));
+
+        var resultError = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.BuildSnapshotResult(pool.WorkingList, "cEDH", 32, simRoles: roles));
+        var snapshotError = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.BuildSnapshot(pool.WorkingList, "cEDH", 32, simRoles: roles));
+        var deltaError = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.ComputeProposalDeltas(pool.WorkingList, "Filler 01", "cEDH", 32, simRoles: roles));
+
+        Assert.Equal(legacy.Message, resultError.Message);
+        Assert.Equal(legacy.Message, snapshotError.Message);
+        Assert.Equal(legacy.Message, deltaError.Message);
+        Assert.Equal(0, builds);
+        Assert.True(resolved.IsKnownMissing(pool.WorkingList[0].Name));
+        AssertNoSimulationCacheEntries(cache, pool.WorkingList, roles);
+    }
+
+    /// <summary>A debug miss reports the assigned spells and the exact result key's short hash.</summary>
+    [Fact]
+    public async Task PlanRolesTrace_DebugEnabled_LogsAssignedFlags()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, _, _, _) = CreateTagSimulation(logger);
+        var roles = FinalRoles(pool, ["draw"]);
+        using var activity = new System.Diagnostics.Activity("simulation-test")
+            .SetIdFormat(System.Diagnostics.ActivityIdFormat.W3C).Start();
+        CutLabRoleOverride[] overrides = [new() { Name = "Filler 01", Removed = ["draw"] }];
+
+        await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: roles, roleOverrides: overrides);
+
+        var trace = Assert.Single(logger.Traces);
+        AssertTrace(trace, "BuildSnapshotResult", "single", "miss", pool, roles);
+        Assert.Equal(activity.TraceId.ToString(), trace["RequestId"]?.ToString());
+        Assert.Contains("Cut Lab Commander", trace["Commanders"]?.ToString());
+        Assert.Contains("Filler 01", trace["Overrides"]?.ToString());
+        Assert.Contains("Filler 01:Engine:False", TraceSpells(trace));
+    }
+
+    /// <summary>A snapshot hit logs once without repeating any spell assignments.</summary>
+    [Fact]
+    public async Task PlanRolesTrace_CacheHit_LoggedWithoutSpells()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, _, _, _) = CreateTagSimulation(logger);
+        var roles = FinalRoles(pool, []);
+
+        await service.BuildSnapshot(pool, "cEDH", 32, simRoles: roles);
+        logger.Traces.Clear();
+        await service.BuildSnapshot(pool, "cEDH", 32, simRoles: roles);
+
+        var trace = Assert.Single(logger.Traces);
+        AssertTrace(trace, "BuildSnapshot", "single", "hit", pool, roles);
+        Assert.Empty(TraceSpells(trace));
+    }
+
+    /// <summary>The plan-role trace is disabled at the default logging level.</summary>
+    [Fact]
+    public async Task PlanRolesTrace_DebugDisabled_NoLog()
+    {
+        var logger = new SimTraceLogger(debugEnabled: false);
+        var (service, pool, _, _, _) = CreateTagSimulation(logger);
+
+        await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: FinalRoles(pool, []));
+
+        Assert.Empty(logger.Traces);
+    }
+
+    /// <summary>Delta traces distinguish the cached before snapshot from the freshly simulated after list.</summary>
+    [Fact]
+    public async Task PlanRolesTrace_Deltas_LogsBeforeAndAfterListsAfterLookup()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, _, _, _) = CreateTagSimulation(logger);
+        var roles = FinalRoles(pool, []);
+        var after = WithoutCandidate(pool);
+
+        await service.BuildSnapshot(pool, "cEDH", 32, simRoles: roles);
+        logger.Traces.Clear();
+        await service.ComputeProposalDeltas(pool, "Filler 01", "cEDH", 32, simRoles: roles);
+
+        Assert.Collection(logger.Traces, beforeTrace =>
+        {
+            AssertTrace(beforeTrace, "ComputeProposalDeltas", "before", "hit", pool, roles);
+            Assert.Empty(TraceSpells(beforeTrace));
+        }, afterTrace =>
+        {
+            AssertTrace(afterTrace, "ComputeProposalDeltas", "after", "miss", after, roles);
+            Assert.NotEmpty(TraceSpells(afterTrace));
+        });
+    }
+
+    /// <summary>A delta-cache hit records both list identities without any spell assignments.</summary>
+    [Fact]
+    public async Task PlanRolesTrace_DeltaCacheHit_LogsBothListsAsDelta()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, _, _, _) = CreateTagSimulation(logger);
+        var roles = FinalRoles(pool, []);
+
+        var first = await service.ComputeProposalDeltas(pool, "Filler 01", "cEDH", 32, simRoles: roles);
+        logger.Traces.Clear();
+        Assert.Same(first, await service.ComputeProposalDeltas(pool, "Filler 01", "cEDH", 32, simRoles: roles));
+
+        Assert.Collection(logger.Traces,
+            trace => AssertTrace(trace, "ComputeProposalDeltas", "before", "delta", pool, roles),
+            trace => AssertTrace(trace, "ComputeProposalDeltas", "after", "delta", WithoutCandidate(pool), roles));
+        Assert.All(logger.Traces, trace => Assert.Empty(TraceSpells(trace)));
+    }
+
+    /// <summary>Degraded roles still drive the simulation despite an existing complete result at the same key.</summary>
+    [Fact]
+    public async Task FinalRoles_DegradedRolesResolvableFacts_Simulates_NoCache()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, _, _, cache) = CreateTagSimulation(logger);
+        var complete = FinalRoles(pool, ["draw"]);
+        var cached = await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: complete);
+        logger.Traces.Clear();
+
+        var degraded = complete with { Degraded = true };
+        var fresh = await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: degraded);
+
+        Assert.NotSame(cached, fresh);
+        var trace = Assert.Single(logger.Traces);
+        Assert.Equal("bypass", trace["CacheHit"]);
+        Assert.Contains("Filler 01:Engine:False", TraceSpells(trace));
+        Assert.True(cache.TryGetResult(FinalRoleKey(pool, complete), "cEDH", 32, out var stillCached));
+        Assert.Same(cached, stillCached);
+    }
+
+    /// <summary>Different commanders partition all final-role keys even with oracle tag roles disabled.</summary>
+    [Fact]
+    public async Task CacheKeys_FinalRolesOnTagRolesOff_DifferentCommanders_DoNotShare()
+    {
+        var (service, pool, flags, _, cache) = CreateTagSimulation();
+        flags.Flags[CutLabTagRoleMerger.OracleTagRolesFlagKey] = false;
+        var roles = FinalRoles(pool, []);
+        var reassigned = pool.Select(card => card with { IsCommander = card.Name == "Filler 01" }).ToArray();
+        Assert.Equal(CutLabResolvedCardCache.ComputePoolKey(pool), CutLabResolvedCardCache.ComputePoolKey(reassigned));
+
+        await AssertSeparateFinalRoleCaches(service, cache, pool, reassigned, roles, roles);
+    }
+
+    private static CutLabSimRoles FinalRoles(IReadOnlyList<CutLabPoolCard> pool, IReadOnlyList<string> fillerRoles,
+        string fingerprint = "test-roles") =>
+        new(pool.ToDictionary(card => CutLabCardNames.Normalize(card.Name),
+            card => card.Name == "Filler 01" || card.TypeLine == "Instant" ? fillerRoles : []), fingerprint, false);
+
+    private static string FinalRoleKey(IReadOnlyList<CutLabPoolCard> pool, CutLabSimRoles roles) =>
+        CutLabResolvedCardCache.ComputePoolKey(pool) + "|simRoles:" + roles.Fingerprint + "|cmd:" +
+        string.Join(',', pool.Where(card => card.IsCommander).Select(card => CutLabCardNames.Normalize(card.Name))
+            .Order(StringComparer.Ordinal));
+
+    private static CutLabPoolCard[] WithoutCandidate(IReadOnlyList<CutLabPoolCard> pool) =>
+        pool.Where(card => card.Name != "Filler 01").ToArray();
+
+    private static void AssertNoSimulationCacheEntries(CutLabDeltaCache cache, IReadOnlyList<CutLabPoolCard> pool,
+        CutLabSimRoles roles)
+    {
+        foreach (var list in new[] { pool, WithoutCandidate(pool) })
+        {
+            string key = FinalRoleKey(list, roles);
+            Assert.False(cache.TryGetResult(key, "cEDH", 32, out _));
+            Assert.False(cache.TryGetSnapshot(key, "cEDH", 32, out _));
+            Assert.False(cache.TryGet(key, "Filler 01", "cEDH", out _, 32));
+        }
+    }
+
+    private static async Task AssertSeparateFinalRoleCaches(CutLabSimulationService service, CutLabDeltaCache cache,
+        IReadOnlyList<CutLabPoolCard> firstPool, IReadOnlyList<CutLabPoolCard> secondPool,
+        CutLabSimRoles firstRoles, CutLabSimRoles secondRoles)
+    {
+        var firstSnapshot = await service.BuildSnapshot(firstPool, "cEDH", 32, simRoles: firstRoles);
+        var firstResult = await service.BuildSnapshotResult(firstPool, "cEDH", 32, simRoles: firstRoles);
+        var firstDeltas = await service.ComputeProposalDeltas(firstPool, "Filler 01", "cEDH", 32, simRoles: firstRoles);
+        var secondSnapshot = await service.BuildSnapshot(secondPool, "cEDH", 32, simRoles: secondRoles);
+        var secondResult = await service.BuildSnapshotResult(secondPool, "cEDH", 32, simRoles: secondRoles);
+        var secondDeltas = await service.ComputeProposalDeltas(secondPool, "Filler 01", "cEDH", 32, simRoles: secondRoles);
+
+        Assert.NotSame(firstSnapshot, secondSnapshot);
+        Assert.NotSame(firstResult, secondResult);
+        Assert.NotSame(firstDeltas, secondDeltas);
+        string firstKey = FinalRoleKey(firstPool, firstRoles);
+        string secondKey = FinalRoleKey(secondPool, secondRoles);
+        Assert.True(cache.TryGetResult(firstKey, "cEDH", 32, out var cachedFirstResult));
+        Assert.True(cache.TryGetResult(secondKey, "cEDH", 32, out var cachedSecondResult));
+        Assert.Same(firstResult, cachedFirstResult);
+        Assert.Same(secondResult, cachedSecondResult);
+        Assert.True(cache.TryGet(firstKey, "Filler 01", "cEDH", out var cachedFirstDeltas, 32));
+        Assert.True(cache.TryGet(secondKey, "Filler 01", "cEDH", out var cachedSecondDeltas, 32));
+        Assert.Same(firstDeltas, cachedFirstDeltas);
+        Assert.Same(secondDeltas, cachedSecondDeltas);
+        Assert.True(cache.TryGetSnapshot(firstKey, "cEDH", 32, out var firstBefore));
+        Assert.True(cache.TryGetSnapshot(secondKey, "cEDH", 32, out var secondBefore));
+        Assert.True(cache.TryGetSnapshot(FinalRoleKey(WithoutCandidate(firstPool), firstRoles), "cEDH", 32, out var firstAfter));
+        Assert.True(cache.TryGetSnapshot(FinalRoleKey(WithoutCandidate(secondPool), secondRoles), "cEDH", 32, out var secondAfter));
+        Assert.NotSame(firstBefore, secondBefore);
+        Assert.NotSame(firstAfter, secondAfter);
+    }
+
+    private static void AssertTrace(IReadOnlyDictionary<string, object?> trace, string operation, string listRole,
+        string cacheHit, IReadOnlyList<CutLabPoolCard> pool, CutLabSimRoles roles)
+    {
+        Assert.Equal(operation, trace["Operation"]);
+        Assert.Equal(listRole, trace["ListRole"]);
+        Assert.Equal("final", trace["Mode"]);
+        Assert.Equal(cacheHit, trace["CacheHit"]);
+        Assert.Equal(CutLabResolvedCardCache.ComputePoolKey(pool), trace["ListFingerprint"]);
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(FinalRoleKey(pool, roles))));
+        string key = Assert.IsType<string>(trace["CacheKey"]);
+        Assert.InRange(key.Length, 8, 16);
+        Assert.StartsWith(key, hash, StringComparison.Ordinal);
+    }
+
+    private static string[] TraceSpells(IReadOnlyDictionary<string, object?> trace) =>
+        (trace["Spells"]?.ToString() ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
+
+    private sealed class SimTraceLogger(bool debugEnabled = true) : ILogger<CutLabSimulationService>
+    {
+        public List<IReadOnlyDictionary<string, object?>> Traces { get; } = [];
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning || (debugEnabled && logLevel == LogLevel.Debug);
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+            if (logLevel == LogLevel.Debug && state is IEnumerable<KeyValuePair<string, object?>> fields)
+            {
+                var trace = fields.ToDictionary(pair => pair.Key, pair => pair.Value);
+                if (trace.ContainsKey("ListRole"))
+                {
+                    Traces.Add(trace);
+                }
+            }
+        }
+    }
+
     /// <summary>Runs the simulator plan-role projection with explicit tag and override inputs.</summary>
     private static ManabaseDeck InvokeTagPlanRoles(ManabaseDeck deck, IReadOnlyList<CardFact> facts,
         IReadOnlyList<CutLabRoleOverride>? overrides, IReadOnlyDictionary<string, IReadOnlyList<string>>? tagRoles)
     {
         var method = typeof(CutLabSimulationService).GetMethod("TagPlanRoles",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-        return (ManabaseDeck)method.Invoke(null, [deck, facts, ManabaseMode.Cedh, overrides, tagRoles])!;
+        return (ManabaseDeck)method.Invoke(null, [deck, facts, ManabaseMode.Cedh, overrides, tagRoles, null, null])!;
     }
 
     /// <summary>Projects a single spell using the tag roles contributed by the index.</summary>
@@ -819,7 +1266,7 @@ public sealed class CutLabSimulationServiceTests
 
     /// <summary>Creates a simulation whose only engine role comes from an oracle tag.</summary>
     private static (CutLabSimulationService Service, IReadOnlyList<CutLabPoolCard> Pool, FakeFeatureFlagCache Flags,
-        DrawTagProvider Provider, CutLabDeltaCache Cache) CreateTagSimulation()
+        DrawTagProvider Provider, CutLabDeltaCache Cache) CreateTagSimulation(ILogger<CutLabSimulationService>? logger = null)
     {
         TestPool pool = BuildCedhPool();
         var provider = new DrawTagProvider();
@@ -832,7 +1279,7 @@ public sealed class CutLabSimulationServiceTests
             _ => card,
         }).ToArray());
         var service = new CutLabSimulationService(new CutLabResolvedCardCache(), cache, resolver,
-            NullLogger<CutLabSimulationService>.Instance, new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            logger ?? NullLogger<CutLabSimulationService>.Instance, new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
             provider, flags);
         return (service, pool.WorkingList.Where(card => card.Name != "Value Engine").ToArray(), flags, provider, cache);
     }
