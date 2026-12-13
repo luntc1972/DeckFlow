@@ -104,7 +104,6 @@ public partial class Harvest
     private int _lastAddCount { get => SessionState.LastAddCount; set => SessionState.LastAddCount = value; }
     private string _lastAddInput { get => SessionState.LastAddInput; set => SessionState.LastAddInput = value; }
     private List<VideoViewModel> _queueVideos => SessionState.QueueVideos;
-    private int _queueRowsVersion;
     private bool _allQueueSelected { get => SessionState.AllQueueSelected; set => SessionState.AllQueueSelected = value; }
 
     // ── Section 3 harvest state ──────────────────────────────────────────────
@@ -223,12 +222,14 @@ public partial class Harvest
                 : null;
 
             // Why: keep the previous result available until all badges and exclusions are resolved.
+            // Resolve badges at list-build time (HARV-03).
+            var statuses = await StatusResolver.ResolveStatusesAsync(videos.Select(v => v.VideoId).ToArray(), pageToken);
+            pageToken.ThrowIfCancellationRequested();
+
             var candidates = new List<VideoViewModel>();
-            // Resolve badges for each video at list-build time (HARV-03).
             foreach (var v in videos)
             {
-                var status = await StatusResolver.ResolveStatusAsync(v.VideoId, pageToken);
-                pageToken.ThrowIfCancellationRequested();
+                var status = statuses[v.VideoId];
                 candidates.Add(new VideoViewModel(v.VideoId, v.Url, v.Title, v.PublishedUtc, status, v.ChannelId, v.ChannelTitle)
                 {
                     CreatorRef = browseCreatorRef,
@@ -398,7 +399,7 @@ public partial class Harvest
 
         try
         {
-            await SkippedStore.AddSkipAsync(vm.VideoId, null);
+            await ExclusionCoordinator.SkipVideoAsync(vm.VideoId);
             // Why: once the row action succeeds, any earlier row-action error is stale.
             _blockError = string.Empty;
             _pendingActionError = false;
@@ -451,7 +452,6 @@ public partial class Harvest
             var result = await QueueCoordinator.FetchQueueAdditionsAsync(rawLines, _queueVideos, limit, pageToken);
             pageToken.ThrowIfCancellationRequested();
             _queueVideos.AddRange(result.AddedVideos);
-            _queueRowsVersion++;
             _lastAddCount = result.AddedCount;
             _pasteQueueText = string.Empty;
         }
@@ -483,7 +483,6 @@ public partial class Harvest
     private void RemoveFromQueue(VideoViewModel vm)
     {
         QueueCoordinator.RemoveFromQueue(_queueVideos, vm);
-        _queueRowsVersion++;
     }
 
     private void ToggleAllQueueSelections()
@@ -1449,33 +1448,19 @@ public partial class Harvest
 
     private async Task RefreshBadgesAsync(IReadOnlyList<string> videoIds, CancellationToken cancellationToken = default)
     {
-        List<VideoViewModel>? channelRows = null;
-        Dictionary<string, VideoViewModel>? channelById = null;
-        Dictionary<string, VideoViewModel>? queueById = null;
-        var queueRowsVersion = _queueRowsVersion;
+        var statuses = await StatusResolver.ResolveStatusesAsync(videoIds, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        foreach (var videoId in videoIds)
+        // Why: runner refreshes still update session-backed rows after the page is disposed.
+        // The UI can replace browse results or edit the queue while a status lookup awaits.
+        var channelById = IndexBadgeRows(_channelVideos);
+        var queueById = IndexBadgeRows(_queueVideos);
+        foreach (var (videoId, newStatus) in statuses)
         {
-            var newStatus = await StatusResolver.ResolveStatusAsync(videoId, cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            // The UI can replace browse results or edit the queue while a status lookup awaits.
-            if (channelById is null || !ReferenceEquals(channelRows, _channelVideos))
-            {
-                channelRows = _channelVideos;
-                channelById = IndexBadgeRows(channelRows);
-            }
-
             var channelVm = channelById.GetValueOrDefault(videoId);
             if (channelVm is not null)
             {
                 channelVm.Status = newStatus;
-            }
-
-            if (queueById is null || queueRowsVersion != _queueRowsVersion || _disposed)
-            {
-                queueRowsVersion = _queueRowsVersion;
-                queueById = IndexBadgeRows(_queueVideos);
             }
 
             var queueVm = queueById.GetValueOrDefault(videoId);
@@ -1528,7 +1513,7 @@ public partial class Harvest
             // Why: Task.Run moves the destructive orchestrator call off the Blazor sync context.
             // BlockVideoAsync owns block-first/delete-second ordering — never call a store delete directly.
             var result = await Task.Run(
-                () => CreatorCoordinator.BlockVideoAsync(vm.VideoId, progress, blockCts.Token),
+                () => ExclusionCoordinator.BlockVideoAsync(vm.VideoId, progress, blockCts.Token),
                 blockCts.Token);
 
             if (result.Success)

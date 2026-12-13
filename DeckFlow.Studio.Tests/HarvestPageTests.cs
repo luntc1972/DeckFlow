@@ -777,6 +777,8 @@ namespace DeckFlow.Studio.Tests
             var blocked = new MapBlockedStore();
             var distill = new RecordingDistillOrchestrator { Pending = new[] { Pending(videoId) } };
             var (cut, maint) = RenderPending(distill, blocked: blocked, skipped: skipped);
+            var sessionState = Services.GetRequiredService<HarvestSessionState>();
+            var initialVersion = sessionState.Version;
 
             if (block)
             {
@@ -799,6 +801,7 @@ namespace DeckFlow.Studio.Tests
                     Assert.Equal(videoId, Assert.Single(skipped.AddCalls));
                 }
 
+                Assert.Equal(initialVersion + 1, sessionState.Version);
                 Assert.Empty(cut.FindAll($"input[aria-label='Select {videoId}']"));
             });
 
@@ -976,6 +979,50 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Fact]
+        public async Task Harvest_BadgeRefreshCompletingAfterDisposalUpdatesSessionRow()
+        {
+            const string videoId = "browse-video";
+            var runner = new HarvestJobRunner();
+            var blocked = new MapBlockedStore();
+            var index = new MapSiteIndexStore();
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid(videoId, "Browse title") }, blocked, index, runner: runner);
+            await BrowseChannelAsync(cut);
+            await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Browse title']").Change(true));
+
+            var session = Services.GetRequiredService<HarvestSessionState>();
+            var row = Assert.Single(session.ChannelVideos);
+            Assert.Equal(VideoStatus.NotHarvested, row.Status);
+
+            var lookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseLookup = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            blocked.BlockLookup = (_, token) =>
+            {
+                lookupStarted.TrySetResult();
+                return releaseLookup.Task.WaitAsync(token);
+            };
+
+            var harvest = cut.FindAll("button")
+                .Single(button => button.TextContent.Trim() == "Harvest Selected")
+                .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            try
+            {
+                await lookupStarted.Task.WaitAsync(UiTimeout);
+                Assert.True(runner.IsRunning);
+                await DisposeComponentsAsync();
+                index.Rows[videoId] = MakeIndexRow(videoId, "approved", null, false);
+            }
+            finally
+            {
+                releaseLookup.SetResult(false);
+            }
+
+            await harvest.WaitAsync(UiTimeout);
+
+            Assert.Equal(VideoStatus.Approved, Assert.Single(session.ChannelVideos).Status);
+        }
+
+        [Fact]
         public async Task Browse_RefreshesBadgesAndSkippedRowsAfterRunnerCompletesWhileAway()
         {
             var runner = new HarvestJobRunner();
@@ -1006,6 +1053,33 @@ namespace DeckFlow.Studio.Tests
 
             Assert.Contains(">Approved<", reopened.Markup);
             Assert.Empty(reopened.FindAll("input[aria-label='Select Skipped title']"));
+        }
+
+        [Fact]
+        public async Task Browse_ReopenRefreshesAllChannelBadgesAndMapsQueuedDuplicate()
+        {
+            var index = new MapSiteIndexStore();
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid("distilled-video", "Distilled title"), Vid("approved-video", "Approved title") },
+                new MapBlockedStore(), index);
+            await BrowseChannelAsync(cut);
+
+            var session = Services.GetRequiredService<HarvestSessionState>();
+            Assert.All(session.ChannelVideos, row => Assert.Equal(VideoStatus.NotHarvested, row.Status));
+            var queueRow = new VideoViewModel(
+                "distilled-video", "https://youtu.be/distilled-video", "Queued title", null, VideoStatus.NotHarvested);
+            session.QueueVideos.Add(queueRow);
+
+            await ReopenHarvestAfterExclusionsChangedAsync(cut, () =>
+            {
+                index.Rows["distilled-video"] = MakeIndexRow("distilled-video", "pending", null, false);
+                index.Rows["approved-video"] = MakeIndexRow("approved-video", "approved", null, false);
+            });
+
+            Assert.Equal(
+                new[] { ("distilled-video", VideoStatus.Distilled), ("approved-video", VideoStatus.Approved) },
+                session.ChannelVideos.Select(row => (row.VideoId, row.Status)));
+            Assert.Equal(VideoStatus.Duplicate, queueRow.Status);
         }
 
         [Fact]
@@ -2581,7 +2655,7 @@ namespace DeckFlow.Studio.Tests
             Services.AddHarvestSessionState();
             Services.AddSingleton(harvestRunner);
             Services.AddSingleton(new AutoApproveSettingsCoordinator(autoApproveSettingsStore, autoApproveSignal, index));
-            Services.AddSingleton(new CreatorManagementCoordinator(creatorStore, maint, localSuppressionStore, TimeProvider.System, identityResolver ?? new FakeCreatorIdentityResolver(),
+            Services.AddSingleton(new CreatorManagementCoordinator(creatorStore, localSuppressionStore, TimeProvider.System, identityResolver ?? new FakeCreatorIdentityResolver(),
                 new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(identityResolver ?? new FakeCreatorIdentityResolver(), localSuppressionStore)));
             Services.AddSingleton(new SpendCapCoordinator(spendLedger, capOverride));
 
