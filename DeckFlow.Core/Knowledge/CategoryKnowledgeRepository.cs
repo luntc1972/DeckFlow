@@ -9,7 +9,7 @@ namespace DeckFlow.Core.Knowledge;
 /// <summary>
 /// Reads and writes card-category knowledge rows in the SQLite or Postgres knowledge-cache database.
 /// </summary>
-public sealed class CategoryKnowledgeRepository
+public sealed partial class CategoryKnowledgeRepository
 {
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ILogger? _logger;

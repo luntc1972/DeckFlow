@@ -18,6 +18,15 @@ public sealed class BoardCategoryRoleLookupTests
     public async Task Postgres_BoardRolesMatchSqliteOnSameFixture()
     {
         var sqlite = await WithSqliteAsync(ReadAndVerifyLookupFixtureAsync);
+        await WithPostgresAsync(async info =>
+        {
+            var postgres = await ReadAndVerifyLookupFixtureAsync(info);
+            Assert.Equal(sqlite, postgres);
+        });
+    }
+
+    internal static async Task WithPostgresAsync(Func<RelationalDatabaseConnection, Task> run)
+    {
         var connectionString = Environment.GetEnvironmentVariable("DECKFLOW_TEST_POSTGRES")!;
         var schema = $"board_role_lookup_{Guid.NewGuid():N}";
         await using var admin = new NpgsqlConnection(connectionString);
@@ -27,8 +36,7 @@ public sealed class BoardCategoryRoleLookupTests
         {
             var builder = new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = schema, Pooling = false };
             var info = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, builder.ConnectionString);
-            var postgres = await ReadAndVerifyLookupFixtureAsync(info);
-            Assert.Equal(sqlite, postgres);
+            await run(info);
         }
         finally
         {
@@ -103,8 +111,19 @@ public sealed class BoardCategoryRoleLookupTests
 
         async Task AssertCountsAsync()
         {
+            if (info.IsPostgres)
+            {
+                await RebuildAsync(repository);
+            }
+
             var lookup = await repository.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard", options);
             var role = Assert.Single(lookup["Sol Ring"]);
+            if (info.IsPostgres)
+            {
+                var live = await repository.GetLivePostgresBoardRolesForTestsAsync(["Sol Ring"], "mainboard", options);
+                Assert.Equal(Assert.Single(live["Sol Ring"]), role);
+            }
+
             Assert.Equal(new BoardCategoryRole("draw", 2, 3), role);
             Assert.Equal(2d / 3, role.Share);
         }
@@ -120,11 +139,50 @@ public sealed class BoardCategoryRoleLookupTests
         await connection.ExecuteAsync(PresenceFixtureSql);
         await connection.ExecuteAsync(LabelFixtureSql, new { tabAlias = "Card\tDraw", nonAsciiLabel = "Élan" });
 
+        await connection.ExecuteAsync("""
+            INSERT INTO card_category_deck_archive
+                (card_id, canonical_category, board, included_deck_count, fallback_deck_count, included_label_rows)
+            VALUES (1, 'land', 'planar deck', 1, 1, 1);
+            INSERT INTO card_deck_totals_archive (card_id, board, deck_count)
+            VALUES (1, 'planar deck', 1);
+            """);
         string[] names = ["Sol Ring", "SOL RING", "Arcane Signet", "Missing Card"];
-        var main = await repository.GetBoardRolesForNamesAsync(names, " MAINBOARD ");
-        var extended = await repository.GetBoardRolesForNamesAsync(names, "mainboard",
-            CategoryLookupOptions.CutLabMeaningful with { MaximumRolesPerCard = 20 });
-        var maybe = await repository.GetBoardRolesForNamesAsync(names, "maybeboard");
+        if (info.IsPostgres)
+        {
+            // Why: renaming a live-only input makes any accidental execution of the oracle fail.
+            await connection.ExecuteAsync("ALTER TABLE card_category_observations RENAME TO hidden_observations;");
+            try
+            {
+                var empty = await repository.GetBoardRolesForNamesAsync(names, "mainboard");
+                Assert.Equal(3, empty.Count);
+                Assert.All(empty.Values, roles => Assert.Empty(roles));
+            }
+            finally
+            {
+                await connection.ExecuteAsync("ALTER TABLE hidden_observations RENAME TO card_category_observations;");
+            }
+
+            var build = await RebuildAsync(repository);
+            Assert.Equal(67, build.RangesTotal);
+            Assert.Equal(build.RangesTotal, build.RangesDone);
+        }
+
+        var defaults = CategoryLookupOptions.CutLabMeaningful;
+        var loose = defaults with { MinimumDistinctDecks = 1, MinimumRoleShare = 0, MaximumRolesPerCard = 20 };
+        var main = await ReadAsync(" MAINBOARD ", defaults);
+        var extended = await ReadAsync("mainboard", defaults with { MaximumRolesPerCard = 20 });
+        var maybe = await ReadAsync("maybeboard", defaults);
+        var archiveOnly = await ReadAsync("planar deck", loose);
+        var all = await ReadAsync("mainboard", loose);
+        var tight = await ReadAsync("mainboard", loose with { MinimumRoleShare = 0.23 });
+
+        Assert.Equal(new BoardCategoryRole("land", 1, 1), Assert.Single(archiveOnly["Sol Ring"]));
+        Assert.Equal(new[] { "alpha", "beta", "draw", "zeta", "tutor", "flex" },
+            all["Sol Ring"].Select(role => role.CanonicalRole));
+        Assert.Contains(new BoardCategoryRole("flex", 1, 20), all["Sol Ring"]);
+        Assert.Contains(new BoardCategoryRole("rare role", 5, 200), all["Arcane Signet"]);
+        Assert.Equal(new[] { "alpha", "beta", "draw", "zeta" }, tight["Sol Ring"].Select(role => role.CanonicalRole));
+        Assert.Empty(tight["Arcane Signet"]);
 
         Assert.Equal(3, main.Count);
         Assert.Equal(
@@ -140,10 +198,39 @@ public sealed class BoardCategoryRoleLookupTests
         Assert.Contains("Tutor", await repository.GetCategoriesAsync("Sol Ring"));
         Assert.Contains("Rare Role", await repository.GetCategoriesAsync("Arcane Signet"));
 
-        return new[] { ("main", main), ("extended", extended), ("maybe", maybe) }
+        return new[]
+            {
+                ("main", main), ("extended", extended), ("maybe", maybe),
+                ("archive", archiveOnly), ("loose", all), ("tight", tight)
+            }
             .SelectMany(lookup => lookup.Item2.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .SelectMany(pair => pair.Value.Select(role => (lookup.Item1, pair.Key, role))))
             .ToArray();
+
+        async Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> ReadAsync(string board, CategoryLookupOptions options)
+        {
+            var summary = await repository.GetBoardRolesForNamesAsync(names, board, options);
+            if (info.IsPostgres)
+            {
+                var live = await repository.GetLivePostgresBoardRolesForTestsAsync(names, board, options);
+                Assert.Equal(live.Keys, summary.Keys);
+                foreach (var pair in live)
+                {
+                    Assert.Equal(pair.Value.ToArray(), summary[pair.Key].ToArray());
+                }
+            }
+
+            return summary;
+        }
+    }
+
+    internal static async Task<BoardRoleSummaryBuildRecord> RebuildAsync(CategoryKnowledgeRepository repository)
+    {
+        await using var handle = Assert.IsType<BoardRoleSummaryBuildHandle>(await repository.BeginBoardRoleSummaryBuildAsync());
+        var outcome = await repository.RunBoardRoleSummaryBuildAsync(handle, null, new() { DecksPerRange = 3 });
+        var record = Assert.IsType<BoardRoleSummaryBuildRecord>(outcome.Record);
+        Assert.True(record.Status == BoardRoleSummaryBuildStatus.Succeeded, record.ErrorText);
+        return record;
     }
 
     private static async Task<T> WithSqliteAsync<T>(Func<RelationalDatabaseConnection, Task<T>> run)
@@ -185,7 +272,7 @@ public sealed class BoardCategoryRoleLookupTests
         WITH labels(card_id, board, category, max_source_id) AS (
             VALUES (1, 'mainboard', 'Draw', 5), (1, 'mainboard', @tabAlias, 5),
                 (1, 'mainboard', 'Alpha', 5), (1, 'mainboard', 'Beta', 5), (1, 'mainboard', 'Zeta', 5),
-                (1, 'mainboard', 'Tutor', 4), (1, 'mainboard', 'Artifacts', 5),
+                (1, 'mainboard', 'Tutor', 4), (1, 'mainboard', 'Flex', 1), (1, 'mainboard', 'Artifacts', 5),
                 (1, 'mainboard', 'Mainboard', 5), (1, 'mainboard', 'Maybeboard', 5),
                 (1, 'mainboard', 'Ramp!', 5), (1, 'mainboard', 'Noise7', 5),
                 (1, 'mainboard', 'Too many words for label', 5), (1, 'mainboard', @nonAsciiLabel, 5),

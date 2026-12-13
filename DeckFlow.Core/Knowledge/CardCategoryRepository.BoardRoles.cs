@@ -17,11 +17,29 @@ internal sealed partial class CardCategoryRepository
 
     internal int BoardRolesBatchCommandTimeoutSeconds { get; set; } = 3;
 
-    internal async Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+    internal Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
         IReadOnlyCollection<string> cardNames,
         string board,
         CategoryLookupOptions? options,
         CancellationToken cancellationToken = default)
+        => ReadBoardRolesForNamesAsync(cardNames, board, options, useLivePostgresOracle: false, cancellationToken);
+
+    internal Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetLivePostgresBoardRolesForTestsAsync(
+        IReadOnlyCollection<string> cardNames,
+        string board,
+        CategoryLookupOptions? options,
+        CancellationToken cancellationToken = default)
+    {
+        RequirePostgresBoardRoleSummary();
+        return ReadBoardRolesForNamesAsync(cardNames, board, options, useLivePostgresOracle: true, cancellationToken);
+    }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> ReadBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames,
+        string board,
+        CategoryLookupOptions? options,
+        bool useLivePostgresOracle,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cardNames);
         ArgumentException.ThrowIfNullOrWhiteSpace(board);
@@ -46,26 +64,26 @@ internal sealed partial class CardCategoryRepository
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         var isPostgres = _connectionInfo.IsPostgres;
+        var lookupParameters = new
+        {
+            normalized = requestedNames.Select(CardNormalizer.Normalize).Distinct(StringComparer.Ordinal).ToArray(),
+            board = NormalizeBoard(board),
+            options.MinimumDistinctDecks,
+            options.MinimumRoleShare,
+            options.MaximumRolesPerCard
+        };
+        object parameters = lookupParameters;
+        if (useLivePostgresOracle)
+        {
+            var oracleParameters = new DynamicParameters(lookupParameters);
+            oracleParameters.AddDynamicParams(BoardRoleEligibilityParameters);
+            parameters = oracleParameters;
+        }
+
+        var sql = isPostgres && !useLivePostgresOracle ? PostgresBoardRoleSummaryLookupSql : BuildLiveBoardRoleSql(isPostgres);
         var rows = await connection.QueryAsync<BoardRoleRow>(new CommandDefinition(
-            BuildBoardRoleSql(isPostgres),
-            new
-            {
-                normalized = requestedNames.Select(CardNormalizer.Normalize).Distinct(StringComparer.Ordinal).ToArray(),
-                board = NormalizeBoard(board),
-                options.MinimumDistinctDecks,
-                options.MinimumRoleShare,
-                options.MaximumRolesPerCard,
-                aliasKeys = BoardRoleAliasKeys,
-                aliasValues = BoardRoleAliasValues,
-                genericLabels = BoardRoleGenericLabels,
-                whitespace = BoardRoleWhitespace,
-                spaces = new string(' ', BoardRoleWhitespace.Length),
-                CategoryFilter.MinimumLabelLength,
-                CategoryFilter.MaximumLabelLength,
-                CategoryFilter.MaximumLabelWords,
-                CategoryFilter.JunkPunctuation,
-                CategoryFilter.JunkEllipsis
-            },
+            sql,
+            parameters,
             commandTimeout: isPostgres ? BoardRolesBatchCommandTimeoutSeconds : null,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
 
@@ -103,7 +121,21 @@ internal sealed partial class CardCategoryRepository
             .ToArray();
     }
 
-    internal static string BuildBoardRoleSql(bool isPostgres)
+    private static readonly object BoardRoleEligibilityParameters = new
+    {
+        aliasKeys = BoardRoleAliasKeys,
+        aliasValues = BoardRoleAliasValues,
+        genericLabels = BoardRoleGenericLabels,
+        whitespace = BoardRoleWhitespace,
+        spaces = new string(' ', BoardRoleWhitespace.Length),
+        CategoryFilter.MinimumLabelLength,
+        CategoryFilter.MaximumLabelLength,
+        CategoryFilter.MaximumLabelWords,
+        CategoryFilter.JunkPunctuation,
+        CategoryFilter.JunkEllipsis
+    };
+
+    private static string BuildLiveBoardRoleSql(bool isPostgres)
     {
         var membership = isPostgres ? "= ANY(@normalized)" : "IN @normalized";
         var population = $"""
@@ -140,12 +172,13 @@ internal sealed partial class CardCategoryRepository
             )
             """;
 
-        return population + "\n" + (isPostgres ? PostgresBoardRoleSql : SqliteBoardRoleSql);
+        return isPostgres
+            ? population + "\n" + PostgresLiveRoleContributionsSql + "\n" + PostgresLiveRoleTotalsSql + "\n" + PostgresRankBoardRolesSql
+            : population + "\n" + SqliteBoardRoleSql;
     }
 
-    // Why: count canonical roles and distinct decks in the same snapshot as the live and archived presence totals.
     // Eligibility below mirrors CategoryFilter on the stored label; only canonical keys collapse whitespace.
-    private const string PostgresBoardRoleSql = """
+    private const string PostgresLiveRoleContributionsSql = """
         , trimmed_labels AS (
             SELECT *, btrim(category, @whitespace) COLLATE "C" AS trimmed
             FROM role_observations
@@ -163,19 +196,46 @@ internal sealed partial class CardCategoryRepository
                 AND translate(trimmed, @JunkPunctuation, '') = trimmed
                 AND strpos(trimmed, @JunkEllipsis) = 0
                 AND right(trimmed, 1) <> '.'
-        ), role_contributions AS (
+        ), live_role_contributions AS (
             SELECT e.card_id, e.board, COALESCE(a.canonical_key, e.category_key) AS category,
                 COUNT(DISTINCT e.deck_queue_id) AS decks
             FROM eligible_labels e
             LEFT JOIN unnest(@aliasKeys, @aliasValues) AS a(alias_key, canonical_key) ON a.alias_key = e.category_key
             GROUP BY e.card_id, e.board, COALESCE(a.canonical_key, e.category_key)
+        )
+        """;
+
+    private const string PostgresLiveRoleTotalsSql = """
+        , role_contributions AS (
+            SELECT card_id, board, category, decks FROM live_role_contributions
             UNION ALL
             SELECT card_id, board, category, decks FROM archived_roles
         ), role_totals AS (
             SELECT card_id, board, category, SUM(decks)::bigint AS decks
             FROM role_contributions
             GROUP BY card_id, board, category
-        ), ranked_roles AS (
+        )
+        """;
+
+    private const string PostgresBoardRoleSummaryLookupSql = """
+        WITH requested_cards AS (
+            SELECT c.id, c.normalized_card_name, pointer.generation
+            FROM cards c
+            CROSS JOIN board_role_summary_current pointer
+            WHERE c.normalized_card_name = ANY(@normalized)
+        ), role_totals AS (
+            SELECT r.card_id, r.board, r.category, r.decks
+            FROM requested_cards c
+            JOIN board_role_summary_roles r ON r.generation = c.generation AND r.card_id = c.id AND r.board = @board
+        ), presence AS (
+            SELECT p.card_id, p.board, p.decks
+            FROM requested_cards c
+            JOIN board_role_summary_presence p ON p.generation = c.generation AND p.card_id = c.id AND p.board = @board
+        )
+        """ + "\n" + PostgresRankBoardRolesSql;
+
+    private const string PostgresRankBoardRolesSql = """
+        , ranked_roles AS (
             SELECT r.card_id, r.category, r.decks AS role_decks, p.decks::bigint AS card_decks,
                 ROW_NUMBER() OVER (PARTITION BY r.card_id, r.board ORDER BY r.decks DESC, r.category COLLATE "C") AS role_rank
             FROM role_totals r

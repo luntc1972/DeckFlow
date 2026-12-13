@@ -10,7 +10,7 @@ namespace DeckFlow.Core.Knowledge;
 /// <summary>
 /// Owns the database schema for the category-knowledge cache: table creation, migrations, and indexes.
 /// </summary>
-internal sealed class CategoryCacheSchema
+internal sealed partial class CategoryCacheSchema
 {
     internal const int DefaultMinObservationRows = 5;
     private static readonly (string Name, string Definition) RetentionCoreFingerprintColumn = ("retention_core_fingerprint", "TEXT NULL");
@@ -158,6 +158,11 @@ internal sealed class CategoryCacheSchema
         await CreateCardCategoryQualifiedTableAsync(connection, cancellationToken);
         await CreateCardDeckTotalsTableAsync(connection, _connectionInfo.IsPostgres, cancellationToken);
         await CreateCategoryArchiveTablesAsync(connection, _connectionInfo.IsPostgres, cancellationToken);
+        if (_connectionInfo.IsPostgres)
+        {
+            await CreateBoardRoleSummaryTablesAsync(connection, cancellationToken);
+        }
+
         foreach (var table in new[] { "card_category_summary", "card_category_qualified" })
         {
             await AddMissingColumnsAsync(connection, table, new[] { ("archived_rows", "INTEGER NOT NULL DEFAULT 0") }, cancellationToken);

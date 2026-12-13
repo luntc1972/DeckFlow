@@ -2,9 +2,42 @@
 
 Run from the repository root against the restored PostgreSQL copy on `127.0.0.1:5433`, database `deckflow`. Start a local DeckFlow Web host against the same copy and keep Cut Lab in `Legacy` while collecting baseline measurements. Use your existing local database authentication and an authorized agent API key for that host.
 
+## Rebuild the PostgreSQL summary
+
+Run a board-role summary rebuild before collecting PostgreSQL measurements. Use the host's operator rebuild command when available. A Core maintenance harness can reserve the transaction with `CategoryKnowledgeRepository.BeginBoardRoleSummaryBuildAsync` and pass the returned handle to `RunBoardRoleSummaryBuildAsync`. Check for a `Succeeded` outcome and confirm that its build id is the current generation. Rebuild twice on a restored copy to measure both initial publication and replacement of an existing generation.
+
+The rebuild reads live and archived facts from the repeatable-read snapshot taken when it acquires the advisory lock. Subsequent harvest, archive, and restore commits appear in the next successful rebuild. A failed or cancelled attempt leaves the previous generation available.
+
+Capture the following before and after each build in separate autocommit sessions. Compare changes in the cumulative temp counters while the restored copy is otherwise idle.
+
+```sql
+SELECT b.build_id, b.status, b.started_utc, b.ended_utc,
+       b.ended_utc - b.started_utc AS elapsed,
+       b.ranges_done, b.ranges_total, b.role_rows, b.presence_rows,
+       b.build_id = p.generation AS is_current, b.error_text
+FROM board_role_summary_builds AS b
+LEFT JOIN board_role_summary_current AS p ON p.singleton
+ORDER BY b.ended_utc DESC
+LIMIT 10;
+
+SELECT temp_files, temp_bytes, pg_size_pretty(temp_bytes) AS temp_size, stats_reset
+FROM pg_stat_database
+WHERE datname = current_database();
+
+SELECT name, pg_size_pretty(pg_total_relation_size(to_regclass(name))) AS total_size
+FROM (VALUES ('board_role_summary_roles'), ('board_role_summary_presence'),
+             ('board_role_summary_current'), ('board_role_summary_builds')) AS summary(name);
+
+SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size;
+SHOW data_directory;
+SHOW temp_tablespaces;
+```
+
+Record wall time around the rebuild call and timestamps from heartbeats to estimate how long each command ran. If `pg_stat_statements` is enabled, compare `calls`, `total_exec_time`, `max_exec_time`, and `temp_blks_written` from before and after the run. Inspect statements that mention `board_role_summary_accumulator` for range, archive, and publish costs. Multiply temp blocks by `current_setting('block_size')::bigint` for bytes. Check filesystem free space with `df -h` on the host for the data directory and any configured temporary tablespaces. Allow room for the accumulator, sort spills, WAL, and both generations during publication. Deleted generation rows remain part of the on-disk relation size until PostgreSQL can reclaim or reuse the space.
+
 ## Database query and execution plan
 
-This script extracts the PostgreSQL statement from [CardCategoryRepository.BoardRoles.cs](../../DeckFlow.Core/Knowledge/CardCategoryRepository.BoardRoles.cs). It substitutes the PostgreSQL membership operator and binds the same parameters and defaults as the repository. The SQL body comes directly from `BuildBoardRoleSql` and `PostgresBoardRoleSql`. The fixture selection queries only build input lists.
+This script extracts the PostgreSQL summary statement and ranking from [CardCategoryRepository.BoardRoles.cs](../../DeckFlow.Core/Knowledge/CardCategoryRepository.BoardRoles.cs) and binds the same parameters and defaults as the repository. The fixture selection queries build input lists before timing the lookup.
 
 ```bash
 python3 - <<'PY' > /tmp/category-role-calibration.sql
@@ -14,20 +47,10 @@ from pathlib import Path
 root = Path("DeckFlow.Core")
 repository = (root / "Knowledge/CardCategoryRepository.BoardRoles.cs").read_text()
 options = (root / "Knowledge/CategoryLookupOptions.cs").read_text()
-canonicalizer = (root / "Reporting/CategoryCanonicalizer.cs").read_text()
-category_filter = (root / "Reporting/CategoryFilter.cs").read_text()
+def sql_constant(name):
+    return repository.split(f'const string {name} = """', 1)[1].split('"""', 1)[0]
 
-population = repository.split('var population = $"""', 1)[1].split('"""', 1)[0]
-postgres = repository.split('const string PostgresBoardRoleSql = """', 1)[1].split('"""', 1)[0]
-query = population.replace("{membership}", "= ANY(@normalized)") + postgres
-aliases = re.findall(r'\["([^"]+)"\] = "([^"]+)"', canonicalizer)
-excluded = category_filter.split("ExcludedCategories = ", 1)[1].split("};", 1)[0]
-generic = re.findall(r'"([^"]+)"', excluded)
-assert aliases and generic
-
-# .NET char.IsWhiteSpace includes these Unicode whitespace characters.
-whitespace = "".join(chr(code) for code in range(0x10000)
-                     if chr(code).isspace() and code not in range(0x1C, 0x20))
+query = sql_constant("PostgresBoardRoleSummaryLookupSql") + sql_constant("PostgresRankBoardRolesSql")
 
 def quote(value):
     return "'" + value.replace("'", "''") + "'"
@@ -38,9 +61,6 @@ def array(values):
 def number(source, name):
     return re.search(rf"\b{name}\b[^\n]*?= ([\d.]+);", source)[1]
 
-def string_constant(source, name):
-    return re.search(rf'\b{name}\b = "([^"]*)";', source)[1]
-
 def prepare(name, board, names):
     parameters = {
         "normalized": ("text[]", names),
@@ -48,16 +68,6 @@ def prepare(name, board, names):
         "MinimumDistinctDecks": ("integer", number(options, "MinimumDistinctDecks")),
         "MinimumRoleShare": ("double precision", number(options, "MinimumRoleShare")),
         "MaximumRolesPerCard": ("integer", number(options, "MaximumRolesPerCard")),
-        "aliasKeys": ("text[]", array(key.lower() for key, _ in aliases)),
-        "aliasValues": ("text[]", array(label.lower() for _, label in aliases)),
-        "genericLabels": ("text[]", array(label.lower() for label in generic)),
-        "whitespace": ("text", quote(whitespace)),
-        "spaces": ("text", quote(" " * len(whitespace))),
-        "MinimumLabelLength": ("integer", number(category_filter, "MinimumLabelLength")),
-        "MaximumLabelLength": ("integer", number(category_filter, "MaximumLabelLength")),
-        "MaximumLabelWords": ("integer", number(category_filter, "MaximumLabelWords")),
-        "JunkPunctuation": ("text", quote(string_constant(category_filter, "JunkPunctuation"))),
-        "JunkEllipsis": ("text", quote(string_constant(category_filter, "JunkEllipsis"))),
     }
     positions = {key: index for index, key in enumerate(parameters, 1)}
     assert set(re.findall(r"@(\w+)", query)) == positions.keys()
@@ -69,19 +79,13 @@ staples = ["sol ring", "swords to plowshares", "rhystic study", "skullclamp", "h
 print("SET standard_conforming_strings = on;")
 print(prepare("fixture_roles", "mainboard", array(staples)))
 print(r"""
-WITH maybe_counts AS (
-    SELECT p.card_id, COUNT(DISTINCT s.deck_queue_id) AS decks
-    FROM card_deck_totals p
-    JOIN sources s ON s.id = p.source_id
-    WHERE p.board = 'maybeboard' AND s.deck_queue_id IS NOT NULL
-    GROUP BY p.card_id
-    UNION ALL
-    SELECT card_id, deck_count FROM card_deck_totals_archive WHERE board = 'maybeboard'
-), candidates AS (
-    SELECT c.normalized_card_name, SUM(m.decks) AS decks
-    FROM maybe_counts m JOIN cards c ON c.id = m.card_id
-    GROUP BY c.normalized_card_name
-    ORDER BY decks DESC, c.normalized_card_name
+WITH candidates AS (
+    SELECT c.normalized_card_name, p.decks
+    FROM board_role_summary_current g
+    JOIN board_role_summary_presence p ON p.generation = g.generation
+    JOIN cards c ON c.id = p.card_id
+    WHERE p.board = 'maybeboard'
+    ORDER BY p.decks DESC, c.normalized_card_name
     LIMIT 100
 )
 SELECT ARRAY(SELECT normalized_card_name FROM candidates) AS maybe_names
