@@ -29,6 +29,7 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
         [nameof(GetCategoryDeckCountsAsync)] = CategoryKnowledgeApiRoutes.CardCategoryDeckCounts,
         [nameof(GetCardDeckTotalsAsync)] = CategoryKnowledgeApiRoutes.CardDeckTotals,
         [nameof(GetCategoriesForNamesAsync)] = CategoryKnowledgeApiRoutes.CategoriesForNames,
+        [nameof(GetBoardRolesForNamesAsync)] = CategoryKnowledgeApiRoutes.BoardRolesForNames,
     };
 
     /// <summary>JSON settings matching the site's MVC output (web defaults).</summary>
@@ -121,11 +122,23 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
 
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CancellationToken cancellationToken = default)
-        => PostNamesAsync(new CategoriesForNamesRequest(cardNames.ToArray(), null, null), cancellationToken);
+        => PostNamesAsync<string>(RouteByMethod[nameof(GetCategoriesForNamesAsync)],
+            new CategoriesForNamesRequest(cardNames.ToArray(), null, null), cancellationToken);
 
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CategoryLookupOptions options, CancellationToken cancellationToken = default)
-        => PostNamesAsync(new CategoriesForNamesRequest(cardNames.ToArray(), options.MinimumObservationShare, options.MaximumCategoriesPerCard), cancellationToken);
+        => PostNamesAsync<string>(RouteByMethod[nameof(GetCategoriesForNamesAsync)],
+            new CategoriesForNamesRequest(cardNames.ToArray(), options.MinimumObservationShare, options.MaximumCategoriesPerCard), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames,
+        string board,
+        CategoryLookupOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => PostNamesAsync<BoardCategoryRole>(RouteByMethod[nameof(GetBoardRolesForNamesAsync)],
+            new BoardRolesForNamesRequest(cardNames.ToArray(), board, options?.MinimumDistinctDecks,
+                options?.MinimumRoleShare, options?.MaximumRolesPerCard), cancellationToken);
 
     /// <inheritdoc />
     public async Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
@@ -156,17 +169,17 @@ public sealed class CategoryKnowledgeHttpReader : ICategoryKnowledgeReader, IDis
         return response.Rows;
     }
 
-    private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> PostNamesAsync(CategoriesForNamesRequest body, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<T>>> PostNamesAsync<T>(
+        string route, object body, CancellationToken cancellationToken)
     {
-        var route = RouteByMethod[nameof(GetCategoriesForNamesAsync)];
         var json = JsonSerializer.Serialize(body, JsonOptions);
-        var lookup = await SendAsync<Dictionary<string, IReadOnlyList<string>>>(
+        var lookup = await SendAsync<Dictionary<string, IReadOnlyList<T>>>(
             route,
             () => NewRequest(route, Method.Post).AddStringBody(json, ContentType.Json),
             cancellationToken);
 
         // Why: the reader contract keys this map case-insensitively; JSON drops the comparer.
-        return new Dictionary<string, IReadOnlyList<string>>(lookup, StringComparer.OrdinalIgnoreCase);
+        return new Dictionary<string, IReadOnlyList<T>>(lookup, StringComparer.OrdinalIgnoreCase);
     }
 
     private Task<T> GetAsync<T>(string method, (string Name, string Value)? query, CancellationToken cancellationToken)

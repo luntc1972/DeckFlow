@@ -1,6 +1,7 @@
 using DeckFlow.Web.Services;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
@@ -23,6 +24,9 @@ public sealed class CreatorProfileDeckCrawler
     private readonly IMoxfieldDeckImporter _moxfieldDeckImporter;
     private readonly MoxfieldRequestPacer _moxfieldPacer;
     private readonly ICreatorProfileSourceStore _profileSourceStore;
+    // The shared cache persists this prefix with the hash and serializes the full entry payload.
+    private const string CacheFormatPrefix = "v2:";
+
     private readonly ICreatorDeckCacheStore _deckCacheStore;
     private readonly ILogger<CreatorProfileDeckCrawler> _logger;
     private readonly TimeSpan _freshnessWindow;
@@ -99,9 +103,12 @@ public sealed class CreatorProfileDeckCrawler
             && source.LastCrawledUtc is not null
             && (_nowUtc() - source.LastCrawledUtc.Value) < _freshnessWindow)
         {
-            _logger.LogDebug("Serving creator {CreatorSlug} entirely from warm cache.", creatorSlug);
             var warmEntries = await _deckCacheStore.GetByCreatorAsync(creatorSlug, cancellationToken).ConfigureAwait(false);
-            return RebuildSamplesFromCache(warmEntries, source);
+            if (warmEntries.All(IsCurrentCacheFormat))
+            {
+                _logger.LogDebug("Serving creator {CreatorSlug} entirely from warm cache.", creatorSlug);
+                return RebuildSamplesFromCache(warmEntries, source);
+            }
         }
 
         return isMoxfield.Value
@@ -141,7 +148,7 @@ public sealed class CreatorProfileDeckCrawler
 
             if (!forceRefresh
                 && cacheByDeckId.TryGetValue(summary.Id, out var cachedEntry)
-                && !string.IsNullOrWhiteSpace(cachedEntry.ContentHash))
+                && IsCurrentCacheFormat(cachedEntry))
             {
                 samples.Add(RebuildSampleFromCache(cachedEntry, source));
                 continue;
@@ -183,6 +190,14 @@ public sealed class CreatorProfileDeckCrawler
             samples.Add(RebuildSampleFromCache(cacheEntry, source));
         }
 
+        var crawledDeckIds = samples.Select(sample => sample.DeckId).ToHashSet(StringComparer.Ordinal);
+        if (cacheEntries.Any(entry => !IsCurrentCacheFormat(entry) && !crawledDeckIds.Contains(entry.DeckId)))
+        {
+            // Archidekt caps its listing. Preserve current rows and remove legacy rows this crawl could not upgrade.
+            crawledDeckIds.UnionWith(cacheEntries.Where(IsCurrentCacheFormat).Select(entry => entry.DeckId));
+            await _deckCacheStore.DeleteExceptAsync(creatorSlug, crawledDeckIds, cancellationToken).ConfigureAwait(false);
+        }
+
         await _profileSourceStore.SetLastCrawledAsync(creatorSlug, _nowUtc(), cancellationToken).ConfigureAwait(false);
         return samples;
     }
@@ -208,7 +223,7 @@ public sealed class CreatorProfileDeckCrawler
                 continue;
             }
 
-            if (!forceRefresh && cacheByDeckId.TryGetValue(summary.PublicId, out var cachedEntry) && !string.IsNullOrWhiteSpace(cachedEntry.ContentHash))
+            if (!forceRefresh && cacheByDeckId.TryGetValue(summary.PublicId, out var cachedEntry) && IsCurrentCacheFormat(cachedEntry))
             {
                 samples.Add(RebuildSampleFromCache(cachedEntry, source));
                 continue;
@@ -339,26 +354,27 @@ public sealed class CreatorProfileDeckCrawler
         return 1.0;
     }
 
+    private static bool IsCurrentCacheFormat(CreatorDeckCacheEntry entry)
+        => entry.ContentHash.StartsWith(CacheFormatPrefix, StringComparison.Ordinal);
+
     private static string ComputeCanonicalHash(IEnumerable<DeckEntry> entries)
     {
         var canonical = entries
-            .OrderBy(entry => entry.NormalizedName, StringComparer.Ordinal)
-            .ThenBy(entry => entry.Board, StringComparer.Ordinal)
-            .ThenBy(entry => entry.Category, StringComparer.Ordinal)
-            .ThenBy(entry => entry.SetCode, StringComparer.Ordinal)
-            .ThenBy(entry => entry.CollectorNumber, StringComparer.Ordinal)
-            .Select(entry => string.Join(
-                "|",
-                entry.NormalizedName ?? string.Empty,
+            .Select(entry => JsonSerializer.Serialize(new
+            {
+                entry.NormalizedName,
                 entry.Quantity,
-                entry.Board ?? string.Empty,
-                entry.Category ?? string.Empty,
-                entry.SetCode ?? string.Empty,
-                entry.CollectorNumber ?? string.Empty,
-                entry.IsFoil));
+                entry.Board,
+                entry.Category,
+                entry.SetCode,
+                entry.CollectorNumber,
+                entry.IsFoil,
+                entry.CategoryLabels
+            }))
+            .OrderBy(row => row, StringComparer.Ordinal);
         var payload = string.Join("\n", canonical);
         var bytes = Encoding.UTF8.GetBytes(payload);
         var hash = SHA256.HashData(bytes);
-        return Convert.ToHexString(hash);
+        return CacheFormatPrefix + Convert.ToHexString(hash);
     }
 }

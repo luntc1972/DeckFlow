@@ -18,7 +18,7 @@ internal sealed class ProfileLinkTestServices
     {
         var suppressions = suppressionStore ?? new FakeCreatorSuppressionStore();
         services.AddLogging();
-        services.AddSingleton(new CreatorManagementCoordinator(Creators, new FakeContentKbOrchestrator(), suppressions,
+        services.AddSingleton(new CreatorManagementCoordinator(Creators, suppressions,
             TimeProvider.System, Resolver, new CreatorSuppressionGate(Resolver, suppressions)));
         services.AddSingleton(new CreatorProfileLinkService(Sources, Profiles, NullLogger<CreatorProfileLinkService>.Instance));
     }

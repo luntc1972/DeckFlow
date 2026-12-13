@@ -1,6 +1,7 @@
 using DeckFlow.Core.Reporting;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
+using System.Data.Common;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Harvest;
 using Microsoft.Extensions.Logging;
@@ -11,8 +12,35 @@ namespace DeckFlow.Web.Tests;
 /// Stateful fake <see cref="ICategoryKnowledgeStore"/> that returns configurable processed-deck counts
 /// and captures submitted knowledge rows for assertion in tests.
 /// </summary>
-public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
+public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore, IBoardRoleSummaryMaintenance
 {
+    /// <inheritdoc/>
+    public bool IsSupported { get; init; }
+
+    /// <summary>Gets the number of rebuild history queries attempted.</summary>
+    public int RebuildHistoryCalls { get; private set; }
+
+    public Task<BoardRoleSummaryBuildHandle?> BeginAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<BoardRoleSummaryBuildOutcome> RunMaintenanceAsync(BoardRoleSummaryBuildHandle handle, Guid runId,
+        Func<BoardRoleSummaryBuildProgress, CancellationToken, Task> heartbeat, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<BoardRoleSummaryBuildOutcome> CancelAsync(BoardRoleSummaryBuildHandle handle, Guid runId) => throw new NotSupportedException();
+    public Task RecordRejectionAsync(DbTransaction transaction, Guid runId, string reason, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<bool> HasSucceededAsync(Guid runId, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<BoardRoleSummaryBuildRecord?> GetSucceededBuildAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        RebuildHistoryCalls++;
+        throw new NotSupportedException();
+    }
+
+    public Task<DateTime?> GetLatestSucceededEndUtcAsync(CancellationToken cancellationToken)
+        => IsSupported ? Task.FromResult<DateTime?>(null) : throw new NotSupportedException();
+
+    public Task<IReadOnlyList<BoardRoleSummaryBuildRecord>> GetRecentBuildsAsync(int limit, CancellationToken cancellationToken)
+    {
+        RebuildHistoryCalls++;
+        throw new NotSupportedException();
+    }
+
     private readonly Queue<int> _processedDeckCounts = new();
     private int _lastProcessedDeckCount;
 
@@ -219,6 +247,12 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
     /// <summary>Number of times the batch lookup ran — a plan-presence analysis must call it exactly once.</summary>
     public int GetCategoriesForNamesCalls { get; private set; }
 
+    /// <summary>Configurable roles returned by the board-role lookup.</summary>
+    public Dictionary<string, IReadOnlyList<BoardCategoryRole>> BoardRolesByName { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Records each board-role batch and its board.</summary>
+    public List<(string Board, IReadOnlyList<string> Names)> BoardRoleLookups { get; } = [];
+
     public Task<IReadOnlyList<string>> GetCategoriesAsync(string cardName, CancellationToken cancellationToken = default)
         => Task.FromResult(CategoriesByName.TryGetValue(cardName, out var categories)
             ? categories
@@ -332,6 +366,17 @@ public sealed class FakeCategoryKnowledgeStore : ICategoryKnowledgeStore
 
     public Task<long?> GetDatabaseSizeBytesAsync(CancellationToken cancellationToken = default)
         => Task.FromResult<long?>(null);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        BoardRoleLookups.Add((board, cardNames.ToArray()));
+        var roles = cardNames.ToDictionary(name => name, name => BoardRolesByName.GetValueOrDefault(name) ?? [],
+            StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(roles);
+    }
 
     public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
         => Task.FromResult(CardDeckTotals.Empty);

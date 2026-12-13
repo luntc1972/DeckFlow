@@ -36,6 +36,7 @@ public static class HarvestServiceCollectionExtensions
         services.AddSingleton<IHarvestThrottleStore, HarvestThrottleStore>();
 
         services.AddSingleton<IHarvestMaintenanceRunStore>(provider => new HarvestMaintenanceRunStore(provider.GetRequiredService<IWebHostEnvironment>(), provider.GetRequiredService<ILogger<HarvestMaintenanceRunStore>>()));
+        services.AddSingleton<HarvestAdmissionLock>();
         services.AddSingleton<HarvestMaintenanceRunner>();
         services.AddSingleton<IHarvestMaintenanceRunner>(sp => sp.GetRequiredService<HarvestMaintenanceRunner>());
         services.AddHostedService(sp => sp.GetRequiredService<HarvestMaintenanceRunner>());
@@ -49,6 +50,11 @@ public static class HarvestServiceCollectionExtensions
         services.AddHostedService(sp => sp.GetRequiredService<HarvestUpdateScheduleCache>());
 
         services.AddHostedService<HarvestScheduleService>();
+        services.AddOptions<BoardRoleSummaryScheduleOptions>()
+            .Validate(options => options.UtcHour is >= 0 and <= 23 && options.RetryDelayMinutes > 0,
+                "Board-role summary UTC hour must be 0–23 and retry delay must be positive.")
+            .ValidateOnStart();
+        services.AddHostedService<BoardRoleSummaryScheduleService>();
 
         return services;
     }

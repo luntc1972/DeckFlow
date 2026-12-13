@@ -14,6 +14,8 @@ public static class CategoryCanonicalizer
         ["tokens & extras"] = "Tokens",
     };
 
+    internal static IReadOnlyDictionary<string, string> Aliases => CanonicalLabels;
+
     /// <summary>Returns a canonical display label for <paramref name="category"/>.</summary>
     /// <param name="category">Freeform category label.</param>
     /// <returns>The canonical display label.</returns>

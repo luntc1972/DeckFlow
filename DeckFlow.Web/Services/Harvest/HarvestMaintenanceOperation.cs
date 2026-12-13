@@ -13,5 +13,11 @@ public enum HarvestMaintenanceOperation
     Refetch,
 
     /// <summary>Rechecks the stored-live-row marker before maintenance counts are available.</summary>
-    Backfill
+    Backfill,
+
+    /// <summary>Rebuilds the PostgreSQL board-role summary.</summary>
+    RebuildBoardRoleSummary,
+
+    /// <summary>Fills missing source harvest timestamps from stored facts.</summary>
+    BackfillSourceHarvestedUtc
 }

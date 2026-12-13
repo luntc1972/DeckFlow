@@ -14,7 +14,6 @@ public sealed class CoordinatorConstructorTests
 {
     [Theory]
     [InlineData("creatorStore")]
-    [InlineData("maintenanceOrchestrator")]
     [InlineData("suppressionStore")]
     [InlineData("timeProvider")]
     [InlineData("resolver")]
@@ -27,7 +26,6 @@ public sealed class CoordinatorConstructorTests
 
         Assert.Throws<ArgumentNullException>(parameterName, () => new CreatorManagementCoordinator(
             parameterName == "creatorStore" ? null! : new FakeCreatorSourceStore(),
-            parameterName == "maintenanceOrchestrator" ? null! : new FakeContentKbOrchestrator(),
             parameterName == "suppressionStore" ? null! : suppressions,
             parameterName == "timeProvider" ? null! : TimeProvider.System,
             parameterName == "resolver" ? null! : resolver,

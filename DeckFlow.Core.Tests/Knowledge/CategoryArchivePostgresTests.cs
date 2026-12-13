@@ -69,6 +69,12 @@ public sealed class CategoryArchivePostgresTests
     public Task UrlImport_ArchivedDeck_RefusedAndNothingWritten() => VerifyAsync(false, "url-archived");
 
     [CreatorSuppressionPostgresFact]
+    public Task UrlImport_CommaCorrectionReplacesOnlySourceObservations() => VerifyAsync(false, "url-comma-reimport");
+
+    [CreatorSuppressionPostgresFact]
+    public Task RetentionFingerprintSchema_FreshAndPopulatedQueue() => VerifyAsync(false, "fingerprint-schema");
+
+    [CreatorSuppressionPostgresFact]
     public Task Pg_FoldHoldsLock_UrlImportWaitsThenRefuses() => VerifyAsync(false, "url-fold-first");
 
     [CreatorSuppressionPostgresFact]
@@ -85,6 +91,9 @@ public sealed class CategoryArchivePostgresTests
 
     [CreatorSuppressionPostgresFact]
     public Task ArchivedPurge_ResetDeck_PreservesLiveState() => VerifyAsync(false, "stale-reset");
+
+    [CreatorSuppressionPostgresFact]
+    public Task BoardRoles_SurviveArchiveAndRestore() => VerifyAsync(false, "board-roles");
 
     private static async Task VerifyAsync(bool ensureTwice, string? scenario = null)
     {
@@ -107,6 +116,10 @@ public sealed class CategoryArchivePostgresTests
             if (scenario is null)
             {
                 await CategoryArchiveTests.VerifyUpgradeAsync(connection, first, second, string.Empty, ensureTwice);
+            }
+            else if (scenario == "board-roles")
+            {
+                await BoardCategoryRoleLookupTests.VerifyArchiveRoundTripAsync(connection, first);
             }
             else
             {

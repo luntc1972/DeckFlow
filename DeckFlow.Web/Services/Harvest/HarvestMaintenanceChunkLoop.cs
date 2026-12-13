@@ -37,7 +37,8 @@ internal static class HarvestMaintenanceChunkLoop
                 return new HarvestMaintenanceOutcome(operation, decksAffected, batches, result.StopReason);
             }
 
-            if (result.DecksRemoved == 0)
+            // The timestamp backfill advances its source cursor even when a chunk updates no rows.
+            if (result.DecksRemoved == 0 && operation != HarvestMaintenanceOperation.BackfillSourceHarvestedUtc)
             {
                 logger.LogWarning("Harvest.Maintenance.NoProgress operation={Operation}", operation);
                 return new HarvestMaintenanceOutcome(operation, decksAffected, batches, DeckPruningStopReason.MaxDecksReached);

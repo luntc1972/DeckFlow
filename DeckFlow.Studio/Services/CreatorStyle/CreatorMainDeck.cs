@@ -9,6 +9,8 @@ internal static class CreatorMainDeck
 {
     private static readonly HashSet<string> MainDeckBoards = new(StringComparer.Ordinal) { "commander", "mainboard" };
 
+    internal static IReadOnlyCollection<string> Boards => MainDeckBoards;
+
     /// <summary>
     /// Returns commander and mainboard entries without changing the supplied entries.
     /// </summary>

@@ -12,7 +12,7 @@ internal static class HarvestMaintenanceRolloutGate
     /// <summary>Returns the refusal token, or null when this operation may run.</summary>
     internal static string? Evaluate(HarvestMaintenanceOperation operation, HarvestMaintenancePreview? preview)
     {
-        if (operation is HarvestMaintenanceOperation.Purge or HarvestMaintenanceOperation.Backfill) return null;
+        if (operation is HarvestMaintenanceOperation.Purge or HarvestMaintenanceOperation.Backfill or HarvestMaintenanceOperation.RebuildBoardRoleSummary or HarvestMaintenanceOperation.BackfillSourceHarvestedUtc) return null;
         if (preview is null) return "preview_unavailable";
         if (preview.MarkerBackfillPending) return "marker_backfill_pending";
         if (preview.PurgeCandidates > 0) return "purge_pending";

@@ -1,5 +1,7 @@
 using System.Net;
+using System.Text.Json.Nodes;
 using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
 using RestSharp;
 
 namespace DeckFlow.Core.Tests;
@@ -82,6 +84,35 @@ public sealed class ArchidektApiDeckImporterTests : IDisposable
         Assert.Equal("maybeboard", Assert.Single(entries, entry => entry.CollectorNumber == "361").Board);
         Assert.Equal("mainboard", Assert.Single(entries, entry => entry.Name == "Sol Ring").Board);
         Assert.Equal("maybeboard", Assert.Single(entries, entry => entry.Name == "Cavern of Souls").Board);
+    }
+
+    [Fact]
+    public async Task ImportAsync_PreservesLiteralCommaLabelsAndSyntheticMaybeboard()
+    {
+        var fixture = JsonNode.Parse(ReadFixture("archidekt-includedindeck.json"))!;
+        var cards = fixture["cards"]!.AsArray();
+        cards.Single(card => card!["card"]!["oracleCard"]!["name"]!.GetValue<string>() == "Sol Ring")!["categories"] =
+            new JsonArray("Tokens, Copy", "Ramp");
+        cards.Single(card => card!["card"]!["oracleCard"]!["name"]!.GetValue<string>() == "Cavern of Souls")!["categories"] =
+            new JsonArray("Maybeboard");
+        var importer = CreateImporterReturningJson(fixture.ToJsonString());
+
+        var entries = await importer.ImportAsync("https://archidekt.com/decks/3674983");
+
+        var solRing = Assert.Single(entries, entry => entry.Name == "Sol Ring");
+        Assert.Equal("Tokens, Copy,Ramp", solRing.Category);
+        Assert.Equal(new[] { "Tokens, Copy", "Ramp" }, Assert.IsAssignableFrom<IReadOnlyList<string>>(solRing.CategoryLabels));
+        var maybeboard = Assert.Single(entries, entry => entry.Name == "Cavern of Souls");
+        Assert.Equal("maybeboard", maybeboard.Board);
+        Assert.Equal("Maybeboard", maybeboard.Category);
+        Assert.Equal(new[] { "Maybeboard" }, Assert.IsAssignableFrom<IReadOnlyList<string>>(maybeboard.CategoryLabels));
+        var untagged = Assert.Single(entries, entry => entry.CollectorNumber == "298");
+        Assert.Null(untagged.Category);
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<string>>(untagged.CategoryLabels));
+        Assert.Equal(("Cavern of Souls", "Maybeboard", "maybeboard", 1, 1),
+            Assert.Single(DeckCategoryCacheWriter.BuildCanonicalBatch([maybeboard]).Observations));
+        Assert.Equal(DeckCategoryCacheWriter.ComputeCanonicalHash([maybeboard with { CategoryLabels = null }]),
+            DeckCategoryCacheWriter.ComputeCanonicalHash([maybeboard]));
     }
 
     [Fact]

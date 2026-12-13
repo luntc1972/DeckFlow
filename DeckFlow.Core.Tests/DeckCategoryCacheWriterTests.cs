@@ -1,6 +1,8 @@
+using Dapper;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using Microsoft.Data.Sqlite;
 
 namespace DeckFlow.Core.Tests;
 
@@ -61,7 +63,93 @@ public sealed class DeckCategoryCacheWriterTests : IDisposable
         Assert.Equal(new[] { "Artifact" }, categories);
     }
 
-    private static DeckEntry CreateEntry(string cardName, string category) => new()
+    [Fact]
+    public async Task ReplaceDeckEntriesAsync_StructuredLabelsPreserveCommasAndUntaggedPresence()
+    {
+        var repository = new CategoryKnowledgeRepository(_databasePath);
+        var entries = new[]
+        {
+            CreateEntry("Sol Ring", "Tokens, Copy, Ramp") with { CategoryLabels = ["Tokens, Copy", "Ramp"] },
+            CreateEntry("Arcane Signet", "Ramp, Draw"),
+            CreateEntry("Island", "Ignored") with { CategoryLabels = [] }
+        };
+
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:structured", entries);
+
+        await using var connection = new SqliteConnection($"Data Source={_databasePath}");
+        var observations = await connection.QueryAsync<(string CardName, string Category, int Quantity, int DeckCount)>("""
+            SELECT card_name, category, count, deck_count
+            FROM card_category_observations
+            ORDER BY card_name, category;
+            """);
+        Assert.Equal(new[]
+        {
+            ("Arcane Signet", "Draw", 1, 1),
+            ("Arcane Signet", "Ramp", 1, 1),
+            ("Sol Ring", "Ramp", 1, 1),
+            ("Sol Ring", "Tokens, Copy", 1, 1)
+        }, observations);
+        Assert.Equal(1, (await repository.GetCardDeckTotalsAsync("Island")).TotalDeckCount);
+    }
+
+    [Fact]
+    public void BuildCanonicalBatch_OrdinalSpellingAndQuantityAreIndependentOfTagAndEntryOrder()
+    {
+        var first = CreateEntry("Sol Ring", "ramp") with { CategoryLabels = ["ramp"], Quantity = 2 };
+        var second = CreateEntry("Sol Ring", "Ramp,Ramp,ramp") with { CategoryLabels = ["Ramp", "Ramp", "ramp"], Quantity = 3 };
+        var reversedTags = second with { CategoryLabels = ["ramp", "Ramp", "Ramp"] };
+        Assert.Equal(("Sol Ring", "Ramp", "mainboard", 3, 1),
+            Assert.Single(DeckCategoryCacheWriter.BuildCanonicalBatch([second]).Observations));
+        Assert.Equal(DeckCategoryCacheWriter.ComputeCanonicalHash([second]),
+            DeckCategoryCacheWriter.ComputeCanonicalHash([reversedTags]));
+        Assert.Equal(("Sol Ring", "Ramp", "mainboard", 5, 1),
+            Assert.Single(DeckCategoryCacheWriter.BuildCanonicalBatch([first, second]).Observations));
+        Assert.Equal(DeckCategoryCacheWriter.ComputeCanonicalHash([first, second]),
+            DeckCategoryCacheWriter.ComputeCanonicalHash([reversedTags, first]));
+        Assert.Equal(("Sol Ring", "Ramp", "mainboard", 1, 1),
+            Assert.Single(DeckCategoryCacheWriter.BuildCanonicalBatch([CreateEntry("Sol Ring", "Ramp,Ramp")]).Observations));
+    }
+
+    [Fact]
+    public void BuildCanonicalBatch_TrimsStructuredLabelsAndDropsBlanks()
+    {
+        var legacy = CreateEntry("Sol Ring", " Ramp ");
+        var structured = legacy with { CategoryLabels = ["", " Ramp ", " \t"] };
+
+        Assert.Equal(("Sol Ring", "Ramp", "mainboard", 1, 1),
+            Assert.Single(DeckCategoryCacheWriter.BuildCanonicalBatch([structured]).Observations));
+        Assert.Equal(DeckCategoryCacheWriter.ComputeCanonicalHash([legacy]),
+            DeckCategoryCacheWriter.ComputeCanonicalHash([structured]));
+    }
+
+    [Fact]
+    public void ComputeHashes_LegacyAndStructuredDecksMatchGoldenHashes()
+    {
+        var entries = new[]
+        {
+            CreateEntry("Sol Ring", "Ramp"),
+            CreateEntry("Arcane Signet", "Ramp"),
+            CreateEntry("Rhystic Study", "Draw"),
+            CreateEntry("Swords to Plowshares", "Removal"),
+            CreateEntry("Island", null) with { Quantity = 10 },
+            CreateEntry("Skullclamp", "Draw") with { Board = "sideboard" },
+            CreateEntry("Hardened Scales", "Maybeboard") with { Board = "maybeboard" }
+        };
+        var structured = entries.Select(entry => entry with
+        {
+            CategoryLabels = entry.Category is { } label ? [label] : []
+        }).ToArray();
+
+        foreach (var deck in new[] { entries, structured })
+        {
+            Assert.Equal("eb24a8f93e8f5f1b7efda1160a80a2f4b99d41ac91fa73bfdfb16c17de857c41",
+                DeckCategoryCacheWriter.ComputeCanonicalHash(deck));
+            Assert.Equal("174ce429dfdcfa2acc178f1ca782b893315510e742ab2196fc4adc7d86eac21b",
+                DeckCategoryCacheWriter.ComputeCoreFingerprint(deck));
+        }
+    }
+
+    private static DeckEntry CreateEntry(string cardName, string? category) => new()
     {
         Name = cardName,
         NormalizedName = CardNormalizer.Normalize(cardName),

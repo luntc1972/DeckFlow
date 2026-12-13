@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Diagnostics;
 using Dapper;
+using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Reporting;
@@ -12,7 +13,7 @@ namespace DeckFlow.Core.Knowledge;
 /// Owns card_category_observations, card_deck_totals, sources, and cards read/query/upsert
 /// operations, plus filtering and normalization helpers.
 /// </summary>
-internal sealed class CardCategoryRepository
+internal sealed partial class CardCategoryRepository
 {
     internal const int DeckArchiveLockClass = 717;
 
@@ -80,6 +81,61 @@ internal sealed class CardCategoryRepository
             cancellationToken: cancellationToken)).ConfigureAwait(false);
 
         return CategoryFilter.IncludedOrFallback(categories);
+    }
+
+    /// <summary>
+    /// Retrieves the processed-deck-only corpus baseline for category lift calculations on the selected boards.
+    /// </summary>
+    internal async Task<GlobalCategoryBaseline> GetBoardAwareGlobalCategoryBaselineAsync(
+        IReadOnlyCollection<string> boards,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(boards);
+        var normalizedBoards = boards.Select(NormalizeBoard).Distinct(StringComparer.Ordinal).ToArray();
+        await _schema.EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        var boardMembership = _connectionInfo.IsPostgres ? "= ANY(@boards)" : "IN @boards";
+        var rows = await connection.QueryAsync<BoardCategoryBaselineRow>(new CommandDefinition(
+            $"""
+            SELECT DISTINCT q.id AS DeckId, o.category AS Category
+            FROM card_deck_totals t
+            JOIN sources s ON s.id = t.source_id
+            JOIN deck_queue q ON q.id = s.deck_queue_id AND q.processed = 1 AND q.skipped = 0
+            LEFT JOIN card_category_observations o
+                ON o.source_id = t.source_id AND o.card_id = t.card_id AND o.board = t.board
+            WHERE t.board {boardMembership};
+            """,
+            new { boards = normalizedBoards },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        var decksWithCategory = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var decksWithCategoryPair = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var totalDecks = 0;
+        foreach (var deck in rows.GroupBy(row => row.DeckId))
+        {
+            totalDecks++;
+            var categories = CategoryCounter.NormalizeEligibleCategories(deck.Select(row => row.Category).OfType<string>());
+            for (var left = 0; left < categories.Count; left++)
+            {
+                var category = categories[left];
+                decksWithCategory[category] = decksWithCategory.GetValueOrDefault(category) + 1;
+                for (var right = left + 1; right < categories.Count; right++)
+                {
+                    var pair = BuildCategoryPairKey(category, categories[right]);
+                    decksWithCategoryPair[pair] = decksWithCategoryPair.GetValueOrDefault(pair) + 1;
+                }
+            }
+        }
+
+        return new GlobalCategoryBaseline
+        {
+            TotalDecks = totalDecks,
+            DecksWithCategory = decksWithCategory,
+            DecksWithCategoryPair = decksWithCategoryPair
+        };
     }
 
     /// <summary>
@@ -562,13 +618,19 @@ internal sealed class CardCategoryRepository
             await DeleteCategoryObservationsForSourceAsync(connection, transaction, sourceId.Value, deltas, cancellationToken);
             var normalizedBoard = NormalizeBoard(board);
             var lastSeenUtc = DateTime.UtcNow;
-            foreach (var row in CategoryWriteOrder.Observations(rows.Where(value => !string.IsNullOrWhiteSpace(value.CardName)),
+            var validRows = rows.Where(value => !string.IsNullOrWhiteSpace(value.CardName)).ToArray();
+            foreach (var row in CategoryWriteOrder.Observations(validRows,
                          value => cardIds[CardNormalizer.Normalize(value.CardName)], value => value.Category, _ => normalizedBoard))
             {
                 var cardId = cardIds[CardNormalizer.Normalize(row.CardName)];
                 var deckCountValue = row.DeckCount > 0 ? row.DeckCount : deckCount;
                 await UpsertCategoryObservationAsync(connection, transaction, sourceId.Value, cardId, row.CardName,
                     row.Category, normalizedBoard, row.Count, deckCountValue, lastSeenUtc, deltas, cancellationToken);
+            }
+
+            if (validRows.Length > 0)
+            {
+                await SetHarvestedUtcAsync(connection, transaction, sourceId.Value, lastSeenUtc, cancellationToken);
             }
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
@@ -690,11 +752,12 @@ internal sealed class CardCategoryRepository
                 $"SELECT s.id AS SourceId, {IntegerProjection("s.deck_queue_id", "DeckQueueId", _connectionInfo.IsPostgres)} FROM sources s WHERE s.deck_queue_id {membership} AND SUBSTR(s.source, 1, @livePrefixLength) = @livePrefix ORDER BY s.id" + (_connectionInfo.IsPostgres ? " FOR UPDATE;" : ";"),
                 new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToArray();
             // Why: under PostgreSQL READ COMMITTED this separate statement sees commits before the source lock was granted.
-            var confirmedCandidateIds = (await connection.QueryAsync<long>(new CommandDefinition(
-                $"SELECT q.id FROM deck_queue q WHERE q.id {membership} AND {DeckQueueRepository.StoredLiveRowsExistsSql};",
-                new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToHashSet();
-            candidates = candidates.Where(candidate => confirmedCandidateIds.Contains(candidate.Id)).ToArray();
-            sourceRows = sourceRows.Where(sourceRow => confirmedCandidateIds.Contains(sourceRow.DeckQueueId)).ToArray();
+            var confirmedCandidates = (await connection.QueryAsync<StoredRetentionFingerprintRow>(new CommandDefinition(
+                $"SELECT q.id AS Id, q.retention_core_fingerprint AS Fingerprint FROM deck_queue q WHERE q.id {membership} AND {DeckQueueRepository.StoredLiveRowsExistsSql};",
+                new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false))
+                .ToDictionary(row => row.Id, row => row.Fingerprint);
+            candidates = candidates.Where(candidate => confirmedCandidates.ContainsKey(candidate.Id)).ToArray();
+            sourceRows = sourceRows.Where(sourceRow => confirmedCandidates.ContainsKey(sourceRow.DeckQueueId)).ToArray();
             if (candidates.Length == 0)
             {
                 await DeckQueueRepository.RecomputeStoredLiveRowsMarkerAsync(connection, transaction, ids, _connectionInfo.IsPostgres, cancellationToken);
@@ -717,7 +780,8 @@ internal sealed class CardCategoryRepository
                 var totals = await connection.QueryAsync<RetentionCoreTotalRow>(new CommandDefinition(
                     $"SELECT {IntegerProjection("t.card_id", "CardId", _connectionInfo.IsPostgres)}, {IntegerProjection("t.source_id", "SourceId", _connectionInfo.IsPostgres)}, {IntegerProjection("t.deck_count", "DeckCount", _connectionInfo.IsPostgres)}, c.normalized_card_name AS CardName, t.board AS Board FROM card_deck_totals t JOIN cards c ON c.id = t.card_id WHERE t.source_id {(_connectionInfo.IsPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")};",
                     new { sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-                coreHashes[candidate.Id] = DeckCategoryCacheWriter.ComputeCoreFingerprint(
+                // Why: only pre-T1 decks need to reconstruct the legacy fingerprint from their stored rows.
+                coreHashes[candidate.Id] = confirmedCandidates[candidate.Id] ?? DeckCategoryCacheWriter.ComputeCoreFingerprint(
                     observations.Select(row => (row.CardName, row.Category, row.Board, checked((int)row.Quantity))), totals.Select(row => (row.CardName, row.Board)));
                 foreach (var row in totals)
                 {
@@ -842,10 +906,26 @@ internal sealed class CardCategoryRepository
                     normalizedBoard, quantity, deckCountIncrement, lastSeenUtc, deltas, cancellationToken);
             }
 
+            await SetHarvestedUtcAsync(connection, transaction, sourceId, lastSeenUtc, cancellationToken);
+
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
             await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { sourceId }, _connectionInfo.IsPostgres, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }, _schema.Logger, cancellationToken);
+    }
+
+    internal async Task RefreshRetentionCoreFingerprintAsync(string deckId, string contentHash, string fingerprint, CancellationToken cancellationToken)
+    {
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        // Why: a concurrent replacement can change the content hash after the caller reads it.
+        await connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE deck_queue SET retention_core_fingerprint = @fingerprint
+            WHERE deck_id = @deckId AND content_hash = @contentHash
+                AND (retention_core_fingerprint IS NULL OR retention_core_fingerprint <> @fingerprint);
+            """,
+            new { deckId, contentHash, fingerprint }, cancellationToken: cancellationToken)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -882,35 +962,42 @@ internal sealed class CardCategoryRepository
                 await UrlImportBeforeWrite().ConfigureAwait(false);
             }
 
-            var counts = new Dictionary<(string CardName, string Category, string Board), int>();
-            foreach (var entry in entries)
+            if (!string.IsNullOrWhiteSpace(source))
             {
-                foreach (var category in CategoryKnowledgeReporter.SplitCategories(entry.Category))
+                var observations = DeckCategoryCacheWriter.BuildCanonicalBatch(entries).Observations
+                    .Where(item => !string.IsNullOrWhiteSpace(item.CardName) && item.Quantity > 0)
+                    .ToArray();
+                // Why: lock the independent URL source for replacement without invoking unarchive.
+                var sourceId = observations.Length > 0
+                    ? await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
+                        "INSERT INTO sources (source) VALUES (@source) ON CONFLICT(source) DO UPDATE SET source = excluded.source RETURNING id;",
+                        new { source }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)
+                    : await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
+                        "SELECT id FROM sources WHERE source = @source" + (_connectionInfo.IsPostgres ? " FOR UPDATE;" : ";"),
+                        new { source }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                if (sourceId is long id)
                 {
-                    var key = (entry.Name, category, NormalizeBoard(entry.Board));
-                    counts[key] = counts.TryGetValue(key, out var existing) ? existing + entry.Quantity : entry.Quantity;
+                    var deltas = new CategoryWriteOrder();
+                    await DeleteCategoryObservationsForSourceAsync(connection, transaction, id, deltas, cancellationToken);
+                    var cardIds = await ResolveCardIdsAsync(connection, transaction, observations.Select(item => item.CardName), cancellationToken);
+                    var lastSeenUtc = DateTime.UtcNow;
+                    foreach (var item in observations.OrderBy(item => cardIds[CardNormalizer.Normalize(item.CardName)])
+                                 .ThenBy(item => item.Category, StringComparer.Ordinal)
+                                 .ThenBy(item => item.Board, StringComparer.Ordinal))
+                    {
+                        await UpsertCategoryObservationAsync(connection, transaction, id,
+                            cardIds[CardNormalizer.Normalize(item.CardName)], item.CardName, item.Category,
+                            item.Board, item.Quantity, item.DeckCountIncrement, lastSeenUtc, deltas, cancellationToken);
+                    }
+
+                    if (observations.Length > 0)
+                    {
+                        await SetHarvestedUtcAsync(connection, transaction, id, lastSeenUtc, cancellationToken);
+                    }
+
+                    await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
+                    await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { id }, _connectionInfo.IsPostgres, cancellationToken);
                 }
-            }
-            var observations = counts.Where(item => !string.IsNullOrWhiteSpace(item.Key.CardName) && item.Value > 0).ToArray();
-            if (!string.IsNullOrWhiteSpace(source) && observations.Length > 0)
-            {
-                // Why: URL sources stay independent of listing sources and must never invoke unarchive on resolution.
-                var sourceId = await connection.ExecuteScalarAsync<long>(new CommandDefinition(
-                    "INSERT INTO sources (source) VALUES (@source) ON CONFLICT(source) DO UPDATE SET source = excluded.source RETURNING id;",
-                    new { source }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-                var cardIds = await ResolveCardIdsAsync(connection, transaction, observations.Select(item => item.Key.CardName).ToArray(), cancellationToken);
-                var deltas = new CategoryWriteOrder();
-                var lastSeenUtc = DateTime.UtcNow;
-                foreach (var item in observations.OrderBy(item => cardIds[CardNormalizer.Normalize(item.Key.CardName)])
-                             .ThenBy(item => item.Key.Category, StringComparer.Ordinal)
-                             .ThenBy(item => item.Key.Board, StringComparer.Ordinal))
-                {
-                    await UpsertCategoryObservationAsync(connection, transaction, sourceId,
-                        cardIds[CardNormalizer.Normalize(item.Key.CardName)], item.Key.CardName, item.Key.Category,
-                        item.Key.Board, item.Value, 1, lastSeenUtc, deltas, cancellationToken);
-                }
-                await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
-                await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { sourceId }, _connectionInfo.IsPostgres, cancellationToken);
             }
             await transaction.CommitAsync(cancellationToken);
         }, _schema.Logger, cancellationToken);
@@ -936,6 +1023,7 @@ internal sealed class CardCategoryRepository
         var sourceId = await ResolveSourceIdAsync(connection, transaction, source, cancellationToken);
         var cardIds = new Dictionary<string, long>(StringComparer.Ordinal);
         var cardId = await ResolveCardIdAsync(connection, transaction, cardName, cardIds, cancellationToken);
+        var lastSeenUtc = DateTime.UtcNow;
         await UpsertCardDeckTotalAsync(
             connection,
             transaction,
@@ -943,8 +1031,9 @@ internal sealed class CardCategoryRepository
             cardId,
             NormalizeBoard(board),
             deckCountIncrement,
-            DateTime.UtcNow,
+            lastSeenUtc,
             cancellationToken);
+        await SetHarvestedUtcAsync(connection, transaction, sourceId, lastSeenUtc, cancellationToken);
 
         await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, new[] { sourceId }, _connectionInfo.IsPostgres, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -992,6 +1081,11 @@ internal sealed class CardCategoryRepository
             {
                 await UpsertCardDeckTotalAsync(connection, transaction, sourceId,
                     cardIds[CardNormalizer.Normalize(total.CardName)], NormalizeBoard(total.Board), 1, lastSeenUtc, cancellationToken);
+            }
+
+            if (validObservations.Length > 0 || validTotals.Length > 0)
+            {
+                await SetHarvestedUtcAsync(connection, transaction, sourceId, lastSeenUtc, cancellationToken);
             }
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
@@ -1055,14 +1149,17 @@ internal sealed class CardCategoryRepository
                         cardIds[CardNormalizer.Normalize(total.CardName)], NormalizeBoard(total.Board), 1, lastSeenUtc, cancellationToken);
                 }
 
+                if (validObservations.Length > 0 || validTotals.Length > 0)
+                {
+                    await SetHarvestedUtcAsync(connection, transaction, sourceId.Value, lastSeenUtc, cancellationToken);
+                }
+
                 await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
             }
 
             if (contentHashWrite is not null)
             {
-                await connection.ExecuteAsync(new CommandDefinition(
-                    "UPDATE deck_queue SET content_hash = @hash WHERE deck_id = @deckId;",
-                    new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                await UpdateDeckContentHashAsync(connection, transaction, contentHashWrite, cancellationToken).ConfigureAwait(false);
             }
 
             if (sourceId is not null)
@@ -1122,13 +1219,21 @@ internal sealed class CardCategoryRepository
             }
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
-            await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE deck_queue SET content_hash = @hash WHERE deck_id = @deckId;",
-                new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            await UpdateDeckContentHashAsync(connection, transaction, contentHashWrite, cancellationToken).ConfigureAwait(false);
             await DeckQueueRepository.RecomputeStoredLiveRowsMarkerForSourcesAsync(connection, transaction, sourceIds, _connectionInfo.IsPostgres, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }, _schema.Logger, cancellationToken);
     }
+
+    private const string UpdateDeckContentHashSql =
+        "UPDATE deck_queue SET content_hash = @hash, retention_core_fingerprint = @fingerprint WHERE deck_id = @deckId;";
+
+    private static Task UpdateDeckContentHashAsync(
+        DbConnection connection, DbTransaction transaction, DeckContentHashWrite contentHashWrite, CancellationToken cancellationToken)
+        => connection.ExecuteAsync(new CommandDefinition(
+            UpdateDeckContentHashSql,
+            new { deckId = contentHashWrite.DeckId, hash = contentHashWrite.Hash, fingerprint = contentHashWrite.RetentionCoreFingerprint },
+            transaction: transaction, cancellationToken: cancellationToken));
 
     /// <summary>
     /// Retrieves deck totals for the card, optionally filtered by board.
@@ -1370,6 +1475,57 @@ internal sealed class CardCategoryRepository
             : "SELECT id FROM sources WHERE source = @source;";
         return await connection.ExecuteScalarAsync<long?>(new CommandDefinition(
             sql, new { source }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
+    private static Task SetHarvestedUtcAsync(DbConnection connection, DbTransaction transaction, long sourceId,
+        DateTime harvestedUtc, CancellationToken cancellationToken)
+        => connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE sources SET harvested_utc = @harvestedUtc WHERE id = @sourceId;",
+            new { sourceId, harvestedUtc }, transaction: transaction, cancellationToken: cancellationToken));
+
+    internal async Task<(long? LastSourceId, int SourcesUpdated)> BackfillSourceHarvestedUtcBatchAsync(
+        long afterSourceId, int batchSize, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
+        await _schema.EnsureSchemaAsync(cancellationToken);
+        await using var connection = CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        // Keep the expanded parameter list within SQLite's limits.
+        var sourceIds = (await connection.QueryAsync<long>(new CommandDefinition(
+            """
+            SELECT id FROM sources
+            WHERE id > @afterSourceId AND harvested_utc IS NULL
+            ORDER BY id
+            LIMIT @limit;
+            """,
+            new { afterSourceId, limit = Math.Min(batchSize, 500) }, cancellationToken: cancellationToken))).ToArray();
+        if (sourceIds.Length == 0)
+        {
+            return (null, 0);
+        }
+
+        var timestamp = _connectionInfo.IsPostgres ? "CAST(last_seen_utc AS TIMESTAMPTZ)" : "last_seen_utc";
+        // Recheck NULL in the update so a concurrent writer's timestamp wins.
+        var updated = await connection.ExecuteAsync(new CommandDefinition(
+            $"""
+            UPDATE sources
+            SET harvested_utc = (
+                SELECT MAX(fact_timestamp)
+                FROM (
+                    SELECT MAX({timestamp}) AS fact_timestamp
+                    FROM card_category_observations WHERE source_id = sources.id
+                    UNION ALL
+                    SELECT MAX({timestamp}) AS fact_timestamp
+                    FROM card_deck_totals WHERE source_id = sources.id
+                ) AS fact_timestamps
+            )
+            WHERE id {(_connectionInfo.IsPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")} AND harvested_utc IS NULL
+              AND (EXISTS (SELECT 1 FROM card_category_observations WHERE source_id = sources.id)
+                   OR EXISTS (SELECT 1 FROM card_deck_totals WHERE source_id = sources.id));
+            """,
+            new { sourceIds }, cancellationToken: cancellationToken));
+        return (sourceIds[^1], updated);
     }
 
     private static async Task<long?> ResolveSourceIdForReadAsync(
@@ -1625,6 +1781,8 @@ internal sealed class CardCategoryRepository
         return isPostgres ? $"CAST({column} AS BIGINT) AS {alias}" : $"{column} AS {alias}";
     }
 
+    private sealed record StoredRetentionFingerprintRow(long Id, string? Fingerprint);
+
     private sealed record StoredDeckRemovalRow(long Id, string? CommanderName, long Processed, long Skipped);
 
     private sealed record StoredLiveSourceRow(long SourceId, long DeckQueueId);
@@ -1634,6 +1792,13 @@ internal sealed class CardCategoryRepository
     private sealed record RetentionCoreTotalRow(long CardId, long SourceId, long DeckCount, string CardName, string Board);
 
     private DbConnection CreateConnection() => _connectionInfo.CreateConnection();
+
+    /// <summary>Maps the deck identifier and category for the board-aware baseline.</summary>
+    private sealed class BoardCategoryBaselineRow
+    {
+        public long DeckId { get; init; }
+        public string? Category { get; init; }
+    }
 
     /// <summary>Maps category totals and pair counts used to build the global category baseline.</summary>
     private sealed class GlobalCategoryBaselineRow

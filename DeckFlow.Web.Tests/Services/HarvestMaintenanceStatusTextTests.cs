@@ -1,3 +1,4 @@
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Tests.TestDoubles;
 using Xunit;
@@ -6,6 +7,33 @@ namespace DeckFlow.Web.Tests.Services;
 
 public sealed class HarvestMaintenanceStatusTextTests
 {
+    [Fact]
+    public void Describe_Rebuild_UsesHeartbeatCommandTimeoutAndRebuildProgress()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var running = new HarvestMaintenanceStatus
+        {
+            State = HarvestMaintenanceRunState.Running,
+            Operation = HarvestMaintenanceOperation.RebuildBoardRoleSummary,
+            StartedUtc = now.AddHours(-1),
+            LastProgressUtc = now.AddMinutes(-3),
+            RebuildProgress = new BoardRoleSummaryBuildProgress("Publish generation pointer", 8, 8, 300)
+        };
+
+        var healthy = HarvestMaintenanceStatusText.Describe(running, now);
+        Assert.Equal("running", healthy.State);
+        Assert.Contains("Publish generation pointer. Ranges completed 8/8.", healthy.Details);
+        Assert.DoesNotContain(healthy.Details, detail => detail.Contains("decks", StringComparison.Ordinal));
+        var stalled = HarvestMaintenanceStatusText.Describe(running, now.AddMinutes(4));
+        Assert.Equal("stalled", stalled.State);
+        Assert.Contains("active command timeout", stalled.Headline, StringComparison.Ordinal);
+
+        var finished = running with { State = HarvestMaintenanceRunState.Finished, SummaryRoleRows = 17, SummaryPresenceRows = 10 };
+        Assert.Contains("17 role rows and 10 presence rows.", HarvestMaintenanceStatusText.Describe(finished, now).Details);
+        var interrupted = running with { State = HarvestMaintenanceRunState.Interrupted };
+        Assert.Contains("Starting another rebuild repeats all ranges.", HarvestMaintenanceStatusText.Describe(interrupted, now).Details);
+    }
+
     [Theory]
     [InlineData("idle", "info", "Preview counts before each rollout step.")]
     [InlineData("starting", "info", "Starting Retention drain…")]

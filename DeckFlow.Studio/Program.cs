@@ -6,6 +6,7 @@ using DeckFlow.Core.Storage;
 using DeckFlow.Core.Orchestration;
 using DeckFlow.Studio.Extensions;
 using DeckFlow.Studio.Services;
+using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.Http;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -197,6 +198,7 @@ public partial class Program
         builder.Services.AddDeckFlowScryfallServices();
         builder.Services.AddStudioFeatureFlags();
         builder.Services.AddDeckFlowDeckImporters();
+        builder.Services.AddOptions<CreatorStyleOptions>().BindConfiguration("CreatorStyle");
         builder.Services.AddStudioCreatorTools(studioDataDirectory, ResolveCategoryKnowledgePath(builder.Environment.ContentRootPath), contentKbDatabasePath);
         // Why: run the local content database backfill at startup.
         builder.Services.AddSingleton<IContentArtifactBodyResolver, StudioContentArtifactBodyResolver>();
@@ -280,8 +282,8 @@ public partial class Program
         // dependencies are singletons, so it is registered as a singleton too.
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.ReviewCoordinator>();
         // Why: Harvest page collaborators (Phase 82 SRP split), each owning the I/O for one
-        // concern while the page keeps the markup-bound state. CreatorManagementCoordinator and
-        // VideoExclusionCoordinator are scoped because both use the scoped IContentMaintenanceOrchestrator.
+        // concern while the page keeps the markup-bound state. VideoExclusionCoordinator is scoped
+        // because it uses the scoped IContentMaintenanceOrchestrator.
         builder.Services.AddSingleton<DeckFlow.Studio.ViewModels.HarvestQueueCoordinator>();
         // Why: one state per circuit preserves in-app navigation state and isolates browser tabs and users.
         // A full reload creates a new circuit with fresh state.

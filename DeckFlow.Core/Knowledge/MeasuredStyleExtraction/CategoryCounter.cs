@@ -98,10 +98,40 @@ public static class CategoryCounter
             StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>Filters and canonicalizes labels for board-aware category measurements.</summary>
+    public static IReadOnlyList<string> NormalizeEligibleCategories(IEnumerable<string> categories)
+        => categories
+            .Select(category => category?.Trim())
+            .Where(CategoryFilter.IsEligible)
+            .Select(category => CategoryCanonicalizer.CanonicalKey(category!))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+    /// <summary>
+    /// Provides name-based fallbacks and entry-specific roles for the category and lift counters.
+    /// </summary>
+    public sealed class EntryCategoryMap : Dictionary<string, IReadOnlyList<string>>
+    {
+        internal IReadOnlyDictionary<DeckEntry, IReadOnlyList<string>> EntryCategories { get; }
+
+        /// <summary>Creates a lookup with canonical, eligible categories.</summary>
+        public EntryCategoryMap(IReadOnlyDictionary<DeckEntry, IReadOnlyList<string>> entryCategories)
+            : base(StringComparer.OrdinalIgnoreCase)
+        {
+            EntryCategories = entryCategories;
+        }
+    }
+
     private static IReadOnlyList<string> GetIncludedCategories(
         DeckEntry entry,
         IReadOnlyDictionary<string, IReadOnlyList<string>> cardCategories)
     {
+        if (cardCategories is EntryCategoryMap entryMap)
+        {
+            return entryMap.EntryCategories.GetValueOrDefault(entry)
+                ?? (TryGetCategories(entry, entryMap, out var fallback) ? fallback : []);
+        }
+
         if (!TryGetCategories(entry, cardCategories, out var categories))
         {
             return Array.Empty<string>();

@@ -85,6 +85,22 @@ internal sealed class FakeCategoryKnowledgeReader : ICategoryKnowledgeReader
         return Task.FromResult(EmptyLookup(cardNames));
     }
 
+    /// <summary>Roles returned for matching card names in board lookups.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>> BoardRoles { get; set; }
+        = new Dictionary<string, IReadOnlyList<BoardCategoryRole>>(StringComparer.OrdinalIgnoreCase);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        LastBoardFilter = board;
+        LastLookupOptions = options;
+        var roles = cardNames.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(
+            name => name, name => BoardRoles.GetValueOrDefault(name) ?? [], StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(roles);
+    }
+
     public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
     {
         LastBoardFilter = boardFilter;
