@@ -411,7 +411,9 @@ public sealed class AgentRevisionTests
 
     private static AgentGoal Castability() => new()
     {
-        Kind = AgentGoalKind.Castability, Unit = AgentGoalUnit.PercentagePoints, Floor = 50
+        Kind = AgentGoalKind.Castability,
+        Unit = AgentGoalUnit.PercentagePoints,
+        Floor = 50
     };
 
     private static AgentCardQuantity Card(Guid id, int quantity = 1, AgentZone zone = AgentZone.MainDeck) =>
@@ -496,7 +498,9 @@ public sealed class AgentRevisionTests
             var facts = new Facts(thirdIllegal);
             Workflow = new AgentRevisionWorkflow(_store, new AgentDeckValidator(facts, facts, ReadLocalCatalog), new Dictionary<Guid, string>
             {
-                [Commander] = "Fixture Commander", [Land] = "Island", [First] = "Fixture First",
+                [Commander] = "Fixture Commander",
+                [Land] = "Island",
+                [First] = "Fixture First",
                 [Second] = "Fixture Second",
                 [Third] = "Fixture Third"
             });
