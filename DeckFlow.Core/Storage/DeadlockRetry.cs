@@ -14,7 +14,7 @@ internal static class DeadlockRetry
                 await transactionBody().ConfigureAwait(false);
                 return;
             }
-            catch (PostgresException exception) when (exception.SqlState == "40P01")
+            catch (PostgresException exception) when (PostgresErrorCodes.IsDeadlock(exception))
             {
                 if (attempt == 3)
                 {

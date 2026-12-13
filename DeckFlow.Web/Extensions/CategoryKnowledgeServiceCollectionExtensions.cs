@@ -30,9 +30,10 @@ public static class CategoryKnowledgeServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
-        services.AddSingleton(_ =>
+        services.AddSingleton(serviceProvider =>
             new CategoryKnowledgeRepository(
-                DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath)));
+                DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath),
+                serviceProvider.GetService<ILoggerFactory>()?.CreateLogger<CategoryKnowledgeRepository>()));
         return services;
     }
 

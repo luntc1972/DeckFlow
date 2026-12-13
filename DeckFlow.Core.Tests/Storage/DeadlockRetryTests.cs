@@ -13,7 +13,7 @@ public sealed class DeadlockRetryTests
         {
             if (++attempts < 3)
             {
-                throw Error("40P01");
+                throw PostgresTestErrors.Create("40P01");
             }
 
             return Task.CompletedTask;
@@ -29,7 +29,7 @@ public sealed class DeadlockRetryTests
         await Assert.ThrowsAsync<PostgresException>(() => DeadlockRetry.ExecuteAsync(() =>
         {
             attempts++;
-            throw Error("40P01");
+            throw PostgresTestErrors.Create("40P01");
         }, logger: null));
 
         Assert.Equal(3, attempts);
@@ -42,11 +42,9 @@ public sealed class DeadlockRetryTests
         await Assert.ThrowsAsync<PostgresException>(() => DeadlockRetry.ExecuteAsync(() =>
         {
             attempts++;
-            throw Error("55P03");
+            throw PostgresTestErrors.Create("55P03");
         }, logger: null));
 
         Assert.Equal(1, attempts);
     }
-
-    private static PostgresException Error(string sqlState) => new("test", "ERROR", "ERROR", sqlState);
 }
