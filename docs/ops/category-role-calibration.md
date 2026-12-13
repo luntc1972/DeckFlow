@@ -186,3 +186,5 @@ PY
 ## Enable or roll back
 
 Set Web configuration `CutLab:CategoryLookup:Mode` to `BoardRole`, or set `CutLab__CategoryLookup__Mode=BoardRole` in the Web process environment, then restart the host. Load the same Cut Lab pool again and compare assigned roles and fallback behavior. Remove the setting or set it to `Legacy` and restart to return to the default.
+
+In `BoardRole` mode, Cut Lab excludes commanders from the crowd lookup and uses heuristic roles for them. Include commanders in the calibration comparison.
