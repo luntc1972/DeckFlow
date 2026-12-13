@@ -4,6 +4,7 @@ using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Modular;
+using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
@@ -52,8 +53,8 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
                 [Land] = new() { Name = "Island" }
             }
         };
-        var specPath = Path.Combine(_root, "spec.json");
-        var budgetPath = Path.Combine(_root, "budget.json");
+        var specPath = System.IO.Path.Combine(_root, "spec.json");
+        var budgetPath = System.IO.Path.Combine(_root, "budget.json");
         await File.WriteAllTextAsync(specPath, JsonSerializer.Serialize(spec, AgentCommandJson.Output));
         await File.WriteAllTextAsync(budgetPath, """{"observations":10,"proposals":10,"acceptedRevisions":6,"durationMinutes":20}""");
         var request = new AgentCommands.Request();
