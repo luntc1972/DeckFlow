@@ -16,7 +16,7 @@ public sealed class ManabaseReportGoldenTests
     {
         string actual = Render(mode);
         string path = GoldenPath(goldenFile);
-        Assert.Equal(File.ReadAllText(path), actual);
+        AssertMatchesGolden(path, actual);
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public sealed class ManabaseReportGoldenTests
             colorlessSnow: true, keepShapes: true, trialsOverride: 500);
         string actual = JsonSerializer.Serialize(report);
         string path = GoldenPath("cedh-production-report.golden.json");
-        Assert.Equal(File.ReadAllText(path), actual);
+        AssertMatchesGolden(path, actual);
     }
 
     private static string Render(ManabaseMode mode)
@@ -37,6 +37,18 @@ public sealed class ManabaseReportGoldenTests
         ManabaseReport report = ManabaseAnalyzer.Analyze(
             BuildFixtureDeck(), mode, trialsOverride: 500);
         return JsonSerializer.Serialize(report);
+    }
+
+    // Set DECKFLOW_REGENERATE_MANABASE_GOLDENS=1 to rewrite the goldens from actual output.
+    // Review the diff before committing.
+    private static void AssertMatchesGolden(string path, string actual)
+    {
+        if (Environment.GetEnvironmentVariable("DECKFLOW_REGENERATE_MANABASE_GOLDENS") == "1")
+        {
+            File.WriteAllText(path, actual);
+        }
+
+        Assert.Equal(File.ReadAllText(path), actual);
     }
 
     private static string GoldenPath(string file, [CallerFilePath] string sourcePath = "")
