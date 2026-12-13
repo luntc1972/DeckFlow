@@ -454,6 +454,7 @@ public sealed class ManabaseAnalyzerTests
             .GetMethod("BuildSummary", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
             .Invoke(null, [36, 37.05, findings, castability, colorSpellCounts, ManabaseMode.Casual, CommanderImportance.Standard, new Dictionary<string, int>()])!;
 
+        Assert.Equal("Counterspell", findings[0].DisplayDrivingSpell);
         Assert.Contains("Lands: 36 vs ~37.0 target (add ~1 land).", summary);
         Assert.DoesNotContain("(s)", summary, StringComparison.Ordinal);
     }
@@ -516,6 +517,7 @@ public sealed class ManabaseAnalyzerTests
 
         ColorSourceFinding reducedBlue = reducedReport.ColorFindings.Single(f => f.Color == ManaColor.Blue);
         Assert.Equal("Big Spell", reducedBlue.DrivingSpell);
+        Assert.Equal(reducedBlue.DrivingSpell, reducedBlue.DrivingSpellLabel);
 
         // RequiredSources is now the mulligan-aware sim figure for the driver at its REDUCED on-curve
         // turn (4, asserted above) — a sane positive count, not the old mulligan-blind hypergeometric.
@@ -1708,7 +1710,8 @@ public sealed class ManabaseAnalyzerTests
         ManabaseReport report = ManabaseAnalyzer.Analyze(deck);
 
         ColorSourceFinding red = Assert.Single(report.ColorFindings, f => f.Color == ManaColor.Red);
-        Assert.Equal(reducer.Name, red.DrivingSpell);
+        Assert.Equal("Blasphemous Act", red.DrivingSpell);
+        Assert.Equal("this deck", red.DrivingSpellLabel);
         Assert.Equal(ManabaseFixKind.ColorSources, report.PrimaryFix.Kind);
         Assert.Equal("this deck", report.PrimaryFix.Spell);
     }
@@ -1726,7 +1729,8 @@ public sealed class ManabaseAnalyzerTests
         Assert.All(special, finding =>
         {
             Assert.True(finding.RequiredSources > 0);
-            Assert.Equal(reducer.Name, finding.DrivingSpell);
+            Assert.Equal("Blasphemous Act", finding.DrivingSpell);
+            Assert.Equal("this deck", finding.DrivingSpellLabel);
             Assert.Equal(0, finding.EvaluatedCardCount);
             Assert.Equal(0, finding.UnderSupportedCount);
             Assert.Equal(100.0, finding.WorstSpellCastPercent);

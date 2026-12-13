@@ -148,7 +148,7 @@ public static class ManabaseReportTextBuilder
                     ? "OK"
                     : string.Create(CultureInfo.InvariantCulture, $"{f.Deficit:0.0} short");
                 sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                    $"{f.CategoryName,-10} {f.ActualSources,8:F1} {f.RequiredSources,7}  {deficitOrOk,-9}  {f.DrivingSpell}"));
+                    $"{f.CategoryName,-10} {f.ActualSources,8:F1} {f.RequiredSources,7}  {deficitOrOk,-9}  {f.DisplayDrivingSpell}"));
             }
             sb.AppendLine();
         }

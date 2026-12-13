@@ -957,7 +957,7 @@ public static class ManabaseAnalyzer
                 ActualSources = Math.Round(allSources, 1),
                 RequiredSources = required,
                 DrivingSpell = driver,
-                IsDrivingSpellUnscored = isDrivingSpellUnscored,
+                DrivingSpellLabel = isDrivingSpellUnscored ? "this deck" : driver,
                 UnderSupportedCount = underSupported,
                 ColorLimitedUnderSupportedCount = colorLimitedUnderSupported,
                 AverageCastPercent = castCount > 0 ? Math.Round(castSum / castCount, 1) : 0,
@@ -1151,7 +1151,7 @@ public static class ManabaseAnalyzer
             ActualSources = Math.Round(allSources, 1),
             RequiredSources = required,
             DrivingSpell = driver,
-            IsDrivingSpellUnscored = isDrivingSpellUnscored,
+            DrivingSpellLabel = isDrivingSpellUnscored ? "this deck" : driver,
             UnderSupportedCount = underSupported,
             ColorLimitedUnderSupportedCount = colorLimitedUnderSupported,
             AverageCastPercent = castCount > 0 ? Math.Round(castSum / castCount, 1) : 0,
@@ -1945,7 +1945,7 @@ public static class ManabaseAnalyzer
             int addSources = weakest.Deficit > 0 ? ManabaseWording.ApproximateCount(weakest.Deficit) : 0;
             string addClause = addSources > 0 ? $" (add ~{addSources})" : string.Empty;
             sb.Append(CultureInfo.InvariantCulture,
-                $"Weakest color: {weakest.CategoryName} — {weakest.ActualSources:F1} sources vs {weakest.RequiredSources} needed for {weakest.DrivingSpell}{addClause}. ");
+                $"Weakest color: {weakest.CategoryName} — {weakest.ActualSources:F1} sources vs {weakest.RequiredSources} needed for {weakest.DisplayDrivingSpell}{addClause}. ");
             string population = ManabaseWording.UnderSupportedPopulation(weakest.DemandingCardCount,
                 weakest.DisplayEvaluatedCardCount, weakest.UnderSupportedCount - weakest.DemandingCardCount,
                 $"{weakest.CategoryName} cards");

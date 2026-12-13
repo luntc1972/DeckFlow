@@ -629,8 +629,15 @@ public sealed record ColorSourceFinding
     /// <summary>The spell that drove the requirement (the worst single-spell deficit).</summary>
     public required string DrivingSpell { get; init; }
 
-    /// <summary>True when the source requirement driver has no modeled cast turn due to a board-scaled cost.</summary>
-    public bool IsDrivingSpellUnscored { get; init; }
+    /// <summary>
+    /// Display name for the requirement driver. Uses "this deck" when the driver has no modeled cast turn,
+    /// otherwise uses <see cref="DrivingSpell"/>.
+    /// </summary>
+    public string DrivingSpellLabel { get; init; } = string.Empty;
+
+    /// <summary>Display name with a fallback for findings that have no stored label.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayDrivingSpell => string.IsNullOrEmpty(DrivingSpellLabel) ? DrivingSpell : DrivingSpellLabel;
 
     /// <summary>How many of this color's spells fall below the mode's castability threshold.</summary>
     public int UnderSupportedCount { get; init; }
@@ -1432,7 +1439,7 @@ public sealed record ManabaseReport
                     Amount = ManabaseWording.ApproximateCount(rawShort.Deficit),
                     ActualSources = rawShort.ActualSources,
                     RequiredSources = rawShort.RequiredSources,
-                    Spell = rawShort.IsDrivingSpellUnscored ? "this deck" : rawShort.DrivingSpell,
+                    Spell = rawShort.DisplayDrivingSpell,
                 };
             }
 
