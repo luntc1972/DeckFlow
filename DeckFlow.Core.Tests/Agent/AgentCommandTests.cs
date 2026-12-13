@@ -489,6 +489,89 @@ public sealed class AgentCommandTests
     }
 
     [Theory]
+    [InlineData("cutlab")]
+    [InlineData("manabase")]
+    [InlineData("analysis")]
+    [InlineData("compare")]
+    [InlineData("diff")]
+    [InlineData("category-suggest")]
+    public async Task Command_ObserveDeckTools_FullDeck_WithinNestedCap(string tool)
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        var cards = FullDeckCards();
+        using var run = new Fixture(complete: true, knowledgeSource: AgentProvider.ProductionCategories,
+            requests: requests, fullDeck: cards);
+        await run.InitAsync();
+        var revision = run.InitialId;
+        if (tool is "compare" or "diff")
+        {
+            var change = Change(revision, adds: [Card(FullDeckReplacement)], removes: [Card(Cut)]);
+            var preview = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+            AssertOk(await run.InvokeAsync("", "apply", run.RunId, Text(preview, "previewId")), "apply");
+            revision = run.State.CurrentRevisionId;
+        }
+
+        Assert.Equal(100, Require(run.Store.ReadRevision(run.RunId, revision)).Entries.Count);
+        string[] args = ["observe", run.RunId, revision.ToString("D"), tool];
+        if (revision != run.InitialId)
+        {
+            args = [.. args, "--against", run.InitialId.ToString("D")];
+        }
+
+        var response = await run.InvokeAsync("", args);
+        var hostCounts = string.Join(", ", requests.GroupBy(uri => uri.Host).OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => $"{group.Key}={group.Count()}"));
+        var details = $"{tool}: {requests.Count} requests sent ({hostCounts}). {response.Json.GetRawText()}";
+        var error = response.Json.GetProperty("error");
+        Assert.True(requests.Count <= AgentCostTable.MaxNestedRequests
+            && (error.ValueKind == JsonValueKind.Null || Text(error, "code") != nameof(AgentErrorCode.NestedRequestCap)), details);
+        Assert.True(response.Code == AgentCommandExitCodes.Ok, details);
+        Assert.All(requests, uri => Assert.True(DeckToolTransport.IsFixtureHost(uri.Host), uri.AbsoluteUri));
+    }
+
+    [Fact]
+    public async Task Command_ObserveDeckTools_RulesDownloadsAreSingleFlight()
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        var landingPage = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = new AgentToolHostOptions(AgentKnowledgeSource.Local, Path.GetTempPath(), AppContext.BaseDirectory, Api: null);
+        var budget = new AgentObservationRequestBudget(() => new DeckToolTransport(requests, FullDeckCards(), landingPage.Task));
+        using var host = AgentToolHost.Build(options, budget, new Dictionary<string, bool>(), needsLocalKnowledge: false,
+            configureServices: services => AgentObservationSession.ConfigureDeckToolServices(services,
+                new Dictionary<string, DeckEntry[]>(), _ => { }));
+        var lookup = host.GetRequiredService<IMechanicLookupService>();
+
+        var results = Task.WhenAll(lookup.LookupAsync("Flying"), lookup.LookupAsync("Vigilance"), lookup.LookupAsync("Flash"));
+        landingPage.SetResult();
+
+        Assert.All(await results, result => Assert.True(result.Found, result.Query));
+        Assert.Equal(new[] { "magic.wizards.com", "media.wizards.com" }, requests.Select(uri => uri.Host));
+    }
+
+    private static readonly Guid FullDeckReplacement = Guid.Parse("00000000-0000-0000-0000-000000000004");
+
+    private static IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> FullDeckCards()
+    {
+        string[] places = ["Moonlit", "Cloudbank", "Mistveil", "Silverfin", "Tideglass", "Stormwatch", "Rimewater", "Windcrest", "Wavecrest", "Starlit", "Frostwake"];
+        string[] kinds = ["Harbor", "Cove", "Reef", "Lookout", "Navigator", "Drake", "Sage", "Sentinel", "Skirmisher"];
+        var cards = places.SelectMany(place => kinds, (place, kind) => $"{place} {kind}")
+            .Select((name, index) => (Id: index == 0 ? Cut : new Guid(index, 0, 0, new byte[8]), Name: name))
+            .ToDictionary(card => card.Id, card => new AgentCommandRunSpec.CardIdentity
+            {
+                Name = card.Name
+            });
+        cards.Add(Commander, new AgentCommandRunSpec.CardIdentity
+        {
+            Name = "Aven Sky Marshal"
+        });
+        cards.Add(FullDeckReplacement, new AgentCommandRunSpec.CardIdentity
+        {
+            Name = "Seabreeze Harbor"
+        });
+        return cards;
+    }
+
+    [Theory]
     [InlineData("cutlab", typeof(ObservedCutLab))]
     [InlineData("manabase", typeof(ObservedManabase))]
     [InlineData("analysis", typeof(ObservedAnalysis))]
@@ -617,9 +700,10 @@ public sealed class AgentCommandTests
 
         internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
             bool hasCommanderFacts = true, DeckToolFakes? deckTools = null,
-            AgentProvider knowledgeSource = AgentProvider.Local, ConcurrentQueue<Uri>? requests = null)
+            AgentProvider knowledgeSource = AgentProvider.Local, ConcurrentQueue<Uri>? requests = null,
+            IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity>? fullDeck = null)
         {
-            _facts = new FixtureFacts(hasCommanderFacts);
+            _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name));
             _deckTools = deckTools;
             _requests = requests;
             Spec = new AgentCommandRunSpec
@@ -636,7 +720,10 @@ public sealed class AgentCommandTests
                         Slot = 1
                     }
                 ],
-                InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, complete ? 98 : 99), Card(Cut)],
+                InitialDeck = fullDeck is null
+                    ? [Card(Commander, zone: AgentZone.CommandZone), Card(Land, complete ? 98 : 99), Card(Cut)]
+                    : fullDeck.Keys.Where(id => id != FullDeckReplacement)
+                        .Select(id => Card(id, zone: id == Commander ? AgentZone.CommandZone : AgentZone.MainDeck)).ToArray(),
                 KnowledgeSource = knowledgeSource,
                 Providers = deckTools is null && requests is null ? [] :
                 [
@@ -660,7 +747,7 @@ public sealed class AgentCommandTests
                     } : Array.Empty<AgentProviderPermission>())
                 ],
                 Goals = goals ?? [],
-                CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
+                CanonicalCards = fullDeck ?? new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
                 {
                     [Commander] = new()
                     {
@@ -793,7 +880,8 @@ public sealed class AgentCommandTests
                     CategoryKnowledgeApiClientOptions.UrlEnvVar => $"https://{DeckToolTransport.CategoryHost}",
                     CategoryKnowledgeApiClientOptions.KeyEnvVar => "fixture-key",
                     _ => null,
-                }, transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards))
+                }, transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards),
+                    sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags)
                 : new AgentObservationSession(store, runId, root, null, Clock, _ => null,
                 (invocation, invoke, _, token) =>
                 {
@@ -821,9 +909,21 @@ public sealed class AgentCommandTests
     }
 
     private sealed class DeckToolTransport(ConcurrentQueue<Uri> requests,
-        IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> cards) : HttpMessageHandler
+        IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> cards, Task? rulesLandingPage = null) : HttpMessageHandler
     {
         internal const string CategoryHost = "observe-categories.example";
+        private const string RulesText = """
+            702. Keyword Abilities
+
+            702.9. Flying
+            702.9a Flying is an evasion ability.
+
+            702.20. Vigilance
+            702.20a Vigilance is a static ability.
+
+            702.8. Flash
+            702.8a Flash is a static ability.
+            """;
 
         internal static AgentProvider? Provider(string host) => host switch
         {
@@ -833,7 +933,8 @@ public sealed class AgentCommandTests
             _ => null,
         };
 
-        internal static bool IsFixtureHost(string host) => Provider(host) is not null || host == "mtgcommander.net";
+        internal static bool IsFixtureHost(string host) => Provider(host) is not null
+            || host is "mtgcommander.net" or "magic.wizards.com" or "media.wizards.com";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -854,6 +955,21 @@ public sealed class AgentCommandTests
                     };
                 case ("backend.commanderspellbook.com", "find-my-combos"):
                     return Json("""{"results":{"included":[],"almostIncluded":[]}}""");
+                case ("magic.wizards.com", "rules"):
+                    if (rulesLandingPage is not null)
+                    {
+                        await rulesLandingPage.WaitAsync(cancellationToken);
+                    }
+
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""<a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020260227.txt">Rules</a>""")
+                    };
+                case ("media.wizards.com", "MagicCompRules%2020260227.txt"):
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(RulesText)
+                    };
                 case ("api.scryfall.com", "collection"):
                     using (var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)))
                     {
@@ -877,7 +993,16 @@ public sealed class AgentCommandTests
         private object CardData(string name)
         {
             var card = cards.Single(pair => string.Equals(pair.Value.Name, name, StringComparison.OrdinalIgnoreCase));
-            var isLand = card.Key == Land;
+            var isBasic = card.Key == Land;
+            var isLand = isBasic || card.Value.Name.EndsWith(" Harbor", StringComparison.Ordinal)
+                || card.Value.Name.EndsWith(" Cove", StringComparison.Ordinal) || card.Value.Name.EndsWith(" Reef", StringComparison.Ordinal);
+            var keyword = card.Value.Name.Split(' ').Last() switch
+            {
+                "Drake" => "Flying",
+                "Sentinel" => "Vigilance",
+                "Skirmisher" => "Flash",
+                _ => null,
+            };
             return new
             {
                 @object = "card",
@@ -886,11 +1011,12 @@ public sealed class AgentCommandTests
                 name = card.Value.Name,
                 mana_cost = isLand ? "" : "{2}{U}",
                 cmc = isLand ? 0 : 3,
-                type_line = isLand ? "Basic Land — Island" : card.Key == Commander ? "Legendary Creature — Human Wizard" : "Creature — Human Wizard",
-                oracle_text = isLand ? "({T}: Add {U}.)" : "",
+                type_line = isLand ? isBasic ? "Basic Land — Island" : "Land"
+                    : card.Key == Commander ? "Legendary Creature — Human Wizard" : "Creature — Human Wizard",
+                oracle_text = isLand ? "{T}: Add {U}." : keyword ?? "",
                 color_identity = new[] { "U" },
                 produced_mana = isLand ? new[] { "U" } : Array.Empty<string>(),
-                keywords = Array.Empty<string>(),
+                keywords = keyword is null ? Array.Empty<string>() : new[] { keyword },
                 power = isLand ? null : "2",
                 toughness = isLand ? null : "2",
                 layout = "normal",
@@ -1046,10 +1172,10 @@ public sealed class AgentCommandTests
         }
     }
 
-    private sealed class FixtureFacts(bool hasCommanderFacts)
+    private sealed class FixtureFacts(bool hasCommanderFacts, IReadOnlyDictionary<Guid, string>? names = null)
         : IAgentCommanderFacts, IAgentCardFacts, IModularCardLegalityResolver, IModularCardLegalityCatalog
     {
-        private static readonly IReadOnlyDictionary<Guid, string> Names = new Dictionary<Guid, string>
+        private readonly IReadOnlyDictionary<Guid, string> _names = names ?? new Dictionary<Guid, string>
         {
             [Commander] = "Fixture Commander",
             [Land] = "Island",
@@ -1069,10 +1195,10 @@ public sealed class AgentCommandTests
 
         /// <inheritdoc />
         public Task<IReadOnlyList<AgentCardFacts>?> ResolveAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<AgentCardFacts>?>(ids.Where(Names.ContainsKey).Select(id => new AgentCardFacts
+            Task.FromResult<IReadOnlyList<AgentCardFacts>?>(ids.Where(_names.ContainsKey).Select(id => new AgentCardFacts
             {
                 CardId = id,
-                Name = Names[id]
+                Name = _names[id]
             }).ToArray());
 
         /// <inheritdoc />
@@ -1086,7 +1212,7 @@ public sealed class AgentCommandTests
         /// <inheritdoc />
         public ModularCardLegalityFacts? GetFacts(string normalizedCardName)
         {
-            if (!Names.Values.Any(name => AgentCommandCardCatalog.Normalize(name) == normalizedCardName))
+            if (!_names.Values.Any(name => AgentCommandCardCatalog.Normalize(name) == normalizedCardName))
             {
                 return null;
             }

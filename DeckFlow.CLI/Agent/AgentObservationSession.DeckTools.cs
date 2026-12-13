@@ -9,7 +9,6 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -48,16 +47,7 @@ public sealed partial class AgentObservationSession
             client.DefaultRequestHeaders.Accept.ParseAdd("text/plain, text/html, application/xhtml+xml, */*;q=0.8");
         });
         services.RemoveAll<IMechanicLookupService>();
-        services.AddSingleton<IMechanicLookupService>(provider =>
-        {
-            var factory = provider.GetRequiredService<IHttpClientFactory>();
-            return new WotcMechanicLookupService(provider.GetRequiredService<IMemoryCache>(), async (url, cancellationToken) =>
-            {
-                using var client = factory.CreateClient(WizardsRulesClient);
-                var rules = await client.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
-                return string.IsNullOrWhiteSpace(rules) ? throw new HttpRequestException("Wizards rules content was empty.") : rules;
-            });
-        });
+        services.AddSingleton<IMechanicLookupService, AgentObservationMechanicLookup>();
     }
 
     internal static bool IsDeckTool(string tool) =>
