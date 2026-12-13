@@ -1053,6 +1053,73 @@ namespace DeckFlow.Studio.Tests
 
             Assert.Contains(">Approved<", reopened.Markup);
             Assert.Empty(reopened.FindAll("input[aria-label='Select Skipped title']"));
+            var session = Services.GetRequiredService<HarvestSessionState>();
+            Assert.Contains("skip-video", session.SkippedVideoIds);
+            Assert.Equal(session.Version, session.BrowseVersion);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Browse_RevisitRefreshPreservesExclusionChange(bool initiallySkipped)
+        {
+            const string videoId = "browse-video";
+            var blocked = new MapBlockedStore();
+            var skipped = new FakeSkippedVideoStore();
+            if (initiallySkipped)
+            {
+                skipped.Seed(videoId);
+            }
+
+            var (cut, _, _, _) = RenderHarvest(
+                new[] { Vid(videoId, "Browse title") }, blocked, new MapSiteIndexStore(), skipped: skipped);
+            await BrowseChannelAsync(cut);
+            if (initiallySkipped)
+            {
+                await cut.InvokeAsync(() => cut.Find("#showHiddenVideos").Change(true));
+            }
+
+            var session = Services.GetRequiredService<HarvestSessionState>();
+            var previousBrowseVersion = session.BrowseVersion;
+            cut.Dispose();
+            session.NotifyExclusionsChanged();
+            var refreshVersion = session.Version;
+            Assert.NotEqual(previousBrowseVersion, refreshVersion);
+
+            var lookupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var releaseLookup = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            blocked.BlockLookup = (_, token) =>
+            {
+                lookupStarted.TrySetResult();
+                return releaseLookup.Task.WaitAsync(token);
+            };
+
+            var reopened = Render<Harvest>();
+            var action = initiallySkipped
+                ? "button[aria-label='Un-skip Browse title']"
+                : "button[aria-label='Skip Browse title']";
+            try
+            {
+                await lookupStarted.Task.WaitAsync(UiTimeout);
+                // Let the Un-skip handler resolve its own badge while the revisit lookup stays parked.
+                blocked.BlockLookup = null;
+                await reopened.Find(action)
+                    .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs())
+                    .WaitAsync(UiTimeout);
+
+                Assert.Equal(!initiallySkipped, session.SkippedVideoIds.Contains(videoId));
+                Assert.NotEqual(refreshVersion, session.Version);
+            }
+            finally
+            {
+                releaseLookup.TrySetResult(false);
+            }
+
+            WaitForPageReady(reopened);
+            Assert.Equal(!initiallySkipped, session.SkippedVideoIds.Contains(videoId));
+            Assert.Empty(reopened.FindAll(action));
+            Assert.Equal(previousBrowseVersion, session.BrowseVersion);
+            Assert.NotEqual(session.Version, session.BrowseVersion);
         }
 
         [Fact]
