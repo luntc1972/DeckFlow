@@ -69,6 +69,12 @@ internal sealed class AgentCommandKnowledgeReader(string path) : ICategoryKnowle
         _repository.GetCategoriesForNamesAsync(cardNames, options, cancellationToken: cancellationToken);
 
     /// <inheritdoc />
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
+        CancellationToken cancellationToken = default) =>
+        _repository.GetBoardRolesForNamesAsync(cardNames, board, options, cancellationToken);
+
+    /// <inheritdoc />
     public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null,
         CancellationToken cancellationToken = default) =>
         _repository.GetCardDeckTotalsAsync(cardName, boardFilter, cancellationToken);
