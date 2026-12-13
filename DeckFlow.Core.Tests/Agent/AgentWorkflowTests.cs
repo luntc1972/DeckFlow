@@ -98,7 +98,7 @@ public sealed class AgentWorkflowTests
         Assert.True(outcome.IsFinalized);
         Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, outcome.StoppingReason);
         Assert.Equal(100, outcome.Decklist.Sum(card => card.Quantity));
-        Assert.Equal(commander, Assert.Single(outcome.Decklist.Where(card => card.Zone == AgentZone.CommandZone)));
+        Assert.Equal(commander, Assert.Single(outcome.Decklist, card => card.Zone == AgentZone.CommandZone));
         Assert.All(outcome.Decklist, card => Assert.Contains(card, pool.Take(100)));
         Assert.Equal(packageId, Assert.Single(outcome.PreservedRequiredPackageIds));
         Assert.Empty(outcome.LostRequiredPackageIds);
@@ -114,7 +114,7 @@ public sealed class AgentWorkflowTests
         });
 
         var impact = originalInventory.AssessRemoval(standalone.CardId, outcome.Decklist);
-        var reported = Assert.Single(recordedRemovals.Where(removal => removal.Card == standalone)).ComboImpact;
+        var reported = Assert.Single(recordedRemovals, removal => removal.Card == standalone).ComboImpact;
         Assert.True(impact.SharedBottleneck);
         Assert.True(reported.SharedBottleneck);
         Assert.Equal(new[] { optional.Id, shared.Id }, impact.AffectedPaths.Select(path => path.Id));
