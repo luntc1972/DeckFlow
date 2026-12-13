@@ -28,7 +28,8 @@ public sealed partial class AgentRunStore
             parentId = parent.BaseRevisionId;
         }
 
-        var uncertainties = state.ObservationHealth.Select(health => health.Reason).ToList();
+        var uncertainties = state.ObservationHealth.Select(health =>
+            $"Observation '{health.Tool}' from {health.Source} reported {health.Status}.").ToList();
         var applied = new List<AgentAppliedRevisionOutcome>();
         AgentRevisionPreview? selectedPreview = null;
         foreach (var decision in state.Decisions.Where(decision => decision.Operation == AgentOperation.Apply))

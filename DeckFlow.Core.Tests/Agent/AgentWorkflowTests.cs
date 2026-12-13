@@ -384,6 +384,27 @@ public sealed class AgentWorkflowTests
         Assert.Equal(AgentGoalEvaluationStatus.Unknown, Assert.Single(evaluated.Evaluation.Goals).Status);
         Assert.Equal(AgentErrorCode.RevisionEvidenceMissing, run.Workflow.Apply(run.RunId, evaluated.Id).Error);
         Assert.Equal(AgentErrorCode.BudgetExhausted, run.Propose([Card(Id(4))], [Card(Island)]).Error);
+        const string healthReason = "Provider returned a private diagnostic.";
+        var observation = Value(run.Store.Reserve(run.RunId, AgentOperation.Observe));
+        Value(run.Store.Complete(run.RunId, observation.ReservationId, AgentReservationStatus.Failed,
+            new AgentEvidence<string>
+            {
+                Tool = "combos",
+                Provider = AgentProvider.Spellbook,
+                DeckRevisionId = run.Initial.RevisionId,
+                ObservedAt = Now,
+                Status = AgentEvidenceStatus.Unavailable
+            }, new AgentObservationHealth
+            {
+                Tool = "combos",
+                Source = AgentProvider.Spellbook,
+                ParameterHash = key,
+                ObservedAt = Now,
+                Status = AgentEvidenceStatus.Unavailable,
+                Reason = healthReason
+            }, cacheKey: null));
+        Assert.Equal(healthReason, Assert.Single(run.State.ObservationHealth).Reason);
+
         var finish = run.Workflow.Finish(run.RunId);
         Assert.Equal(AgentErrorCode.NoEligibleRevision, finish.Error);
         Assert.Null(finish.Value);
@@ -393,6 +414,8 @@ public sealed class AgentWorkflowTests
         Assert.Equal(run.Initial.RevisionId, outcome.SelectedRevisionId);
         Assert.Equal(AgentEvaluationStoppingReason.Exhausted, outcome.StoppingReason);
         Assert.Empty(outcome.AppliedRevisions);
+        Assert.Contains("Observation 'combos' from Spellbook reported Unavailable.", outcome.Uncertainties);
+        Assert.DoesNotContain(healthReason, JsonSerializer.Serialize(outcome));
         Assert.Contains(outcome.Uncertainties, reason => reason.Contains("Unavailable", StringComparison.Ordinal));
         Assert.Contains(outcome.Uncertainties, reason => reason.Contains("Partial", StringComparison.Ordinal));
         Assert.Contains(outcome.Uncertainties, reason => reason.Contains("Required goal evidence is unknown", StringComparison.Ordinal));
