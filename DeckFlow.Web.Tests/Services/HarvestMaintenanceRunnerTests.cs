@@ -231,6 +231,35 @@ public sealed class HarvestMaintenanceRunnerTests
         var logger = new ExceptionRecordingLogger(); using var runner = CreateRunner(new FakeCategoryKnowledgeStore(), logger, runStore: new FakeHarvestMaintenanceRunStore { ThrowOnGetLatest = true }); Assert.Equal(HarvestMaintenanceStatus.Idle, await runner.GetStatusAsync()); Assert.Contains(logger.Fields, x => Equals(x.Value, "Harvest.Maintenance.StatusUnavailable"));
     }
 
+    /// <summary>Verifies status survives a history failure and skips the history lookup when rebuilds are unsupported.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetStatusAsync_FinishedRebuildWithoutAvailableCounts_ReturnsSavedStatus(bool isSupported)
+    {
+        var rebuild = new FakeCategoryKnowledgeStore { IsSupported = isSupported };
+        var logger = new ExceptionRecordingLogger();
+        var row = HarvestMaintenanceRunStoreTests.Row(HarvestMaintenanceRunState.Finished) with
+        {
+            Operation = HarvestMaintenanceOperation.RebuildBoardRoleSummary
+        };
+        using var runner = new HarvestMaintenanceRunner(rebuild, new FakeHarvestMaintenanceRunStore { Latest = row }, logger, rebuild: rebuild);
+
+        Assert.Equal(row, await runner.GetStatusAsync());
+        Assert.Equal(isSupported ? 1 : 0, rebuild.RebuildHistoryCalls);
+        if (isSupported)
+        {
+            var warning = Assert.Single(logger.Snapshot);
+            Assert.Equal(LogLevel.Warning, warning.Level);
+            Assert.IsType<NotSupportedException>(warning.Exception);
+            Assert.Contains(logger.Fields, field => field.Key == "RunId" && Equals(field.Value, row.RunId));
+        }
+        else
+        {
+            Assert.Empty(logger.Snapshot);
+        }
+    }
+
     [Fact]
     public async Task PersistFailure_LogsPersistFailedAndRunFinishes()
     {

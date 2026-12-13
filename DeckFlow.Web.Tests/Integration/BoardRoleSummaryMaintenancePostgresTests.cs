@@ -220,7 +220,7 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         };
         await test.Runs.InsertAsync(run);
 
-        var restarted = await RecoverOnRestartAsync(test);
+        var restarted = await RecoverOnRestartAsync(test.Connection, test.RebuildStore);
 
         Assert.Equal(4L, await test.ScalarAsync(summaryTableCountSql));
         var restored = Assert.IsType<HarvestMaintenanceStatus>(await restarted.GetLatestAsync());
@@ -237,25 +237,82 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
     public async Task StartupRecovery_CommittedBuildRepairsRun(HarvestMaintenanceRunState preCrashState)
     {
         await using var test = await CreateHarnessAsync();
-        var run = new HarvestMaintenanceStatus
-        {
-            RunId = Guid.NewGuid(),
-            Operation = Rebuild,
-            State = preCrashState,
-            StartedUtc = DateTimeOffset.UtcNow
-        };
-        await test.Runs.InsertAsync(run);
-        var handle = Assert.IsType<BoardRoleSummaryBuildHandle>(await test.RebuildStore.BeginAsync(default));
-        var result = await test.RebuildStore.RunMaintenanceAsync(handle, run.RunId!.Value, (_, _) => Task.CompletedTask, default);
-        var committed = Assert.IsType<BoardRoleSummaryBuildRecord>(result.Record);
-        Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, committed.Status);
+        var startedUtc = DateTimeOffset.UtcNow;
+        var firstRunId = Guid.NewGuid();
+        var secondRunId = Guid.NewGuid();
 
-        var restarted = await RecoverOnRestartAsync(test);
-        var restored = Assert.IsType<HarvestMaintenanceStatus>(await restarted.GetLatestAsync());
-        Assert.Equal(run.RunId, restored.RunId);
-        Assert.Equal(HarvestMaintenanceRunState.Finished, restored.State);
-        Assert.Equal(committed.RoleRows, restored.SummaryRoleRows);
-        Assert.Equal(committed.PresenceRows, restored.SummaryPresenceRows);
+        await ExecuteAdminAsync(test.Connection.ConnectionString, """
+            INSERT INTO cards (id, normalized_card_name, display_name)
+                VALUES (1, 'sol ring', 'Sol Ring'), (2, 'arcane signet', 'Arcane Signet');
+            INSERT INTO deck_queue (id, deck_id, inserted_utc, processed) VALUES (1, '1', now(), 1);
+            INSERT INTO sources (id, source, deck_queue_id) VALUES (1, 'archidekt_live:1', 1);
+            INSERT INTO card_deck_totals (source_id, card_id, board, deck_count, last_seen_utc)
+                VALUES (1, 1, 'mainboard', 1, now());
+            INSERT INTO card_category_observations (source_id, card_id, card_name, category, board, deck_count, count, last_seen_utc)
+                VALUES (1, 1, 'Sol Ring', 'Ramp', 'mainboard', 1, 1, now()),
+                       (1, 1, 'Sol Ring', 'Draw', 'mainboard', 1, 1, now()),
+                       (1, 1, 'Sol Ring', 'Removal', 'mainboard', 1, 1, now());
+            """);
+        var first = await CommitBuildAsync(firstRunId, startedUtc);
+        Assert.Equal((3L, 1L), (first.RoleRows, first.PresenceRows));
+
+        await ExecuteAdminAsync(test.Connection.ConnectionString, """
+            INSERT INTO card_deck_totals (source_id, card_id, board, deck_count, last_seen_utc)
+                VALUES (1, 2, 'mainboard', 1, now());
+            INSERT INTO card_category_observations (source_id, card_id, card_name, category, board, deck_count, count, last_seen_utc)
+                VALUES (1, 2, 'Arcane Signet', 'Ramp', 'mainboard', 1, 1, now()),
+                       (1, 2, 'Arcane Signet', 'Draw', 'mainboard', 1, 1, now());
+            """);
+        var second = await CommitBuildAsync(secondRunId, startedUtc.AddMinutes(-1));
+        Assert.Equal((5L, 2L), (second.RoleRows, second.PresenceRows));
+        Assert.Equal(secondRunId, Assert.Single(await test.RebuildStore.GetRecentBuildsAsync(1, default)).MaintenanceRunId);
+
+        var singleConnectionPool = new NpgsqlConnectionStringBuilder(test.Connection.ConnectionString)
+        {
+            Pooling = true,
+            MaxPoolSize = 1,
+            Timeout = 5
+        };
+        var connection = new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, singleConnectionPool.ConnectionString);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var rebuild = new CategoryKnowledgeStore(Path.GetTempPath(), cache, connectionInfo: connection);
+        var restarted = await RecoverOnRestartAsync(connection, rebuild);
+        using var runner = new HarvestMaintenanceRunner(new FakeCategoryKnowledgeStore(), restarted,
+            NullLogger<HarvestMaintenanceRunner>.Instance, rebuild: rebuild);
+
+        // The newest run has the older build, so selecting the latest build would return the wrong counts.
+        await AssertRestoredAsync(first);
+
+        // Make the other run the one selected by the admin status query.
+        await ExecuteAdminAsync(test.Connection.ConnectionString,
+            $"UPDATE harvest_maintenance_runs SET started_utc = started_utc - INTERVAL '2 minutes' WHERE run_id = '{firstRunId}'");
+        await AssertRestoredAsync(second);
+
+        async Task<BoardRoleSummaryBuildRecord> CommitBuildAsync(Guid runId, DateTimeOffset runStartedUtc)
+        {
+            await test.Runs.InsertAsync(new HarvestMaintenanceStatus
+            {
+                RunId = runId,
+                Operation = Rebuild,
+                State = preCrashState,
+                StartedUtc = runStartedUtc
+            });
+            await using var handle = Assert.IsType<BoardRoleSummaryBuildHandle>(await test.RebuildStore.BeginAsync(default));
+            var result = await test.RebuildStore.RunMaintenanceAsync(handle, runId, (_, _) => Task.CompletedTask, default);
+            var committed = Assert.IsType<BoardRoleSummaryBuildRecord>(result.Record);
+            Assert.Equal(BoardRoleSummaryBuildStatus.Succeeded, committed.Status);
+            Assert.Equal(runId, committed.MaintenanceRunId);
+            return committed;
+        }
+
+        async Task AssertRestoredAsync(BoardRoleSummaryBuildRecord committed)
+        {
+            var restored = await runner.GetStatusAsync().WaitAsync(TestTimeout);
+            Assert.Equal(committed.MaintenanceRunId, restored.RunId);
+            Assert.Equal(HarvestMaintenanceRunState.Finished, restored.State);
+            Assert.Equal(committed.RoleRows, restored.SummaryRoleRows);
+            Assert.Equal(committed.PresenceRows, restored.SummaryPresenceRows);
+        }
     }
 
     [PostgresFact]
@@ -378,13 +435,14 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         Assert.Equal(1L, await test.ScalarAsync("SELECT COUNT(*) FROM harvest_maintenance_runs"));
     }
 
-    private static async Task<HarvestMaintenanceRunStore> RecoverOnRestartAsync(Harness test)
+    private static async Task<HarvestMaintenanceRunStore> RecoverOnRestartAsync(
+        RelationalDatabaseConnection connection, IBoardRoleSummaryMaintenance rebuild)
     {
-        var runs = new HarvestMaintenanceRunStore(test.Connection, NullLogger<HarvestMaintenanceRunStore>.Instance);
+        var runs = new HarvestMaintenanceRunStore(connection, NullLogger<HarvestMaintenanceRunStore>.Instance);
         using var services = new ServiceCollection()
             .AddSingleton<IHarvestMaintenanceRunStore>(runs)
-            .AddSingleton<IBoardRoleSummaryMaintenance>(test.RebuildStore)
-            .AddSingleton(new CategoryKnowledgeRepository(test.Connection))
+            .AddSingleton<IBoardRoleSummaryMaintenance>(rebuild)
+            .AddSingleton(new CategoryKnowledgeRepository(connection))
             .BuildServiceProvider();
         await Program.RecoverHarvestMaintenanceAsync(services);
         return runs;
@@ -558,8 +616,8 @@ public sealed class BoardRoleSummaryMaintenancePostgresTests(PostgresContainerFi
         public Task InsertRefusedRebuildAsync(HarvestMaintenanceStatus status, Func<DbTransaction, CancellationToken, Task> recordRejection, CancellationToken cancellationToken = default)
             => inner.InsertRefusedRebuildAsync(status, recordRejection, cancellationToken);
         /// <inheritdoc/>
-        public Task ReconcileBoardRoleSummaryAsync(IBoardRoleSummaryMaintenance rebuild, CancellationToken cancellationToken = default)
-            => inner.ReconcileBoardRoleSummaryAsync(rebuild, cancellationToken);
+        public Task ReconcileBoardRoleSummaryAsync(CancellationToken cancellationToken = default)
+            => inner.ReconcileBoardRoleSummaryAsync(cancellationToken);
         public async Task SaveAsync(HarvestMaintenanceStatus status, CancellationToken cancellationToken = default)
         {
             if (BeforeSave is not null) await BeforeSave(status);

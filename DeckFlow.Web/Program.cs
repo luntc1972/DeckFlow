@@ -462,13 +462,12 @@ public partial class Program
     internal static async Task RecoverHarvestMaintenanceAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         var maintenanceRunStore = services.GetRequiredService<IHarvestMaintenanceRunStore>();
-        var rebuild = services.GetRequiredService<IBoardRoleSummaryMaintenance>();
-        if (rebuild.IsSupported)
+        if (services.GetRequiredService<IBoardRoleSummaryMaintenance>().IsSupported)
         {
             await services.GetRequiredService<CategoryKnowledgeRepository>().EnsureSchemaAsync(cancellationToken);
         }
         await maintenanceRunStore.EnsureSchemaAsync(cancellationToken);
-        await maintenanceRunStore.ReconcileBoardRoleSummaryAsync(rebuild, cancellationToken);
+        await maintenanceRunStore.ReconcileBoardRoleSummaryAsync(cancellationToken);
     }
 
     private static bool IsApiPath(PathString path)

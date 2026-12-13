@@ -260,13 +260,32 @@ public sealed class HarvestMaintenanceRunner : BackgroundService, IHarvestMainte
         {
             var persisted = await _runStore.GetLatestAsync(cancellationToken).ConfigureAwait(false);
             status = GetStatus();
-            return status.IsRunning || persisted is null || persisted.RunId == status.RunId ||
+            status = status.IsRunning || persisted is null || persisted.RunId == status.RunId ||
                 (status.State is not null && persisted.StartedUtc < status.StartedUtc) ||
                 (persisted.State == HarvestMaintenanceRunState.Refused && status.State == HarvestMaintenanceRunState.Interrupted)
                 ? status : persisted;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception exception) { _logger.LogWarning(exception, "Harvest.Maintenance.StatusUnavailable"); return GetStatus(); }
+        catch (Exception exception) { _logger.LogWarning(exception, "Harvest.Maintenance.StatusUnavailable"); status = GetStatus(); }
+
+        if (status is not { Operation: HarvestMaintenanceOperation.RebuildBoardRoleSummary, State: HarvestMaintenanceRunState.Finished, RunId: { } runId }
+            || (status.SummaryRoleRows is not null && status.SummaryPresenceRows is not null)
+            || _rebuild is not { IsSupported: true } rebuild)
+        {
+            return status;
+        }
+
+        try
+        {
+            var record = await BoardRoleSummaryBuildLookup.ReadSucceededRebuildAsync(rebuild, runId, cancellationToken).ConfigureAwait(false);
+            return status with { SummaryRoleRows = record.RoleRows, SummaryPresenceRows = record.PresenceRows };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Harvest.Maintenance.RebuildStatusCountsUnavailable RunId={RunId}", runId);
+            return status;
+        }
     }
 
     // Why: a hosted service, not a fire-and-forget task, so host shutdown cancels the run and waits for the loop.

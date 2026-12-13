@@ -24,7 +24,7 @@ internal sealed class FakeHarvestMaintenanceRunStore : IHarvestMaintenanceRunSto
         => throw new NotSupportedException("Use the PostgreSQL run store to verify atomic refusals.");
 
     /// <inheritdoc/>
-    public Task ReconcileBoardRoleSummaryAsync(IBoardRoleSummaryMaintenance rebuild, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task ReconcileBoardRoleSummaryAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task SaveAsync(HarvestMaintenanceStatus status, CancellationToken cancellationToken = default)
     {
