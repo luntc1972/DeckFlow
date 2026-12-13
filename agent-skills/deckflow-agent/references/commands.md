@@ -51,9 +51,15 @@ Send one JSON object on stdin. The following shape comes from `ChangeInput`, `Ch
 
 `baseRevisionId`, `adds`, and `removes` are required. Use an empty array for either list with no entries. Each entry requires a nonempty `cardId`, a positive integer `quantity`, and a string `zone` of `MainDeck` or `CommandZone`, subject to the sealed domain constraints. `rationale` is optional, may be null, and has a 2,048-character limit. Keep stdin within 256 KiB of UTF-8 and use the exact property casing shown. Unknown and duplicate fields are rejected.
 
+In tune mode, preview may resolve an added card ID missing from the stored catalog through Scryfall if the sealed pool allows the addition and the run authorizes Scryfall. Resolution uses at most four nested requests per preview. Preview charges one proposal before requesting resolution. If resolution fails, preview returns `RevisionEvidenceMissing` and retains the charge.
+
 ## Result and exit status
 
 The JSON envelope from `AgentCommands.cs` contains `schemaVersion` (currently 1), `command`, `ok`, `runId`, `revisionId`, `baseRevisionId`, `previewId`, `data`, `status`, and `error` (null or an object with `code` and `message`). Context IDs, data, and status may be null. Check the exit code and envelope. An `ok: true` result confirms command completion. Check the stored evaluation and stopping reason before reporting strategic success.
+
+On a successful `finish`, `data.outcome` gives the `selectedRevisionId`, `isFinalized`, and selected `decklist` as card IDs, quantities, and zones. `appliedRevisions` lists each applied revision with its base revision ID, `adds`, `removes` with `comboImpact`, and any `rationale` as untrusted text. `isInSelectedLineage` is true for the selected revision and its ancestors and false for applied revisions on discarded branches. Use the flag when explaining which changes contributed to the final deck.
+
+The outcome also lists `preservedRequiredPackageIds`, `lostRequiredPackageIds`, and `unverifiedRequiredPackageIds` for the selected deck, along with `stoppingReason` and `uncertainties` about incomplete or unavailable evidence.
 
 | Code | Name in `AgentCommandExitCodes.cs` | Meaning |
 | --- | --- | --- |
