@@ -35,4 +35,7 @@ public enum VideoStatus
 
     /// <summary>The video is a duplicate of an already-harvested or already-distilled entry (UI-layer signal).</summary>
     Duplicate,
+
+    /// <summary>The most recent distill attempt failed.</summary>
+    Failed,
 }

@@ -1,7 +1,12 @@
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Http;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace DeckFlow.Web.Extensions;
 
@@ -15,9 +20,18 @@ public static class CategoryKnowledgeServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddDeckFlowCategoryKnowledge(this IServiceCollection services, IWebHostEnvironment environment)
     {
+        ArgumentNullException.ThrowIfNull(environment);
+        return services.AddDeckFlowCategoryKnowledge(environment.ContentRootPath);
+    }
+
+    /// <summary>Registers the category knowledge repository using the supplied content root.</summary>
+    public static IServiceCollection AddDeckFlowCategoryKnowledge(this IServiceCollection services, string contentRootPath)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
         services.AddSingleton(_ =>
             new CategoryKnowledgeRepository(
-                DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(environment)));
+                DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath)));
         return services;
     }
 
@@ -25,6 +39,19 @@ public static class CategoryKnowledgeServiceCollectionExtensions
     public static IServiceCollection AddCategoryKnowledgeStore(this IServiceCollection services)
     {
         return services.AddSingleton<ICategoryKnowledgeStore, CategoryKnowledgeStore>();
+    }
+
+    /// <summary>Registers the composite category knowledge store using the supplied content root.</summary>
+    public static IServiceCollection AddCategoryKnowledgeStore(this IServiceCollection services, string contentRootPath)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
+        return services.AddSingleton<ICategoryKnowledgeStore>(sp => new CategoryKnowledgeStore(
+            contentRootPath,
+            sp.GetRequiredService<IMemoryCache>(),
+            sp.GetService<ILogger<CategoryKnowledgeStore>>(),
+            sp.GetService<IOptions<HarvestRetentionOptions>>(),
+            sp.GetService<RenderDiskHeadroomProbe>()));
     }
 
     /// <summary>Forwards each role to the existing composite singleton.</summary>

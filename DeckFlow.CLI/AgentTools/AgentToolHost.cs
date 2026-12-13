@@ -6,7 +6,6 @@ using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Modular;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
@@ -64,9 +63,7 @@ internal static class AgentToolHost
             services.AddSingleton<ICardDiscoveryProvider, AgentObservationDiscoveryProvider>();
         }
         services.AddDeckFlowDeckModulesLegalityServices();
-        var environment = new DeckFlow.CLI.CliWebHostEnvironment(options.ContentRoot);
-        services.AddSingleton<IWebHostEnvironment>(_ => environment);
-        services.AddDeckFlowToolServices();
+        services.AddDeckFlowToolServices(options.ContentRoot);
 
         if (options.KnowledgeSource == AgentKnowledgeSource.Prod)
         {
@@ -90,8 +87,8 @@ internal static class AgentToolHost
         }
         else
         {
-            services.AddDeckFlowCategoryKnowledge(environment);
-            services.AddCategoryKnowledgeStore();
+            services.AddDeckFlowCategoryKnowledge(options.ContentRoot);
+            services.AddCategoryKnowledgeStore(options.ContentRoot);
             services.AddCategoryKnowledgeRoleForwarding();
             services.AddSingleton<ICategoryObservationWriter, NoOpCategoryObservationWriter>();
         }

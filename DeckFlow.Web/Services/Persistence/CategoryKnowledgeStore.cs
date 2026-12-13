@@ -54,11 +54,24 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
     /// <param name="retentionOptions">Configured post-harvest retention settings.</param>
     /// <param name="renderDiskProbe">Optional Render disk probe used for PostgreSQL retention.</param>
     public CategoryKnowledgeStore(IWebHostEnvironment environment, IMemoryCache memoryCache, ILogger<CategoryKnowledgeStore>? logger = null, IOptions<HarvestRetentionOptions>? retentionOptions = null, RenderDiskHeadroomProbe? renderDiskProbe = null)
+        : this(GetContentRootPath(environment), memoryCache, logger, retentionOptions, renderDiskProbe)
     {
+    }
+
+    private static string GetContentRootPath(IWebHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        return environment.ContentRootPath;
+    }
+
+    // Why: internal so web DI continues selecting the public environment constructor.
+    internal CategoryKnowledgeStore(string contentRootPath, IMemoryCache memoryCache, ILogger<CategoryKnowledgeStore>? logger = null, IOptions<HarvestRetentionOptions>? retentionOptions = null, RenderDiskHeadroomProbe? renderDiskProbe = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
         ArgumentNullException.ThrowIfNull(memoryCache);
 
-        _connectionInfo = DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(environment);
-        _artifactsPath = ResolveArtifactsPath(environment);
+        _connectionInfo = DeckFlowDatabaseConnectionFactory.CreateCategoryKnowledgeConnection(contentRootPath);
+        _artifactsPath = DeckFlowDatabaseConnectionFactory.ResolveArtifactsPath(contentRootPath);
         _databasePath = _connectionInfo.IsSqlite
             ? Path.Combine(_artifactsPath, "category-knowledge.db")
             : null;
@@ -177,17 +190,6 @@ public sealed class CategoryKnowledgeStore : ICategoryKnowledgeStore
         {
             QueuedForRefetch = await _repository.CountQueuedForRefetchAsync(cancellationToken).ConfigureAwait(false)
         };
-    }
-
-    private static string ResolveArtifactsPath(IWebHostEnvironment environment)
-    {
-        var dataDir = Environment.GetEnvironmentVariable("MTG_DATA_DIR");
-        if (!string.IsNullOrWhiteSpace(dataDir))
-        {
-            return Path.GetFullPath(dataDir);
-        }
-
-        return Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "artifacts"));
     }
 
     /// <summary>

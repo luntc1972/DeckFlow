@@ -18,7 +18,9 @@ public sealed class DistillResultClipCountTests
     private static ContentKbOrchestrator CreateOrchestrator(
         ClipCountTestVideoStore videoStore,
         ConfigurableDistillationService distiller,
-        string sourceType = ContentSourceType.Youtube)
+        string sourceType = ContentSourceType.Youtube,
+        RecordingLogger<ContentKbOrchestrator>? logger = null,
+        FakeLlmSpendLedger? ledger = null)
     {
         var sourceStore = new FakeContentSourceStore(
         [
@@ -40,7 +42,7 @@ public sealed class DistillResultClipCountTests
             new ClipCountTestIndexStore(),
             new ThrowingBlockedVideoStore(),
             new FakeContentHarvestRunStore(),
-            new FakeLlmSpendLedger(),
+            ledger ?? new FakeLlmSpendLedger(),
             new ThrowingWhisperSpendLedger(),
             distiller,
             new ThrowingYouTubeChannelVideoLister(),
@@ -50,7 +52,8 @@ public sealed class DistillResultClipCountTests
             new ContentKbOrchestratorOptions
             {
                 ArtifactRoot = Path.Combine(Path.GetTempPath(), "deckflow-clipcount-tests"),
-            });
+            },
+            logger: logger);
     }
 
     [Fact]
@@ -72,6 +75,101 @@ public sealed class DistillResultClipCountTests
         Assert.Equal(ContentSourceType.Youtube, entry.NaturalKeyType);
         Assert.Equal("yt-aaa", entry.NaturalKeyValue);
         Assert.Equal(6, entry.ClipCount);
+    }
+
+    [Fact]
+    public async Task DistillAsync_OverCapExcerpt_RetriesAndDistills()
+    {
+        var videoStore = new ClipCountTestVideoStore();
+        videoStore.AddPendingYoutube(SourceId, videoId: 10, youtubeVideoId: "yt-over-cap", Transcript);
+        var distiller = new ConfigurableDistillationService(clipCount: 3, overCapAttempts: 1);
+        var logger = new RecordingLogger<ContentKbOrchestrator>();
+        var ledger = new FakeLlmSpendLedger();
+
+        var result = await CreateOrchestrator(videoStore, distiller, logger: logger, ledger: ledger).DistillAsync(
+            limit: 10,
+            dryRun: false,
+            isSubscriptionProvider: true,
+            progress: null,
+            cancellationToken: CancellationToken.None);
+
+        Assert.True(result.DistilledVideos.Count == 1,
+            string.Join(Environment.NewLine, logger.Entries.Select(entry => entry.Exception?.Message ?? entry.Message)));
+        Assert.Equal(2, distiller.CombinedCalls);
+        Assert.Equal(2, result.LlmCalls);
+        Assert.Equal(new[] { 0m, 0m }, ledger.RecordedCosts);
+        Assert.Equal(3, videoStore.InsertedClips.Count);
+        Assert.Equal(DistillationValidation.DistillStatusDistilled, await videoStore.GetDistillStatusAsync(10));
+    }
+
+    [Fact]
+    public async Task DistillAsync_StillBelowClipMinimum_PersistsReasonWithoutInsertingClips()
+    {
+        var videoStore = new ClipCountTestVideoStore();
+        videoStore.AddPendingYoutube(SourceId, videoId: 10, youtubeVideoId: "yt-over-cap", Transcript);
+        var distiller = new ConfigurableDistillationService(clipCount: 3, overCapAttempts: 2);
+        var progress = new RecordingOrchestratorProgress();
+
+        var result = await CreateOrchestrator(videoStore, distiller).DistillAsync(
+            limit: 10,
+            dryRun: false,
+            isSubscriptionProvider: true,
+            progress: progress,
+            cancellationToken: CancellationToken.None);
+
+        const string reason = "only 2 valid clips after dropping over-cap excerpts";
+        Assert.Equal(1, result.DistillFailed);
+        Assert.Equal(DistillationValidation.DistillStatusFailed, await videoStore.GetDistillStatusAsync(10));
+        Assert.Equal(reason, videoStore.DistillReasons.GetValueOrDefault(10));
+        Assert.Contains(progress.Messages, message => message.StartsWith($"distill failed yt-over-cap: {reason} (", StringComparison.Ordinal));
+        Assert.Equal(2, distiller.CombinedCalls);
+        Assert.Equal(2, result.LlmCalls);
+        Assert.Empty(videoStore.InsertedClips);
+    }
+
+    [Fact]
+    public async Task DistillAsync_Exception_PersistsBoundedSingleLineAndReportsIt()
+    {
+        var videoStore = new ClipCountTestVideoStore();
+        videoStore.AddPendingYoutube(SourceId, videoId: 10, youtubeVideoId: "yt-exception", Transcript);
+        var progress = new RecordingOrchestratorProgress();
+        var details = new string('x', 310);
+        var distiller = new ConfigurableDistillationService(
+            clipCount: 3,
+            combinedFailureMessage: $"  first line\r\n{details}  ");
+
+        await CreateOrchestrator(videoStore, distiller).DistillAsync(
+            limit: 10,
+            dryRun: false,
+            isSubscriptionProvider: true,
+            progress: progress,
+            cancellationToken: CancellationToken.None);
+
+        var reason = Assert.IsType<string>(videoStore.DistillReasons.GetValueOrDefault(10));
+        Assert.Equal(300, reason.Length);
+        Assert.StartsWith("first line x", reason, StringComparison.Ordinal);
+        Assert.DoesNotContain('\r', reason);
+        Assert.DoesNotContain('\n', reason);
+        Assert.Contains(progress.Messages, message => message.StartsWith($"distill failed yt-exception: {reason} (", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DistillAsync_ClassifierDrop_PersistsReason()
+    {
+        var videoStore = new ClipCountTestVideoStore();
+        videoStore.AddPendingYoutube(SourceId, videoId: 10, youtubeVideoId: "yt-filtered", Transcript);
+        var distiller = new ConfigurableDistillationService(clipCount: 3, verdict: "drop");
+
+        await CreateOrchestrator(videoStore, distiller).DistillAsync(
+            limit: 10,
+            dryRun: false,
+            isSubscriptionProvider: true,
+            progress: null,
+            cancellationToken: CancellationToken.None);
+
+        Assert.Equal(DistillationValidation.DistillStatusFiltered, await videoStore.GetDistillStatusAsync(10));
+        Assert.Equal("test", videoStore.DistillReasons.GetValueOrDefault(10));
+        Assert.Equal(0, distiller.CombinedCalls);
     }
 
     [Fact]
@@ -208,13 +306,19 @@ internal sealed class ConfigurableDistillationService : ILlmDistillationService
     private readonly string _verdict;
     private readonly bool _throwOnClips;
     private readonly string? _timeoutTranscript;
+    private readonly int _overCapAttempts;
+    private readonly string? _combinedFailureMessage;
 
-    public ConfigurableDistillationService(int clipCount, string verdict = "keep", bool throwOnClips = false, string? timeoutTranscript = null)
+    public int CombinedCalls { get; private set; }
+
+    public ConfigurableDistillationService(int clipCount, string verdict = "keep", bool throwOnClips = false, string? timeoutTranscript = null, int overCapAttempts = 0, string? combinedFailureMessage = null)
     {
         _clipCount = clipCount;
         _verdict = verdict;
         _throwOnClips = throwOnClips;
         _timeoutTranscript = timeoutTranscript;
+        _overCapAttempts = overCapAttempts;
+        _combinedFailureMessage = combinedFailureMessage;
     }
 
     public Task<SummaryResult> SummarizeAsync(string transcript, CancellationToken cancellationToken = default)
@@ -249,9 +353,20 @@ internal sealed class ConfigurableDistillationService : ILlmDistillationService
             throw new InvalidOperationException("clip extraction failed (test injection)");
         }
 
+        if (_combinedFailureMessage is not null)
+        {
+            throw new InvalidOperationException(_combinedFailureMessage);
+        }
+
+        CombinedCalls++;
         var clips = Enumerable.Range(0, _clipCount)
             .Select(i => new ClipItem((i + 1) * 30, $"clip-{i}"))
             .ToArray();
+        if (CombinedCalls <= _overCapAttempts)
+        {
+            clips[0] = new ClipItem(30, string.Concat('"', string.Join(" ", Enumerable.Repeat("word", 26)), '"'));
+        }
+
         return Task.FromResult(new CombinedExtractionResult(
             "summary",
             clips,
@@ -333,6 +448,9 @@ internal sealed class ClipCountTestVideoStore : IContentVideoStore
     private readonly Dictionary<long, ContentTranscriptBody> _transcriptsByVideoId = [];
     private readonly Dictionary<long, string> _distillStatusByVideoId = [];
 
+    public Dictionary<long, string?> DistillReasons { get; } = [];
+    public List<ClipItem> InsertedClips { get; } = [];
+
     /// <summary>Seeds a pending YouTube-keyed video with a transcript.</summary>
     public void AddPendingYoutube(long sourceId, long videoId, string youtubeVideoId, string transcriptBody)
         => Add(sourceId, videoId, youtubeVideoId, rssGuid: null, transcriptBody, $"https://www.youtube.com/watch?v={youtubeVideoId}");
@@ -394,22 +512,26 @@ internal sealed class ClipCountTestVideoStore : IContentVideoStore
         => Task.FromResult(_distillStatusByVideoId.GetValueOrDefault(videoId));
 
     public Task SetDistillStatusAsync(long videoId, string status, CancellationToken cancellationToken = default)
+        => SetDistillStatusAsync(videoId, status, null, cancellationToken);
+
+    public Task SetDistillStatusAsync(long videoId, string status, string? reason, CancellationToken cancellationToken = default)
     {
         _distillStatusByVideoId[videoId] = status;
+        DistillReasons[videoId] = reason;
         return Task.CompletedTask;
     }
 
     public Task ClearDistillOutputAsync(long videoId, CancellationToken cancellationToken = default)
-    {
-        _distillStatusByVideoId.Remove(videoId);
-        return Task.CompletedTask;
-    }
+        => Task.CompletedTask;
 
     public Task<long> InsertSummaryAsync(long videoId, string body, CancellationToken cancellationToken = default)
         => Task.FromResult(1L);
 
     public Task<long> InsertClipAsync(long videoId, int timestampS, string excerpt, int sortOrder, CancellationToken cancellationToken = default)
-        => Task.FromResult(1L);
+    {
+        InsertedClips.Add(new ClipItem(timestampS, excerpt));
+        return Task.FromResult(1L);
+    }
 
     public Task<long> InsertTagAsync(long videoId, string dimension, string tagValue, CancellationToken cancellationToken = default)
         => Task.FromResult(1L);

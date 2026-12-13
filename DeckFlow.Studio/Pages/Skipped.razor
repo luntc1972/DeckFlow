@@ -1,6 +1,7 @@
 @page "/skipped"
 @inherits StudioCancellableComponentBase
 @using DeckFlow.Core.Content
+@using DeckFlow.Studio.ViewModels
 
 <PageTitle>Skipped Videos</PageTitle>
 
@@ -86,6 +87,9 @@
     [Inject]
     private ISkippedVideoStore SkippedStore { get; set; } = default!;
 
+    [Inject]
+    private VideoExclusionCoordinator ExclusionCoordinator { get; set; } = default!;
+
     private bool _loading = true;
     private string _error = string.Empty;
     private bool _operationInFlight;
@@ -124,7 +128,7 @@
         _error = string.Empty;
         try
         {
-            var removed = await SkippedStore.RemoveSkipAsync(videoId, Cts.Token);
+            var removed = await ExclusionCoordinator.UnskipVideoAsync(videoId, Cts.Token);
             if (removed)
             {
                 _skipped.RemoveAll(s => s.YoutubeVideoId == videoId);

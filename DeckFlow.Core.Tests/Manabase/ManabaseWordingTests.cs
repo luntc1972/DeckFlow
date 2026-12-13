@@ -10,7 +10,7 @@ public sealed class ManabaseWordingTests
     [InlineData(3, "B3 Upgraded")]
     [InlineData(4, "B4 Optimized")]
     [InlineData(5, "B5 cEDH")]
-    [InlineData(1, "B1")]
+    [InlineData(1, "B1 Exhibition")]
     [InlineData(6, "B6")]
     public void BracketLabel_UsesNumberAndName(int bracket, string expected)
     {

@@ -2,6 +2,7 @@
 @inherits StudioCancellableComponentBase
 @using DeckFlow.Core.Content
 @using DeckFlow.Core.Orchestration
+@using DeckFlow.Studio.ViewModels
 
 <PageTitle>Blocked Videos</PageTitle>
 
@@ -87,6 +88,9 @@
     [Inject]
     private IContentMaintenanceOrchestrator MaintenanceOrchestrator { get; set; } = default!;
 
+    [Inject]
+    private VideoExclusionCoordinator ExclusionCoordinator { get; set; } = default!;
+
     private bool _loading = true;
     private string _loadError = string.Empty;
     private bool _operationInFlight;
@@ -129,7 +133,7 @@
         try
         {
             var result = await Task.Run(
-                () => MaintenanceOrchestrator.UnblockVideoAsync(videoId, progress: null, Cts.Token),
+                () => ExclusionCoordinator.UnblockVideoAsync(videoId, progress: null, Cts.Token),
                 Cts.Token);
             if (result.Success)
             {

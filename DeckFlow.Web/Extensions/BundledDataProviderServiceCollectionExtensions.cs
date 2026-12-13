@@ -1,4 +1,5 @@
 using DeckFlow.Web.Services.Bracket;
+using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +40,13 @@ public static class BundledDataProviderServiceCollectionExtensions
             sp.GetRequiredService<IMemoryCache>()));
         services.AddSingleton<IGameChangerCatalogDigestSource>(sp =>
             (IGameChangerCatalogDigestSource)sp.GetRequiredService<IGameChangerCatalogService>());
+        services.AddSingleton<IRoleFloorBaselineProvider>(sp => new RoleFloorBaselineProvider(
+            RoleFloorBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
+            sp.GetRequiredService<IMemoryCache>(),
+            sp.GetService<ILogger<RoleFloorBaselineProvider>>()));
+        services.AddSingleton<ICommanderStapleProvider>(sp => new CommanderStapleProvider(
+            CommanderStapleProvider.DataFilePathFor(getContentRootPath(sp)),
+            sp.GetService<ILogger<CommanderStapleProvider>>()));
         return services;
     }
 }

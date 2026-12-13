@@ -79,18 +79,30 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
     }
 
     internal EdhrecCommanderThemeService(IHttpClientFactory httpClientFactory, ResiliencePipelineProvider<string> pipelineProvider, IMemoryCache memoryCache, IWebHostEnvironment environment, TimeProvider timeProvider, ILogger<EdhrecCommanderThemeService>? logger = null)
+        : this(httpClientFactory, pipelineProvider, memoryCache, GetContentRootPath(environment), timeProvider, logger)
     {
+    }
+
+    private static string GetContentRootPath(IWebHostEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        return environment.ContentRootPath;
+    }
+
+    // Why: keep the environment constructor available for web DI and explicit clock injection in tests.
+    internal EdhrecCommanderThemeService(IHttpClientFactory httpClientFactory, ResiliencePipelineProvider<string> pipelineProvider, IMemoryCache memoryCache, string contentRootPath, TimeProvider timeProvider, ILogger<EdhrecCommanderThemeService>? logger = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
         ArgumentNullException.ThrowIfNull(httpClientFactory);
         ArgumentNullException.ThrowIfNull(pipelineProvider);
         ArgumentNullException.ThrowIfNull(memoryCache);
-        ArgumentNullException.ThrowIfNull(environment);
         ArgumentNullException.ThrowIfNull(timeProvider);
         _timeProvider = timeProvider;
         _client = new RestClient(httpClientFactory.CreateClient("edhrec"));
         _pipeline = pipelineProvider.GetPipeline<RestResponse>("edhrec") ?? ResiliencePipeline<RestResponse>.Empty;
         _memoryCache = memoryCache;
         _logger = logger;
-        _cacheRoot = Path.GetFullPath(Path.Combine(Environment.GetEnvironmentVariable("MTG_DATA_DIR") ?? Path.Combine(environment.ContentRootPath, "..", "artifacts"), "edhrec-themes"));
+        _cacheRoot = Path.GetFullPath(Path.Combine(Environment.GetEnvironmentVariable("MTG_DATA_DIR") ?? Path.Combine(contentRootPath, "..", "artifacts"), "edhrec-themes"));
     }
 
     /// <inheritdoc />

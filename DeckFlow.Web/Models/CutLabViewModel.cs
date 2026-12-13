@@ -1,4 +1,5 @@
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Research;
 using DeckFlow.Web.Models.Api;
@@ -815,20 +816,6 @@ public sealed record CutLabViewModel
         };
     }
 
-    /// <summary>Ordered bracket values and labels used throughout Cut Lab intake.</summary>
-    internal static IReadOnlyList<(int Value, string Label)> BracketOptions { get; } =
-    [
-        (1, "B1 Exhibition"),
-        (2, "B2 Core"),
-        (3, "B3 Upgraded"),
-        (4, "B4 Optimized"),
-        (5, "B5 cEDH"),
-    ];
-
-    /// <summary>Returns the intake label, or null for an unset or unsupported bracket.</summary>
-    internal static string? BracketLabel(int? bracket)
-        => BracketOptions.FirstOrDefault(option => option.Value == bracket).Label;
-
     private static string BuildIntakeSummary(
         CutLabRequest request,
         CutLabState? state,
@@ -838,7 +825,7 @@ public sealed record CutLabViewModel
         string commander = !string.IsNullOrWhiteSpace(request.SelectedCommander)
             ? request.SelectedCommander
             : state?.Commander ?? string.Empty;
-        string bracketLabel = BracketLabel(request.Bracket) ?? "Bracket not set";
+        string bracketLabel = BracketNames.Label(request.Bracket) ?? "Bracket not set";
 
         return $"{commander} · {baselineCount} cards · {bracketLabel} · {request.PlayExperience} · {boardCounts.ToBreakdown()}";
     }

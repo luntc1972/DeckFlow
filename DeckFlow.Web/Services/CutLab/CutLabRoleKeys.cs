@@ -60,7 +60,11 @@ public static class CutLabRoleKeys
     /// <summary>Roles that may be displayed and assigned without a floor.</summary>
     public static readonly IReadOnlyList<string> Floorless = Array.AsReadOnly(FloorlessRegistry.Select(entry => entry.Key).ToArray());
 
+    /// <summary>Floor roles followed by floor-less roles, excluding the display-only fallback.</summary>
+    public static readonly IReadOnlyList<string> Scorable = Array.AsReadOnly(
+        CutLabFloorRules.RoleKeys.Concat(Floorless).ToArray());
+
     /// <summary>Floor roles followed by floor-less roles and the display-only fallback.</summary>
     public static readonly IReadOnlyList<string> Display = Array.AsReadOnly(
-        CutLabFloorRules.RoleKeys.Concat(Floorless).Append(Residual).ToArray());
+        Scorable.Append(Residual).ToArray());
 }

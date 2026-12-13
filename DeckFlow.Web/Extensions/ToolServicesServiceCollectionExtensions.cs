@@ -9,7 +9,10 @@ using DeckFlow.Web.Services.Edhrec;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Polly.Registry;
 
 namespace DeckFlow.Web.Extensions;
@@ -29,8 +32,20 @@ public static class ToolServicesServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddDeckFlowBundledDataProviders();
-        services.AddSingleton<IRoleFloorBaselineProvider, RoleFloorBaselineProvider>();
-        services.AddSingleton<ICommanderStapleProvider, CommanderStapleProvider>();
+        return AddToolServices(services, sp => sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath);
+    }
+
+    /// <summary>Registers tool services using the supplied content root rather than a web host.</summary>
+    public static IServiceCollection AddDeckFlowToolServices(this IServiceCollection services, string contentRootPath)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(contentRootPath);
+        services.AddDeckFlowBundledDataProviders(contentRootPath);
+        return AddToolServices(services, _ => contentRootPath);
+    }
+
+    private static IServiceCollection AddToolServices(IServiceCollection services, Func<IServiceProvider, string> getContentRootPath)
+    {
         services.AddDeckFlowPromptVariants();
         services.AddDeckFlowPacketServices();
         services.AddSingleton<EdhrecCardLookup>();
@@ -44,7 +59,13 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
         services.AddDeckFlowCutLabServices();
-        services.AddSingleton<IEdhrecCommanderThemeService, EdhrecCommanderThemeService>();
+        services.AddSingleton<IEdhrecCommanderThemeService>(sp => new EdhrecCommanderThemeService(
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
+            sp.GetRequiredService<IMemoryCache>(),
+            getContentRootPath(sp),
+            TimeProvider.System,
+            sp.GetService<ILogger<EdhrecCommanderThemeService>>()));
         services.AddScoped<ICutLabPlanAffinityFactory, CutLabPlanAffinityFactory>();
         services.AddScoped<ICutLabWhatifService, CutLabWhatifService>();
         services.AddScoped<ICutLabExportService, CutLabExportService>();
@@ -67,13 +88,21 @@ public static class ToolServicesServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddDeckFlowBracketClassification(this IServiceCollection services)
     {
+        services.AddMemoizingDeckEntryLoader();
         services.AddScoped<IBracketClassificationService>(sp =>
             new BracketClassificationService(
-                sp.GetRequiredService<IDeckEntryLoader>(),
+                sp.GetRequiredService<MemoizingDeckEntryLoader>(),
                 sp.GetRequiredService<ICommanderSpellbookService>(),
                 sp.GetRequiredService<IGameChangerCatalogService>(),
                 sp.GetRequiredService<BracketPromptVariantRegistry>(),
                 sp.GetService<ILogger<BracketClassificationService>>()));
         return services;
+    }
+
+    /// <summary>Registers the scoped deck loader shared by manabase and bracket classification.</summary>
+    internal static void AddMemoizingDeckEntryLoader(this IServiceCollection services)
+    {
+        services.TryAddScoped<MemoizingDeckEntryLoader>(sp =>
+            new MemoizingDeckEntryLoader(sp.GetRequiredService<IDeckEntryLoader>()));
     }
 }
