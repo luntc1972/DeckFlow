@@ -601,6 +601,18 @@ public sealed class CutLabSimulationServiceTests
         Assert.True((spell.PlanRoles & PlanRole.TutorCombo) != 0);
     }
 
+    [Fact]
+    public void TagPlanRoles_FinalRolesMissingFact_LeavesSpellUnchanged()
+    {
+        var fact = new CardFact { Name = "Filler 01", TypeLine = "Instant", Quantity = 1, ManaCost = "{2}", ManaValue = 2 };
+        ManabaseDeck deck = ManabaseClassifier.Classify([fact], isSingleton: true);
+        var roles = FinalRoles(BuildCedhPool().WorkingList, ["draw"]);
+
+        ManabaseDeck actual = InvokeTagPlanRoles(deck, [], null, null, roles);
+
+        Assert.Same(Assert.Single(deck.Spells), Assert.Single(actual.Spells));
+    }
+
     /// <summary>Preserves the legacy plan projection when the tag map is absent.</summary>
     [Fact]
     public void TagPlanRoles_FlagOff_FlagsUnchanged()
@@ -909,15 +921,16 @@ public sealed class CutLabSimulationServiceTests
         Assert.Same(deltas, cachedDeltas);
     }
 
-    /// <summary>Degraded operations rebuild on repeated calls and leave simulation caches empty.</summary>
+    /// <summary>Degraded operations reuse card resolutions and rebuild without caching simulation results.</summary>
     [Fact]
     public async Task FinalRoles_Degraded_BypassesCaches()
     {
         TestPool pool = BuildCedhPool();
         var cache = new CutLabDeltaCache();
         var resolved = new CutLabResolvedCardCache();
+        var resolver = new FakeResolver(pool.Cards);
         int builds = 0;
-        var service = new CutLabSimulationService(resolved, cache, new FakeResolver(pool.Cards),
+        var service = new CutLabSimulationService(resolved, cache, resolver,
             NullLogger<CutLabSimulationService>.Instance,
             (_, _, _, _, _) => new(),
             (_, _, _, _, _) => { builds++; return new(); });
@@ -931,7 +944,9 @@ public sealed class CutLabSimulationServiceTests
         }
 
         Assert.Equal(8, builds);
-        Assert.False(resolved.TryGet(CutLabResolvedCardCache.ComputePoolKey(pool.WorkingList), out _));
+        Assert.True(resolved.TryGet(CutLabResolvedCardCache.ComputePoolKey(pool.WorkingList), out _));
+        Assert.NotNull(resolved.FindCard("Filler 01"));
+        Assert.Equal(1, resolver.CollectionCalls);
         AssertNoSimulationCacheEntries(cache, pool.WorkingList, roles);
     }
 
@@ -1049,6 +1064,24 @@ public sealed class CutLabSimulationServiceTests
         Assert.Empty(TraceSpells(trace));
     }
 
+    /// <summary>A result hit logs once without repeating any spell assignments.</summary>
+    [Fact]
+    public async Task PlanRolesTrace_BuildSnapshotResultHit_LoggedWithoutSpells()
+    {
+        var logger = new SimTraceLogger();
+        var (service, pool, _, _, _) = CreateTagSimulation(logger);
+        var roles = FinalRoles(pool, []);
+
+        var first = await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: roles);
+        logger.Traces.Clear();
+        var second = await service.BuildSnapshotResult(pool, "cEDH", 32, simRoles: roles);
+
+        Assert.Same(first, second);
+        var trace = Assert.Single(logger.Traces);
+        AssertTrace(trace, "BuildSnapshotResult", "single", "hit", pool, roles);
+        Assert.Empty(TraceSpells(trace));
+    }
+
     /// <summary>The plan-role trace is disabled at the default logging level.</summary>
     [Fact]
     public async Task PlanRolesTrace_DebugDisabled_NoLog()
@@ -1122,6 +1155,7 @@ public sealed class CutLabSimulationServiceTests
         Assert.Contains("Filler 01:Engine:False", TraceSpells(trace));
         Assert.True(cache.TryGetResult(FinalRoleKey(pool, complete), "cEDH", 32, out var stillCached));
         Assert.Same(cached, stillCached);
+        AssertNoSimulationCacheEntries(cache, CutLabResolvedCardCache.ComputePoolKey(pool));
     }
 
     /// <summary>Different commanders partition all final-role keys even with oracle tag roles disabled.</summary>
@@ -1155,11 +1189,16 @@ public sealed class CutLabSimulationServiceTests
     {
         foreach (var list in new[] { pool, WithoutCandidate(pool) })
         {
-            string key = FinalRoleKey(list, roles);
-            Assert.False(cache.TryGetResult(key, "cEDH", 32, out _));
-            Assert.False(cache.TryGetSnapshot(key, "cEDH", 32, out _));
-            Assert.False(cache.TryGet(key, "Filler 01", "cEDH", out _, 32));
+            AssertNoSimulationCacheEntries(cache, FinalRoleKey(list, roles));
+            AssertNoSimulationCacheEntries(cache, CutLabResolvedCardCache.ComputePoolKey(list));
         }
+    }
+
+    private static void AssertNoSimulationCacheEntries(CutLabDeltaCache cache, string key)
+    {
+        Assert.False(cache.TryGetResult(key, "cEDH", 32, out _));
+        Assert.False(cache.TryGetSnapshot(key, "cEDH", 32, out _));
+        Assert.False(cache.TryGet(key, "Filler 01", "cEDH", out _, 32));
     }
 
     private static async Task AssertSeparateFinalRoleCaches(CutLabSimulationService service, CutLabDeltaCache cache,
@@ -1238,13 +1277,14 @@ public sealed class CutLabSimulationServiceTests
         }
     }
 
-    /// <summary>Runs the simulator plan-role projection with explicit tag and override inputs.</summary>
+    /// <summary>Runs the simulator plan-role projection with explicit role inputs.</summary>
     private static ManabaseDeck InvokeTagPlanRoles(ManabaseDeck deck, IReadOnlyList<CardFact> facts,
-        IReadOnlyList<CutLabRoleOverride>? overrides, IReadOnlyDictionary<string, IReadOnlyList<string>>? tagRoles)
+        IReadOnlyList<CutLabRoleOverride>? overrides, IReadOnlyDictionary<string, IReadOnlyList<string>>? tagRoles,
+        CutLabSimRoles? simRoles = null)
     {
         var method = typeof(CutLabSimulationService).GetMethod("TagPlanRoles",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-        return (ManabaseDeck)method.Invoke(null, [deck, facts, ManabaseMode.Cedh, overrides, tagRoles, null, null])!;
+        return (ManabaseDeck)method.Invoke(null, [deck, facts, ManabaseMode.Cedh, overrides, tagRoles, simRoles, null])!;
     }
 
     /// <summary>Projects a single spell using the tag roles contributed by the index.</summary>

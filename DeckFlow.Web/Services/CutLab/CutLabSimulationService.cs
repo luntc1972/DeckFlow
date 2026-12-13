@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using DeckFlow.Core.Manabase;
@@ -140,7 +139,6 @@ public sealed record CutLabSimulationResult
 internal sealed class CutLabSimulationService : ICutLabSimulationService
 {
     // Keep the canonical after-list identity for the lifetime of the cached delta, even if Debug is enabled later.
-    private static readonly ConditionalWeakTable<CutLabProposalDeltas, SimulationList> DeltaAfterLists = new();
 
     private readonly CutLabResolvedCardCache _resolvedCardCache;
     private readonly CutLabDeltaCache _deltaCache;
@@ -225,8 +223,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         bool tagRolesEnabled = _featureFlags.IsExplicitlyEnabled(CutLabTagRoleMerger.OracleTagRolesFlagKey);
         string resolvedPoolKey = poolKey ?? CutLabResolvedCardCache.ComputePoolKey(workingList);
         var list = new SimulationList(resolvedPoolKey, CommanderNames(workingList), tagRolesEnabled, simRoles);
-        bool bypass = simRoles?.Degraded == true;
-        IReadOnlyList<DeckCardEntry> deckEntries = await ResolveDeckEntries(workingList, resolvedPoolKey, cancellationToken, bypass).ConfigureAwait(false);
+        IReadOnlyList<DeckCardEntry> deckEntries = await ResolveDeckEntries(workingList, resolvedPoolKey, cancellationToken).ConfigureAwait(false);
         HashSet<string>? missingRoles = simRoles is null ? null : new(CutLabCardNames.Comparer);
         CutLabMetricSnapshot snapshot = GetOrBuildSnapshot(deckEntries, list, playExperience, trialsOverride, goals, roleOverrides,
             tagRolesEnabled ? _oracleTagRoles : null, simRoles, missingRoles, nameof(BuildSnapshot), "single");
@@ -257,7 +254,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             return cached;
         }
 
-        IReadOnlyList<DeckCardEntry> deckEntries = await ResolveDeckEntries(workingList, resolvedPoolKey, cancellationToken, bypass).ConfigureAwait(false);
+        IReadOnlyList<DeckCardEntry> deckEntries = await ResolveDeckEntries(workingList, resolvedPoolKey, cancellationToken).ConfigureAwait(false);
         HashSet<string>? missingRoles = simRoles is null ? null : new(CutLabCardNames.Comparer);
         CutLabSimulationResult result = BuildAndCacheResult(deckEntries, list, playExperience, trialsOverride, goals, roleOverrides,
             tagRolesEnabled ? _oracleTagRoles : null, simRoles, missingRoles, nameof(BuildSnapshotResult), "single");
@@ -401,16 +398,14 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         {
             if (_logger.IsEnabled(LogLevel.Debug))
             {
-                SimulationList cachedAfterList = DeltaAfterLists.TryGetValue(cached, out SimulationList? original)
-                    ? original
-                    : GetCachedDeltaAfterList(currentWorkingList, candidateCardName, currentPoolKey, tagRolesEnabled, simRoles);
+                SimulationList cachedAfterList = GetCachedDeltaAfterList(currentWorkingList, candidateCardName, currentPoolKey, tagRolesEnabled, simRoles);
                 TracePlanRoles(nameof(ComputeProposalDeltas), "before", beforeList, simRoles, "delta", roleOverrides);
                 TracePlanRoles(nameof(ComputeProposalDeltas), "after", cachedAfterList, simRoles, "delta", roleOverrides);
             }
             return cached;
         }
 
-        IReadOnlyList<DeckCardEntry> beforeEntries = await ResolveDeckEntries(currentWorkingList, currentPoolKey, cancellationToken, bypass).ConfigureAwait(false);
+        IReadOnlyList<DeckCardEntry> beforeEntries = await ResolveDeckEntries(currentWorkingList, currentPoolKey, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<DeckCardEntry> afterEntries = RemoveCandidate(beforeEntries, candidateCardName);
         SimulationList afterList = CreateAfterList(afterEntries, tagRolesEnabled, simRoles);
         IOracleTagRoleIndexProvider? oracleTagRoles = tagRolesEnabled ? _oracleTagRoles : null;
@@ -432,7 +427,6 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
 
         if (!bypass)
         {
-            DeltaAfterLists.Add(computed, afterList);
             _deltaCache.Set(beforeList.Key, candidateCardName, playExperience, computed, trialsOverride, goals, roleOverrides: roleOverrides);
         }
         return computed;
@@ -535,7 +529,6 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         bool tagRolesEnabled,
         CutLabSimRoles? simRoles)
     {
-        // A delta inserted directly into the cache may have no saved after-list identity.
         _resolvedCardCache.TryGetLookup(currentPoolKey, out var cardsByName, logCacheEvent: false);
         var entries = currentWorkingList.Select(card => (
             Name: cardsByName?.GetValueOrDefault(CutLabCardNames.Normalize(card.Name))?.Name ?? card.Name,
@@ -578,19 +571,15 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
     private async Task<IReadOnlyList<DeckCardEntry>> ResolveDeckEntries(
         IReadOnlyList<CutLabPoolCard> workingList,
         string poolKey,
-        CancellationToken cancellationToken,
-        bool bypassCache = false)
+        CancellationToken cancellationToken)
     {
         IReadOnlyDictionary<string, ScryfallCardData>? cardsByName;
         IReadOnlyList<ScryfallCardData> cards;
-        if (bypassCache || !_resolvedCardCache.TryGetLookup(poolKey, out cardsByName) || cardsByName is null)
+        if (!_resolvedCardCache.TryGetLookup(poolKey, out cardsByName) || cardsByName is null)
         {
             string[] names = workingList.Select(card => card.Name).ToArray();
-            cards = await ResolveCardDataAsync(names, cancellationToken, bypassCache).ConfigureAwait(false);
-            if (!bypassCache)
-            {
-                _resolvedCardCache.Set(poolKey, cards);
-            }
+            cards = await ResolveCardDataAsync(names, cancellationToken).ConfigureAwait(false);
+            _resolvedCardCache.Set(poolKey, cards);
             _logger.LogInformation("Resolved {CardCount} Cut Lab cards for snapshot pool {PoolKey}.", cards.Count, poolKey);
         }
         else
@@ -611,8 +600,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
 
     private async Task<IReadOnlyList<ScryfallCardData>> ResolveCardDataAsync(
         IReadOnlyList<string> names,
-        CancellationToken cancellationToken,
-        bool bypassCache = false)
+        CancellationToken cancellationToken)
     {
         if (names.Count == 0)
         {
@@ -638,16 +626,16 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             foreach (string name in names)
             {
                 ScryfallCard? card = await _resolver.ResolveSingleAsync(name, cancellationToken).ConfigureAwait(false);
-                fallbackCards.Add(RememberResolvedCard(name, card, bypassCache));
+                fallbackCards.Add(RememberResolvedCard(name, card));
             }
 
             return fallbackCards;
         }
 
-        return names.Select(name => RememberResolvedCard(name, resolved.GetValueOrDefault(name), bypassCache)).ToArray();
+        return names.Select(name => RememberResolvedCard(name, resolved.GetValueOrDefault(name))).ToArray();
     }
 
-    private ScryfallCardData RememberResolvedCard(string name, ScryfallCard? card, bool bypassCache)
+    private ScryfallCardData RememberResolvedCard(string name, ScryfallCard? card)
     {
         if (card is null)
         {
@@ -656,10 +644,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         }
 
         ScryfallCardData cardData = ScryfallCardDataMapper.ToCardData(card);
-        if (!bypassCache)
-        {
-            _resolvedCardCache.RememberCard(name, cardData);
-        }
+        _resolvedCardCache.RememberCard(name, cardData);
         return cardData;
     }
 
@@ -796,6 +781,11 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             {
                 Spells = deck.Spells.Select(spell =>
                 {
+                    if (!factsByName.TryGetValue(CutLabCardNames.Normalize(spell.Name), out CardFact? fact))
+                    {
+                        return spell;
+                    }
+
                     var roleKeys = simRoles.RolesFor(spell.Name);
                     if (roleKeys is null)
                     {
@@ -803,7 +793,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                         return spell with { PlanRoles = PlanRole.None, IsInteractionSpell = false };
                     }
 
-                    var (roles, interaction) = CutLabSimPlanRoleMapper.Map(roleKeys, factsByName[CutLabCardNames.Normalize(spell.Name)].TypeLine);
+                    var (roles, interaction) = CutLabSimPlanRoleMapper.Map(roleKeys, fact.TypeLine);
                     return spell with { PlanRoles = roles, IsInteractionSpell = interaction };
                 }).ToArray(),
             };
