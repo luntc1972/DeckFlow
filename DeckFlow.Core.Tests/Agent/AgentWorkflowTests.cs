@@ -112,6 +112,24 @@ public sealed class AgentWorkflowTests
         var shared = Path("second-dependent-path", "draw", "Infinite card draw", standalone, Card(Id(6)));
         AgentComboPath[] paths = [required, optional, alternate, shared];
         var originalInventory = run.Inventory(run.Initial, paths);
+        var protectedRemovals = new[]
+        {
+            (Card: packageCards[0], Reason: AgentDeckValidationReason.RequiredPackage),
+            (Card: Card(Id(3)), Reason: AgentDeckValidationReason.LockedQuantity)
+        };
+        foreach (var (card, reason) in protectedRemovals)
+        {
+            var preview = run.Preview([], [card]);
+            var candidate = preview.Candidate.Revision;
+            preview = run.Evaluate(preview, run.WithInventory(run.Initial, originalInventory),
+                run.WithInventory(candidate, run.Inventory(candidate, paths)));
+            Assert.Equal(AgentEvaluationDecision.Rejected, preview.Evaluation.Decision);
+            Assert.Contains(preview.Evaluation.Gates, gate =>
+                gate.Status == AgentEvaluationGateStatus.Failed && gate.ValidationReason == reason);
+            Assert.Equal(AgentErrorCode.RevisionRejected, run.Workflow.Apply(run.RunId, preview.Id).Error);
+            Assert.Equal(run.Initial.RevisionId, run.State.CurrentRevisionId);
+        }
+
         var removed = pool.Skip(100).ToArray();
         string[] rationales =
         [
