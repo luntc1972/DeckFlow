@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>Validation result retaining both known violations and missing evidence.</summary>
@@ -14,4 +16,8 @@ public sealed record AgentDeckValidationResult
 
     /// <summary>Checks that could not be verified from the supplied facts.</summary>
     public required IReadOnlyList<AgentDeckValidationIssue> Unknowns { get; init; }
+
+    /// <summary>Independent Game Changer cap result when the run seals a cap.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentGameChangerCapResult? GameChangerCap { get; init; }
 }

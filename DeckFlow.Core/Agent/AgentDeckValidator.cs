@@ -1,4 +1,5 @@
 using System.Globalization;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
@@ -14,14 +15,20 @@ public sealed class AgentDeckValidator
 {
     private readonly IAgentCommanderFacts _commanderFacts;
     private readonly IModularCardLegalityCatalog? _legalityCatalog;
+    private readonly Func<GameChangerCatalogSnapshot?>? _readGameChangerCatalog;
 
     /// <summary>Creates a validator using local, already-resolved card facts.</summary>
     /// <param name="commanderFacts">Rules facts for the sealed commanders.</param>
     /// <param name="legalityCatalog">Card legality catalog; null means legality is unverified.</param>
-    public AgentDeckValidator(IAgentCommanderFacts commanderFacts, IModularCardLegalityCatalog? legalityCatalog)
+    /// <param name="readGameChangerCatalog">Reads the current shipped Game Changer catalog snapshot, if available.</param>
+    public AgentDeckValidator(
+        IAgentCommanderFacts commanderFacts,
+        IModularCardLegalityCatalog? legalityCatalog,
+        Func<GameChangerCatalogSnapshot?>? readGameChangerCatalog = null)
     {
         _commanderFacts = commanderFacts;
         _legalityCatalog = legalityCatalog;
+        _readGameChangerCatalog = readGameChangerCatalog;
     }
 
     /// <summary>
@@ -103,13 +110,31 @@ public sealed class AgentDeckValidator
         CheckConstraints(spec, quantities, failures, unknowns);
         CheckCardLegality(resolvedEntries, missingCommanderName, failures, unknowns);
 
+        var gameChangerCap = spec.Constraints.GameChangerCap.HasValue
+            ? AgentGameChangerCap.Evaluate(spec, _readGameChangerCatalog?.Invoke(), deck, canonicalNames)
+            : null;
+        if (gameChangerCap is { Status: AgentGameChangerCapStatus.Unknown })
+        {
+            Add(unknowns, AgentDeckValidationReason.GameChangerCapUnknown, gameChangerCap.Diagnostic!);
+        }
+        if (gameChangerCap is { Status: AgentGameChangerCapStatus.Fail })
+        {
+            Add(failures, AgentDeckValidationReason.GameChangerCap, gameChangerCap.Diagnostic!);
+        }
+        if (gameChangerCap is { RequiredGameChangerQuantity: { } required, Cap: var cap } && required > cap)
+        {
+            Add(failures, AgentDeckValidationReason.RequiredGameChangersExceedCap,
+                FormattableString.Invariant($"Locked and required Game Changers total {required} against a cap of {cap}."));
+        }
+
         return new AgentDeckValidationResult
         {
             Status = unknowns.Count > 0 ? AgentDeckValidationStatus.BlockedUnknown
                 : failures.Count > 0 ? AgentDeckValidationStatus.Fail : AgentDeckValidationStatus.Pass,
             TotalCardCount = count,
             Failures = failures.AsReadOnly(),
-            Unknowns = unknowns.AsReadOnly()
+            Unknowns = unknowns.AsReadOnly(),
+            GameChangerCap = gameChangerCap
         };
     }
 

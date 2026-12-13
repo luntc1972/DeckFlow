@@ -61,5 +61,14 @@ public enum AgentDeckValidationReason
     RequiredPackageConditions,
 
     /// <summary>A user-confirmed required card was removed without approval.</summary>
-    RequiredIntent
+    RequiredIntent,
+
+    /// <summary>The Game Changer quantity exceeds the sealed cap.</summary>
+    GameChangerCap,
+
+    /// <summary>The sealed Game Changer cap cannot be verified.</summary>
+    GameChangerCapUnknown,
+
+    /// <summary>Locked and required cards alone exceed the Game Changer cap.</summary>
+    RequiredGameChangersExceedCap
 }

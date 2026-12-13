@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using DeckFlow.Core.Bracket;
 
 namespace DeckFlow.Core.Agent;
 
@@ -11,7 +12,8 @@ public static class AgentRunInitializer
     public static AgentRunInitResult Initialize(
         AgentRunInitRequest request,
         IAgentUserBudgetFiles budgetFiles,
-        DateTimeOffset startedAt)
+        DateTimeOffset startedAt,
+        Func<GameChangerCatalogSnapshot?>? readGameChangerCatalog = null)
     {
         if (request.Initiator != AgentAuthority.User)
         {
@@ -151,6 +153,16 @@ public static class AgentRunInitializer
             }
         };
 
+        GameChangerCatalogSnapshot? gameChangerCatalog = null;
+        if (request.Constraints.GameChangerCap.HasValue)
+        {
+            gameChangerCatalog = readGameChangerCatalog?.Invoke();
+            if (!AgentGameChangerCap.IsUsable(gameChangerCatalog))
+            {
+                return Reject(AgentErrorCode.GameChangerCapUnknown);
+            }
+        }
+
         var runId = Guid.NewGuid();
         return new AgentRunInitResult
         {
@@ -173,7 +185,11 @@ public static class AgentRunInitializer
                 ToolSettings = request.ToolSettings with
                 {
                     FeatureFlags = Freeze(request.ToolSettings.FeatureFlags),
-                    Parameters = Freeze(request.ToolSettings.Parameters)
+                    Parameters = Freeze(request.ToolSettings.Parameters),
+                    GameChangerCatalogSha256 = gameChangerCatalog?.Sha256,
+                    GameChangerCatalogEffectiveDate = gameChangerCatalog is null
+                        ? null
+                        : AgentGameChangerCap.FormatDate(gameChangerCatalog.EffectiveDate)
                 },
                 Pool = pool,
                 Authorization = new AgentRunAuthorization

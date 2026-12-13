@@ -404,7 +404,7 @@ public sealed class AgentRunContractTests
                 "GameChangerCap", "RemovableRequiredIntentCards"],
             [typeof(AgentCardIntent)] = ["CardId", "Roles", "IntendedZone", "IntendedUse", "CastIntent", "Authority", "Required",
                 "Confidence", "EvidenceIds"],
-            [typeof(AgentToolSettings)] = ["Bracket", "Seed", "FeatureFlags", "Parameters"],
+            [typeof(AgentToolSettings)] = ["Bracket", "Seed", "FeatureFlags", "Parameters", "GameChangerCatalogSha256", "GameChangerCatalogEffectiveDate"],
             [typeof(AgentPoolSeal)] = ["Mode", "RemovalsOnly", "ExplicitUserApproval", "OriginalEntries", "Entries"],
             [typeof(AgentRunAuthorization)] = ["RunFamilyId", "AuthorizedBy", "InputHash", "Mode", "Pool", "Budget",
                 "KnowledgeSource", "Providers", "BatchLimits"],

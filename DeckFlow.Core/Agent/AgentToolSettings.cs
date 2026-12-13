@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>
@@ -16,4 +18,13 @@ public sealed record AgentToolSettings
 
     /// <summary>Normalized tool parameter settings.</summary>
     public IReadOnlyDictionary<string, string> Parameters { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>SHA-256 of the shipped Game Changer catalog sealed at initialization.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GameChangerCatalogSha256 { get; init; }
+
+    /// <summary>Effective date of the sealed catalog in invariant yyyy-MM-dd format.</summary>
+    // Why: The pinned v1 contract permits string leaves and does not permit DateOnly.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GameChangerCatalogEffectiveDate { get; init; }
 }

@@ -4,6 +4,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
+using DeckFlow.Core.Bracket;
 
 namespace DeckFlow.Core.Agent;
 
@@ -27,6 +28,7 @@ public sealed class AgentRunStore
     private readonly TimeProvider _timeProvider;
     private readonly int _retryCount;
     private readonly TimeSpan _retryDelay;
+    private readonly Func<GameChangerCatalogSnapshot?>? _readGameChangerCatalog;
 
     /// <summary>Creates a store configured for the supplied private data directory.</summary>
     /// <param name="runRoot">The configured data directory containing the agent-runs directory.</param>
@@ -34,12 +36,14 @@ public sealed class AgentRunStore
     /// <param name="timeProvider">The clock used to timestamp state commits.</param>
     /// <param name="retryCount">The number of retries after the initial lock or replace attempt.</param>
     /// <param name="retryDelay">The time between retries, defaulting to 100 milliseconds.</param>
+    /// <param name="readGameChangerCatalog">Reads the current shipped Game Changer catalog snapshot, if available.</param>
     public AgentRunStore(
         string? runRoot,
         IAgentRunRootProbe rootProbe,
         TimeProvider timeProvider,
         int retryCount = 10,
-        TimeSpan? retryDelay = null)
+        TimeSpan? retryDelay = null,
+        Func<GameChangerCatalogSnapshot?>? readGameChangerCatalog = null)
     {
         ArgumentNullException.ThrowIfNull(rootProbe);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -53,6 +57,7 @@ public sealed class AgentRunStore
         _timeProvider = timeProvider;
         _retryCount = retryCount;
         _retryDelay = delay;
+        _readGameChangerCatalog = readGameChangerCatalog;
     }
 
     /// <summary>Opens the last committed state and removes interrupted state writes under the run lock.</summary>
@@ -133,17 +138,27 @@ public sealed class AgentRunStore
 
     /// <summary>Durably reserves the cost of an observation or preview before the caller starts it.</summary>
     public AgentRunStoreResult<AgentReservation> Reserve(string runId, AgentOperation operation) =>
-        Reserve(runId, operation, source: null, expectedRevisionId: null);
+        Reserve(runId, operation, source: null, expectedRevisionId: null, canonicalNames: null);
 
     /// <summary>Reserves an observation and binds or verifies its source context atomically.</summary>
     public AgentRunStoreResult<AgentReservation> Reserve(
         string runId, AgentOperation operation, AgentObservationSourceContext source, Guid expectedRevisionId) =>
-        Reserve(runId, operation, source, (Guid?)expectedRevisionId);
+        Reserve(runId, operation, source, expectedRevisionId, canonicalNames: null);
+
+    /// <summary>Checks the current revision's sealed Game Changer cap before reserving a proposal.</summary>
+    public AgentRunStoreResult<AgentReservation> ReservePreview(
+        string runId, Guid expectedRevisionId, IReadOnlyDictionary<Guid, string> canonicalNames) =>
+        Reserve(runId, AgentOperation.Preview, source: null, expectedRevisionId, canonicalNames);
 
     private AgentRunStoreResult<AgentReservation> Reserve(
-        string runId, AgentOperation operation, AgentObservationSourceContext? source, Guid? expectedRevisionId)
+        string runId,
+        AgentOperation operation,
+        AgentObservationSourceContext? source,
+        Guid? expectedRevisionId,
+        IReadOnlyDictionary<Guid, string>? canonicalNames)
     {
-        var result = Update(runId, (_, state) =>
+        string? diagnostic = null;
+        var result = Update(runId, (runDirectory, state) =>
         {
             if (operation is not (AgentOperation.Observe or AgentOperation.Preview))
             {
@@ -165,6 +180,36 @@ public sealed class AgentRunStore
                 }
             }
 
+            if (operation == AgentOperation.Preview && expectedRevisionId is { } revisionId)
+            {
+                EnsureCurrentRevision(state, revisionId);
+            }
+
+            if (operation == AgentOperation.Preview && state.RunSpec.Constraints.GameChangerCap.HasValue)
+            {
+                if (expectedRevisionId is null || canonicalNames is null
+                    || LoadRevision(runDirectory, state, expectedRevisionId.Value) is not { } revision)
+                {
+                    diagnostic = "Game Changer cap preflight requires the current canonical revision.";
+                    throw new StoreException(AgentErrorCode.GameChangerCapUnknown);
+                }
+
+                var cap = AgentGameChangerCap.Evaluate(
+                    state.RunSpec, _readGameChangerCatalog?.Invoke(), revision.Entries, canonicalNames)!;
+                if (cap.RequiredGameChangerQuantity > cap.Cap)
+                {
+                    diagnostic = FormattableString.Invariant(
+                        $"Locked and required Game Changers total {cap.RequiredGameChangerQuantity} against a cap of {cap.Cap}.");
+                    throw new StoreException(AgentErrorCode.RequiredGameChangersExceedCap);
+                }
+                // A known over-cap base can still be repaired by a proposal.
+                if (cap.Status == AgentGameChangerCapStatus.Unknown)
+                {
+                    diagnostic = cap.Diagnostic;
+                    throw new StoreException(AgentErrorCode.GameChangerCapUnknown);
+                }
+            }
+
             var reservation = CreateReservation(state, operation, _timeProvider.GetUtcNow());
             return state with
             {
@@ -173,7 +218,7 @@ public sealed class AgentRunStore
             };
         });
         return result.Error is { } error
-            ? AgentRunStoreResult<AgentReservation>.Failure(error)
+            ? AgentRunStoreResult<AgentReservation>.Failure(error) with { Diagnostic = diagnostic }
             : AgentRunStoreResult<AgentReservation>.Success(result.Value!.Reservations[^1]);
     }
 

@@ -105,5 +105,11 @@ public enum AgentErrorCode
     UserConfirmedIntentImmutable = 32,
 
     /// <summary>The selected revision does not establish preservation of every required combo package.</summary>
-    RequiredPackageUnverified = 33
+    RequiredPackageUnverified = 33,
+
+    /// <summary>The sealed Game Changer cap cannot be verified before starting the operation.</summary>
+    GameChangerCapUnknown = 34,
+
+    /// <summary>The merged locked and required Game Changers alone exceed the sealed cap.</summary>
+    RequiredGameChangersExceedCap = 35
 }

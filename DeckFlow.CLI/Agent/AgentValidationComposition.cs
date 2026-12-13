@@ -1,5 +1,9 @@
+using System.Text.Json;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Modular;
+using DeckFlow.Web.Extensions;
+using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,11 +21,23 @@ internal static class AgentValidationComposition
 
         services.AddSingleton<IAgentRunRootProbe, DriveInfoAgentRunRootProbe>();
         services.AddSingleton(TimeProvider.System);
+        if (!services.Any(service => service.ServiceType == typeof(IGameChangerCatalogDigestSource)))
+        {
+            services.AddMemoryCache();
+            services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
+        }
+
         return services.AddSingleton(provider => new AgentRunStore(
             runRoot,
             provider.GetRequiredService<IAgentRunRootProbe>(),
-            provider.GetRequiredService<TimeProvider>()));
+            provider.GetRequiredService<TimeProvider>(),
+            readGameChangerCatalog: () => ReadGameChangerCatalog(provider)));
     }
+
+    /// <summary>Initializes a run and seals the shipped Game Changer catalog when a cap is requested.</summary>
+    public static AgentRunInitResult Initialize(
+        IServiceProvider services, AgentRunInitRequest request, IAgentUserBudgetFiles budgetFiles, DateTimeOffset startedAt) =>
+        AgentRunInitializer.Initialize(request, budgetFiles, startedAt, () => ReadGameChangerCatalog(services));
 
     /// <summary>Loads the commander facts into a fresh resolver and creates the run's validator.</summary>
     public static async Task<AgentDeckValidator> CreateValidatorAsync(
@@ -46,6 +62,18 @@ internal static class AgentValidationComposition
         IModularCardLegalityCatalog? catalog = resolver is null
             ? null
             : await resolver.ResolveAsync(canonicalNames, cancellationToken);
-        return new AgentDeckValidator(commanderFacts, catalog);
+        return new AgentDeckValidator(commanderFacts, catalog, () => ReadGameChangerCatalog(services));
+    }
+
+    private static GameChangerCatalogSnapshot? ReadGameChangerCatalog(IServiceProvider services)
+    {
+        try
+        {
+            return services.GetService<IGameChangerCatalogDigestSource>()?.GetCatalogSnapshot();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 }
