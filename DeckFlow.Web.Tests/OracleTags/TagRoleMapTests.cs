@@ -90,6 +90,28 @@ public sealed class TagRoleMapTests
     }
 
     [Fact]
+    public void TagRoleMap_ShippedIndex_ReflectsShippedRoleOverrides()
+    {
+        var map = LoadShippedMap();
+        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Data", "oracle-tag-role-index", "latest.json");
+        using var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        var rolesByOracleId = index.RootElement.GetProperty("roles");
+
+        foreach (var roleOverride in map.RoleOverrides)
+        {
+            var roles = rolesByOracleId.TryGetProperty(roleOverride.OracleId.ToString(), out var indexedRoles)
+                ? indexedRoles.EnumerateArray().Select(role => role.GetString()).ToArray()
+                : Array.Empty<string?>();
+
+            foreach (var role in roleOverride.Remove)
+                Assert.DoesNotContain(role, roles);
+
+            foreach (var role in roleOverride.Add)
+                Assert.Contains(role, roles);
+        }
+    }
+
+    [Fact]
     public void TagRoleMap_ShippedEntries_HaveExactlyTheApprovedExclusions()
     {
         var map = LoadShippedMap();
