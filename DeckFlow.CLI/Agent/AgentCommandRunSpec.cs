@@ -40,8 +40,14 @@ internal sealed record AgentCommandRunSpec
     public IReadOnlyList<AgentProviderPermission> Providers { get; init; } = [];
     /// <summary>Gets optional limits on the size of a change set.</summary>
     public AgentBatchLimits? BatchLimits { get; init; }
-    /// <summary>Gets the canonical names and validation facts keyed by card ID.</summary>
-    public required IReadOnlyDictionary<Guid, AgentCommandCardCatalog.Card> CanonicalCards { get; init; }
+    /// <summary>Gets the canonical card names keyed by card ID.</summary>
+    public required IReadOnlyDictionary<Guid, CardIdentity> CanonicalCards { get; init; }
+
+    internal sealed record CardIdentity
+    {
+        /// <summary>Gets the canonical card name.</summary>
+        public required string Name { get; init; }
+    }
 
     internal AgentRunInitRequest ToRequest(string budgetPath) => new()
     {

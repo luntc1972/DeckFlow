@@ -8,7 +8,7 @@ namespace DeckFlow.CLI.Agent;
 internal sealed class AgentCommandCardCatalog(IReadOnlyDictionary<Guid, AgentCommandCardCatalog.Card> cards)
     : IAgentCommanderFacts, IModularCardLegalityCatalog
 {
-    internal const string BlobKind = "deckflow.agent.card-catalog.v1";
+    internal const string BlobKind = "deckflow.agent.card-catalog.v2";
 
     private readonly Dictionary<string, Card> _byName =
         cards.Values.ToDictionary(card => Normalize(card.Name), StringComparer.Ordinal);

@@ -66,6 +66,51 @@ internal static class AgentValidationComposition
         return new AgentDeckValidator(commanderFacts, catalog, () => ReadGameChangerCatalog(services));
     }
 
+    internal static async Task<AgentCommandCardCatalog.Snapshot> ResolveCardCatalogAsync(
+        IServiceProvider services, AgentCommandRunSpec input, CancellationToken cancellationToken)
+    {
+        var commanderFacts = services.GetRequiredService<IAgentCommanderFacts>();
+        if (commanderFacts is AgentCommanderFactsResolver scryfall)
+        {
+            await scryfall.LoadAsync(input.Commanders.Select(slot => slot.CardId).ToArray(), cancellationToken);
+        }
+
+        // Bind the name-based legality lookup to the card identified by the run's Scryfall ID.
+        var identityResolver = services.GetService<IAgentCardFacts>() ?? (commanderFacts as IAgentCardFacts)
+            ?? services.GetRequiredService<AgentCommanderFactsResolver>();
+        var verifiedNames = new Dictionary<Guid, string>();
+        foreach (var batch in input.CanonicalCards.Keys.Chunk(AgentCostTable.MaxScryfallCollectionIds))
+        {
+            var resolved = await identityResolver.ResolveAsync(batch, cancellationToken);
+            foreach (var card in resolved ?? [])
+            {
+                if (input.CanonicalCards.TryGetValue(card.CardId, out var identity)
+                    && AgentCommandCardCatalog.Normalize(identity.Name) == AgentCommandCardCatalog.Normalize(card.Name))
+                {
+                    verifiedNames[card.CardId] = card.Name;
+                }
+            }
+        }
+
+        var resolver = services.GetService<IModularCardLegalityResolver>();
+        var legality = resolver is null || verifiedNames.Count == 0
+            ? null
+            : await resolver.ResolveAsync(verifiedNames.Values.ToArray(), cancellationToken);
+        var cards = new Dictionary<Guid, AgentCommandCardCatalog.Card>();
+        foreach (var (id, identity) in input.CanonicalCards)
+        {
+            var verifiedName = verifiedNames.GetValueOrDefault(id);
+            cards.Add(id, new AgentCommandCardCatalog.Card
+            {
+                Name = verifiedName ?? identity.Name,
+                CommanderFacts = verifiedName is null ? null : commanderFacts.GetFacts(id),
+                Legality = verifiedName is null ? null : legality?.GetFacts(AgentCommandCardCatalog.Normalize(verifiedName))
+            });
+        }
+
+        return new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind, cards);
+    }
+
     internal static GameChangerCatalogSnapshot? ReadGameChangerCatalog(IServiceProvider services)
     {
         try

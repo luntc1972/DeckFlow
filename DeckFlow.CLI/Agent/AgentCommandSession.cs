@@ -12,7 +12,8 @@ internal sealed class AgentCommandSession(
     TextReader stdin,
     TimeProvider clock,
     IAgentRunRootProbe? rootProbe,
-    Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory)
+    Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
+    Func<ServiceProvider>? cardResolutionServices)
 {
     private const int MaximumRationaleLength = 2048;
     private readonly string? _dataDir = getEnvironment("MTG_DATA_DIR");
@@ -23,7 +24,7 @@ internal sealed class AgentCommandSession(
         return AgentCommandException.Require(services.GetRequiredService<AgentRunStore>().Open(runId));
     }
 
-    internal object Init(string specPath, string budgetPath, Request request)
+    internal async Task<object?> InitAsync(string specPath, string budgetPath, Request request, CancellationToken cancellationToken)
     {
         AgentCommandRunSpec input;
         try
@@ -66,7 +67,13 @@ internal sealed class AgentCommandSession(
             Entries = input.InitialDeck,
             CreatedAt = now
         };
-        var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind, input.CanonicalCards);
+        var dataDir = PrivateDataDir() ?? throw new AgentCommandException("The private run root is unavailable.",
+            AgentErrorCode.RunRootRejected);
+        using var resolverServices = cardResolutionServices?.Invoke()
+            ?? AgentToolHost.Build(new AgentToolHostOptions(AgentKnowledgeSource.Local, dataDir, AppContext.BaseDirectory, null),
+                requestBudget: null, sealedFlags: spec.ToolSettings.FeatureFlags, needsLocalKnowledge: false);
+        var catalog = await AgentValidationComposition.ResolveCardCatalogAsync(resolverServices, input, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         request.RunId = spec.RunId.ToString("D");
         request.State = AgentCommandException.Require(store.Create(spec, revision,
             [JsonSerializer.SerializeToElement(catalog, AgentCommandJson.Stored)]));
@@ -86,7 +93,8 @@ internal sealed class AgentCommandSession(
         request.BaseRevisionId = changes.BaseRevisionId;
         CheckBudget(request.State!);
         using var services = BuildServices();
-        var workflow = CreateWorkflow(services, request);
+        var catalog = ReadCatalog(services.GetRequiredService<AgentRunStore>(), request.State!);
+        var workflow = CreateWorkflow(services, request, catalog);
         var preview = AgentCommandException.Require(workflow.Preview(request.RunId!, new AgentRevisionChangeSet
         {
             BaseRevisionId = changes.BaseRevisionId,
@@ -95,6 +103,13 @@ internal sealed class AgentCommandSession(
         }));
         request.PreviewId = preview.Id;
         request.RevisionId = preview.Candidate.Revision.RevisionId;
+        if (request.State!.RunSpec.Mode == AgentMode.Tune
+            && changes.Adds.FirstOrDefault(card => !catalog.Names.ContainsKey(card.CardId)) is { } unresolved)
+        {
+            throw new AgentCommandException($"The added card has no resolved evidence in this run. {unresolved.CardId:D}",
+                AgentErrorCode.RevisionEvidenceMissing);
+        }
+
         return new
         {
             preview.Changes,
@@ -270,7 +285,7 @@ internal sealed class AgentCommandSession(
             () => AgentValidationComposition.ReadGameChangerCatalog(services)), catalog.Names);
     }
 
-    private static AgentCommandCardCatalog ReadCatalog(AgentRunStore store, AgentRunState state)
+    internal static AgentCommandCardCatalog ReadCatalog(AgentRunStore store, AgentRunState state)
     {
         foreach (var hash in state.BlobHashes)
         {

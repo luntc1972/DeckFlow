@@ -6,6 +6,8 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Modular;
+using DeckFlow.Web.Services.Modular;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.Agent;
@@ -349,8 +351,12 @@ public sealed class AgentCommandTests
 
     private sealed class Fixture : IDisposable
     {
-        internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null)
+        private readonly FixtureFacts _facts;
+
+        internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
+            bool hasCommanderFacts = true)
         {
+            _facts = new FixtureFacts(hasCommanderFacts);
             Spec = new AgentCommandRunSpec
             {
                 SchemaVersion = 1,
@@ -369,28 +375,19 @@ public sealed class AgentCommandTests
                 InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, complete ? 98 : 99), Card(Cut)],
                 KnowledgeSource = AgentProvider.Local,
                 Goals = goals ?? [],
-                CanonicalCards = new Dictionary<Guid, AgentCommandCardCatalog.Card>
+                CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
                 {
                     [Commander] = new()
                     {
-                        Name = "Fixture Commander",
-                        CommanderFacts = new AgentCommanderFacts
-                        {
-                            TypeLine = "Legendary Creature — Human",
-                            OracleText = "",
-                            Keywords = []
-                        },
-                        Legality = Legality(false)
+                        Name = "Fixture Commander"
                     },
                     [Land] = new()
                     {
-                        Name = "Island",
-                        Legality = Legality(true)
+                        Name = "Island"
                     },
                     [Cut] = new()
                     {
-                        Name = "Fixture Cut",
-                        Legality = Legality(false)
+                        Name = "Fixture Cut"
                     }
                 }
             };
@@ -414,7 +411,7 @@ public sealed class AgentCommandTests
         {
             get
             {
-                var catalog = new AgentCommandCardCatalog(Spec.CanonicalCards);
+                var catalog = AgentCommandSession.ReadCatalog(Store, State);
                 return new AgentRevisionWorkflow(Store, new AgentDeckValidator(catalog, catalog), catalog.Names);
             }
         }
@@ -438,7 +435,7 @@ public sealed class AgentCommandTests
             var root = new RootCommand
             {
                 AgentCommands.Build(name => name == "MTG_DATA_DIR" ? Root : null, stdout, stderr, stdin,
-                    Clock, new Probe(), Observe)
+                    Clock, new Probe(), Observe, BuildCardResolutionServices)
             };
             var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", .. args]);
             Assert.Equal("", stderr.ToString());
@@ -506,12 +503,65 @@ public sealed class AgentCommandTests
                     });
                 });
 
-        private static ModularCardLegalityFacts Legality(bool singletonExempt) => new()
+        private ServiceProvider BuildCardResolutionServices() => new ServiceCollection()
+            .AddSingleton<IAgentCommanderFacts>(_facts)
+            .AddSingleton<IAgentCardFacts>(_facts)
+            .AddSingleton<IModularCardLegalityResolver>(_facts)
+            .BuildServiceProvider();
+    }
+
+    private sealed class FixtureFacts(bool hasCommanderFacts)
+        : IAgentCommanderFacts, IAgentCardFacts, IModularCardLegalityResolver, IModularCardLegalityCatalog
+    {
+        private static readonly IReadOnlyDictionary<Guid, string> Names = new Dictionary<Guid, string>
         {
-            ColorIdentity = ["U"],
-            IsBanned = false,
-            IsSingletonExempt = singletonExempt
+            [Commander] = "Fixture Commander",
+            [Land] = "Island",
+            [Cut] = "Fixture Cut"
         };
+
+        /// <inheritdoc />
+        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == Commander && hasCommanderFacts
+            ? new AgentCommanderFacts
+            {
+                TypeLine = "Legendary Creature — Human",
+                OracleText = "",
+                Keywords = [],
+                FaceTexts = []
+            }
+            : null;
+
+        /// <inheritdoc />
+        public Task<IReadOnlyList<AgentCardFacts>?> ResolveAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentCardFacts>?>(ids.Where(Names.ContainsKey).Select(id => new AgentCardFacts
+            {
+                CardId = id,
+                Name = Names[id]
+            }).ToArray());
+
+        /// <inheritdoc />
+        public Task<AgentCardRulings?> GetRulingsAsync(Guid canonicalId, CancellationToken cancellationToken) =>
+            Task.FromResult<AgentCardRulings?>(null);
+
+        /// <inheritdoc />
+        public Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> names, CancellationToken cancellationToken) =>
+            Task.FromResult<IModularCardLegalityCatalog>(this);
+
+        /// <inheritdoc />
+        public ModularCardLegalityFacts? GetFacts(string normalizedCardName)
+        {
+            if (!Names.Values.Any(name => AgentCommandCardCatalog.Normalize(name) == normalizedCardName))
+            {
+                return null;
+            }
+
+            return new ModularCardLegalityFacts
+            {
+                ColorIdentity = ["U"],
+                IsBanned = false,
+                IsSingletonExempt = normalizedCardName == AgentCommandCardCatalog.Normalize("Island")
+            };
+        }
     }
 
     private sealed class Probe : IAgentRunRootProbe

@@ -3,6 +3,7 @@ using System.CommandLine.Invocation;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -28,10 +29,12 @@ internal sealed class AgentCommands : Command
         TextReader stdin,
         TimeProvider? clock = null,
         IAgentRunRootProbe? rootProbe = null,
-        Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory = null)
+        Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory = null,
+        Func<ServiceProvider>? cardResolutionServices = null)
     {
         var group = new AgentCommands(
-            new AgentCommandSession(getEnvironment, stdin, clock ?? TimeProvider.System, rootProbe, observationFactory),
+            new AgentCommandSession(getEnvironment, stdin, clock ?? TimeProvider.System, rootProbe, observationFactory,
+                cardResolutionServices),
             stdout, stderr);
         group.Configure();
         return group;
@@ -64,8 +67,8 @@ internal sealed class AgentCommands : Command
         var authorization = new Option<string?>("--authorization", "Path to user rollback authorization JSON.");
 
         Add("init", "Create a user-authorized run.", [spec, budget], null,
-            (context, request) => Task.FromResult<object?>(_session.Init(
-                context.ParseResult.GetValueForArgument(spec), context.ParseResult.GetValueForArgument(budget), request)));
+            (context, request) => _session.InitAsync(context.ParseResult.GetValueForArgument(spec),
+                context.ParseResult.GetValueForArgument(budget), request, context.GetCancellationToken()));
         Add("status", "Read state, budget and observation health.", [run], run,
             (_, _) => Task.FromResult<object?>(null));
         Add("observe", "Observe commander-categories, discover, or spellbook.", [run, revision, tool, role], run,
