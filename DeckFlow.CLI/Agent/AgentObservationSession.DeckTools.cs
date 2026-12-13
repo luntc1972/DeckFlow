@@ -1,0 +1,191 @@
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Loading;
+using DeckFlow.Core.Models;
+using DeckFlow.Web.Models;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.Manabase;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DeckFlow.CLI.Agent;
+
+public sealed partial class AgentObservationSession
+{
+    internal static bool IsDeckTool(string tool) =>
+        tool is "cutlab" or "manabase" or "analysis" or "compare" or "diff" or "category-suggest";
+
+    private static bool UsesDeckToolKnowledge(string tool) => tool is "cutlab" or "manabase" or "category-suggest";
+
+    private static bool AllowsCardNames(AgentRunAuthorization authorization, AgentProvider provider) =>
+        authorization.Providers.Any(permission => permission.Provider == provider
+            && permission.AllowedData.Contains(AgentProviderData.CardName));
+
+    internal async Task<object> ObserveDeckToolAsync(AgentKnowledgeSource source, string tool, AgentToolSettings settings,
+        AgentDeckRevision revision, AgentDeckRevision? comparison, AgentCommandCardCatalog catalog, string? commander,
+        CancellationToken cancellationToken)
+    {
+        var current = revision.RevisionId.ToString("D");
+        var against = comparison?.RevisionId.ToString("D");
+        var decks = new Dictionary<string, DeckEntry[]>
+        {
+            [current] = ToEntries(revision),
+        };
+        if (comparison is not null)
+        {
+            decks[against!] = ToEntries(comparison);
+        }
+
+        var catalogNames = catalog.Names.Values.ToLookup(AgentCommandCardCatalog.Normalize, StringComparer.Ordinal);
+        var categoryLookup = tool == "cutlab" ? CategoryLookupOptions.CutLabMeaningful : null;
+        var settingsFingerprint = Hash(new
+        {
+            FeatureFlags = settings.FeatureFlags.OrderBy(flag => flag.Key, StringComparer.Ordinal).ToArray(),
+            CutLabCategoryMode = categoryLookup,
+        });
+        var parameters = new
+        {
+            Against = comparison?.RevisionId,
+            LookupCard = tool == "category-suggest" ? commander : null,
+        };
+        if (tool == "category-suggest" && commander is null)
+        {
+            throw new AgentCommandException("The stored revision has no commander.", AgentErrorCode.InvalidRunInput);
+        }
+
+        string[] dependencies = tool switch
+        {
+            "category-suggest" => [KnowledgeDependency(commander!)],
+            "cutlab" or "manabase" => decks[current].Select(entry => KnowledgeDependency(entry.Name))
+                .Distinct(StringComparer.Ordinal).ToArray(),
+            _ => [],
+        };
+
+        return tool switch
+        {
+            "cutlab" => await Run<CutLabProcessResult, ObservedCutLab>(
+                (services, token) => services.GetRequiredService<ICutLabPageService>().ProcessAsync(new CutLabRequest
+                {
+                    DeckInputSource = DeckInputSource.PasteText,
+                    DeckText = current,
+                    Bracket = settings.Bracket,
+                }, token),
+                result => new ObservedCutLab(result.CardCount, result.BoardCounts.MainboardCount, result.IsLegal,
+                    CatalogNames(result.BannedCardsPresent), result.CommanderSelectionRequired, CatalogNames(result.CommanderChoices),
+                    result.RoleAssignmentsByCardName
+                        .Where(pair => CatalogName(pair.Key) is not null)
+                        .Select(pair => new ObservedCutLabRole(
+                            RequireCatalogName(pair.Key), pair.Value.Where(CutLabRoleKeys.Scorable.Contains).ToArray())).ToArray(),
+                    result.ComboDataAvailable, result.CategoryDataAvailable, result.Findings.Findings.Count,
+                    result.CurrentActualLands, result.CurrentTargetLands),
+                result => !string.IsNullOrWhiteSpace(result.ErrorMessage)),
+            "manabase" => await Run<ManabaseRunResult, ObservedManabase>(
+                (services, token) => services.GetRequiredService<IManabaseRunService>().RunAsync(new ManabaseRequest
+                {
+                    DeckInputSource = DeckInputSource.PasteText,
+                    DeckText = current,
+                    Bracket = settings.Bracket,
+                }, null, token),
+                result => new ObservedManabase(result.Analysis.Report?.ActualLands, result.Analysis.Report?.TargetLands,
+                    result.Analysis.Verdict?.HasIssues, CatalogNames(result.Analysis.Unresolved),
+                    result.Analysis.CommanderSelectionRequired, CatalogNames(result.Analysis.CommanderChoices),
+                    result.RequestedBracket, result.RequestedBracketSource, result.EffectiveMode)),
+            "analysis" => await Run<DeckAnalysisPacketResult, ObservedAnalysis>(
+                (services, token) => services.GetRequiredService<IDeckAnalysisPacketService>().BuildAsync(new DeckAnalysisRequest
+                {
+                    WorkflowStep = 2,
+                    DeckInputSource = DeckInputSource.PasteText,
+                    DeckText = current,
+                    TargetCommanderBracket = settings.Bracket ?? 3,
+                }, token),
+                result => new ObservedAnalysis(CatalogName(result.ResolvedCommanderName), result.Score?.PowerBand,
+                    result.Score?.SpeedBand, result.Score?.ControlBand, result.Score?.ConsistencyBand,
+                    result.Score?.BracketNumber, result.Score?.ScoreAlignsBracket)),
+            "compare" => await Run<DeckComparisonResult, ObservedCompare>(
+                (services, token) => services.GetRequiredService<IDeckComparisonService>().BuildAsync(new DeckComparisonRequest
+                {
+                    DeckAInputSource = DeckInputSource.PasteText,
+                    DeckAText = current,
+                    DeckBInputSource = DeckInputSource.PasteText,
+                    DeckBText = against!,
+                }, token),
+                result => new ObservedCompare(CatalogName(result.ResolvedDeckACommander), CatalogName(result.ResolvedDeckBCommander),
+                    decks[current].Sum(entry => entry.Quantity), decks[against!].Sum(entry => entry.Quantity))),
+            "diff" => await Run<DeckSyncResult, ObservedDiff>(
+                (services, token) => services.GetRequiredService<IDeckSyncService>().CompareDecksAsync(new DeckDiffRequest
+                {
+                    MoxfieldText = current,
+                    ArchidektText = against!,
+                }, token),
+                result => new ObservedDiff(result.Diff.ToAdd.Select(ObserveEntry).ToArray(),
+                    result.Diff.CountMismatch.Select(ObserveEntry).ToArray(),
+                    result.Diff.OnlyInArchidekt.Select(ObserveEntry).ToArray(),
+                    result.Diff.PrintingConflicts.Select(conflict => new ObservedPrintingConflict(
+                        RequireCatalogName(conflict.CardName),
+                        Untrusted(conflict.MoxfieldVersion.SetCode), Untrusted(conflict.MoxfieldVersion.CollectorNumber),
+                        Untrusted(conflict.ArchidektVersion.SetCode), Untrusted(conflict.ArchidektVersion.CollectorNumber),
+                        conflict.Resolution)).ToArray()),
+                empty: result => result.Diff is
+                    { ToAdd.Count: 0, CountMismatch.Count: 0, OnlyInArchidekt.Count: 0, PrintingConflicts.Count: 0 }),
+            "category-suggest" => await Run<CategorySuggestionResult, ObservedCategorySuggest>(
+                (services, token) => services.GetRequiredService<ICategorySuggestionService>().SuggestAsync(new CategorySuggestionRequest
+                {
+                    CardName = commander!,
+                    Mode = CategorySuggestionMode.CachedData,
+                }, token),
+                result => new ObservedCategorySuggest(commander!,
+                    result.ExactCategories.Select(AgentUntrustedText.FromProvider).ToArray(),
+                    result.InferredCategories.Select(AgentUntrustedText.FromProvider).ToArray(),
+                    result.CategoryDeckCounts.Select(pair => new ObservedCategoryCount(
+                        AgentUntrustedText.FromProvider(pair.Key), pair.Value)).ToArray(),
+                    result.CardDeckTotals.TotalDeckCount, result.NothingFound),
+                empty: result => result.NothingFound),
+            _ => throw new AgentCommandException("The observation tool is not supported.", AgentErrorCode.ObservationUnsupported),
+        };
+
+        async Task<AgentEvidence<T>> Run<TRaw, T>(
+            Func<IServiceProvider, CancellationToken, Task<TRaw>> invoke,
+            Func<TRaw, T> project,
+            Func<TRaw, bool>? failed = null,
+            Func<TRaw, bool>? empty = null)
+            where TRaw : class where T : class =>
+            AgentCommandException.Require(await ObserveAsync<TRaw, T>(source, tool, parameters, dependencies,
+                async (services, token) =>
+                {
+                    var result = await invoke(services, token);
+                    return new AgentToolOutcome(result, null, [], failed?.Invoke(result) == true ? "Observation tool failed." : null);
+                },
+                result => (empty?.Invoke(result) == true, AgentEvidenceCompleteness.Complete), cancellationToken,
+                project: project, configureServices: ConfigureServices, settingsFingerprint: settingsFingerprint));
+
+        void ConfigureServices(IServiceCollection services)
+        {
+            services.AddSingleton<IDeckEntryLoader>(new AgentObservationDeckLoader(decks));
+            if (tool == "category-suggest")
+            {
+                services.AddSingleton<IEdhrecCardLookup>(new AgentObservationEdhrecLookup());
+            }
+        }
+
+        DeckEntry[] ToEntries(AgentDeckRevision deck) => deck.Entries
+            .Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();
+
+        string? CatalogName(string? name) =>
+            name is null ? null : catalogNames[AgentCommandCardCatalog.Normalize(name)].FirstOrDefault();
+
+        string[] CatalogNames(IEnumerable<string> names) => names.Select(CatalogName).OfType<string>().ToArray();
+
+        string RequireCatalogName(string name) =>
+            CatalogName(name) ?? throw new InvalidDataException("The observation returned an unknown card name.");
+
+        ObservedDeckEntry ObserveEntry(DeckEntry entry) =>
+            new(RequireCatalogName(entry.Name), entry.Quantity,
+                entry.Board.Equals("commander", StringComparison.OrdinalIgnoreCase) ? "commander" : "mainboard",
+                Untrusted(entry.Category));
+    }
+
+    private static AgentUntrustedText? Untrusted(string? value) =>
+        value is null ? null : AgentUntrustedText.FromProvider(value);
+}

@@ -171,10 +171,11 @@ internal sealed class AgentCommandSession(
         return AgentCommandReport.Finish(store, request.State, finalization, catalog, clock.GetUtcNow());
     }
 
-    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken)
+    internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken, string? against = null)
     {
         request.RevisionId = revisionId;
-        if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover or "spellbook"))
+        if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover or "spellbook")
+            && !AgentObservationSession.IsDeckTool(tool))
         {
             throw new AgentCommandException("The observation tool is not supported.", AgentErrorCode.ObservationUnsupported);
         }
@@ -184,6 +185,21 @@ internal sealed class AgentCommandSession(
             : role is not null)
         {
             throw new AgentCommandException("Use --role with a nonempty discovery role key of at most 128 characters.");
+        }
+
+        Guid? againstId = null;
+        if (tool is "compare" or "diff")
+        {
+            if (!Guid.TryParseExact(against, "D", out var parsedAgainst) || parsedAgainst == Guid.Empty)
+            {
+                throw new AgentCommandException("Use --against with a nonempty stored revision ID.");
+            }
+
+            againstId = parsedAgainst;
+        }
+        else if (against is not null)
+        {
+            throw new AgentCommandException("--against is supported only for compare and diff.");
         }
 
         var state = request.State!;
@@ -212,6 +228,20 @@ internal sealed class AgentCommandSession(
         var commanderNames = state.RunSpec.Commanders.OrderBy(commander => commander.Slot)
             .Where(commander => revision.Entries.Any(entry => entry.CardId == commander.CardId && entry.Zone == AgentZone.CommandZone))
             .Select(commander => catalog.Names[commander.CardId]).ToArray();
+
+        if (AgentObservationSession.IsDeckTool(tool))
+        {
+            var comparison = againstId is { } id
+                ? AgentCommandException.Require(store.ReadRevision(request.RunId!, id))
+                : null;
+            if (comparison?.Entries.Any(card => !catalog.Names.ContainsKey(card.CardId)) == true)
+            {
+                throw new AgentCommandException("The comparison deck has unresolved card names.", AgentErrorCode.InvalidRunInput);
+            }
+
+            return await observation.ObserveDeckToolAsync(source, tool, state.RunSpec.ToolSettings,
+                revision, comparison, catalog, commanderNames.FirstOrDefault(), cancellationToken);
+        }
 
         switch (tool)
         {

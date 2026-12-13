@@ -8,6 +8,8 @@ namespace DeckFlow.CLI.AgentTools;
 /// <param name="Pretty">Whether to indent JSON output.</param>
 public sealed record AgentToolInvocation(string Tool, AgentKnowledgeSource KnowledgeSource, string? DataDirOption, string? ContentRootOption, bool Pretty)
 {
+    internal Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? ConfigureServices { get; init; }
+
     /// <summary>Whether this tool reads category knowledge and requires production preflight.</summary>
     public bool RequiresKnowledge { get; init; } = true;
 

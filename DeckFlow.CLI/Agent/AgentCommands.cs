@@ -64,6 +64,7 @@ internal sealed class AgentCommands : Command
         var expected = new Argument<string>("expectedCurrentRevisionId");
         var tool = new Argument<string>("tool");
         var role = new Option<string?>("--role", "Discovery role key (required for discover).");
+        var against = new Option<string?>("--against", "Second stored revision ID (required for compare and diff).");
         var authorization = new Option<string?>("--authorization", "Path to user rollback authorization JSON.");
 
         Add("init", "Create a user-authorized run.", [spec, budget], null,
@@ -71,9 +72,11 @@ internal sealed class AgentCommands : Command
                 context.ParseResult.GetValueForArgument(budget), request, context.GetCancellationToken()));
         Add("status", "Read state, budget and observation health.", [run], run,
             (_, _) => Task.FromResult<object?>(null));
-        Add("observe", "Observe commander-categories, discover, or spellbook.", [run, revision, tool, role], run,
+        Add("observe", "Observe commander-categories, discover, spellbook, cutlab, manabase, analysis, compare, diff, or category-suggest on stored revisions.",
+            [run, revision, tool, role, against], run,
             (context, request) => _session.ObserveAsync(request, context.ParseResult.GetValueForArgument(tool),
-                ReadId(context, revision), context.ParseResult.GetValueForOption(role), context.GetCancellationToken()));
+                ReadId(context, revision), context.ParseResult.GetValueForOption(role), context.GetCancellationToken(),
+                context.ParseResult.GetValueForOption(against)));
         Add("discover", "Discover cards for a role on a stored revision.", [run, revision, role], run,
             (context, request) => _session.ObserveAsync(request, AgentObservationSession.Discover,
                 ReadId(context, revision), context.ParseResult.GetValueForOption(role), context.GetCancellationToken()));

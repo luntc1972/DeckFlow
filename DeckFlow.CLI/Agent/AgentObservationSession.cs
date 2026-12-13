@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
@@ -208,10 +209,13 @@ public sealed partial class AgentObservationSession
         Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>> invoke,
         Func<TRaw, (bool Empty, AgentEvidenceCompleteness Completeness)> classify,
         CancellationToken cancellationToken,
-        Func<AgentEvidence<T>, AgentRunSpec, AgentDeckRevision, AgentComboInventory>? projectInventory = null)
+        Func<AgentEvidence<T>, AgentRunSpec, AgentDeckRevision, AgentComboInventory>? projectInventory = null,
+        Func<TRaw, T>? project = null,
+        Action<IServiceCollection>? configureServices = null,
+        string? settingsFingerprint = null)
         where TRaw : class where T : class
     {
-        if (tool is not (CommanderCategories or Discover or Spellbook))
+        if (tool is not (CommanderCategories or Discover or Spellbook) && !IsDeckTool(tool))
         {
             return Failure<T>(AgentErrorCode.ObservationUnsupported);
         }
@@ -241,9 +245,16 @@ public sealed partial class AgentObservationSession
 
         var discovers = tool == Discover;
         var usesSpellbook = tool == Spellbook;
-        if ((!usesSpellbook && source == AgentKnowledgeSource.Prod && !AllowsCommanderNames(authorization, AgentProvider.ProductionCategories))
+        var deckTool = IsDeckTool(tool);
+        var usesKnowledge = !usesSpellbook && (!deckTool || UsesDeckToolKnowledge(tool));
+        var needsProductionKnowledge = usesKnowledge && source == AgentKnowledgeSource.Prod;
+        var allowsProductionKnowledge = deckTool
+            ? AllowsCardNames(authorization, AgentProvider.ProductionCategories)
+            : AllowsCommanderNames(authorization, AgentProvider.ProductionCategories);
+        var usesDeckProviders = tool is "cutlab" or "manabase" or "analysis" or "compare";
+        if ((needsProductionKnowledge && !allowsProductionKnowledge)
             || (discovers && !AllowsCommanderNames(authorization, AgentProvider.Scryfall))
-            || (usesSpellbook && !AgentRunAuthorization.AllowsSpellbookObservation(authorization.Providers)))
+            || ((usesSpellbook || usesDeckProviders) && !AgentRunAuthorization.AllowsSpellbookObservation(authorization.Providers)))
         {
             return Failure<T>(AgentErrorCode.UnsupportedProvider);
         }
@@ -269,7 +280,7 @@ public sealed partial class AgentObservationSession
             return Failure<T>(reserved.Error!.Value);
         }
 
-        var remote = discovers || usesSpellbook || source == AgentKnowledgeSource.Prod;
+        var remote = discovers || usesSpellbook || usesDeckProviders || needsProductionKnowledge;
         var evidence = new AgentEvidence<T>
         {
             SchemaVersion = EvidenceSchemaVersion,
@@ -279,7 +290,9 @@ public sealed partial class AgentObservationSession
             {
                 Discover => AgentProvider.Scryfall,
                 Spellbook => AgentProvider.Spellbook,
-                _ => context.Source,
+                _ when needsProductionKnowledge => AgentProvider.ProductionCategories,
+                _ when usesDeckProviders => AgentProvider.Scryfall,
+                _ => AgentProvider.Local,
             },
             DeckRevisionId = revision.RevisionId,
             IntentRevisionId = revision.IntentRevisionId,
@@ -289,11 +302,14 @@ public sealed partial class AgentObservationSession
             Fingerprint = new AgentSourceFingerprint
             {
                 Source = source == AgentKnowledgeSource.Prod ? "prod" : "local",
+                LocalVersion = settingsFingerprint,
                 RemoteEndpoint = tool switch
                 {
                     Discover => "https://api.scryfall.com/",
                     Spellbook => SpellbookObservationTool.Endpoint,
-                    _ => endpoint,
+                    _ when needsProductionKnowledge || !deckTool => endpoint,
+                    _ when usesDeckProviders => "https://api.scryfall.com/",
+                    _ => null,
                 },
             },
         };
@@ -309,7 +325,7 @@ public sealed partial class AgentObservationSession
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadlineCancellation.Token);
             var token = linked.Token;
             token.ThrowIfCancellationRequested();
-            var usesLocalKnowledge = !usesSpellbook && source == AgentKnowledgeSource.Local;
+            var usesLocalKnowledge = usesKnowledge && source == AgentKnowledgeSource.Local;
             var localHash = usesLocalKnowledge ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
             var flagsHash = await ReadLocalFingerprintAsync("feedback.db", token);
             evidence = evidence with { Fingerprint = evidence.Fingerprint with { LocalContentHash = localHash } };
@@ -353,9 +369,11 @@ public sealed partial class AgentObservationSession
                 ThrowIfExpired(deadline);
                 token.ThrowIfCancellationRequested();
                 // The first category rows request serves as the reachability check.
-                var invocation = new AgentToolInvocation(tool, source, _dataDir, _contentRoot, Pretty: false)
+                var invocationSource = deckTool && !usesKnowledge ? AgentKnowledgeSource.Local : source;
+                var invocation = new AgentToolInvocation(tool, invocationSource, _dataDir, _contentRoot, Pretty: false)
                 {
                     RequiresKnowledge = false,
+                    ConfigureServices = configureServices,
                 };
                 var result = await _execute(invocation, invoke, requestBudget, token);
                 ThrowIfExpired(deadline);
@@ -383,7 +401,7 @@ public sealed partial class AgentObservationSession
                 else
                 {
                     var (empty, completeness) = classify(payload);
-                    var warnings = result.Warnings.Select(CleanWarning).Take(8).ToArray();
+                    var warnings = deckTool ? Array.Empty<string>() : result.Warnings.Select(CleanWarning).Take(8).ToArray();
                     var commanderRowsTruncated = result.Warnings.Any(
                         warning => warning.StartsWith("commander rows truncated", StringComparison.Ordinal));
                     if (commanderRowsTruncated)
@@ -392,17 +410,16 @@ public sealed partial class AgentObservationSession
                     }
 
                     var truncated = completeness == AgentEvidenceCompleteness.Partial;
-                    // Why: Spellbook's inventory-only fields are hidden from general tool JSON until sanitized.
-                    var sanitized = _sanitizer.Sanitize<object>(tool, usesSpellbook ? payload : RedactResult(payload)) as T
-                        ?? throw new InvalidOperationException("The observation sanitizer returned an unexpected payload type.");
-                    var safePayload = usesSpellbook ? RedactResult(sanitized) : sanitized;
+                    var safePayload = project is null
+                        ? SanitizeExistingResult<TRaw, T>(tool, payload, usesSpellbook)
+                        : RedactResult(project(payload));
                     evidence = evidence with
                     {
                         Status = truncated ? AgentEvidenceStatus.Partial : empty ? AgentEvidenceStatus.NoData : AgentEvidenceStatus.Available,
                         Completeness = completeness,
                         Freshness = AgentEvidenceFreshness.Fresh,
                         Result = safePayload,
-                        Settings = evidence.Settings with { FeatureFlags = result.FeatureFlagSnapshot ?? evidence.Settings.FeatureFlags },
+                        Settings = evidence.Settings with { FeatureFlags = deckTool ? evidence.Settings.FeatureFlags : result.FeatureFlagSnapshot ?? evidence.Settings.FeatureFlags },
                         Truncated = truncated,
                         Diagnostic = truncated ? "Provider evidence was truncated." : null,
                         Warnings = truncated ? [.. warnings, "Provider evidence was truncated."] : warnings,
@@ -495,8 +512,9 @@ public sealed partial class AgentObservationSession
         CancellationToken cancellationToken)
     {
         var runner = new AgentToolRunner(
-            options => AgentToolHost.Build(options, budget, _sealedFeatureFlags, needsLocalKnowledge: invocation.Tool != Spellbook
-                || _sealedFeatureFlags is null),
+            options => AgentToolHost.Build(options, budget, _sealedFeatureFlags, needsLocalKnowledge: _sealedFeatureFlags is null || (invocation.Tool != Spellbook
+                    && (!IsDeckTool(invocation.Tool) || UsesDeckToolKnowledge(invocation.Tool))),
+                configureServices: invocation.ConfigureServices),
             _sealedFeatureFlags is null ? CliFeatureFlagServices.InitializeFeatureFlagsAsync : (_, _) => Task.CompletedTask,
             name => name == CategoryKnowledgeApiClientOptions.KeyEnvVar ? _apiKey : _categoryUrl,
             TextWriter.Null, TextWriter.Null);
@@ -512,6 +530,15 @@ public sealed partial class AgentObservationSession
         }
 
         return blob.Value.Deserialize<AgentEvidence<T>>(JsonOptions);
+    }
+
+    private T SanitizeExistingResult<TRaw, T>(string tool, TRaw payload, bool usesSpellbook)
+        where TRaw : class where T : class
+    {
+        // Spellbook's inventory-only fields are hidden from general tool JSON until sanitized.
+        var sanitized = _sanitizer.Sanitize<object>(tool, usesSpellbook ? payload : RedactResult(payload)) as T
+            ?? throw new InvalidOperationException("The observation sanitizer returned an unexpected payload type.");
+        return usesSpellbook ? RedactResult(sanitized) : sanitized;
     }
 
     private T RedactResult<T>(T data) where T : class
