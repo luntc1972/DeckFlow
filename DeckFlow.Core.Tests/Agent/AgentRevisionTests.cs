@@ -779,4 +779,43 @@ public sealed class AgentRevisionTests
             Assert.Contains("fails a shared comparison gate", comparison.Diagnostic!);
         }
     }
+
+    [Fact]
+    public void Rollback_AuthorizationForOtherTarget_Rejects()
+    {
+        using var run = new Fixture(Deck(103, Card(First), Card(Second)));
+        var authorizedAncestor = run.Apply(run.Preview(removes: [Card(First)]));
+        var before = run.Apply(run.Preview(removes: [Card(Second)]));
+        var authorization = run.Authorize(authorizedAncestor.CurrentRevisionId);
+
+        var rollback = run.Workflow.Rollback(run.RunId, before.CurrentRevisionId, run.Initial.RevisionId, authorization);
+
+        Assert.Null(rollback.Value);
+        Assert.Equal(AgentErrorCode.UserAuthorizationRequired, rollback.Error);
+        Assert.Contains("exact target revision", rollback.Diagnostic!);
+        var after = run.State;
+        Assert.Equal(before.CurrentRevisionId, after.CurrentRevisionId);
+        Assert.Equal(before.GetChargedCost(), after.GetChargedCost());
+        Assert.Equal(before.Reservations.Count, after.Reservations.Count);
+        Assert.Equal(before.Decisions.Count, after.Decisions.Count);
+    }
+
+    [Fact]
+    public void Rollback_UserAuthorizedStaleCurrent_Rejects()
+    {
+        using var run = new Fixture(Deck(103, Card(First), Card(Second)));
+        var expected = run.Apply(run.Preview(removes: [Card(First)]));
+        var authorization = run.Authorize(run.Initial.RevisionId);
+        var before = run.Apply(run.Preview(removes: [Card(Second)]));
+
+        var rollback = run.Workflow.Rollback(run.RunId, expected.CurrentRevisionId, run.Initial.RevisionId, authorization);
+
+        Assert.Null(rollback.Value);
+        Assert.Equal(AgentErrorCode.StaleRevision, rollback.Error);
+        var after = run.State;
+        Assert.Equal(before.CurrentRevisionId, after.CurrentRevisionId);
+        Assert.Equal(before.GetChargedCost(), after.GetChargedCost());
+        Assert.Equal(before.Reservations.Count, after.Reservations.Count);
+        Assert.Equal(before.Decisions.Count, after.Decisions.Count);
+    }
 }
