@@ -75,6 +75,7 @@ interface CutLabStateSnapshot {
   decisions?: CutLabStateDecision[];
   quantityAdjustments?: CutLabQuantityAdjustmentSnapshot[];
   baselineSnapshot?: unknown;
+  baselineRoleSource?: string | null;
   intent: CutLabIntentSnapshot;
   roleFloors: CutLabRoleFloorSnapshot[];
   goalsCustomized?: boolean | null;
@@ -1301,6 +1302,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
         })),
         decisions: snapshot.decisions ?? [],
         baselineSnapshot: snapshot.baselineSnapshot,
+        baselineRoleSource: snapshot.baselineRoleSource,
         intent: {
           primaryPlan: snapshot.intent.primaryPlan,
           secondaryPlan: snapshot.intent.secondaryPlan,
@@ -2207,6 +2209,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       originalEntries: Array.isArray(persistedState?.originalEntries) ? persistedState.originalEntries : [],
       roleOverrides: Array.isArray(persistedState?.roleOverrides) ? persistedState.roleOverrides : [],
       baselineSnapshot: persistedState?.baselineSnapshot,
+      baselineRoleSource: persistedState?.baselineRoleSource,
       intent: {
         primaryPlan,
         secondaryPlan: secondaryPlanRaw === '' ? null : secondaryPlanRaw,
