@@ -41,7 +41,7 @@ internal sealed class AgentWorkflowFixture : IDisposable
                     Keywords = [],
                     FaceTexts = []
                 } : null,
-                Legality = new ModularCardLegalityFacts { ColorIdentity = ["U"], IsSingletonExempt = id == Island }
+                Legality = new ModularCardLegalityFacts { ColorIdentity = ["U"], IsBanned = false, IsSingletonExempt = id == Island }
             });
         Catalog = new AgentCommandCardCatalog(names);
         Store = NewStore();
