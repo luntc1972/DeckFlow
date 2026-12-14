@@ -58,7 +58,7 @@ public sealed class NonDeckCardFactPurgeTests
         var repository = new CategoryKnowledgeRepository(info);
         foreach (var name in new[] { "Treasure", "Clue", "Food", "Beast", "Copy" })
         {
-            await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, $"archidekt_url:{name}", [Entry(name)]);
+            await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, ArchidektApiUrl.BuildUrlSource(name), [Entry(name)]);
         }
 
         await connection.ExecuteAsync("""
