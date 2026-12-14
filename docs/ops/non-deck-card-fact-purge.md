@@ -8,7 +8,7 @@ T1 deployed -> suspend Render web service -> dry run -> owner reviews report -> 
 
 1. Confirm T1's Archidekt category filter is deployed so harvest and URL import do not recreate the facts after the purge.
 2. Open the DeckFlow web service in the Render Dashboard, go to **Settings**, and use the suspend action at the bottom of the service settings. Verify the service shows **Suspended**. Stop any other Studio, CLI, or process that writes to this database. Keep the database running. You can also suspend the web service through the [Render Suspend Service API](https://api-docs.render.com/reference/suspend-service-1).
-3. In the shell running the CLI, set `DECKFLOW_DATABASE_PROVIDER=Postgres` and load the target's Postgres connection string into `DECKFLOW_DATABASE_CONNECTION_STRING` from your secret store. Check the provider, host, and database printed by the command. The environment connection string takes precedence over `--connection-string`. Run the dry run while the web service is suspended.
+3. In the shell running the CLI, set `DECKFLOW_DATABASE_PROVIDER=Postgres` and load the target's Postgres connection string into `DECKFLOW_DATABASE_CONNECTION_STRING` from your secret store. Check the provider, host, and database printed by the command. The CLI rejects `--connection-string` when `DECKFLOW_DATABASE_CONNECTION_STRING` is non-blank. Run the dry run while the web service is suspended.
 
    ```bash
    dotnet run --project DeckFlow.CLI -- purge-non-deck-card-facts --dry-run --report purge-dry-run.json
@@ -33,6 +33,10 @@ Stop all other writers before the dry run and keep them stopped through apply. S
 dotnet run --project DeckFlow.CLI -- purge-non-deck-card-facts --db path/to/category-knowledge.db --report purge-dry-run.json
 dotnet run --project DeckFlow.CLI -- purge-non-deck-card-facts --db path/to/category-knowledge.db --apply --expect-report purge-dry-run.json --report purge-applied.json
 ```
+
+## Troubleshooting
+
+`Deck <id> has N live sources; refusing to archive` means the command aborted and rolled back the whole purge. Resolve the duplicate live source and rerun the purge.
 
 ## Regenerate the lists
 
