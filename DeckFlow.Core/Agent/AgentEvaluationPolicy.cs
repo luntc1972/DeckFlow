@@ -142,7 +142,7 @@ public static class AgentEvaluationPolicy
         IsDownside(goal) || goal.Status == AgentGoalEvaluationStatus.RegressionBeyondTolerance
         || (goal.EvidenceIds.Count > 0 && (goal.Status is AgentGoalEvaluationStatus.Neutral or AgentGoalEvaluationStatus.Assessed));
 
-    private static bool IsSatisfied(AgentGoalEvaluation goal, bool hasCandidate)
+    internal static bool IsSatisfied(AgentGoalEvaluation goal, bool hasCandidate)
     {
         if (goal.Status is AgentGoalEvaluationStatus.Unknown or AgentGoalEvaluationStatus.RegressionBeyondTolerance
             || goal.MeetsBounds == false)

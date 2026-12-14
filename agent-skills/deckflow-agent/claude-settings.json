@@ -3,6 +3,7 @@
     "defaultMode": "manual",
     "allow": [
       "Bash(dotnet run --project DeckFlow.CLI -- agent status:*)",
+      "Bash(dotnet run --project DeckFlow.CLI -- agent compare:*)",
       "Bash(dotnet run --project DeckFlow.CLI -- agent observe:*)",
       "Bash(dotnet run --project DeckFlow.CLI -- agent discover:*)",
       "Bash(dotnet run --project DeckFlow.CLI -- agent import:*)",
@@ -12,6 +13,7 @@
       "Bash(dotnet run --project DeckFlow.CLI -- agent rollback:*)",
       "Bash(dotnet run --project DeckFlow.CLI -- agent finish:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent status:*)",
+      "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent compare:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent observe:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent discover:*)",
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent import:*)",

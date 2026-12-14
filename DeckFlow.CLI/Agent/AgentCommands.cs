@@ -43,7 +43,7 @@ internal sealed class AgentCommands : Command
 
     internal Task<int> UsageAsync(string command, bool help)
     {
-        const string usage = "Use agent init, status, observe, discover, import, preview, apply, reject, rollback, or finish.";
+        const string usage = "Use agent init, status, compare, observe, discover, import, preview, apply, reject, rollback, or finish.";
         return WriteAsync(command, new Request(), help ? new { Usage = usage } : null, null,
             help ? null : new
             {
@@ -76,6 +76,8 @@ internal sealed class AgentCommands : Command
                 context.ParseResult.GetValueForArgument(budget), request, context.GetCancellationToken()));
         Add("status", "Read state, budget and observation health.", [run], run,
             (_, _) => Task.FromResult<object?>(null));
+        Add("compare", "Compare analyze versions using stored evidence.", [run], run,
+            (_, request) => Task.FromResult<object?>(_session.Compare(request)));
         Add("observe", "Observe commander-categories, discover, spellbook, cutlab, manabase, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",
             [run, revisionOrTool, tool, role, against, observeRevision], run,
             (context, request) =>

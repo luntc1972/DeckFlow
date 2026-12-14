@@ -5,6 +5,7 @@ From the repository root, prefix each command below with `dotnet run --project D
 ```text
 agent init <runSpecPath> <budgetPath>
 agent status <runId>
+agent compare <runId>
 agent observe <runId> <revisionId> <tool> [--role <role>] [--against <revisionId>]
 agent observe <runId> <tool> --revision <revisionId> [--role <role>] [--against <revisionId>]
 agent discover <runId> <revisionId> --role <role>
@@ -19,6 +20,8 @@ agent finish <runId>
 `init`, both of its file arguments, import authorization, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. Finish selects from stored evidence.
 
 ## Observation tools
+
+In analyze runs, `agent compare <runId>` returns diagnosis, ranking, validation failures, goldfish context, trade-offs, unknowns, lineage, and exact deck lists. It uses stored evidence and remains available after budget exhaustion. Goldfish observations require valid sealed settings and an eligible version. Goldfish results provide context only.
 
 In an analyze run, pass the initial revision or any indexed version as `<revisionId>`. Use either the positional revision ID or `--revision`. Evidence and cache entries are scoped to the selected revision. Other modes require the current revision. `--against` selects a second stored revision. `AgentCommandSession.cs`, `AgentObservationSession.cs`, and `AgentObservationSession.DeckTools.cs` define the tool names and validation rules.
 

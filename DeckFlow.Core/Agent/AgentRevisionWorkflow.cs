@@ -9,6 +9,8 @@ public sealed partial class AgentRevisionWorkflow(
 {
     private readonly AgentRunStore _store = store;
 
+    private IReadOnlyDictionary<Guid, string> CanonicalNames => canonicalNames;
+
     /// <summary>Charges and evaluates a change set, or reuses its existing preview.</summary>
     public AgentRunStoreResult<AgentRevisionPreview> Preview(
         string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence = null) =>
@@ -250,8 +252,8 @@ public sealed partial class AgentRevisionWorkflow(
             var eligibleForEvaluation = evidence is not null || revision.BaseRevisionId is null || recorded.Value is not null;
             if (isCurrent || eligibleForEvaluation)
             {
-                var assessment = AssessRevision(state.RunSpec, revision, evidence, final: true);
-                if (isCurrent && assessment.Validation.Feasibility is { Conflicts.Count: > 0 } feasibility)
+                var eligibility = AssessEligibility(state, revision, evidence);
+                if (isCurrent && eligibility.Revision.Validation.Feasibility is { Conflicts.Count: > 0 } feasibility)
                 {
                     return Fail<AgentRunFinalization>(AgentErrorCode.BlockedInfeasible, feasibility.DescribeConflicts());
                 }
@@ -262,7 +264,7 @@ public sealed partial class AgentRevisionWorkflow(
                     continue;
                 }
 
-                var result = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessment, final: true));
+                var result = eligibility.Evaluation;
                 currentEvaluation ??= result;
                 if (result.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
                 {
@@ -270,7 +272,7 @@ public sealed partial class AgentRevisionWorkflow(
                 }
 
                 if (recorded.Value?.Evaluation.Decision == AgentEvaluationDecision.Accepted
-                    && result.Gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed)
+                    && eligibility.Status == AgentRevisionEligibilityStatus.Eligible
                     && result.Goals.All(goal => goal.Status != AgentGoalEvaluationStatus.Unknown))
                 {
                     return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result with
@@ -286,6 +288,19 @@ public sealed partial class AgentRevisionWorkflow(
         return reason is not null
             ? Fail<AgentRunFinalization>(AgentErrorCode.GameChangerCapUnknown, reason.Reason)
             : Fail<AgentRunFinalization>(AgentErrorCode.NoEligibleRevision, currentEvaluation?.Reason);
+    }
+
+    internal AgentRevisionEligibility AssessEligibility(
+        AgentRunState state, AgentDeckRevision revision, AgentRevisionEvidence? evidence)
+    {
+        var assessed = AssessRevision(state.RunSpec, revision, evidence, final: true);
+        var evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessed, final: true));
+        var violations = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Failed).ToArray();
+        var unknowns = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).ToArray();
+        var status = violations.Length > 0 ? AgentRevisionEligibilityStatus.Failed
+            : unknowns.Length > 0 ? AgentRevisionEligibilityStatus.Unknown
+            : AgentRevisionEligibilityStatus.Eligible;
+        return new AgentRevisionEligibility(status, assessed, evaluation, violations, unknowns);
     }
 
     internal static AgentErrorCode? EvaluationRejection(AgentEvaluationResult evaluation, bool requireProgress = true)

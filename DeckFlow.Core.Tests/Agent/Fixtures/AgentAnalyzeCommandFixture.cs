@@ -7,6 +7,7 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Modular;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -25,11 +26,38 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     private readonly Probe _probe = new();
     private readonly AgentRunStore _store;
     private readonly RecordingSpellbook _spellbook = new();
+    private Guid _observingRevisionId;
 
-    internal AgentAnalyzeCommandFixture()
+    internal AgentAnalyzeCommandFixture(bool goldfish = false, int proposals = 12, AgentGoal? goal = null)
     {
         var entries = Deck(100);
-        var spec = Assert.IsType<AgentRunSpec>(Initialize(Request(AgentMode.Analyze, entries)).Spec);
+        var request = Request(AgentMode.Analyze, entries);
+        if (goldfish)
+        {
+            request = request with
+            {
+                Constraints = new AgentConstraints
+                {
+                    RequiredPackages = [new AgentRequiredPackage { Id = "island", Cards = [Card(Island)] }]
+                },
+                ToolSettings = request.ToolSettings with
+                {
+                    Parameters = new Dictionary<string, string>(request.ToolSettings.Parameters)
+                    {
+                        [AgentGoldfishSettings.PackageParameter] = "island",
+                        [AgentGoldfishSettings.TrialsParameter] = "2",
+                        [AgentGoldfishSettings.MaxTurnParameter] = "2"
+                    }
+                },
+                Providers = request.Providers.Select(permission => permission.Provider == AgentProvider.Scryfall
+                    ? permission with { AllowedData = [.. permission.AllowedData, AgentProviderData.CardId] } : permission).ToArray()
+            };
+        }
+        if (goal is not null)
+        {
+            request = request with { Goals = [goal] };
+        }
+        var spec = Assert.IsType<AgentRunSpec>(Initialize(request, proposals).Spec);
         RunId = spec.RunId;
         Initial = new AgentDeckRevision
         {
@@ -42,10 +70,17 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
         var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind,
             new Dictionary<Guid, AgentCommandCardCatalog.Card>
             {
-                [Commander] = new() { Name = CommanderName },
-                [Id(912)] = new() { Name = OtherCommanderName },
-                [Island] = new() { Name = "Island" },
-                [Id(913)] = new() { Name = ImportedCardName }
+                [Commander] = CatalogCard(CommanderName) with
+                {
+                    CommanderFacts = new AgentCommanderFacts
+                    {
+                        TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = []
+                    }
+                },
+                [Id(912)] = CatalogCard(OtherCommanderName),
+                [Island] = CatalogCard("Island", singletonExempt: true),
+                [Id(913)] = CatalogCard(ImportedCardName),
+                [Id(914)] = CatalogCard("Opt")
             });
 
         _store = new AgentRunStore(_root, _probe, _clock);
@@ -57,6 +92,66 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     internal AgentRunState State => Value(_store.Open(RunId.ToString("D")));
     internal IReadOnlyList<DeckEntry> SpellbookEntries => _spellbook.Entries;
     internal int CategoryExecutions { get; private set; }
+
+    internal int GoldfishExecutions { get; private set; }
+    internal static Guid ImportedCardId => Id(913);
+    internal static Guid DerivedCardId => Id(914);
+
+    internal Guid RecordGoal(Guid revision, decimal value, int? seed = null, string parameterHash = "role-count-v1")
+    {
+        var settings = State.RunSpec.ToolSettings;
+        return AgentAnalyzeWorkflowFixture.Record(_store, RunId.ToString("D"), ReadRevision(revision),
+            new AgentGoalObservation { Value = value }, "role-count",
+            settings with
+            {
+                Seed = seed ?? settings.Seed,
+                Parameters = new Dictionary<string, string>(settings.Parameters) { ["goalIndex"] = "0" }
+            }, parameterHash);
+    }
+
+    internal void RecordGoldfish(Guid revisionId, int successes)
+    {
+        var state = State;
+        Assert.True(AgentGoldfishSettingsValidator.TryValidate(state.RunSpec.ToolSettings,
+            state.RunSpec.Constraints.RequiredPackages, out var settings, out _));
+        var revision = ReadRevision(revisionId);
+        var simulation = AgentAnalyzeWorkflowFixture.Simulate(revision, state.RunSpec.Constraints.RequiredPackages[0], settings!);
+        AgentAnalyzeWorkflowFixture.Record(_store, RunId.ToString("D"), revision, simulation with
+        {
+            AssembledAndCastable = new AgentGoldfishProportion((double)successes / simulation.TrialCount,
+                AgentGoldfishInterval.WilsonScore95(successes, simulation.TrialCount))
+        }, "goldfish", state.RunSpec.ToolSettings);
+    }
+
+    internal async Task<AgentAnalyzeResult> CompareAsync() => Assert.IsType<AgentAnalyzeResult>(
+        (await AgentAnalyzeWorkflowFixture.AssertOkAsync(CommandAsync("compare")))
+            .GetProperty("data").Deserialize<AgentAnalyzeResult>(AgentCommandJson.Output));
+
+    internal static string FullDeckJson() => JsonSerializer.Serialize(new
+    {
+        SchemaVersion = 1,
+        Commanders = new[] { new { Name = CommanderName, Quantity = 1 } },
+        Cards = new[] { new { Name = ImportedCardName, Quantity = 1 }, new { Name = "Island", Quantity = 98 } }
+    }, AgentCommandJson.Output);
+
+    internal async Task<Guid> ImportFullVersionAsync()
+    {
+        var input = FullDeckJson();
+        var (code, output) = await ImportAsync(input, Authorize(input));
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        return output.GetProperty("revisionId").GetGuid();
+    }
+
+    internal Task<(int Code, JsonElement Output)> PreviewAsync(Guid parent) => InvokeAsync(
+        JsonSerializer.Serialize(new
+        {
+            BaseRevisionId = parent,
+            Adds = new[] { new { CardId = DerivedCardId, Quantity = 1, Zone = AgentZone.MainDeck } },
+            Removes = new[] { new { CardId = Island, Quantity = 1, Zone = AgentZone.MainDeck } }
+        }, AgentCommandJson.Output), "preview", RunId.ToString("D"));
+
+    internal Task<(int Code, JsonElement Output)> CommandAsync(string verb, params string[] arguments) =>
+        InvokeAsync("", [verb, RunId.ToString("D"), .. arguments]);
 
     internal AgentDeckRevision ReadRevision(Guid id) => Value(_store.ReadRevision(RunId.ToString("D"), id));
 
@@ -96,8 +191,11 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
         return output.GetProperty("revisionId").GetGuid();
     }
 
-    internal Task<(int Code, JsonElement Output)> ObserveAsync(Guid revision, string tool) =>
-        InvokeAsync("", "observe", RunId.ToString("D"), tool, "--revision", revision.ToString("D"));
+    internal Task<(int Code, JsonElement Output)> ObserveAsync(Guid revision, string tool)
+    {
+        _observingRevisionId = revision;
+        return InvokeAsync("", "observe", RunId.ToString("D"), tool, "--revision", revision.ToString("D"));
+    }
 
     private async Task<(int Code, JsonElement Output)> InvokeAsync(string input, params string[] args)
     {
@@ -125,6 +223,15 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
                 data = new CommanderCategoriesData(CommanderName, [], [], 0,
                     new CardDeckTotalsData(0, new Dictionary<string, int>()));
             }
+            else if (invocation.Tool == AgentObservationSession.Goldfish)
+            {
+                GoldfishExecutions++;
+                var state = State;
+                Assert.True(AgentGoldfishSettingsValidator.TryValidate(state.RunSpec.ToolSettings,
+                    state.RunSpec.Constraints.RequiredPackages, out var settings, out _));
+                var revision = ReadRevision(_observingRevisionId);
+                data = AgentAnalyzeWorkflowFixture.Simulate(revision, state.RunSpec.Constraints.RequiredPackages[0], settings!);
+            }
             else
             {
                 Assert.Equal("spellbook", invocation.Tool);
@@ -138,6 +245,12 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
 
             return new AgentToolEnvelope { Ok = true, Tool = invocation.Tool, KnowledgeSource = "local", Data = data };
         });
+
+    private static AgentCommandCardCatalog.Card CatalogCard(string name, bool singletonExempt = false) => new()
+    {
+        Name = name,
+        Legality = new ModularCardLegalityFacts { ColorIdentity = ["U"], IsBanned = false, IsSingletonExempt = singletonExempt }
+    };
 
     /// <inheritdoc />
     public void Dispose() => Directory.Delete(_root, recursive: true);

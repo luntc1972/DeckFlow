@@ -308,6 +308,11 @@ internal sealed class AgentCommandSession(
 
     internal object Apply(Request request, string previewId)
     {
+        if (request.State!.RunSpec.Mode == AgentMode.Analyze)
+        {
+            throw new AgentCommandException("Apply is unavailable in analyze runs.", AgentErrorCode.AnalyzeOperationUnavailable);
+        }
+
         SetPreviewId(request, previewId);
         CheckBudget(request.State!);
         using var services = BuildServices();
@@ -436,6 +441,12 @@ internal sealed class AgentCommandSession(
             throw new AgentCommandException("The stored deck has unresolved card names.", AgentErrorCode.InvalidRunInput);
         }
 
+        if (goldfishSettings is not null && state.RunSpec.Mode == AgentMode.Analyze)
+        {
+            AgentCommandException.Require(CreateWorkflow(services, request, catalog)
+                .CheckAnalyzeGoldfishEligibility(request.RunId!, state, revision));
+        }
+
         var dir = _dataDir!;
         var observation = observationFactory?.Invoke(store, request.RunId!, dir).ForRevision(revisionId)
             ?? new AgentObservationSession(store, request.RunId!, dir, null, clock, getEnvironment,
@@ -489,6 +500,18 @@ internal sealed class AgentCommandSession(
 
                 return AgentCommandException.Require(await observation.ObserveCommanderCategoriesAsync(source, commanderNames[0], cancellationToken));
         }
+    }
+
+    internal object Compare(Request request)
+    {
+        if (request.State!.RunSpec.Mode != AgentMode.Analyze)
+        {
+            throw new AgentCommandException("Compare is available only in analyze runs.",
+                AgentErrorCode.AnalyzeOperationUnavailable);
+        }
+
+        using var services = BuildServices();
+        return AgentCommandException.Require(CreateWorkflow(services, request).CompareAnalyzeVersions(request.RunId!));
     }
 
     internal object DescribeStatus(Request request)

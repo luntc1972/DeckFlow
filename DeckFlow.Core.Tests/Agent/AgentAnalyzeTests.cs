@@ -7,6 +7,7 @@ using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using Xunit;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
+using static DeckFlow.Core.Tests.Agent.Fixtures.AgentAnalyzeWorkflowFixture;
 
 namespace DeckFlow.Core.Tests.Agent;
 
@@ -306,6 +307,331 @@ public sealed class AgentAnalyzeTests
             Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
             return output.GetProperty("data");
         }
+    }
+
+    /// <summary>Excludes a short revision before reserving a goldfish observation.</summary>
+    [Fact]
+    public async Task Analyze_HardGateFailure_ReportedNotGoldfishedOrRanked()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goldfish: true);
+        var invalid = await run.ImportVersionAsync();
+        var before = run.State.GetChargedCost();
+
+        await AssertErrorAsync(run.ObserveAsync(invalid, "goldfish"), AgentErrorCode.RevisionRejected);
+        Assert.Equal(before, run.State.GetChargedCost());
+        Assert.Equal(0, run.GoldfishExecutions);
+
+        var report = await run.CompareAsync();
+        var failure = Assert.Single(report.FailingVersions);
+        Assert.Equal(invalid, failure.VersionId);
+        Assert.Contains(failure.Violations, gate => gate.ValidationReason == AgentDeckValidationReason.CardCount);
+        Assert.Equal(run.Initial.RevisionId, Assert.Single(Assert.Single(report.Ranking).VersionIds));
+        Assert.Null(Assert.Single(report.GoldfishContext, context => context.VersionId == invalid).EvidenceId);
+    }
+
+    /// <summary>Uses the final gates for both ranking and selection of previously accepted tune revisions.</summary>
+    [Fact]
+    public void Analyze_RankingGate_SameValidationAsFinish()
+    {
+        foreach (var usePackage in new[] { false, true })
+        {
+            var entries = Deck(100, Card(Id(1)));
+            var constraints = new AgentConstraints
+            {
+                RequiredPackages = usePackage
+                    ? [new AgentRequiredPackage { Id = "engine", Cards = [Card(Id(1))], RequiresSpellbookEvidence = true }]
+                    : []
+            };
+            using var analyze = new AgentWorkflowFixture(Request(AgentMode.Analyze, entries) with
+            {
+                Goals = usePackage ? [] : [RoleGoal(floor: 4)],
+                Constraints = constraints
+            });
+            using var tune = new AgentWorkflowFixture(Request(AgentMode.Tune, entries) with
+            {
+                Goals = analyze.Spec.Goals, Constraints = constraints
+            });
+            var analyzePreview = analyze.Preview([Card(Id(2))], [Card(Island)]);
+            var analyzeDraft = analyzePreview.Candidate.Revision;
+            var tunePreview = tune.Preview([Card(Id(2))], [Card(Island)]);
+            var tuneDraft = tunePreview.Candidate.Revision;
+            Assert.Equal(analyzeDraft.Entries.ToArray(), tuneDraft.Entries.ToArray());
+
+            AgentRevisionEvidence tuneEvidence;
+            if (usePackage)
+            {
+                var inventory = new AgentComboInventory
+                {
+                    MatchesDeckRevision = true,
+                    SourceStatus = AgentEvidenceStatus.Partial,
+                    Truncation = new SpellbookResultTruncation { IncludedTotal = 1, IncludedReturned = 0 }
+                };
+                Record(analyze.Store, analyze.RunId, analyzeDraft, inventory, "spellbook",
+                    analyze.Spec.ToolSettings, inventory: inventory);
+                tuneEvidence = new AgentRevisionEvidence
+                {
+                    Packages = Evidence(tuneDraft, inventory, "spellbook", tune.Spec.ToolSettings) with
+                    {
+                        Provider = AgentProvider.Spellbook,
+                        Status = AgentEvidenceStatus.Partial,
+                        Completeness = AgentEvidenceCompleteness.Partial
+                    }
+                };
+            }
+            else
+            {
+                analyze.Evaluate(analyzePreview, before: null, after: new AgentRevisionEvidence
+                {
+                    Goals = new Dictionary<int, AgentEvidence<AgentGoalObservation>>
+                    {
+                        [0] = Evidence(analyzeDraft, new AgentGoalObservation { Value = 2 }, "role-count", analyze.Spec.ToolSettings)
+                    }
+                });
+                tuneEvidence = tune.Measure(tuneDraft, 2);
+            }
+
+            // Stage an accepted preview to ensure Finish independently reapplies the final gates.
+            Value(tune.Store.DecideRevisionPreview(tune.RunId, tunePreview.Id, (_, stored) => stored with
+            {
+                Candidate = stored.Candidate with { GoalEvidence = tuneEvidence.Goals, PackageEvidence = tuneEvidence.Packages },
+                Evaluation = stored.Evaluation with { Decision = AgentEvaluationDecision.Accepted, Gates = [], Goals = [] }
+            }));
+            Assert.Equal(tuneDraft.RevisionId, tune.State.CurrentRevisionId);
+
+            var report = Value(analyze.Workflow.CompareAnalyzeVersions(analyze.RunId));
+            var rejected = Assert.Single(report.FailingVersions, failure => failure.VersionId == analyzeDraft.RevisionId);
+            Assert.Empty(report.Ranking);
+            var expected = usePackage
+                ? Assert.Single(rejected.Unknowns, gate => gate.ValidationReason == AgentDeckValidationReason.RequiredPackage)
+                : Assert.Single(rejected.Violations, gate => gate.GoalIndex == 0);
+            if (!usePackage)
+            {
+                Assert.Contains("floor", expected.Reason, StringComparison.OrdinalIgnoreCase);
+            }
+            var final = tune.Workflow.Finish(tune.RunId);
+            Assert.Equal(AgentErrorCode.NoEligibleRevision, final.Error);
+            Assert.Equal(expected.Reason, final.Diagnostic);
+        }
+    }
+
+    /// <summary>Excludes a revision when the sealed Game Changer cap cannot be verified.</summary>
+    [Fact]
+    public void Analyze_UnknownGameChangerCap_NotRanked()
+    {
+        using var run = new AgentWorkflowFixture(Request(AgentMode.Analyze, Deck(100)) with
+        {
+            Constraints = new AgentConstraints { GameChangerCap = 0 }
+        });
+        var missingCatalog = new AgentRevisionWorkflow(run.Store, new AgentDeckValidator(run.Catalog, run.Catalog), run.Catalog.Names);
+        var report = Value(missingCatalog.CompareAnalyzeVersions(run.RunId));
+
+        Assert.Empty(report.Ranking);
+        Assert.Contains(Assert.Single(report.FailingVersions).Unknowns,
+            gate => gate.ErrorCode == AgentErrorCode.GameChangerCapUnknown);
+    }
+
+    /// <summary>Goal order and ties are independent of opposing goldfish results.</summary>
+    [Fact]
+    public async Task Analyze_GoldfishNumbers_ContextOnlyNeverOrder()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goldfish: true, goal: RoleGoal());
+        var initial = run.Initial.RevisionId;
+        var version = await run.ImportFullVersionAsync();
+        run.RecordGoal(initial, 1);
+        run.RecordGoal(version, 3);
+        run.RecordGoldfish(initial, 2);
+        run.RecordGoldfish(version, 0);
+
+        var report = await run.CompareAsync();
+        Assert.Equal(new[] { version, initial }, report.Ranking.Select(group => Assert.Single(group.VersionIds)).ToArray());
+        var goodGoldfish = Assert.Single(report.GoldfishContext, context => context.VersionId == initial).Summary!;
+        var poorGoldfish = Assert.Single(report.GoldfishContext, context => context.VersionId == version).Summary!;
+        Assert.True(goodGoldfish.AssembledAndCastable.Proportion > poorGoldfish.AssembledAndCastable.Proportion);
+
+        run.RecordGoal(version, 1);
+        var tied = Assert.Single((await run.CompareAsync()).Ranking);
+        Assert.Equal(AgentAnalyzeRankingRelation.Tied, tied.Relation);
+        Assert.Equal(2, tied.VersionIds.Count);
+    }
+
+    /// <summary>Rejects ordering from mismatched evidence parameters or seed.</summary>
+    [Fact]
+    public async Task Analyze_CompareVersions_OnlyMatchedEvidence()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goal: RoleGoal());
+        var initial = run.Initial.RevisionId;
+        var version = await run.ImportFullVersionAsync();
+        var before = run.RecordGoal(initial, 1);
+        var mismatched = run.RecordGoal(version, 9, parameterHash: "different-settings");
+        var report = await run.CompareAsync();
+        var group = Assert.Single(report.Ranking);
+
+        Assert.Equal(AgentAnalyzeRankingRelation.Incomparable, group.Relation);
+        Assert.Contains(before, group.EvidenceIds);
+        Assert.Contains(mismatched, group.EvidenceIds);
+        Assert.Contains(report.Unknowns, finding => finding.ComparedToVersionId == initial
+            && finding.Reason.Contains("parameters", StringComparison.Ordinal));
+
+        run.RecordGoal(version, 9, seed: 1234);
+        report = await run.CompareAsync();
+        Assert.Equal(AgentAnalyzeRankingRelation.Incomparable, Assert.Single(report.Ranking).Relation);
+        Assert.Contains(report.Unknowns, finding => finding.Reason.Contains("seed", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Keeps a missing comparison from forcing an order around an established tie.</summary>
+    [Fact]
+    public async Task Analyze_TiedOrIncomparable_NotForcedOrder()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goal: RoleGoal());
+        var imported = await run.ImportFullVersionAsync();
+        run.RecordGoal(run.Initial.RevisionId, 2);
+        run.RecordGoal(imported, 2);
+        Assert.Equal(AgentAnalyzeRankingRelation.Tied, Assert.Single((await run.CompareAsync()).Ranking).Relation);
+
+        var preview = await AssertOkAsync(run.PreviewAsync(imported));
+        var derived = preview.GetProperty("revisionId").GetGuid();
+        var group = Assert.Single((await run.CompareAsync()).Ranking);
+        Assert.Equal(AgentAnalyzeRankingRelation.Incomparable, group.Relation);
+        Assert.Equal(3, group.VersionIds.Count);
+        Assert.Contains(derived, group.VersionIds);
+    }
+
+    /// <summary>Returns matched evidence, excluded versions, lineage, and exact lists in the CLI JSON.</summary>
+    [Fact]
+    public async Task Analyze_CompareCommand_MatchedEvidenceReport()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goal: RoleGoal());
+        var initial = run.Initial.RevisionId;
+        var imported = await run.ImportFullVersionAsync();
+        var failing = await run.ImportVersionAsync();
+        var first = run.RecordGoal(initial, 1);
+        var second = run.RecordGoal(imported, 3);
+
+        var output = await AssertOkAsync(run.CommandAsync("compare"));
+        var data = output.GetProperty("data");
+        var groups = data.GetProperty("ranking");
+        Assert.Equal(2, groups.GetArrayLength());
+        Assert.Equal("Ordered", groups[0].GetProperty("relation").GetString());
+        Assert.Equal(imported, groups[0].GetProperty("versionIds")[0].GetGuid());
+        var ids = groups[0].GetProperty("evidenceIds").EnumerateArray().Select(id => id.GetGuid()).ToArray();
+        Assert.Contains(first, ids);
+        Assert.Contains(second, ids);
+        Assert.Equal(failing, data.GetProperty("failingVersions")[0].GetProperty("versionId").GetGuid());
+        var lineage = Assert.Single(data.GetProperty("lineage").EnumerateArray(),
+            row => row.GetProperty("versionId").GetGuid() == imported);
+        Assert.Equal(initial, lineage.GetProperty("parentVersionId").GetGuid());
+        Assert.Equal("Import", lineage.GetProperty("source").GetString());
+        var entry = Assert.Single(data.GetProperty("exactList").GetProperty(imported.ToString("D")).EnumerateArray(),
+            card => card.GetProperty("name").GetString() == AgentAnalyzeCommandFixture.ImportedCardName);
+        Assert.Equal(1, entry.GetProperty("quantity").GetInt32());
+    }
+
+    /// <summary>Charges stored versions and observations while compare leaves all counters unchanged.</summary>
+    [Fact]
+    public async Task Analyze_Costs_ImportPreviewGoldfishObserveCompareFree()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goldfish: true);
+        var imported = await run.ImportFullVersionAsync();
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
+        await AssertOkAsync(run.PreviewAsync(imported));
+        Assert.Equal(2, run.State.GetChargedCost().Proposals);
+        await AssertOkAsync(run.ObserveAsync(imported, "goldfish"));
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        await AssertOkAsync(run.ObserveAsync(imported, "commander-categories"));
+        var charged = run.State.GetChargedCost();
+        Assert.Equal(2, charged.Observations);
+        Assert.Equal(0, charged.AcceptedRevisions);
+
+        var reservations = run.State.Reservations.Count;
+        await AssertOkAsync(run.CommandAsync("compare"));
+        Assert.Equal(charged, run.State.GetChargedCost());
+        Assert.Equal(reservations, run.State.Reservations.Count);
+        Assert.Equal(1, run.GoldfishExecutions);
+        Assert.Equal(1, run.CategoryExecutions);
+    }
+
+    /// <summary>Preserves read-only results after spending the proposal budget.</summary>
+    [Fact]
+    public async Task Analyze_ExhaustedBudget_StatusAndStoredCompareOnly()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goldfish: true, proposals: 2, goal: RoleGoal());
+        var initialEvidence = run.RecordGoal(run.Initial.RevisionId, 1);
+        var imported = await run.ImportFullVersionAsync();
+        run.RecordGoal(imported, 4);
+        var preview = await AssertOkAsync(run.PreviewAsync(imported));
+        var previewId = preview.GetProperty("previewId").GetString()!;
+        var reservations = run.State.Reservations.Count;
+        await AssertOkAsync(run.CommandAsync("status"));
+        Assert.Contains(initialEvidence, (await run.CompareAsync()).Ranking.SelectMany(group => group.EvidenceIds));
+
+        var input = AgentAnalyzeCommandFixture.FullDeckJson();
+        await AssertErrorAsync(run.ImportAsync(input, run.Authorize(input)), AgentErrorCode.BudgetExhausted);
+        await AssertErrorAsync(run.PreviewAsync(imported), AgentErrorCode.BudgetExhausted);
+        await AssertErrorAsync(run.ObserveAsync(imported, "commander-categories"), AgentErrorCode.BudgetExhausted);
+        await AssertErrorAsync(run.ObserveAsync(imported, "goldfish"), AgentErrorCode.BudgetExhausted);
+        await AssertErrorAsync(run.CommandAsync("apply", previewId), AgentErrorCode.AnalyzeOperationUnavailable);
+        await AssertErrorAsync(run.CommandAsync("finish"), AgentErrorCode.AnalyzeOperationUnavailable);
+        Assert.Equal(reservations, run.State.Reservations.Count);
+        Assert.Equal(0, run.GoldfishExecutions);
+        Assert.Equal(0, run.CategoryExecutions);
+    }
+
+    /// <summary>Completes diagnosis and ranking without a sealed simulation configuration.</summary>
+    [Fact]
+    public async Task Analyze_NoSealedGoldfishSettings_CompletesWithoutGoldfish()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goal: RoleGoal());
+        var initialId = run.Initial.RevisionId;
+        var initialEvidence = run.RecordGoal(initialId, 1);
+        var imported = await run.ImportFullVersionAsync();
+        run.RecordGoal(imported, 4);
+        var reservations = run.State.Reservations.Count;
+
+        var report = await run.CompareAsync();
+        Assert.Contains(report.Diagnosis, finding => finding.EvidenceIds.Contains(initialEvidence));
+        Assert.Equal(imported, Assert.Single(report.Ranking[0].VersionIds));
+        Assert.NotNull(report.GoldfishUnavailable);
+        Assert.Empty(report.GoldfishContext);
+        await AssertErrorAsync(run.ObserveAsync(imported, "goldfish"), AgentErrorCode.InvalidRunInput);
+        Assert.Equal(reservations, run.State.Reservations.Count);
+        Assert.Equal(0, run.GoldfishExecutions);
+    }
+
+    /// <summary>Diagnoses an underperforming deck, compares its versions, and attaches simulated context.</summary>
+    [Fact]
+    public async Task Analyze_UnderperformingDeck_DiagnosisAndRankedVersions()
+    {
+        using var run = new AgentAnalyzeCommandFixture(goldfish: true, goal: RoleGoal());
+        var initial = run.Initial.RevisionId;
+        var underperformance = run.RecordGoal(initial, 1);
+        var imported = await run.ImportFullVersionAsync();
+        var derived = (await AssertOkAsync(run.PreviewAsync(imported))).GetProperty("revisionId").GetGuid();
+        var invalid = await run.ImportVersionAsync();
+        run.RecordGoal(imported, 3);
+        var bestGoal = run.RecordGoal(derived, 5);
+
+        await AssertOkAsync(run.ObserveAsync(initial, "goldfish"));
+        await AssertOkAsync(run.ObserveAsync(imported, "goldfish"));
+        await AssertOkAsync(run.ObserveAsync(derived, "goldfish"));
+        await AssertErrorAsync(run.ObserveAsync(invalid, "goldfish"), AgentErrorCode.RevisionRejected);
+
+        var report = await run.CompareAsync();
+        Assert.Contains(report.Diagnosis, finding => finding.VersionId == initial && finding.EvidenceIds.Contains(underperformance));
+        Assert.Equal(new[] { derived, imported, initial }, report.Ranking.Select(group => Assert.Single(group.VersionIds)).ToArray());
+        Assert.Contains(bestGoal, report.Ranking[0].EvidenceIds);
+        Assert.Equal(invalid, Assert.Single(report.FailingVersions).VersionId);
+        Assert.Equal(imported, Assert.Single(report.Lineage, version => version.VersionId == derived).ParentVersionId);
+        Assert.DoesNotContain(report.ExactList[imported], card => card.Name == "Opt");
+        Assert.Contains(report.ExactList[derived], card => card.Name == "Opt" && card.Quantity == 1);
+        foreach (var version in new[] { initial, imported, derived })
+        {
+            var goldfish = Assert.Single(report.GoldfishContext, context => context.VersionId == version);
+            Assert.NotNull(goldfish.Summary);
+            var goldfishId = Assert.IsType<Guid>(goldfish.EvidenceId);
+            Assert.DoesNotContain(goldfishId, report.Ranking.SelectMany(group => group.EvidenceIds));
+        }
+        Assert.Null(report.GoldfishUnavailable);
+        Assert.Equal(3, run.GoldfishExecutions);
     }
 
     private static AgentRunInitRequest WithDepth(AgentRunInitRequest request, int depth) => request with

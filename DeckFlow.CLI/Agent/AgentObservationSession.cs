@@ -324,7 +324,9 @@ public sealed partial class AgentObservationSession
             IntentRevisionId = revision.IntentRevisionId,
             ParameterHash = parameterHash,
             SolverVersion = goldfish ? AgentGoldfishSimulator.SimulatorVersion : null,
-            Settings = state.RunSpec.ToolSettings with { Parameters = new Dictionary<string, string>() },
+            Settings = usesSpellbook && state.RunSpec.Mode == AgentMode.Analyze
+                ? state.RunSpec.ToolSettings
+                : state.RunSpec.ToolSettings with { Parameters = new Dictionary<string, string>() },
             ObservedAt = _clock.GetUtcNow(),
             Fingerprint = new AgentSourceFingerprint
             {
