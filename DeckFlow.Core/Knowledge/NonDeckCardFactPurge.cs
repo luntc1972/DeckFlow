@@ -124,16 +124,13 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
 
         private string CardMembership => isPostgres ? "= ANY(@ids)" : "IN @ids";
 
-        private string IntegerProjection(string column, string alias) =>
-            isPostgres ? $"CAST({column} AS BIGINT) AS {alias}" : $"{column} AS {alias}";
-
         public async Task<(long[] Eligible, NonDeckCardPurgeSkip[] Skipped)> ReadEligibilityAsync(NonDeckCardLists lists)
         {
             var keys = lists.Names.Select(CardNormalizer.Normalize).Distinct(StringComparer.Ordinal).ToArray();
             var collisions = lists.RealCollisions.Select(CardNormalizer.Normalize).ToHashSet(StringComparer.Ordinal);
             var keyMembership = isPostgres ? "= ANY(@keys)" : "IN @keys";
             var evidence = await connection.QueryAsync<CardEvidence>(Command($"""
-                SELECT {IntegerProjection("c.id", "CardId")}, c.normalized_card_name AS NormalizedName, o.card_name AS ObservedName
+                SELECT {CardCategoryRepository.IntegerProjection("c.id", "CardId", isPostgres)}, c.normalized_card_name AS NormalizedName, o.card_name AS ObservedName
                 FROM cards c LEFT JOIN card_category_observations o ON o.card_id = c.id
                 WHERE c.normalized_card_name {keyMembership}
                 GROUP BY c.id, c.normalized_card_name, o.card_name
@@ -168,7 +165,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         public async Task<NonDeckCardPurgeResidual[]> ReadResidualCountsAsync(long[] ids)
         {
             var rows = await connection.QueryAsync<ResidualCountsRow>(Command($"""
-                SELECT {IntegerProjection("c.id", "CardId")},
+                SELECT {CardCategoryRepository.IntegerProjection("c.id", "CardId", isPostgres)},
                     (SELECT COUNT(*) FROM card_deck_totals t
                         WHERE t.card_id = c.id AND NOT EXISTS
                             (SELECT 1 FROM card_category_observations o WHERE o.card_id = c.id AND o.source_id = t.source_id)) AS TotalsOnlyRows,
@@ -223,7 +220,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             {
                 // Buffer one page so queries and updates can share the same connection without an open reader.
                 var page = (await connection.QueryAsync<StoredManifest>(Command($"""
-                    SELECT {IntegerProjection("deck_queue_id", "DeckQueueId")}, format_version AS FormatVersion, payload AS Payload
+                    SELECT {CardCategoryRepository.IntegerProjection("deck_queue_id", "DeckQueueId", isPostgres)}, format_version AS FormatVersion, payload AS Payload
                     FROM deck_category_archive_manifest WHERE deck_queue_id > @lastDeckQueueId
                     ORDER BY deck_queue_id LIMIT 256;
                     """, new { lastDeckQueueId })).ConfigureAwait(false)).AsList();

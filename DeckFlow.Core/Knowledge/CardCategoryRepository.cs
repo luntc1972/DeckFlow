@@ -1801,7 +1801,7 @@ internal sealed partial class CardCategoryRepository
     }
 
 
-    private static string IntegerProjection(string column, string alias, bool isPostgres)
+    internal static string IntegerProjection(string column, string alias, bool isPostgres)
     {
         return isPostgres ? $"CAST({column} AS BIGINT) AS {alias}" : $"{column} AS {alias}";
     }
