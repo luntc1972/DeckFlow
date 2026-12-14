@@ -21,6 +21,28 @@ public sealed partial class NonDeckCardFactPurgeTests
         "card_category_qualified",
     ];
 
+    /// <summary>Verifies that the purge accounts for all schema tables with a card ID column.</summary>
+    [Fact]
+    public Task SQLite_EveryCardIdTableIsHandledOrExempt() =>
+        WithDatabaseAsync(false, async (connection, _, _) =>
+        {
+            var cardIdTables = await connection.QueryAsync<string>("""
+                SELECT t.name
+                FROM sqlite_schema AS t
+                JOIN pragma_table_info(t.name) AS c
+                WHERE t.type = 'table' AND c.name = 'card_id' COLLATE NOCASE
+                ORDER BY t.name;
+                """);
+
+            // No current exemptions. Document why each future exemption can retain non-deck card references.
+            string[] exemptTables = [];
+            var unhandledTables = cardIdTables
+                .Except(NonDeckCardFactPurge.HandledTables, StringComparer.OrdinalIgnoreCase)
+                .Except(exemptTables, StringComparer.OrdinalIgnoreCase);
+            Assert.NotEmpty(cardIdTables);
+            Assert.Empty(unhandledTables);
+        });
+
     /// <summary>Verifies card eligibility on SQLite.</summary>
     [Fact]
     public Task SQLite_Eligibility() => WithDatabaseAsync(false, VerifyEligibilityAsync);
