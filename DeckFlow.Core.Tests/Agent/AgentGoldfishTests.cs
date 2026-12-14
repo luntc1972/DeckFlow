@@ -124,7 +124,7 @@ public sealed class AgentGoldfishTests
     [Fact]
     public void Goldfish_SameSeed_Deterministic()
     {
-        AgentGoldfishDeckCard island = Land(1, "{U}", quantity: 6);
+        AgentGoldfishDeckCard island = Land(1, "{U}", quantity: 40);
         AgentGoldfishDeckCard piece = Card(2, "{2}{U}");
         AgentGoldfishDeckCard draw = Card(3, "{U}", "Sorcery", "Draw two cards.", quantity: 5);
         AgentGoldfishDeckCard tutor = HandTutor(4, "{U}");
