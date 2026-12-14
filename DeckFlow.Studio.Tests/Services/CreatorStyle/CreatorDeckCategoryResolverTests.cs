@@ -5,6 +5,7 @@ using DeckFlow.Core.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Studio.Services.CreatorStyle;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Options;
 using Polly.CircuitBreaker;
 using Xunit;
 
@@ -82,7 +83,7 @@ public sealed class CreatorDeckCategoryResolverTests
 
         Assert.Equal(["New Card"], Assert.Single(cache.Reads).Names);
         Assert.Equal(["New Card"], tagger.Requests);
-        Assert.Equal(["New Card"], cache.Saves);
+        Assert.Equal("New Card", Assert.Single(cache.Saves).CardName);
         Assert.Equal(["ramp"], result["New Card"]);
     }
 
@@ -167,9 +168,72 @@ public sealed class CreatorDeckCategoryResolverTests
 
         Assert.Equal(["New Card"], Assert.Single(cache.Reads).Names);
         Assert.Equal(["New Card"], tagger.Requests);
-        Assert.Equal(["New Card"], cache.Saves);
+        Assert.Equal("New Card", Assert.Single(cache.Saves).CardName);
         Assert.Equal(["draw"], result["Known Card"]);
         Assert.Equal(["ramp"], result["New Card"]);
+    }
+
+    /// <summary>Verifies that deck-label fallback uses fresh cached tags before calling Tagger.</summary>
+    [Fact]
+    public async Task ResolveAsync_LabelMode_FreshCacheHit_SkipsTagger()
+    {
+        using var fixture = new ResolverFixture();
+        var cache = new FakeCardTagCache();
+        await cache.SaveAsync("Cached Card", ["draw"], DateTimeOffset.UtcNow);
+        var tagger = new FakeTaggerLookupService(_ => ["ramp"]);
+        var resolver = new CreatorDeckCategoryResolver(
+            fixture.Repository, tagger,
+            options: Options.Create(new CreatorStyleOptions { UseDeckCategoryLabels = true }),
+            cardTagCache: cache);
+
+        var result = await resolver.ResolveAsync(CreateSamples("Cached Card"));
+
+        Assert.Empty(tagger.Requests);
+        Assert.Equal(["draw"], result["Cached Card"]);
+    }
+
+    /// <summary>Verifies that deck labels and inferred roles bypass cache writes while a Tagger miss is saved once.</summary>
+    [Fact]
+    public async Task ResolveAsync_LabelMode_SavesOnlyTaggerReturnedTags()
+    {
+        using var fixture = new ResolverFixture();
+        var labeled = CreateEntry("Labeled Card") with { CategoryLabels = ["Ramp"] };
+        var inferred = CreateEntry("Inferred Card");
+        var taggerMiss = CreateEntry("Uncached Card");
+        string[] deckIds = ["810", "811", "812", "813", "814"];
+        await fixture.Repository.AddDeckIdsAsync(deckIds);
+        foreach (var deckId in deckIds)
+        {
+            await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(
+                fixture.Repository, $"archidekt_live:{deckId}", [inferred with { CategoryLabels = ["Card Draw"] }]);
+            await fixture.Repository.MarkDeckProcessedAsync(deckId, "Test Commander");
+        }
+
+        var cache = new FakeCardTagCache();
+        var tagger = new FakeTaggerLookupService(_ => ["Tokens"]);
+        var resolver = new CreatorDeckCategoryResolver(
+            fixture.Repository, tagger,
+            options: Options.Create(new CreatorStyleOptions { UseDeckCategoryLabels = true }),
+            cardTagCache: cache);
+        var sample = new CreatorDeckSample
+        {
+            DeckId = "deck-1",
+            Entries = [labeled, inferred, taggerMiss],
+            CardCount = 3,
+            ConfidenceMarker = "test"
+        };
+
+        var result = await resolver.ResolveAsync([sample]);
+
+        var save = Assert.Single(cache.Saves);
+        Assert.Equal(taggerMiss.Name, save.CardName);
+        Assert.Equal(["Tokens"], save.Tags);
+        Assert.Equal([taggerMiss.Name], tagger.Requests);
+        var counts = CategoryCounter.CountPerDeck(sample, result);
+        Assert.Equal(3, counts.Count);
+        Assert.Equal(1, counts["ramp"]);
+        Assert.Equal(1, counts["draw"]);
+        Assert.Equal(1, counts["tokens"]);
     }
 
     private static CreatorDeckSample[] CreateSamples(params string[] cardNames)
@@ -201,8 +265,7 @@ public sealed class CreatorDeckCategoryResolverTests
         /// <inheritdoc />
         public void Dispose()
         {
-            ClearPool(KnowledgePath);
-            ClearPool(CachePath);
+            SqliteConnection.ClearAllPools();
             Directory.Delete(_directory, recursive: true);
         }
     }
@@ -213,7 +276,7 @@ public sealed class CreatorDeckCategoryResolverTests
             new(StringComparer.OrdinalIgnoreCase);
 
         internal List<(string[] Names, DateTimeOffset FreshSinceUtc)> Reads { get; } = [];
-        internal List<string> Saves { get; } = [];
+        internal List<(string CardName, IReadOnlyList<string> Tags)> Saves { get; } = [];
 
         /// <inheritdoc />
         public Task<int> CountFetchedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default)
@@ -234,7 +297,7 @@ public sealed class CreatorDeckCategoryResolverTests
         public Task SaveAsync(
             string cardName, IReadOnlyList<string> tags, DateTimeOffset fetchedUtc, CancellationToken cancellationToken = default)
         {
-            Saves.Add(cardName);
+            Saves.Add((cardName, tags.ToArray()));
             _entries[cardName] = (tags, fetchedUtc);
             return Task.CompletedTask;
         }
