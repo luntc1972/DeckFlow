@@ -30,7 +30,9 @@ namespace DeckFlow.Core.Agent;
 /// </remarks>
 public static class AgentGoldfishSimulator
 {
+    /// <summary>Simulator version recorded on every goldfish result and evidence fingerprint.</summary>
     public const string SimulatorVersion = "deckflow-goldfish/1";
+    /// <summary>Fixed play/draw setting: every trial draws on turn 1.</summary>
     public const string PlayDraw = "draw-on-turn-1";
 
     private const int OpeningHandSize = 7;
