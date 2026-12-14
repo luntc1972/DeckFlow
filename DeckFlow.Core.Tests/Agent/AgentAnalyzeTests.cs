@@ -272,7 +272,7 @@ public sealed class AgentAnalyzeTests
 
         Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
         Assert.Equal(versionId, output.GetProperty("data").GetProperty("deckRevisionId").GetGuid());
-        var card = Assert.Single(fixture.SpellbookEntries.Where(entry => entry.Board == "mainboard"));
+        var card = Assert.Single(fixture.SpellbookEntries, entry => entry.Board == "mainboard");
         Assert.Equal(AgentAnalyzeCommandFixture.ImportedCardName, card.Name);
         Assert.Equal(1, card.Quantity);
     }

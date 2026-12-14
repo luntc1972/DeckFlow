@@ -78,7 +78,7 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
 
     internal string WriteFile(string name, string contents)
     {
-        var path = Path.Combine(_root, name);
+        var path = System.IO.Path.Combine(_root, name);
         File.WriteAllText(path, contents);
         return path;
     }
