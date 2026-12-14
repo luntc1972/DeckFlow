@@ -79,7 +79,10 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
                 {
                     CommanderFacts = new AgentCommanderFacts
                     {
-                        TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = []
+                        TypeLine = "Legendary Creature — Human",
+                        OracleText = "",
+                        Keywords = [],
+                        FaceTexts = []
                     }
                 },
                 [Id(912)] = CatalogCard(OtherCommanderName),

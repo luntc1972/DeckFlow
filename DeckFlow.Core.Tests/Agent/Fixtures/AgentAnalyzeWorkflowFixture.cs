@@ -37,21 +37,21 @@ internal static class AgentAnalyzeWorkflowFixture
 
     internal static AgentEvidence<T> Evidence<T>(AgentDeckRevision revision, T result, string tool, AgentToolSettings settings,
         string parameterHash = "fixture-v1") => new()
-    {
-        EvidenceId = revision.RevisionId,
-        Tool = tool,
-        Provider = AgentProvider.Local,
-        DeckRevisionId = revision.RevisionId,
-        IntentRevisionId = revision.IntentRevisionId,
-        ParameterHash = parameterHash,
-        Settings = settings,
-        ObservedAt = Now,
-        Fingerprint = new AgentSourceFingerprint { Source = "local", LocalContentHash = new string('a', 64) },
-        Status = AgentEvidenceStatus.Available,
-        Freshness = AgentEvidenceFreshness.Fresh,
-        Completeness = AgentEvidenceCompleteness.Complete,
-        Result = result
-    };
+        {
+            EvidenceId = revision.RevisionId,
+            Tool = tool,
+            Provider = AgentProvider.Local,
+            DeckRevisionId = revision.RevisionId,
+            IntentRevisionId = revision.IntentRevisionId,
+            ParameterHash = parameterHash,
+            Settings = settings,
+            ObservedAt = Now,
+            Fingerprint = new AgentSourceFingerprint { Source = "local", LocalContentHash = new string('a', 64) },
+            Status = AgentEvidenceStatus.Available,
+            Freshness = AgentEvidenceFreshness.Fresh,
+            Completeness = AgentEvidenceCompleteness.Complete,
+            Result = result
+        };
 
     internal static AgentGoldfishResult Simulate(
         AgentDeckRevision revision, AgentRequiredPackage package, AgentGoldfishSettings settings)

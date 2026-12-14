@@ -349,7 +349,8 @@ public sealed class AgentAnalyzeTests
             });
             using var tune = new AgentWorkflowFixture(Request(AgentMode.Tune, entries) with
             {
-                Goals = analyze.Spec.Goals, Constraints = constraints
+                Goals = analyze.Spec.Goals,
+                Constraints = constraints
             });
             var analyzePreview = analyze.Preview([Card(Id(2))], [Card(Island)]);
             var analyzeDraft = analyzePreview.Candidate.Revision;

@@ -20,7 +20,9 @@ public sealed partial class AgentRevisionWorkflow
         lineage.AddRange(state.AnalyzeVersions.Values.OrderBy(version => version.Depth).ThenBy(version => version.VersionId)
             .Select(version => new AgentAnalyzeLineage
             {
-                VersionId = version.VersionId, ParentVersionId = version.ParentVersionId, Source = version.Source
+                VersionId = version.VersionId,
+                ParentVersionId = version.ParentVersionId,
+                Source = version.Source
             }));
         var revisions = new Dictionary<Guid, AgentDeckRevision>();
         foreach (var version in lineage)
@@ -84,7 +86,9 @@ public sealed partial class AgentRevisionWorkflow
             Ranking = ranking,
             FailingVersions = failing.Select(pair => new AgentAnalyzeFailure
             {
-                VersionId = pair.Key, Violations = pair.Value.Violations, Unknowns = pair.Value.Unknowns
+                VersionId = pair.Key,
+                Violations = pair.Value.Violations,
+                Unknowns = pair.Value.Unknowns
             }).ToArray(),
             GoldfishContext = goldfishUnavailable is null ? assessed.Keys.Select(versionId =>
             {
@@ -92,8 +96,10 @@ public sealed partial class AgentRevisionWorkflow
                     ? evidence.Goldfish.GetValueOrDefault(versionId) : null;
                 return new AgentAnalyzeGoldfishContext
                 {
-                    VersionId = versionId, EvidenceId = observation?.EvidenceId,
-                    Status = observation?.Status, Summary = observation?.Result
+                    VersionId = versionId,
+                    EvidenceId = observation?.EvidenceId,
+                    Status = observation?.Status,
+                    Summary = observation?.Result
                 };
             }).ToArray() : [],
             GoldfishUnavailable = goldfishUnavailable,
@@ -103,7 +109,9 @@ public sealed partial class AgentRevisionWorkflow
             ExactList = revisions.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<AgentAnalyzeCard>)pair.Value.Entries
                 .Select(card => new AgentAnalyzeCard
                 {
-                    Name = CanonicalNames.GetValueOrDefault(card.CardId), Quantity = card.Quantity, Zone = card.Zone
+                    Name = CanonicalNames.GetValueOrDefault(card.CardId),
+                    Quantity = card.Quantity,
+                    Zone = card.Zone
                 }).OrderBy(card => card.Zone).ThenBy(card => card.Name, StringComparer.Ordinal).ToArray())
         });
     }

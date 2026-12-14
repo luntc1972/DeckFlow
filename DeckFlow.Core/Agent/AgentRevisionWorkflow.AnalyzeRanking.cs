@@ -35,7 +35,9 @@ public sealed partial class AgentRevisionWorkflow
                     {
                         unknowns.Add(new AgentAnalyzeFinding
                         {
-                            VersionId = after, ComparedToVersionId = before, EvidenceIds = ids,
+                            VersionId = after,
+                            ComparedToVersionId = before,
+                            EvidenceIds = ids,
                             Reason = goals.Length == 0 ? "No measured or assessed goals are sealed for comparison."
                                 : "Conflicting changes at the same sealed priority prevent ordering these versions."
                         });
