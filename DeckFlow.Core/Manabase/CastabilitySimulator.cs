@@ -30,8 +30,6 @@ namespace DeckFlow.Core.Manabase;
 /// </remarks>
 public static class CastabilitySimulator
 {
-    private const double HighCurveBandLow = 2.75;
-    private const double HighCurveBandHigh = 3.25;
 
     internal static double MulliganAverage(ManabaseDeck deck) =>
         deck.MulliganAverageManaValue ?? deck.AverageManaValue;
@@ -2543,22 +2541,8 @@ public static class CastabilitySimulator
     // higher curve tolerates more lands.
     private static int LondonMulligan(IReadOnlyList<LibraryCard> library, int[] shuffled, bool[] active, Random rng, double avgMv, int prefix, bool isSingleton, bool colorAware, int deckColorCount)
     {
-        // Opening keep sweet spot is 3 lands. A 4- or 5-land hand passes with a probability that
-        // rises linearly from 0 at mulligan average MV 2.75 to 1 at 3.25, avoiding a sudden keep cliff.
-        // Outside that band the old narrow/wide policies and RNG stream are preserved exactly.
-        // A fresh 2-land keep still requires acceleration (RampGate); the forced depth-2 band is unchanged.
-        double highCurveKeepProbability = Math.Clamp(
-            (avgMv - HighCurveBandLow) / (HighCurveBandHigh - HighCurveBandLow), 0, 1);
-
-        // Per-depth (keep, bottom-count, low-land, high-land, ramp-gate). RampGate gates the Lo-boundary
-        // keep (currently 2 lands) on holding >=1 ramp piece — applied to the fresh-7 keep(s) only; once
-        // you have mulliganed to 6 the band is looser (a thin 6 is kept without the ramp condition).
-        // Commander grants a FREE first
-        // mulligan, so singleton depth 1 still keeps 7 (bottoms 0) under the same band as a fresh 7;
-        // bottoming only begins at depth 2. Non-singleton is standard London (each mulligan bottoms one
-        // more). Bottom-count is explicit so later depths never bottom the wrong amount.
-        // Why: derive the tiny schedule in registers instead of allocating an array for every trial.
-        int last = isSingleton ? 3 : 2;
+        double highCurveKeepProbability = LondonMulliganKeepRule.HighCurveKeepProbability(avgMv);
+        int last = LondonMulliganKeepRule.LastDepth(isSingleton);
         for (int depth = 0; depth <= last; depth++)
         {
             // Depth 0's prefix is already shuffled by the caller; each later depth reshuffles to draw
@@ -2569,29 +2553,11 @@ public static class CastabilitySimulator
             }
 
             int lands = CountLands(library, active, shuffled, 7);
-            int paidDepth = isSingleton ? depth - 1 : depth;
-            (int keep, int bottom, int lo, int hi, bool rampGate) = paidDepth <= 0
-                ? (7, 0, 2, 5, true)
-                : paidDepth == 1
-                    ? (6, 1, 2, 5, false)
-                    : (5, 2, 1, 4, false);
-
+            LondonMulliganKeepRule rule = LondonMulliganKeepRule.AtDepth(depth, isSingleton);
             bool forced = depth == last;
-
-            // Consume exactly one draw for an in-band 4-5 land hand at either hiCap depth,
-            // before the color gate, even when that gate would reject the hand.
-            bool highLandCountOk = true;
-            if (paidDepth <= 1 && lands is 4 or 5)
-            {
-                highLandCountOk = highCurveKeepProbability >= 1
-                    || (highCurveKeepProbability > 0 && rng.NextDouble() < highCurveKeepProbability);
-            }
-
-            bool landsOk = lands >= lo && lands <= hi && highLandCountOk
-                // A 2-land keep is only correct with acceleration: gate the low bound on >=1 ramp piece in the
-                // opening hand. Above the low bound the ramp condition does not apply; only computed when it
-                // can matter (a fresh-7 depth sitting exactly on the low bound).
-                && (!rampGate || lands > lo || CountRamp(library, active, shuffled, 7) >= 1);
+            bool hasRamp = rule.RampGate && lands == rule.LowLands
+                && CountRamp(library, active, shuffled, 7) >= 1;
+            bool landsOk = rule.Accepts(lands, hasRamp, highCurveKeepProbability, rng);
 
             // MQ-05: a non-forced keep also needs the opening lands to show enough distinct colors.
             // Gate is a no-op when the flag is off or this is the forced final keep — in those cases the
@@ -2604,12 +2570,12 @@ public static class CastabilitySimulator
             {
                 // Bottom `bottom` cards: non-lands first, highest deploy/mana cost first, so we keep
                 // our lands and cheapest spells (London choose-and-bottom). Free-mull depths bottom 0.
-                if (bottom > 0)
+                if (rule.Bottom > 0)
                 {
-                    BottomCards(library, shuffled, toBottom: bottom, prefix: prefix);
+                    BottomCards(library, shuffled, toBottom: rule.Bottom, prefix: prefix);
                 }
 
-                return keep;
+                return rule.Keep;
             }
         }
 

@@ -1,0 +1,665 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using DeckFlow.Core.Manabase;
+
+namespace DeckFlow.Core.Agent;
+
+/// <summary>Simulates one sealed package in one deck version and returns descriptive trial shares.</summary>
+/// <remarks>
+/// Each trial expands the deck into canonical card IDs and copy indices, with commanders in the
+/// command zone. FNV-1a over the seed block and trial index seeds System.Random. Fisher-Yates
+/// shuffles the full library. Draw seven, apply the default Commander land and ramp keep rule, and append bottomed
+/// cards to the end of the library. Every trial draws on turn one.
+/// Each turn draws a card and plays one land, preferring an untapped land that produces a color
+/// for the cheapest currently unaffordable package spell, then any untapped land, then a tapped land.
+/// The casting loop spends the turn's mana on the cheapest nonland producers first, then draw spells
+/// and eligible tutors, then the cheapest package spells, then a ritual immediately followed by the
+/// package spell it enables, then the cheapest other spell. Ties follow deck input and copy order.
+/// A tutor fetches the first missing package card matching its restriction, moves it to its named
+/// destination, and reshuffles the remaining library. Commander spells pay two extra generic mana
+/// per previous command-zone cast. Never-cast cards cannot be cast.
+/// Sources choose one mana option when spent. Rocks can produce on arrival and dorks from the next
+/// turn. Assembly requires each package copy in hand or on the battlefield, with commander pieces
+/// counting on the battlefield only. A final affordability check uses the remaining mana and prices
+/// only package copies that still need to be cast. Cost requirements use the Core mana parser's
+/// existing treatment of hybrid, variable, and snow symbols.
+/// Land screw checks battlefield lands against K minus one at turn K, capped at turn five. Flood
+/// checks hand and battlefield lands against the final turn plus two. Mean mana samples the pool
+/// after the land drop and before any casts.
+/// </remarks>
+public static class AgentGoldfishSimulator
+{
+    public const string SimulatorVersion = "deckflow-goldfish/1";
+    public const string PlayDraw = "draw-on-turn-1";
+
+    private const int OpeningHandSize = 7;
+    private const int LandScrewTurn = 5;
+    private const int LandScrewAllowance = 1;
+    private const int LandFloodAllowance = 2;
+    private const int CommanderTax = 2;
+
+    private static readonly Regex EntersTapped = new(
+        @"\benters(?: the battlefield)? tapped\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>Runs all seeded trials for the supplied revision and sealed settings.</summary>
+    public static AgentGoldfishResult Simulate(
+        IReadOnlyList<AgentGoldfishDeckCard> deck,
+        IReadOnlyCollection<Guid> commanderCardIds,
+        AgentRequiredPackage package,
+        AgentGoldfishSettings settings,
+        string versionLabel)
+    {
+        var prepared = new PreparedDeck(deck, commanderCardIds, package);
+        int[] castableByTurn = new int[settings.MaximumTurn];
+        double[][] manaByTurn = new double[settings.MaximumTurn][];
+        for (int turn = 0; turn < manaByTurn.Length; turn++)
+        {
+            manaByTurn[turn] = new double[settings.TrialCount];
+        }
+
+        int assembled = 0;
+        int castable = 0;
+        int mulligans = 0;
+        int screw = 0;
+        int flood = 0;
+        for (int trial = 0; trial < settings.TrialCount; trial++)
+        {
+            var random = new Random(TrialSeed(settings.SeedBlock, trial));
+            TrialState state = prepared.Start(random);
+            TrialResult result = state.Play(settings.MaximumTurn);
+            bool everCastable = false;
+            for (int turn = 0; turn < result.Turns.Count; turn++)
+            {
+                TrialTurn observation = result.Turns[turn];
+                manaByTurn[turn][trial] = observation.ManaAvailable;
+                everCastable |= observation.Castable;
+                if (everCastable)
+                {
+                    castableByTurn[turn]++;
+                }
+            }
+
+            assembled += result.FirstAssembledTurn.HasValue ? 1 : 0;
+            castable += everCastable ? 1 : 0;
+            mulligans += result.Mulliganed ? 1 : 0;
+            screw += result.LandScrew ? 1 : 0;
+            flood += result.LandFlood ? 1 : 0;
+        }
+
+        AgentGoldfishProportion Share(int count) => new(
+            (double)count / settings.TrialCount, AgentGoldfishInterval.WilsonScore95(count, settings.TrialCount));
+
+        AgentGoldfishCoverage coverage = AgentGoldfishCoverage.Build(
+            deck.Select(card => new AgentCardQuantity { CardId = card.CardId, Quantity = card.Quantity }).ToArray(),
+            deck.Select(card => card.ParseResult).ToArray());
+        return new AgentGoldfishResult(
+            versionLabel, package.Id, settings.TrialCount, settings.MaximumTurn, settings.SeedBlock, SimulatorVersion,
+            PlayDraw, coverage.Unmodeled, coverage.PartiallyModeled,
+            Array.AsReadOnly(castableByTurn.Select((count, index) =>
+            {
+                AgentGoldfishProportion share = Share(count);
+                return new AgentGoldfishTurnProportion(index + 1, share.Proportion, share.Interval);
+            }).ToArray()),
+            Share(castable), Share(assembled - castable), Share(settings.TrialCount - assembled),
+            Share(mulligans), Share(screw), Share(flood),
+            Array.AsReadOnly(manaByTurn.Select((samples, index) => new AgentGoldfishTurnMana(
+                index + 1, samples.Average(), AgentGoldfishInterval.NormalApproximation95(samples))).ToArray()),
+            Fingerprint(deck, commanderCardIds, package, settings, versionLabel));
+    }
+
+    internal sealed record TrialSetup(
+        IReadOnlyList<AgentGoldfishCardCopy> Library,
+        IReadOnlyList<AgentGoldfishCardCopy> Hand,
+        IReadOnlyList<AgentGoldfishCardCopy> Battlefield,
+        IReadOnlyDictionary<Guid, int>? CommanderCasts = null,
+        int? KeptHandSize = null);
+
+    internal sealed record TrialTurn(bool Assembled, bool Castable, int ManaAvailable, int ManaRemaining);
+
+    internal sealed record TrialResult(
+        IReadOnlyList<TrialTurn> Turns, int? FirstAssembledTurn, bool Mulliganed, bool LandScrew, bool LandFlood);
+
+    /// <summary>Plays supplied zones in their given order. A supplied keep size applies the usual bottoming.</summary>
+    internal static TrialResult RunTrial(
+        IReadOnlyList<AgentGoldfishDeckCard> deck,
+        IReadOnlyCollection<Guid> commanderCardIds,
+        AgentRequiredPackage package,
+        int maximumTurn,
+        TrialSetup setup)
+    {
+        var prepared = new PreparedDeck(deck, commanderCardIds, package);
+        Dictionary<AgentGoldfishCardCopy, Card> cards = prepared.Library.Concat(prepared.Commanders)
+            .ToDictionary(card => card.Identity);
+        List<Card> library = setup.Library.Select(copy => cards[copy]).ToList();
+        List<Card> hand = setup.Hand.Select(copy => cards[copy]).ToList();
+        if (setup.KeptHandSize is { } keep)
+        {
+            BottomToKeep(hand, library, keep);
+        }
+
+        return new TrialState(prepared, library, hand, setup.Battlefield.Select(copy => cards[copy]),
+            setup.CommanderCasts, new Random(TrialSeed(0, 0)), setup.KeptHandSize.HasValue).Play(maximumTurn);
+    }
+
+    private static string Fingerprint(
+        IReadOnlyList<AgentGoldfishDeckCard> deck,
+        IReadOnlyCollection<Guid> commanderCardIds,
+        AgentRequiredPackage package,
+        AgentGoldfishSettings settings,
+        string versionLabel)
+    {
+        var input = new
+        {
+            VersionLabel = versionLabel,
+            Settings = settings,
+            Commanders = commanderCardIds.Order().ToArray(),
+            Package = new { package.Id, package.Cards },
+            Deck = deck.Select(card =>
+            {
+                AgentCardFaceFacts? face = card.Facts?.Faces?.FirstOrDefault();
+                return new
+                {
+                    card.CardId,
+                    card.Quantity,
+                    card.NeverCast,
+                    ManaCost = face is null ? card.Facts?.ManaCost : face.ManaCost,
+                    TypeLine = face is null ? card.Facts?.TypeLine : face.TypeLine,
+                    OracleText = face is null ? card.Facts?.OracleText : face.OracleText,
+                    ParsedCardId = card.ParseResult.CardId,
+                    card.ParseResult.Status,
+                    Effects = card.ParseResult.Effects.Select(effect => new
+                    {
+                        Kind = effect.GetType().Name,
+                        Parameters = (object)effect
+                    })
+                };
+            })
+        };
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(input)));
+    }
+
+    private static int TrialSeed(int block, int trial)
+    {
+        unchecked
+        {
+            uint hash = 2166136261;
+            foreach (int value in new[] { block, trial })
+            {
+                for (int shift = 0; shift < 32; shift += 8)
+                {
+                    hash = (hash ^ (byte)(value >> shift)) * 16777619;
+                }
+            }
+
+            return (int)hash;
+        }
+    }
+
+    private static void Shuffle<T>(IList<T> cards, Random random)
+    {
+        for (int i = cards.Count - 1; i > 0; i--)
+        {
+            int other = random.Next(i + 1);
+            (cards[i], cards[other]) = (cards[other], cards[i]);
+        }
+    }
+
+    private static void BottomToKeep(List<Card> hand, List<Card> library, int keep)
+    {
+        Card[] bottom = hand.OrderBy(card => card.Model.IsLand)
+            .ThenByDescending(card => card.Model.ManaValue)
+            .Take(Math.Max(0, hand.Count - keep))
+            .ToArray();
+        foreach (Card card in bottom)
+        {
+            hand.Remove(card);
+            library.Add(card);
+        }
+    }
+
+    private sealed record Card(AgentGoldfishCardCopy Identity, int Order, CardModel Model, bool IsCommander)
+    {
+        internal Guid Id => Identity.CardId;
+    }
+
+    private sealed class CardModel
+    {
+        internal CardModel(AgentGoldfishDeckCard card)
+        {
+            AgentCardFaceFacts? face = card.Facts?.Faces?.FirstOrDefault();
+            string? manaCost = face is null ? card.Facts?.ManaCost : face.ManaCost;
+            string? typeLine = face is null ? card.Facts?.TypeLine : face.TypeLine;
+            string? text = face is null ? card.Facts?.OracleText : face.OracleText;
+            Types = (typeLine ?? "").Split(['—', '–'], 2)[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            ParsedManaCost cost = ManaCostParser.Parse(manaCost);
+            ManaValue = cost.ManaValue;
+            Pips = cost.Pips.SelectMany(pip => Enumerable.Repeat(pip.Key, pip.Value)).ToArray();
+            Effects = card.ParseResult.Effects;
+            AgentGoldfishManaProducer[] producers = Effects.OfType<AgentGoldfishManaProducer>().ToArray();
+            Producer = producers.FirstOrDefault();
+            ManaOptions = producers.SelectMany(producer => producer.ColorOptions.Select(option => option.Count == 1
+                ? Enumerable.Repeat(option[0], producer.Amount).ToArray()
+                : option.ToArray())).Where(option => option.Length > 0).ToArray();
+            IsLand = HasType("Land") || Producer?.Kind == AgentGoldfishProducerKind.Land;
+            IsPermanent = !HasType("Instant") && !HasType("Sorcery");
+            IsTappedLand = IsLand && EntersTapped.IsMatch(text ?? "");
+            HasManaCost = !string.IsNullOrWhiteSpace(manaCost);
+            IsCastableSpell = !IsLand && !card.NeverCast && HasManaCost;
+            Draws = Effects.OfType<AgentGoldfishDraw>().Any();
+            Tutors = Effects.OfType<AgentGoldfishTutor>().ToArray();
+            Ritual = Effects.OfType<AgentGoldfishRitual>().FirstOrDefault();
+        }
+
+        private string[] Types { get; }
+        internal int ManaValue { get; }
+        internal ManaColor[] Pips { get; }
+        internal IReadOnlyList<AgentGoldfishEffect> Effects { get; }
+        internal AgentGoldfishManaProducer? Producer { get; }
+        internal ManaColor[][] ManaOptions { get; }
+        internal bool IsLand { get; }
+        internal bool IsPermanent { get; }
+        internal bool IsTappedLand { get; }
+        internal bool IsCastableSpell { get; }
+        internal bool HasManaCost { get; }
+        internal bool Draws { get; }
+        internal AgentGoldfishTutor[] Tutors { get; }
+        internal AgentGoldfishRitual? Ritual { get; }
+
+        internal bool HasType(string type) => Types.Contains(type, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private sealed class PreparedDeck
+    {
+        internal PreparedDeck(
+            IReadOnlyList<AgentGoldfishDeckCard> deck,
+            IReadOnlyCollection<Guid> commanderCardIds,
+            AgentRequiredPackage package)
+        {
+            var library = new List<Card>();
+            var commanders = new List<Card>();
+            var nextIndex = new Dictionary<Guid, int>();
+            var commanderIds = commanderCardIds.ToHashSet();
+            int order = 0;
+            foreach (AgentGoldfishDeckCard entry in deck)
+            {
+                var model = new CardModel(entry);
+                bool commander = commanderIds.Contains(entry.CardId);
+                for (int copy = 0; copy < entry.Quantity; copy++)
+                {
+                    int index = nextIndex.GetValueOrDefault(entry.CardId);
+                    nextIndex[entry.CardId] = index + 1;
+                    var card = new Card(new AgentGoldfishCardCopy(entry.CardId, index), order++, model, commander);
+                    (commander ? commanders : library).Add(card);
+                }
+            }
+
+            Library = library.ToArray();
+            Commanders = commanders.ToArray();
+            Requirements = package.Cards.GroupBy(card => card.CardId)
+                .Select(group => (group.Key, group.Sum(card => card.Quantity))).ToArray();
+            PackageIds = Requirements.Select(requirement => requirement.Id).ToHashSet();
+            int spellCount = library.Count(card => !card.Model.IsLand);
+            double averageManaValue = spellCount == 0 ? 0
+                : Math.Round((double)library.Where(card => !card.Model.IsLand).Sum(card => card.Model.ManaValue) / spellCount, 2);
+            highCurveKeepProbability = LondonMulliganKeepRule.HighCurveKeepProbability(averageManaValue);
+        }
+
+        private readonly double highCurveKeepProbability;
+        internal Card[] Library { get; }
+        internal Card[] Commanders { get; }
+        internal (Guid Id, int Quantity)[] Requirements { get; }
+        internal HashSet<Guid> PackageIds { get; }
+
+        internal TrialState Start(Random random)
+        {
+            Card[] order = (Card[])Library.Clone();
+            var hand = new List<Card>(OpeningHandSize);
+            int last = LondonMulliganKeepRule.LastDepth(isSingleton: true);
+            for (int depth = 0; depth <= last; depth++)
+            {
+                Shuffle(order, random);
+                hand.Clear();
+                hand.AddRange(order.Take(OpeningHandSize));
+                int lands = hand.Count(card => card.Model.IsLand);
+                LondonMulliganKeepRule rule = LondonMulliganKeepRule.AtDepth(depth, isSingleton: true);
+                bool hasRamp = rule.RampGate && lands == rule.LowLands
+                    && hand.Any(card => !card.Model.IsLand && card.Model.Producer is not null);
+                if (rule.Accepts(lands, hasRamp, highCurveKeepProbability, random) || depth == last)
+                {
+                    var library = order.Skip(OpeningHandSize).ToList();
+                    BottomToKeep(hand, library, rule.Keep);
+                    return new TrialState(this, library, hand, [], null, random, depth > 0);
+                }
+            }
+
+            throw new InvalidOperationException("The London mulligan schedule must end with a forced keep.");
+        }
+    }
+
+    private sealed class TrialState
+    {
+        private readonly PreparedDeck deck;
+        private readonly List<Card> library;
+        private readonly List<Card> hand;
+        private readonly List<(Card Card, int EntryTurn)> battlefield;
+        private readonly List<Card> commandZone;
+        private readonly Dictionary<Guid, int> commanderCasts;
+        private readonly Random random;
+        private readonly bool mulliganed;
+        private int turn;
+        private int? firstAssembledTurn;
+
+        internal TrialState(
+            PreparedDeck deck,
+            List<Card> library,
+            List<Card> hand,
+            IEnumerable<Card> battlefield,
+            IReadOnlyDictionary<Guid, int>? commanderCasts,
+            Random random,
+            bool mulliganed)
+        {
+            this.deck = deck;
+            this.library = library;
+            this.hand = hand;
+            this.battlefield = battlefield.Select(card => (card, 0)).ToList();
+            commandZone = deck.Commanders.Where(card => !this.battlefield.Any(entry => entry.Card == card)).ToList();
+            this.commanderCasts = commanderCasts?.ToDictionary(entry => entry.Key, entry => entry.Value) ?? [];
+            this.random = random;
+            this.mulliganed = mulliganed;
+        }
+
+        internal TrialResult Play(int maximumTurn)
+        {
+            var turns = new TrialTurn[maximumTurn];
+            bool screw = false;
+            int screwTurn = Math.Min(maximumTurn, LandScrewTurn);
+            for (turn = 1; turn <= maximumTurn; turn++)
+            {
+                Draw(1);
+                var pool = new AgentGoldfishManaPool();
+                foreach ((Card card, int entryTurn) in battlefield)
+                {
+                    AddManaSource(pool, card, entryTurn);
+                }
+
+                PlayLand(pool);
+                int startingMana = pool.Available;
+                while (CastNext(ref pool))
+                {
+                }
+
+                bool assembled = IsAssembled();
+                bool castable = assembled && CanPayRemainingPackage(pool);
+                turns[turn - 1] = new TrialTurn(assembled, castable, startingMana, pool.Available);
+                if (turn == screwTurn)
+                {
+                    screw = LandCount() < screwTurn - LandScrewAllowance;
+                }
+            }
+
+            bool flood = LandCount() + hand.Count(card => card.Model.IsLand) > maximumTurn + LandFloodAllowance;
+            return new TrialResult(Array.AsReadOnly(turns), firstAssembledTurn, mulliganed, screw, flood);
+        }
+
+        private int LandCount() => battlefield.Count(entry => entry.Card.Model.IsLand);
+
+        private void PlayLand(AgentGoldfishManaPool pool)
+        {
+            ManaColor[] desiredColors = Candidates()
+                .Where(spell => deck.PackageIds.Contains(spell.Card.Id))
+                .FirstOrDefault(spell => !pool.TryPay(spell.Cost, spell.Card.Model.Pips, out _))
+                .Card?.Model.Pips ?? [];
+            Card? land = hand.Where(card => card.Model.IsLand)
+                .OrderBy(card => card.Model.IsTappedLand)
+                .ThenByDescending(card => !card.Model.IsTappedLand
+                    && card.Model.ManaOptions.Any(option => option.Any(color => desiredColors.Contains(color))))
+                .ThenBy(card => card.Order)
+                .FirstOrDefault();
+            if (land is not null)
+            {
+                hand.Remove(land);
+                EnterBattlefield(pool, land);
+            }
+        }
+
+        private void AddManaSource(AgentGoldfishManaPool pool, Card card, int entryTurn)
+        {
+            bool needsNextTurn = card.Model.IsTappedLand || card.Model.Producer?.Kind == AgentGoldfishProducerKind.Dork;
+            if (!needsNextTurn || entryTurn < turn)
+            {
+                pool.Add(card.Model.ManaOptions);
+            }
+        }
+
+        private void EnterBattlefield(AgentGoldfishManaPool pool, Card card)
+        {
+            battlefield.Add((card, turn));
+            AddManaSource(pool, card, turn);
+            RecordAssembly();
+        }
+
+        private readonly record struct Spell(Card Card, bool FromCommandZone, int Cost);
+
+        private IEnumerable<Spell> Candidates() => hand.Where(card => card.Model.IsCastableSpell)
+            .Select(card => new Spell(card, false, card.Model.ManaValue))
+            .Concat(commandZone.Where(card => card.Model.IsCastableSpell).Select(card =>
+                new Spell(card, true, card.Model.ManaValue + CommanderTax * commanderCasts.GetValueOrDefault(card.Id))))
+            .OrderBy(spell => spell.Cost)
+            .ThenBy(spell => spell.Card.Order);
+
+        private bool CastNext(ref AgentGoldfishManaPool pool)
+        {
+            Spell[] candidates = Candidates().Where(spell =>
+                spell.Card.Model.Tutors.Length == 0 || spell.Card.Model.Tutors.Any(tutor => FindTutorTarget(tutor) >= 0))
+                .ToArray();
+            var ordinary = candidates.Where(spell => spell.Card.Model.Ritual is null)
+                .Select(spell => (Spell: spell, Priority: CastPriority(spell.Card)))
+                .OrderBy(entry => entry.Priority)
+                .ToArray();
+            if (CastFirst(ordinary.Where(entry => entry.Priority < 4).Select(entry => entry.Spell), ref pool))
+            {
+                return true;
+            }
+
+            foreach (Spell ritual in candidates.Where(spell => spell.Card.Model.Ritual is { NetMana: > 0 }))
+            {
+                if (!pool.TryPay(ritual.Cost, ritual.Card.Model.Pips, out AgentGoldfishManaPool boosted))
+                {
+                    continue;
+                }
+
+                boosted.Add([ritual.Card.Model.Ritual!.Colors.ToArray()]);
+                foreach (Spell piece in ordinary.Select(entry => entry.Spell)
+                    .Where(spell => deck.PackageIds.Contains(spell.Card.Id))
+                    .OrderBy(spell => spell.Cost).ThenBy(spell => spell.Card.Order))
+                {
+                    // The package pass already tried this same piece against the unboosted pool.
+                    if (boosted.TryPay(piece.Cost, piece.Card.Model.Pips, out AgentGoldfishManaPool remainder))
+                    {
+                        Resolve(ritual, remainder);
+                        Resolve(piece, remainder);
+                        pool = remainder;
+                        return true;
+                    }
+                }
+            }
+
+            return CastFirst(ordinary.Where(entry => entry.Priority == 4).Select(entry => entry.Spell), ref pool);
+        }
+
+        private int CastPriority(Card card)
+        {
+            if (card.Model.Producer is not null)
+            {
+                return 0;
+            }
+
+            if (card.Model.Draws)
+            {
+                return 1;
+            }
+
+            if (card.Model.Tutors.Length != 0)
+            {
+                return 2;
+            }
+
+            return deck.PackageIds.Contains(card.Id) ? 3 : 4;
+        }
+
+        private bool CastFirst(IEnumerable<Spell> spells, ref AgentGoldfishManaPool pool)
+        {
+            foreach (Spell spell in spells)
+            {
+                if (pool.TryPay(spell.Cost, spell.Card.Model.Pips, out AgentGoldfishManaPool remainder))
+                {
+                    pool = remainder;
+                    Resolve(spell, pool);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void Resolve(Spell spell, AgentGoldfishManaPool pool)
+        {
+            Card card = spell.Card;
+            if (spell.FromCommandZone)
+            {
+                commandZone.Remove(card);
+                commanderCasts[card.Id] = commanderCasts.GetValueOrDefault(card.Id) + 1;
+            }
+            else
+            {
+                hand.Remove(card);
+            }
+
+            if (card.Model.IsPermanent)
+            {
+                EnterBattlefield(pool, card);
+            }
+
+            foreach (AgentGoldfishEffect effect in card.Model.Effects)
+            {
+                switch (effect)
+                {
+                    case AgentGoldfishDraw draw:
+                        Draw(draw.Count);
+                        break;
+                    case AgentGoldfishTutor tutor:
+                        Tutor(pool, tutor);
+                        break;
+                }
+            }
+        }
+
+        private void Draw(int requested)
+        {
+            int count = Math.Min(requested, library.Count);
+            hand.AddRange(library.Take(count));
+            library.RemoveRange(0, count);
+            RecordAssembly();
+        }
+
+        private void Tutor(AgentGoldfishManaPool pool, AgentGoldfishTutor tutor)
+        {
+            int index = FindTutorTarget(tutor);
+            if (index < 0)
+            {
+                return;
+            }
+
+            Card target = library[index];
+            library.RemoveAt(index);
+            if (tutor.Destination == AgentGoldfishTutorDestination.Battlefield)
+            {
+                EnterBattlefield(pool, target);
+            }
+            else
+            {
+                hand.Add(target);
+                RecordAssembly();
+            }
+
+            Shuffle(library, random);
+        }
+
+        private int FindTutorTarget(AgentGoldfishTutor tutor)
+        {
+            foreach ((Guid id, int quantity) in deck.Requirements)
+            {
+                if (CountInPlay(id) >= quantity)
+                {
+                    continue;
+                }
+
+                int index = library.FindIndex(card => card.Id == id && Matches(card.Model, tutor.Restriction));
+                if (index >= 0)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        private static bool Matches(CardModel card, AgentGoldfishTutorRestriction restriction) => restriction switch
+        {
+            AgentGoldfishTutorRestriction.AnyCard => true,
+            AgentGoldfishTutorRestriction.BasicLand => card.IsLand && card.HasType("Basic"),
+            AgentGoldfishTutorRestriction.Land => card.IsLand,
+            AgentGoldfishTutorRestriction.Creature => card.HasType("Creature"),
+            AgentGoldfishTutorRestriction.Artifact => card.HasType("Artifact"),
+            AgentGoldfishTutorRestriction.Enchantment => card.HasType("Enchantment"),
+            AgentGoldfishTutorRestriction.Instant => card.HasType("Instant"),
+            AgentGoldfishTutorRestriction.Sorcery => card.HasType("Sorcery"),
+            AgentGoldfishTutorRestriction.InstantOrSorcery => card.HasType("Instant") || card.HasType("Sorcery"),
+            _ => false
+        };
+
+        private int CountInPlay(Guid id) => hand.Count(card => card.Id == id && !card.IsCommander)
+            + CountOnBattlefield(id);
+
+        private int CountOnBattlefield(Guid id) => battlefield.Count(entry => entry.Card.Id == id);
+
+        private bool IsAssembled() => deck.Requirements.All(piece => CountInPlay(piece.Id) >= piece.Quantity);
+
+        private void RecordAssembly()
+        {
+            if (firstAssembledTurn is null && IsAssembled())
+            {
+                firstAssembledTurn = turn;
+            }
+        }
+
+        private bool CanPayRemainingPackage(AgentGoldfishManaPool pool)
+        {
+            int total = 0;
+            var pips = new List<ManaColor>();
+            foreach ((Guid id, int quantity) in deck.Requirements)
+            {
+                int remaining = quantity - CountOnBattlefield(id);
+                if (remaining <= 0)
+                {
+                    continue;
+                }
+
+                foreach (Card card in hand.Where(card => card.Id == id && !card.IsCommander).Take(remaining))
+                {
+                    // A land in hand still needs a land drop. An unknown cost cannot be priced.
+                    if (card.Model.IsLand || !card.Model.HasManaCost)
+                    {
+                        return false;
+                    }
+
+                    total += card.Model.ManaValue;
+                    pips.AddRange(card.Model.Pips);
+                }
+            }
+
+            return pool.TryPay(total, pips, out _);
+        }
+    }
+}

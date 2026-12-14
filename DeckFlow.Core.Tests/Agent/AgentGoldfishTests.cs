@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DeckFlow.Core.Agent;
 using Xunit;
 
@@ -112,6 +113,359 @@ public sealed class AgentGoldfishTests
     }
 
     #region Engine and observation tests
+
+    [Fact]
+    public void Goldfish_SameSeed_Deterministic()
+    {
+        AgentGoldfishDeckCard island = Land(1, "{U}", quantity: 6);
+        AgentGoldfishDeckCard piece = Card(2, "{2}{U}");
+        AgentGoldfishDeckCard draw = Card(3, "{U}", "Sorcery", "Draw two cards.", quantity: 5);
+        AgentGoldfishDeckCard tutor = HandTutor(4, "{U}");
+        AgentGoldfishDeckCard[] deck = [island, piece, draw, tutor];
+        AgentRequiredPackage package = Package(piece);
+        var settings = new AgentGoldfishSettings(package.Id, 32, 4, 428);
+
+        AgentGoldfishResult first = AgentGoldfishSimulator.Simulate(deck, [], package, settings, "version");
+        AgentGoldfishResult repeated = AgentGoldfishSimulator.Simulate(deck, [], package, settings, "version");
+        AgentGoldfishResult reseeded = AgentGoldfishSimulator.Simulate(deck, [], package,
+            settings with { SeedBlock = 429 }, "version");
+
+        Assert.Equal(JsonSerializer.Serialize(first), JsonSerializer.Serialize(repeated));
+        Assert.NotEqual(first.InputFingerprint, reseeded.InputFingerprint);
+    }
+
+    [Fact]
+    public void Goldfish_TutorFindsMissingPiece_EarlierAssembly()
+    {
+        AgentGoldfishDeckCard land = Land(1, "{U}");
+        AgentGoldfishDeckCard tutor = HandTutor(2, "{U}");
+        AgentGoldfishDeckCard piece = Card(3, "{4}");
+        AgentGoldfishDeckCard top = Card(4, "{3}");
+        AgentRequiredPackage package = Package(piece);
+        var setup = new AgentGoldfishSimulator.TrialSetup([Copy(top), Copy(piece)], [Copy(tutor)], [Copy(land)]);
+
+        var withTutor = AgentGoldfishSimulator.RunTrial([land, tutor, piece, top], [], package, 2, setup);
+        var withoutTutor = AgentGoldfishSimulator.RunTrial(
+            [land, tutor with { NeverCast = true }, piece, top], [], package, 2, setup);
+
+        Assert.Equal(1, withTutor.FirstAssembledTurn);
+        Assert.Equal(2, withoutTutor.FirstAssembledTurn);
+    }
+
+    [Fact]
+    public void Goldfish_RitualNetMana_EnablesEarlierCast()
+    {
+        AgentGoldfishDeckCard swamp = Land(1, "{B}", quantity: 3);
+        AgentGoldfishDeckCard ritual = Card(2, "{B}", "Instant", "Add {B}{B}{B}.");
+        AgentGoldfishDeckCard piece = Card(3, "{B}{B}{B}");
+        AgentGoldfishDeckCard top = Card(4, "{6}");
+        AgentRequiredPackage package = Package(piece);
+        var setup = new AgentGoldfishSimulator.TrialSetup(
+            [Copy(top), Copy(swamp, 2)], [Copy(ritual), Copy(piece)], [Copy(swamp), Copy(swamp, 1)]);
+
+        var withRitual = AgentGoldfishSimulator.RunTrial([swamp, ritual, piece, top], [], package, 2, setup);
+        var withoutRitual = AgentGoldfishSimulator.RunTrial(
+            [swamp, ritual with { NeverCast = true }, piece, top], [], package, 2, setup);
+
+        Assert.True(withRitual.Turns[0].Castable);
+        Assert.Equal(2, withRitual.Turns[0].ManaAvailable);
+        Assert.Equal(1, withRitual.Turns[0].ManaRemaining);
+        Assert.False(withoutRitual.Turns[0].Castable);
+        Assert.True(withoutRitual.Turns[1].Castable);
+    }
+
+    [Fact]
+    public void Goldfish_NeverCastIntent_NotCast()
+    {
+        AgentGoldfishDeckCard land = Land(1, "{C}");
+        AgentGoldfishDeckCard rock = Card(2, "{1}", "Artifact", "{T}: Add {U}{U}.");
+        AgentGoldfishDeckCard piece = Card(3, "{U}{U}");
+        AgentRequiredPackage package = Package(piece);
+        var setup = new AgentGoldfishSimulator.TrialSetup([], [Copy(rock), Copy(piece)], [Copy(land)]);
+
+        var allowed = AgentGoldfishSimulator.RunTrial([land, rock, piece], [], package, 1, setup).Turns[0];
+        var never = AgentGoldfishSimulator.RunTrial(
+            [land, rock with { NeverCast = true }, piece], [], package, 1, setup).Turns[0];
+
+        Assert.True(allowed.Castable);
+        Assert.True(never.Assembled);
+        Assert.False(never.Castable);
+        Assert.Equal(1, never.ManaRemaining);
+    }
+
+    [Fact]
+    public void Goldfish_SpellsKeepFullIdentity_NotManaInertFiller()
+    {
+        AgentGoldfishDeckCard land = Land(1, "{C}", quantity: 2);
+        AgentGoldfishDeckCard ordinary = Card(2, "{1}", quantity: 2);
+        AgentGoldfishDeckCard piece = Card(3, "{U}");
+        var setup = new AgentGoldfishSimulator.TrialSetup(
+            [], [Copy(piece), Copy(ordinary), Copy(ordinary, 1)], [Copy(land), Copy(land, 1)]);
+
+        var turn = AgentGoldfishSimulator.RunTrial([land, ordinary, piece], [], Package(piece), 1, setup).Turns[0];
+
+        Assert.True(turn.Assembled);
+        Assert.False(turn.Castable);
+        Assert.Equal(2, turn.ManaAvailable);
+        Assert.Equal(0, turn.ManaRemaining);
+    }
+
+    [Fact]
+    public void Goldfish_Mulligan_DocumentedBottomingModel()
+    {
+        AgentGoldfishDeckCard land = Land(1, "{U}", quantity: 2);
+        AgentGoldfishDeckCard tutor = HandTutor(2, "{U}");
+        AgentGoldfishDeckCard piece = Card(3, "{9}");
+        AgentGoldfishDeckCard ordinary = Card(4, "{2}", quantity: 4);
+        var setup = new AgentGoldfishSimulator.TrialSetup([Copy(ordinary, 3)],
+            [Copy(land), Copy(land, 1), Copy(tutor), Copy(piece), Copy(ordinary), Copy(ordinary, 1), Copy(ordinary, 2)],
+            [], KeptHandSize: 6);
+
+        var withTutor = AgentGoldfishSimulator.RunTrial([land, tutor, piece, ordinary], [], Package(piece), 2, setup);
+        var withoutTutor = AgentGoldfishSimulator.RunTrial(
+            [land, tutor with { NeverCast = true }, piece, ordinary], [], Package(piece), 2, setup);
+
+        Assert.True(withTutor.Mulliganed);
+        Assert.Equal(1, withTutor.FirstAssembledTurn);
+        Assert.False(withoutTutor.Turns[0].Assembled);
+        Assert.Equal(2, withoutTutor.FirstAssembledTurn);
+    }
+
+    [Fact]
+    public void Goldfish_NotAssembledShare_ReportedSeparatelyNeverAveraged()
+    {
+        AgentGoldfishDeckCard land = Land(1, "{C}");
+        AgentGoldfishDeckCard piece = Card(2, "{U}");
+        AgentRequiredPackage package = Package(piece);
+        var settings = new AgentGoldfishSettings(package.Id, 2, 2, 0);
+
+        AgentGoldfishResult held = AgentGoldfishSimulator.Simulate([land, piece], [], package, settings, "held");
+        AgentGoldfishResult missing = AgentGoldfishSimulator.Simulate([land], [], package, settings, "missing");
+
+        Assert.Equal(1.0, held.AssembledNeverCastable.Proportion);
+        Assert.Equal(0.0, held.NotAssembled.Proportion);
+        Assert.Equal(0.0, missing.AssembledNeverCastable.Proportion);
+        Assert.Equal(1.0, missing.NotAssembled.Proportion);
+        Assert.All(held.CastableByTurn.Concat(missing.CastableByTurn), turn => Assert.Equal(0.0, turn.Proportion));
+        Assert.DoesNotContain(typeof(AgentGoldfishResult).GetProperties(),
+            property => property.Name.Contains("MeanTurn", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Goldfish_Output_SharesSumToOneAndSettingsOnResult()
+    {
+        AgentGoldfishDeckCard land = Land(1, "{C}");
+        AgentGoldfishDeckCard piece = Card(2, "{0}");
+        AgentRequiredPackage package = Package(piece);
+        var settings = new AgentGoldfishSettings(package.Id, 4, 3, 77);
+
+        AgentGoldfishResult result = AgentGoldfishSimulator.Simulate([land, piece], [], package, settings, "fixture");
+
+        Assert.Equal("fixture", result.VersionLabel);
+        Assert.Equal(settings.PackageId, result.PackageId);
+        Assert.Equal(settings.TrialCount, result.TrialCount);
+        Assert.Equal(settings.MaximumTurn, result.MaximumTurn);
+        Assert.Equal(settings.SeedBlock, result.SeedBlock);
+        Assert.Equal("deckflow-goldfish/1", result.SimulatorVersion);
+        Assert.Equal("draw-on-turn-1", result.PlayDraw);
+        Assert.Matches("^[0-9A-Fa-f]{64}$", result.InputFingerprint);
+        Assert.Equal(1.0, result.AssembledAndCastable.Proportion
+            + result.AssembledNeverCastable.Proportion + result.NotAssembled.Proportion);
+        Assert.Equal(1.0, result.AssembledAndCastable.Proportion);
+        Assert.Equal(1.0, result.MulliganRate.Proportion);
+        Assert.Equal(1.0, result.LandScrewRate.Proportion);
+        Assert.Equal(0.0, result.LandFloodRate.Proportion);
+        AgentGoldfishProportion[] shares = [result.AssembledAndCastable, result.AssembledNeverCastable,
+            result.NotAssembled, result.MulliganRate, result.LandScrewRate, result.LandFloodRate];
+        Assert.All(shares, share => Assert.Equal("wilson-score-95", share.Interval.Method));
+        Assert.Equal(new[] { 1, 2, 3 }, result.CastableByTurn.Select(turn => turn.Turn));
+        Assert.All(result.CastableByTurn, turn => Assert.Equal("wilson-score-95", turn.Interval.Method));
+        Assert.Equal(new[] { 1, 2, 3 }, result.MeanManaByTurn.Select(turn => turn.Turn));
+        Assert.All(result.MeanManaByTurn, turn =>
+        {
+            Assert.Equal(1.0, turn.Mean);
+            Assert.Equal("no interval (no observed variation)", turn.Interval.Note);
+        });
+    }
+
+    [Fact]
+    public void Goldfish_Output_NoWinnerOrSignificanceVerdict()
+    {
+        string[] forbidden = ["difference", "ratio", "rank", "winner", "better", "significance", "pvalue",
+            "comparison", "delta", "verdict"];
+        AgentGoldfishDeckCard piece = Card(1, "{0}");
+        AgentRequiredPackage package = Package(piece);
+        AgentGoldfishResult result = AgentGoldfishSimulator.Simulate(
+            [piece], [], package, new AgentGoldfishSettings(package.Id, 2, 1, 0), "fixture");
+
+        void CheckName(string name) => Assert.DoesNotContain(forbidden,
+            term => name.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+        void CheckProperties(Type type)
+        {
+            if (type.IsGenericType)
+            {
+                foreach (Type argument in type.GetGenericArguments())
+                {
+                    CheckProperties(argument);
+                }
+
+                return;
+            }
+
+            if (type.Namespace != typeof(AgentGoldfishResult).Namespace)
+            {
+                return;
+            }
+
+            foreach (var property in type.GetProperties())
+            {
+                CheckName(property.Name);
+                CheckProperties(property.PropertyType);
+            }
+        }
+
+        void CheckJson(JsonElement element)
+        {
+            if (element.ValueKind == JsonValueKind.Object)
+            {
+                foreach (JsonProperty property in element.EnumerateObject())
+                {
+                    CheckName(property.Name);
+                    CheckJson(property.Value);
+                }
+            }
+            else if (element.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement item in element.EnumerateArray())
+                {
+                    CheckJson(item);
+                }
+            }
+        }
+
+        CheckProperties(typeof(AgentGoldfishResult));
+        using JsonDocument json = JsonDocument.Parse(JsonSerializer.Serialize(result));
+        CheckJson(json.RootElement);
+    }
+
+    [Fact]
+    public void Goldfish_CommanderPieceColoredThreshold_AssemblyAndCastability()
+    {
+        AgentGoldfishDeckCard blue = Land(1, "{U}", quantity: 2);
+        AgentGoldfishDeckCard colorless = Land(2, "{C}", quantity: 3);
+        AgentGoldfishDeckCard commander = Card(3, "{U}{U}", "Legendary Creature");
+        AgentGoldfishDeckCard piece = Card(4, "{2}");
+        AgentGoldfishDeckCard[] deck = [blue, colorless, commander, piece];
+        AgentRequiredPackage package = Package(commander, piece);
+        package = package with
+        {
+            Cards = [package.Cards[0] with { Zone = AgentZone.CommandZone }, package.Cards[1]]
+        };
+        var shortSetup = new AgentGoldfishSimulator.TrialSetup([], [Copy(piece)],
+            [Copy(blue), Copy(colorless), Copy(colorless, 1), Copy(colorless, 2)]);
+        var enoughSetup = shortSetup with
+        {
+            Battlefield = [Copy(blue), Copy(blue, 1), Copy(colorless), Copy(colorless, 1)]
+        };
+        var alreadyCastSetup = shortSetup with
+        {
+            Battlefield = [Copy(commander), Copy(colorless), Copy(colorless, 1)],
+            CommanderCasts = new Dictionary<Guid, int> { [commander.CardId] = 1 }
+        };
+
+        var shortResult = AgentGoldfishSimulator.RunTrial(deck, [commander.CardId], package, 1, shortSetup);
+        var enoughResult = AgentGoldfishSimulator.RunTrial(deck, [commander.CardId], package, 1, enoughSetup);
+        var alreadyCast = AgentGoldfishSimulator.RunTrial(deck, [commander.CardId], package, 1, alreadyCastSetup);
+        var taxed = AgentGoldfishSimulator.RunTrial(deck, [commander.CardId], package, 1,
+            enoughSetup with { CommanderCasts = alreadyCastSetup.CommanderCasts });
+
+        Assert.Equal(4, shortResult.Turns[0].ManaAvailable);
+        Assert.False(shortResult.Turns[0].Assembled);
+        Assert.False(shortResult.Turns[0].Castable);
+        Assert.Null(shortResult.FirstAssembledTurn);
+        Assert.Equal(4, enoughResult.Turns[0].ManaAvailable);
+        Assert.Equal(1, enoughResult.FirstAssembledTurn);
+        Assert.True(enoughResult.Turns[0].Assembled);
+        Assert.True(enoughResult.Turns[0].Castable);
+        Assert.Equal(2, alreadyCast.Turns[0].ManaAvailable);
+        Assert.True(alreadyCast.Turns[0].Castable);
+        Assert.False(taxed.Turns[0].Assembled);
+        Assert.False(taxed.Turns[0].Castable);
+    }
+
+    [Fact]
+    public void Goldfish_SameTurnCasts_RemainingColoredManaPricesPiece()
+    {
+        AgentGoldfishDeckCard blue = Land(1, "{U}", quantity: 6);
+        AgentGoldfishDeckCard first = Card(2, "{U}{U}");
+        AgentGoldfishDeckCard draw = Card(3, "{U}{U}", "Sorcery", "Draw a card.");
+        AgentGoldfishDeckCard last = Card(4, "{U}{U}");
+        AgentGoldfishDeckCard[] deck = [blue, first, draw, last];
+        AgentRequiredPackage package = Package(first, last);
+        AgentGoldfishCardCopy[] lands = Enumerable.Range(0, 6).Select(copy => Copy(blue, copy)).ToArray();
+        var setup = new AgentGoldfishSimulator.TrialSetup([], [Copy(first), Copy(last), Copy(draw)], lands[..4]);
+
+        var four = AgentGoldfishSimulator.RunTrial(deck, [], package, 1, setup).Turns[0];
+        var six = AgentGoldfishSimulator.RunTrial(deck, [], package, 1, setup with { Battlefield = lands }).Turns[0];
+
+        Assert.Equal(4, four.ManaAvailable);
+        Assert.Equal(0, four.ManaRemaining);
+        Assert.True(four.Assembled);
+        Assert.False(four.Castable);
+        Assert.Equal(6, six.ManaAvailable);
+        Assert.True(six.Castable);
+    }
+
+    [Fact]
+    public void Goldfish_TutorToBattlefield_AssemblyRecordedThatTurn()
+    {
+        AgentGoldfishDeckCard land = Land(1, "{U}");
+        AgentGoldfishDeckCard tutor = Card(2, "{U}", "Sorcery",
+            "Search your library for an artifact card, put it onto the battlefield, then shuffle.");
+        AgentGoldfishDeckCard first = Card(3, "{3}");
+        AgentGoldfishDeckCard target = Card(4, "{9}");
+        AgentGoldfishDeckCard top = Card(5, "{5}", "Creature");
+        var setup = new AgentGoldfishSimulator.TrialSetup([Copy(top), Copy(target)], [Copy(tutor)],
+            [Copy(land), Copy(first)]);
+
+        var result = AgentGoldfishSimulator.RunTrial(
+            [land, tutor, first, target, top], [], Package(first, target), 1, setup);
+
+        Assert.Equal(1, result.FirstAssembledTurn);
+        Assert.True(result.Turns[0].Assembled);
+        Assert.True(result.Turns[0].Castable);
+        Assert.Equal(1, result.Turns[0].ManaAvailable);
+        Assert.Equal(0, result.Turns[0].ManaRemaining);
+    }
+
+    private static AgentGoldfishDeckCard Card(
+        int id, string? cost, string type = "Artifact", string text = "", int quantity = 1)
+    {
+        var facts = new AgentCardFacts
+        {
+            CardId = new Guid(id, 0, 0, new byte[8]),
+            Name = $"Fixture card {id}",
+            ManaCost = cost,
+            TypeLine = type,
+            OracleText = text
+        };
+        return new AgentGoldfishDeckCard(facts.CardId, quantity, facts, AgentGoldfishEffectParser.Parse(facts), false);
+    }
+
+    private static AgentGoldfishDeckCard Land(int id, string symbols, int quantity = 1) =>
+        Card(id, null, "Land", $"{{T}}: Add {symbols}.", quantity);
+
+    private static AgentGoldfishDeckCard HandTutor(int id, string cost) =>
+        Card(id, cost, "Sorcery", "Search your library for a card, put it into your hand, then shuffle.");
+
+    private static AgentGoldfishCardCopy Copy(AgentGoldfishDeckCard card, int index = 0) => new(card.CardId, index);
+
+    private static AgentRequiredPackage Package(params AgentGoldfishDeckCard[] cards) => new()
+    {
+        Id = "fixture-package",
+        Cards = cards.Select(card => new AgentCardQuantity { CardId = card.CardId, Quantity = 1 }).ToArray()
+    };
 
     #endregion
 }
