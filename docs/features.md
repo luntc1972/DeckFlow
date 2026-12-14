@@ -65,7 +65,7 @@ The public site no longer hosts the content knowledge base or creator admin page
 ### Local Studio tools
 - **Creator Style (`/creator-style`):** local Studio page for comparing a deck against a creator style profile.
 - **Creator Profile (`/creator-profile`):** local Studio page for crawling public Archidekt or Moxfield decks and reporting deck tendencies.
-- **Deck builders (`/deck-builders`):** profile any Archidekt or Moxfield builder and manage several accounts per builder. Choose which decks count, add manual decks by URL, and see the included count for each builder. Curation changes are saved immediately and apply to measured metrics on the next Crawl + Measure. Near-duplicate decks are excluded by default. Oversized decks are listed and cannot be included in measurement.
+- **Deck builders (`/deck-builders`):** profile any Archidekt or Moxfield builder and manage several accounts per builder. Choose which decks count, add manual decks by URL, and see the included count for each builder. Curation changes are saved immediately and apply to measured metrics on the next Crawl + Measure or when removing an account refreshes the measurement. Near-duplicate decks and decks with fewer than 90 cards across their commander and mainboard are excluded by default. Owners can choose to include them. Oversized decks are listed and cannot be included in measurement.
 - **YouTube Export (`/youtube-export`):** local Studio page for exporting YouTube content.
 - **Published (`/published`):** read-only viewer for exported private KB artifacts, with creator grouping, tag filters, keyword search, and Markdown previews. Switch to Prompt to view and copy a paste-ready AI prompt.
 

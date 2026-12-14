@@ -1,6 +1,7 @@
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Studio.Models;
+using DeckFlow.Studio.Services.CreatorStyle;
 
 namespace DeckFlow.Studio.ViewModels;
 
@@ -49,18 +50,22 @@ internal sealed class CreatorDeckCuration(
             CreatorSkippedDeck? skip = skipped.GetValueOrDefault(key);
             CreatorDeckSelection? selection = selections.GetValueOrDefault(key);
             bool counted = CreatorDeckSelection.IsDeckCounted(skip is not null, selection);
+            // Why: Legacy cache sizes can include optional boards that the undersized check does not count.
+            int cardCount = skip?.CardCount ?? (selection?.AutoExclusionReason == StapleStripper.UndersizedMarker
+                ? CreatorMainDeck.GetEntries(deck!.Entries).Sum(entry => entry.Quantity)
+                : deck!.Size);
             rows.Add(new CreatorDeckCurationRow
             {
                 DeckId = key.DeckId,
                 DeckName = skip?.DeckName ?? deck?.DeckName,
                 Platform = key.Platform,
                 IsManual = manual.Contains(key),
-                CardCount = skip?.CardCount ?? deck!.Size,
+                CardCount = cardCount,
                 IsCounted = counted,
                 IncludedOverride = selection?.IncludedOverride,
                 HasAutomaticExclusion = selection?.AutoExclusionReason is not null,
                 IsSkipped = skip is not null,
-                Reason = GetReason(skip, selection),
+                Reason = GetReason(skip, selection, cardCount),
                 Health = counted && metrics.TryGetValue((key.Platform, key.DeckId, CreatorDeckMetricKeys.HealthScore), out double health)
                     ? health : null,
                 Combos = counted && metrics.TryGetValue((key.Platform, key.DeckId, CreatorDeckMetricKeys.IncludedCombosPerDeck), out double combos)
@@ -74,7 +79,7 @@ internal sealed class CreatorDeckCuration(
     private bool IsCounted((string? Platform, string DeckId) key)
         => CreatorDeckSelection.IsDeckCounted(skipped.ContainsKey(key), selections.GetValueOrDefault(key));
 
-    private static string? GetReason(CreatorSkippedDeck? skip, CreatorDeckSelection? selection)
+    private static string? GetReason(CreatorSkippedDeck? skip, CreatorDeckSelection? selection, int cardCount)
     {
         // Why: An oversized observation takes precedence even when the owner has a saved override.
         if (skip is not null)
@@ -85,6 +90,7 @@ internal sealed class CreatorDeckCuration(
         return selection switch
         {
             { IncludedOverride: false } => "Excluded by owner",
+            { AutoExclusionReason: StapleStripper.UndersizedMarker } => $"Undersized ({cardCount} cards) — excluded by default",
             { AutoExclusionReason: StapleStripper.NearPreconMarker } => "Near-duplicate of another of this builder's decks (excluded by default)",
             _ => null
         };

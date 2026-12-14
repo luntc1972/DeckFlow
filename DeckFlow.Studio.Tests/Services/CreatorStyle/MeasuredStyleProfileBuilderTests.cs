@@ -134,7 +134,7 @@ public sealed class MeasuredStyleProfileBuilderTests
             .Where(summary => summary.Id != nearDuplicateId)
             .OrderBy(summary => summary.Id, StringComparer.Ordinal)
             .ToArray();
-        await harness.SeedSourceAsync(slug, slug, summaries, samples);
+        await harness.SeedExtractionCorpusAsync(slug, slug, summaries, samples);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
 
@@ -197,6 +197,97 @@ public sealed class MeasuredStyleProfileBuilderTests
         Assert.Equal(CurationPlatform, selection.Platform);
         Assert.Equal("near-precon", selection.AutoExclusionReason);
         Assert.Null(selection.IncludedOverride);
+    }
+
+    /// <summary>Verifies the automatic exclusion boundary using the measured sample and metric counts.</summary>
+    [Theory]
+    [InlineData(89, true)]
+    [InlineData(90, false)]
+    public async Task MeasureAsync_UndersizedDeck_UsesNinetyCardBoundary(int cardCount, bool excluded)
+    {
+        await using var harness = await CreateCurationHarnessAsync(budgetDeckSize: cardCount);
+        var builder = CreateCurationBuilder(harness);
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+
+        var selections = await harness.CacheStore.GetSelectionsAsync(CurationSlug);
+        if (excluded)
+        {
+            Assert.Equal("undersized", Assert.Single(selections, selection => selection.DeckId == BudgetDeckId).AutoExclusionReason);
+            Assert.Contains(BudgetDeckId, result.ExcludedDeckIds);
+            Assert.DoesNotContain(result.Samples, sample => sample.DeckId == BudgetDeckId);
+            Assert.True(result.Profile.InsufficientSample);
+        }
+        else
+        {
+            Assert.DoesNotContain(selections, selection => selection.DeckId == BudgetDeckId);
+            Assert.DoesNotContain(BudgetDeckId, result.ExcludedDeckIds);
+            Assert.Equal(90, Assert.Single(result.Samples, sample => sample.DeckId == BudgetDeckId).CardCount);
+            Assert.False(result.Profile.InsufficientSample);
+            Assert.All(result.Profile.MeasuredMetrics, metric => Assert.Equal(5, metric.NumDecks));
+        }
+
+        Assert.Equal(excluded ? 4 : 5, result.Profile.MinDecks);
+    }
+
+    [Fact]
+    public async Task MeasureAsync_UndersizedDraft_DoesNotExcludeFinishedTwin()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await TestHarness.CreateAsync(now);
+        var original = BrambleSeedCorpusFixture.Samples.Single(sample => sample.DeckId == "snail-current-1");
+
+        // Why: The draft sorts first and shares every card name with the finished deck.
+        var draft = PadCurationDeck(original, 89);
+        var finished = PadCurationDeck(original) with { DeckId = "snail-secondary-2" };
+        var summaries = BrambleSeedCorpusFixture.DeckSummaries
+            .Where(summary => summary.Id == draft.DeckId || summary.Id == finished.DeckId)
+            .Select(summary => summary with { Size = summary.Id == draft.DeckId ? draft.CardCount : finished.CardCount })
+            .ToArray();
+        await harness.SeedSourceAsync(CurationSlug, CurationSlug, summaries, [draft, finished]);
+        await harness.SeedCategoriesAsync();
+        await harness.SeedBaselineAsync();
+        var builder = CreateCurationBuilder(harness);
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+
+        Assert.Equal(FirstDeckId, Assert.Single(result.ExcludedDeckIds));
+        var counted = Assert.Single(result.Samples);
+        Assert.Equal(NearDuplicateId, counted.DeckId);
+        Assert.Equal(100, counted.CardCount);
+        Assert.Equal(1, result.Profile.MinDecks);
+        var selection = Assert.Single(await harness.CacheStore.GetSelectionsAsync(CurationSlug));
+        Assert.Equal(FirstDeckId, selection.DeckId);
+        Assert.Equal("undersized", selection.AutoExclusionReason);
+    }
+
+    /// <summary>Verifies reason precedence and confirms that an owner override still counts the deck.</summary>
+    [Fact]
+    public async Task MeasureAsync_UndersizedNearDuplicate_PrefersUndersizedAndHonorsOwnerOverride()
+    {
+        await using var harness = await CreateCurationHarnessAsync(nearDuplicateDeckSize: 89);
+        var builder = CreateCurationBuilder(harness);
+
+        MeasuredStyleBuildResult result = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
+
+        Assert.Equal(NearDuplicateId, Assert.Single(result.ExcludedDeckIds));
+        Assert.DoesNotContain(result.Samples, sample => sample.DeckId == NearDuplicateId);
+        var selection = Assert.Single(await harness.CacheStore.GetSelectionsAsync(CurationSlug));
+        Assert.Equal(NearDuplicateId, selection.DeckId);
+        Assert.Equal("undersized", selection.AutoExclusionReason);
+        Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, NearDuplicateId, true));
+
+        result = await builder.BuildDetailedFromCacheAsync(CurationSlug, CurationPlatform);
+
+        Assert.Empty(result.ExcludedDeckIds);
+        var sample = Assert.Single(result.Samples, sample => sample.DeckId == NearDuplicateId);
+        Assert.Equal(89, sample.CardCount);
+        Assert.Equal("near-precon", sample.ConfidenceMarker);
+        selection = Assert.Single(await harness.CacheStore.GetSelectionsAsync(CurationSlug));
+        Assert.Equal("undersized", selection.AutoExclusionReason);
+        Assert.Equal(true, selection.IncludedOverride);
+        Assert.Equal(6, result.Profile.MinDecks);
+        Assert.All(result.Profile.MeasuredMetrics, metric => Assert.Equal(6, metric.NumDecks));
     }
 
     /// <summary>Verifies that an owner can count a near-duplicate while preserving its reason.</summary>
@@ -320,8 +411,8 @@ public sealed class MeasuredStyleProfileBuilderTests
         Assert.Equal(1d / 15d, Value("category_ratio:sacrifice"), 12);
         // Why: The fake Spellbook result provides one included combo for this deck.
         Assert.Equal(1d, Value("combo_density:included_per_deck"));
-        // Why: Delta plus target recovers the actual land count: thirty Plains, thirty Swamp, and one Command Tower.
-        Assert.Equal(61d, Value("karsten:land_delta") + Value("karsten:target_lands"), 10);
+        // Why: Delta plus target recovers the actual land count, including the Swamps added to reach 100 cards.
+        Assert.Equal(83d, Value("karsten:land_delta") + Value("karsten:target_lands"), 10);
         Assert.Contains(firstDeck, row => row.Metric == "karsten:health_score");
         // Why: White and black sources give this deck a nonzero computed score, so persisting zero fails.
         CreatorDeckSample firstSample = Assert.Single(result.Samples, sample => sample.DeckId == FirstDeckId);
@@ -395,12 +486,15 @@ public sealed class MeasuredStyleProfileBuilderTests
     }
 
     /// <summary>Verifies that shared raw IDs do not transfer curation between platforms.</summary>
-    [Fact]
-    public async Task MeasureAsync_CrossPlatformCollision_PersistsOnlyForCachedDeck()
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(89, false)]
+    public async Task MeasureAsync_CrossPlatformCollision_PersistsOnlyForCachedDeck(int cardCount, bool countUncached)
     {
         const string cachedPlatform = "moxfield";
         await using var harness = await CreateCurationHarnessAsync(
-            [.. BrambleSeedCorpusFixture.DeckSummaries.Where(summary => summary.Id is "snail-current-1" or "snail-secondary-2")]);
+            [.. BrambleSeedCorpusFixture.DeckSummaries.Where(summary => summary.Id is "snail-current-1" or "snail-secondary-2")],
+            nearDuplicateDeckSize: cardCount);
         CreatorDeckSample distinctDeck = PadCurationDeck(
             BrambleSeedCorpusFixture.Samples.Single(sample => sample.DeckId == "snail-budget-1"));
         // Why: The manual deck owns the shared cache ID, while the Archidekt copy is an uncached near-precon.
@@ -419,11 +513,10 @@ public sealed class MeasuredStyleProfileBuilderTests
 
         MeasuredStyleBuildResult initial = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
 
-        // Why: Both crawled decks count because the near-precon lacks a matching platform cache row. The manual deck also counts.
-        Assert.Equal(3, initial.Profile.MinDecks);
-        CreatorDeckSample uncached = Assert.Single(initial.Samples,
-            sample => sample.Platform == CurationPlatform && sample.DeckId == NearDuplicateId);
-        Assert.Equal("near-precon", uncached.ConfidenceMarker);
+        // Why: An uncached near-duplicate still counts if it meets the minimum deck size.
+        Assert.Equal(countUncached ? 3 : 2, initial.Profile.MinDecks);
+        Assert.Equal(countUncached, initial.Samples.Any(sample =>
+            sample.Platform == CurationPlatform && sample.DeckId == NearDuplicateId));
         Assert.Empty(await harness.CacheStore.GetSelectionsAsync(CurationSlug));
         CreatorDeckMetricValue[] collisionRows = (await harness.CacheStore.GetDeckMetricsAsync(CurationSlug))
             .Where(row => row.DeckId == NearDuplicateId).ToArray();
@@ -432,10 +525,10 @@ public sealed class MeasuredStyleProfileBuilderTests
 
         Assert.True(await harness.CacheStore.SetIncludedOverrideAsync(CurationSlug, NearDuplicateId, false));
         MeasuredStyleBuildResult result = await builder.BuildDetailedAsync(CurationSlug, CurationPlatform);
-        // Why: The override removes only the manual deck. Both crawled decks still count.
-        Assert.Equal(2, result.Profile.MinDecks);
+        // Why: The owner override applies only to the manual deck that owns the shared cache ID.
+        Assert.Equal(countUncached ? 2 : 1, result.Profile.MinDecks);
         Assert.All(result.Samples, sample => Assert.Equal(CurationPlatform, sample.Platform));
-        Assert.Contains(result.Samples, sample => sample.DeckId == NearDuplicateId);
+        Assert.Equal(countUncached, result.Samples.Any(sample => sample.DeckId == NearDuplicateId));
         Assert.DoesNotContain(await harness.CacheStore.GetDeckMetricsAsync(CurationSlug), row => row.DeckId == NearDuplicateId);
     }
 
@@ -444,6 +537,7 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         await using var harness = await CreateCurationHarnessAsync();
         const string deckId = "manual";
+        var sample = PadCurationDeck(BrambleSeedCorpusFixture.Samples[0]);
         Assert.True(await harness.CacheStore.AddManualDeckAsync(CurationSlug, new CreatorDeckCacheEntry
         {
             CreatorSlug = CurationSlug,
@@ -451,9 +545,9 @@ public sealed class MeasuredStyleProfileBuilderTests
             DeckId = deckId,
             DeckName = "Manual Deck",
             ContentHash = "manual-hash",
-            Size = 1,
+            Size = sample.CardCount,
             ConfidenceMarker = "cached",
-            Entries = [new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }],
+            Entries = sample.Entries,
             CachedUtc = harness.Now
         }, $"https://{CurationPlatform}.com/decks/{deckId}"));
         var builder = harness.CreateBuilder(new NoComboCommanderSpellbookService());
@@ -547,12 +641,11 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             "builder-general",
             "builder-general",
             BrambleSeedCorpusFixture.DeckSummaries,
             BrambleSeedCorpusFixture.Samples);
-        await harness.IncludeBrambleNearDuplicateAsync("builder-general");
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
 
@@ -605,13 +698,12 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             BrambleSeedCorpusFixture.CreatorSlug,
             BrambleSeedCorpusFixture.CreatorSlug,
             BrambleSeedCorpusFixture.DeckSummaries,
             BrambleSeedCorpusFixture.Samples,
             weightsUncurated: true);
-        await harness.IncludeBrambleNearDuplicateAsync(BrambleSeedCorpusFixture.CreatorSlug);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
 
@@ -629,7 +721,7 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             "builder-fused",
             "builder-fused",
             BrambleSeedCorpusFixture.DeckSummaries,
@@ -676,7 +768,7 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             "builder-recency",
             "builder-recency",
             BrambleSeedCorpusFixture.DeckSummaries,
@@ -732,7 +824,7 @@ public sealed class MeasuredStyleProfileBuilderTests
         // calls. This pins the MaxConcurrentDeckAnalyses bound against the 6-deck Snail corpus.
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             BrambleSeedCorpusFixture.CreatorSlug,
             BrambleSeedCorpusFixture.Username,
             BrambleSeedCorpusFixture.DeckSummaries,
@@ -756,17 +848,16 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             BrambleSeedCorpusFixture.CreatorSlug,
             BrambleSeedCorpusFixture.Username,
             BrambleSeedCorpusFixture.DeckSummaries,
             BrambleSeedCorpusFixture.Samples);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             "snail-seed-thin",
             "snail-seed-thin",
             [.. BrambleSeedCorpusFixture.DeckSummaries.Take(4)],
             BrambleSeedCorpusFixture.BelowMinFloorSubset);
-        await harness.IncludeBrambleNearDuplicateAsync(BrambleSeedCorpusFixture.CreatorSlug);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
 
@@ -813,8 +904,8 @@ public sealed class MeasuredStyleProfileBuilderTests
         // point produces for its own slug (ignoring the Slug field itself).
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync("delegate-direct", "delegate-direct", BrambleSeedCorpusFixture.DeckSummaries, BrambleSeedCorpusFixture.Samples);
-        await harness.SeedSourceAsync("delegate-detailed", "delegate-detailed", BrambleSeedCorpusFixture.DeckSummaries, BrambleSeedCorpusFixture.Samples);
+        await harness.SeedExtractionCorpusAsync("delegate-direct", "delegate-direct", BrambleSeedCorpusFixture.DeckSummaries, BrambleSeedCorpusFixture.Samples);
+        await harness.SeedExtractionCorpusAsync("delegate-detailed", "delegate-detailed", BrambleSeedCorpusFixture.DeckSummaries, BrambleSeedCorpusFixture.Samples);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
         var builder = harness.CreateBuilder(new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>(StringComparer.Ordinal)));
@@ -834,12 +925,11 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             BrambleSeedCorpusFixture.CreatorSlug,
             BrambleSeedCorpusFixture.Username,
             BrambleSeedCorpusFixture.DeckSummaries,
             BrambleSeedCorpusFixture.Samples);
-        await harness.IncludeBrambleNearDuplicateAsync(BrambleSeedCorpusFixture.CreatorSlug);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
         var builder = harness.CreateBuilder(new FakeCommanderSpellbookService(new Dictionary<string, CommanderSpellbookResult?>(StringComparer.Ordinal)));
@@ -869,7 +959,7 @@ public sealed class MeasuredStyleProfileBuilderTests
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             BrambleSeedCorpusFixture.CreatorSlug,
             BrambleSeedCorpusFixture.Username,
             BrambleSeedCorpusFixture.DeckSummaries,
@@ -896,7 +986,7 @@ public sealed class MeasuredStyleProfileBuilderTests
         // start over both metric builds must fail this fact even if the comment text survives.
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync(
+        await harness.SeedExtractionCorpusAsync(
             BrambleSeedCorpusFixture.CreatorSlug,
             BrambleSeedCorpusFixture.Username,
             BrambleSeedCorpusFixture.DeckSummaries,
@@ -929,8 +1019,8 @@ public sealed class MeasuredStyleProfileBuilderTests
         // empty/default baseline, as the source branch did) must fail this fact.
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         await using var harness = await TestHarness.CreateAsync(now);
-        await harness.SeedSourceAsync("throws-direct", "throws-direct", BrambleSeedCorpusFixture.DeckSummaries, BrambleSeedCorpusFixture.Samples);
-        await harness.SeedSourceAsync("throws-detailed", "throws-detailed", BrambleSeedCorpusFixture.DeckSummaries, BrambleSeedCorpusFixture.Samples);
+        await harness.SeedExtractionCorpusAsync("throws-direct", "throws-direct", BrambleSeedCorpusFixture.DeckSummaries, BrambleSeedCorpusFixture.Samples);
+        await harness.SeedExtractionCorpusAsync("throws-detailed", "throws-detailed", BrambleSeedCorpusFixture.DeckSummaries, BrambleSeedCorpusFixture.Samples);
         await harness.SeedCategoriesAsync();
 
         // Deliberately corrupt (not merely missing) so this fails the same way in every
@@ -963,7 +1053,7 @@ public sealed class MeasuredStyleProfileBuilderTests
         await harness.SeedSourceAsync(slug, username, [], []);
         await harness.SeedCategoriesAsync();
         await harness.SeedBaselineAsync();
-        var sample = BrambleSeedCorpusFixture.Samples[0];
+        var sample = PadCurationDeck(BrambleSeedCorpusFixture.Samples[0]);
         // Why: A crawl would prune this deck because the upstream fixture lists no decks.
         Assert.True(await harness.CacheStore.UpsertForAccountAsync(new CreatorDeckCacheEntry
         {
@@ -986,13 +1076,20 @@ public sealed class MeasuredStyleProfileBuilderTests
         Assert.Null(Assert.Single(await harness.SourceStore.ListAccountsAsync(slug)).LastCrawledUtc);
     }
 
-    private static async Task<TestHarness> CreateCurationHarnessAsync(IReadOnlyList<ArchidektDeckSummary>? summaries = null)
+    private static async Task<TestHarness> CreateCurationHarnessAsync(
+        IReadOnlyList<ArchidektDeckSummary>? summaries = null, int budgetDeckSize = 100, int nearDuplicateDeckSize = 100)
     {
         var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
         var harness = await TestHarness.CreateAsync(now);
         try
         {
-            var samplesById = BrambleSeedCorpusFixture.Samples.Select(PadCurationDeck)
+            var samplesById = BrambleSeedCorpusFixture.Samples
+                .Select(sample => PadCurationDeck(sample, sample.DeckId switch
+                {
+                    "snail-budget-1" => budgetDeckSize,
+                    "snail-secondary-2" => nearDuplicateDeckSize,
+                    _ => 100
+                }))
                 .ToDictionary(sample => sample.DeckId, StringComparer.Ordinal);
             ArchidektDeckSummary[] paddedSummaries = (summaries ?? BrambleSeedCorpusFixture.DeckSummaries)
                 .Select(summary => summary with { Size = samplesById[summary.Id].CardCount })
@@ -1009,7 +1106,7 @@ public sealed class MeasuredStyleProfileBuilderTests
         }
     }
 
-    private static CreatorDeckSample PadCurationDeck(CreatorDeckSample sample)
+    private static CreatorDeckSample PadCurationDeck(CreatorDeckSample sample, int cardCount = 100)
     {
         // Why: Ten singleton fillers bring each deck to the twenty-name Jaccard floor. The matched pair
         // shares nine original names and ten fillers, scoring 19/21. Every other pair scores at most 6/34.
@@ -1026,7 +1123,11 @@ public sealed class MeasuredStyleProfileBuilderTests
             };
         });
         DeckEntry[] entries = [.. sample.Entries, .. fillers];
-        return sample with { Entries = entries, CardCount = entries.Sum(entry => entry.Quantity) };
+        // Why: Adjust quantities to reach the target size while preserving the Jaccard name sets.
+        int lastOriginalIndex = sample.Entries.Count - 1;
+        DeckEntry land = entries[lastOriginalIndex];
+        entries[lastOriginalIndex] = land with { Quantity = land.Quantity + cardCount - entries.Sum(entry => entry.Quantity) };
+        return sample with { Entries = entries, CardCount = cardCount };
     }
 
     private static MeasuredStyleProfileBuilder CreateCurationBuilder(
@@ -1172,13 +1273,21 @@ public sealed class MeasuredStyleProfileBuilderTests
             await SeedProcessedDeckAsync("baseline-10", "Commander Ten", ["tokens"]);
         }
 
-        /// <summary>Caches the corpus and opts the creator into its near-duplicate deck.</summary>
-        public async Task IncludeBrambleNearDuplicateAsync(string slug)
+        /// <summary>Seeds the abbreviated extraction corpus with owner inclusion for its decks.</summary>
+        public async Task SeedExtractionCorpusAsync(
+            string slug,
+            string username,
+            IReadOnlyList<ArchidektDeckSummary> summaries,
+            IReadOnlyList<CreatorDeckSample> samples,
+            bool weightsUncurated = false)
         {
-            // Why: These extractor tests exercise the full six-deck corpus, including the owner-included near-precon.
+            await SeedSourceAsync(slug, username, summaries, samples, weightsUncurated);
+            // Why: The extraction baselines depend on the original quantities of this intentionally abbreviated corpus.
             await CreateCrawler().CrawlAsync(slug);
-            Assert.True(await CacheStore.SetIncludedOverrideAsync(
-                slug, $"{slug}-secondary-2", true));
+            foreach (CreatorDeckCacheEntry deck in await CacheStore.GetByCreatorAsync(slug))
+            {
+                Assert.True(await CacheStore.SetIncludedOverrideAsync(slug, deck.DeckId, true));
+            }
         }
 
         private CreatorProfileDeckCrawler CreateCrawler()

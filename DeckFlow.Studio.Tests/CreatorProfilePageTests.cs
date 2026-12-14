@@ -3,6 +3,7 @@ using AngleSharp.Html.Parser;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
+using DeckFlow.Core.Models;
 using DeckFlow.Studio.Models;
 using DeckFlow.Studio.Pages;
 using DeckFlow.Studio.Services;
@@ -649,6 +650,35 @@ public sealed class CreatorProfilePageTests : BunitContext
         {
             Assert.Equal("1", page.Find(minDecksCell).TextContent);
             Assert.Empty(page.FindAll(pendingNotice));
+        });
+    }
+
+    /// <summary>Shows the actual main-deck count in the automatic exclusion reason.</summary>
+    [Fact]
+    public async Task CreatorProfilePage_UndersizedDeck_ShowsAutomaticExclusionReason()
+    {
+        var page = await RenderWithTwoMeasuredAccountsAsync(
+            (_, _, _) => throw new InvalidOperationException("Unexpected cache-only measurement."));
+        var cache = _fixtures.DeckDatabase.Cache;
+        var undersized = CreateCachedDeck("deck-1", "archidekt") with
+        {
+            Entries =
+            [
+                new DeckEntry { Name = "Plains", NormalizedName = "plains", Quantity = 89, Board = "mainboard" },
+                new DeckEntry { Name = "Island", NormalizedName = "island", Quantity = 11, Board = "sideboard" },
+            ],
+        };
+        Assert.True(await cache.UpsertForAccountAsync(undersized, "user"));
+        await cache.ReplaceAutoExclusionsAsync("sample", [("archidekt", "deck-1", "undersized")]);
+
+        page.Find("form").Submit();
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.Equal("89", page.Find("[data-label=Cards]").TextContent);
+            Assert.Equal("Undersized (89 cards) — excluded by default",
+                page.Find("[data-label=Reason]").TextContent);
+            Assert.False(page.Find("[data-label=Include] input").HasAttribute("checked"));
         });
     }
 

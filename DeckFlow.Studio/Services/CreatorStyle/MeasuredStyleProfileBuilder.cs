@@ -313,10 +313,18 @@ public sealed class MeasuredStyleProfileBuilder
         foreach (CreatorDeckSample sample in flaggedSamples)
         {
             if (sample.Platform is string platform
-                && cachedDecks.Contains((platform, sample.DeckId))
-                && sample.ConfidenceMarker == StapleStripper.NearPreconMarker)
+                && cachedDecks.Contains((platform, sample.DeckId)))
             {
-                reasons.Add((platform, sample.DeckId, StapleStripper.NearPreconMarker));
+                // Why: An unfinished list takes precedence when both automatic reasons apply.
+                string? reason = StapleStripper.IsUndersized(sample.CardCount)
+                    ? StapleStripper.UndersizedMarker
+                    : sample.ConfidenceMarker == StapleStripper.NearPreconMarker
+                        ? StapleStripper.NearPreconMarker
+                        : null;
+                if (reason is not null)
+                {
+                    reasons.Add((platform, sample.DeckId, reason));
+                }
             }
         }
 
@@ -336,16 +344,12 @@ public sealed class MeasuredStyleProfileBuilder
             bool isSkipped = skippedDecks.Contains((filteredSample.Platform, filteredSample.DeckId));
             // Why: Flagging preserves input order, so skipped decks can retain their original positions for reporting.
             CreatorDeckSample sample = isSkipped ? filteredSample : flaggedSamples[flaggedIndex++];
-            if (sample.Platform is not string platform)
-            {
-                countedSamples.Add(sample);
-                continue;
-            }
-
-            (string Platform, string DeckId) deck = (platform, sample.DeckId);
+            (string? Platform, string DeckId) deck = (sample.Platform, sample.DeckId);
             // Why: Skips are platform observations, while a selection belongs to its exact cache row.
             CreatorDeckSelection? selection = cachedDecks.Contains(deck) ? selectionsByDeck.GetValueOrDefault(deck) : null;
-            if (!CreatorDeckSelection.IsDeckCounted(isSkipped, selection))
+            // Why: A cache ID collision can leave an undersized sample without a row to store its reason.
+            bool undersizedWithoutSelection = selection is null && StapleStripper.IsUndersized(sample.CardCount);
+            if (undersizedWithoutSelection || !CreatorDeckSelection.IsDeckCounted(isSkipped, selection))
             {
                 excludedDeckIds.Add(sample.DeckId);
             }

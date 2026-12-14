@@ -787,9 +787,10 @@ public sealed class CreatorProfileCoordinatorTests
 
         public Task<List<DeckEntry>> ImportAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
         {
-            // Why: Each deck has twenty unique names and no overlap, so selection is independent of near-precon filtering.
+            // Why: Each deck has 100 cards and shares only a basic land name with other decks.
             return Task.FromResult(Enumerable.Range(1, 20)
                 .Select(number => NewEntry($"Deck {urlOrDeckId} card {number}", "mainboard"))
+                .Append(NewEntry("Plains", "mainboard") with { Quantity = 80 })
                 .ToList());
         }
 
