@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
+using System.CommandLine.Parsing;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
@@ -80,9 +81,12 @@ internal sealed class AgentCommands : Command
             (context, request) =>
             {
                 var first = context.ParseResult.GetValueForArgument(revisionOrTool);
-                var positionalTool = context.ParseResult.GetValueForArgument(tool);
                 var optionRevision = context.ParseResult.GetValueForOption(observeRevision);
-                if ((positionalTool is null) == (optionRevision is null))
+                var positionalTool = optionRevision is null ? context.ParseResult.GetValueForArgument(tool) : null;
+                // Why: System.CommandLine beta4 can bind the second token to both positional arguments.
+                if (optionRevision is null
+                    ? positionalTool is null
+                    : context.ParseResult.CommandResult.Tokens.Count(token => token.Type == TokenType.Argument) != 2)
                 {
                     throw new AgentCommandException("Use observe with a positional revision ID or supply --revision with the tool.");
                 }
