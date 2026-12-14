@@ -1,11 +1,10 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using DeckFlow.Core.Normalization;
 
 namespace DeckFlow.Core.Knowledge;
 
 /// <summary>Builds the non-deck card lists from local Scryfall oracle card data.</summary>
-public static partial class NonDeckCardListGenerator
+public static class NonDeckCardListGenerator
 {
     /// <summary>Streams a Scryfall oracle_cards JSON array and returns both lists in ordinal order.</summary>
     public static async Task<(string[] Names, string[] RealCollisions)> GenerateAsync(
@@ -20,8 +19,10 @@ public static partial class NonDeckCardListGenerator
                 && faceArray.ValueKind == JsonValueKind.Array
                 ? faceArray.EnumerateArray()
                 : [];
-            var isNonDeck = NonDeckCardLayouts.ContainsExact(GetString(card, "layout"))
-                || HasTokenType(card) || faces.Any(HasTokenType);
+            var isNonDeck = NonDeckCardRules.IsNonDeck(
+                GetString(card, "layout"),
+                faces.Prepend(card).SelectMany(face => NonDeckCardRules.GetTypeWords(GetString(face, "type_line"))),
+                exactLayoutCase: true);
             if (!isNonDeck && GetString(card, "set_type") == "memorabilia")
             {
                 continue;
@@ -52,14 +53,8 @@ public static partial class NonDeckCardListGenerator
         }
     }
 
-    private static bool HasTokenType(JsonElement card) =>
-        GetString(card, "type_line") is { } typeLine && TokenWordRegex().IsMatch(typeLine);
-
     private static string? GetString(JsonElement card, string propertyName) =>
         card.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.String
             ? property.GetString()
             : null;
-
-    [GeneratedRegex(@"\bToken\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex TokenWordRegex();
 }
