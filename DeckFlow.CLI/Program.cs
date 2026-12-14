@@ -364,6 +364,7 @@ foreach (var command in new Command[]
     unblockVideoCommand,
     listBlockedCommand,
     NonDeckCardListsCommand.Create(),
+    NonDeckCardFactPurgeCommand.Create(),
     corpusResetCommand,
     distillCommand,
     contentKbCheckCommand,
