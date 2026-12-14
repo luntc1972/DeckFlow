@@ -2,6 +2,7 @@ using System.Data.Common;
 using Dapper;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Storage;
+using static DeckFlow.Core.Knowledge.ArchiveManifestSubtraction;
 
 namespace DeckFlow.Core.Knowledge;
 
@@ -21,9 +22,6 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
 {
     private const string Observations = "card_category_observations";
     private const string Totals = "card_deck_totals";
-    private const string CategoryArchive = "card_category_archive";
-    private const string CategoryDeckArchive = "card_category_deck_archive";
-    private const string DeckTotalsArchive = "card_deck_totals_archive";
     private const string Manifests = "deck_category_archive_manifest";
     private const string Summary = "card_category_summary";
     private const string Qualified = "card_category_qualified";
@@ -248,7 +246,9 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                         continue;
                     }
 
-                    await SubtractArchiveRowsAsync(stored.DeckQueueId, manifest, eligible).ConfigureAwait(false);
+                    await ArchiveManifestSubtraction.SubtractAsync(
+                        manifest, stored.DeckQueueId, ExecuteAsync, guard: true, includeCard: eligible.Contains,
+                        onCounts: (table, updated, deleted) => Record(table, updated: updated, deleted: deleted)).ConfigureAwait(false);
                     var changed = await ExecuteAsync("UPDATE deck_category_archive_manifest SET payload = @payload WHERE deck_queue_id = @deckQueueId;",
                         new { deckQueueId = stored.DeckQueueId, payload = filtered.Encode() }).ConfigureAwait(false);
                     rewritten += changed;
@@ -267,65 +267,6 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 + await DeleteFactsAsync(DeckTotalsArchive, ids).ConfigureAwait(false);
             return (rewritten, empty, leftovers);
         }
-
-        private async Task SubtractArchiveRowsAsync(long deckQueueId, DeckCategoryArchiveManifest manifest, HashSet<long> eligible)
-        {
-            foreach (var row in manifest.Totals.Where(row => eligible.Contains(row.CardId)))
-            {
-                if (row.DeckCount < 0)
-                {
-                    throw ArchiveDrift(deckQueueId, row.CardId, DeckTotalsArchive);
-                }
-
-                const string key = "card_id = @CardId AND board = @Board";
-                await SubtractAsync(DeckTotalsArchive, key, "deck_count = deck_count - @DeckCount", "deck_count >= @DeckCount",
-                    "deck_count <= 0", new { row.CardId, row.Board, row.DeckCount }, deckQueueId, row.CardId, row.DeckCount > 0).ConfigureAwait(false);
-            }
-
-            foreach (var row in manifest.Observations.Where(row => eligible.Contains(row.CardId)))
-            {
-                const string key = "card_id = @CardId AND category = @Category AND board = @Board";
-                await SubtractAsync(CategoryArchive, key, "raw_rows = raw_rows - 1", "raw_rows >= 1",
-                    "raw_rows <= 0", new { row.CardId, row.Category, row.Board }, deckQueueId, row.CardId, positive: true).ConfigureAwait(false);
-            }
-
-            foreach (var row in manifest.Contributions.Where(row => eligible.Contains(row.CardId)))
-            {
-                if (row.IncludedDeckCount < 0 || row.FallbackDeckCount < 0 || row.IncludedLabelRows < 0)
-                {
-                    throw ArchiveDrift(deckQueueId, row.CardId, CategoryDeckArchive);
-                }
-
-                const string key = "card_id = @CardId AND canonical_category = @CanonicalCategory AND board = @Board";
-                await SubtractAsync(CategoryDeckArchive, key,
-                    "included_deck_count = included_deck_count - @IncludedDeckCount, fallback_deck_count = fallback_deck_count - @FallbackDeckCount, included_label_rows = included_label_rows - @IncludedLabelRows",
-                    "included_deck_count >= @IncludedDeckCount AND fallback_deck_count >= @FallbackDeckCount AND included_label_rows >= @IncludedLabelRows",
-                    "included_deck_count <= 0 AND fallback_deck_count <= 0 AND included_label_rows <= 0",
-                    new { row.CardId, row.CanonicalCategory, row.Board, row.IncludedDeckCount, row.FallbackDeckCount, row.IncludedLabelRows },
-                    deckQueueId, row.CardId, row.IncludedDeckCount > 0 || row.FallbackDeckCount > 0 || row.IncludedLabelRows > 0).ConfigureAwait(false);
-            }
-        }
-
-        private async Task SubtractAsync(string table, string key, string subtraction, string sufficient, string exhausted,
-            object parameters, long deckQueueId, long cardId, bool positive)
-        {
-            var changed = await ExecuteAsync($"UPDATE {table} SET {subtraction} WHERE {key} AND {sufficient};", parameters).ConfigureAwait(false);
-            if (changed == 0)
-            {
-                if (positive)
-                {
-                    throw ArchiveDrift(deckQueueId, cardId, table);
-                }
-                return;
-            }
-
-            Record(table, updated: changed);
-            var deleted = await ExecuteAsync($"DELETE FROM {table} WHERE {key} AND {exhausted};", parameters).ConfigureAwait(false);
-            Record(table, deleted: deleted);
-        }
-
-        private static InvalidOperationException ArchiveDrift(long deckQueueId, long cardId, string table) =>
-            new($"Archive aggregate drift in {table} for deck_queue_id {deckQueueId}, card_id {cardId}.");
 
         public async Task PurgeLiveAsync(long[] ids)
         {
