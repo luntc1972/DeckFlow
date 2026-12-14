@@ -228,7 +228,7 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
                 GoldfishExecutions++;
                 var state = State;
                 Assert.True(AgentGoldfishSettingsValidator.TryValidate(state.RunSpec.ToolSettings,
-                    state.RunSpec.Constraints.RequiredPackages, out var settings, out _));
+                    state.RunSpec.Constraints.RequiredPackages, out var settings, out var rejection));
                 var revision = ReadRevision(_observingRevisionId);
                 data = AgentAnalyzeWorkflowFixture.Simulate(revision, state.RunSpec.Constraints.RequiredPackages[0], settings!);
             }
