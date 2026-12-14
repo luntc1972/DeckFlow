@@ -54,7 +54,10 @@ public sealed partial class AgentObservationSession
 
                     foreach (var row in fetched)
                     {
-                        rows.Add(row.CanonicalId, row);
+                        if (row.CanonicalId is Guid canonicalId)
+                        {
+                            rows.Add(canonicalId, row);
+                        }
                     }
                 }
             }
