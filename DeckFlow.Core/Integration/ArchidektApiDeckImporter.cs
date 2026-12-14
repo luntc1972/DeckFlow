@@ -306,20 +306,14 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
     /// <param name="oracleCard">The Archidekt oracle card object.</param>
     private static bool IsNonDeckCard(JsonElement oracleCard)
     {
-        // Why: Role tokens can use the flip layout, and art-series cards can omit Token from their types.
-        if (oracleCard.TryGetProperty("types", out var types) && types.ValueKind == JsonValueKind.Array
-            && types.EnumerateArray().Any(type => type.ValueKind == JsonValueKind.String
-                && string.Equals(type.GetString(), "Token", StringComparison.OrdinalIgnoreCase)))
-        {
-            return true;
-        }
+        IEnumerable<string?> listedTypes = oracleCard.TryGetProperty("types", out var types) && types.ValueKind == JsonValueKind.Array
+            ? types.EnumerateArray().Where(type => type.ValueKind == JsonValueKind.String).Select(type => type.GetString())
+            : [];
+        var layout = oracleCard.TryGetProperty("layout", out var layoutValue) && layoutValue.ValueKind == JsonValueKind.String
+            ? layoutValue.GetString()
+            : null;
 
-        if (!oracleCard.TryGetProperty("layout", out var layout) || layout.ValueKind != JsonValueKind.String)
-        {
-            return false;
-        }
-
-        return NonDeckCardLayouts.Contains(layout.GetString() ?? string.Empty);
+        return NonDeckCardRules.IsNonDeck(layout, listedTypes);
     }
 
     /// <summary>
