@@ -12,7 +12,7 @@ using Npgsql;
 namespace DeckFlow.Core.Tests.Knowledge;
 
 /// <summary>Verifies non-deck card fact purging on SQLite and PostgreSQL.</summary>
-public sealed class NonDeckCardFactPurgeTests
+public sealed partial class NonDeckCardFactPurgeTests
 {
     private static readonly string[] FactTables =
     [
