@@ -19,6 +19,29 @@ public enum NonDeckCardFactPurgeMode
 /// <param name="connectionInfo">Identifies the database provider used by the open connection.</param>
 public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connectionInfo)
 {
+    private const string Observations = "card_category_observations";
+    private const string Totals = "card_deck_totals";
+    private const string CategoryArchive = "card_category_archive";
+    private const string CategoryDeckArchive = "card_category_deck_archive";
+    private const string DeckTotalsArchive = "card_deck_totals_archive";
+    private const string Manifests = "deck_category_archive_manifest";
+    private const string Summary = "card_category_summary";
+    private const string Qualified = "card_category_qualified";
+    private const string Queue = "deck_queue";
+
+    internal static IReadOnlyList<string> HandledTables { get; } =
+    [
+        Observations,
+        Totals,
+        CategoryArchive,
+        CategoryDeckArchive,
+        DeckTotalsArchive,
+        Manifests,
+        Summary,
+        Qualified,
+        Queue,
+    ];
+
     private readonly bool _isPostgres = connectionInfo.IsPostgres;
 
     internal Action? BeforeQualifiedPurge { get; init; }
@@ -98,29 +121,11 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
     private sealed class PurgeTransaction(
         DbConnection connection, DbTransaction transaction, bool isPostgres, CancellationToken cancellationToken)
     {
-        private const string Observations = "card_category_observations";
-        private const string Totals = "card_deck_totals";
-        private const string CategoryArchive = "card_category_archive";
-        private const string CategoryDeckArchive = "card_category_deck_archive";
-        private const string DeckTotalsArchive = "card_deck_totals_archive";
-        private const string Manifests = "deck_category_archive_manifest";
-        private const string Summary = "card_category_summary";
-        private const string Qualified = "card_category_qualified";
-        private const string Queue = "deck_queue";
         private const int QueueBatchSize = 500;
 
-        public SortedDictionary<string, NonDeckCardPurgeTableCount> TableCounts { get; } = new(StringComparer.Ordinal)
-        {
-            [Observations] = new(0, 0),
-            [Totals] = new(0, 0),
-            [CategoryArchive] = new(0, 0),
-            [CategoryDeckArchive] = new(0, 0),
-            [DeckTotalsArchive] = new(0, 0),
-            [Manifests] = new(0, 0),
-            [Summary] = new(0, 0),
-            [Qualified] = new(0, 0),
-            [Queue] = new(0, 0),
-        };
+        public SortedDictionary<string, NonDeckCardPurgeTableCount> TableCounts { get; } =
+            new(HandledTables.ToDictionary(table => table, _ => new NonDeckCardPurgeTableCount(0, 0)),
+                StringComparer.Ordinal);
 
         private string CardMembership => isPostgres ? "= ANY(@ids)" : "IN @ids";
 
@@ -206,7 +211,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 }
             }
 
-            RecordUpdated(Queue, filled);
+            Record(Queue, updated: filled);
             return filled;
         }
 
@@ -256,7 +261,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 lastDeckQueueId = page[^1].DeckQueueId;
             }
 
-            RecordUpdated(Manifests, rewritten);
+            Record(Manifests, updated: rewritten);
             var leftovers = await DeleteFactsAsync(CategoryArchive, ids).ConfigureAwait(false)
                 + await DeleteFactsAsync(CategoryDeckArchive, ids).ConfigureAwait(false)
                 + await DeleteFactsAsync(DeckTotalsArchive, ids).ConfigureAwait(false);
@@ -314,9 +319,9 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 return;
             }
 
-            RecordUpdated(table, changed);
+            Record(table, updated: changed);
             var deleted = await ExecuteAsync($"DELETE FROM {table} WHERE {key} AND {exhausted};", parameters).ConfigureAwait(false);
-            RecordDeleted(table, deleted);
+            Record(table, deleted: deleted);
         }
 
         private static InvalidOperationException ArchiveDrift(long deckQueueId, long cardId, string table) =>
@@ -341,7 +346,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             {
                 var updated = await DeckQueueRepository.RecomputeStoredLiveRowsMarkerAsync(connection, transaction, batch,
                     isPostgres, cancellationToken).ConfigureAwait(false);
-                RecordUpdated(Queue, updated);
+                Record(Queue, updated: updated);
             }
         }
 
@@ -355,20 +360,14 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         private async Task<int> DeleteFactsAsync(string table, long[] ids)
         {
             var deleted = await ExecuteAsync($"DELETE FROM {table} WHERE card_id {CardMembership};", new { ids }).ConfigureAwait(false);
-            RecordDeleted(table, deleted);
+            Record(table, deleted: deleted);
             return deleted;
         }
 
-        private void RecordUpdated(string table, int affected)
+        private void Record(string table, int deleted = 0, int updated = 0)
         {
             var count = TableCounts[table];
-            TableCounts[table] = count with { Updated = count.Updated + affected };
-        }
-
-        private void RecordDeleted(string table, int affected)
-        {
-            var count = TableCounts[table];
-            TableCounts[table] = count with { Deleted = count.Deleted + affected };
+            TableCounts[table] = count with { Deleted = count.Deleted + deleted, Updated = count.Updated + updated };
         }
 
         public Task<int> ExecuteAsync(string sql, object? parameters = null) => connection.ExecuteAsync(Command(sql, parameters));
