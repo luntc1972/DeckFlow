@@ -127,7 +127,9 @@ internal sealed class AgentCommandSession(
         var store = services.GetRequiredService<AgentRunStore>();
         var catalog = ReadCatalog(store, state);
         var identities = catalog.Names.ToDictionary(pair => pair.Value, pair => catalog.Identity(pair.Key), StringComparer.Ordinal);
-        var names = AgentObservationSession.CheckImportNames(input.Commanders.Concat(input.Cards).Select(card => card.Name), identities);
+        var observation = new AgentObservationSession(store, request.RunId!, _dataDir!, null, clock, getEnvironment);
+        var names = observation.CheckImportNames(
+            input.Commanders.Concat(input.Cards).Select(card => card.Name).ToArray(), identities);
         if (names.Error is { } error)
         {
             throw new AgentCommandException(names.Diagnostic!, error);
