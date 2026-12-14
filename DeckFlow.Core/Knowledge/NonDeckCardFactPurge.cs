@@ -232,18 +232,18 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 foreach (var stored in page)
                 {
                     var manifest = DeckCategoryArchiveManifest.Decode(stored.FormatVersion, stored.Payload);
-                    if (!manifest.Observations.Any(row => eligible.Contains(row.CardId)) &&
-                        !manifest.Totals.Any(row => eligible.Contains(row.CardId)) &&
-                        !manifest.Contributions.Any(row => eligible.Contains(row.CardId)))
+                    var filtered = new DeckCategoryArchiveManifest(
+                        manifest.Observations.Where(row => !eligible.Contains(row.CardId)).ToArray(),
+                        manifest.Totals.Where(row => !eligible.Contains(row.CardId)).ToArray(),
+                        manifest.Contributions.Where(row => !eligible.Contains(row.CardId)).ToArray());
+                    if (filtered.Observations.Count == manifest.Observations.Count
+                        && filtered.Totals.Count == manifest.Totals.Count
+                        && filtered.Contributions.Count == manifest.Contributions.Count)
                     {
                         continue;
                     }
 
                     await SubtractArchiveRowsAsync(stored.DeckQueueId, manifest, eligible).ConfigureAwait(false);
-                    var filtered = new DeckCategoryArchiveManifest(
-                        manifest.Observations.Where(row => !eligible.Contains(row.CardId)).ToArray(),
-                        manifest.Totals.Where(row => !eligible.Contains(row.CardId)).ToArray(),
-                        manifest.Contributions.Where(row => !eligible.Contains(row.CardId)).ToArray());
                     var changed = await ExecuteAsync("UPDATE deck_category_archive_manifest SET payload = @payload WHERE deck_queue_id = @deckQueueId;",
                         new { deckQueueId = stored.DeckQueueId, payload = filtered.Encode() }).ConfigureAwait(false);
                     rewritten += changed;
