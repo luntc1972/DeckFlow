@@ -1,5 +1,12 @@
+using System.CommandLine;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using DeckFlow.CLI.Agent;
+using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Modular;
+using DeckFlow.Web.Services.Modular;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.Agent;
@@ -437,6 +444,293 @@ public sealed class AgentGoldfishTests
         Assert.True(result.Turns[0].Castable);
         Assert.Equal(1, result.Turns[0].ManaAvailable);
         Assert.Equal(0, result.Turns[0].ManaRemaining);
+    }
+
+    [Fact]
+    public async Task Goldfish_SealedSettings_FixedBeforeCallUnchangeable()
+    {
+        using var run = new GoldfishFixture();
+        await run.InitAsync(GoldfishParameters(trials: "3", maxTurn: "4"), seed: 17);
+        var statePath = Path.Combine(run.Root, "agent-runs", run.RunId, "state.json");
+        var original = File.ReadAllBytes(statePath);
+        var tampered = JsonNode.Parse(original)!;
+        tampered["payload"]!["runSpec"]!["toolSettings"]!["parameters"]![AgentGoldfishSettings.TrialsParameter] = "9";
+        try
+        {
+            File.WriteAllText(statePath, tampered.ToJsonString());
+            var (code, output) = await run.ObserveAsync();
+            Assert.Equal(AgentCommandExitCodes.Rejected, code);
+            Assert.Equal(nameof(AgentErrorCode.StateCorrupt), output.GetProperty("error").GetProperty("code").GetString());
+            Assert.Equal(0, run.ProviderCalls);
+            Assert.Equal(tampered.ToJsonString(), File.ReadAllText(statePath));
+        }
+        finally
+        {
+            File.WriteAllBytes(statePath, original);
+        }
+
+        AssertGoldfishUncharged(run);
+        foreach (var args in new[] { new[] { "--role", "ramp" }, new[] { "--against", run.RevisionId.ToString("D") } })
+        {
+            var (code, output) = await run.ObserveAsync(args);
+            Assert.Equal(AgentCommandExitCodes.Rejected, code);
+            Assert.Equal(nameof(AgentErrorCode.InvalidRunInput), output.GetProperty("error").GetProperty("code").GetString());
+            AssertGoldfishUncharged(run);
+        }
+
+        var (overrideCode, _) = await run.ObserveAsync("--trials", "9");
+        Assert.Equal(AgentCommandExitCodes.MalformedInput, overrideCode);
+        AssertGoldfishUncharged(run);
+
+        var sealedSettings = run.State.RunSpec.ToolSettings;
+        var result = Assert.IsType<AgentGoldfishResult>((await run.ObserveSuccessfullyAsync()).Result);
+        Assert.Equal(sealedSettings.Parameters[AgentGoldfishSettings.PackageParameter], result.PackageId);
+        Assert.Equal(sealedSettings.Parameters[AgentGoldfishSettings.TrialsParameter], result.TrialCount.ToString());
+        Assert.Equal(sealedSettings.Parameters[AgentGoldfishSettings.MaxTurnParameter], result.MaximumTurn.ToString());
+        Assert.Equal(sealedSettings.Seed!.Value, result.SeedBlock);
+    }
+
+    [Fact]
+    public async Task Goldfish_SettingsBounds_InclusiveLimits()
+    {
+        foreach (var (trials, maxTurn) in new[] { ("2", "20"), ("20000", "1") })
+        {
+            using var run = new GoldfishFixture();
+            await run.InitAsync(GoldfishParameters(trials, maxTurn));
+            var result = Assert.IsType<AgentGoldfishResult>((await run.ObserveSuccessfullyAsync()).Result);
+            Assert.Equal(trials, result.TrialCount.ToString());
+            Assert.Equal(maxTurn, result.MaximumTurn.ToString());
+        }
+
+        foreach (var (trials, maxTurn) in new[] { ("1", "1"), ("20001", "1"), ("2", "0"), ("2", "21") })
+        {
+            using var run = new GoldfishFixture();
+            await run.InitAsync(GoldfishParameters(trials, maxTurn));
+            await AssertInvalidGoldfishSettingsAsync(run);
+        }
+    }
+
+    [Fact]
+    public async Task Goldfish_InvalidSettings_PreflightRejectedUncharged()
+    {
+        using var absent = new GoldfishFixture();
+        await absent.InitAsync(GoldfishParameters(package: null));
+        await AssertInvalidGoldfishSettingsAsync(absent);
+
+        using var unknown = new GoldfishFixture();
+        await unknown.InitAsync(GoldfishParameters(package: "unknown"));
+        await AssertInvalidGoldfishSettingsAsync(unknown);
+
+        using var noSeed = new GoldfishFixture();
+        await noSeed.InitAsync(GoldfishParameters(), seed: null);
+        await AssertInvalidGoldfishSettingsAsync(noSeed);
+
+        using var fractional = new GoldfishFixture();
+        await fractional.InitAsync(GoldfishParameters(trials: "2.5"));
+        await AssertInvalidGoldfishSettingsAsync(fractional);
+    }
+
+    [Fact]
+    public async Task Goldfish_ProdSealedRun_OneChargedObserveSourceUnchanged()
+    {
+        using var run = new GoldfishFixture();
+        await run.InitAsync(GoldfishParameters(), knowledgeSource: AgentProvider.ProductionCategories);
+        var sourceBefore = run.State.ObservationSource;
+        var evidence = await run.ObserveSuccessfullyAsync();
+        var state = run.State;
+        var reservation = Assert.Single(state.Reservations);
+        Assert.Equal(AgentOperation.Observe, reservation.Operation);
+        Assert.Equal(AgentReservationStatus.Succeeded, reservation.Status);
+        Assert.Equal(1, state.GetChargedCost().Observations);
+        Assert.Equal(0, state.GetChargedCost().Proposals);
+        Assert.Equal(sourceBefore, state.ObservationSource);
+        Assert.Equal(AgentProvider.ProductionCategories, state.RunSpec.Authorization.KnowledgeSource);
+        Assert.Equal("prod", evidence.Fingerprint.Source);
+        Assert.Equal("goldfish", evidence.Tool);
+        Assert.Equal(AgentGoldfishSimulator.SimulatorVersion, evidence.SolverVersion);
+        Assert.False(string.IsNullOrWhiteSpace(evidence.ParameterHash));
+        var result = Assert.IsType<AgentGoldfishResult>(evidence.Result);
+        Assert.False(string.IsNullOrWhiteSpace(result.InputFingerprint));
+        Assert.Equal(result.InputFingerprint, evidence.Fingerprint.LocalVersion);
+        Assert.Equal(run.RevisionId.ToString("D"), result.VersionLabel);
+        Assert.InRange(run.ProviderCalls, 1, AgentCostTable.MaxDeckToolNestedRequests);
+        Assert.Equal(2, Assert.Single(run.FetchedBatches).Count);
+    }
+
+    private static Dictionary<string, string> GoldfishParameters(string trials = "2", string maxTurn = "1", string? package = "island")
+    {
+        var parameters = new Dictionary<string, string>
+        {
+            [AgentGoldfishSettings.TrialsParameter] = trials,
+            [AgentGoldfishSettings.MaxTurnParameter] = maxTurn
+        };
+        if (package is not null)
+        {
+            parameters.Add(AgentGoldfishSettings.PackageParameter, package);
+        }
+
+        return parameters;
+    }
+
+    private static async Task AssertInvalidGoldfishSettingsAsync(GoldfishFixture run)
+    {
+        var (code, output) = await run.ObserveAsync();
+        Assert.Equal(AgentCommandExitCodes.Rejected, code);
+        Assert.Equal(nameof(AgentErrorCode.InvalidRunInput), output.GetProperty("error").GetProperty("code").GetString());
+        AssertGoldfishUncharged(run);
+    }
+
+    private static void AssertGoldfishUncharged(GoldfishFixture run)
+    {
+        var state = run.State;
+        Assert.Empty(state.Reservations);
+        Assert.Equal(0, state.GetChargedCost().Observations);
+        Assert.Equal(0, state.GetChargedCost().Proposals);
+        Assert.Equal(0, run.ProviderCalls);
+    }
+
+    private sealed class GoldfishFixture : IDisposable
+    {
+        private static readonly Guid CommanderId = new(1, 0, 0, new byte[8]);
+        private static readonly Guid IslandId = new(2, 0, 0, new byte[8]);
+        private static readonly TimeProvider Clock = new FixedClock();
+        private readonly FixtureFacts _facts = new();
+
+        internal string Root { get; } = Directory.CreateTempSubdirectory("deckflow-agent-goldfish-").FullName;
+        internal string RunId { get; private set; } = string.Empty;
+        internal Guid RevisionId { get; private set; }
+        internal IReadOnlyList<IReadOnlyList<Guid>> FetchedBatches => _facts.FetchedBatches;
+        internal int ProviderCalls => FetchedBatches.Count;
+        internal AgentRunState State => AgentCommandException.Require(new AgentRunStore(Root, new Probe(), Clock).Open(RunId));
+
+        internal async Task InitAsync(IReadOnlyDictionary<string, string> parameters, int? seed = 7,
+            AgentProvider knowledgeSource = AgentProvider.Local)
+        {
+            var island = new AgentCardQuantity { CardId = IslandId, Quantity = 1 };
+            var spec = new AgentCommandRunSpec
+            {
+                SchemaVersion = 1,
+                Mode = AgentMode.Trim,
+                PoolMode = AgentPoolMode.OriginalOnly,
+                Commanders = [new AgentCommanderSlot { CardId = CommanderId, Slot = 1 }],
+                InitialDeck = [new AgentCardQuantity { CardId = CommanderId, Zone = AgentZone.CommandZone, Quantity = 1 }, island],
+                Constraints = new AgentConstraints
+                {
+                    RequiredPackages = [new AgentRequiredPackage { Id = "island", Cards = [island] }]
+                },
+                KnowledgeSource = knowledgeSource,
+                Providers = knowledgeSource == AgentProvider.ProductionCategories
+                    ? [new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardId] },
+                        new AgentProviderPermission { Provider = AgentProvider.ProductionCategories, AllowedData = [AgentProviderData.CardName] }]
+                    : [new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardId] }],
+                ToolSettings = new AgentToolSettings { Parameters = parameters, Seed = seed },
+                CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
+                {
+                    [CommanderId] = new() { Name = "Fixture Commander" },
+                    [IslandId] = new() { Name = "Island" }
+                }
+            };
+            var specPath = Path.Combine(Root, "spec.json");
+            var budgetPath = Path.Combine(Root, "budget.json");
+            File.WriteAllText(specPath, JsonSerializer.Serialize(spec, AgentCommandJson.Output));
+            File.WriteAllText(budgetPath, """{"observations":10,"proposals":10,"acceptedRevisions":6,"durationMinutes":20}""");
+            var (code, output) = await InvokeAsync("init", specPath, budgetPath);
+            Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+            RunId = output.GetProperty("runId").GetString()!;
+            RevisionId = output.GetProperty("revisionId").GetGuid();
+            _facts.FetchedBatches.Clear();
+        }
+
+        internal Task<(int Code, JsonElement Output)> ObserveAsync(params string[] args) =>
+            InvokeAsync(["observe", RunId, RevisionId.ToString("D"), "goldfish", .. args]);
+
+        internal async Task<AgentEvidence<AgentGoldfishResult>> ObserveSuccessfullyAsync()
+        {
+            var (code, output) = await ObserveAsync();
+            Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+            return Assert.IsType<AgentEvidence<AgentGoldfishResult>>(
+                output.GetProperty("data").Deserialize<AgentEvidence<AgentGoldfishResult>>(AgentCommandJson.Output));
+        }
+
+        private async Task<(int Code, JsonElement Output)> InvokeAsync(params string[] args)
+        {
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+            var root = new RootCommand
+            {
+                AgentCommands.Build(name => name == "MTG_DATA_DIR" ? Root : null, stdout, stderr, TextReader.Null,
+                    Clock, new Probe(), CreateObservation, BuildCardResolutionServices)
+            };
+            var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", .. args]);
+            Assert.Equal(string.Empty, stderr.ToString());
+            using var json = JsonDocument.Parse(stdout.ToString());
+            return (code, json.RootElement.Clone());
+        }
+
+        private AgentObservationSession CreateObservation(AgentRunStore store, string runId, string root) =>
+            new(store, runId, root, null, Clock, _ => null, async (invocation, invoke, _, token) =>
+            {
+                Assert.Equal(AgentKnowledgeSource.Local, invocation.KnowledgeSource);
+                using var services = BuildCardResolutionServices();
+                var outcome = await invoke(services, token);
+                return new AgentToolEnvelope
+                {
+                    Ok = outcome.ErrorMessage is null,
+                    Tool = invocation.Tool,
+                    KnowledgeSource = "local",
+                    Data = outcome.Data
+                };
+            });
+
+        private ServiceProvider BuildCardResolutionServices() => new ServiceCollection()
+            .AddSingleton<IAgentCommanderFacts>(_facts)
+            .AddSingleton<IAgentCardFacts>(_facts)
+            .AddSingleton<IModularCardLegalityResolver>(_facts)
+            .BuildServiceProvider();
+
+        public void Dispose() => Directory.Delete(Root, recursive: true);
+
+        private sealed class FixtureFacts : IAgentCommanderFacts, IAgentCardFacts, IModularCardLegalityResolver, IModularCardLegalityCatalog
+        {
+            internal List<IReadOnlyList<Guid>> FetchedBatches { get; } = [];
+
+            public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == CommanderId
+                ? new AgentCommanderFacts { TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = [] }
+                : null;
+
+            public Task<IReadOnlyList<AgentCardFacts>?> ResolveAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
+            {
+                FetchedBatches.Add(ids.ToArray());
+                IReadOnlyList<AgentCardFacts> facts = ids.Select(id => id == IslandId
+                    ? new AgentCardFacts { CardId = id, Name = "Island", TypeLine = "Basic Land — Island", OracleText = "{T}: Add {U}." }
+                    : new AgentCardFacts { CardId = id, Name = "Fixture Commander", TypeLine = "Legendary Creature — Human", ManaCost = "{U}", OracleText = "" })
+                    .ToArray();
+                return Task.FromResult<IReadOnlyList<AgentCardFacts>?>(facts);
+            }
+
+            public Task<AgentCardRulings?> GetRulingsAsync(Guid canonicalId, CancellationToken cancellationToken) =>
+                throw new InvalidOperationException("Goldfish does not fetch rulings.");
+
+            public Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> names, CancellationToken cancellationToken) =>
+                Task.FromResult<IModularCardLegalityCatalog>(this);
+
+            public ModularCardLegalityFacts GetFacts(string normalizedCardName) => new()
+            {
+                ColorIdentity = ["U"],
+                IsBanned = false,
+                IsSingletonExempt = normalizedCardName == AgentCommandCardCatalog.Normalize("Island")
+            };
+        }
+
+        private sealed class Probe : IAgentRunRootProbe
+        {
+            public AgentRunRootVolume GetVolume(string fullPath) => AgentRunRootVolume.LocalFixedNtfs;
+        }
+
+        private sealed class FixedClock : TimeProvider
+        {
+            public override DateTimeOffset GetUtcNow() => new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        }
     }
 
     private static AgentGoldfishDeckCard Card(

@@ -140,10 +140,11 @@ public sealed partial class AgentRunStore
     public AgentRunStoreResult<AgentReservation> Reserve(string runId, AgentOperation operation) =>
         Reserve(runId, operation, source: null, expectedRevisionId: null, canonicalNames: null);
 
-    /// <summary>Reserves an observation and binds or verifies its source context atomically.</summary>
+    /// <summary>Reserves an observation, verifies its source context, and optionally binds that context.</summary>
     public AgentRunStoreResult<AgentReservation> Reserve(
-        string runId, AgentOperation operation, AgentObservationSourceContext source, Guid expectedRevisionId) =>
-        Reserve(runId, operation, source, expectedRevisionId, canonicalNames: null);
+        string runId, AgentOperation operation, AgentObservationSourceContext source, Guid expectedRevisionId,
+        bool bindObservationSource = true) =>
+        Reserve(runId, operation, source, expectedRevisionId, canonicalNames: null, bindObservationSource: bindObservationSource);
 
     /// <summary>Checks the current revision's sealed Game Changer cap before reserving a proposal.</summary>
     public AgentRunStoreResult<AgentReservation> ReservePreview(
@@ -155,7 +156,8 @@ public sealed partial class AgentRunStore
         AgentOperation operation,
         AgentObservationSourceContext? source,
         Guid? expectedRevisionId,
-        IReadOnlyDictionary<Guid, string>? canonicalNames)
+        IReadOnlyDictionary<Guid, string>? canonicalNames,
+        bool bindObservationSource = true)
     {
         string? diagnostic = null;
         var result = Update(runId, (runDirectory, state) =>
@@ -213,7 +215,7 @@ public sealed partial class AgentRunStore
             var reservation = CreateReservation(state, operation, _timeProvider.GetUtcNow());
             return state with
             {
-                ObservationSource = state.ObservationSource ?? source,
+                ObservationSource = state.ObservationSource ?? (bindObservationSource ? source : null),
                 Reservations = [.. state.Reservations, reservation],
             };
         });

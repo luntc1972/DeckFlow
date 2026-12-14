@@ -130,17 +130,8 @@ public sealed partial class AgentObservationSession
                 AgentErrorCode.UnsupportedProvider);
         }
 
-        var cacheScope = Hash(new
-        {
-            evidence.SchemaVersion,
-            evidence.Tool,
-            evidence.DeckRevisionId,
-            evidence.IntentRevisionId,
-            evidence.Settings,
-            SourceFingerprint = CardFactsSource,
-            includeRulings,
-        });
-        var keys = distinctIds.ToDictionary(id => id, id => Hash(new { id, cacheScope }));
+        var keys = CardFactsCacheKeys(distinctIds, evidence.DeckRevisionId, evidence.IntentRevisionId,
+            evidence.Settings, includeRulings);
         var latest = _store.Open(_runId);
         if (latest.Value is not { } current)
         {
@@ -224,6 +215,22 @@ public sealed partial class AgentObservationSession
         };
     }
 
+    private static Dictionary<Guid, string> CardFactsCacheKeys(IEnumerable<Guid> ids, Guid deckRevisionId,
+        Guid intentRevisionId, AgentToolSettings settings, bool includeRulings)
+    {
+        var cacheScope = Hash(new
+        {
+            SchemaVersion = CardFactsSchemaVersion,
+            Tool = CardFactsTool,
+            DeckRevisionId = deckRevisionId,
+            IntentRevisionId = intentRevisionId,
+            Settings = settings,
+            SourceFingerprint = CardFactsSource,
+            includeRulings,
+        });
+        return ids.ToDictionary(id => id, id => Hash(new { id, cacheScope }));
+    }
+
     private Dictionary<Guid, AgentCardFactEvidence> ReadCardFactsCache(
         AgentRunState state, IReadOnlyDictionary<Guid, string> keys)
     {
@@ -261,9 +268,9 @@ public sealed partial class AgentObservationSession
     }
 
     private static async Task<IReadOnlyList<AgentCardFactEvidence>?> FetchCardFactsAsync(
-        IAgentCardFacts source, IReadOnlyList<Guid> ids, bool includeRulings, Action countRequest, CancellationToken cancellationToken)
+        IAgentCardFacts source, IReadOnlyList<Guid> ids, bool includeRulings, Action? countRequest, CancellationToken cancellationToken)
     {
-        countRequest();
+        countRequest?.Invoke();
         var received = await source.ResolveAsync(ids, cancellationToken);
         if (received is null)
         {
@@ -283,7 +290,7 @@ public sealed partial class AgentObservationSession
             if (includeRulings)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                countRequest();
+                countRequest?.Invoke();
                 rulings = await source.GetRulingsAsync(facts.CardId, cancellationToken);
             }
 

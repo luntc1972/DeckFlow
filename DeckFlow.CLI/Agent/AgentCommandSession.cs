@@ -254,7 +254,7 @@ internal sealed class AgentCommandSession(
     internal async Task<object?> ObserveAsync(Request request, string tool, Guid revisionId, string? role, CancellationToken cancellationToken, string? against = null)
     {
         request.RevisionId = revisionId;
-        if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover or "spellbook")
+        if (tool is not (AgentObservationSession.CommanderCategories or AgentObservationSession.Discover or "spellbook" or AgentObservationSession.Goldfish)
             && !AgentObservationSession.IsDeckTool(tool))
         {
             throw new AgentCommandException("The observation tool is not supported.", AgentErrorCode.ObservationUnsupported);
@@ -263,7 +263,8 @@ internal sealed class AgentCommandSession(
         var state = request.State!;
         if (tool != AgentObservationSession.Discover && role is not null)
         {
-            throw new AgentCommandException("--role is supported only for discover.");
+            throw new AgentCommandException("--role is supported only for discover.",
+                tool == AgentObservationSession.Goldfish ? AgentErrorCode.InvalidRunInput : null);
         }
 
         Guid? againstId = null;
@@ -278,7 +279,17 @@ internal sealed class AgentCommandSession(
         }
         else if (against is not null)
         {
-            throw new AgentCommandException("--against is supported only for compare and diff.");
+            throw new AgentCommandException("--against is supported only for compare and diff.",
+                tool == AgentObservationSession.Goldfish ? AgentErrorCode.InvalidRunInput : null);
+        }
+
+        AgentGoldfishSettings? goldfishSettings = null;
+        if (tool == AgentObservationSession.Goldfish
+            && !AgentGoldfishSettingsValidator.TryValidate(state.RunSpec.ToolSettings,
+                state.RunSpec.Constraints.RequiredPackages, out goldfishSettings, out var rejection))
+        {
+            throw new AgentCommandException($"Invalid sealed goldfish setting '{rejection.ParameterName}' ({rejection.Reason}).",
+                AgentErrorCode.InvalidRunInput);
         }
 
         CheckBudget(state);
@@ -318,6 +329,12 @@ internal sealed class AgentCommandSession(
         var source = state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local
             ? AgentKnowledgeSource.Local
             : AgentKnowledgeSource.Prod;
+        if (goldfishSettings is not null)
+        {
+            return AgentCommandException.Require(await observation.ObserveGoldfishAsync(
+                source, state, revision, goldfishSettings, cancellationToken));
+        }
+
         var commanderNames = state.RunSpec.Commanders.OrderBy(commander => commander.Slot)
             .Where(commander => revision.Entries.Any(entry => entry.CardId == commander.CardId && entry.Zone == AgentZone.CommandZone))
             .Select(commander => catalog.Names[commander.CardId]).ToArray();

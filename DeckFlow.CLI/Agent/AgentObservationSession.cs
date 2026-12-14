@@ -216,7 +216,7 @@ public sealed partial class AgentObservationSession
         Func<string?>? suppressedInput = null)
         where TRaw : class where T : class
     {
-        if (tool is not (CommanderCategories or Discover or Spellbook) && !IsDeckTool(tool))
+        if (tool is not (CommanderCategories or Discover or Spellbook or Goldfish) && !IsDeckTool(tool))
         {
             return Failure<T>(AgentErrorCode.ObservationUnsupported);
         }
@@ -246,7 +246,8 @@ public sealed partial class AgentObservationSession
 
         var discovers = tool == Discover;
         var usesSpellbook = tool == Spellbook;
-        var deckTool = IsDeckTool(tool);
+        var goldfish = tool == Goldfish;
+        var deckTool = goldfish || IsDeckTool(tool);
         var usesKnowledge = !usesSpellbook && (!deckTool || UsesDeckToolKnowledge(tool));
         var needsProductionKnowledge = usesKnowledge && source == AgentKnowledgeSource.Prod;
         var allowsProductionKnowledge = deckTool && tool != "category-suggest"
@@ -260,7 +261,7 @@ public sealed partial class AgentObservationSession
             return Failure<T>(AgentErrorCode.UnsupportedProvider);
         }
 
-        var context = SourceContext(authorization);
+        var context = (goldfish ? state.ObservationSource : null) ?? SourceContext(authorization);
         var endpoint = context.RemoteEndpoint;
         var revisionResult = _store.ReadRevision(_runId, state.CurrentRevisionId);
         if (revisionResult.Value is not { } revision)
@@ -275,7 +276,8 @@ public sealed partial class AgentObservationSession
         }
 
         var parameterHash = Hash(parameters);
-        var reserved = _store.Reserve(_runId, AgentOperation.Observe, context, revision.RevisionId);
+        var reserved = _store.Reserve(_runId, AgentOperation.Observe, context, revision.RevisionId,
+            bindObservationSource: !goldfish);
         if (reserved.Value is not { } reservation)
         {
             return Failure<T>(reserved.Error!.Value);
@@ -297,6 +299,7 @@ public sealed partial class AgentObservationSession
             DeckRevisionId = revision.RevisionId,
             IntentRevisionId = revision.IntentRevisionId,
             ParameterHash = parameterHash,
+            SolverVersion = goldfish ? AgentGoldfishSimulator.SimulatorVersion : null,
             Settings = state.RunSpec.ToolSettings with { Parameters = new Dictionary<string, string>() },
             ObservedAt = _clock.GetUtcNow(),
             Fingerprint = new AgentSourceFingerprint
@@ -428,6 +431,12 @@ public sealed partial class AgentObservationSession
                     var safePayload = project is null
                         ? SanitizeExistingResult<TRaw, T>(tool, payload, usesSpellbook)
                         : RedactResult(project(payload));
+                    var fingerprint = evidence.Fingerprint;
+                    if (payload is AgentGoldfishResult goldfishResult)
+                    {
+                        fingerprint = fingerprint with { LocalVersion = goldfishResult.InputFingerprint };
+                    }
+
                     evidence = evidence with
                     {
                         Status = completeness == AgentEvidenceCompleteness.Partial ? AgentEvidenceStatus.Partial
@@ -440,8 +449,8 @@ public sealed partial class AgentObservationSession
                         Diagnostic = diagnostic,
                         Warnings = truncated ? [.. warnings, diagnostic!] : warnings,
                         Fingerprint = remote
-                            ? evidence.Fingerprint with { ResponseHash = Hash(safePayload), ResponseObservedAt = evidence.ObservedAt }
-                            : evidence.Fingerprint,
+                            ? fingerprint with { ResponseHash = Hash(safePayload), ResponseObservedAt = evidence.ObservedAt }
+                            : fingerprint,
                     };
                     var finalLocalHash = usesLocalKnowledge
                         ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
@@ -456,7 +465,8 @@ public sealed partial class AgentObservationSession
                             Warnings = [.. evidence.Warnings, "Local source changed during the observation."],
                         };
                     }
-                    else if (flagsHash == finalFlagsHash
+                    // Goldfish resolves current card facts on every call, reusing only the card-facts cache.
+                    else if (!goldfish && flagsHash == finalFlagsHash
                         && (evidence.CanAssessRequiredGoal() || (usesSpellbook && !commanderRowsTruncated)))
                     {
                         // Why: A capped Spellbook result still records the combos the provider returned.
@@ -554,6 +564,7 @@ public sealed partial class AgentObservationSession
     {
         var runner = new AgentToolRunner(
             options => AgentToolHost.Build(options, budget, _sealedFeatureFlags, needsLocalKnowledge: _sealedFeatureFlags is null || (invocation.Tool != Spellbook
+                    && invocation.Tool != Goldfish
                     && (!IsDeckTool(invocation.Tool) || UsesDeckToolKnowledge(invocation.Tool))),
                 configureServices: invocation.ConfigureServices),
             _sealedFeatureFlags is null ? CliFeatureFlagServices.InitializeFeatureFlagsAsync : (_, _) => Task.CompletedTask,

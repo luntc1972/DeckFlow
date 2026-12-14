@@ -72,7 +72,7 @@ internal sealed class AgentCommands : Command
                 context.ParseResult.GetValueForArgument(budget), request, context.GetCancellationToken()));
         Add("status", "Read state, budget and observation health.", [run], run,
             (_, _) => Task.FromResult<object?>(null));
-        Add("observe", "Observe commander-categories, discover, spellbook, cutlab, manabase, analysis, compare, diff, or category-suggest on stored revisions.",
+        Add("observe", "Observe commander-categories, discover, spellbook, cutlab, manabase, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",
             [run, revision, tool, role, against], run,
             (context, request) => _session.ObserveAsync(request, context.ParseResult.GetValueForArgument(tool),
                 ReadId(context, revision), context.ParseResult.GetValueForOption(role), context.GetCancellationToken(),
