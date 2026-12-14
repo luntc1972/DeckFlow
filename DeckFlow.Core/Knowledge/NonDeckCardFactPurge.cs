@@ -246,7 +246,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                         continue;
                     }
 
-                    await SubtractAsync(
+                    await ArchiveManifestSubtraction.SubtractAsync(
                         manifest, stored.DeckQueueId, ExecuteAsync, guard: true, includeCard: eligible.Contains,
                         onCounts: (table, updated, deleted) => Record(table, updated: updated, deleted: deleted)).ConfigureAwait(false);
                     var changed = await ExecuteAsync("UPDATE deck_category_archive_manifest SET payload = @payload WHERE deck_queue_id = @deckQueueId;",
