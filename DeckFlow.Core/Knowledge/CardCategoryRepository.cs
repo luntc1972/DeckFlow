@@ -820,10 +820,14 @@ internal sealed partial class CardCategoryRepository
                     }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
             }
 
-            foreach (var source in sourceRows.OrderBy(row => row.SourceId))
+            var confirmedSourceIds = sourcesByDeck
+                .Where(entry => confirmedCandidates.ContainsKey(entry.Key))
+                .SelectMany(entry => entry.Value)
+                .OrderBy(sourceId => sourceId);
+            foreach (var sourceId in confirmedSourceIds)
             {
-                await DeleteCategoryObservationsForSourceAsync(connection, transaction, source.SourceId, deltas, cancellationToken);
-                await connection.ExecuteAsync(new CommandDefinition("DELETE FROM card_deck_totals WHERE source_id = @sourceId;", new { sourceId = source.SourceId }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                await DeleteCategoryObservationsForSourceAsync(connection, transaction, sourceId, deltas, cancellationToken);
+                await connection.ExecuteAsync(new CommandDefinition("DELETE FROM card_deck_totals WHERE source_id = @sourceId;", new { sourceId }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
             }
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);

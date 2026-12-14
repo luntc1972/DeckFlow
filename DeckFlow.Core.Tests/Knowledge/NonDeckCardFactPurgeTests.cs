@@ -127,6 +127,7 @@ public sealed class NonDeckCardFactPurgeTests
         var purge = new NonDeckCardFactPurge(info);
         var before = await SnapshotAsync(connection);
         var realBefore = await SnapshotAsync(connection, fixture.RealId);
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>("SELECT has_stored_live_rows FROM deck_queue WHERE deck_id = 'live';"));
         var report = await purge.RunAsync(connection, lists, NonDeckCardFactPurgeMode.DryRun);
         var reportJson = JsonSerializer.Serialize(report);
         Assert.Equal(before, await SnapshotAsync(connection));
