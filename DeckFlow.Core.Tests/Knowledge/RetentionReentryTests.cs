@@ -91,12 +91,17 @@ public sealed class RetentionReentryTests
     private async Task<CategoryKnowledgeRepository> PruneAsync(string deckId, params DeckEntry[] entries)
     {
         var repository = new CategoryKnowledgeRepository(_databasePath);
-        await repository.AddDeckIdsAsync([deckId]);
-        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:" + deckId, LegalCommanderDeck.Complete(entries));
-        await repository.MarkDeckProcessedAsync(deckId, LegalCommanderDeck.CommanderName, skip: false, LegalCommanderDeck.Metadata(DateTimeOffset.Parse("2026-01-01T00:00:00Z")));
+        await SeedLiveDeckAsync(repository, deckId, entries);
         var candidate = Assert.Single(await repository.GetRetentionCandidatesAsync(LegalCommanderDeck.CommanderName));
         await repository.RemoveStoredDecksAsync([new(candidate.DeckQueueId, DeckSkipReasons.Retention)]);
         return repository;
+    }
+
+    internal static async Task SeedLiveDeckAsync(CategoryKnowledgeRepository repository, string deckId, IReadOnlyList<DeckEntry> entries)
+    {
+        await repository.AddDeckIdsAsync([deckId]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, "archidekt_live:" + deckId, LegalCommanderDeck.Complete(entries));
+        await repository.MarkDeckProcessedAsync(deckId, LegalCommanderDeck.CommanderName, skip: false, LegalCommanderDeck.Metadata(DateTimeOffset.Parse("2026-01-01T00:00:00Z")));
     }
 
     private async Task<int> RequeueAndDrainAsync(string deckId, DeckEntry original, DeckEntry changed)
@@ -139,7 +144,7 @@ public sealed class RetentionReentryTests
         Category = category,
     };
 
-    private sealed class FakeDeckImporter(string deckId, IReadOnlyList<DeckEntry> changed) : IArchidektDeckImporter
+    internal sealed class FakeDeckImporter(string deckId, IReadOnlyList<DeckEntry> changed) : IArchidektDeckImporter
     {
         public Task<List<DeckEntry>> ImportAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
             => Task.FromResult(LegalCommanderDeck.Complete(GetChanged(urlOrDeckId)));
@@ -154,7 +159,7 @@ public sealed class RetentionReentryTests
         }
     }
 
-    private sealed class EmptyRecentDecksImporter : IArchidektRecentDecksImporter
+    internal sealed class EmptyRecentDecksImporter : IArchidektRecentDecksImporter
     {
         public Task<IReadOnlyList<string>> ImportRecentDeckIdsAsync(int count, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>([]);
         public Task<IReadOnlyList<string>> ImportRecentDeckIdsAsync(int count, int startPage, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>([]);

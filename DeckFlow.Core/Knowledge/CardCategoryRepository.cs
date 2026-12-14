@@ -748,41 +748,28 @@ internal sealed partial class CardCategoryRepository
             }
 
             var candidateIds = candidates.Select(row => row.Id).ToArray();
-            var sourceRows = (await connection.QueryAsync<StoredLiveSourceRow>(new CommandDefinition(
-                $"SELECT s.id AS SourceId, {IntegerProjection("s.deck_queue_id", "DeckQueueId", _connectionInfo.IsPostgres)} FROM sources s WHERE s.deck_queue_id {membership} AND SUBSTR(s.source, 1, @livePrefixLength) = @livePrefix ORDER BY s.id" + (_connectionInfo.IsPostgres ? " FOR UPDATE;" : ";"),
-                new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToArray();
+            var sourcesByDeck = await ReadRetentionLiveSourcesAsync(connection, transaction, candidateIds, _connectionInfo.IsPostgres, cancellationToken).ConfigureAwait(false);
             // Why: under PostgreSQL READ COMMITTED this separate statement sees commits before the source lock was granted.
             var confirmedCandidates = (await connection.QueryAsync<StoredRetentionFingerprintRow>(new CommandDefinition(
                 $"SELECT q.id AS Id, q.retention_core_fingerprint AS Fingerprint FROM deck_queue q WHERE q.id {membership} AND {DeckQueueRepository.StoredLiveRowsExistsSql};",
                 new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false))
                 .ToDictionary(row => row.Id, row => row.Fingerprint);
             candidates = candidates.Where(candidate => confirmedCandidates.ContainsKey(candidate.Id)).ToArray();
-            sourceRows = sourceRows.Where(sourceRow => confirmedCandidates.ContainsKey(sourceRow.DeckQueueId)).ToArray();
             if (candidates.Length == 0)
             {
                 await DeckQueueRepository.RecomputeStoredLiveRowsMarkerAsync(connection, transaction, ids, _connectionInfo.IsPostgres, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return;
             }
-            var sourcesByDeck = sourceRows.GroupBy(row => row.DeckQueueId).ToDictionary(group => group.Key, group => group.Select(row => row.SourceId).ToArray());
             var coreHashes = new Dictionary<long, string?>();
             var deltas = new CategoryWriteOrder();
             foreach (var candidate in candidates.Where(row => IsRetentionPreservingReason(reasons[row.Id])))
             {
-                var sourceIds = sourcesByDeck.GetValueOrDefault(candidate.Id) ?? [];
-                if (sourceIds.Length != 1)
-                {
-                    throw new InvalidOperationException($"Deck {candidate.Id} has {sourceIds.Length} live sources; refusing to archive.");
-                }
-                var observations = await connection.QueryAsync<RetentionCoreObservationRow>(new CommandDefinition(
-                    $"SELECT {IntegerProjection("o.card_id", "CardId", _connectionInfo.IsPostgres)}, {IntegerProjection("o.source_id", "SourceId", _connectionInfo.IsPostgres)}, {IntegerProjection("o.deck_count", "DeckCount", _connectionInfo.IsPostgres)}, c.normalized_card_name AS CardName, o.category AS Category, o.board AS Board, {IntegerProjection("o.count", "Quantity", _connectionInfo.IsPostgres)} FROM card_category_observations o JOIN cards c ON c.id = o.card_id WHERE o.source_id {(_connectionInfo.IsPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")};",
-                    new { sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-                var totals = await connection.QueryAsync<RetentionCoreTotalRow>(new CommandDefinition(
-                    $"SELECT {IntegerProjection("t.card_id", "CardId", _connectionInfo.IsPostgres)}, {IntegerProjection("t.source_id", "SourceId", _connectionInfo.IsPostgres)}, {IntegerProjection("t.deck_count", "DeckCount", _connectionInfo.IsPostgres)}, c.normalized_card_name AS CardName, t.board AS Board FROM card_deck_totals t JOIN cards c ON c.id = t.card_id WHERE t.source_id {(_connectionInfo.IsPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")};",
-                    new { sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                var stored = await ReadStoredRetentionCoreAsync(connection, transaction, candidate.Id,
+                    sourcesByDeck.GetValueOrDefault(candidate.Id) ?? [], _connectionInfo.IsPostgres, cancellationToken).ConfigureAwait(false);
+                var (observations, totals) = stored;
                 // Why: only pre-T1 decks need to reconstruct the legacy fingerprint from their stored rows.
-                coreHashes[candidate.Id] = confirmedCandidates[candidate.Id] ?? DeckCategoryCacheWriter.ComputeCoreFingerprint(
-                    observations.Select(row => (row.CardName, row.Category, row.Board, checked((int)row.Quantity))), totals.Select(row => (row.CardName, row.Board)));
+                coreHashes[candidate.Id] = confirmedCandidates[candidate.Id] ?? stored.ComputeFingerprint();
                 foreach (var row in totals)
                 {
                     await connection.ExecuteAsync(new CommandDefinition(
@@ -833,10 +820,14 @@ internal sealed partial class CardCategoryRepository
                     }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
             }
 
-            foreach (var source in sourceRows.OrderBy(row => row.SourceId))
+            var confirmedSourceIds = sourcesByDeck
+                .Where(entry => confirmedCandidates.ContainsKey(entry.Key))
+                .SelectMany(entry => entry.Value)
+                .OrderBy(sourceId => sourceId);
+            foreach (var sourceId in confirmedSourceIds)
             {
-                await DeleteCategoryObservationsForSourceAsync(connection, transaction, source.SourceId, deltas, cancellationToken);
-                await connection.ExecuteAsync(new CommandDefinition("DELETE FROM card_deck_totals WHERE source_id = @sourceId;", new { sourceId = source.SourceId }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+                await DeleteCategoryObservationsForSourceAsync(connection, transaction, sourceId, deltas, cancellationToken);
+                await connection.ExecuteAsync(new CommandDefinition("DELETE FROM card_deck_totals WHERE source_id = @sourceId;", new { sourceId }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
             }
 
             await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
@@ -1776,6 +1767,40 @@ internal sealed partial class CardCategoryRepository
             : string.Concat(categoryB, "|", categoryA);
     }
 
+    internal static async Task<Dictionary<long, long[]>> ReadRetentionLiveSourcesAsync(
+        DbConnection connection, DbTransaction transaction, long[] candidateIds, bool isPostgres, CancellationToken cancellationToken)
+    {
+        var membership = isPostgres ? "= ANY(@ids)" : "IN @ids";
+        var sourceRows = (await connection.QueryAsync<StoredLiveSourceRow>(new CommandDefinition(
+            $"SELECT s.id AS SourceId, {IntegerProjection("s.deck_queue_id", "DeckQueueId", isPostgres)} FROM sources s WHERE s.deck_queue_id {membership} AND SUBSTR(s.source, 1, @livePrefixLength) = @livePrefix ORDER BY s.id" + (isPostgres ? " FOR UPDATE;" : ";"),
+            new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToArray();
+        return sourceRows.GroupBy(row => row.DeckQueueId).ToDictionary(group => group.Key, group => group.Select(row => row.SourceId).ToArray());
+    }
+
+    internal static async Task<StoredRetentionCore> ReadStoredRetentionCoreAsync(
+        DbConnection connection, DbTransaction transaction, long deckQueueId, long[] sourceIds, bool isPostgres, CancellationToken cancellationToken)
+    {
+        if (sourceIds.Length != 1)
+        {
+            throw new InvalidOperationException($"Deck {deckQueueId} has {sourceIds.Length} live sources; refusing to archive.");
+        }
+        var observations = await connection.QueryAsync<RetentionCoreObservationRow>(new CommandDefinition(
+            $"SELECT {IntegerProjection("o.card_id", "CardId", isPostgres)}, {IntegerProjection("o.source_id", "SourceId", isPostgres)}, {IntegerProjection("o.deck_count", "DeckCount", isPostgres)}, c.normalized_card_name AS CardName, o.category AS Category, o.board AS Board, {IntegerProjection("o.count", "Quantity", isPostgres)} FROM card_category_observations o JOIN cards c ON c.id = o.card_id WHERE o.source_id {(isPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")};",
+            new { sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        var totals = await connection.QueryAsync<RetentionCoreTotalRow>(new CommandDefinition(
+            $"SELECT {IntegerProjection("t.card_id", "CardId", isPostgres)}, {IntegerProjection("t.source_id", "SourceId", isPostgres)}, {IntegerProjection("t.deck_count", "DeckCount", isPostgres)}, c.normalized_card_name AS CardName, t.board AS Board FROM card_deck_totals t JOIN cards c ON c.id = t.card_id WHERE t.source_id {(isPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")};",
+            new { sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        return new StoredRetentionCore(observations, totals);
+    }
+
+    internal sealed record StoredRetentionCore(IEnumerable<RetentionCoreObservationRow> Observations, IEnumerable<RetentionCoreTotalRow> Totals)
+    {
+        internal string ComputeFingerprint() => DeckCategoryCacheWriter.ComputeCoreFingerprint(
+            Observations.Select(row => (row.CardName, row.Category, row.Board, checked((int)row.Quantity))),
+            Totals.Select(row => (row.CardName, row.Board)));
+    }
+
+
     private static string IntegerProjection(string column, string alias, bool isPostgres)
     {
         return isPostgres ? $"CAST({column} AS BIGINT) AS {alias}" : $"{column} AS {alias}";
@@ -1787,9 +1812,9 @@ internal sealed partial class CardCategoryRepository
 
     private sealed record StoredLiveSourceRow(long SourceId, long DeckQueueId);
 
-    private sealed record RetentionCoreObservationRow(long CardId, long SourceId, long DeckCount, string CardName, string Category, string Board, long Quantity);
+    internal sealed record RetentionCoreObservationRow(long CardId, long SourceId, long DeckCount, string CardName, string Category, string Board, long Quantity);
 
-    private sealed record RetentionCoreTotalRow(long CardId, long SourceId, long DeckCount, string CardName, string Board);
+    internal sealed record RetentionCoreTotalRow(long CardId, long SourceId, long DeckCount, string CardName, string Board);
 
     private DbConnection CreateConnection() => _connectionInfo.CreateConnection();
 
