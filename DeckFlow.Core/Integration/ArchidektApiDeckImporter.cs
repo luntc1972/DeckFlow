@@ -1,6 +1,7 @@
 using System.Text.Json;
 using RestSharp;
 using Microsoft.Extensions.Logging;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 
@@ -301,14 +302,6 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
         return "mainboard";
     }
 
-    private static readonly HashSet<string> NonDeckLayouts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "token",
-        "double_faced_token",
-        "emblem",
-        "art_series",
-    };
-
     /// <summary>Checks whether Archidekt identifies the oracle card as a token, emblem, or art-series card.</summary>
     /// <param name="oracleCard">The Archidekt oracle card object.</param>
     private static bool IsNonDeckCard(JsonElement oracleCard)
@@ -326,7 +319,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
             return false;
         }
 
-        return NonDeckLayouts.Contains(layout.GetString() ?? string.Empty);
+        return NonDeckCardLayouts.Contains(layout.GetString() ?? string.Empty);
     }
 
     /// <summary>

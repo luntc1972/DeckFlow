@@ -20,7 +20,7 @@ public static partial class NonDeckCardListGenerator
                 && faceArray.ValueKind == JsonValueKind.Array
                 ? faceArray.EnumerateArray()
                 : [];
-            var isNonDeck = GetString(card, "layout") is "token" or "double_faced_token" or "emblem" or "art_series"
+            var isNonDeck = NonDeckCardLayouts.ContainsExact(GetString(card, "layout"))
                 || HasTokenType(card) || faces.Any(HasTokenType);
             if (!isNonDeck && GetString(card, "set_type") == "memorabilia")
             {
