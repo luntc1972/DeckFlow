@@ -35,7 +35,6 @@ internal static class ArchiveManifestSubtraction
         bool guard,
         Func<long, bool>? includeCard = null,
         Action? afterTotals = null,
-        Action<long, string>? onObservation = null,
         Action<string, int, int>? onCounts = null)
     {
         // Match the archive writer's key order when acquiring row locks.
@@ -53,7 +52,6 @@ internal static class ArchiveManifestSubtraction
         {
             await SubtractRowAsync(Observations, row.CardId, new { row.CardId, row.Category, row.Board },
                 negative: false, positive: true).ConfigureAwait(false);
-            onObservation?.Invoke(row.CardId, row.Category);
         }
 
         foreach (var row in manifest.Contributions.Where(row => Includes(row.CardId))

@@ -1364,8 +1364,11 @@ internal sealed partial class CardCategoryRepository
             (sql, parameters) => connection.ExecuteAsync(new CommandDefinition(
                 sql, parameters, transaction: transaction, cancellationToken: cancellationToken)),
             guard: false,
-            afterTotals: () => UnarchiveFault?.Invoke(),
-            onObservation: (cardId, category) => deltas.AddArchived(cardId, category, -1)).ConfigureAwait(false);
+            afterTotals: () => UnarchiveFault?.Invoke()).ConfigureAwait(false);
+        foreach (var row in manifest.Observations)
+        {
+            deltas.AddArchived(row.CardId, row.Category, -1);
+        }
         await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM deck_category_archive_manifest WHERE deck_queue_id = @deckQueueId;",
