@@ -1357,34 +1357,15 @@ internal sealed partial class CardCategoryRepository
             return false;
         }
         var manifest = DeckCategoryArchiveManifest.Decode(stored.FormatVersion, stored.Payload);
-        foreach (var row in manifest.Totals.OrderBy(row => row.CardId).ThenBy(row => row.Board, StringComparer.Ordinal))
-        {
-            await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE card_deck_totals_archive SET deck_count = deck_count - @DeckCount WHERE card_id = @CardId AND board = @Board; " +
-                "DELETE FROM card_deck_totals_archive WHERE card_id = @CardId AND board = @Board AND deck_count <= 0;",
-                new { row.CardId, row.Board, row.DeckCount }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
-        UnarchiveFault?.Invoke();
         var deltas = new CategoryWriteOrder();
-        foreach (var row in manifest.Observations.OrderBy(row => row.CardId).ThenBy(row => row.Category, StringComparer.Ordinal).ThenBy(row => row.Board, StringComparer.Ordinal))
-        {
-            await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE card_category_archive SET raw_rows = raw_rows - 1 WHERE card_id = @CardId AND category = @Category AND board = @Board; " +
-                "DELETE FROM card_category_archive WHERE card_id = @CardId AND category = @Category AND board = @Board AND raw_rows <= 0;",
-                new { row.CardId, row.Category, row.Board }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            deltas.AddArchived(row.CardId, row.Category, -1);
-        }
-        foreach (var row in manifest.Contributions.OrderBy(row => row.CardId).ThenBy(row => row.CanonicalCategory, StringComparer.Ordinal).ThenBy(row => row.Board, StringComparer.Ordinal))
-        {
-            await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE card_category_deck_archive SET included_deck_count = included_deck_count - @IncludedDeckCount, " +
-                "fallback_deck_count = fallback_deck_count - @FallbackDeckCount, included_label_rows = included_label_rows - @IncludedLabelRows " +
-                "WHERE card_id = @CardId AND canonical_category = @CanonicalCategory AND board = @Board; " +
-                "DELETE FROM card_category_deck_archive WHERE card_id = @CardId AND canonical_category = @CanonicalCategory AND board = @Board " +
-                "AND included_deck_count <= 0 AND fallback_deck_count <= 0 AND included_label_rows <= 0;",
-                new { row.CardId, row.CanonicalCategory, row.Board, row.IncludedDeckCount, row.FallbackDeckCount, row.IncludedLabelRows },
-                transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        }
+        await ArchiveManifestSubtraction.SubtractAsync(
+            manifest,
+            deckQueueId,
+            (sql, parameters) => connection.ExecuteAsync(new CommandDefinition(
+                sql, parameters, transaction: transaction, cancellationToken: cancellationToken)),
+            guard: false,
+            afterTotals: () => UnarchiveFault?.Invoke(),
+            onObservation: (cardId, category) => deltas.AddArchived(cardId, category, -1)).ConfigureAwait(false);
         await ApplySummaryDeltasAsync(connection, transaction, deltas, cancellationToken);
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM deck_category_archive_manifest WHERE deck_queue_id = @deckQueueId;",
