@@ -327,6 +327,45 @@ public sealed class CreatorProfilePageTests : BunitContext
         });
     }
 
+    /// <summary>Verifies that only a removal returning a measurement clears the pending curation notice.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CreatorProfilePage_RemoveAccount_RefreshesPendingDeckNoticeOnlyWithProfile(bool returnsProfile)
+    {
+        const string notice = "Deck changes are saved. Run Crawl + Measure to update the measured profile.";
+        var suppressionStore = new FakeCreatorSuppressionStore();
+        var page = await RenderWithTwoMeasuredAccountsAsync(
+            (slug, platform, _) => Task.FromResult(CreatorProfileCoordinatorTests.NewBuildResult(slug, platform)),
+            suppressionStore);
+
+        page.Find("[data-label=Include] input").Change(false);
+        page.WaitForAssertion(() => Assert.Equal(notice, page.Find("p[role=status]").TextContent));
+
+        // Why: A suppressed removal returns without a profile and leaves the saved deck change pending.
+        if (!returnsProfile)
+        {
+            suppressionStore.Suppressed.Add("sample");
+        }
+
+        page.Find("#creator-profile-accounts button.btn-outline-danger").Click();
+
+        page.WaitForAssertion(() =>
+        {
+            if (returnsProfile)
+            {
+                Assert.Single(page.FindAll("#creator-profile-accounts .list-group-item"));
+                Assert.Empty(page.FindAll("p[role=status]"));
+            }
+            else
+            {
+                Assert.Equal("This creator is suppressed and cannot be rebuilt.",
+                    page.Find("#creator-profile-accounts [role=alert]").TextContent);
+                Assert.Equal(notice, page.Find("p[role=status]").TextContent);
+            }
+        });
+    }
+
     /// <summary>Verifies that a failed re-measurement clears the previous results and explains how to refresh them.</summary>
     [Fact]
     public async Task CreatorProfilePage_RemoveAccountMeasurementFails_ClearsProfileAndShowsError()

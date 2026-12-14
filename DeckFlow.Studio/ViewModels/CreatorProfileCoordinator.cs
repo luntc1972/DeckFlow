@@ -320,8 +320,7 @@ public sealed class CreatorProfileCoordinator
             return new AccountChangeResult(exception.Message);
         }
 
-        return await RemeasureAfterChangeAsync(normalizedSlug,
-            static exception => new AccountRemovalMeasurementException(exception), cancellationToken).ConfigureAwait(false);
+        return await RemeasureAfterChangeAsync(normalizedSlug, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Saves or clears the owner's inclusion override for the next Crawl + Measure.</summary>
@@ -400,7 +399,6 @@ public sealed class CreatorProfileCoordinator
 
     private async Task<AccountChangeResult> RemeasureAfterChangeAsync(
         string normalizedSlug,
-        Func<Exception, Exception> wrapMeasurementFailure,
         CancellationToken cancellationToken)
     {
         try
@@ -421,7 +419,7 @@ public sealed class CreatorProfileCoordinator
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Why: The page must distinguish a failed measurement after a commit from a refused change.
-            throw wrapMeasurementFailure(exception);
+            throw new AccountRemovalMeasurementException(exception);
         }
 
         return new AccountChangeResult(null);

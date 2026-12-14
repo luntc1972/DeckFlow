@@ -174,6 +174,8 @@ public sealed partial class CreatorProfile
                 {
                     _model = CreatorProfileCoordinator.BuildViewModel(
                         _model, result.Profile, result.Report, _model.ErrorMessage, _model.ValidationErrors);
+                    // Why: Re-measuring from the cache applies the saved deck curation.
+                    _pendingDeckChangesSlug = null;
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
