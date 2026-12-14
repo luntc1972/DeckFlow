@@ -32,6 +32,7 @@ public static class CastabilitySimulator
 {
     private const double HighCurveBandLow = 2.75;
     private const double HighCurveBandHigh = 3.25;
+    private const int StackPipLimit = 16;
 
     internal static double MulliganAverage(ManabaseDeck deck) =>
         deck.MulliganAverageManaValue ?? deck.AverageManaValue;
@@ -1861,12 +1862,12 @@ public static class CastabilitySimulator
             }
         }
 
-        // M2: on a slack turn (before the spell's cast turn) with no untapped land that adds a missing
-        // color, a tapped fixer that DOES add one beats a color-useless untapped land. The tapped land
-        // comes online next turn — still on or before the cast turn — so the ETB-tapped delay costs no
-        // tempo here, whereas holding the fixer until the cast turn would enter tapped and miss the
-        // color. On the cast turn itself (currentTurn >= turn) the old priority stands: only an untapped
-        // land completes a color in time.
+        // M2: before the cast turn, prefer a tapped fixer that adds a needed color the best untapped
+        // candidate cannot supply. Count-aware needs can mark the untapped land as needed for a repeat
+        // pip even when the tapped fixer is the only way to add a new color. Playing the fixer now
+        // brings it online next turn, when the untapped land can still contribute immediately. With no
+        // untapped needed land, any tapped fixer that adds a needed color takes priority. On the cast
+        // turn, only an untapped land can supply mana immediately.
         //
         // Deliberate approximation: this does not look ahead to ramp. In the rare shape where the
         // color-useless untapped land would let a ramp piece deploy THIS turn (online by the cast turn),
@@ -1874,16 +1875,25 @@ public static class CastabilitySimulator
         // hand and is simply played next turn. A full land/ramp co-sequencing lookahead is out of scope
         // for this per-turn greedy step; the calibration decks confirm the heuristic does not over-
         // correct (only the tapland-heavy 'army now' fixture shifts band, in the correct direction).
-        int pick;
-        if (currentTurn < turn && bestUntappedNeeded < 0 && bestTappedNeeded >= 0)
+        int pick = bestUntappedNeeded >= 0 ? bestUntappedNeeded
+            : bestUntappedAny >= 0 ? bestUntappedAny
+            : bestTapped;
+        if (currentTurn < turn && bestTappedNeeded >= 0)
         {
-            pick = bestTappedNeeded;
-        }
-        else
-        {
-            pick = bestUntappedNeeded >= 0 ? bestUntappedNeeded
-                : bestUntappedAny >= 0 ? bestUntappedAny
-                : bestTapped;
+            int fixerColors = bestUntappedNeeded >= 0
+                ? neededColors & ~library[hand[bestUntappedNeeded]].ColorMask
+                : neededColors;
+            for (int h = bestTappedNeeded; fixerColors != 0 && h < hand.Count; h++)
+            {
+                int index = hand[h];
+                LibraryCard card = library[index];
+                if (active[index] && (card.ColorMask & fixerColors) != 0
+                    && ResolveLandOnlineTurn(card, landsOnBoard, currentTurn) > currentTurn)
+                {
+                    pick = h;
+                    break;
+                }
+            }
         }
 
         if (pick < 0)
@@ -2049,25 +2059,136 @@ public static class CastabilitySimulator
         };
     }
 
-    // Colors still missing from the colored requirement given what the board can already tap.
+    private static int TotalPips((int Bit, int Count)[] pipReq)
+    {
+        int totalPips = 0;
+        foreach (var pip in pipReq)
+        {
+            totalPips += pip.Count;
+        }
+
+        return totalPips;
+    }
+
+    private static void ExpandPipDemands((int Bit, int Count)[] pipReq, Span<int> demands)
+    {
+        int demandIndex = 0;
+        foreach (var pip in pipReq)
+        {
+            if (pip.Count > 0)
+            {
+                demands.Slice(demandIndex, pip.Count).Fill(pip.Bit);
+                demandIndex += pip.Count;
+            }
+        }
+    }
+
+    // A color is needed when adding one land of that color increases the maximum number of payable pips.
+    // Each online land can pay one pip, so counting a dual land toward both colors overstates coverage.
     private static int MissingColorMask(List<int> landMasks, (int Bit, int Count)[] pipReq)
     {
-        int have = 0;
-        foreach (int m in landMasks)
+        int totalPips = TotalPips(pipReq);
+
+        if (totalPips == 0)
         {
-            have |= m;
+            return 0;
+        }
+
+        int pipColors = 0;
+        int positiveEntries = 0;
+        long positivePips = 0;
+        foreach (var pip in pipReq)
+        {
+            if (pip.Count > 0)
+            {
+                pipColors |= pip.Bit;
+                positiveEntries++;
+                positivePips += pip.Count;
+            }
+        }
+
+        // Why: Land choice checks every turn of every trial, and most spells need only one color.
+        // Use the shortcuts when the positive demands agree with the total used for matching.
+        if (positivePips == totalPips)
+        {
+            if (landMasks.Count == 0)
+            {
+                return pipColors;
+            }
+
+            if (positiveEntries == 1)
+            {
+                int matchingLands = 0;
+                foreach (int landMask in landMasks)
+                {
+                    if ((landMask & pipColors) != 0 && ++matchingLands == totalPips)
+                    {
+                        return 0;
+                    }
+                }
+
+                return pipColors;
+            }
+        }
+
+        int bufferLength = checked(totalPips * 3);
+        Span<int> buffer = totalPips <= StackPipLimit ? stackalloc int[bufferLength] : new int[bufferLength];
+        Span<int> demands = buffer[..totalPips];
+        Span<int> assignedLandMasks = buffer.Slice(totalPips, totalPips);
+        Span<int> candidateAssignments = buffer[(totalPips * 2)..];
+        Span<bool> visited = totalPips <= StackPipLimit ? stackalloc bool[totalPips] : new bool[totalPips];
+        assignedLandMasks.Clear();
+
+        ExpandPipDemands(pipReq, demands);
+
+        // Why: An augmenting path can move a dual land to another pip while keeping each land assigned at most once.
+        int matchedPips = 0;
+        foreach (int landMask in landMasks)
+        {
+            visited.Clear();
+            if (TryMatchLandToPip(landMask, demands, assignedLandMasks, visited) && ++matchedPips == totalPips)
+            {
+                return 0;
+            }
         }
 
         int missing = 0;
-        foreach ((int Bit, int Count) p in pipReq)
+        // Starting from the baseline, adding one land can increase the matching by at most one pip.
+        while (pipColors != 0)
         {
-            if ((have & p.Bit) == 0)
+            int color = pipColors & -pipColors;
+            pipColors ^= color;
+            assignedLandMasks.CopyTo(candidateAssignments);
+            visited.Clear();
+            if (TryMatchLandToPip(color, demands, candidateAssignments, visited))
             {
-                missing |= p.Bit;
+                missing |= color;
             }
         }
 
         return missing;
+    }
+
+    private static bool TryMatchLandToPip(
+        int landMask, ReadOnlySpan<int> demands, Span<int> assignedLandMasks, Span<bool> visited)
+    {
+        for (int pip = 0; pip < demands.Length; pip++)
+        {
+            if (visited[pip] || (landMask & demands[pip]) == 0)
+            {
+                continue;
+            }
+
+            visited[pip] = true;
+            int assignedLandMask = assignedLandMasks[pip];
+            if (assignedLandMask == 0 || TryMatchLandToPip(assignedLandMask, demands, assignedLandMasks, visited))
+            {
+                assignedLandMasks[pip] = landMask;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Total mana online this turn (MQ-02): each source contributes its Amount, not 1.
@@ -2318,22 +2439,11 @@ public static class CastabilitySimulator
         // are tiny (a handful of pips, a handful of online sources), so DFS with capacity + single-color
         // lock per source is cheap and correct. Total mana >= effectiveCost is already checked, so
         // covering every colored pip guarantees the generic part too.
-        int totalPips = 0;
-        foreach ((int Bit, int Count) p in pipReq)
-        {
-            totalPips += p.Count;
-        }
+        int totalPips = TotalPips(pipReq);
 
         // Why: this runs on each castability check, so keep ordinary pip sets off the heap.
-        Span<int> demands = totalPips <= 16 ? stackalloc int[totalPips] : new int[totalPips];
-        int di = 0;
-        foreach ((int Bit, int Count) p in pipReq)
-        {
-            for (int k = 0; k < p.Count; k++)
-            {
-                demands[di++] = p.Bit;
-            }
-        }
+        Span<int> demands = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
+        ExpandPipDemands(pipReq, demands);
 
         // Group identical colors together so the DFS tries lock-reuse before consuming a fresh source.
         demands.Sort();
@@ -2388,26 +2498,15 @@ public static class CastabilitySimulator
     {
         // Expand the pip requirement into a flat list of single-color demands, hardest-constrained
         // first (rarest color among the sources). Then greedily assign the most-restrictive source.
-        int totalPips = 0;
-        foreach ((int Bit, int Count) p in pipReq)
-        {
-            totalPips += p.Count;
-        }
+        int totalPips = TotalPips(pipReq);
 
         if (sources.Length < effectiveCost)
         {
             return false;
         }
 
-        Span<int> demands = totalPips <= 16 ? stackalloc int[totalPips] : new int[totalPips];
-        int di = 0;
-        foreach ((int Bit, int Count) p in pipReq)
-        {
-            for (int k = 0; k < p.Count; k++)
-            {
-                demands[di++] = p.Bit;
-            }
-        }
+        Span<int> demands = totalPips <= StackPipLimit ? stackalloc int[totalPips] : new int[totalPips];
+        ExpandPipDemands(pipReq, demands);
 
         Span<bool> used = sources.Length <= 64 ? stackalloc bool[sources.Length] : new bool[sources.Length];
         used.Clear();
@@ -2486,6 +2585,33 @@ public static class CastabilitySimulator
         var src = sources.Select(s => (ColorsToMask(s.Colors), s.Amount)).ToList();
         (int Bit, int Count)[] pipReq = pips.Select(p => (ColorBit(p.Color), p.Count)).ToArray();
         return ColorsCoverable(src, pipReq, effectiveCost);
+    }
+
+    /// <summary>
+    /// Plays one land using already-online board sources and the supplied hand order.
+    /// Returns the chosen land's name, or null if no land was played.
+    /// </summary>
+    internal static string? PlayOneLandChoiceForTest(
+        IReadOnlyList<IReadOnlyList<ManaColor>> boardLands,
+        IReadOnlyList<(string Name, IReadOnlyList<ManaColor> Colors, bool EntersTapped)> handLands,
+        IReadOnlyList<(ManaColor Color, int Count)> pips,
+        int currentTurn,
+        int turn)
+    {
+        var landsOnBoard = boardLands
+            .Select(colors => new PlayedLand(ColorsToMask(colors), currentTurn, 1, 0))
+            .ToList();
+        var library = handLands.Select(land => new LibraryCard(
+            land.EntersTapped ? CardKind.TappedLand : CardKind.UntappedLand,
+            ColorsToMask(land.Colors), deployCost: 0, isLand: true)).ToArray();
+        int[] handIndices = Enumerable.Range(0, library.Length).ToArray();
+        var hand = handIndices.ToList();
+        bool[] active = Enumerable.Repeat(true, library.Length).ToArray();
+        (int Bit, int Count)[] pipReq = pips.Select(pip => (ColorBit(pip.Color), pip.Count)).ToArray();
+
+        PlayOneLand(library, active, hand, landsOnBoard, new List<int>(), currentTurn, turn, pipReq);
+
+        return handIndices.Except(hand).Select(index => handLands[index].Name).SingleOrDefault();
     }
 
     /// <summary>

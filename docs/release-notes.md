@@ -8,6 +8,8 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Mana Base:** Fixed on-curve castability estimates for spells with two or more pips of the same color. The simulator now prioritizes lands that help pay repeated pips and can play a tapped land earlier to have another needed color ready in time. Some decks may see higher castability percentages, lower required source counts, or a better health verdict. Land choice also no longer counts a dual land toward both of its colors at once when a spell needs one pip of each.
+  - Spells whose costs scale down with the board, such as Blasphemous Act, are excluded from on-curve scoring until you enter a cost override. Their colored pips still count toward source requirements. Source warnings use "this deck" when one of these unscored spells drives the requirement.
 - Archidekt harvests and URL imports omit tokens, emblems, and art-series cards from category statistics on every board. Imported deck lists still include those cards.
 - **Category fact maintenance:** The CLI can generate non-deck card lists and purge eligible stored facts from SQLite or Postgres. Apply requires a reviewed dry-run report. See the [purge runbook](ops/non-deck-card-fact-purge.md).
 - **Studio published artifacts:** The selected artifact's details stay visible while scrolling the list on wide screens and scroll into view when needed on narrow screens.

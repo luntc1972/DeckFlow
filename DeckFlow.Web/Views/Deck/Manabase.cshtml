@@ -1030,7 +1030,7 @@
                                 <td data-label="Needed">@f.RequiredSources</td>
                                 <td data-label="Population">@(ManabaseWording.UnderSupportedPopulation(f.DemandingCardCount, f.DisplayEvaluatedCardCount, f.UnderSupportedCount - f.DemandingCardCount))</td>
                                 <td data-label="Short by (heuristic guidance)">@(f.IsAdequate ? "OK" : $"{f.Deficit.ToString("0.0")} ⚠")</td>
-                                <td data-label="Driving spell">@f.DrivingSpell</td>
+                                <td data-label="Driving spell">@f.DisplayDrivingSpell</td>
                             </tr>
                         }
                     </tbody>
@@ -1167,7 +1167,7 @@
                     <li>
                         <strong>@f.CategoryName</strong>: @f.ActualSources.ToString("F1") sources
                         (@f.DirectSources.ToString("F1") direct + @f.SharedSources.ToString("F1") shared + @f.ConditionalSources.ToString("F1") conditional) ·
-                        needs @f.RequiredSources for @f.DrivingSpell ·
+                        needs @f.RequiredSources for @f.DisplayDrivingSpell ·
                         @(ManabaseWording.UnderSupportedPopulation(f.DemandingCardCount, f.DisplayEvaluatedCardCount, f.UnderSupportedCount - f.DemandingCardCount, ManabaseWording.Pluralize("card", f.DisplayEvaluatedCardCount))) · mean cast @f.AverageCastPercent.ToString("F0")%
                     </li>
                 }

@@ -255,20 +255,21 @@ internal static class NonDeckCardFactPurgeCommand
 
         output.WriteLine("Other Postgres sessions on this database:");
         await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        if (!reader.HasRows)
-        {
-            output.WriteLine("  None");
-            return false;
-        }
-
+        var rowCount = 0;
         var hasBlockers = false;
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
+            rowCount++;
             var backendType = reader.IsDBNull(4) ? null : reader.GetString(4);
             hasBlockers |= backendType is null or "client backend";
             output.WriteLine($"  pid={reader.GetInt32(0)} usename={ReadSessionText(reader, 1)} "
                 + $"application_name={ReadSessionText(reader, 2)} client_addr={ReadSessionText(reader, 3)} "
                 + $"backend_type={backendType ?? "<null>"} state={ReadSessionText(reader, 5)}");
+        }
+
+        if (rowCount == 0)
+        {
+            output.WriteLine("  None");
         }
 
         return hasBlockers;
