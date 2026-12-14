@@ -4,20 +4,23 @@ namespace DeckFlow.Core.Knowledge;
 
 internal static partial class NonDeckCardRules
 {
-    private const string TokenType = "Token";
+    private static readonly HashSet<string> Layouts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "token",
+        "double_faced_token",
+        "emblem",
+        "art_series",
+    };
 
-    internal static bool IsNonDeck(string? layout, IEnumerable<string?> listedTypes) =>
-        Classify(layout is not null && NonDeckCardLayouts.Contains(layout), listedTypes,
-            type => string.Equals(type, TokenType, StringComparison.OrdinalIgnoreCase));
+    internal static bool IsNonDeck(string? layout, IEnumerable<string?> typeWords, bool exactLayoutCase)
+    {
+        // Scryfall list generation matches the canonical layout names case-sensitively.
+        return (layout is not null && Layouts.TryGetValue(layout, out var canonicalLayout)
+            && (!exactLayoutCase || string.Equals(layout, canonicalLayout, StringComparison.Ordinal)))
+            || typeWords.Any(word => string.Equals(word, "Token", StringComparison.OrdinalIgnoreCase));
+    }
 
-    internal static bool IsNonDeckFromTypeLines(string? layout, IEnumerable<string?> typeLines) =>
-        Classify(NonDeckCardLayouts.ContainsExact(layout), typeLines.SelectMany(GetTypeWords),
-            word => word is not null && TokenWordRegex().IsMatch(word));
-
-    private static bool Classify(bool knownLayout, IEnumerable<string?> typeWords, Func<string?, bool> isToken) =>
-        knownLayout || typeWords.Any(isToken);
-
-    private static IEnumerable<string> GetTypeWords(string? typeLine)
+    internal static IEnumerable<string> GetTypeWords(string? typeLine)
     {
         if (typeLine is null)
         {
@@ -26,14 +29,12 @@ internal static partial class NonDeckCardRules
 
         foreach (Match word in TypeWordRegex().Matches(typeLine))
         {
-            yield return word.Value;
+            // Preserve the invariant regex's case equivalence between K and the Kelvin sign.
+            yield return word.Value.Replace('\u212A', 'K');
         }
     }
 
     // Regex word boundaries also treat zero-width joiners and non-joiners as word characters.
     [GeneratedRegex(@"[\w\u200C\u200D]+")]
     private static partial Regex TypeWordRegex();
-
-    [GeneratedRegex(@"\A" + TokenType + @"\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex TokenWordRegex();
 }

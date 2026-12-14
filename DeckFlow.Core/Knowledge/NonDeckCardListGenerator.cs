@@ -19,8 +19,10 @@ public static class NonDeckCardListGenerator
                 && faceArray.ValueKind == JsonValueKind.Array
                 ? faceArray.EnumerateArray()
                 : [];
-            var isNonDeck = NonDeckCardRules.IsNonDeckFromTypeLines(
-                GetString(card, "layout"), faces.Prepend(card).Select(face => GetString(face, "type_line")));
+            var isNonDeck = NonDeckCardRules.IsNonDeck(
+                GetString(card, "layout"),
+                faces.Prepend(card).SelectMany(face => NonDeckCardRules.GetTypeWords(GetString(face, "type_line"))),
+                exactLayoutCase: true);
             if (!isNonDeck && GetString(card, "set_type") == "memorabilia")
             {
                 continue;

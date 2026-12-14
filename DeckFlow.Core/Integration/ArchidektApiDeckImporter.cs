@@ -313,7 +313,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
             ? layoutValue.GetString()
             : null;
 
-        return NonDeckCardRules.IsNonDeck(layout, listedTypes);
+        return NonDeckCardRules.IsNonDeck(layout, listedTypes, exactLayoutCase: false);
     }
 
     /// <summary>
