@@ -1,3 +1,4 @@
+using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 using DeckFlow.Core.Models;
@@ -11,31 +12,39 @@ using Polly.CircuitBreaker;
 namespace DeckFlow.Studio.Services.CreatorStyle;
 
 /// <summary>
-/// Resolves multi-bucket per-card categories for creator deck samples.
+/// Resolves per-card categories from harvested knowledge, cached Oracle tags, or Scryfall Tagger.
 /// </summary>
 public sealed class CreatorDeckCategoryResolver
 {
+    // Why: Oracle tags change slowly, and a stale tag only shifts category buckets.
+    private const int CardTagFreshnessDays = 30;
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> EmptyCachedTags =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
     // Keep batches below SQLite's traditional limit of 999 SQL parameters.
     private const int BoardLookupBatchSize = 500;
 
     private readonly CategoryKnowledgeRepository _categoryKnowledgeRepository;
     private readonly IScryfallTaggerLookupService _taggerLookupService;
     private readonly ILogger<CreatorDeckCategoryResolver> _logger;
+    private readonly ICreatorCardTagCache? _cardTagCache;
 
     /// <summary>
-    /// Creates a category resolver that prefers harvested repository categories and uses Tagger only for the tail.
+    /// Creates a category resolver that reuses fresh Tagger results when harvested categories or deck labels and board roles cannot resolve a card.
     /// </summary>
     public CreatorDeckCategoryResolver(
         CategoryKnowledgeRepository categoryKnowledgeRepository,
         IScryfallTaggerLookupService taggerLookupService,
         ILogger<CreatorDeckCategoryResolver>? logger = null,
-        IOptions<CreatorStyleOptions>? options = null)
+        IOptions<CreatorStyleOptions>? options = null,
+        ICreatorCardTagCache? cardTagCache = null)
     {
         ArgumentNullException.ThrowIfNull(categoryKnowledgeRepository);
         ArgumentNullException.ThrowIfNull(taggerLookupService);
         _categoryKnowledgeRepository = categoryKnowledgeRepository;
         _taggerLookupService = taggerLookupService;
         _logger = logger ?? NullLogger<CreatorDeckCategoryResolver>.Instance;
+        _cardTagCache = cardTagCache;
         UsesDeckCategoryLabels = options?.Value.UseDeckCategoryLabels ?? false;
     }
 
@@ -60,35 +69,95 @@ public sealed class CreatorDeckCategoryResolver
             .SelectMany(sample => sample.Entries)
             .Select(entry => entry.Name?.Trim())
             .Where(name => !string.IsNullOrWhiteSpace(name))
+            .OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         var resolved = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        var missingNames = new List<string>();
         foreach (var cardName in distinctNames)
         {
             var categories = await _categoryKnowledgeRepository
-                .GetCategoriesAsync(cardName!, cancellationToken)
+                .GetCategoriesAsync(cardName, cancellationToken)
                 .ConfigureAwait(false);
 
             if (categories.Count == 0)
             {
-                var tags = await LookupTagsAsync(cardName!, cancellationToken).ConfigureAwait(false);
-                if (tags is null)
-                {
-                    continue;
-                }
-
-                categories = tags;
+                missingNames.Add(cardName);
+                continue;
             }
 
-            resolved[cardName!] = categories
-                .Where(category => !string.IsNullOrWhiteSpace(category))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
+            resolved[cardName] = NormalizeCategories(categories);
         }
 
+        var cached = await ReadCachedTagsAsync(missingNames, cancellationToken).ConfigureAwait(false);
+        foreach (var cardName in missingNames)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (cached.TryGetValue(cardName, out var cachedTags))
+            {
+                resolved[cardName] = NormalizeCategories(cachedTags);
+                continue;
+            }
+
+            var tags = await LookupTagsAsync(cardName, cancellationToken).ConfigureAwait(false);
+            if (tags is null)
+            {
+                continue;
+            }
+
+            resolved[cardName] = NormalizeCategories(tags);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
         return resolved;
     }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> ReadCachedTagsAsync(
+        IReadOnlyCollection<string> cardNames,
+        CancellationToken cancellationToken)
+    {
+        if (_cardTagCache is null || cardNames.Count == 0)
+        {
+            return EmptyCachedTags;
+        }
+
+        try
+        {
+            return await _cardTagCache.GetAsync(
+                cardNames, DateTimeOffset.UtcNow.AddDays(-CardTagFreshnessDays), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(exception, "Failed to read cached Scryfall tags for {CardCount} cards", cardNames.Count);
+            return EmptyCachedTags;
+        }
+    }
+
+    private async Task SaveCachedTagsAsync(string cardName, IReadOnlyList<string> tags)
+    {
+        if (_cardTagCache is null)
+        {
+            return;
+        }
+
+        try
+        {
+            // Why: a completed lookup should survive cancellation during or just after its return.
+            await _cardTagCache.SaveAsync(cardName, tags, DateTimeOffset.UtcNow, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Failed to cache Scryfall tags for card {CardName}", cardName);
+        }
+    }
+
+    private static string[] NormalizeCategories(IReadOnlyList<string> categories)
+        => categories.Where(category => !string.IsNullOrWhiteSpace(category))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
     internal bool UsesDeckCategoryLabels { get; }
 
@@ -143,8 +212,17 @@ public sealed class CreatorDeckCategoryResolver
         }
 
         var resolved = new CategoryCounter.EntryCategoryMap(entryCategories);
+        // Why: Cached Tagger results are shared across boards, so only read them after board-specific inference.
+        var cached = await ReadCachedTagsAsync(fallbackNames, cancellationToken).ConfigureAwait(false);
         foreach (var name in fallbackNames)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (cached.TryGetValue(name, out var cachedTags))
+            {
+                resolved[name] = CategoryCounter.NormalizeEligibleCategories(cachedTags);
+                continue;
+            }
+
             var tags = await LookupTagsAsync(name, cancellationToken).ConfigureAwait(false);
             if (tags is not null)
             {
@@ -152,6 +230,7 @@ public sealed class CreatorDeckCategoryResolver
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return resolved;
     }
 
@@ -159,7 +238,15 @@ public sealed class CreatorDeckCategoryResolver
     {
         try
         {
-            return await _taggerLookupService.LookupOracleTagsAsync(cardName, cancellationToken).ConfigureAwait(false);
+            var tags = await _taggerLookupService.LookupOracleTagsAsync(cardName, cancellationToken).ConfigureAwait(false);
+
+            // Why: Tagger returns an empty list both when a card has no tags and when a lookup fails.
+            if (tags.Count > 0)
+            {
+                await SaveCachedTagsAsync(cardName, tags).ConfigureAwait(false);
+            }
+
+            return tags;
         }
         catch (BrokenCircuitException exception)
         {

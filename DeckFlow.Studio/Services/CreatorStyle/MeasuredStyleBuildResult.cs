@@ -13,10 +13,12 @@ public sealed record MeasuredStyleBuildResult
     public required CreatorStyleProfile Profile { get; init; }
 
     /// <summary>
-    /// Creator deck samples after oversized-deck filtering, before near-precon flagging or staple
-    /// stripping — the decks as crawled, suitable for a report describing what was actually pulled.
+    /// Creator deck samples counted in the profile, with near-precon flags and unstripped entries.
     /// </summary>
     public required IReadOnlyList<CreatorDeckSample> Samples { get; init; }
+
+    /// <summary>Deck IDs excluded from measurement by a skip, owner override, or automatic reason.</summary>
+    public IReadOnlyList<string> ExcludedDeckIds { get; init; } = [];
 
     /// <summary>Resolved multi-bucket category map keyed by card name.</summary>
     public required IReadOnlyDictionary<string, IReadOnlyList<string>> CardCategories { get; init; }

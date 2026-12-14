@@ -18,6 +18,11 @@ public sealed class MeasuredStyleProfileGoldenTests
 {
     private const string GoldenFileName = "MeasuredStyleProfile.option-off.json";
 
+    // Why: The builder sorts by deck ID, and the golden's floating-point sums depend on the original sample order.
+    private static readonly IReadOnlyDictionary<string, string> DeckIds = BrambleSeedCorpusFixture.Samples
+        .Select((sample, index) => (OriginalId: sample.DeckId, OrderedId: $"{index + 1}-{sample.DeckId}"))
+        .ToDictionary(deck => deck.OriginalId, deck => deck.OrderedId, StringComparer.Ordinal);
+
     [Fact]
     public async Task BuildAsync_MatchesPreT3OptionOffGolden()
     {
@@ -44,11 +49,20 @@ public sealed class MeasuredStyleProfileGoldenTests
             await knowledge.PersistObservedCategoriesAsync("archidekt_live:baseline-removal", "Swords to Plowshares", ["removal"]);
 
             var fixture = new FixtureServices();
+            var cache = new CreatorDeckCacheStore(creatorDb);
             var crawler = new CreatorProfileDeckCrawler(fixture, fixture, fixture, fixture,
-                new MoxfieldRequestPacer(TimeSpan.Zero), sourceStore, new CreatorDeckCacheStore(creatorDb),
+                new MoxfieldRequestPacer(TimeSpan.Zero), sourceStore, cache, cache,
                 nowUtc: () => now);
+
+            // Why: The golden uses all six abbreviated decks at their original quantities.
+            await crawler.CrawlAsync(BrambleSeedCorpusFixture.CreatorSlug);
+            foreach (var sample in BrambleSeedCorpusFixture.Samples)
+            {
+                Assert.True(await cache.SetIncludedOverrideAsync(BrambleSeedCorpusFixture.CreatorSlug, DeckIds[sample.DeckId], true));
+            }
+
             var builder = new MeasuredStyleProfileBuilder(crawler, new CreatorDeckCategoryResolver(knowledge, fixture),
-                knowledge, fixture, fixture, new CreatorStyleProfileStore(creatorDb), sourceStore,
+                knowledge, fixture, fixture, new CreatorStyleProfileStore(creatorDb), sourceStore, cache, cache,
                 logger: null, nowUtc: () => now);
             var profile = await builder.BuildAsync(BrambleSeedCorpusFixture.CreatorSlug, BrambleSeedCorpusFixture.Platform);
             Assert.Contains(profile.MeasuredMetrics, metric => metric.Metric == "category_ratio:ramp");
@@ -100,13 +114,15 @@ public sealed class MeasuredStyleProfileGoldenTests
         public Task<ArchidektDeckListResult> ListDeckSummariesAsync(string ownerUsername, CancellationToken cancellationToken = default)
             => Task.FromResult(new ArchidektDeckListResult
             {
-                Decks = BrambleSeedCorpusFixture.DeckSummaries,
+                Decks = BrambleSeedCorpusFixture.DeckSummaries
+                    .Select(summary => summary with { Id = DeckIds[summary.Id] })
+                    .ToArray(),
                 HasUpstreamFailure = false
             });
 
         public Task<List<DeckEntry>> ImportAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
         {
-            var sample = BrambleSeedCorpusFixture.Samples.Single(sample => sample.DeckId == urlOrDeckId);
+            var sample = BrambleSeedCorpusFixture.Samples.Single(sample => DeckIds[sample.DeckId] == urlOrDeckId);
             return Task.FromResult(sample.Entries.Select(entry => entry with { CategoryLabels = ["anarchy"] }).ToList());
         }
 

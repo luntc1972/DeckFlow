@@ -27,8 +27,15 @@ internal sealed class ThrowingCreatorDeckCacheStore : ICreatorDeckCacheStore
     public Task<int> DeleteExceptAsync(string creatorSlug, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task UpsertAsync(CreatorDeckCacheEntry entry, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<IReadOnlyDictionary<string, int>> CountByCreatorAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
     public Task<IReadOnlyList<CreatorDeckCacheEntry>> GetByCreatorAsync(string creatorSlug, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Task<string?> GetContentHashAsync(string creatorSlug, string deckId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<IReadOnlyList<CreatorDeckMembership>> GetMembershipsAsync(string creatorSlug, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task ClaimLegacyRowsAsync(string creatorSlug, string primaryPlatform, string primaryUsername, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<bool> UpsertForAccountAsync(CreatorDeckCacheEntry entry, string accountUsername, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task AttributeAsync(string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> deckIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<int> PruneAccountAsync(string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }
 
 internal sealed class ThrowingSubmittedDeckStatsBuilder : ISubmittedDeckStatsBuilder

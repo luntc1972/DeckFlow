@@ -7,6 +7,7 @@ using DeckFlow.Studio.Services.CreatorStyle;
 using DeckFlow.Studio.Tests;
 using DeckFlow.Web.Tests;
 using DeckFlow.Web.Tests.TestDoubles;
+using Microsoft.Data.Sqlite;
 using RestSharp;
 using System.Diagnostics;
 using System.Net;
@@ -783,15 +784,15 @@ public sealed class CreatorProfileDeckCrawlerTests
             }
         };
 
-        var samples = await CreateCrawler(
-                harness,
-                new CountingOwnerClient(),
-                new CountingDeckImporter(),
-                now,
-                ownerClient,
-                new NeverCompletingMoxfieldDeckImporter(),
-                moxfieldImportTimeout: TimeSpan.FromMilliseconds(20))
-            .CrawlAsync("snail", forceRefresh: true)
+        var crawler = CreateCrawler(
+            harness,
+            new CountingOwnerClient(),
+            new CountingDeckImporter(),
+            now,
+            ownerClient,
+            new NeverCompletingMoxfieldDeckImporter(),
+            moxfieldImportTimeout: TimeSpan.FromMilliseconds(20));
+        var samples = await crawler.CrawlAsync("snail", forceRefresh: true)
             .WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.DoesNotContain(samples, sample => sample.DeckId == "mox-big");
@@ -799,6 +800,15 @@ public sealed class CreatorProfileDeckCrawlerTests
             samples.Select(sample => sample.DeckId).OrderBy(deckId => deckId, StringComparer.Ordinal).ToArray());
         Assert.Equal(lastCrawledUtc, (await harness.ProfileStore.GetBySlugAsync("snail"))!.LastCrawledUtc);
         Assert.Equal(3, (await harness.CacheStore.GetByCreatorAsync("snail")).Count);
+        var skip = Assert.Single(await harness.CacheStore.GetSkippedAsync("snail"));
+        Assert.Equal("mox-big", skip.DeckId);
+        Assert.Equal("moxfield", skip.Platform);
+        Assert.Equal("snail", skip.AccountUsername);
+        Assert.Equal(106, skip.CardCount);
+        var cachedSamples = await crawler.ServeCachedAsync("snail");
+        // Why: Task 3 uses the persisted platform and deck ID to veto the retained cache sample.
+        var oversized = Assert.Single(cachedSamples, sample => sample.DeckId == skip.DeckId);
+        Assert.Equal(skip.Platform, oversized.Platform);
     }
 
     [Fact]
@@ -1143,6 +1153,1076 @@ public sealed class CreatorProfileDeckCrawlerTests
         Assert.Equal(now, refreshed?.LastCrawledUtc);
     }
 
+    /// <summary>Verifies that mixed-platform crawls measure both accounts and stamp each success.</summary>
+    [Fact]
+    public async Task CrawlAsync_TwoAccountsDifferentPlatforms_ReturnsUnionAndStampsEach()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await AddCrawlAccountAsync(harness, "moxfield", "other", now);
+        var moxfield = new CountingMoxfieldOwnerClient { Decks = [MoxfieldSummary("m1")] };
+        var moxfieldImporter = new CountingMoxfieldDeckImporter();
+        moxfieldImporter.Decks["m1"] = [MainboardEntry("Arcane Signet")];
+        var archidektImporter = new CountingDeckImporter();
+        archidektImporter.Decks["100"] = [MainboardEntry("Sol Ring")];
+        var sut = CreateCrawler(harness, ArchidektListing("100"), archidektImporter, now, moxfield, moxfieldImporter);
+
+        var samples = await sut.CrawlAsync("snail");
+
+        Assert.Equal(new[] { "100", "m1" }, samples.Select(sample => sample.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal("other", moxfield.LastListUsername);
+        Assert.Equal(2, (await harness.CacheStore.GetMembershipsAsync("snail")).Count);
+        var accounts = await harness.ProfileStore.ListAccountsAsync("snail");
+        Assert.Equal(2, accounts.Count);
+        Assert.All(accounts, account => Assert.Equal(now, account.LastCrawledUtc));
+        Assert.Equal(now, (await harness.ProfileStore.GetBySlugAsync("snail"))!.LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that pruning respects both platform and account identity.</summary>
+    [Fact]
+    public async Task CrawlAsync_TwoMoxfieldAccounts_CompleteListing_PrunesOnlyThatAccount()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, platform: "moxfield");
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now);
+        await AddCrawlAccountAsync(harness, "archidekt", "snail", now, lastCrawledUtc: now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "snail", "m1", now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "snail", "m2", now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "b", "m3", now);
+        await SeedOwnedCacheAsync(harness, "archidekt", "snail", "100", now);
+        var owner = new AccountMoxfieldOwnerClient(username => MoxfieldListing(username == "snail" ? "m1" : "m3"));
+        var sut = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner);
+
+        var samples = await sut.CrawlAsync("snail");
+
+        var expected = new[] { "100", "m1", "m3" };
+        Assert.Equal(expected, samples.Select(sample => sample.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal(expected, (await harness.CacheStore.GetByCreatorAsync("snail")).Select(entry => entry.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "snail", "b" }, owner.ListedUsernames);
+    }
+
+    /// <summary>Verifies that co-authors retain their memberships and share one measured sample.</summary>
+    [Fact]
+    public async Task CrawlAsync_DeckListedByTwoAccounts_KeptAndMeasuredOnce()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, platform: "moxfield");
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now);
+        var owner = new CountingMoxfieldOwnerClient { Decks = [MoxfieldSummary("m5")] };
+        var importer = new CountingMoxfieldDeckImporter();
+        importer.Decks["m5"] = [MainboardEntry("Sol Ring")];
+
+        Assert.Equal("m5", Assert.Single(await CreateCrawler(harness, new CountingOwnerClient(),
+            new CountingDeckImporter(), now, owner, importer).CrawlAsync("snail")).DeckId);
+        Assert.Equal("m5", Assert.Single(await CreateCrawler(harness, new CountingOwnerClient(),
+            new CountingDeckImporter(), now.AddHours(2), owner, importer).CrawlAsync("snail")).DeckId);
+
+        Assert.Equal(4, owner.ListCalls);
+        Assert.Equal(new[] { "m5" }, importer.ImportedDeckIds);
+        Assert.Equal("m5", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).DeckId);
+        Assert.Equal(new[] { "b", "snail" }, (await harness.CacheStore.GetMembershipsAsync("snail"))
+            .Select(membership => membership.AccountUsername).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Verifies that a warm co-author preserves a shared deck during another account's prune.</summary>
+    [Fact]
+    public async Task CrawlAsync_StaleOwnerPrunesWhileCoAuthorWarm_SharedDeckSurvives()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, platform: "moxfield");
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now, lastCrawledUtc: now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "snail", "m5", now);
+        await harness.CacheStore.AttributeAsync("snail", "moxfield", "b", ["m5"]);
+        var owner = new CountingMoxfieldOwnerClient();
+        var sut = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner);
+
+        var samples = await sut.CrawlAsync("snail");
+
+        Assert.Equal("m5", Assert.Single(samples).DeckId);
+        Assert.Equal("m5", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).DeckId);
+        Assert.Equal("b", Assert.Single(await harness.CacheStore.GetMembershipsAsync("snail")).AccountUsername);
+        Assert.Equal(1, owner.ListCalls);
+        Assert.Equal("snail", owner.LastListUsername);
+    }
+
+    /// <summary>Verifies that legacy attribution precedes secondary attribution and pruning.</summary>
+    [Fact]
+    public async Task CrawlAsync_LegacyRowFreshPrimarySecondaryListsSameId_RowSurvivesSecondaryPruneAndRemove()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "moxfield", lastCrawledUtc: now);
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now);
+        await RemoveMaterializedPrimaryAsync(harness);
+        await SeedCacheAsync(harness, "m5", now);
+        var firstOwner = new CountingMoxfieldOwnerClient { Decks = [MoxfieldSummary("m5")] };
+
+        var first = await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, firstOwner)
+            .CrawlAsync("snail");
+
+        Assert.Equal("m5", Assert.Single(first).DeckId);
+        Assert.Equal("b", firstOwner.LastListUsername);
+        Assert.Equal(2, (await harness.CacheStore.GetMembershipsAsync("snail")).Count);
+
+        await harness.ProfileStore.SetAccountLastCrawledAsync("snail", "moxfield", "snail", now.AddHours(2));
+        var secondOwner = new CountingMoxfieldOwnerClient();
+        var second = await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now.AddHours(2), secondOwner)
+            .CrawlAsync("snail");
+
+        Assert.Equal("m5", Assert.Single(second).DeckId);
+        Assert.Equal("b", secondOwner.LastListUsername);
+        Assert.Equal("snail", Assert.Single(await harness.CacheStore.GetMembershipsAsync("snail")).AccountUsername);
+        await harness.ProfileStore.RemoveAccountAsync("snail", "moxfield", "b");
+        Assert.Equal("m5", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).DeckId);
+        Assert.Equal("snail", Assert.Single(await harness.CacheStore.GetMembershipsAsync("snail")).AccountUsername);
+    }
+
+    /// <summary>Verifies that a failed listing preserves the account's sole and shared cache rows.</summary>
+    [Fact]
+    public async Task CrawlAsync_OneAccountListingFails_KeepsItsMembershipsAndRows()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, platform: "moxfield");
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "snail", "shared", now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "b", "failed-only", now);
+        await harness.CacheStore.AttributeAsync("snail", "moxfield", "b", ["shared"]);
+        var owner = new AccountMoxfieldOwnerClient(username => username == "b"
+            ? new MoxfieldDeckListResult { Decks = [], HasUpstreamFailure = true }
+            : MoxfieldListing());
+        var sut = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner);
+
+        var samples = await sut.CrawlAsync("snail");
+
+        var expected = new[] { "failed-only", "shared" };
+        Assert.Equal(expected, samples.Select(sample => sample.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal(expected, (await harness.CacheStore.GetByCreatorAsync("snail")).Select(entry => entry.DeckId).Order(StringComparer.Ordinal));
+        var memberships = await harness.CacheStore.GetMembershipsAsync("snail");
+        Assert.Equal(2, memberships.Count);
+        Assert.All(memberships, membership => Assert.Equal("b", membership.AccountUsername));
+        Assert.Null(Assert.Single(await harness.ProfileStore.ListAccountsAsync("snail"), account => account.Username == "b").LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that only stale accounts make upstream requests and receive new stamps.</summary>
+    [Fact]
+    public async Task CrawlAsync_OneAccountFresh_OtherStale_CrawlsOnlyStale()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        var warmStamp = now.AddMinutes(-5);
+        await SeedSourceAsync(harness.ProfileStore, now, "moxfield", lastCrawledUtc: warmStamp);
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "snail", "warm", now);
+        var owner = new CountingMoxfieldOwnerClient { Decks = [MoxfieldSummary("stale")] };
+        var importer = new CountingMoxfieldDeckImporter();
+        importer.Decks["stale"] = [MainboardEntry("Sol Ring")];
+        var sut = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner, importer);
+
+        var samples = await sut.CrawlAsync("snail");
+
+        Assert.Equal(new[] { "stale", "warm" }, samples.Select(sample => sample.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal(1, owner.ListCalls);
+        Assert.Equal("b", owner.LastListUsername);
+        var accounts = await harness.ProfileStore.ListAccountsAsync("snail");
+        Assert.Equal(warmStamp, Assert.Single(accounts, account => account.IsPrimary).LastCrawledUtc);
+        Assert.Equal(now, Assert.Single(accounts, account => account.Username == "b").LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that an upstream failure serves owned cache while other accounts still crawl.</summary>
+    [Fact]
+    public async Task CrawlAsync_OneAccountUpstreamFailure_ServesItsCacheAndCrawlsOther()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now);
+        await SeedOwnedCacheAsync(harness, "archidekt", "snail", "cached", now);
+        var archidekt = new CountingOwnerClient
+        {
+            ResolvedUsername = "snail",
+            DeckListResult = new ArchidektDeckListResult { Decks = [], HasUpstreamFailure = true }
+        };
+        var moxfield = new CountingMoxfieldOwnerClient { Decks = [MoxfieldSummary("new")] };
+        var importer = new CountingMoxfieldDeckImporter();
+        importer.Decks["new"] = [MainboardEntry("Sol Ring")];
+        var sut = CreateCrawler(harness, archidekt, new CountingDeckImporter(), now, moxfield, importer);
+
+        var samples = await sut.CrawlAsync("snail");
+
+        Assert.Equal(new[] { "cached", "new" }, samples.Select(sample => sample.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal(1, archidekt.ListDeckSummariesCalls);
+        Assert.Equal(new[] { "new" }, importer.ImportedDeckIds);
+        var accounts = await harness.ProfileStore.ListAccountsAsync("snail");
+        Assert.Null(Assert.Single(accounts, account => account.IsPrimary).LastCrawledUtc);
+        Assert.Equal(now, Assert.Single(accounts, account => account.Username == "b").LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that a legacy source serves its warm cache after lazy account materialization.</summary>
+    [Fact]
+    public async Task CrawlAsync_LegacySourceAndUnattributedRows_ServesSameDecks()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, lastCrawledUtc: now);
+        await RemoveMaterializedPrimaryAsync(harness);
+        await SeedCacheAsync(harness, "01", now);
+        await SeedCacheAsync(harness, "02", now);
+        var owner = new CountingOwnerClient();
+        var sut = CreateCrawler(harness, owner, new CountingDeckImporter(), now);
+
+        var samples = await sut.CrawlAsync("snail");
+
+        Assert.Equal(new[] { "01", "02" }, samples.Select(sample => sample.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal(0, owner.ResolveUsernameCalls);
+        Assert.Equal(now, Assert.Single(await harness.ProfileStore.ListAccountsAsync("snail")).LastCrawledUtc);
+        var memberships = await harness.CacheStore.GetMembershipsAsync("snail");
+        Assert.Equal(2, memberships.Count);
+        Assert.All(memberships, membership => Assert.Equal("snail", membership.AccountUsername));
+    }
+
+    /// <summary>Verifies that stale legacy rows are attributed and reused across crawls without importing.</summary>
+    [Fact]
+    public async Task CrawlAsync_LegacyRowHashHit_StampsAttributionWithZeroImports()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, lastCrawledUtc: now.AddHours(-2));
+        await RemoveMaterializedPrimaryAsync(harness);
+        await SeedCacheAsync(harness, "01", now);
+        await SeedCacheAsync(harness, "02", now);
+        var owner = ArchidektListing("01", "02");
+        var importer = new CountingDeckImporter();
+        var later = now.AddHours(2);
+
+        var cache = new RecordingCreatorDeckCacheStore(harness.CacheStore);
+        var first = await CreateCrawler(harness, owner, importer, now, cacheStore: cache).CrawlAsync("snail");
+
+        var expected = new[] { "01", "02" };
+        Assert.Equal(expected, Assert.Single(cache.AttributionBatches).Order(StringComparer.Ordinal));
+
+        var second = await CreateCrawler(harness, owner, importer, later, cacheStore: cache).CrawlAsync("snail");
+
+        Assert.Equal(2, cache.AttributionBatches.Count);
+        Assert.Equal(expected, cache.AttributionBatches[1].Order(StringComparer.Ordinal));
+        Assert.Equal(expected, first.Select(sample => sample.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal(expected, second.Select(sample => sample.DeckId).Order(StringComparer.Ordinal));
+        Assert.Equal(2, owner.ListDeckSummariesCalls);
+        Assert.Empty(importer.ImportedDeckIds);
+        var rows = await harness.CacheStore.GetByCreatorAsync("snail");
+        Assert.All(rows, row => Assert.Equal("archidekt", row.Platform));
+        var memberships = await harness.CacheStore.GetMembershipsAsync("snail");
+        Assert.Equal(expected, memberships.Select(membership => membership.DeckId).Order(StringComparer.Ordinal));
+        Assert.All(memberships, membership => Assert.Equal("snail", membership.AccountUsername));
+        Assert.Equal(later, Assert.Single(await harness.ProfileStore.ListAccountsAsync("snail")).LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that matching imported content gains membership without rewriting its cache row.</summary>
+    [Fact]
+    public async Task CrawlAsync_ForceRefreshHashEqual_AttributesWithoutUpsert()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, platform: "moxfield");
+        var importer = new CountingMoxfieldDeckImporter();
+        importer.Decks["m1"] = [MainboardEntry("Sol Ring")];
+        var firstOwner = new CountingMoxfieldOwnerClient { Decks = [MoxfieldSummary("m1")] };
+        await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, firstOwner, importer)
+            .CrawlAsync("snail");
+        importer.ImportedDeckIds.Clear();
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now);
+        var owner = new AccountMoxfieldOwnerClient(username => username == "snail"
+            ? new MoxfieldDeckListResult { Decks = [], HasUpstreamFailure = true }
+            : MoxfieldListing("m1"));
+        var sut = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now.AddMinutes(5), owner, importer);
+
+        var samples = await sut.CrawlAsync("snail", forceRefresh: true);
+
+        Assert.Equal("m1", Assert.Single(samples).DeckId);
+        Assert.Equal(new[] { "m1" }, importer.ImportedDeckIds);
+        Assert.Equal(now, Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).CachedUtc);
+        Assert.Equal(new[] { "b", "snail" }, (await harness.CacheStore.GetMembershipsAsync("snail"))
+            .Select(membership => membership.AccountUsername).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Verifies that a truncated listing stamps freshness and retains unlisted memberships.</summary>
+    [Fact]
+    public async Task CrawlAsync_MoxfieldTruncatedListing_StampsAndSkipsPrune()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, platform: "moxfield");
+        await SeedOwnedCacheAsync(harness, "moxfield", "snail", "listed", now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "snail", "unlisted", now);
+        var owner = new CountingMoxfieldOwnerClient
+        {
+            Result = new MoxfieldDeckListResult { Decks = [MoxfieldSummary("listed")], IsTruncated = true, HasUpstreamFailure = false }
+        };
+        var sut = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner);
+
+        await sut.CrawlAsync("snail");
+
+        Assert.Equal(2, (await harness.CacheStore.GetMembershipsAsync("snail")).Count);
+        Assert.Contains(await harness.CacheStore.GetByCreatorAsync("snail"), entry => entry.DeckId == "unlisted");
+        Assert.Equal(now, Assert.Single(await harness.ProfileStore.ListAccountsAsync("snail")).LastCrawledUtc);
+        Assert.Equal(now, (await harness.ProfileStore.GetBySlugAsync("snail"))!.LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that a cross-platform collision serves both samples and retries the uncached deck.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CrawlAsync_SameRawIdOnTwoPlatforms_SecondCrawlStillReturnsBoth(bool startWarm)
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now, lastCrawledUtc: startWarm ? now : null);
+        var archidekt = ArchidektListing("shared");
+        var archidektImporter = new CountingDeckImporter();
+        archidektImporter.Decks["shared"] = [MainboardEntry("Sol Ring")];
+        var moxfield = new AccountMoxfieldOwnerClient(_ => MoxfieldListing("shared"));
+        var moxfieldImporter = new CountingMoxfieldDeckImporter();
+        moxfieldImporter.Decks["shared"] = [MainboardEntry("Arcane Signet")];
+        var logger = new CapturingLogger<CreatorProfileDeckCrawler>();
+        var sut = CreateCrawler(harness, archidekt, archidektImporter, now, moxfield, moxfieldImporter, logger: logger);
+
+        var first = await sut.CrawlAsync("snail", forceRefresh: startWarm);
+        var second = await sut.CrawlAsync("snail");
+
+        foreach (var samples in new[] { first, second })
+        {
+            Assert.Equal(2, samples.Count);
+            Assert.All(samples, sample => Assert.Equal("shared", sample.DeckId));
+            Assert.Equal(new[] { "Arcane Signet", "Sol Ring" }, samples.Select(sample => Assert.Single(sample.Entries).Name).Order(StringComparer.Ordinal));
+        }
+
+        Assert.Equal("archidekt", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).Platform);
+        Assert.Equal(new[] { "shared", "shared" }, moxfieldImporter.ImportedDeckIds);
+        Assert.Equal(1, archidekt.ListDeckSummariesCalls);
+        Assert.Single(archidektImporter.ImportedDeckIds);
+        var accounts = await harness.ProfileStore.ListAccountsAsync("snail");
+        Assert.Equal(now, Assert.Single(accounts, account => account.IsPrimary).LastCrawledUtc);
+        Assert.Null(Assert.Single(accounts, account => account.Username == "b").LastCrawledUtc);
+        Assert.Equal(2, logger.Entries.Count(entry => HasState(entry, "DeckId", "shared") && HasState(entry, "Platform", "moxfield")));
+    }
+
+    /// <summary>Verifies that promotion invalidates the promoted account's warm stamp.</summary>
+    [Fact]
+    public async Task CrawlAsync_AfterPromotingWarmSecondary_ListsItUpstream()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, lastCrawledUtc: now);
+        await AddCrawlAccountAsync(harness, "moxfield", "b", now, lastCrawledUtc: now);
+        await harness.ProfileStore.ReplacePrimaryAccountAsync("snail", "moxfield", "b", null);
+        var owner = new CountingMoxfieldOwnerClient();
+        var sut = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner);
+
+        await sut.CrawlAsync("snail");
+
+        Assert.Equal(1, owner.ListCalls);
+        Assert.Equal("b", owner.LastListUsername);
+        var primary = Assert.Single(await harness.ProfileStore.ListAccountsAsync("snail"));
+        Assert.True(primary.IsPrimary);
+        Assert.Equal(now, primary.LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that cache-only serving respects removal, deduplication, and crawl stamps.</summary>
+    [Fact]
+    public async Task ServeCachedAsync_StaleSurvivor_MakesZeroOwnerOrImporterCalls()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        var staleStamp = now.AddDays(-30);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, lastCrawledUtc: staleStamp);
+        await AddCrawlAccountAsync(harness, "archidekt", "coauthor", now);
+        await AddCrawlAccountAsync(harness, "archidekt", "removed", now);
+        await SeedOwnedCacheAsync(harness, "archidekt", "snail", "shared", now);
+        await SeedOwnedCacheAsync(harness, "archidekt", "coauthor", "shared", now);
+        await SeedOwnedCacheAsync(harness, "archidekt", "removed", "shared", now);
+        await SeedOwnedCacheAsync(harness, "archidekt", "removed", "removed-only", now);
+        await harness.ProfileStore.RemoveAccountAsync("snail", "archidekt", "removed");
+        var owner = new CountingOwnerClient();
+        var importer = new CountingDeckImporter();
+        var moxfieldOwner = new CountingMoxfieldOwnerClient();
+        var moxfieldImporter = new CountingMoxfieldDeckImporter();
+        var crawler = CreateCrawler(harness, owner, importer, now, moxfieldOwner, moxfieldImporter);
+
+        var samples = await crawler.ServeCachedAsync("snail");
+
+        Assert.Equal("shared", Assert.Single(samples).DeckId);
+        Assert.Equal("shared", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).DeckId);
+        Assert.Equal(0, owner.ResolveUsernameCalls);
+        Assert.Equal(0, owner.ListDeckSummariesCalls);
+        Assert.Equal(0, importer.ImportCalls);
+        Assert.Equal(0, moxfieldOwner.ListCalls);
+        Assert.Empty(moxfieldImporter.ImportedDeckIds);
+        var accounts = await harness.ProfileStore.ListAccountsAsync("snail");
+        Assert.Equal(staleStamp, accounts.Single(account => account.IsPrimary).LastCrawledUtc);
+        Assert.Null(accounts.Single(account => account.Username == "coauthor").LastCrawledUtc);
+        Assert.Equal(staleStamp, (await harness.ProfileStore.GetBySlugAsync("snail"))!.LastCrawledUtc);
+    }
+
+    /// <summary>Verifies that unsupported sources skip legacy attribution and cache serving.</summary>
+    [Fact]
+    public async Task ServeCachedAsync_UnsupportedPlatform_ReturnsEmpty()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "deckstats");
+        await SeedCacheAsync(harness, "legacy", now);
+        var logger = new CapturingLogger<CreatorProfileDeckCrawler>();
+        var crawler = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, logger: logger);
+
+        Assert.Empty(await crawler.ServeCachedAsync("snail"));
+
+        Assert.Null(Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).Platform);
+        Assert.Empty(await harness.CacheStore.GetMembershipsAsync("snail"));
+        Assert.Contains(logger.Entries, entry => HasState(entry, "Platform", "deckstats") && HasState(entry, "CreatorSlug", "snail"));
+    }
+
+    /// <summary>Verifies that a supported secondary can crawl without attributing legacy cache rows to the unsupported primary.</summary>
+    [Fact]
+    public async Task CrawlAsync_UnsupportedPrimaryWithSupportedSecondary_CrawlsSecondaryOnly()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        var primaryStamp = now.AddDays(-2);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "deckstats", lastCrawledUtc: primaryStamp);
+        // Why: This unattributed row predates the v2 cache format and the skipped primary must leave it untouched.
+        await SeedCacheAsync(harness, "legacy", primaryStamp, contentHash: "hash-legacy");
+        await AddCrawlAccountAsync(harness, "moxfield", "coauthor", now);
+        var logger = new CapturingLogger<CreatorProfileDeckCrawler>();
+        var owner = new AccountMoxfieldOwnerClient(_ => MoxfieldListing("secondary"));
+        var importer = new CountingMoxfieldDeckImporter();
+        importer.Decks["secondary"] = [MainboardEntry("Arcane Signet")];
+        var crawler = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner, importer, logger: logger);
+
+        var samples = await crawler.CrawlAsync("snail");
+
+        var sample = Assert.Single(samples);
+        Assert.Equal("secondary", sample.DeckId);
+        Assert.Equal("Arcane Signet", Assert.Single(sample.Entries).Name);
+        Assert.Equal("coauthor", Assert.Single(owner.ListedUsernames));
+        Assert.Equal("secondary", Assert.Single(importer.ImportedDeckIds));
+        var rows = await harness.CacheStore.GetByCreatorAsync("snail");
+        Assert.Equal(2, rows.Count);
+        var legacy = Assert.Single(rows, row => row.DeckId == "legacy");
+        Assert.Null(legacy.Platform);
+        Assert.Equal("hash-legacy", legacy.ContentHash);
+        Assert.Equal(primaryStamp, legacy.CachedUtc);
+        Assert.Equal("moxfield", Assert.Single(rows, row => row.DeckId == "secondary").Platform);
+        var membership = Assert.Single(await harness.CacheStore.GetMembershipsAsync("snail"));
+        Assert.Equal("coauthor", membership.AccountUsername);
+        Assert.Equal("secondary", membership.DeckId);
+        var accounts = await harness.ProfileStore.ListAccountsAsync("snail");
+        Assert.Equal(primaryStamp, accounts.Single(account => account.IsPrimary).LastCrawledUtc);
+        Assert.Equal(now, accounts.Single(account => account.Username == "coauthor").LastCrawledUtc);
+        Assert.Contains(logger.Entries, entry => HasState(entry, "Platform", "deckstats") && HasState(entry, "AccountUsername", "snail"));
+    }
+
+    /// <summary>Verifies that cache-only serving returns the supported secondary's owned decks.</summary>
+    [Fact]
+    public async Task ServeCachedAsync_UnsupportedPrimaryWithSupportedSecondary_ServesSecondary()
+    {
+        var now = new DateTimeOffset(2026, 7, 11, 12, 0, 0, TimeSpan.Zero);
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "deckstats");
+        await SeedCacheAsync(harness, "legacy", now);
+        await AddCrawlAccountAsync(harness, "moxfield", "coauthor", now);
+        await SeedOwnedCacheAsync(harness, "moxfield", "coauthor", "secondary", now);
+        var owner = new CountingMoxfieldOwnerClient();
+        var importer = new CountingMoxfieldDeckImporter();
+        var crawler = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner, importer);
+
+        var samples = await crawler.ServeCachedAsync("snail");
+
+        Assert.Equal("secondary", Assert.Single(samples).DeckId);
+        Assert.Equal(0, owner.ListCalls);
+        Assert.Empty(importer.ImportedDeckIds);
+        var rows = await harness.CacheStore.GetByCreatorAsync("snail");
+        Assert.Equal(2, rows.Count);
+        Assert.Null(Assert.Single(rows, row => row.DeckId == "legacy").Platform);
+        Assert.Equal("coauthor", Assert.Single(await harness.CacheStore.GetMembershipsAsync("snail")).AccountUsername);
+        Assert.All(await harness.ProfileStore.ListAccountsAsync("snail"), account => Assert.Null(account.LastCrawledUtc));
+    }
+
+    private static Task AddCrawlAccountAsync(
+        TestHarness harness, string platform, string username, DateTimeOffset now, DateTimeOffset? lastCrawledUtc = null)
+        => harness.ProfileStore.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "snail",
+            Platform = platform,
+            Username = username,
+            AddedUtc = now,
+            LastCrawledUtc = lastCrawledUtc
+        });
+
+    private static async Task SeedOwnedCacheAsync(
+        TestHarness harness, string platform, string username, string deckId, DateTimeOffset now)
+    {
+        Assert.True(await harness.CacheStore.UpsertForAccountAsync(new CreatorDeckCacheEntry
+        {
+            CreatorSlug = "snail",
+            Platform = platform,
+            DeckId = deckId,
+            // Why: These fixtures represent attributed rows written by the current crawler.
+            ContentHash = $"v2:hash-{deckId}",
+            Size = 1,
+            ConfidenceMarker = "cached",
+            Entries = [MainboardEntry("Sol Ring")],
+            CachedUtc = now
+        }, username));
+    }
+
+    private static async Task RemoveMaterializedPrimaryAsync(TestHarness harness)
+    {
+        // Why: Source upsert now ensures the primary. Simulate a pre-upgrade source in the real database.
+        await using var connection = new SqliteConnection($"Data Source={Path.Combine(harness.Directory, "creator-style.sqlite")};Pooling=False");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM creator_profile_account WHERE slug = 'snail' AND username = 'snail';";
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+
+    private static CountingOwnerClient ArchidektListing(params string[] deckIds)
+        => new()
+        {
+            ResolvedUsername = "snail",
+            DeckSummaries = deckIds.Select(id => new ArchidektDeckSummary { Id = id, Name = id, Size = 100 }).ToArray()
+        };
+
+    private static MoxfieldDeckListResult MoxfieldListing(params string[] deckIds)
+        => new() { Decks = deckIds.Select(MoxfieldSummary).ToArray(), HasUpstreamFailure = false };
+
+    private sealed class AccountMoxfieldOwnerClient(Func<string, MoxfieldDeckListResult> list) : IMoxfieldOwnerClient
+    {
+        private readonly List<string> _listedUsernames = [];
+
+        /// <summary>Gets the account usernames requested upstream, in request order.</summary>
+        public IReadOnlyList<string> ListedUsernames => _listedUsernames;
+
+        /// <inheritdoc />
+        public Task<MoxfieldDeckListResult> ListDeckSummariesAsync(string username, CancellationToken cancellationToken = default)
+        {
+            _listedUsernames.Add(username);
+            return Task.FromResult(list(username));
+        }
+    }
+
+    [Fact]
+    public async Task CrawlAsync_OversizedListing_RecordsSkippedForAccount()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCrawlerSkipAsync(harness, "archidekt", "old", now);
+        var owner = new CountingOwnerClient
+        {
+            ResolvedUsername = "snail",
+            DeckSummaries = [new ArchidektDeckSummary { Id = "big", Name = "Big Deck", Size = 106 }]
+        };
+        var importer = new CountingDeckImporter();
+
+        Assert.Empty(await CreateCrawler(harness, owner, importer, now).CrawlAsync("snail"));
+
+        var skip = Assert.Single(await harness.CacheStore.GetSkippedAsync("snail"));
+        Assert.Equal("big", skip.DeckId);
+        Assert.Equal("archidekt", skip.Platform);
+        Assert.Equal("snail", skip.AccountUsername);
+        Assert.Equal("Big Deck", skip.DeckName);
+        Assert.Equal("oversized", skip.Reason);
+        Assert.Equal(106, skip.CardCount);
+        Assert.Equal(0, importer.ImportCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CrawlAsync_TruncatedListing_MergesSkipped(bool upstreamFailure)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "moxfield");
+        await SeedCrawlerSkipAsync(harness, "moxfield", "older", now);
+        var owner = new CountingMoxfieldOwnerClient
+        {
+            Result = MoxfieldListing() with
+            {
+                Decks = [MoxfieldSummary("newer") with { MainboardCount = 107 }],
+                IsTruncated = !upstreamFailure,
+                HasUpstreamFailure = upstreamFailure
+            }
+        };
+
+        await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner).CrawlAsync("snail");
+
+        var skips = await harness.CacheStore.GetSkippedAsync("snail");
+        Assert.Equal(2, skips.Count);
+        Assert.Contains(skips, skip => skip.DeckId == "older" && skip.CardCount == 106);
+        Assert.Contains(skips, skip => skip.DeckId == "newer" && skip.CardCount == 107);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_FreshAccount_KeepsSkippedRows()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, lastCrawledUtc: now);
+        await SeedCrawlerSkipAsync(harness, "archidekt", "big", now);
+        var owner = ArchidektListing();
+
+        await CreateCrawler(harness, owner, new CountingDeckImporter(), now).CrawlAsync("snail");
+
+        Assert.Equal("big", Assert.Single(await harness.CacheStore.GetSkippedAsync("snail")).DeckId);
+        Assert.Equal(0, owner.ListDeckSummariesCalls);
+    }
+
+    [Fact]
+    public async Task ServeCachedAsync_ManualDeck_AppendedOnce()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCacheAsync(harness, "account-only", now);
+        await SeedCacheAsync(harness, "shared", now);
+        var owner = ArchidektListing("shared");
+        var importer = new CountingDeckImporter();
+        var crawler = CreateCrawler(harness, owner, importer, now);
+        await crawler.CrawlAsync("snail");
+        await SeedCrawlerManualDeckAsync(harness, "archidekt", "shared", now);
+        await SeedCrawlerManualDeckAsync(harness, "archidekt", "manual-only", now);
+        var upstreamCalls = owner.ListDeckSummariesCalls;
+
+        var samples = await crawler.ServeCachedAsync("snail");
+
+        Assert.Equal(3, samples.Count);
+        Assert.Single(samples, sample => sample.DeckId == "shared");
+        Assert.Equal("manual-only", samples[^1].DeckId);
+        Assert.Equal(upstreamCalls, owner.ListDeckSummariesCalls);
+        Assert.Equal(0, importer.ImportCalls);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ManualDeck_NotReimportedWithoutForceRefresh()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCrawlerManualDeckAsync(harness, "archidekt", "manual", now);
+        var importer = new CountingDeckImporter();
+
+        var samples = await CreateCrawler(harness, ArchidektListing(), importer, now).CrawlAsync("snail");
+
+        Assert.Equal("manual", Assert.Single(samples).DeckId);
+        Assert.Equal(0, importer.ImportCalls);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ForceRefresh_ReimportsManualDeck()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCrawlerManualDeckAsync(harness, "archidekt", "manual", now.AddDays(-1), folderId: 1);
+        var importer = new CountingDeckImporter();
+        importer.Decks["manual"] = [MainboardEntry("Rhystic Study")];
+
+        var samples = await CreateCrawler(harness, ArchidektListing(), importer, now).CrawlAsync("snail", forceRefresh: true);
+
+        Assert.Equal("Rhystic Study", Assert.Single(Assert.Single(samples).Entries).Name);
+        Assert.Equal(1, importer.ImportCalls);
+        var row = Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail"));
+        Assert.Equal(now, row.CachedUtc);
+        Assert.Equal(1, row.FolderId);
+        Assert.Equal("Folder", row.FolderName);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ManualDeckUnlisted_SurvivesPrune()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "moxfield");
+        await SeedCacheAsync(harness, "manual", now);
+        var owner = new CountingMoxfieldOwnerClient { Result = MoxfieldListing("manual") };
+        await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner).CrawlAsync("snail");
+        await SeedCrawlerManualDeckAsync(harness, "moxfield", "manual", now);
+        var emptyOwner = new CountingMoxfieldOwnerClient { Result = MoxfieldListing() };
+
+        var samples = await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now.AddHours(2), emptyOwner)
+            .CrawlAsync("snail");
+
+        Assert.Equal("manual", Assert.Single(samples).DeckId);
+        Assert.Equal("manual", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).DeckId);
+        Assert.Empty(await harness.CacheStore.GetMembershipsAsync("snail"));
+    }
+
+    [Fact]
+    public async Task ImportManualDeckAsync_ArchidektUrl_WritesManualRow()
+    {
+        const string url = "https://archidekt.com/decks/123/my_deck";
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        var owner = ArchidektListing();
+        var importer = new CountingDeckImporter { DeckName = "Imported Deck" };
+        importer.Decks["123"] = [MainboardEntry("Sol Ring"), MainboardEntry("Island") with { Board = "maybeboard" }];
+        var crawler = CreateCrawler(harness, owner, importer, now);
+
+        var result = await crawler.ImportManualDeckAsync("snail", url);
+
+        Assert.Null(result.Error);
+        Assert.Equal("123", result.DeckId);
+        var manual = Assert.Single(await harness.CacheStore.GetManualDecksAsync("snail"));
+        Assert.Equal("123", manual.DeckId);
+        Assert.Equal("archidekt", manual.Platform);
+        Assert.Equal(url, manual.DeckUrl);
+        var row = Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail"));
+        Assert.Equal("Imported Deck", row.DeckName);
+        Assert.Equal(1, row.Size);
+        Assert.Equal("Sol Ring", Assert.Single(row.Entries).Name);
+        Assert.False(string.IsNullOrEmpty(row.ContentHash));
+        Assert.Empty(await harness.CacheStore.GetMembershipsAsync("snail"));
+        Assert.Equal(0, owner.ListDeckSummariesCalls);
+    }
+
+    [Fact]
+    public async Task ImportManualDeckAsync_MoxfieldFallbackSource_ReturnsError()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        var importer = new CountingMoxfieldDeckImporter { FallbackDeckIds = ["mox-deck"] };
+        importer.Decks["mox-deck"] = [MainboardEntry("Sol Ring")];
+        var crawler = CreateCrawler(harness, ArchidektListing(), new CountingDeckImporter(), now, moxfieldImporter: importer);
+
+        var result = await crawler.ImportManualDeckAsync("snail", "https://moxfield.com/decks/mox-deck");
+
+        Assert.Contains("fallback", Assert.IsType<string>(result.Error));
+        Assert.Null(result.DeckId);
+        Assert.Equal("mox-deck", Assert.Single(importer.ImportedDeckIds));
+        Assert.Empty(await harness.CacheStore.GetManualDecksAsync("snail"));
+        Assert.Empty(await harness.CacheStore.GetByCreatorAsync("snail"));
+    }
+
+    [Fact]
+    public async Task ImportManualDeckAsync_Oversized_ReturnsErrorWritesNothing()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        var importer = new CountingDeckImporter();
+        importer.Decks["123"] = [MainboardEntry("Island") with { Quantity = 106 }];
+        var crawler = CreateCrawler(harness, ArchidektListing(), importer, now);
+
+        var result = await crawler.ImportManualDeckAsync("snail", "https://archidekt.com/decks/123");
+
+        Assert.Contains("106", Assert.IsType<string>(result.Error));
+        Assert.Null(result.DeckId);
+        Assert.Empty(await harness.CacheStore.GetManualDecksAsync("snail"));
+        Assert.Empty(await harness.CacheStore.GetByCreatorAsync("snail"));
+        Assert.Empty(await harness.CacheStore.GetSkippedAsync("snail"));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/decks/123")]
+    [InlineData("123")]
+    public async Task ImportManualDeckAsync_UnknownHostOrBareId_ReturnsError(string url)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        var importer = new CountingDeckImporter();
+        var moxfieldImporter = new CountingMoxfieldDeckImporter();
+        var crawler = CreateCrawler(harness, ArchidektListing(), importer, now, moxfieldImporter: moxfieldImporter);
+
+        var result = await crawler.ImportManualDeckAsync("snail", url);
+
+        Assert.NotNull(result.Error);
+        Assert.Null(result.DeckId);
+        Assert.Equal(0, importer.ImportCalls);
+        Assert.Empty(moxfieldImporter.ImportedDeckIds);
+        Assert.Empty(await harness.CacheStore.GetManualDecksAsync("snail"));
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ValidDeckTurnsOversized_RecordsSkipAndKeepsRow()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCacheAsync(harness, "deck", now);
+        var importer = new CountingDeckImporter { DeckName = "Large Version" };
+        importer.Decks["deck"] = [MainboardEntry("Island") with { Quantity = 107 }];
+        var crawler = CreateCrawler(harness, ArchidektListing("deck"), importer, now);
+
+        Assert.Empty(await crawler.CrawlAsync("snail", forceRefresh: true));
+
+        var skip = Assert.Single(await harness.CacheStore.GetSkippedAsync("snail"));
+        Assert.Equal("deck", skip.DeckId);
+        Assert.Equal(107, skip.CardCount);
+        Assert.Equal("Large Version", skip.DeckName);
+        Assert.Equal("Sol Ring", Assert.Single(Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).Entries).Name);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_TruncatedListing_ValidImportClearsOldSkip()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "moxfield");
+        await SeedCacheAsync(harness, "deck", now);
+        await SeedCrawlerSkipAsync(harness, "moxfield", "deck", now);
+        var owner = new CountingMoxfieldOwnerClient { Result = MoxfieldListing("deck") with { IsTruncated = true } };
+        var importer = new CountingMoxfieldDeckImporter();
+        importer.Decks["deck"] = [MainboardEntry("Rhystic Study")];
+
+        var samples = await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner, importer)
+            .CrawlAsync("snail", forceRefresh: true);
+
+        Assert.Equal("deck", Assert.Single(samples).DeckId);
+        Assert.Empty(await harness.CacheStore.GetSkippedAsync("snail"));
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ForceRefresh_SharedManualAccountDeck_ImportsOnce()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCrawlerManualDeckAsync(harness, "archidekt", "shared", now);
+        var importer = new CountingDeckImporter();
+        importer.Decks["shared"] = [MainboardEntry("Island")];
+
+        var samples = await CreateCrawler(harness, ArchidektListing("shared"), importer, now).CrawlAsync("snail", forceRefresh: true);
+
+        Assert.Equal("shared", Assert.Single(samples).DeckId);
+        Assert.Equal(1, importer.ImportCalls);
+        Assert.Equal("shared", Assert.Single(await harness.CacheStore.GetManualDecksAsync("snail")).DeckId);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ManualRemovedDuringRefresh_NotResurrected()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCrawlerManualDeckAsync(harness, "moxfield", "manual", now);
+        var importer = new CountingMoxfieldDeckImporter
+        {
+            BeforeImportAsync = async deckId => Assert.True(await harness.CacheStore.RemoveManualDeckAsync("snail", deckId))
+        };
+        importer.Decks["manual"] = [MainboardEntry("Island")];
+        var crawler = CreateCrawler(harness, ArchidektListing(), new CountingDeckImporter(), now, moxfieldImporter: importer);
+
+        Assert.Empty(await crawler.CrawlAsync("snail", forceRefresh: true));
+
+        Assert.Equal("manual", Assert.Single(importer.ImportedDeckIds));
+        Assert.Empty(await harness.CacheStore.GetManualDecksAsync("snail"));
+        Assert.Empty(await harness.CacheStore.GetByCreatorAsync("snail"));
+    }
+
+    [Fact]
+    public async Task CrawlAsync_EqualHashReuse_UpdatesChangedName()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        var importer = new CountingDeckImporter();
+        importer.Decks["deck"] = [MainboardEntry("Sol Ring")];
+        await CreateCrawler(harness, ArchidektListing("deck"), importer, now).CrawlAsync("snail");
+        var later = now.AddHours(2);
+        var renamedImporter = new CountingDeckImporter { DeckName = "Renamed" };
+        renamedImporter.Decks["deck"] = importer.Decks["deck"];
+
+        await CreateCrawler(harness, ArchidektListing("deck"), renamedImporter, later).CrawlAsync("snail", forceRefresh: true);
+
+        var row = Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail"));
+        Assert.Equal("Renamed", row.DeckName);
+        Assert.Equal(now, row.CachedUtc);
+        Assert.Equal(1, renamedImporter.ImportCalls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CrawlAsync_TruncatedEqualHashReuse_ClearsOldSkip(bool forceRefresh)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "moxfield");
+        var owner = new CountingMoxfieldOwnerClient { Result = MoxfieldListing("deck") with { IsTruncated = true } };
+        var importer = new CountingMoxfieldDeckImporter();
+        importer.Decks["deck"] = [MainboardEntry("Sol Ring")];
+        await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner, importer).CrawlAsync("snail");
+        await SeedCrawlerSkipAsync(harness, "moxfield", "deck", now);
+
+        var samples = await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now.AddHours(2), owner, importer)
+            .CrawlAsync("snail", forceRefresh);
+
+        Assert.Equal("deck", Assert.Single(samples).DeckId);
+        Assert.Empty(await harness.CacheStore.GetSkippedAsync("snail"));
+        Assert.Equal(now, Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).CachedUtc);
+        Assert.Equal(forceRefresh ? 2 : 1, importer.ImportedDeckIds.Count);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ManualRefreshOversized_DeckStopsCountingInCacheMeasure()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCrawlerManualDeckAsync(harness, "archidekt", "manual", now);
+        var importer = new CountingDeckImporter { DeckName = "Oversized Manual" };
+        importer.Decks["manual"] = [MainboardEntry("Island") with { Quantity = 106 }];
+        var crawler = CreateCrawler(harness, ArchidektListing(), importer, now.AddHours(2));
+
+        await crawler.CrawlAsync("snail", forceRefresh: true);
+
+        var skip = Assert.Single(await harness.CacheStore.GetSkippedAsync("snail"));
+        Assert.Equal(string.Empty, skip.AccountUsername);
+        Assert.Equal(106, skip.CardCount);
+        Assert.Equal("Oversized Manual", skip.DeckName);
+        var sample = Assert.Single(await crawler.ServeCachedAsync("snail"));
+        // Why: Task 3 consumes this veto when it calculates the measured deck count.
+        Assert.Equal(skip.DeckId, sample.DeckId);
+        Assert.Equal(skip.Platform, sample.Platform);
+        Assert.Equal(now, Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).CachedUtc);
+        Assert.Equal("Sol Ring", Assert.Single(sample.Entries).Name);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_CompleteMoxfieldListing_StillPrunesOversizedRow()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "moxfield");
+        await SeedCacheAsync(harness, "big", now);
+        var owner = new CountingMoxfieldOwnerClient
+        {
+            Result = MoxfieldListing() with { Decks = [MoxfieldSummary("big") with { MainboardCount = 106 }] }
+        };
+        var crawler = CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner);
+
+        Assert.Empty(await crawler.CrawlAsync("snail"));
+
+        Assert.Empty(await harness.CacheStore.GetByCreatorAsync("snail"));
+        Assert.Equal("big", Assert.Single(await harness.CacheStore.GetSkippedAsync("snail")).DeckId);
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ForceRefreshManualSharedDeck_KeepsFolder()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now, "moxfield");
+        await SeedCrawlerManualDeckAsync(harness, "moxfield", "shared", now, folderId: 1);
+        var owner = new CountingMoxfieldOwnerClient { Result = MoxfieldListing("shared") };
+        var importer = new CountingMoxfieldDeckImporter();
+        importer.Decks["shared"] = [MainboardEntry("Island")];
+
+        var samples = await CreateCrawler(harness, new CountingOwnerClient(), new CountingDeckImporter(), now, owner, importer)
+            .CrawlAsync("snail", forceRefresh: true);
+
+        var sample = Assert.Single(samples);
+        Assert.Equal(1, sample.FolderId);
+        Assert.Equal("Folder", sample.FolderName);
+        var row = Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail"));
+        Assert.Equal(1, row.FolderId);
+        Assert.Equal("Folder", row.FolderName);
+        Assert.Equal("Island", Assert.Single(row.Entries).Name);
+        Assert.Equal("shared", Assert.Single(importer.ImportedDeckIds));
+    }
+
+    [Fact]
+    public async Task ServeCachedAsync_SamplesCarryPlatform()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        await SeedCacheAsync(harness, "account", now);
+        await SeedCrawlerManualDeckAsync(harness, "moxfield", "manual", now);
+        var crawler = CreateCrawler(harness, ArchidektListing(), new CountingDeckImporter(), now);
+
+        var samples = await crawler.ServeCachedAsync("snail");
+
+        Assert.Collection(samples,
+            account =>
+            {
+                Assert.Equal("archidekt", account.Platform);
+                Assert.Equal("account", account.DeckId);
+            },
+            manual =>
+            {
+                Assert.Equal("moxfield", manual.Platform);
+                Assert.Equal("manual", manual.DeckId);
+            });
+    }
+
+    [Fact]
+    public async Task CrawlAsync_ListingName_StoredOnCacheRow()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var harness = await CreateHarnessAsync();
+        await SeedSourceAsync(harness.ProfileStore, now);
+        var owner = ArchidektListing("deck");
+        var importer = new CountingDeckImporter();
+        importer.Decks["deck"] = [MainboardEntry("Sol Ring")];
+        await CreateCrawler(harness, owner, importer, now).CrawlAsync("snail");
+
+        Assert.Equal("deck", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).DeckName);
+        var renamed = new CountingOwnerClient
+        {
+            ResolvedUsername = "snail",
+            DeckSummaries = [owner.DeckSummaries[0] with { Name = "Renamed in listing" }]
+        };
+
+        await CreateCrawler(harness, renamed, importer, now.AddHours(2)).CrawlAsync("snail");
+
+        Assert.Equal("Renamed in listing", Assert.Single(await harness.CacheStore.GetByCreatorAsync("snail")).DeckName);
+        Assert.Equal(1, importer.ImportCalls);
+    }
+
+    private static async Task SeedCrawlerSkipAsync(TestHarness harness, string platform, string deckId, DateTimeOffset now)
+    {
+        Assert.True(await harness.CacheStore.ReplaceSkippedForAccountAsync("snail", platform, "snail",
+            [new CreatorSkippedDeck
+            {
+                Platform = platform,
+                AccountUsername = "snail",
+                DeckId = deckId,
+                DeckName = deckId,
+                CardCount = 106,
+                Reason = "oversized",
+                SeenUtc = now
+            }], merge: true));
+    }
+
+    private static async Task SeedCrawlerManualDeckAsync(
+        TestHarness harness, string platform, string deckId, DateTimeOffset now, int? folderId = null)
+    {
+        Assert.True(await harness.CacheStore.AddManualDeckAsync("snail", new CreatorDeckCacheEntry
+        {
+            CreatorSlug = "snail",
+            Platform = platform,
+            DeckId = deckId,
+            DeckName = deckId,
+            FolderId = folderId,
+            FolderName = folderId is null ? null : "Folder",
+            ContentHash = $"hash-{deckId}",
+            Size = 1,
+            ConfidenceMarker = "cached",
+            Entries = [MainboardEntry("Sol Ring")],
+            CachedUtc = now
+        }, $"https://{platform}.com/decks/{deckId}"));
+    }
+
     private static CreatorProfileDeckCrawler CreateCrawler(
         TestHarness harness,
         CountingOwnerClient ownerClient,
@@ -1152,7 +2232,8 @@ public sealed class CreatorProfileDeckCrawlerTests
         IMoxfieldDeckImporter? moxfieldImporter = null,
         MoxfieldRequestPacer? moxfieldPacer = null,
         CapturingLogger<CreatorProfileDeckCrawler>? logger = null,
-        TimeSpan? moxfieldImportTimeout = null)
+        TimeSpan? moxfieldImportTimeout = null,
+        ICreatorDeckCacheStore? cacheStore = null)
     {
         return new CreatorProfileDeckCrawler(
             ownerClient,
@@ -1161,6 +2242,7 @@ public sealed class CreatorProfileDeckCrawlerTests
             moxfieldImporter ?? new EmptyMoxfieldDeckImporter(),
             moxfieldPacer ?? new MoxfieldRequestPacer(TimeSpan.Zero),
             harness.ProfileStore,
+            cacheStore ?? harness.CacheStore,
             harness.CacheStore,
             logger,
             freshnessWindow: TimeSpan.FromHours(1),
@@ -1185,13 +2267,13 @@ public sealed class CreatorProfileDeckCrawlerTests
         });
     }
 
-    private static Task SeedCacheAsync(TestHarness harness, string deckId, DateTimeOffset now)
+    private static Task SeedCacheAsync(TestHarness harness, string deckId, DateTimeOffset now, string? contentHash = null)
     {
         return harness.CacheStore.UpsertAsync(new CreatorDeckCacheEntry
         {
             CreatorSlug = "snail",
             DeckId = deckId,
-            ContentHash = $"v2:hash-{deckId}",
+            ContentHash = contentHash ?? $"v2:hash-{deckId}",
             Size = 1,
             ConfidenceMarker = "cached",
             Entries = [MainboardEntry("Sol Ring")],
@@ -1297,6 +2379,8 @@ public sealed class CreatorProfileDeckCrawlerTests
 
         public HashSet<string> FallbackDeckIds { get; init; } = new(StringComparer.Ordinal);
 
+        public Func<string, Task>? BeforeImportAsync { get; init; }
+
         public List<string> ImportedDeckIds { get; } = [];
 
         public List<TimeSpan> ImportTimestamps { get; } = [];
@@ -1306,9 +2390,14 @@ public sealed class CreatorProfileDeckCrawlerTests
             return Task.FromResult(Import(urlOrDeckId).Entries);
         }
 
-        public Task<MoxfieldImportResult> ImportWithSourceAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
+        public async Task<MoxfieldImportResult> ImportWithSourceAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(Import(urlOrDeckId));
+            if (BeforeImportAsync is not null)
+            {
+                await BeforeImportAsync(urlOrDeckId);
+            }
+
+            return Import(urlOrDeckId);
         }
 
         private MoxfieldImportResult Import(string deckId)
@@ -1415,6 +2504,14 @@ public sealed class CreatorProfileDeckCrawlerTests
 
         public int ImportCalls => ImportedDeckIds.Count;
 
+        public string? DeckName { get; init; }
+
+        public async Task<ArchidektDeckImportResult> ImportWithNameAsync(string urlOrDeckId, CancellationToken cancellationToken = default)
+        {
+            var entries = await ImportAsync(urlOrDeckId, cancellationToken);
+            return new ArchidektDeckImportResult(entries, null) { DeckName = DeckName };
+        }
+
         public Task<List<DeckEntry>> ImportAsync(string urlOrDeckId, CancellationToken ct = default)
         {
             ImportedDeckIds.Add(urlOrDeckId);
@@ -1425,6 +2522,55 @@ public sealed class CreatorProfileDeckCrawlerTests
 
             return Task.FromResult(deck);
         }
+    }
+
+    private sealed class RecordingCreatorDeckCacheStore(ICreatorDeckCacheStore store) : ICreatorDeckCacheStore
+    {
+        private readonly List<IReadOnlyList<string>> _attributionBatches = [];
+
+        /// <summary>Gets the submitted deck IDs for each attribution call.</summary>
+        public IReadOnlyList<IReadOnlyList<string>> AttributionBatches => _attributionBatches;
+
+        Task ICreatorDeckCacheStore.AttributeAsync(
+            string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> deckIds, CancellationToken cancellationToken)
+        {
+            _attributionBatches.Add(deckIds.ToArray());
+            return store.AttributeAsync(creatorSlug, platform, accountUsername, deckIds, cancellationToken);
+        }
+
+        Task ICreatorDeckCacheStore.EnsureSchemaAsync(CancellationToken cancellationToken)
+            => store.EnsureSchemaAsync(cancellationToken);
+
+        Task ICreatorDeckCacheStore.UpsertAsync(CreatorDeckCacheEntry entry, CancellationToken cancellationToken)
+            => store.UpsertAsync(entry, cancellationToken);
+
+        Task<IReadOnlyDictionary<string, int>> ICreatorDeckCacheStore.CountByCreatorAsync(CancellationToken cancellationToken)
+            => store.CountByCreatorAsync(cancellationToken);
+
+        Task<IReadOnlyList<CreatorDeckCacheEntry>> ICreatorDeckCacheStore.GetByCreatorAsync(string creatorSlug, CancellationToken cancellationToken)
+            => store.GetByCreatorAsync(creatorSlug, cancellationToken);
+
+        Task<string?> ICreatorDeckCacheStore.GetContentHashAsync(string creatorSlug, string deckId, CancellationToken cancellationToken)
+            => store.GetContentHashAsync(creatorSlug, deckId, cancellationToken);
+
+        Task<int> ICreatorDeckCacheStore.DeleteExceptAsync(string creatorSlug, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken)
+            => store.DeleteExceptAsync(creatorSlug, keepDeckIds, cancellationToken);
+
+        Task<IReadOnlyList<CreatorDeckMembership>> ICreatorDeckCacheStore.GetMembershipsAsync(string creatorSlug, CancellationToken cancellationToken)
+            => store.GetMembershipsAsync(creatorSlug, cancellationToken);
+
+        Task ICreatorDeckCacheStore.ClaimLegacyRowsAsync(string creatorSlug, string primaryPlatform, string primaryUsername, CancellationToken cancellationToken)
+            => store.ClaimLegacyRowsAsync(creatorSlug, primaryPlatform, primaryUsername, cancellationToken);
+
+        Task<bool> ICreatorDeckCacheStore.UpsertForAccountAsync(CreatorDeckCacheEntry entry, string accountUsername, CancellationToken cancellationToken)
+            => store.UpsertForAccountAsync(entry, accountUsername, cancellationToken);
+
+        Task<int> ICreatorDeckCacheStore.PruneAccountAsync(
+            string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken)
+            => store.PruneAccountAsync(creatorSlug, platform, accountUsername, keepDeckIds, cancellationToken);
+
+        Task<int> ICreatorDeckCacheStore.DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken)
+            => store.DeleteByCreatorAsync(identity, cancellationToken);
     }
 
     private sealed class TestHarness(string directory, CreatorProfileSourceStore profileStore, CreatorDeckCacheStore cacheStore) : IAsyncDisposable

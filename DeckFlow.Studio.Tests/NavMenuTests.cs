@@ -117,15 +117,16 @@ public sealed class NavMenuTests : BunitContext
     // ── A3/91-07: All destinations are present (count check) ──────────────────
 
     [Fact]
-    public void NavMenu_Renders_AllTwelveDestinations()
+    public void NavMenu_Renders_AllThirteenDestinations()
     {
         var cut = Render<NavMenu>();
         var navLinks = cut.FindAll("nav a.nav-link");
-        // Home, Guide, Harvest, Creator Style, Creator Profile, YouTube Export, Creators, Review, Publish,
-        // Published, Skipped, Blocked = 12
-        Assert.Equal(12, navLinks.Count);
+        // Home, Guide, Harvest, Creator Style, Creator Profile, Deck Builders, YouTube Export, Creators,
+        // Review, Publish, Published, Skipped, Blocked = 13
+        Assert.Equal(13, navLinks.Count);
         cut.Find("a[href='published']");
         cut.Find("a[href='creator-profile']");
+        cut.Find("a[href='deck-builders']");
         cut.Find("a[href='creator-style']");
     }
 

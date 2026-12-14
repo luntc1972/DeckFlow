@@ -1,4 +1,5 @@
 using DeckFlow.Core.Content;
+using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 
 namespace DeckFlow.Studio.Services.CreatorStyle;
 
@@ -35,7 +36,7 @@ public static class CreatorDeckExemplarSelector
         return marker switch
         {
             "ok" => 0,
-            "near-precon" => 1,
+            StapleStripper.NearPreconMarker => 1,
             _ => 2,
         };
     }

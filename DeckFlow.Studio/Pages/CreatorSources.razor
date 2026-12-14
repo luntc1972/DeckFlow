@@ -160,12 +160,16 @@
 
     private static string ProfileLabel(CreatorProfileLink? link)
     {
+        string? accounts = link is { HasSavedSource: true }
+            ? string.Join(", ", link.Accounts.Select(account => $"{account.Platform}: {account.Username}"))
+            : null;
         if (link?.MeasuredUtc is { } measuredUtc)
         {
-            return $"measured {measuredUtc.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}";
+            string measured = $"measured {measuredUtc.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)}";
+            return accounts is null ? measured : $"{accounts} ({measured})";
         }
 
-        return link is { HasSavedSource: true } ? $"{link.Platform}: {link.Username}" : "—";
+        return accounts ?? "—";
     }
 
     private bool _loading = true;

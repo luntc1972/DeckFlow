@@ -8,6 +8,9 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Creator profiles:** Run Crawl + Measure retries automatically when a timed-out attempt saved card tags, up to four attempts, and reports how many were saved if the run still times out.
+- **Creator profiles:** Crawl + Measure caches non-empty Scryfall Tagger results for 30 days so a rerun after a timeout can resume from saved results.
+- **Creator profiles:** Decks with fewer than 90 cards are excluded from measurement by default, with an owner override. Removing an account clears the pending deck changes notice when the profile is re-measured.
 - **Mana Base:** Fixed on-curve castability estimates for spells with two or more pips of the same color. The simulator now prioritizes lands that help pay repeated pips and can play a tapped land earlier to have another needed color ready in time. Some decks may see higher castability percentages, lower required source counts, or a better health verdict. Land choice also no longer counts a dual land toward both of its colors at once when a spell needs one pip of each.
   - Spells whose costs scale down with the board, such as Blasphemous Act, are excluded from on-curve scoring until you enter a cost override. Their colored pips still count toward source requirements. Source warnings use "this deck" when one of these unscored spells drives the requirement.
 - Archidekt harvests and URL imports omit tokens, emblems, and art-series cards from category statistics on every board. Imported deck lists still include those cards.
