@@ -136,6 +136,41 @@ public sealed class ManabaseClassifierTests
     }
 
     [Fact]
+    public void Classify_BoardScalingSelfReducer_FlagsSpellAndKeepsPrintedCost()
+    {
+        ManabaseDeck deck = ClassifyOne(
+            "Blasphemous Act", "{8}{R}", 9, "Sorcery",
+            "This spell costs {1} less to cast for each creature on the battlefield. Destroy all creatures.");
+
+        SpellRequirement spell = Assert.Single(deck.Spells);
+        Assert.True(spell.IsBoardScaledCost);
+        Assert.Equal(9, spell.ManaValue);
+        Assert.Equal(1, spell.Pips[ManaColor.Red]);
+    }
+
+    [Fact]
+    public void Classify_BoardScalingSelfReducer_OnBackFaceDoesNotAffectFrontFace()
+    {
+        ManabaseDeck deck = ManabaseClassifier.Classify(new[]
+        {
+            new CardFact
+            {
+                Name = "Front // Back",
+                Quantity = 1,
+                ManaCost = "{1}{R}",
+                ManaValue = 2,
+                TypeLine = "Sorcery",
+                FrontFaceOracleText = "Draw a card.",
+                OracleText = "Draw a card. This spell costs {1} less to cast for each creature on the battlefield.",
+                ProducedMana = System.Array.Empty<string>(),
+            },
+        });
+
+        Assert.Null(Suggestion(deck, "Front // Back"));
+        Assert.False(Assert.Single(deck.Spells).IsBoardScaledCost);
+    }
+
+    [Fact]
     public void DetectSelfCost_EvokeWithManaCost_SuggestsThatCost()
     {
         ManabaseDeck deck = ClassifyOne(

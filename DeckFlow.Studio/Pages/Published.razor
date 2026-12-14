@@ -117,54 +117,57 @@ else
             <div class="col-lg-7">
                 @if (_selected is not null)
                 {
-                    <h3 class="published-detail-title">@_selected.Title</h3>
-                    <div class="published-detail-actions">
-                        @if (_area == PublishedArea.Unpublished)
+                    @* Why: Recreate the pane on each selection so its scroll position resets. *@
+                    <div class="published-detail-pane" @ref="_detailPane" @key="_detailSelectionVersion">
+                        <h3 class="published-detail-title">@_selected.Title</h3>
+                        <div class="published-detail-actions">
+                            @if (_area == PublishedArea.Unpublished)
+                            {
+                                <button class="btn btn-outline-primary btn-sm" disabled="@_moving" @onclick="MoveAsync">Restore</button>
+                            }
+                            else if (_confirmUnpublish)
+                            {
+                                <button class="btn btn-outline-danger btn-sm" disabled="@_moving" @onclick="MoveAsync">Confirm unpublish</button>
+                                <button class="btn btn-outline-secondary btn-sm" disabled="@_moving" @onclick="() => _confirmUnpublish = false">Cancel</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-outline-danger btn-sm" disabled="@_moving" @onclick="() => _confirmUnpublish = true">Unpublish</button>
+                            }
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Artifact view">
+                                <button type="button" class="btn btn-outline-secondary @(!_showPrompt ? "active" : "")" aria-pressed="@(!_showPrompt)" disabled="@_moving" @onclick="ShowNotes">Notes</button>
+                                <button type="button" class="btn btn-outline-secondary @(_showPrompt ? "active" : "")" aria-pressed="@_showPrompt" disabled="@_moving" @onclick="ShowPromptAsync">Prompt</button>
+                            </div>
+                            @if (_showPrompt && _prompt is not null)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_moving" @onclick="CopyPromptAsync">Copy</button>
+                                <span role="status">@_copyStatus</span>
+                            }
+                        </div>
+                        @if (_showPrompt)
                         {
-                            <button class="btn btn-outline-primary btn-sm" disabled="@_moving" @onclick="MoveAsync">Restore</button>
+                            @if (_promptLoading)
+                            {
+                                <p>Loading prompt…</p>
+                            }
+                            else if (_prompt is null)
+                            {
+                                <p>No prompt available.</p>
+                            }
+                            else
+                            {
+                                <pre class="published-prompt">@_prompt</pre>
+                            }
                         }
-                        else if (_confirmUnpublish)
+                        else if (_body is null)
                         {
-                            <button class="btn btn-outline-danger btn-sm" disabled="@_moving" @onclick="MoveAsync">Confirm unpublish</button>
-                            <button class="btn btn-outline-secondary btn-sm" disabled="@_moving" @onclick="() => _confirmUnpublish = false">Cancel</button>
+                            <p>@(_detailLoading ? "Loading artifact…" : "Artifact unavailable.")</p>
                         }
                         else
                         {
-                            <button class="btn btn-outline-danger btn-sm" disabled="@_moving" @onclick="() => _confirmUnpublish = true">Unpublish</button>
-                        }
-                        <div class="btn-group btn-group-sm" role="group" aria-label="Artifact view">
-                            <button type="button" class="btn btn-outline-secondary @(!_showPrompt ? "active" : "")" aria-pressed="@(!_showPrompt)" disabled="@_moving" @onclick="ShowNotes">Notes</button>
-                            <button type="button" class="btn btn-outline-secondary @(_showPrompt ? "active" : "")" aria-pressed="@_showPrompt" disabled="@_moving" @onclick="ShowPromptAsync">Prompt</button>
-                        </div>
-                        @if (_showPrompt && _prompt is not null)
-                        {
-                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_moving" @onclick="CopyPromptAsync">Copy</button>
-                            <span role="status">@_copyStatus</span>
+                            <div class="published-body">@_renderedBody</div>
                         }
                     </div>
-                    @if (_showPrompt)
-                    {
-                        @if (_promptLoading)
-                        {
-                            <p>Loading prompt…</p>
-                        }
-                        else if (_prompt is null)
-                        {
-                            <p>No prompt available.</p>
-                        }
-                        else
-                        {
-                            <pre class="published-prompt">@_prompt</pre>
-                        }
-                    }
-                    else if (_body is null)
-                    {
-                        <p>@(_detailLoading ? "Loading artifact…" : "Artifact unavailable.")</p>
-                    }
-                    else
-                    {
-                        <div class="published-body">@_renderedBody</div>
-                    }
                 }
                 else
                 {

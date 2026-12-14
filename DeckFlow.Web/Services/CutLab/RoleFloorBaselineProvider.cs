@@ -48,11 +48,14 @@ public sealed class RoleFloorBaselineProvider : IRoleFloorBaselineProvider
         IMemoryCache cache,
         ILogger<RoleFloorBaselineProvider>? logger = null)
         : this(
-            Path.Combine(env.ContentRootPath, "Data", "role-floor-baseline", "latest.json"),
+            DataFilePathFor(env.ContentRootPath),
             cache,
             logger)
     {
     }
+
+    internal static string DataFilePathFor(string contentRootPath) =>
+        Path.Combine(contentRootPath, "Data", "role-floor-baseline", "latest.json");
 
     /// <summary>Test-seam constructor with an explicit snapshot path.</summary>
     internal RoleFloorBaselineProvider(string dataFilePath, IMemoryCache cache, ILogger? logger = null)

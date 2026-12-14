@@ -1,6 +1,7 @@
 using DeckFlow.Web.Services;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
@@ -23,6 +24,9 @@ public sealed class CreatorProfileDeckCrawler
     private readonly IMoxfieldDeckImporter _moxfieldDeckImporter;
     private readonly MoxfieldRequestPacer _moxfieldPacer;
     private readonly ICreatorProfileSourceStore _profileSourceStore;
+    // The shared cache persists this prefix with the hash and serializes the full entry payload.
+    private const string CacheFormatPrefix = "v2:";
+
     private readonly ICreatorDeckCacheStore _deckCacheStore;
     private readonly ICreatorDeckCurationStore _curationStore;
     private readonly ILogger<CreatorProfileDeckCrawler> _logger;
@@ -102,7 +106,9 @@ public sealed class CreatorProfileDeckCrawler
             var isFresh = account.LastCrawledUtc is { } stamp && (_nowUtc() - stamp) < _freshnessWindow;
 
             IReadOnlyList<CreatorDeckSample> accountSamples;
-            if (!forceRefresh && isFresh)
+            // Why: Upgrade legacy rows on their owning account even when its crawl stamp is fresh.
+            if (!forceRefresh && isFresh && !cacheEntries.Any(entry =>
+                    entry.Platform == account.Platform && ownedDeckIds.Contains(entry.DeckId) && !IsCurrentCacheFormat(entry)))
             {
                 _logger.LogDebug("Serving creator {CreatorSlug} account {AccountUsername} from warm cache.", creatorSlug, account.Username);
                 accountSamples = RebuildOwnedSamples(cacheEntries, account, ownedDeckIds, source);
@@ -528,7 +534,7 @@ public sealed class CreatorProfileDeckCrawler
 
             if (!forceRefresh
                 && cacheByDeckId.TryGetValue(summary.Id, out var cachedEntry)
-                && !string.IsNullOrWhiteSpace(cachedEntry.ContentHash))
+                && IsCurrentCacheFormat(cachedEntry))
             {
                 var sample = RebuildSampleFromCache(cachedEntry, source);
                 if (sample.CardCount <= StapleStripper.MaxDeckSize)
@@ -568,6 +574,23 @@ public sealed class CreatorProfileDeckCrawler
         }
 
         await FlushAttributionsAsync(context).ConfigureAwait(false);
+        var crawledDeckIds = samples.Select(sample => sample.DeckId).ToHashSet(StringComparer.Ordinal);
+        var staleLegacyIds = cacheEntries
+            .Where(entry => context.OwnedDeckIds.Contains(entry.DeckId)
+                && !IsCurrentCacheFormat(entry) && !crawledDeckIds.Contains(entry.DeckId))
+            .Select(entry => entry.DeckId)
+            .ToHashSet(StringComparer.Ordinal);
+        if (staleLegacyIds.Count > 0)
+        {
+            // Why: Archidekt caps its listing. Keep current rows and remove only this account's memberships
+            // for legacy rows it could not upgrade, so co-authors and manual decks retain their cache.
+            var memberships = await _deckCacheStore.GetMembershipsAsync(creatorSlug, cancellationToken).ConfigureAwait(false);
+            var keepDeckIds = GetOwnedDeckIds(memberships, account);
+            keepDeckIds.ExceptWith(staleLegacyIds);
+            await _deckCacheStore.PruneAccountAsync(creatorSlug, account.Platform, account.Username, keepDeckIds, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         return new AccountCrawlResult(samples, true, hasUncachedSample);
     }
 
@@ -603,7 +626,7 @@ public sealed class CreatorProfileDeckCrawler
                 continue;
             }
 
-            if (!forceRefresh && cacheByDeckId.TryGetValue(summary.PublicId, out var cachedEntry) && !string.IsNullOrWhiteSpace(cachedEntry.ContentHash))
+            if (!forceRefresh && cacheByDeckId.TryGetValue(summary.PublicId, out var cachedEntry) && IsCurrentCacheFormat(cachedEntry))
             {
                 var sample = RebuildSampleFromCache(cachedEntry, source);
                 if (sample.CardCount <= StapleStripper.MaxDeckSize)
@@ -781,26 +804,27 @@ public sealed class CreatorProfileDeckCrawler
         return 1.0;
     }
 
+    private static bool IsCurrentCacheFormat(CreatorDeckCacheEntry entry)
+        => entry.ContentHash.StartsWith(CacheFormatPrefix, StringComparison.Ordinal);
+
     private static string ComputeCanonicalHash(IEnumerable<DeckEntry> entries)
     {
         var canonical = entries
-            .OrderBy(entry => entry.NormalizedName, StringComparer.Ordinal)
-            .ThenBy(entry => entry.Board, StringComparer.Ordinal)
-            .ThenBy(entry => entry.Category, StringComparer.Ordinal)
-            .ThenBy(entry => entry.SetCode, StringComparer.Ordinal)
-            .ThenBy(entry => entry.CollectorNumber, StringComparer.Ordinal)
-            .Select(entry => string.Join(
-                "|",
-                entry.NormalizedName ?? string.Empty,
+            .Select(entry => JsonSerializer.Serialize(new
+            {
+                entry.NormalizedName,
                 entry.Quantity,
-                entry.Board ?? string.Empty,
-                entry.Category ?? string.Empty,
-                entry.SetCode ?? string.Empty,
-                entry.CollectorNumber ?? string.Empty,
-                entry.IsFoil));
+                entry.Board,
+                entry.Category,
+                entry.SetCode,
+                entry.CollectorNumber,
+                entry.IsFoil,
+                entry.CategoryLabels
+            }))
+            .OrderBy(row => row, StringComparer.Ordinal);
         var payload = string.Join("\n", canonical);
         var bytes = Encoding.UTF8.GetBytes(payload);
         var hash = SHA256.HashData(bytes);
-        return Convert.ToHexString(hash);
+        return CacheFormatPrefix + Convert.ToHexString(hash);
     }
 }

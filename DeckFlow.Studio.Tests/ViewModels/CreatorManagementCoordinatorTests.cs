@@ -11,7 +11,7 @@ namespace DeckFlow.Studio.Tests;
 public sealed class CreatorManagementCoordinatorTests
 {
     private static CreatorManagementCoordinator Create(FakeCreatorSourceStore store)
-        => new(store, new FakeContentKbOrchestrator(), new FakeCreatorSuppressionStore(), TimeProvider.System, new FakeCreatorIdentityResolver(),
+        => new(store, new FakeCreatorSuppressionStore(), TimeProvider.System, new FakeCreatorIdentityResolver(),
             new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(new FakeCreatorIdentityResolver(), new FakeCreatorSuppressionStore()));
 
     [Fact]
@@ -24,7 +24,7 @@ public sealed class CreatorManagementCoordinatorTests
         resolver.Identities["https://youtube.com/@A"] = new("other-a", [], [], []);
         resolver.Identities["https://youtube.com/@B"] = new("canonical-b", [], [], []);
         var suppressions = new FakeCreatorSuppressionStore();
-        var coordinator = new CreatorManagementCoordinator(store, new FakeContentKbOrchestrator(), suppressions, TimeProvider.System, resolver,
+        var coordinator = new CreatorManagementCoordinator(store, suppressions, TimeProvider.System, resolver,
             new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(resolver, suppressions));
         var creators = await store.ListAsync();
 
@@ -48,7 +48,7 @@ public sealed class CreatorManagementCoordinatorTests
         resolver.Identities["Creator A"] = new("canonical-a", [], [], []);
         resolver.Identities["Creator B"] = new("canonical-b", [], [], []);
         var suppressions = new FakeCreatorSuppressionStore();
-        var coordinator = new CreatorManagementCoordinator(store, new FakeContentKbOrchestrator(), suppressions, TimeProvider.System, resolver,
+        var coordinator = new CreatorManagementCoordinator(store, suppressions, TimeProvider.System, resolver,
             new DeckFlow.Studio.Services.CreatorStyle.CreatorSuppressionGate(resolver, suppressions));
         var creators = await store.ListAsync();
 

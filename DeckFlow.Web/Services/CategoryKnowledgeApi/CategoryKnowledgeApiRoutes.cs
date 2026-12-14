@@ -36,4 +36,7 @@ public static class CategoryKnowledgeApiRoutes
 
     /// <summary>POST read-only batch category lookup for many card names.</summary>
     public const string CategoriesForNames = "categories-for-names";
+
+    /// <summary>POST read-only batch role lookup for a single board.</summary>
+    public const string BoardRolesForNames = "board-roles-for-names";
 }

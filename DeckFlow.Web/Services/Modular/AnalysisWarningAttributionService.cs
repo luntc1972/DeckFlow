@@ -55,7 +55,7 @@ public sealed class AnalysisWarningAttributionService : IAnalysisWarningAttribut
         ActualSources = finding.ActualSources,
         RequiredSources = finding.RequiredSources,
         Deficit = finding.Deficit,
-        DrivingSpell = finding.DrivingSpell,
+        DrivingSpell = finding.DisplayDrivingSpell,
         NeedsMoreSources = finding.NeedsMoreSources,
         Strength = ConfigurationAttributionStrength.None,
     };

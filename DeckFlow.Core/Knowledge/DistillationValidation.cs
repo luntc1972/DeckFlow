@@ -1,3 +1,4 @@
+using System.Text;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Knowledge.StatedRulesExtraction;
 
@@ -27,6 +28,48 @@ internal static class DistillationValidation
     internal const string DistillStatusSkippedOverCap = "skipped_over_cap";
     internal const string DistillStatusFailed = "failed";
     internal const string DistillStatusFiltered = "filtered";
+
+    internal static string? NormalizeReason(string? reason, int maxLength = int.MaxValue)
+    {
+        if (reason is null)
+        {
+            return null;
+        }
+
+        // Why: PostgreSQL TEXT rejects NUL, and diagnostic text must never block a status write.
+        var normalized = new StringBuilder(reason.Length);
+        var needsSpace = false;
+        foreach (var rawCharacter in reason)
+        {
+            var character = rawCharacter is '\r' or '\n' or '\t' ? ' ' : rawCharacter;
+            if (char.IsControl(character))
+            {
+                continue;
+            }
+
+            if (char.IsWhiteSpace(character))
+            {
+                needsSpace = normalized.Length > 0;
+                continue;
+            }
+
+            if (needsSpace)
+            {
+                normalized.Append(' ');
+                needsSpace = false;
+            }
+
+            normalized.Append(character);
+        }
+
+        var result = normalized.ToString();
+        if (result.Length > maxLength)
+        {
+            result = result[..maxLength].TrimEnd();
+        }
+
+        return result.Length == 0 ? null : result;
+    }
 
     internal static void ValidateTranscriptLength(string transcript)
     {
@@ -87,6 +130,8 @@ internal static class DistillationValidation
     {
         return (clips ?? [])
             .Where(clip => clip.TimestampSeconds is null or >= 0)
+            // Why: Drop over-cap excerpts to preserve the wording and quotation marks of retained clips.
+            .Where(clip => QuotedWordCount(clip.Excerpt) <= MaxQuotedWordsPerExcerpt)
             .Take(MaxClipCount)
             .ToArray();
     }

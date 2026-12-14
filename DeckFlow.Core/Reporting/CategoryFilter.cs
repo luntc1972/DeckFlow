@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace DeckFlow.Core.Reporting;
 
 /// <summary>
@@ -5,6 +7,16 @@ namespace DeckFlow.Core.Reporting;
 /// </summary>
 public static class CategoryFilter
 {
+    internal const int MinimumLabelLength = 2;
+    internal const int MaximumLabelLength = 40;
+    internal const int MaximumLabelWords = 4;
+    internal const string JunkPunctuation = "?!,;";
+    internal const string JunkEllipsis = "...";
+
+    private static readonly SearchValues<char> JunkPunctuationValues = SearchValues.Create(JunkPunctuation);
+
+    internal static IReadOnlyCollection<string> GenericCategories => ExcludedCategories;
+
     private static readonly HashSet<string> ExcludedCategories = new(StringComparer.OrdinalIgnoreCase)
     {
         "Artifact",
@@ -33,6 +45,9 @@ public static class CategoryFilter
         return !string.IsNullOrWhiteSpace(category) && !ExcludedCategories.Contains(category);
     }
 
+    /// <summary>Returns whether <paramref name="category"/> is included and passes the junk checks.</summary>
+    public static bool IsEligible(string? category) => IsIncluded(category) && !IsJunk(category);
+
     /// <summary>Returns whether <paramref name="category"/> is syntactic junk rather than a useful strategy label.</summary>
     /// <param name="category">Category label to evaluate.</param>
     /// <returns><see langword="true"/> when the category is null, blank, contains digits or sentence punctuation, has five or more words, contains non-ASCII text, or otherwise matches the junk heuristics.</returns>
@@ -44,21 +59,18 @@ public static class CategoryFilter
         }
 
         var trimmed = category.Trim();
-        if (trimmed.Any(char.IsAsciiDigit) || trimmed.Length <= 1 || trimmed.Length > 40)
+        if (trimmed.Any(char.IsAsciiDigit) || trimmed.Length < MinimumLabelLength || trimmed.Length > MaximumLabelLength)
         {
             return true;
         }
 
-        if (trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length >= 5)
+        if (trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length > MaximumLabelWords)
         {
             return true;
         }
 
-        if (trimmed.Contains('?') ||
-            trimmed.Contains('!') ||
-            trimmed.Contains("...", StringComparison.Ordinal) ||
-            trimmed.Contains(',') ||
-            trimmed.Contains(';') ||
+        if (trimmed.AsSpan().IndexOfAny(JunkPunctuationValues) >= 0 ||
+            trimmed.Contains(JunkEllipsis, StringComparison.Ordinal) ||
             trimmed.EndsWith(".", StringComparison.Ordinal))
         {
             return true;

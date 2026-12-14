@@ -180,7 +180,8 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
   bulk `updated_at` is unchanged; pass `--refresh` to force a download. Only the derived `oracle_id → roles`
   index is committed. It is excluded from publish (`CopyToPublishDirectory=Never`) until a consumer is wired.
 - **Report:** `artifacts/oracle-tag-shadow/<date>/report.md` and `disagreements.csv`. Markdown examples are capped
-  by `--examples`; the CSV contains every disagreement. The report exits 2 and writes
+  by `--examples`; the CSV contains every disagreement. CSV text cells starting with `=`, `+`, `-`, or `@`
+  are prefixed with `'`. The report exits 2 and writes
   nothing if the index is missing, corrupt, built from another map version or in an unknown format.
 
 ## UI Notes

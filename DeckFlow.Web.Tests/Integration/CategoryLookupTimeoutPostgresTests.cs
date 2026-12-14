@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Storage;
@@ -14,6 +15,37 @@ public sealed class CategoryLookupTimeoutPostgresTests : IClassFixture<PostgresC
     public CategoryLookupTimeoutPostgresTests(PostgresContainerFixture fixture)
     {
         _fixture = fixture;
+    }
+
+    [PostgresFact]
+    public async Task GetBoardRolesForNamesAsync_TableLockedPastTimeout_ThrowsNonCancellationWithinTimeout()
+    {
+        var connectionString = await _fixture.GetConnectionStringOrSkipAsync();
+        var repository = new CategoryKnowledgeRepository(
+            new RelationalDatabaseConnection(RelationalDatabaseProvider.Postgres, connectionString));
+        await repository.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard");
+
+        const BindingFlags memberFlags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var cardCategory = typeof(CategoryKnowledgeRepository).GetField("_cardCategory", memberFlags)!.GetValue(repository)!;
+        var timeout = cardCategory.GetType().GetProperty("BoardRolesBatchCommandTimeoutSeconds", memberFlags)!;
+        Assert.Equal(3, (int)timeout.GetValue(cardCategory)!);
+        timeout.SetValue(cardCategory, 1);
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var lockCommand = new NpgsqlCommand("LOCK TABLE cards IN ACCESS EXCLUSIVE MODE", connection, transaction);
+        await lockCommand.ExecuteNonQueryAsync();
+
+        var lookup = repository.GetBoardRolesForNamesAsync(["Sol Ring"], "mainboard");
+        var exception = await Record.ExceptionAsync(async () =>
+        {
+            await lookup.WaitAsync(TimeSpan.FromSeconds(10));
+        });
+
+        // Why: a faulted lookup proves the repository timed out before the test's outer wait expired.
+        Assert.True(lookup.IsFaulted);
+        Assert.IsAssignableFrom<NpgsqlException>(exception);
     }
 
     [PostgresFact]

@@ -1,3 +1,4 @@
+using Dapper;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
@@ -686,6 +687,191 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
 
         Assert.Equal(DeckSkipReasons.FetchFailure, await ReadSkipReasonAsync("fetch-failure"));
         Assert.Equal(1, result.DecksSkipped);
+    }
+
+    [Fact]
+    public async Task RunAsync_CorrectedCommaLabelReplacesLegacyFactsOnce()
+    {
+        const string deckId = "comma-refresh";
+        var repository = new CategoryKnowledgeRepository(_databasePath);
+        var importer = new FakeDeckImporter();
+        var session = CreateCategoryRefreshSession(repository, importer);
+        var start = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+        var legacy = LegalCommanderDeck.Complete([CategoryEntry("Tokens, Copy")]);
+        var corrected = LegalCommanderDeck.Complete([CategoryEntry("Tokens, Copy", ["Tokens, Copy"])]);
+        await SeedLegacyCategoryDeckAsync(repository, deckId, legacy, start);
+        const string observationsSql = """
+            SELECT category, count, deck_count
+            FROM card_category_observations
+            WHERE card_name = 'Sol Ring'
+            ORDER BY category;
+            """;
+        await using var connection = new SqliteConnection($"Data Source={_databasePath}");
+        Assert.Equal(new[] { ("Copy", 1, 1), ("Tokens", 1, 1) },
+            await connection.QueryAsync<(string Category, int Quantity, int DeckCount)>(observationsSql));
+
+        var refresh = await RefreshCategoryDeckAsync(repository, importer, session, deckId, corrected, start.AddHours(1));
+
+        Assert.Equal(1, refresh.DecksUpdated);
+        Assert.Equal(DeckCategoryCacheWriter.ComputeCanonicalHash(corrected), await repository.GetContentHashAsync(deckId));
+        Assert.Equal(1, (await RefreshCategoryDeckAsync(repository, importer, session, deckId, corrected, start.AddHours(2))).DecksUnchanged);
+        Assert.Equal(("Tokens, Copy", 1, 1),
+            await connection.QuerySingleAsync<(string Category, int Quantity, int DeckCount)>(observationsSql));
+        Assert.Equal(1, (await repository.GetCardDeckTotalsAsync("Sol Ring")).TotalDeckCount);
+    }
+
+    [Theory]
+    [InlineData("legacy-comma", true, true)]
+    [InlineData("legacy-cross-entry", true, true)]
+    [InlineData("new-writer-cross-entry", false, true)]
+    [InlineData("tokens-copy-count", false, false)]
+    [InlineData("duplicate-quantity-collision", false, true)]
+    [InlineData("added-card", false, false)]
+    public async Task RunAsync_PruneRefreshUsesSingleLegacyFingerprint(string scenario, bool seedLegacy, bool stillPruned)
+    {
+        var repository = new CategoryKnowledgeRepository(_databasePath);
+        var importer = new FakeDeckImporter();
+        var session = CreateCategoryRefreshSession(repository, importer);
+        var start = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+        var (before, after) = scenario switch
+        {
+            "legacy-comma" => (
+                new[] { CategoryEntry("Tokens, Copy") },
+                new[] { CategoryEntry("Tokens, Copy", ["Tokens, Copy"]) }),
+            "legacy-cross-entry" or "new-writer-cross-entry" => (
+                new[]
+                {
+                    CategoryEntry("Tokens", seedLegacy ? null : ["Tokens"]),
+                    CategoryEntry("Tokens, Copy", seedLegacy ? null : ["Tokens, Copy"], quantity: 2)
+                },
+                new[] { CategoryEntry("Tokens", ["Tokens"]), CategoryEntry("Tokens, Copy", ["Tokens, Copy"], quantity: 2) }),
+            "tokens-copy-count" => (
+                new[] { CategoryEntry("Tokens", ["Tokens"]) },
+                new[] { CategoryEntry("Tokens", ["Tokens"]), CategoryEntry("Tokens, Copy", ["Tokens, Copy"]) }),
+            "duplicate-quantity-collision" => (
+                new[] { CategoryEntry("Ramp", ["Ramp"], quantity: 2) },
+                new[] { CategoryEntry("Ramp,Ramp", ["Ramp", "Ramp"]) }),
+            "added-card" => (
+                new[] { CategoryEntry("Ramp", ["Ramp"]) },
+                new[] { CategoryEntry("Ramp", ["Ramp"]), CategoryEntry("Ramp", ["Ramp"]) with
+                    { Name = "Arcane Signet", NormalizedName = "arcane signet" } }),
+            _ => throw new ArgumentOutOfRangeException(nameof(scenario))
+        };
+        var baseline = LegalCommanderDeck.Complete(before);
+        var fetched = LegalCommanderDeck.Complete(after);
+        if (seedLegacy)
+        {
+            await SeedLegacyCategoryDeckAsync(repository, scenario, baseline, start);
+        }
+        else
+        {
+            Assert.Equal(1, (await RefreshCategoryDeckAsync(repository, importer, session, scenario, baseline, start)).DecksAdded);
+        }
+
+        var legacyFingerprint = DeckCategoryCacheWriter.ComputeCoreFingerprint(baseline);
+        await using var connection = new SqliteConnection($"Data Source={_databasePath}");
+        Assert.Equal(seedLegacy ? null : legacyFingerprint, await connection.QuerySingleAsync<string?>(
+            "SELECT retention_core_fingerprint FROM deck_queue WHERE deck_id = @scenario;", new { scenario }));
+        await PruneCategoryDeckAsync(repository, connection, scenario);
+        Assert.Equal(legacyFingerprint, await repository.GetRetentionCoreHashAsync(scenario));
+
+        var result = await RefreshCategoryDeckAsync(repository, importer, session, scenario, fetched, start.AddHours(1));
+
+        Assert.Equal(stillPruned ? 1 : 0, result.DecksSkipped);
+        Assert.Equal(stillPruned ? 0 : 1, result.DecksProcessed);
+        Assert.Equal(stillPruned ? DeckSkipReasons.Retention : null, await ReadSkipReasonAsync(scenario));
+        Assert.Equal(stillPruned ? legacyFingerprint : null, await repository.GetRetentionCoreHashAsync(scenario));
+        Assert.Equal(!stillPruned, await repository.HasSourceDataAsync($"archidekt_live:{scenario}"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_UnchangedHashRefreshesRetentionFingerprintBeforePrune(bool clearStoredFingerprint)
+    {
+        const string deckId = "case-only-refresh";
+        var repository = new CategoryKnowledgeRepository(_databasePath);
+        var importer = new FakeDeckImporter();
+        var session = CreateCategoryRefreshSession(repository, importer);
+        var start = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+        var baseline = LegalCommanderDeck.Complete([CategoryEntry("Ramp", ["Ramp"])]);
+        var fetched = LegalCommanderDeck.Complete([CategoryEntry("Ramp, ramp", ["Ramp", "ramp"])]);
+        Assert.Equal(1, (await RefreshCategoryDeckAsync(repository, importer, session, deckId, baseline, start)).DecksAdded);
+        await using var connection = new SqliteConnection($"Data Source={_databasePath}");
+        if (clearStoredFingerprint)
+        {
+            await connection.ExecuteAsync("UPDATE deck_queue SET retention_core_fingerprint = NULL WHERE deck_id = @deckId;", new { deckId });
+        }
+        var expectedFingerprint = DeckCategoryCacheWriter.ComputeCoreFingerprint(fetched);
+        Assert.NotEqual(DeckCategoryCacheWriter.ComputeCoreFingerprint(baseline), expectedFingerprint);
+
+        var refresh = await RefreshCategoryDeckAsync(repository, importer, session, deckId, fetched, start.AddHours(1));
+
+        Assert.Equal(1, refresh.DecksUnchanged);
+        Assert.Equal(expectedFingerprint, await connection.QuerySingleAsync<string?>(
+            "SELECT retention_core_fingerprint FROM deck_queue WHERE deck_id = @deckId;", new { deckId }));
+        await PruneCategoryDeckAsync(repository, connection, deckId);
+        Assert.Equal(expectedFingerprint, await repository.GetRetentionCoreHashAsync(deckId));
+        Assert.Equal(1, (await RefreshCategoryDeckAsync(repository, importer, session, deckId, fetched, start.AddHours(2))).DecksSkipped);
+        Assert.Equal(DeckSkipReasons.Retention, await ReadSkipReasonAsync(deckId));
+    }
+
+    [Fact]
+    public async Task RunAsync_TokenEntrySkipsCategoryFactsAndRepeatIsUnchanged()
+    {
+        const string deckId = "token-refresh";
+        var repository = new CategoryKnowledgeRepository(_databasePath);
+        var importer = new FakeDeckImporter();
+        var session = CreateCategoryRefreshSession(repository, importer);
+        var start = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+        var token = new DeckEntry
+        {
+            Name = "Treasure",
+            NormalizedName = "treasure",
+            Category = "Ramp",
+            Quantity = 1,
+            Board = "maybeboard",
+            IsNonDeckCard = true,
+        };
+        var entries = LegalCommanderDeck.Complete([CategoryEntry("Ramp"), token]);
+
+        var first = await RefreshCategoryDeckAsync(repository, importer, session, deckId, entries, start);
+        var second = await RefreshCategoryDeckAsync(repository, importer, session, deckId, entries, start.AddHours(1));
+
+        Assert.Equal(1, first.DecksAdded);
+        Assert.Equal(1, second.DecksUnchanged);
+        Assert.Equal(new[] { "Ramp" }, await repository.GetCategoriesAsync("Sol Ring"));
+        Assert.Empty(await repository.GetCategoriesAsync("Treasure"));
+    }
+
+    private static DeckEntry CategoryEntry(string category, IReadOnlyList<string>? labels = null, int quantity = 1)
+        => new() { Name = "Sol Ring", NormalizedName = "sol ring", Category = category, CategoryLabels = labels, Quantity = quantity, Board = "mainboard" };
+
+    private static ArchidektDeckCacheSession CreateCategoryRefreshSession(CategoryKnowledgeRepository repository, FakeDeckImporter importer)
+        => new(repository, importer, new FakeRecentDecksImporter(), idlePollDelay: TimeSpan.FromMilliseconds(100), timeProvider: new AdvancingTimeProvider());
+
+    private static async Task<ArchidektCacheRunResult> RefreshCategoryDeckAsync(CategoryKnowledgeRepository repository,
+        FakeDeckImporter importer, ArchidektDeckCacheSession session, string deckId, List<DeckEntry> entries, DateTimeOffset updatedUtc)
+    {
+        importer.Results.Enqueue(new(entries, LegalCommanderDeck.Metadata(updatedUtc)));
+        await repository.AddListingRowsAsync([new ArchidektListingDeck(deckId, updatedUtc)]);
+        return await session.RunAsync(TimeSpan.FromSeconds(1));
+    }
+
+    private static async Task SeedLegacyCategoryDeckAsync(CategoryKnowledgeRepository repository,
+        string deckId, List<DeckEntry> entries, DateTimeOffset updatedUtc)
+    {
+        // Why: these fixtures have no within-entry duplicates, so splitting alone reproduces their pre-T1 facts.
+        await repository.AddDeckIdsAsync([deckId]);
+        await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, $"archidekt_live:{deckId}", entries,
+            new DeckContentHashWrite(deckId, DeckCategoryCacheWriter.ComputeCanonicalHash(entries)));
+        await repository.MarkDeckProcessedAsync(deckId, LegalCommanderDeck.CommanderName, skip: false, metadata: LegalCommanderDeck.Metadata(updatedUtc));
+    }
+
+    private static async Task PruneCategoryDeckAsync(CategoryKnowledgeRepository repository, SqliteConnection connection, string deckId)
+    {
+        var queueId = await connection.QuerySingleAsync<long>("SELECT id FROM deck_queue WHERE deck_id = @deckId;", new { deckId });
+        Assert.Equal(1, await repository.RemoveStoredDecksAsync([(queueId, DeckSkipReasons.Retention)]));
     }
 
     private async Task AssertFreshDeckRejectedAsync(string deckId, List<DeckEntry> entries, ArchidektDeckMetadata? metadata, string expectedReason)

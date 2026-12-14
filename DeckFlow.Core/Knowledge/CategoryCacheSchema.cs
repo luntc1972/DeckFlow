@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using Dapper;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -10,15 +12,20 @@ namespace DeckFlow.Core.Knowledge;
 /// <summary>
 /// Owns the database schema for the category-knowledge cache: table creation, migrations, and indexes.
 /// </summary>
-internal sealed class CategoryCacheSchema
+internal sealed partial class CategoryCacheSchema
 {
     internal const int DefaultMinObservationRows = 5;
+    // Why: Give the server time to report the lock timeout before the client command times out.
+    private const int LockTimeoutCommandSlackSeconds = 4;
+
+    private static readonly (string Name, string Definition) RetentionCoreFingerprintColumn = ("retention_core_fingerprint", "TEXT NULL");
     private static readonly ConcurrentDictionary<(RelationalDatabaseProvider Provider, string ConnectionString), SchemaState> SchemaStates = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> SearchKeyBackfills = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> RefreshIndexAttempts = new(StringComparer.Ordinal);
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly string _directoryPath;
     private readonly ILogger? _logger;
+    private readonly PostgresLockRetryPolicy _lockRetryPolicy;
 
     internal ILogger? Logger => _logger;
 
@@ -28,21 +35,25 @@ internal sealed class CategoryCacheSchema
     /// <param name="connectionInfo">Provider and connection string details for the knowledge database.</param>
     /// <param name="directoryPath">Directory path used for SQLite directory creation; empty for non-SQLite providers.</param>
     /// <param name="logger">Optional logger for schema and index warnings.</param>
-    internal CategoryCacheSchema(RelationalDatabaseConnection connectionInfo, string directoryPath, ILogger? logger)
+    /// <param name="lockRetryPolicy">Optional lock wait and retry settings for PostgreSQL column migrations.</param>
+    internal CategoryCacheSchema(RelationalDatabaseConnection connectionInfo, string directoryPath, ILogger? logger,
+        PostgresLockRetryPolicy? lockRetryPolicy = null)
     {
         _connectionInfo = connectionInfo;
         _directoryPath = directoryPath;
         _logger = logger;
+        _lockRetryPolicy = lockRetryPolicy ?? PostgresLockRetryPolicy.Default;
     }
 
     /// <summary>
     /// Ensures the database schema and required tables exist.
     /// </summary>
     /// <param name="cancellationToken">Optional cancellation token.</param>
-    internal async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
+    /// <param name="ensureRetentionFingerprint">Checks the queue column even when schema initialization is cached.</param>
+    internal async Task EnsureSchemaAsync(CancellationToken cancellationToken = default, bool ensureRetentionFingerprint = false)
     {
         var state = SchemaStates.GetOrAdd((_connectionInfo.Provider, _connectionInfo.ConnectionString), _ => new SchemaState());
-        if (state.IsComplete)
+        if (state.IsComplete && !ensureRetentionFingerprint)
         {
             return;
         }
@@ -56,11 +67,22 @@ internal sealed class CategoryCacheSchema
                 await DeadlockRetry.ExecuteAsync(() => CreateSchemaAsync(cancellationToken), _logger, cancellationToken);
                 state.IsComplete = true;
             }
+            else if (ensureRetentionFingerprint)
+            {
+                await DeadlockRetry.ExecuteAsync(() => EnsureRetentionFingerprintColumnAsync(cancellationToken), _logger, cancellationToken);
+            }
         }
         finally
         {
             state.Gate.Release();
         }
+    }
+
+    private async Task EnsureRetentionFingerprintColumnAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = _connectionInfo.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await AddMissingColumnsAsync(connection, "deck_queue", [RetentionCoreFingerprintColumn], cancellationToken);
     }
 
     private async Task CreateSchemaAsync(CancellationToken cancellationToken)
@@ -74,7 +96,9 @@ internal sealed class CategoryCacheSchema
         await connection.OpenAsync(cancellationToken);
 
         await CreateCardsTableAsync(connection, _connectionInfo.Dialect.SurrogateIdColumnType, cancellationToken);
-        await CreateSourcesTableAsync(connection, _connectionInfo.Dialect.SurrogateIdColumnType, cancellationToken);
+        var harvestedUtcColumnType = _connectionInfo.IsPostgres ? "TIMESTAMPTZ" : "TEXT";
+        await CreateSourcesTableAsync(connection, _connectionInfo.Dialect.SurrogateIdColumnType, harvestedUtcColumnType, cancellationToken);
+        await AddMissingColumnsAsync(connection, "sources", [("harvested_utc", harvestedUtcColumnType)], cancellationToken);
         var command = connection.CreateCommand();
         command.CommandText = $"""
             CREATE TABLE IF NOT EXISTS deck_queue (
@@ -97,7 +121,8 @@ internal sealed class CategoryCacheSchema
                 refresh_requested_utc TEXT NULL,
                 listing_updated_seen_utc TEXT NULL,
                 skip_reason TEXT NULL,
-                retention_core_hash TEXT NULL
+                retention_core_hash TEXT NULL,
+                retention_core_fingerprint TEXT NULL
             );
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -115,6 +140,7 @@ internal sealed class CategoryCacheSchema
                      ("listing_updated_seen_utc", "TEXT NULL"),
                      ("skip_reason", "TEXT NULL"),
                      ("retention_core_hash", "TEXT NULL"),
+                     RetentionCoreFingerprintColumn,
                      ("transient_failure_count", "INTEGER NOT NULL DEFAULT 0"),
                      ("has_stored_live_rows", "INTEGER NOT NULL DEFAULT 0"),
                  }, cancellationToken);
@@ -143,6 +169,11 @@ internal sealed class CategoryCacheSchema
         await CreateCardCategoryQualifiedTableAsync(connection, cancellationToken);
         await CreateCardDeckTotalsTableAsync(connection, _connectionInfo.IsPostgres, cancellationToken);
         await CreateCategoryArchiveTablesAsync(connection, _connectionInfo.IsPostgres, cancellationToken);
+        if (_connectionInfo.IsPostgres)
+        {
+            await CreateBoardRoleSummaryTablesAsync(connection, cancellationToken);
+        }
+
         foreach (var table in new[] { "card_category_summary", "card_category_qualified" })
         {
             await AddMissingColumnsAsync(connection, table, new[] { ("archived_rows", "INTEGER NOT NULL DEFAULT 0") }, cancellationToken);
@@ -152,21 +183,31 @@ internal sealed class CategoryCacheSchema
             await BackfillCardCategorySummaryAsync(connection, cancellationToken);
         }
 
+        // Why: Postgres takes a table lock for CREATE INDEX even when IF NOT EXISTS finds the index.
+        var existingIndexes = _connectionInfo.IsPostgres
+            ? await GetPostgresIndexNamesAsync(connection, cancellationToken)
+            : null;
+
         // Why: this table backs the harvested-commanders admin grid and is maintained
         // incrementally by DeckQueueRepository on every processed=1 write, so it must exist
         // unconditionally — it cannot live inside the optional-index swallow-failures block below,
         // or a timed-out backfill would roll back the CREATE TABLE with it (F-52-PG-01).
+        const string summaryIndexSql = "CREATE UNIQUE INDEX IF NOT EXISTS ux_processed_commander_summary_lower ON processed_commander_summary(LOWER(commander_name));";
         var summaryTableCommand = connection.CreateCommand();
-        summaryTableCommand.CommandText = """
+        summaryTableCommand.CommandText = $$"""
             CREATE TABLE IF NOT EXISTS processed_commander_summary (
                 commander_name TEXT NOT NULL PRIMARY KEY,
                 deck_count INTEGER NOT NULL,
                 last_processed_utc TEXT NULL,
                 commander_name_search_key TEXT NULL
             );
-            CREATE UNIQUE INDEX IF NOT EXISTS ux_processed_commander_summary_lower ON processed_commander_summary(LOWER(commander_name));
+            {{(existingIndexes is null ? summaryIndexSql : string.Empty)}}
             """;
         await summaryTableCommand.ExecuteNonQueryAsync(cancellationToken);
+        if (existingIndexes is not null)
+        {
+            await CreateRequiredPostgresIndexAsync(connection, summaryIndexSql, existingIndexes, cancellationToken);
+        }
 
         await AddMissingColumnsAsync(connection, "processed_commander_summary", new[]
         {
@@ -244,12 +285,22 @@ internal sealed class CategoryCacheSchema
             CREATE UNIQUE INDEX IF NOT EXISTS ux_totals_grain ON card_deck_totals(source_id, card_id, board);
             """;
         requiredIndexCommand.CommandTimeout = 15;
-        // Why: unique indexes are required by ON CONFLICT writes, so a failed required batch must be retried.
+        // Why: unique indexes are required by ON CONFLICT writes, so startup must propagate final failures.
         try
         {
-            await requiredIndexCommand.ExecuteNonQueryAsync(cancellationToken);
+            if (existingIndexes is null)
+            {
+                await requiredIndexCommand.ExecuteNonQueryAsync(cancellationToken);
+            }
+            else
+            {
+                foreach (var statement in requiredIndexCommand.CommandText.Split('\n'))
+                {
+                    await CreateRequiredPostgresIndexAsync(connection, statement, existingIndexes, cancellationToken);
+                }
+            }
         }
-        catch (Exception exception) when (exception is DbException or OperationCanceledException or TimeoutException)
+        catch (Exception exception) when (exception is DbException or OperationCanceledException or TimeoutException or PostgresLockRetryExhaustedException)
         {
             _logger?.LogWarning(
                 exception,
@@ -286,7 +337,15 @@ internal sealed class CategoryCacheSchema
         // Build heavy production indexes out-of-band with CREATE INDEX CONCURRENTLY.
         try
         {
-            await secondaryIndexCommand.ExecuteNonQueryAsync(cancellationToken);
+            if (existingIndexes is not null)
+            {
+                secondaryIndexCommand.CommandText = FilterSecondaryIndexStatements(secondaryIndexCommand.CommandText, existingIndexes);
+            }
+
+            if (secondaryIndexCommand.CommandText.Length != 0)
+            {
+                await secondaryIndexCommand.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
         catch (Exception exception) when (exception is DbException or TimeoutException ||
             (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -308,7 +367,10 @@ internal sealed class CategoryCacheSchema
         refreshIndexCommand.CommandTimeout = 15;
         try
         {
-            await refreshIndexCommand.ExecuteNonQueryAsync(cancellationToken);
+            if (existingIndexes?.Contains("ix_deck_queue_refresh_pending") != true)
+            {
+                await refreshIndexCommand.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
         catch (Exception exception) when (exception is DbException or OperationCanceledException or TimeoutException)
         {
@@ -320,12 +382,80 @@ internal sealed class CategoryCacheSchema
         storedLiveIndexCommand.CommandTimeout = 15;
         try
         {
-            await storedLiveIndexCommand.ExecuteNonQueryAsync(cancellationToken);
+            if (existingIndexes?.Contains("ix_deck_queue_stored_live") != true)
+            {
+                await storedLiveIndexCommand.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
         catch (Exception exception) when (exception is DbException or OperationCanceledException or TimeoutException)
         {
             _logger?.LogWarning(exception, "deck_queue stored-live index creation failed; maintenance reads are slower until it is built.");
         }
+    }
+
+    /// <summary>Reads the startup snapshot of index names in the active PostgreSQL schema.</summary>
+    private static async Task<IReadOnlySet<string>> GetPostgresIndexNamesAsync(
+        DbConnection connection, CancellationToken cancellationToken)
+    {
+        var names = await connection.QueryAsync<string>(new CommandDefinition(
+            "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()",
+            cancellationToken: cancellationToken));
+        return new HashSet<string>(names, StringComparer.Ordinal);
+    }
+
+    /// <summary>Creates a required index if it is still missing when a retry attempt starts.</summary>
+    private async Task CreateRequiredPostgresIndexAsync(
+        DbConnection connection, string statement, IReadOnlySet<string> existingIndexes, CancellationToken cancellationToken)
+    {
+        var indexName = GetStartupIndexName(statement);
+        if (existingIndexes.Contains(indexName))
+        {
+            return;
+        }
+
+        await ExecutePostgresSchemaChangeAsync(connection, indexName, async token =>
+        {
+            // Why: another startup may have built this index while we were waiting to retry.
+            var exists = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = @indexName)",
+                new { indexName }, cancellationToken: token));
+            if (!exists)
+            {
+                await ExecuteSchemaDdlAsync(connection, statement, token);
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>Keeps secondary index changes still needed in PostgreSQL, in their original order.</summary>
+    private static string FilterSecondaryIndexStatements(string sql, IReadOnlySet<string> existingIndexes)
+    {
+        var lines = new List<string>();
+        var hasStatements = false;
+        foreach (var line in sql.Split('\n'))
+        {
+            if (line.StartsWith("--", StringComparison.Ordinal))
+            {
+                lines.Add(line);
+                continue;
+            }
+
+            var isDrop = line.StartsWith("DROP INDEX ", StringComparison.Ordinal);
+            if (existingIndexes.Contains(GetStartupIndexName(line)) == isDrop)
+            {
+                lines.Add(line);
+                hasStatements = true;
+            }
+        }
+
+        return hasStatements ? string.Join('\n', lines) : string.Empty;
+    }
+
+    /// <summary>Extracts the unquoted name after EXISTS from a single startup index statement.</summary>
+    private static string GetStartupIndexName(string statement)
+    {
+        const string existsClauseEnd = " EXISTS ";
+        var name = statement.AsSpan(statement.IndexOf(existsClauseEnd, StringComparison.Ordinal) + existsClauseEnd.Length);
+        return name[..name.IndexOfAny(' ', ';')].ToString();
     }
 
     private sealed class SchemaState
@@ -399,22 +529,94 @@ internal sealed class CategoryCacheSchema
         var existingColumns = await GetTableColumnsAsync(connection, table, cancellationToken);
         foreach (var (name, definition) in columns)
         {
-            if (existingColumns.Contains(name))
+            if (_connectionInfo.IsPostgres && !existingColumns.Contains(name))
             {
-                continue;
+                await ExecutePostgresSchemaChangeAsync(connection, table + "." + name, async token =>
+                {
+                    var currentColumns = await GetTableColumnsAsync(connection, table, token);
+                    await AddColumnAsync(connection, table, name, definition, currentColumns, token);
+                }, cancellationToken);
             }
-
-            var addColumnCommand = connection.CreateCommand();
-            addColumnCommand.CommandText = $"ALTER TABLE {table} ADD COLUMN {name} {definition};";
-            try
+            else
             {
-                await addColumnCommand.ExecuteNonQueryAsync(cancellationToken);
-            }
-            catch (DbException exception) when (IsDuplicateColumn(exception))
-            {
-                _logger?.LogDebug(exception, "Ignoring concurrent duplicate {ColumnName} column migration on {TableName}.", name, table);
+                await AddColumnAsync(connection, table, name, definition, existingColumns, cancellationToken);
             }
         }
+    }
+
+    /// <summary>Runs a PostgreSQL schema change with a usable connection on every attempt.</summary>
+    private Task ExecutePostgresSchemaChangeAsync(
+        DbConnection connection, string operationName, Func<CancellationToken, Task> attempt, CancellationToken cancellationToken)
+    {
+        return PostgresLockRetry.ExecuteAsync(async token =>
+        {
+            // Why: Reopen a broken connector on the same connection so a one-slot pool can make progress.
+            if (connection.State != ConnectionState.Open)
+            {
+                await connection.CloseAsync();
+                await connection.OpenAsync(token);
+            }
+
+            await attempt(token);
+        }, _lockRetryPolicy, _logger, operationName, cancellationToken);
+    }
+
+    private async Task AddColumnAsync(
+        DbConnection connection,
+        string table,
+        string name,
+        string definition,
+        IReadOnlySet<string> existingColumns,
+        CancellationToken cancellationToken)
+    {
+        if (existingColumns.Contains(name))
+        {
+            if (_connectionInfo.IsPostgres)
+            {
+                _logger?.LogDebug("Skipping {ColumnName} column migration on {TableName}; the column already exists.", name, table);
+            }
+
+            return;
+        }
+
+        try
+        {
+            await ExecuteSchemaDdlAsync(connection, $"ALTER TABLE {table} ADD COLUMN {name} {definition};", cancellationToken);
+        }
+        catch (DbException exception) when (IsDuplicateColumn(exception))
+        {
+            _logger?.LogDebug(exception, "Ignoring concurrent duplicate {ColumnName} column migration on {TableName}.", name, table);
+        }
+    }
+
+    /// <summary>Executes schema DDL with a transaction-local lock timeout in PostgreSQL.</summary>
+    private async Task ExecuteSchemaDdlAsync(DbConnection connection, string commandText, CancellationToken cancellationToken)
+    {
+        // Why: Disposing an uncommitted transaction rolls it back before the connection is reused.
+        await using var transaction = _connectionInfo.IsPostgres
+            ? await connection.BeginTransactionAsync(cancellationToken)
+            : null;
+        using var command = connection.CreateCommand();
+        if (transaction is not null)
+        {
+            command.Transaction = transaction;
+            var lockTimeout = _lockRetryPolicy.LockTimeout;
+            command.CommandTimeout = (int)Math.Ceiling(lockTimeout.TotalSeconds) + LockTimeoutCommandSlackSeconds;
+            commandText = $"{FormatLocalLockTimeout(lockTimeout)}\n{commandText}";
+        }
+        command.CommandText = commandText;
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
+
+    private static string FormatLocalLockTimeout(TimeSpan lockTimeout)
+    {
+        var milliseconds = Math.Ceiling(lockTimeout.TotalMilliseconds).ToString("0", CultureInfo.InvariantCulture);
+        return $"SET LOCAL lock_timeout = '{milliseconds}ms';";
     }
 
     private static bool IsDuplicateColumn(DbException exception)
@@ -434,7 +636,7 @@ internal sealed class CategoryCacheSchema
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static async Task CreateSourcesTableAsync(DbConnection connection, string surrogateIdColumnType, CancellationToken cancellationToken)
+    private static async Task CreateSourcesTableAsync(DbConnection connection, string surrogateIdColumnType, string harvestedUtcColumnType, CancellationToken cancellationToken)
     {
         var command = connection.CreateCommand();
         // Why: every source string is interned once so facts carry source_id;
@@ -443,7 +645,8 @@ internal sealed class CategoryCacheSchema
             CREATE TABLE IF NOT EXISTS sources (
                 id {surrogateIdColumnType},
                 source TEXT NOT NULL,
-                deck_queue_id INTEGER NULL
+                deck_queue_id INTEGER NULL,
+                harvested_utc {harvestedUtcColumnType}
             );
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
@@ -478,7 +681,7 @@ internal sealed class CategoryCacheSchema
                 ? $"ALTER TABLE {QuotePostgresIdentifier(tableName)} DROP CONSTRAINT {QuotePostgresIdentifier(primaryKeyName)};"
                 : string.Empty;
             command.CommandText = $"""
-                SET LOCAL lock_timeout = '5s';
+                {FormatLocalLockTimeout(TimeSpan.FromSeconds(5))}
                 {dropConstraint}
                 ALTER TABLE {QuotePostgresIdentifier(tableName)} DROP COLUMN id;
                 ALTER TABLE {QuotePostgresIdentifier(tableName)} ADD CONSTRAINT {QuotePostgresIdentifier(grainIndexName)} PRIMARY KEY USING INDEX {QuotePostgresIdentifier(grainIndexName)};

@@ -1,14 +1,18 @@
 using System.Collections.Frozen;
+using System.Globalization;
 using System.Net;
 using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Reporting;
+using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace DeckFlow.Web.Services.CutLab;
 
@@ -157,6 +161,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     private readonly ICategoryKnowledgeReader? _categoryKnowledge;
     private readonly ILogger<CutLabAnalysisContextBuilder> _logger;
     private readonly ICommanderStapleProvider _commanderStapleProvider;
+    private readonly CutLabCategoryLookupMode _categoryLookupMode;
 
     // Why (B-1, round-1 review): names a swallowed transient failure left unattempted for a given
     // pool key, tracked only for the lifetime of this instance. Safe as instance state because
@@ -174,6 +179,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     /// <param name="categoryKnowledge">Optional category lookup dependency.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="commanderStapleProvider">Optional bundled commander-staple lookup for infrastructure routing.</param>
+    /// <param name="categoryOptions">Optional category lookup configuration.</param>
     public CutLabAnalysisContextBuilder(
         IScryfallCardResolver cardResolver,
         CutLabResolvedCardCache resolvedCardCache,
@@ -181,7 +187,8 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         ICommanderSpellbookService? spellbook = null,
         ICategoryKnowledgeReader? categoryKnowledge = null,
         ILogger<CutLabAnalysisContextBuilder>? logger = null,
-        ICommanderStapleProvider? commanderStapleProvider = null)
+        ICommanderStapleProvider? commanderStapleProvider = null,
+        IOptions<CutLabCategoryOptions>? categoryOptions = null)
     {
         _cardResolver = cardResolver ?? throw new ArgumentNullException(nameof(cardResolver));
         _resolvedCardCache = resolvedCardCache ?? throw new ArgumentNullException(nameof(resolvedCardCache));
@@ -190,6 +197,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         _categoryKnowledge = categoryKnowledge;
         _logger = logger ?? NullLogger<CutLabAnalysisContextBuilder>.Instance;
         _commanderStapleProvider = commanderStapleProvider ?? NullCommanderStapleProvider.Instance;
+        _categoryLookupMode = categoryOptions?.Value.Mode ?? CutLabCategoryLookupMode.Legacy;
     }
 
     /// <inheritdoc />
@@ -752,8 +760,16 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         CancellationToken cancellationToken)
     {
         Task<SpellbookLookupResult> spellbookTask = LoadSpellbookFailOpenAsync(workingList, commanderNames, cancellationToken);
+        IEnumerable<CutLabPoolCard> categoryCards = workingList;
+        if (_categoryLookupMode == CutLabCategoryLookupMode.BoardRole)
+        {
+            // Why: opted-in cards join the prospective mainboard; either commander signal excludes a card.
+            var commanderNameSet = commanderNames.Select(CutLabCardNames.Normalize).ToHashSet(CutLabCardNames.Comparer);
+            categoryCards = workingList.Where(card => !card.IsCommander && !commanderNameSet.Contains(CutLabCardNames.Normalize(card.Name)));
+        }
+
         Task<CategoryLookupResult> categoriesTask = GetCategoriesFailOpenAsync(
-            workingList
+            categoryCards
                 .Select(card => card.Name)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray(),
@@ -863,6 +879,19 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
 
         try
         {
+            if (_categoryLookupMode == CutLabCategoryLookupMode.BoardRole)
+            {
+                var boardRoles = await _categoryKnowledge.GetBoardRolesForNamesAsync(
+                    cardNames, "mainboard", CategoryLookupOptions.CutLabMeaningful, cancellationToken).ConfigureAwait(false);
+                // Why: the role lookup returns lowercase keys, so restore display casing before canonicalizing.
+                var displayCategories = boardRoles.ToDictionary(
+                    pair => pair.Key,
+                    pair => (IReadOnlyList<string>)pair.Value.Select(role => CategoryCanonicalizer.Canonicalize(
+                        CultureInfo.InvariantCulture.TextInfo.ToTitleCase(role.CanonicalRole))).ToArray(),
+                    StringComparer.OrdinalIgnoreCase);
+                return new CategoryLookupResult(displayCategories, true);
+            }
+
             IReadOnlyDictionary<string, IReadOnlyList<string>> categories =
                 await _categoryKnowledge.GetCategoriesForNamesAsync(cardNames, CategoryLookupOptions.CutLabMeaningful, cancellationToken: cancellationToken).ConfigureAwait(false);
             return new CategoryLookupResult(categories, true);

@@ -131,7 +131,7 @@ public sealed class DistillConfigAbortTests
 
 /// <summary>
 /// Extends <see cref="DistillTestVideoStore"/> by recording every
-/// <see cref="IContentVideoStore.SetDistillStatusAsync"/> call so tests can assert
+/// <see cref="IContentVideoStore.SetDistillStatusAsync(long, string, System.Threading.CancellationToken)"/> call so tests can assert
 /// that the config-abort path never marks a video as Failed.
 /// </summary>
 internal sealed class TrackingDistillTestVideoStore : IContentVideoStore

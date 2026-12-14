@@ -215,8 +215,9 @@ public sealed class MeasuredStyleProfileBuilder
         double effectiveSampleSize = FolderWeighting.EffectiveSampleSize(weightedSamples);
         int unstrippedRawDeckCount = FolderWeighting.RawDeckCount(unstrippedWeightedSamples);
         double unstrippedEffectiveSampleSize = FolderWeighting.EffectiveSampleSize(unstrippedWeightedSamples);
-        GlobalCategoryBaseline baseline = await _categoryKnowledgeRepository
-            .GetGlobalCategoryBaselineAsync(cancellationToken)
+        GlobalCategoryBaseline baseline = await (_categoryResolver.UsesDeckCategoryLabels
+            ? _categoryKnowledgeRepository.GetBoardAwareGlobalCategoryBaselineAsync(CreatorMainDeck.Boards, cancellationToken)
+            : _categoryKnowledgeRepository.GetGlobalCategoryBaselineAsync(cancellationToken))
             .ConfigureAwait(false);
 
         var deckMetrics = new List<(string Platform, string DeckId, string Metric, double Value)>();

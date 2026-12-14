@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 
 namespace DeckFlow.Core.Tests;
@@ -17,6 +18,119 @@ public sealed class CategoryCacheSchemaParityTests : IDisposable
         _tempDirectory = Path.Combine(Path.GetTempPath(), "DeckFlow.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
         _databasePath = Path.Combine(_tempDirectory, "category-knowledge.db");
+    }
+
+    [Fact]
+    public async Task EnsureSchema_OnFreshSqlite_CreatesNullableSourceHarvestTimestamp()
+    {
+        await CreateRepository().EnsureSchemaAsync();
+
+        await using var connection = await OpenConnectionAsync();
+        Assert.Equal(1L, await QuerySingleInt64Async(connection, """
+            SELECT COUNT(*) FROM pragma_table_info('sources')
+            WHERE name = 'harvested_utc' AND type = 'TEXT' AND "notnull" = 0 AND dflt_value IS NULL;
+            """));
+    }
+
+    [Fact]
+    public async Task EnsureSchema_OnPopulatedSqlite_AddsSourceHarvestTimestampWithoutBackfill()
+    {
+        await using var connection = await OpenConnectionAsync();
+        await ExecuteNonQueryAsync(connection, """
+            CREATE TABLE sources (id INTEGER PRIMARY KEY, source TEXT NOT NULL, deck_queue_id INTEGER NULL);
+            INSERT INTO sources VALUES (42, 'legacy:deck-1', NULL);
+            CREATE TABLE card_deck_totals (
+                source_id INTEGER NOT NULL, card_id INTEGER NOT NULL, board TEXT NOT NULL,
+                deck_count INTEGER NOT NULL, last_seen_utc TEXT NOT NULL);
+            INSERT INTO card_deck_totals VALUES (42, 7, 'mainboard', 12, '2025-01-02T03:04:05.0000000Z');
+            """);
+
+        await CreateRepository().EnsureSchemaAsync();
+
+        Assert.Equal(1L, await QuerySingleInt64Async(connection, """
+            SELECT COUNT(*) FROM sources s JOIN card_deck_totals t ON t.source_id = s.id
+            WHERE s.id = 42 AND s.source = 'legacy:deck-1' AND s.harvested_utc IS NULL
+              AND t.card_id = 7 AND t.board = 'mainboard' AND t.deck_count = 12
+              AND t.last_seen_utc = '2025-01-02T03:04:05.0000000Z';
+            """));
+    }
+
+    [Fact]
+    public async Task PersistUrlImportDeckAsync_SkipsTokenEntries()
+    {
+        var repository = CreateRepository();
+        DeckEntry[] entries =
+        [
+            new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard", Category = "Ramp" },
+            new() { Name = "Treasure", NormalizedName = "treasure", Quantity = 1, Board = "mainboard", Category = "Ramp", IsNonDeckCard = true },
+        ];
+
+        await repository.PersistUrlImportDeckAsync("777", "archidekt_url:https://archidekt.com/decks/777", entries);
+
+        await using var connection = await OpenConnectionAsync();
+        Assert.Equal(1L, await QuerySingleInt64Async(connection, "SELECT COUNT(*) FROM card_category_observations WHERE card_name = 'Sol Ring';"));
+        Assert.Equal(0L, await QuerySingleInt64Async(connection, "SELECT COUNT(*) FROM card_category_observations WHERE card_name = 'Treasure';"));
+        Assert.Equal(0L, await QuerySingleInt64Async(connection, """
+            SELECT COUNT(*) FROM card_deck_totals t JOIN cards c ON c.id = t.card_id WHERE c.normalized_card_name = 'treasure';
+            """));
+    }
+
+    [Fact]
+    public async Task FactWriters_OnSqlite_UseTheSameUtcTimestampForFactsAndSource()
+    {
+        var repository = CreateRepository();
+        var observations = new[] { ("Sol Ring", "Ramp", "mainboard", 1, 1) };
+        var totals = new[] { ("Sol Ring", "mainboard") };
+
+        await repository.ReplaceSourceRowsAsync("replace-rows", [new CategoryKnowledgeRow("Ramp", "Sol Ring", 1, 1)]);
+        await repository.PersistObservedCategoriesAsync("observe", "Sol Ring", ["Ramp"]);
+        await repository.PersistUrlImportDeckAsync("777", "archidekt_url:https://archidekt.com/decks/777",
+            [new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard", Category = "Ramp" }]);
+        await repository.PersistDeckCategoryBatchAsync("persist-batch", observations, totals);
+        await repository.ReplaceDeckCategoryBatchAsync("replace-batch", observations, totals, contentHashWrite: null);
+        await repository.PersistCardDeckTotalsAsync("totals", "Sol Ring");
+
+        await using var connection = await OpenConnectionAsync();
+        Assert.Equal(6L, await QuerySingleInt64Async(connection, "SELECT COUNT(*) FROM sources WHERE harvested_utc LIKE '____-__-__T__:__:__._______Z';"));
+        Assert.Equal(5L, await QuerySingleInt64Async(connection, """
+            SELECT COUNT(*) FROM card_category_observations o JOIN sources s ON s.id = o.source_id
+            WHERE o.card_name = 'Sol Ring' AND o.last_seen_utc = s.harvested_utc;
+            """));
+        Assert.Equal(3L, await QuerySingleInt64Async(connection, """
+            SELECT COUNT(*) FROM card_deck_totals t JOIN sources s ON s.id = t.source_id
+            WHERE t.last_seen_utc = s.harvested_utc;
+            """));
+    }
+
+    [Fact]
+    public async Task BackfillSourceHarvestedUtcBatchAsync_OnSqlite_ContinuesAfterRestartAndSkipsStampedSources()
+    {
+        var repository = CreateRepository();
+        await repository.EnsureSchemaAsync();
+        await using var connection = await OpenConnectionAsync();
+        await ExecuteNonQueryAsync(connection, """
+            INSERT INTO sources (id, source, harvested_utc) VALUES
+                (1, 'observation-latest', NULL), (2, 'no-facts', NULL), (3, 'total-latest', NULL),
+                (4, 'already-stamped', '2024-01-01T00:00:00.0000000Z');
+            INSERT INTO card_category_observations (source_id, card_id, card_name, category, count, last_seen_utc) VALUES
+                (1, 7, 'Sol Ring', 'Ramp', 1, '2025-01-03T00:00:00.0000000Z'),
+                (3, 7, 'Sol Ring', 'Ramp', 1, '2025-01-01T00:00:00.0000000Z'),
+                (4, 7, 'Sol Ring', 'Ramp', 1, '2025-01-01T00:00:00.0000000Z');
+            INSERT INTO card_deck_totals (source_id, card_id, deck_count, last_seen_utc) VALUES
+                (1, 7, 1, '2025-01-02T00:00:00.0000000Z'), (3, 7, 1, '2025-01-04T00:00:00.0000000Z');
+            """);
+
+        Assert.Equal(((long?)1, 1), await repository.BackfillSourceHarvestedUtcBatchAsync(0, 1, default));
+        Assert.Equal("2025-01-03T00:00:00.0000000Z", await QuerySingleStringAsync(connection, "SELECT harvested_utc FROM sources WHERE id = 1;"));
+        Assert.Equal(1L, await QuerySingleInt64Async(connection, "SELECT COUNT(*) FROM sources WHERE id = 3 AND harvested_utc IS NULL;"));
+
+        var restarted = CreateRepository();
+        Assert.Equal(((long?)2, 0), await restarted.BackfillSourceHarvestedUtcBatchAsync(0, 1, default));
+        Assert.Equal(((long?)3, 1), await restarted.BackfillSourceHarvestedUtcBatchAsync(2, 1, default));
+        Assert.Equal("2025-01-04T00:00:00.0000000Z", await QuerySingleStringAsync(connection, "SELECT harvested_utc FROM sources WHERE id = 3;"));
+        Assert.Equal("2024-01-01T00:00:00.0000000Z", await QuerySingleStringAsync(connection, "SELECT harvested_utc FROM sources WHERE id = 4;"));
+        Assert.Equal(((long?)2, 0), await restarted.BackfillSourceHarvestedUtcBatchAsync(0, 10, default));
+        Assert.Equal(((long?)null, 0), await restarted.BackfillSourceHarvestedUtcBatchAsync(2, 10, default));
     }
 
     [Fact]

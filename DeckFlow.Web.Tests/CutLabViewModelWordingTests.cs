@@ -203,6 +203,19 @@ public sealed class CutLabViewModelWordingTests
             model.IntakeSummaryText);
     }
 
+    [Theory]
+    [InlineData(1, "B1 Exhibition")]
+    [InlineData(null, "Bracket not set")]
+    public void IntakeSummary_BracketOne_UsesExhibitionLabel(int? bracket, string expected)
+    {
+        var request = new CutLabRequest { Bracket = bracket };
+        var result = new CutLabProcessResult { HasResult = true };
+
+        CutLabViewModel model = CutLabViewModel.From(request, result);
+
+        Assert.Contains(expected, model.IntakeSummaryText);
+    }
+
     [Fact]
     public void From_BuildsThreeGoalRowsInFixedOrderWithDynamicLabels()
     {

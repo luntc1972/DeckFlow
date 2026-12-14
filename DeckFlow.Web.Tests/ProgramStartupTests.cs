@@ -3,6 +3,7 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
+using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Tests.Infrastructure;
@@ -14,6 +15,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -24,6 +26,38 @@ namespace DeckFlow.Web.Tests;
 [Collection("AdminEnvSerial")]
 public sealed class ProgramStartupTests
 {
+    /// <summary>Verifies the production host defaults to Legacy and binds a configured mode.</summary>
+    [Theory]
+    [InlineData(null, CutLabCategoryLookupMode.Legacy)]
+    [InlineData("boardrole", CutLabCategoryLookupMode.BoardRole)]
+    public async Task BuildApp_ResolvesCutLabCategoryLookupMode(string? mode, CutLabCategoryLookupMode expected)
+    {
+        using var dataDirectory = new RealHostDataDirectory();
+        using var modeScope = EnvScope.Clear("CutLab__CategoryLookup__Mode");
+        var args = mode is null ? Array.Empty<string>() : new[] { "--CutLab:CategoryLookup:Mode", mode };
+        await using var app = Program.BuildApp(args);
+
+        Assert.Equal(expected, app.Services.GetRequiredService<IOptions<CutLabCategoryOptions>>().Value.Mode);
+    }
+
+    /// <summary>Verifies an invalid lookup mode prevents the production host from starting.</summary>
+    [Theory]
+    [InlineData("board-role")]
+    [InlineData("1")]
+    [InlineData("2")]
+    public async Task StartAsync_RejectsInvalidCutLabCategoryLookupMode(string mode)
+    {
+        using var dataDirectory = new RealHostDataDirectory();
+        await using var app = Program.BuildApp(new[] { "--urls", "http://127.0.0.1:0", "--CutLab:CategoryLookup:Mode", mode });
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(cancellation.Token));
+
+        Assert.Contains("CutLab:CategoryLookup:Mode", error.Message);
+        Assert.Contains("Legacy", error.Message);
+        Assert.Contains("BoardRole", error.Message);
+    }
+
     [Fact]
     public async Task BuildApp_ResolvesDeckImportersInRequestScope()
     {

@@ -61,6 +61,18 @@ public interface ICategoryKnowledgeReader
     /// <summary>Returns category names narrowed by caller-supplied noise-reduction limits.</summary>
     Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetCategoriesForNamesAsync(IReadOnlyCollection<string> cardNames, CategoryLookupOptions options, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets qualifying canonical roles for each requested card on the specified board.</summary>
+    /// <param name="cardNames">Card names to resolve.</param>
+    /// <param name="board">Board whose deck appearances are counted.</param>
+    /// <param name="options">Optional board-role thresholds.</param>
+    /// <param name="cancellationToken">Token used to cancel the query.</param>
+    /// <returns>Roles by requested name, using case-insensitive keys and empty lists for cards without qualifying roles.</returns>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames,
+        string board,
+        CategoryLookupOptions? options = null,
+        CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Returns deck-level totals for a card, optionally narrowed to one board.
     /// </summary>

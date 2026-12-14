@@ -90,13 +90,38 @@ public sealed class AgentToolHostTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_directory, "feedback.db")));
     }
 
-    [Fact]
-    public void Build_WebHostEnvironment_UsesContentRoot()
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_RegistersNoWebHostEnvironment(AgentKnowledgeSource source)
     {
-        var options = Options(AgentKnowledgeSource.Prod);
-        using var provider = AgentToolHost.Build(options);
-        var environment = provider.GetRequiredService<IWebHostEnvironment>();
-        Assert.Equal(options.ContentRoot, environment.ContentRootPath);
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        Assert.Null(provider.GetService<IWebHostEnvironment>());
+    }
+
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_ResolvesBundledDataProvidersFromContentRoot(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        Assert.NotNull(provider.GetRequiredService<IRoleFloorBaselineProvider>());
+        Assert.NotNull(provider.GetRequiredService<ICommanderStapleProvider>());
+        Assert.NotNull(provider.GetRequiredService<ICedhLandBaselineProvider>());
+        Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>());
+        Assert.NotNull(provider.GetRequiredService<IGameChangerCatalogService>());
+        Assert.NotNull(provider.GetRequiredService<IEdhrecCommanderThemeService>());
+    }
+
+    [Fact]
+    public async Task Build_Local_ResolvesCategoryKnowledgeStoreAndRepository()
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Local));
+        Assert.NotNull(provider.GetRequiredService<ICategoryKnowledgeStore>());
+        Assert.NotNull(provider.GetRequiredService<CategoryKnowledgeRepository>());
     }
 
     [Fact]

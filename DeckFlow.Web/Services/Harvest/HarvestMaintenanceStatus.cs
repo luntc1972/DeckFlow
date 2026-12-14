@@ -23,6 +23,16 @@ public sealed record HarvestMaintenanceStatus
     /// <summary>Gets the end time.</summary>
     public DateTimeOffset? EndedUtc { get; init; }
 
+    /// <summary>Gets the latest phase and range counts from the active rebuild.</summary>
+    public BoardRoleSummaryBuildProgress? RebuildProgress { get; init; }
+    /// <summary>Gets the number of role summary rows published by the rebuild.</summary>
+    public long? SummaryRoleRows { get; init; }
+    /// <summary>Gets the number of presence summary rows published by the rebuild.</summary>
+    public long? SummaryPresenceRows { get; init; }
+
+    /// <summary>Gets whether a rebuild is starting or running and blocks harvest admission.</summary>
+    public bool IsRebuildRunning => Operation == HarvestMaintenanceOperation.RebuildBoardRoleSummary && IsRunning;
+
     /// <summary>Gets the number of decks affected.</summary>
     public int DecksAffected { get; init; }
 

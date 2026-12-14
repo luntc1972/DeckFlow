@@ -18,6 +18,9 @@ public static class ManabaseAnalyzer
     internal const int FocusedSupportThreshold = 85;
     private const int CedhSupportThreshold = 88;
 
+    // Matches the no-findings rule in ManabaseReport.WorstColorCastPercent.
+    private const double NoScoredSpellCastPercent = 100;
+
     /// <summary>
     /// The companion "to hand" rule tax — accessing a companion from outside the game costs +3
     /// generic mana first (a heuristic).
@@ -526,6 +529,7 @@ public static class ManabaseAnalyzer
             TrueColorlessPips = cost.TrueColorlessPips,
             SnowPips = cost.SnowPips,
             IsGold = cost.DistinctColors >= 2,
+            // A concrete override restores timing even when the printed cost scales with the board.
             IsCostOverridden = true,
         };
     }
@@ -657,8 +661,8 @@ public static class ManabaseAnalyzer
 
         foreach (SpellRequirement spell in deck.Spells)
         {
-            // Never hide a commander row, even if it has a mana ability; otherwise skip sources.
-            if (spell.IsManaSource && !spell.IsCommander)
+            // Keep rows for mana-producing commanders when their cast turn can be modeled.
+            if (spell.HasUnscoredBoardScaledCost || (spell.IsManaSource && !spell.IsCommander))
             {
                 continue;
             }
@@ -794,6 +798,7 @@ public static class ManabaseAnalyzer
 
             int required = 0;
             string driver = "(none)";
+            bool isDrivingSpellUnscored = false;
             double worstDeficit = double.NegativeInfinity;
 
             int underSupported = 0;
@@ -860,6 +865,13 @@ public static class ManabaseAnalyzer
                     worstDeficit = deficit;
                     required = need;
                     driver = spell.Name;
+                    isDrivingSpellUnscored = spell.HasUnscoredBoardScaledCost;
+                }
+
+                // Its pips still drive source requirements, but a missing timing row is not a miss.
+                if (spell.HasUnscoredBoardScaledCost)
+                {
+                    continue;
                 }
 
                 int castPercent = castabilityByName.TryGetValue(spell.Name, out CardCastability? row)
@@ -945,10 +957,11 @@ public static class ManabaseAnalyzer
                 ActualSources = Math.Round(allSources, 1),
                 RequiredSources = required,
                 DrivingSpell = driver,
+                DrivingSpellLabel = isDrivingSpellUnscored ? "this deck" : driver,
                 UnderSupportedCount = underSupported,
                 ColorLimitedUnderSupportedCount = colorLimitedUnderSupported,
                 AverageCastPercent = castCount > 0 ? Math.Round(castSum / castCount, 1) : 0,
-                WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? 0 : worstCast,
+                WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? NoScoredSpellCastPercent : worstCast,
                 WorstSpell = worstSpell,
                 DirectSources = direct,
                 SharedSources = shared,
@@ -1041,6 +1054,7 @@ public static class ManabaseAnalyzer
 
         int required = 0;
         string driver = "(none)";
+        bool isDrivingSpellUnscored = false;
         double worstDeficit = double.NegativeInfinity;
         int underSupported = 0;
         var belowThresholdNames = new HashSet<string>(StringComparer.Ordinal);
@@ -1084,6 +1098,12 @@ public static class ManabaseAnalyzer
                 worstDeficit = deficit;
                 required = simNeed;
                 driver = spell.Name;
+                isDrivingSpellUnscored = spell.HasUnscoredBoardScaledCost;
+            }
+
+            if (spell.HasUnscoredBoardScaledCost)
+            {
+                continue;
             }
 
             int castPercent = hasRow ? row!.CastPercent : 0;
@@ -1131,10 +1151,11 @@ public static class ManabaseAnalyzer
             ActualSources = Math.Round(allSources, 1),
             RequiredSources = required,
             DrivingSpell = driver,
+            DrivingSpellLabel = isDrivingSpellUnscored ? "this deck" : driver,
             UnderSupportedCount = underSupported,
             ColorLimitedUnderSupportedCount = colorLimitedUnderSupported,
             AverageCastPercent = castCount > 0 ? Math.Round(castSum / castCount, 1) : 0,
-            WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? 0 : worstCast,
+            WorstSpellCastPercent = double.IsPositiveInfinity(worstCast) ? NoScoredSpellCastPercent : worstCast,
             WorstSpell = worstSpell,
             DirectSources = Math.Round(allSources, 1),
             SharedSources = 0.0,
@@ -1924,7 +1945,7 @@ public static class ManabaseAnalyzer
             int addSources = weakest.Deficit > 0 ? ManabaseWording.ApproximateCount(weakest.Deficit) : 0;
             string addClause = addSources > 0 ? $" (add ~{addSources})" : string.Empty;
             sb.Append(CultureInfo.InvariantCulture,
-                $"Weakest color: {weakest.CategoryName} — {weakest.ActualSources:F1} sources vs {weakest.RequiredSources} needed for {weakest.DrivingSpell}{addClause}. ");
+                $"Weakest color: {weakest.CategoryName} — {weakest.ActualSources:F1} sources vs {weakest.RequiredSources} needed for {weakest.DisplayDrivingSpell}{addClause}. ");
             string population = ManabaseWording.UnderSupportedPopulation(weakest.DemandingCardCount,
                 weakest.DisplayEvaluatedCardCount, weakest.UnderSupportedCount - weakest.DemandingCardCount,
                 $"{weakest.CategoryName} cards");

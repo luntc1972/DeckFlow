@@ -24,7 +24,7 @@ internal sealed class ProfileLinkTestServices
         services.AddSingleton(_ => DeckDatabase);
         services.AddSingleton<ICreatorDeckCacheStore>(provider => provider.GetRequiredService<CreatorDeckTestDatabase>().Cache);
         services.AddSingleton<ICreatorDeckCurationStore>(provider => provider.GetRequiredService<CreatorDeckTestDatabase>().Cache);
-        services.AddSingleton(new CreatorManagementCoordinator(Creators, new FakeContentKbOrchestrator(), suppressions,
+        services.AddSingleton(new CreatorManagementCoordinator(Creators, suppressions,
             TimeProvider.System, Resolver, new CreatorSuppressionGate(Resolver, suppressions)));
         services.AddSingleton(new CreatorProfileLinkService(Sources, Profiles, NullLogger<CreatorProfileLinkService>.Instance));
     }

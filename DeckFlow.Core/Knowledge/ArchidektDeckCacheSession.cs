@@ -454,8 +454,9 @@ public sealed class ArchidektDeckCacheSession
             return (DeckCacheWriteResult.Rejected, commanderName, import.Metadata, legality.SkipReason);
         }
 
+        var retentionCoreFingerprint = DeckCategoryCacheWriter.ComputeCoreFingerprint(entries);
         var retainedCoreHash = await _repository.GetRetentionCoreHashAsync(deckId, cancellationToken);
-        if (retainedCoreHash is not null && string.Equals(retainedCoreHash, DeckCategoryCacheWriter.ComputeCoreFingerprint(entries), StringComparison.Ordinal))
+        if (retainedCoreHash is not null && string.Equals(retainedCoreHash, retentionCoreFingerprint, StringComparison.Ordinal))
         {
             return (DeckCacheWriteResult.StillPruned, commanderName, import.Metadata, null);
         }
@@ -469,11 +470,12 @@ public sealed class ArchidektDeckCacheSession
         var storedHash = await _repository.GetContentHashAsync(deckId, cancellationToken);
         if (storedHash is not null && string.Equals(storedHash, newHash, StringComparison.Ordinal))
         {
+            await _repository.RefreshRetentionCoreFingerprintAsync(deckId, newHash, retentionCoreFingerprint, cancellationToken);
             return (DeckCacheWriteResult.Unchanged, commanderName, import.Metadata, null);
         }
 
         await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(
-            _repository, source, entries, new DeckContentHashWrite(deckId, newHash), cancellationToken);
+            _repository, source, entries, new DeckContentHashWrite(deckId, newHash, retentionCoreFingerprint), cancellationToken);
         return (alreadyCached ? DeckCacheWriteResult.Updated : DeckCacheWriteResult.Added, commanderName, import.Metadata, null);
     }
 

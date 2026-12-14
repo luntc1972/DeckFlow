@@ -169,7 +169,11 @@ internal static class OracleTagShadowReportCommandRunner
                     foreach (var card in disagreements)
                     {
                         var rank = FormatRank(card);
-                        csv.AppendJoin(',', new[] { name, role.Role, bucket, card.OracleId.ToString(), card.Name, rank }.Select(CsvField));
+                        csv.AppendJoin(',', new[]
+                        {
+                            CsvField(name), CsvField(role.Role), CsvField(bucket),
+                            card.OracleId.ToString(), CsvField(card.Name), rank
+                        });
                         csv.Append('\n');
                     }
                 }
@@ -181,8 +185,16 @@ internal static class OracleTagShadowReportCommandRunner
     private static string FormatRank(OracleTagShadowCard card) =>
         card.EdhrecRank?.ToString(CultureInfo.InvariantCulture) ?? "";
 
-    private static string CsvField(string value) => value.IndexOfAny([',', '"', '\r', '\n']) < 0
-        ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
+    private static string CsvField(string value)
+    {
+        // Why: card names are attacker-influenced; a leading =,+,-,@, tab, or carriage return can execute as a formula
+        // when the CSV opens in Excel/Sheets, so neutralize with a quote prefix.
+        var guarded = value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r'
+            ? "'" + value
+            : value;
+        return guarded.IndexOfAny([',', '"', '\r', '\n']) < 0
+            ? guarded : "\"" + guarded.Replace("\"", "\"\"") + "\"";
+    }
 
     private static string MarkdownName(string name) => name.Replace("\\", "\\\\")
         .Replace("[", "\\[").Replace("]", "\\]").Replace("*", "\\*").Replace("_", "\\_")

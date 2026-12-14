@@ -32,6 +32,7 @@ internal static class DeckCategoryCacheWriter
         await repository.ReplaceDeckCategoryBatchAsync(source, batch.Observations, batch.Totals, contentHashWrite, cancellationToken);
     }
 
+    // Why: tests exercise the additive writer directly. Queue-linked production writes use ReplaceDeckEntriesAsync with a hash and retention fingerprint.
     /// <summary>
     /// Persists the categories found in a single deck to the repository.
     /// </summary>
@@ -39,7 +40,7 @@ internal static class DeckCategoryCacheWriter
     /// <param name="source">Source label for the deck.</param>
     /// <param name="entries">Stack of deck entries to write.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public static async Task PersistDeckEntriesAsync(CategoryKnowledgeRepository repository, string source, IEnumerable<DeckEntry> entries, CancellationToken cancellationToken = default)
+    internal static async Task PersistDeckEntriesAsync(CategoryKnowledgeRepository repository, string source, IEnumerable<DeckEntry> entries, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentException.ThrowIfNullOrEmpty(source);
@@ -53,23 +54,41 @@ internal static class DeckCategoryCacheWriter
         await repository.PersistDeckCategoryBatchAsync(source, batch.Observations, batch.Totals, cancellationToken);
     }
 
-    internal static (IReadOnlyList<(string CardName, string Category, string Board, int Quantity, int DeckCountIncrement)> Observations, IReadOnlyList<(string CardName, string Board)> Totals) BuildCanonicalBatch(IEnumerable<DeckEntry>? entries)
+    internal static (IReadOnlyList<(string CardName, string Category, string Board, int Quantity, int DeckCountIncrement)> Observations, IReadOnlyList<(string CardName, string Board)> Totals) BuildCanonicalBatch(IEnumerable<DeckEntry>? entries, bool useLegacyLabels = false, bool includeNonDeckCards = false)
     {
-        var counts = new Dictionary<(string CardName, string Category, string Board), (int Quantity, int DeckIncrement)>(BoardCategoryComparer.Instance);
+        var counts = new Dictionary<(string CardName, string Category, string Board), (string Category, int Quantity)>(BoardCategoryComparer.Instance);
         var cardBoardHits = new HashSet<(string CardName, string Board)>(CardBoardComparer.Instance);
 
         if (entries is not null)
         {
             foreach (var entry in entries)
             {
+                // Why: category facts exclude non-deck cards, while stored retention fingerprints still count them.
+                if (!includeNonDeckCards && entry.IsNonDeckCard)
+                {
+                    continue;
+                }
+
                 var board = NormalizeBoard(entry.Board);
                 cardBoardHits.Add((entry.Name, board));
-                foreach (var category in CategoryKnowledgeReporter.SplitCategories(entry.Category))
+                var labels = useLegacyLabels
+                    ? CategoryKnowledgeReporter.SplitCategories(entry.Category)
+                    : DeckCategoryLabels.GetDistinctLabels(entry);
+                foreach (var category in labels)
                 {
                     var key = (entry.Name, category, board);
-                    counts[key] = counts.TryGetValue(key, out var existing)
-                        ? (existing.Quantity + entry.Quantity, existing.DeckIncrement)
-                        : (entry.Quantity, 0);
+                    if (counts.TryGetValue(key, out var existing))
+                    {
+                        // Why: canonical observations keep the ordinal-minimum spelling across the entire group.
+                        var spelling = !useLegacyLabels && StringComparer.Ordinal.Compare(category, existing.Category) < 0
+                            ? category
+                            : existing.Category;
+                        counts[key] = (spelling, existing.Quantity + entry.Quantity);
+                    }
+                    else
+                    {
+                        counts.Add(key, (category, entry.Quantity));
+                    }
                 }
             }
         }
@@ -79,7 +98,7 @@ internal static class DeckCategoryCacheWriter
         {
             observations.Add((
                 group.Key.CardName,
-                group.Key.Category,
+                group.Value.Category,
                 group.Key.Board,
                 group.Value.Quantity,
                 DeckCountIncrement: 1));
@@ -126,7 +145,8 @@ internal static class DeckCategoryCacheWriter
     // Why: RET-04 and D-RE retain only category-free commander and mainboard deck identity.
     internal static string ComputeCoreFingerprint(IEnumerable<DeckEntry>? entries)
     {
-        var batch = BuildCanonicalBatch(entries);
+        // Why: retention hashes already stored in the queue use the legacy split and summing rules.
+        var batch = BuildCanonicalBatch(entries, useLegacyLabels: true, includeNonDeckCards: true);
         return ComputeCoreFingerprint(
             batch.Observations.Select(row => (row.CardName, row.Category, row.Board, row.Quantity)),
             batch.Totals);
