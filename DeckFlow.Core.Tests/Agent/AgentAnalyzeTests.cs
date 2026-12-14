@@ -564,7 +564,7 @@ public sealed class AgentAnalyzeTests
         await AssertOkAsync(run.CommandAsync("status"));
         Assert.Contains(initialEvidence, (await run.CompareAsync()).Ranking.SelectMany(group => group.EvidenceIds));
 
-        var input = AgentAnalyzeCommandFixture.FullDeckJson();
+        var input = run.FullDeckJson();
         await AssertErrorAsync(run.ImportAsync(input, run.Authorize(input)), AgentErrorCode.BudgetExhausted);
         await AssertErrorAsync(run.PreviewAsync(imported), AgentErrorCode.BudgetExhausted);
         await AssertErrorAsync(run.ObserveAsync(imported, "commander-categories"), AgentErrorCode.BudgetExhausted);

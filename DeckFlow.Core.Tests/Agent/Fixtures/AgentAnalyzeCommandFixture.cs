@@ -20,17 +20,22 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     internal const string CommanderName = "Fixture Commander";
     internal const string OtherCommanderName = "Other Commander";
     internal const string ImportedCardName = "Sol Ring";
+    private const string PackageCardName = "Wayfarer's Bauble";
+    private const string PackageId = "wayfarers-bauble";
+    private static readonly Guid PackageCardId = Id(915);
 
     private readonly string _root = Directory.CreateTempSubdirectory("deckflow-analyze-").FullName;
     private readonly FixedClock _clock = new();
     private readonly Probe _probe = new();
     private readonly AgentRunStore _store;
+    private readonly bool _goldfish;
     private readonly RecordingSpellbook _spellbook = new();
     private Guid _observingRevisionId;
 
     internal AgentAnalyzeCommandFixture(bool goldfish = false, int proposals = 12, AgentGoal? goal = null)
     {
-        var entries = Deck(100);
+        _goldfish = goldfish;
+        var entries = goldfish ? Deck(100, Card(PackageCardId)) : Deck(100);
         var request = Request(AgentMode.Analyze, entries);
         if (goldfish)
         {
@@ -38,13 +43,13 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
             {
                 Constraints = new AgentConstraints
                 {
-                    RequiredPackages = [new AgentRequiredPackage { Id = "island", Cards = [Card(Island)] }]
+                    RequiredPackages = [new AgentRequiredPackage { Id = PackageId, Cards = [Card(PackageCardId)] }]
                 },
                 ToolSettings = request.ToolSettings with
                 {
                     Parameters = new Dictionary<string, string>(request.ToolSettings.Parameters)
                     {
-                        [AgentGoldfishSettings.PackageParameter] = "island",
+                        [AgentGoldfishSettings.PackageParameter] = PackageId,
                         [AgentGoldfishSettings.TrialsParameter] = "2",
                         [AgentGoldfishSettings.MaxTurnParameter] = "2"
                     }
@@ -80,7 +85,8 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
                 [Id(912)] = CatalogCard(OtherCommanderName),
                 [Island] = CatalogCard("Island", singletonExempt: true),
                 [Id(913)] = CatalogCard(ImportedCardName),
-                [Id(914)] = CatalogCard("Opt")
+                [Id(914)] = CatalogCard("Opt"),
+                [PackageCardId] = CatalogCard(PackageCardName)
             });
 
         _store = new AgentRunStore(_root, _probe, _clock);
@@ -127,12 +133,8 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
         (await AgentAnalyzeWorkflowFixture.AssertOkAsync(CommandAsync("compare")))
             .GetProperty("data").Deserialize<AgentAnalyzeResult>(AgentCommandJson.Output));
 
-    internal static string FullDeckJson() => JsonSerializer.Serialize(new
-    {
-        SchemaVersion = 1,
-        Commanders = new[] { new { Name = CommanderName, Quantity = 1 } },
-        Cards = new[] { new { Name = ImportedCardName, Quantity = 1 }, new { Name = "Island", Quantity = 98 } }
-    }, AgentCommandJson.Output);
+    internal string FullDeckJson() =>
+        DeckJson(islandQuantity: _goldfish ? 97 : 98, includePackage: _goldfish);
 
     internal async Task<Guid> ImportFullVersionAsync()
     {
@@ -155,13 +157,26 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
 
     internal AgentDeckRevision ReadRevision(Guid id) => Value(_store.ReadRevision(RunId.ToString("D"), id));
 
-    internal static string DeckJson(string commander = CommanderName, string card = ImportedCardName) =>
-        JsonSerializer.Serialize(new
+    internal static string DeckJson(string commander = CommanderName, string card = ImportedCardName,
+        int islandQuantity = 0, bool includePackage = false)
+    {
+        var cards = new[] { new { Name = card, Quantity = 1 } }.ToList();
+        if (islandQuantity > 0)
+        {
+            cards.Add(new { Name = "Island", Quantity = islandQuantity });
+        }
+        if (includePackage)
+        {
+            cards.Add(new { Name = PackageCardName, Quantity = 1 });
+        }
+
+        return JsonSerializer.Serialize(new
         {
             SchemaVersion = 1,
             Commanders = new[] { new { Name = commander, Quantity = 1 } },
-            Cards = new[] { new { Name = card, Quantity = 1 } }
+            Cards = cards
         }, AgentCommandJson.Output);
+    }
 
     internal string Authorize(string input, Guid? runId = null, string? hash = null) =>
         WriteFile("authorization.json", JsonSerializer.Serialize(new
@@ -185,7 +200,7 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
 
     internal async Task<Guid> ImportVersionAsync()
     {
-        var input = "\uFEFF" + DeckJson() + "\r\n";
+        var input = "\uFEFF" + DeckJson(includePackage: _goldfish) + "\r\n";
         var (code, output) = await ImportAsync(input, Authorize(input));
         Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
         return output.GetProperty("revisionId").GetGuid();
