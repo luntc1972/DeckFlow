@@ -11,7 +11,8 @@ public sealed partial class AgentRunStore
         {
             var observations = snapshot.Reservations.Where(reservation => reservation.Operation == AgentOperation.Observe
                 && reservation.Status is AgentReservationStatus.Succeeded or AgentReservationStatus.Failed)
-                .Select(reservation => reservation.ReservationId).ToHashSet();
+                .Select((reservation, index) => (reservation.ReservationId, index))
+                .ToDictionary(entry => entry.ReservationId, entry => entry.index);
             var goals = new Dictionary<Guid, Dictionary<int, AgentEvidence<AgentGoalObservation>>>();
             var packages = new Dictionary<Guid, AgentEvidence<AgentComboInventory>>();
             var goldfish = new Dictionary<Guid, AgentEvidence<AgentGoldfishResult>>();
@@ -40,7 +41,7 @@ public sealed partial class AgentRunStore
                 var blob = document.RootElement;
                 if (blob.ValueKind != JsonValueKind.Object || !blob.TryGetProperty("evidenceId", out var evidenceId)
                     || evidenceId.ValueKind != JsonValueKind.String || !evidenceId.TryGetGuid(out var id)
-                    || !observations.Contains(id))
+                    || !observations.ContainsKey(id))
                 {
                     continue;
                 }
@@ -125,7 +126,19 @@ public sealed partial class AgentRunStore
                     versionGoals = new Dictionary<int, AgentEvidence<AgentGoalObservation>>();
                     goals.Add(versionId, versionGoals);
                 }
-                KeepLatest(versionGoals, index, observation);
+                // Why: Explicit observations supersede preview evidence in reservation order, even when timestamps tie.
+                if (!versionGoals.TryGetValue(index, out var previous))
+                {
+                    versionGoals.Add(index, observation);
+                    return;
+                }
+
+                var order = observations.GetValueOrDefault(observation.EvidenceId, -1);
+                var previousOrder = observations.GetValueOrDefault(previous.EvidenceId, -1);
+                if (order > previousOrder || (order == previousOrder && observation.ObservedAt >= previous.ObservedAt))
+                {
+                    versionGoals[index] = observation;
+                }
             }
         });
 

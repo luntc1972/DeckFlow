@@ -472,10 +472,24 @@ public sealed class AgentAnalyzeTests
         Assert.Contains(report.Unknowns, finding => finding.ComparedToVersionId == initial
             && finding.Reason.Contains("parameters", StringComparison.Ordinal));
 
-        run.RecordGoal(version, 9, seed: 1234);
+        var wrongSeed = run.RecordGoal(version, 9, seed: 1234);
         report = await run.CompareAsync();
-        Assert.Equal(AgentAnalyzeRankingRelation.Incomparable, Assert.Single(report.Ranking).Relation);
-        Assert.Contains(report.Unknowns, finding => finding.Reason.Contains("seed", StringComparison.OrdinalIgnoreCase));
+        group = Assert.Single(report.Ranking);
+        Assert.Equal(AgentAnalyzeRankingRelation.Incomparable, group.Relation);
+        Assert.Contains(wrongSeed, group.EvidenceIds);
+        Assert.DoesNotContain(mismatched, group.EvidenceIds);
+        Assert.Contains(report.Unknowns, finding => finding.ComparedToVersionId == initial
+            && finding.Reason.Contains("seed", StringComparison.OrdinalIgnoreCase));
+
+        var wrongSeedAndParameters = run.RecordGoal(version, 9, seed: 1234, parameterHash: "different-settings");
+        report = await run.CompareAsync();
+        group = Assert.Single(report.Ranking);
+        Assert.Equal(AgentAnalyzeRankingRelation.Incomparable, group.Relation);
+        Assert.Contains(wrongSeedAndParameters, group.EvidenceIds);
+        Assert.DoesNotContain(wrongSeed, group.EvidenceIds);
+        Assert.Contains(report.Unknowns, finding => finding.ComparedToVersionId == initial
+            && finding.Reason.Contains("seed", StringComparison.OrdinalIgnoreCase)
+            && finding.Reason.Contains("parameters", StringComparison.Ordinal));
     }
 
     /// <summary>Keeps a missing comparison from forcing an order around an established tie.</summary>

@@ -4,7 +4,8 @@ namespace DeckFlow.Core.Agent;
 internal static class AgentEvaluationGoals
 {
     internal static AgentGoalEvaluation Assess(
-        AgentEvaluationRequest request, AgentGoal goal, int index, IReadOnlyList<string> packageBlockers)
+        AgentEvaluationRequest request, AgentGoal goal, int index, IReadOnlyList<string> packageBlockers,
+        bool reportAllEvidenceProblems = false)
     {
         var result = new AgentGoalEvaluation
         {
@@ -46,25 +47,11 @@ internal static class AgentEvaluationGoals
         var after = current.GoalEvidence.GetValueOrDefault(index);
         result = result with { EvidenceIds = EvidenceIds(before, after) };
 
-        var problem = AgentEvaluationEvidence.Check(request, current.Revision, after);
-        if (problem is not null)
+        var problems = EvidenceProblems();
+        var problem = reportAllEvidenceProblems ? string.Join(" ", problems) : problems.FirstOrDefault();
+        if (!string.IsNullOrEmpty(problem))
         {
-            return result with { Reason = $"Evaluated revision evidence could not be used. {problem}" };
-        }
-
-        if (request.Candidate is not null)
-        {
-            problem = AgentEvaluationEvidence.Check(request, request.Baseline.Revision, before);
-            if (problem is not null)
-            {
-                return result with { Reason = $"Baseline revision evidence could not be used. {problem}" };
-            }
-
-            problem = AgentEvaluationEvidence.Compare(before!, after!);
-            if (problem is not null)
-            {
-                return result with { Reason = problem };
-            }
+            return result with { Reason = problem };
         }
 
         var baselineObservation = before!.Result!;
@@ -82,6 +69,32 @@ internal static class AgentEvaluationGoals
 
         result = Measure(result, baselineValue, candidateValue, request.Candidate is not null);
         return result with { Reason = result.Reason + Explain(candidateObservation.Reason) };
+
+        IEnumerable<string> EvidenceProblems()
+        {
+            foreach (var reason in AgentEvaluationEvidence.CheckProblems(request, current.Revision, after))
+            {
+                yield return $"Evaluated revision evidence could not be used. {reason}";
+            }
+
+            if (request.Candidate is null)
+            {
+                yield break;
+            }
+
+            foreach (var reason in AgentEvaluationEvidence.CheckProblems(request, request.Baseline.Revision, before))
+            {
+                yield return $"Baseline revision evidence could not be used. {reason}";
+            }
+
+            if (before is not null && after is not null)
+            {
+                foreach (var reason in AgentEvaluationEvidence.CompareProblems(before, after))
+                {
+                    yield return reason;
+                }
+            }
+        }
     }
 
     internal static AgentEvaluationGate CheckHardGoal(AgentGoalEvaluation goal)

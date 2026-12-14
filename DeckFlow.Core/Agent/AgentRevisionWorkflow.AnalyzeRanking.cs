@@ -88,7 +88,7 @@ public sealed partial class AgentRevisionWorkflow
         var request = EvaluationRequest(state, baseline, candidate, final: true);
         return state.RunSpec.Goals.Select((goal, index) => (goal, index))
             .Where(pair => pair.goal.Kind is AgentGoalKind.StrategicAssessment or AgentGoalKind.Castability or AgentGoalKind.RoleCount)
-            .Select(pair => AgentEvaluationGoals.Assess(request, pair.goal, pair.index, []))
+            .Select(pair => AgentEvaluationGoals.Assess(request, pair.goal, pair.index, [], reportAllEvidenceProblems: true))
             .OrderBy(goal => goal.Goal.Priority).ToArray();
     }
 

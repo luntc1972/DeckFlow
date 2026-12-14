@@ -7,16 +7,20 @@ internal static class AgentEvaluationEvidence
         AgentEvaluationRequest request,
         AgentDeckRevision revision,
         AgentEvidence<T>? evidence,
-        bool allowPartial = false)
+        bool allowPartial = false) => CheckProblems(request, revision, evidence, allowPartial).FirstOrDefault();
+
+    internal static IEnumerable<string> CheckProblems<T>(
+        AgentEvaluationRequest request, AgentDeckRevision revision, AgentEvidence<T>? evidence, bool allowPartial = false)
     {
         if (evidence is null)
         {
-            return "Observation is missing.";
+            yield return "Observation is missing.";
+            yield break;
         }
 
         if (evidence.DeckRevisionId != revision.RevisionId || evidence.IntentRevisionId != revision.IntentRevisionId)
         {
-            return "Observation belongs to a different deck or intent revision.";
+            yield return "Observation belongs to a different deck or intent revision.";
         }
 
         if (evidence.Result is null
@@ -25,19 +29,19 @@ internal static class AgentEvaluationEvidence
                     && (evidence.Completeness is AgentEvidenceCompleteness.Complete or AgentEvidenceCompleteness.Partial)
                     && evidence.Freshness == AgentEvidenceFreshness.Fresh)))
         {
-            return "Observation is unavailable, stale or incomplete.";
+            yield return "Observation is unavailable, stale or incomplete.";
         }
 
         if (evidence.SchemaVersion != 1 || evidence.EvidenceId == Guid.Empty || string.IsNullOrWhiteSpace(evidence.Tool)
             || evidence.Tool.Contains("goldfish", StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(evidence.ParameterHash))
         {
-            return "Observation has an unsupported tool, schema or parameter scope.";
+            yield return "Observation has an unsupported tool, schema or parameter scope.";
         }
 
         if (!InWindow(request, evidence.ObservedAt))
         {
-            return "Observation falls outside the common evidence window.";
+            yield return "Observation falls outside the common evidence window.";
         }
 
         var fingerprint = evidence.Fingerprint;
@@ -47,42 +51,44 @@ internal static class AgentEvaluationEvidence
                 : string.IsNullOrWhiteSpace(fingerprint.ResponseHash)
                     || fingerprint.ResponseObservedAt is not { } observedAt || !InWindow(request, observedAt)))
         {
-            return "Observation has no source fingerprint within the common evidence window.";
+            yield return "Observation has no source fingerprint within the common evidence window.";
         }
 
         var seal = request.Spec.ToolSettings;
         if (evidence.Settings.Seed != seal.Seed)
         {
-            return "Observation seed differs from the sealed seed.";
+            yield return "Observation seed differs from the sealed seed.";
         }
 
         if (evidence.Settings.Bracket != seal.Bracket
             || !ContainsSettings(evidence.Settings.FeatureFlags, seal.FeatureFlags)
             || !ContainsSettings(evidence.Settings.Parameters, seal.Parameters))
         {
-            return "Observation settings differ from sealed settings.";
+            yield return "Observation settings differ from sealed settings.";
         }
-
-        return null;
     }
 
-    internal static string? Compare<T>(AgentEvidence<T> before, AgentEvidence<T> after)
+    internal static string? Compare<T>(AgentEvidence<T> before, AgentEvidence<T> after) =>
+        CompareProblems(before, after).FirstOrDefault();
+
+    internal static IEnumerable<string> CompareProblems<T>(AgentEvidence<T> before, AgentEvidence<T> after)
     {
         if (before.Tool != after.Tool || before.Provider != after.Provider
             || before.ParameterHash != after.ParameterHash || before.SolverVersion != after.SolverVersion
             || !SameSettings(before.Settings.FeatureFlags, after.Settings.FeatureFlags)
             || !SameSettings(before.Settings.Parameters, after.Settings.Parameters))
         {
-            return "Baseline and candidate use different tools, providers, parameters, solver versions or settings.";
+            yield return "Baseline and candidate use different tools, providers, parameters, solver versions or settings.";
         }
 
         var baseline = before.Fingerprint;
         var candidate = after.Fingerprint;
-        return baseline.Source != candidate.Source || baseline.LocalContentHash != candidate.LocalContentHash
+        if (baseline.Source != candidate.Source || baseline.LocalContentHash != candidate.LocalContentHash
             || baseline.LocalVersion != candidate.LocalVersion || baseline.RemoteEndpoint != candidate.RemoteEndpoint
-            || baseline.ResponseHash != candidate.ResponseHash
-            ? "Baseline and candidate have incompatible source fingerprints."
-            : null;
+            || baseline.ResponseHash != candidate.ResponseHash)
+        {
+            yield return "Baseline and candidate have incompatible source fingerprints.";
+        }
     }
 
     private static bool InWindow(AgentEvaluationRequest request, DateTimeOffset value) =>
