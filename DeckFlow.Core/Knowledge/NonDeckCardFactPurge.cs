@@ -8,11 +8,15 @@ namespace DeckFlow.Core.Knowledge;
 /// <summary>Controls whether the purge is rolled back or committed after matching the expected report.</summary>
 public enum NonDeckCardFactPurgeMode
 {
+    /// <summary>Calculates the purge report and rolls back the transaction.</summary>
     DryRun,
+
+    /// <summary>Commits the purge if the report matches the expected report.</summary>
     Apply,
 }
 
 /// <summary>Removes historical non-deck card facts using the caller's open connection.</summary>
+/// <param name="connectionInfo">Identifies the database provider used by the open connection.</param>
 public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connectionInfo)
 {
     private readonly bool _isPostgres = connectionInfo.IsPostgres;
@@ -120,13 +124,16 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
 
         private string CardMembership => isPostgres ? "= ANY(@ids)" : "IN @ids";
 
+        private string IntegerProjection(string column, string alias) =>
+            isPostgres ? $"CAST({column} AS BIGINT) AS {alias}" : $"{column} AS {alias}";
+
         public async Task<(long[] Eligible, NonDeckCardPurgeSkip[] Skipped)> ReadEligibilityAsync(NonDeckCardLists lists)
         {
             var keys = lists.Names.Select(CardNormalizer.Normalize).Distinct(StringComparer.Ordinal).ToArray();
             var collisions = lists.RealCollisions.Select(CardNormalizer.Normalize).ToHashSet(StringComparer.Ordinal);
             var keyMembership = isPostgres ? "= ANY(@keys)" : "IN @keys";
             var evidence = await connection.QueryAsync<CardEvidence>(Command($"""
-                SELECT CAST(c.id AS BIGINT) AS CardId, c.normalized_card_name AS NormalizedName, o.card_name AS ObservedName
+                SELECT {IntegerProjection("c.id", "CardId")}, c.normalized_card_name AS NormalizedName, o.card_name AS ObservedName
                 FROM cards c LEFT JOIN card_category_observations o ON o.card_id = c.id
                 WHERE c.normalized_card_name {keyMembership}
                 GROUP BY c.id, c.normalized_card_name, o.card_name
@@ -160,8 +167,8 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
 
         public async Task<NonDeckCardPurgeResidual[]> ReadResidualCountsAsync(long[] ids)
         {
-            var rows = await connection.QueryAsync<NonDeckCardPurgeResidual>(Command($"""
-                SELECT CAST(c.id AS BIGINT) AS CardId,
+            var rows = await connection.QueryAsync<ResidualCountsRow>(Command($"""
+                SELECT {IntegerProjection("c.id", "CardId")},
                     (SELECT COUNT(*) FROM card_deck_totals t
                         WHERE t.card_id = c.id AND NOT EXISTS
                             (SELECT 1 FROM card_category_observations o WHERE o.card_id = c.id AND o.source_id = t.source_id)) AS TotalsOnlyRows,
@@ -170,7 +177,8 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                     (SELECT COUNT(*) FROM card_deck_totals_archive a WHERE a.card_id = c.id) AS DeckTotalsArchiveRows
                 FROM cards c WHERE c.id {CardMembership} ORDER BY c.id;
                 """, new { ids })).ConfigureAwait(false);
-            return rows.ToArray();
+            return rows.Select(row => new NonDeckCardPurgeResidual(
+                row.CardId, row.TotalsOnlyRows, row.CategoryArchiveRows, row.CategoryDeckArchiveRows, row.DeckTotalsArchiveRows)).ToArray();
         }
 
         public async Task<int> FillFingerprintsAsync(long[] ids)
@@ -214,8 +222,8 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             while (true)
             {
                 // Buffer one page so queries and updates can share the same connection without an open reader.
-                var page = (await connection.QueryAsync<StoredManifest>(Command("""
-                    SELECT CAST(deck_queue_id AS BIGINT) AS DeckQueueId, format_version AS FormatVersion, payload AS Payload
+                var page = (await connection.QueryAsync<StoredManifest>(Command($"""
+                    SELECT {IntegerProjection("deck_queue_id", "DeckQueueId")}, format_version AS FormatVersion, payload AS Payload
                     FROM deck_category_archive_manifest WHERE deck_queue_id > @lastDeckQueueId
                     ORDER BY deck_queue_id LIMIT 256;
                     """, new { lastDeckQueueId })).ConfigureAwait(false)).AsList();
@@ -371,8 +379,27 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         private CommandDefinition Command(string sql, object? parameters) =>
             new(sql, parameters, transaction: transaction, cancellationToken: cancellationToken);
 
-        private sealed record CardEvidence(long CardId, string NormalizedName, string? ObservedName);
+        private sealed class CardEvidence
+        {
+            public long CardId { get; init; }
+            public string NormalizedName { get; init; } = string.Empty;
+            public string? ObservedName { get; init; }
+        }
 
-        private sealed record StoredManifest(long DeckQueueId, int FormatVersion, byte[] Payload);
+        private sealed class ResidualCountsRow
+        {
+            public long CardId { get; init; }
+            public long TotalsOnlyRows { get; init; }
+            public long CategoryArchiveRows { get; init; }
+            public long CategoryDeckArchiveRows { get; init; }
+            public long DeckTotalsArchiveRows { get; init; }
+        }
+
+        private sealed class StoredManifest
+        {
+            public long DeckQueueId { get; init; }
+            public int FormatVersion { get; init; }
+            public byte[] Payload { get; init; } = [];
+        }
     }
 }

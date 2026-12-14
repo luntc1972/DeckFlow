@@ -11,6 +11,7 @@ using Npgsql;
 
 namespace DeckFlow.Core.Tests.Knowledge;
 
+/// <summary>Verifies non-deck card fact purging on SQLite and PostgreSQL.</summary>
 public sealed class NonDeckCardFactPurgeTests
 {
     private static readonly string[] FactTables =
@@ -20,27 +21,35 @@ public sealed class NonDeckCardFactPurgeTests
         "card_category_qualified",
     ];
 
+    /// <summary>Verifies card eligibility on SQLite.</summary>
     [Fact]
     public Task SQLite_Eligibility() => WithDatabaseAsync(false, VerifyEligibilityAsync);
 
+    /// <summary>Verifies card eligibility on PostgreSQL.</summary>
     [CreatorSuppressionPostgresFact]
     public Task Postgres_Eligibility() => WithDatabaseAsync(true, VerifyEligibilityAsync);
 
+    /// <summary>Verifies fingerprint backfill and retention re-entry on SQLite.</summary>
     [Fact]
     public Task SQLite_FingerprintsAndRetentionReentry() => WithDatabaseAsync(false, VerifyFingerprintsAsync);
 
+    /// <summary>Verifies fingerprint backfill and retention re-entry on PostgreSQL.</summary>
     [CreatorSuppressionPostgresFact]
     public Task Postgres_FingerprintsAndRetentionReentry() => WithDatabaseAsync(true, VerifyFingerprintsAsync);
 
+    /// <summary>Verifies dry-run, apply, and repeat behavior for archive and live purges on SQLite.</summary>
     [Fact]
     public Task SQLite_ArchiveAndLivePurge_DryRunApplyAndRepeat() => WithDatabaseAsync(false, VerifyPurgeAsync);
 
+    /// <summary>Verifies dry-run, apply, and repeat behavior for archive and live purges on PostgreSQL.</summary>
     [CreatorSuppressionPostgresFact]
     public Task Postgres_ArchiveAndLivePurge_DryRunApplyAndRepeat() => WithDatabaseAsync(true, VerifyPurgeAsync);
 
+    /// <summary>Verifies rollback after report drift or a phase-four failure on SQLite.</summary>
     [Fact]
     public Task SQLite_DriftAndPhaseFourFailureRollBack() => WithDatabaseAsync(false, VerifyRollbackAsync);
 
+    /// <summary>Verifies rollback after report drift or a phase-four failure on PostgreSQL.</summary>
     [CreatorSuppressionPostgresFact]
     public Task Postgres_DriftAndPhaseFourFailureRollBack() => WithDatabaseAsync(true, VerifyRollbackAsync);
 
@@ -361,7 +370,12 @@ public sealed class NonDeckCardFactPurgeTests
         }
     }
 
-    private sealed record StoredManifest(int Version, string ArchivedUtc, byte[] Payload);
+    private sealed class StoredManifest
+    {
+        public int Version { get; init; }
+        public string ArchivedUtc { get; init; } = string.Empty;
+        public byte[] Payload { get; init; } = [];
+    }
 
     private sealed record PurgeFixture(long TokenId, long RealId, long MixedDeckId, long TokenDeckId, StoredManifest MixedBefore,
         StoredManifest TokenBefore, string QueueBefore, string SourcesBefore, string CardsBefore);
