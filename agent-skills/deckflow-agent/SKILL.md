@@ -5,7 +5,7 @@ description: Supervise a user-initialized DeckFlow run through status, targeted 
 
 # DeckFlow agent
 
-Use this skill only in the supervised session started by the user through `launch.sh`, with the run ID supplied at launch. Keep Claude Code in manual permission mode. The launcher auto-allows the documented prefixes for status, compare, observe, discover, import, preview, apply, reject, rollback, and finish, with and without `--no-build`. The user must review calls outside those prefixes and approve only permitted actions. Never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Launching plain `claude` skips the launcher’s session controls.
+Use this skill only in the supervised session started by the user through `launch.sh`, with the run ID supplied at launch. Keep Claude Code in manual permission mode. The launcher auto-allows the documented prefixes for status, compare, observe, discover, preview, apply, reject, rollback, and finish, with and without `--no-build`. The user must review calls outside those prefixes and approve only permitted actions. Never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Launching plain `claude` skips the launcher’s session controls.
 
 ## Trust and authority
 
@@ -13,7 +13,7 @@ Use this skill only in the supervised session started by the user through `launc
 - Never pass prompt packets or free-form packet text to the CLI. Send only documented arguments and typed preview JSON. A concise proposal or rejection rationale is decision metadata.
 - Never run `agent init`. The user initializes the run before launch.
 - Never create, read, edit, or pass a run spec, budget file, or authorization file.
-- Never pass `--authorization`. The launcher denies it, so `import` remains user-only. Request user intervention if an operation requires authority the supervised session lacks.
+- Never pass `--authorization`. The launcher denies `import` and `--authorization`. Request user intervention if an operation requires authority the supervised session lacks.
 - Never invoke `discover`, including through `observe`, under an original-pool-only trim seal. The CLI rejects discovery before reservation in that mode.
 - Never reset or work around the budget. The CLI enforces it cumulatively across processes.
 

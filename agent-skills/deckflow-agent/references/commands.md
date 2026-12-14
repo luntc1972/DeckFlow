@@ -42,7 +42,7 @@ In an analyze run, pass the initial revision or any indexed version as `<revisio
 
 ## Import standard input and authorization
 
-A user can import a version into an analyze run by sending a typed deck object on stdin.
+Outside the supervised session, a user can import a version into an analyze run by sending a typed deck object on stdin.
 
 ```json
 {
