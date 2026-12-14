@@ -254,7 +254,7 @@ import sys
 from pathlib import Path
 
 permissions = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["permissions"]
-verbs = ("status", "observe", "discover", "preview", "apply", "reject", "rollback", "finish")
+verbs = ("status", "observe", "discover", "import", "preview", "apply", "reject", "rollback", "finish")
 prefixes = ("dotnet run --project DeckFlow.CLI -- agent", "dotnet run --project DeckFlow.CLI --no-build -- agent")
 expected_allow = [f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in verbs]
 assert permissions["defaultMode"] == "manual"
@@ -265,9 +265,9 @@ assert set(permissions["deny"]) == {f"Bash({prefix} init:*)" for prefix in prefi
 }
 PY
 then
-    pass 'settings JSON contains manual mode, exactly 16 allow entries, all deny rules, and no ask key'
+    pass 'settings JSON contains manual mode, exactly 18 allow entries, all deny rules, and no ask key'
 else
-    fail 'settings JSON contains manual mode, exactly 16 allow entries, all deny rules, and no ask key'
+    fail 'settings JSON contains manual mode, exactly 18 allow entries, all deny rules, and no ask key'
 fi
 
 # A literal mention of either privileged action is permitted only in a "Never" bullet.

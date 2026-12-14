@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DeckFlow.CLI.Agent;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using Xunit;
@@ -173,6 +174,138 @@ public sealed class AgentAnalyzeTests
         Assert.Equal(run.Initial.RevisionId, Assert.Single(after.RevisionHashes).Key);
         Assert.Single(after.RevisionPreviews);
         Assert.Equal(before.GetChargedCost(), after.GetChargedCost());
+    }
+
+    /// <summary>Rejects an otherwise resolved deck when its commander set differs from the run.</summary>
+    [Fact]
+    public async Task Analyze_ImportedVersion_DifferentCommander_Blocks()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture();
+        var input = AgentAnalyzeCommandFixture.DeckJson(commander: AgentAnalyzeCommandFixture.OtherCommanderName);
+
+        var (code, output) = await fixture.ImportAsync(input, fixture.Authorize(input));
+
+        Assert.Equal(AgentCommandExitCodes.Rejected, code);
+        Assert.Equal("ImportCommanderMismatch", output.GetProperty("error").GetProperty("code").GetString());
+        Assert.DoesNotContain(AgentAnalyzeCommandFixture.OtherCommanderName, output.GetRawText());
+        Assert.Empty(fixture.State.AnalyzeVersions);
+
+        const string comment = "Sol Ring // private import comment";
+        var unresolved = AgentAnalyzeCommandFixture.DeckJson(card: comment);
+        var (unresolvedCode, unresolvedOutput) = await fixture.ImportAsync(unresolved, fixture.Authorize(unresolved));
+
+        Assert.Equal(AgentCommandExitCodes.Rejected, unresolvedCode);
+        Assert.Equal("UnresolvedImportName", unresolvedOutput.GetProperty("error").GetProperty("code").GetString());
+        Assert.DoesNotContain(comment, unresolvedOutput.GetRawText());
+        Assert.Empty(fixture.State.AnalyzeVersions);
+    }
+
+    /// <summary>Requires an authorization file that matches the run and exact input content before charging.</summary>
+    [Fact]
+    public async Task Analyze_ImportWithoutUserAuthorization_Rejects()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture();
+        var input = AgentAnalyzeCommandFixture.DeckJson();
+        var missingFile = fixture.WriteFile("missing-authorization.json", "{}");
+        File.Delete(missingFile);
+
+        AssertRejected(await fixture.ImportAsync(input));
+        AssertRejected(await fixture.ImportAsync(input, missingFile));
+        AssertRejected(await fixture.ImportAsync(input, fixture.Authorize(input + "\n")));
+        AssertRejected(await fixture.ImportAsync(input, fixture.Authorize(input, runId: Guid.NewGuid())));
+
+        void AssertRejected((int Code, JsonElement Output) result)
+        {
+            Assert.Equal(AgentCommandExitCodes.Rejected, result.Code);
+            Assert.Equal("ImportNotAuthorized", result.Output.GetProperty("error").GetProperty("code").GetString());
+            var state = fixture.State;
+            Assert.Empty(state.Reservations);
+            Assert.Empty(state.AnalyzeVersions);
+            Assert.Single(state.RevisionHashes);
+        }
+    }
+
+    /// <summary>Rejects import paths as untyped input even when the target contains authorized deck JSON.</summary>
+    [Fact]
+    public async Task Analyze_ImportArbitraryPath_Rejects()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture();
+        var valid = AgentAnalyzeCommandFixture.DeckJson();
+        var path = fixture.WriteFile("private-deck.json", valid);
+        var typedWithPath = valid[..^1] + ",\"path\":" + JsonSerializer.Serialize(path) + "}";
+        var authorization = fixture.Authorize(valid);
+
+        foreach (var input in new[] { typedWithPath, path })
+        {
+            var (code, output) = await fixture.ImportAsync(input, authorization);
+            Assert.Equal(AgentCommandExitCodes.Rejected, code);
+            Assert.Equal("InvalidRunInput", output.GetProperty("error").GetProperty("code").GetString());
+            Assert.DoesNotContain("private-deck.json", output.GetRawText());
+            Assert.Empty(fixture.State.Reservations);
+            Assert.Empty(fixture.State.AnalyzeVersions);
+        }
+    }
+
+    /// <summary>Uses the imported snapshot for observation input and keys evidence to its revision.</summary>
+    [Fact]
+    public async Task Analyze_ObserveIndexedVersion_EvidenceKeyedByVersion()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture();
+        var versionId = await fixture.ImportVersionAsync();
+        var afterImport = fixture.State;
+        Assert.Equal(fixture.Initial.RevisionId, afterImport.CurrentRevisionId);
+        Assert.Equal(fixture.Initial.RevisionId, afterImport.AnalyzeVersions[versionId].ParentVersionId);
+        Assert.Equal(AgentAnalyzeVersionSource.Import, afterImport.AnalyzeVersions[versionId].Source);
+        Assert.Equal(1, afterImport.AnalyzeVersions[versionId].Depth);
+        Assert.Equal(1, afterImport.GetChargedCost().Proposals);
+        var reservation = Assert.Single(afterImport.Reservations);
+        Assert.Equal(AgentOperation.Preview, reservation.Operation);
+        Assert.Equal(AgentReservationStatus.Succeeded, reservation.Status);
+        Assert.Contains(fixture.ReadRevision(versionId).Entries, entry => entry.Zone == AgentZone.MainDeck && entry.CardId == Id(913));
+
+        var (unknownCode, unknown) = await fixture.ObserveAsync(Guid.NewGuid(), "spellbook");
+        Assert.Equal(AgentCommandExitCodes.Rejected, unknownCode);
+        Assert.Equal("RevisionNotFound", unknown.GetProperty("error").GetProperty("code").GetString());
+        Assert.Single(fixture.State.Reservations);
+
+        var (code, output) = await fixture.ObserveAsync(versionId, "spellbook");
+
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        Assert.Equal(versionId, output.GetProperty("data").GetProperty("deckRevisionId").GetGuid());
+        var card = Assert.Single(fixture.SpellbookEntries.Where(entry => entry.Board == "mainboard"));
+        Assert.Equal(AgentAnalyzeCommandFixture.ImportedCardName, card.Name);
+        Assert.Equal(1, card.Quantity);
+    }
+
+    /// <summary>Isolates otherwise identical observations across versions and permits reuse within a version.</summary>
+    [Fact]
+    public async Task Analyze_EvidenceCache_IsolatedPerVersion()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture();
+        var versionId = await fixture.ImportVersionAsync();
+
+        var initial = await Observe(fixture.Initial.RevisionId);
+        var imported = await Observe(versionId);
+
+        Assert.Equal(fixture.Initial.RevisionId, initial.GetProperty("deckRevisionId").GetGuid());
+        Assert.Equal(versionId, imported.GetProperty("deckRevisionId").GetGuid());
+        Assert.Equal(initial.GetProperty("parameterHash").GetString(), imported.GetProperty("parameterHash").GetString());
+        Assert.NotEqual(initial.GetProperty("evidenceId").GetGuid(), imported.GetProperty("evidenceId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, imported.GetProperty("reusedEvidenceId").ValueKind);
+        Assert.Equal(2, fixture.State.ObservationCache.Count);
+        Assert.Equal(2, fixture.State.ObservationCache.Values.Distinct().Count());
+        Assert.Equal(2, fixture.CategoryExecutions);
+
+        var reused = await Observe(versionId);
+        Assert.Equal(imported.GetProperty("evidenceId").GetGuid(), reused.GetProperty("reusedEvidenceId").GetGuid());
+        Assert.Equal(2, fixture.CategoryExecutions);
+
+        async Task<JsonElement> Observe(Guid revision)
+        {
+            var (code, output) = await fixture.ObserveAsync(revision, "commander-categories");
+            Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+            return output.GetProperty("data");
+        }
     }
 
     private static AgentRunInitRequest WithDepth(AgentRunInitRequest request, int depth) => request with

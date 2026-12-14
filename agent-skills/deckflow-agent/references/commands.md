@@ -6,7 +6,9 @@ From the repository root, prefix each command below with `dotnet run --project D
 agent init <runSpecPath> <budgetPath>
 agent status <runId>
 agent observe <runId> <revisionId> <tool> [--role <role>] [--against <revisionId>]
+agent observe <runId> <tool> --revision <revisionId> [--role <role>] [--against <revisionId>]
 agent discover <runId> <revisionId> --role <role>
+agent import <runId> --authorization <file>
 agent preview <runId>
 agent apply <runId> <previewId>
 agent reject <runId> <previewId> <rationale>
@@ -14,11 +16,11 @@ agent rollback <runId> <expectedCurrentRevisionId> <targetRevisionId> [--authori
 agent finish <runId>
 ```
 
-`init`, both of its file arguments, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. Finish selects from stored evidence.
+`init`, both of its file arguments, import authorization, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. Finish selects from stored evidence.
 
 ## Observation tools
 
-Pass the current stored revision as `<revisionId>`. `--against` selects a second stored revision. `AgentCommandSession.cs`, `AgentObservationSession.cs`, and `AgentObservationSession.DeckTools.cs` define the tool names and validation rules.
+In an analyze run, pass the initial revision or any indexed version as `<revisionId>`. Use either the positional revision ID or `--revision`. Evidence and cache entries are scoped to the selected revision. Other modes require the current revision. `--against` selects a second stored revision. `AgentCommandSession.cs`, `AgentObservationSession.cs`, and `AgentObservationSession.DeckTools.cs` define the tool names and validation rules.
 
 | Tool | Required options |
 | --- | --- |
@@ -33,6 +35,24 @@ Pass the current stored revision as `<revisionId>`. `--against` selects a second
 | `category-suggest` | None |
 
 `--role` is valid only for discovery. Use a case-sensitive scorable key from `DeckFlow.Web/Services/CutLab/CutLabRoleKeys.cs` and `CutLabFloorRules.cs`, such as `ramp`, `draw`, or `interaction-targeted`. `other` is display-only. Discovery is rejected before reservation under an original-pool-only trim seal, whether called directly or through `observe`. `--against` is valid only for `compare` and `diff`.
+
+## Import standard input and authorization
+
+A user can import a version into an analyze run by sending a typed deck object on stdin.
+
+```json
+{
+  "schemaVersion": 1,
+  "commanders": [{ "name": "Atraxa, Praetors' Voice", "quantity": 1 }],
+  "cards": [{ "name": "Sol Ring", "quantity": 1 }]
+}
+```
+
+Use canonical names from the run's card catalog and the commander's sealed identity. For runs with multiple commanders, supply every sealed commander. The input accepts only the fields shown above. Names resolve exactly, so preserve split-card names and keep comments out of card names.
+
+The user writes an authorization file with `schemaVersion` set to 1, the target `runId`, and `contentHash` set to the lowercase hexadecimal SHA-256 of the exact bytes supplied on stdin. Include any line endings and other whitespace in the hash. Pass that file with `--authorization` when invoking the import. Missing, unreadable, or mismatched authorization rejects the request before charging the run. The user invokes the authorized command under the launcher permissions.
+
+A successful import charges one proposal, returns the new version's revision ID, and indexes the snapshot as a child of the initial revision. The run retains its initial current revision.
 
 ## Preview standard input
 
@@ -76,7 +96,9 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | Error codes | Model action |
 | --- | --- |
 | `MalformedInput`, `InvalidRunInput`, `InvalidChangeSet`, `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
-| `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use current, stored IDs. Reassess before submitting a replacement. |
+| `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
+| `ImportNotAuthorized` | Have the user authorize the exact input bytes for this run. |
+| `UnresolvedImportName`, `ImportCommanderMismatch` | Verify canonical names and the sealed commander set before asking the user to authorize revised input. |
 | `BudgetExhausted`, `DeadlineExpired`, `RunFinalized` | Stop exploratory and mutating work. Use finish for the stored result. |
 | `UserAuthorizationRequired`, `MissingUserBudgetFile`, `InvalidUserBudget`, `BudgetOverrideForbidden`, `UserConfirmedIntentImmutable`, `RunAlreadyExists` | Report the boundary and leave changes to user authority or sealed inputs to the user. |
 | `UnsupportedPool`, `UnsupportedProvider`, `ObservationSourceMismatch`, `NestedRequestCap` | Respect the sealed mode, source, and scope. Reassess using evidence and options already available. |

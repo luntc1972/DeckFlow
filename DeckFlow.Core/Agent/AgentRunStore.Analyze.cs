@@ -10,7 +10,65 @@ public sealed partial class AgentRunStore
         }
     }
 
-    private static void EnsurePreviewBase(AgentRunState state, Guid baseId)
+    /// <summary>Stores an imported snapshot as a child of the initial analyze revision and charges one proposal.</summary>
+    public AgentRunStoreResult<AgentDeckRevision> ImportAnalyzeVersion(string runId, IReadOnlyList<AgentCardQuantity> entries,
+        IReadOnlyDictionary<Guid, string> canonicalNames)
+    {
+        var opened = Open(runId);
+        if (opened.Value is not { } state)
+        {
+            return AgentRunStoreResult<AgentDeckRevision>.Failure(opened.Error!.Value);
+        }
+
+        if (state.RunSpec.Mode != AgentMode.Analyze)
+        {
+            return AgentRunStoreResult<AgentDeckRevision>.Failure(AgentErrorCode.AnalyzeOperationUnavailable);
+        }
+
+        var snapshot = entries.ToArray();
+        if (snapshot.Any(entry => entry is null || entry.CardId == Guid.Empty || entry.Quantity <= 0
+            || entry.Zone is not (AgentZone.CommandZone or AgentZone.MainDeck)
+            || !canonicalNames.ContainsKey(entry.CardId)))
+        {
+            return AgentRunStoreResult<AgentDeckRevision>.Failure(AgentErrorCode.InvalidRunInput);
+        }
+
+        var commanders = snapshot.Where(entry => entry.Zone == AgentZone.CommandZone).Select(entry => entry.CardId).ToHashSet();
+        if (!commanders.SetEquals(state.RunSpec.Commanders.Select(commander => commander.CardId)))
+        {
+            return AgentRunStoreResult<AgentDeckRevision>.Failure(AgentErrorCode.ImportCommanderMismatch);
+        }
+
+        var initialId = InitialRevisionId(state);
+        var initial = ReadRevision(runId, initialId);
+        if (initial.Value is not { } parent)
+        {
+            return AgentRunStoreResult<AgentDeckRevision>.Failure(initial.Error!.Value);
+        }
+
+        AgentDeckRevision? imported = null;
+        var reserved = Reserve(runId, AgentOperation.Preview, source: null, initialId, canonicalNames,
+            complete: (runDirectory, reservedState, reservation) =>
+            {
+                imported = new AgentDeckRevision
+                {
+                    RevisionId = reservation.ReservationId,
+                    BaseRevisionId = initialId,
+                    Entries = snapshot,
+                    DeckHash = RevisionContentHash(snapshot),
+                    IntentRevisionId = parent.IntentRevisionId,
+                    CreatedAt = reservation.CreatedAt
+                };
+                var indexed = StoreAnalyzeVersion(runDirectory, reservedState, imported, initialId, AgentAnalyzeVersionSource.Import);
+                return WithCompletedReservation(indexed, imported.RevisionId, AgentReservationStatus.Succeeded);
+            });
+
+        return reserved.Error is { } error
+            ? AgentRunStoreResult<AgentDeckRevision>.Failure(error) with { Diagnostic = reserved.Diagnostic }
+            : AgentRunStoreResult<AgentDeckRevision>.Success(imported!);
+    }
+
+    private static void EnsureVersionTarget(AgentRunState state, Guid baseId)
     {
         if (state.RunSpec.Mode != AgentMode.Analyze)
         {
@@ -22,10 +80,9 @@ public sealed partial class AgentRunStore
         }
     }
 
-    private AgentRunState StoreAnalyzePreview(string runDirectory, AgentRunState state, AgentRevisionPreview preview)
+    private AgentRunState StoreAnalyzeVersion(string runDirectory, AgentRunState state,
+        AgentDeckRevision revision, Guid parentId, AgentAnalyzeVersionSource source)
     {
-        var revision = preview.Candidate.Revision;
-        var parentId = preview.Changes.BaseRevisionId;
         if (state.RevisionHashes.ContainsKey(revision.RevisionId) || revision.BaseRevisionId != parentId
             || !IsValidRevision(revision))
         {
@@ -53,7 +110,7 @@ public sealed partial class AgentRunStore
                     VersionId = revision.RevisionId,
                     ParentVersionId = parentId,
                     BlobHash = stored.RevisionHashes[revision.RevisionId],
-                    Source = AgentAnalyzeVersionSource.Preview,
+                    Source = source,
                     Depth = depth
                 }
             }

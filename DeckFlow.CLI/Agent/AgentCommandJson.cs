@@ -51,7 +51,29 @@ internal static class AgentCommandJson
             ?? throw new AgentCommandException("A JSON object is required.");
     }
 
-    internal static async Task<T> ReadAsync<T>(TextReader input, CancellationToken cancellationToken) where T : class
+    internal static async Task<byte[]> ReadImportBytesAsync(TextReader input, CancellationToken cancellationToken)
+    {
+        if (!ReferenceEquals(input, Console.In))
+        {
+            return await ReadUtf8Async(input, cancellationToken);
+        }
+
+        // Import authorization hashes the wire bytes, including any UTF-8 BOM.
+        using var stream = Console.OpenStandardInput();
+        var bytes = new byte[MaximumBytes + 1];
+        var count = await stream.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, cancellationToken);
+        if (count > MaximumBytes)
+        {
+            throw new AgentCommandException("JSON input exceeds 256 KiB.");
+        }
+
+        return bytes.AsSpan(0, count).ToArray();
+    }
+
+    internal static async Task<T> ReadAsync<T>(TextReader input, CancellationToken cancellationToken) where T : class =>
+        Parse<T>(await ReadUtf8Async(input, cancellationToken));
+
+    private static async Task<byte[]> ReadUtf8Async(TextReader input, CancellationToken cancellationToken)
     {
         var chars = new char[MaximumBytes + 1];
         var count = await input.ReadBlockAsync(chars.AsMemory(), cancellationToken);
@@ -60,6 +82,6 @@ internal static class AgentCommandJson
             throw new AgentCommandException("JSON input exceeds 256 KiB.");
         }
 
-        return Parse<T>(Encoding.UTF8.GetBytes(chars, 0, count));
+        return Encoding.UTF8.GetBytes(chars, 0, count);
     }
 }

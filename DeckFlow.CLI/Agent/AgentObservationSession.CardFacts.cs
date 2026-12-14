@@ -28,7 +28,12 @@ public sealed partial class AgentObservationSession
             return Failure<IReadOnlyList<AgentCardFactEvidence>>(opened.Error!.Value);
         }
 
-        var revisionResult = _store.ReadRevision(_runId, state.CurrentRevisionId);
+        if (RevisionTargetError(state) is { } targetError)
+        {
+            return Failure<IReadOnlyList<AgentCardFactEvidence>>(targetError);
+        }
+
+        var revisionResult = _store.ReadRevision(_runId, _expectedRevisionId ?? state.CurrentRevisionId);
         if (revisionResult.Value is not { } revision)
         {
             return Failure<IReadOnlyList<AgentCardFactEvidence>>(revisionResult.Error!.Value);

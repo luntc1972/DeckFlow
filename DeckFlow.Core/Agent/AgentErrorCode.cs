@@ -137,12 +137,18 @@ public enum AgentErrorCode
     /// <summary>Sealed constraints prove that revision changes cannot produce a legal deck.</summary>
     BlockedInfeasible = 43,
 
-    /// <summary>The requested operation is unavailable for an analyze run.</summary>
+    /// <summary>The requested operation is unavailable in the run's mode.</summary>
     AnalyzeOperationUnavailable = 44,
 
     /// <summary>The version would exceed the run's sealed lineage depth.</summary>
     LineageDepthExceeded = 45,
 
     /// <summary>The version lineage loops or does not reach the initial revision.</summary>
-    LineageCycle = 46
+    LineageCycle = 46,
+
+    /// <summary>The import is missing authorization for this run and input content.</summary>
+    ImportNotAuthorized = 47,
+
+    /// <summary>The imported commander set differs from the run's sealed commanders.</summary>
+    ImportCommanderMismatch = 48
 }

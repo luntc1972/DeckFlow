@@ -1,4 +1,5 @@
 using DeckFlow.Web.Services.CutLab;
+using System.Security.Cryptography;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
@@ -88,6 +89,111 @@ internal sealed class AgentCommandSession(
             [JsonSerializer.SerializeToElement(catalog, AgentCommandJson.Stored)]));
         request.RevisionId = revision.RevisionId;
         return new { revision.DeckHash };
+    }
+
+    internal async Task<object?> ImportAsync(Request request, string? authorizationPath, CancellationToken cancellationToken)
+    {
+        var state = request.State!;
+        if (state.RunSpec.Mode != AgentMode.Analyze)
+        {
+            throw new AgentCommandException("Import requires an analyze run.", AgentErrorCode.AnalyzeOperationUnavailable);
+        }
+
+        byte[] bytes;
+        ImportInput input;
+        try
+        {
+            bytes = await AgentCommandJson.ReadImportBytesAsync(stdin, cancellationToken);
+            input = AgentCommandJson.Parse<ImportInput>(bytes);
+        }
+        catch (Exception exception) when (exception is JsonException or AgentCommandException)
+        {
+            throw InvalidImportInput();
+        }
+
+        if (input.SchemaVersion != 1 || input.Commanders.Concat(input.Cards).Any(card => card is null || card.Quantity <= 0))
+        {
+            throw InvalidImportInput();
+        }
+
+        if (!IsImportAuthorized(authorizationPath, state.RunId, bytes))
+        {
+            throw new AgentCommandException("Import requires user authorization for this run and stdin content.",
+                AgentErrorCode.ImportNotAuthorized);
+        }
+
+        CheckBudget(state);
+        using var services = BuildServices();
+        var store = services.GetRequiredService<AgentRunStore>();
+        var catalog = ReadCatalog(store, state);
+        var identities = catalog.Names.ToDictionary(pair => pair.Value, pair => catalog.Identity(pair.Key), StringComparer.Ordinal);
+        var names = AgentObservationSession.CheckImportNames(input.Commanders.Concat(input.Cards).Select(card => card.Name), identities);
+        if (names.Error is { } error)
+        {
+            throw new AgentCommandException(names.Diagnostic!, error);
+        }
+
+        var entries = input.Commanders.Select(card => (Card: card, Zone: AgentZone.CommandZone))
+            .Concat(input.Cards.Select(card => (Card: card, Zone: AgentZone.MainDeck)))
+            .GroupBy(item => (identities[item.Card.Name].CardId, item.Zone))
+            .Select(group =>
+            {
+                var count = group.Sum(item => (long)item.Card.Quantity);
+                return new AgentCardQuantity
+                {
+                    CardId = group.Key.CardId,
+                    Zone = group.Key.Zone,
+                    Quantity = count <= int.MaxValue ? (int)count : throw InvalidImportInput()
+                };
+            }).ToArray();
+
+        var imported = AgentCommandException.Require(store.ImportAnalyzeVersion(request.RunId!, entries, catalog.Names));
+        request.RevisionId = imported.RevisionId;
+        request.BaseRevisionId = imported.BaseRevisionId;
+        return imported;
+    }
+
+    private static AgentCommandException InvalidImportInput() =>
+        new("Import requires typed deck JSON with schema version 1, names, and positive quantities.", AgentErrorCode.InvalidRunInput);
+
+    private static bool IsImportAuthorized(string? path, Guid runId, byte[] bytes)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            var authorization = AgentCommandJson.Parse<ImportAuthorization>(AgentCommandJson.ReadFile(path));
+            return authorization.SchemaVersion == 1 && authorization.RunId == runId
+                && authorization.ContentHash == Convert.ToHexStringLower(SHA256.HashData(bytes));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or JsonException or AgentCommandException)
+        {
+            return false;
+        }
+    }
+
+    private sealed record ImportInput
+    {
+        public required int SchemaVersion { get; init; }
+        public required IReadOnlyList<ImportCard> Commanders { get; init; }
+        public required IReadOnlyList<ImportCard> Cards { get; init; }
+    }
+
+    private sealed record ImportCard
+    {
+        public required string Name { get; init; }
+        public required int Quantity { get; init; }
+    }
+
+    private sealed record ImportAuthorization
+    {
+        public required int SchemaVersion { get; init; }
+        public required Guid RunId { get; init; }
+        public required string ContentHash { get; init; }
     }
 
     internal async Task<object?> PreviewAsync(Request request, CancellationToken cancellationToken)
@@ -261,6 +367,12 @@ internal sealed class AgentCommandSession(
         }
 
         var state = request.State!;
+        if (state.RunSpec.Mode == AgentMode.Analyze
+            && revisionId != state.InitialRevisionId && !state.AnalyzeVersions.ContainsKey(revisionId))
+        {
+            throw new AgentCommandException("The analyze version is not indexed.", AgentErrorCode.RevisionNotFound);
+        }
+
         if (tool != AgentObservationSession.Discover && role is not null)
         {
             throw new AgentCommandException("--role is supported only for discover.",
@@ -308,7 +420,7 @@ internal sealed class AgentCommandSession(
             }
         }
 
-        if (revisionId != state.CurrentRevisionId)
+        if (state.RunSpec.Mode != AgentMode.Analyze && revisionId != state.CurrentRevisionId)
         {
             throw new AgentCommandException("The observation requires the current stored revision.", AgentErrorCode.StaleRevision);
         }
@@ -323,7 +435,7 @@ internal sealed class AgentCommandSession(
         }
 
         var dir = _dataDir!;
-        var observation = observationFactory?.Invoke(store, request.RunId!, dir)
+        var observation = observationFactory?.Invoke(store, request.RunId!, dir).ForRevision(revisionId)
             ?? new AgentObservationSession(store, request.RunId!, dir, null, clock, getEnvironment,
                 expectedRevisionId: revisionId, sealedFeatureFlags: state.RunSpec.ToolSettings.FeatureFlags);
         var source = state.RunSpec.Authorization.KnowledgeSource == AgentProvider.Local

@@ -25,7 +25,7 @@ public sealed partial class AgentObservationSession
 
     private readonly AgentRunStore _store;
     private readonly string _runId;
-    private readonly Guid? _expectedRevisionId;
+    private Guid? _expectedRevisionId;
     private readonly IReadOnlyDictionary<string, bool>? _sealedFeatureFlags;
     private readonly string _dataDir;
     private readonly string _contentRoot;
@@ -201,6 +201,30 @@ public sealed partial class AgentObservationSession
                 evidence, spec, revision, deckEntries, resolvedIdentities));
     }
 
+    internal AgentObservationSession ForRevision(Guid revisionId)
+    {
+        var session = (AgentObservationSession)MemberwiseClone();
+        session._expectedRevisionId = revisionId;
+        return session;
+    }
+
+    private AgentErrorCode? RevisionTargetError(AgentRunState state)
+    {
+        if (_expectedRevisionId is not { } revisionId)
+        {
+            return null;
+        }
+
+        if (state.RunSpec.Mode == AgentMode.Analyze)
+        {
+            return revisionId == state.InitialRevisionId || state.AnalyzeVersions.ContainsKey(revisionId)
+                ? null
+                : AgentErrorCode.RevisionNotFound;
+        }
+
+        return revisionId == state.CurrentRevisionId ? null : AgentErrorCode.StaleRevision;
+    }
+
     private async Task<AgentRunStoreResult<AgentEvidence<T>>> ObserveAsync<TRaw, T>(
         AgentKnowledgeSource source,
         string tool,
@@ -227,9 +251,9 @@ public sealed partial class AgentObservationSession
             return Failure<T>(opened.Error!.Value);
         }
 
-        if (_expectedRevisionId is { } expected && expected != state.CurrentRevisionId)
+        if (RevisionTargetError(state) is { } targetError)
         {
-            return Failure<T>(AgentErrorCode.StaleRevision);
+            return Failure<T>(targetError);
         }
 
         var authorization = state.RunSpec.Authorization;
@@ -263,7 +287,7 @@ public sealed partial class AgentObservationSession
 
         var context = (goldfish ? state.ObservationSource : null) ?? SourceContext(authorization);
         var endpoint = context.RemoteEndpoint;
-        var revisionResult = _store.ReadRevision(_runId, state.CurrentRevisionId);
+        var revisionResult = _store.ReadRevision(_runId, _expectedRevisionId ?? state.CurrentRevisionId);
         if (revisionResult.Value is not { } revision)
         {
             return Failure<T>(revisionResult.Error!.Value);

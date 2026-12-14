@@ -19,7 +19,7 @@ public sealed partial class AgentRunStore
             {
                 EnsureAnalyzeOperationAvailable(state);
             }
-            EnsurePreviewBase(state, baseId);
+            EnsureVersionTarget(state, baseId);
             if (previewId is not null && reuseReservation)
             {
                 reservation = state.Reservations.LastOrDefault(entry => entry.PreviewKey == previewId
@@ -48,7 +48,7 @@ public sealed partial class AgentRunStore
         AgentRevisionPreview saved = preview;
         var result = Update(runId, (runDirectory, state) =>
         {
-            EnsurePreviewBase(state, preview.Changes.BaseRevisionId);
+            EnsureVersionTarget(state, preview.Changes.BaseRevisionId);
             if (reservationId.HasValue && state.RevisionPreviews.ContainsKey(preview.Id))
             {
                 var existing = LoadRevisionPreview(runDirectory, state, preview.Id);
@@ -64,7 +64,8 @@ public sealed partial class AgentRunStore
                 state = WithCompletedReservation(state, reservedId, AgentReservationStatus.Succeeded);
                 if (state.RunSpec.Mode == AgentMode.Analyze)
                 {
-                    state = StoreAnalyzePreview(runDirectory, state, preview);
+                    state = StoreAnalyzeVersion(runDirectory, state, preview.Candidate.Revision,
+                        preview.Changes.BaseRevisionId, AgentAnalyzeVersionSource.Preview);
                 }
             }
             else if (!state.RevisionPreviews.ContainsKey(preview.Id))

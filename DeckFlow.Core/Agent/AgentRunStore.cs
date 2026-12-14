@@ -157,7 +157,8 @@ public sealed partial class AgentRunStore
         AgentObservationSourceContext? source,
         Guid? expectedRevisionId,
         IReadOnlyDictionary<Guid, string>? canonicalNames,
-        bool bindObservationSource = true)
+        bool bindObservationSource = true,
+        Func<string, AgentRunState, AgentReservation, AgentRunState>? complete = null)
     {
         string? diagnostic = null;
         var result = Update(runId, (runDirectory, state) =>
@@ -174,7 +175,7 @@ public sealed partial class AgentRunStore
                     throw new StoreException(AgentErrorCode.InvalidRunInput);
                 }
 
-                EnsureCurrentRevision(state, expectedRevisionId!.Value);
+                EnsureVersionTarget(state, expectedRevisionId!.Value);
                 if (source.Source != state.RunSpec.Authorization.KnowledgeSource
                     || (state.ObservationSource is not null && state.ObservationSource != source))
                 {
@@ -184,7 +185,7 @@ public sealed partial class AgentRunStore
 
             if (operation == AgentOperation.Preview && expectedRevisionId is { } revisionId)
             {
-                EnsurePreviewBase(state, revisionId);
+                EnsureVersionTarget(state, revisionId);
             }
 
             if (operation == AgentOperation.Preview && state.RunSpec.Constraints.GameChangerCap.HasValue)
@@ -213,11 +214,12 @@ public sealed partial class AgentRunStore
             }
 
             var reservation = CreateReservation(state, operation, _timeProvider.GetUtcNow());
-            return state with
+            var reserved = state with
             {
                 ObservationSource = state.ObservationSource ?? (bindObservationSource ? source : null),
                 Reservations = [.. state.Reservations, reservation],
             };
+            return complete is null ? reserved : complete(runDirectory, reserved, reservation);
         });
         return result.Error is { } error
             ? AgentRunStoreResult<AgentReservation>.Failure(error) with { Diagnostic = diagnostic }

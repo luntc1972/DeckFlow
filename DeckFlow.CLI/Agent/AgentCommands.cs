@@ -42,7 +42,7 @@ internal sealed class AgentCommands : Command
 
     internal Task<int> UsageAsync(string command, bool help)
     {
-        const string usage = "Use agent init, status, observe, discover, preview, apply, reject, rollback, or finish.";
+        const string usage = "Use agent init, status, observe, discover, import, preview, apply, reject, rollback, or finish.";
         return WriteAsync(command, new Request(), help ? new { Usage = usage } : null, null,
             help ? null : new
             {
@@ -62,10 +62,13 @@ internal sealed class AgentCommands : Command
         var rationale = new Argument<string>("rationale");
         var target = new Argument<string>("targetRevisionId");
         var expected = new Argument<string>("expectedCurrentRevisionId");
-        var tool = new Argument<string>("tool");
+        var revisionOrTool = new Argument<string>("revisionIdOrTool");
+        var tool = new Argument<string?>("tool") { Arity = ArgumentArity.ZeroOrOne };
+        var observeRevision = new Option<string?>("--revision", "Stored revision ID. Analyze runs can observe any indexed version.");
         var role = new Option<string?>("--role", "Discovery role key (required for discover).");
         var against = new Option<string?>("--against", "Second stored revision ID (required for compare and diff).");
         var authorization = new Option<string?>("--authorization", "Path to user rollback authorization JSON.");
+        var importAuthorization = new Option<string?>("--authorization", "Path to user import authorization JSON.");
 
         Add("init", "Create a user-authorized run.", [spec, budget], null,
             (context, request) => _session.InitAsync(context.ParseResult.GetValueForArgument(spec),
@@ -73,13 +76,27 @@ internal sealed class AgentCommands : Command
         Add("status", "Read state, budget and observation health.", [run], run,
             (_, _) => Task.FromResult<object?>(null));
         Add("observe", "Observe commander-categories, discover, spellbook, cutlab, manabase, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",
-            [run, revision, tool, role, against], run,
-            (context, request) => _session.ObserveAsync(request, context.ParseResult.GetValueForArgument(tool),
-                ReadId(context, revision), context.ParseResult.GetValueForOption(role), context.GetCancellationToken(),
-                context.ParseResult.GetValueForOption(against)));
+            [run, revisionOrTool, tool, role, against, observeRevision], run,
+            (context, request) =>
+            {
+                var first = context.ParseResult.GetValueForArgument(revisionOrTool);
+                var positionalTool = context.ParseResult.GetValueForArgument(tool);
+                var optionRevision = context.ParseResult.GetValueForOption(observeRevision);
+                if ((positionalTool is null) == (optionRevision is null))
+                {
+                    throw new AgentCommandException("Use observe with a positional revision ID or supply --revision with the tool.");
+                }
+
+                return _session.ObserveAsync(request, positionalTool ?? first, ReadId(optionRevision ?? first, "revisionId"),
+                    context.ParseResult.GetValueForOption(role), context.GetCancellationToken(),
+                    context.ParseResult.GetValueForOption(against));
+            });
         Add("discover", "Discover cards for a role on a stored revision.", [run, revision, role], run,
             (context, request) => _session.ObserveAsync(request, AgentObservationSession.Discover,
                 ReadId(context, revision), context.ParseResult.GetValueForOption(role), context.GetCancellationToken()));
+        Add("import", "Read a user-authorized analyze deck from stdin.", [run, importAuthorization], run,
+            (context, request) => _session.ImportAsync(request, context.ParseResult.GetValueForOption(importAuthorization),
+                context.GetCancellationToken()));
         Add("preview", "Read a typed change set from stdin and evaluate it.", [run], run,
             (context, request) => _session.PreviewAsync(request, context.GetCancellationToken()));
         Add("apply", "Apply a stored preview.", [run, preview], run,
@@ -189,11 +206,14 @@ internal sealed class AgentCommands : Command
         return exitCode;
     }
 
-    private static Guid ReadId(InvocationContext context, Argument<string> argument)
+    private static Guid ReadId(InvocationContext context, Argument<string> argument) =>
+        ReadId(context.ParseResult.GetValueForArgument(argument), argument.Name);
+
+    private static Guid ReadId(string value, string name)
     {
-        if (!Guid.TryParseExact(context.ParseResult.GetValueForArgument(argument), "D", out var id) || id == Guid.Empty)
+        if (!Guid.TryParseExact(value, "D", out var id) || id == Guid.Empty)
         {
-            throw new AgentCommandException($"A nonempty GUID is required for {argument.Name}.");
+            throw new AgentCommandException($"A nonempty GUID is required for {name}.");
         }
 
         return id;
