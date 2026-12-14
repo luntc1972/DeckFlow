@@ -108,7 +108,7 @@ public sealed partial class AgentRunStore
                 CurrentRevisionId = initialRevision.RevisionId,
                 InitialRevisionId = initialRevision.RevisionId,
             };
-            if (!IsValidState(state, id)
+            if (!IsValidState(state, id, creating: true)
                 || !IsValidRevision(initialRevision)
                 || initialRevision.BaseRevisionId is not null
                 || runSpec.ParentRunId == Guid.Empty
@@ -146,7 +146,7 @@ public sealed partial class AgentRunStore
         bool bindObservationSource = true) =>
         Reserve(runId, operation, source, expectedRevisionId, canonicalNames: null, bindObservationSource: bindObservationSource);
 
-    /// <summary>Checks the current revision's sealed Game Changer cap before reserving a proposal.</summary>
+    /// <summary>Checks the base revision's sealed Game Changer cap before reserving a proposal.</summary>
     public AgentRunStoreResult<AgentReservation> ReservePreview(
         string runId, Guid expectedRevisionId, IReadOnlyDictionary<Guid, string> canonicalNames) =>
         Reserve(runId, AgentOperation.Preview, source: null, expectedRevisionId, canonicalNames);
@@ -184,7 +184,7 @@ public sealed partial class AgentRunStore
 
             if (operation == AgentOperation.Preview && expectedRevisionId is { } revisionId)
             {
-                EnsureCurrentRevision(state, revisionId);
+                EnsurePreviewBase(state, revisionId);
             }
 
             if (operation == AgentOperation.Preview && state.RunSpec.Constraints.GameChangerCap.HasValue)
@@ -316,6 +316,7 @@ public sealed partial class AgentRunStore
         string runDirectory, AgentRunState state, Guid expectedBaseRevisionId, AgentDeckRevision newRevision,
         DateTimeOffset now, string? rationale = null, IReadOnlyList<string>? evidenceHashes = null, bool reuseStored = false)
     {
+        EnsureAnalyzeOperationAvailable(state);
         EnsureCurrentRevision(state, expectedBaseRevisionId);
         var alreadyStored = state.RevisionHashes.TryGetValue(newRevision.RevisionId, out var existingHash);
         if (!IsValidRevision(newRevision)
@@ -351,6 +352,7 @@ public sealed partial class AgentRunStore
     public AgentRunStoreResult<AgentRunState> Rollback(string runId, Guid expectedCurrentRevisionId) =>
         Update(runId, (runDirectory, state) =>
         {
+            EnsureAnalyzeOperationAvailable(state);
             EnsureCurrentRevision(state, expectedCurrentRevisionId);
             var current = LoadRevision(runDirectory, state, expectedCurrentRevisionId);
             if (current?.BaseRevisionId is not { } baseRevisionId)
@@ -370,6 +372,7 @@ public sealed partial class AgentRunStore
     {
         var result = Update(runId, (runDirectory, state) =>
         {
+            EnsureAnalyzeOperationAvailable(state);
             if (state.Finalization is { } existing)
             {
                 return existing.SelectedRevisionId == selectedRevisionId
@@ -890,7 +893,7 @@ public sealed partial class AgentRunStore
         return state;
     }
 
-    private static bool IsValidState([NotNullWhen(true)] AgentRunState? state, Guid runId) =>
+    private static bool IsValidState([NotNullWhen(true)] AgentRunState? state, Guid runId, bool creating = false) =>
         state is
         {
             SchemaVersion: 1,
@@ -911,7 +914,8 @@ public sealed partial class AgentRunStore
         && state.Runtime?.ValueKind != JsonValueKind.Undefined
         && hashes.All(IsHash)
         && revisions.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal))
-        && observationCache.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal));
+        && observationCache.Values.All(hash => hashes.Contains(hash, StringComparer.Ordinal))
+        && IsValidAnalyzeLineage(state, creating);
 
     private AgentRunStoreResult<AgentRunState> CommitState(
         string runDirectory,

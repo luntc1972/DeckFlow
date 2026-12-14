@@ -12,5 +12,8 @@ public enum AgentMode
     Tune = 1,
 
     /// <summary>Build from commander slots (milestone B).</summary>
-    Build = 2
+    Build = 2,
+
+    /// <summary>Analyze deck versions without applying or finalizing changes.</summary>
+    Analyze = 3
 }

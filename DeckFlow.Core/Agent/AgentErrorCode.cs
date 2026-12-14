@@ -135,5 +135,14 @@ public enum AgentErrorCode
     NoEligibleRevision = 42,
 
     /// <summary>Sealed constraints prove that revision changes cannot produce a legal deck.</summary>
-    BlockedInfeasible = 43
+    BlockedInfeasible = 43,
+
+    /// <summary>The requested operation is unavailable for an analyze run.</summary>
+    AnalyzeOperationUnavailable = 44,
+
+    /// <summary>The version would exceed the run's sealed lineage depth.</summary>
+    LineageDepthExceeded = 45,
+
+    /// <summary>The version lineage loops or does not reach the initial revision.</summary>
+    LineageCycle = 46
 }

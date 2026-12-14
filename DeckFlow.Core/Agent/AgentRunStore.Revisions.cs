@@ -10,12 +10,16 @@ public sealed partial class AgentRunStore
         Hash(CanonicalBytes(value));
 
     internal AgentRunStoreResult<AgentReservation> ReserveRevisionProposal(
-        string runId, Guid baseId, string? previewId = null, bool reuseReservation = true)
+        string runId, Guid baseId, string? previewId = null, bool reuseReservation = true, bool forRollback = false)
     {
         AgentReservation? reservation = null;
         var result = Update(runId, (_, state) =>
         {
-            EnsureCurrentRevision(state, baseId);
+            if (forRollback)
+            {
+                EnsureAnalyzeOperationAvailable(state);
+            }
+            EnsurePreviewBase(state, baseId);
             if (previewId is not null && reuseReservation)
             {
                 reservation = state.Reservations.LastOrDefault(entry => entry.PreviewKey == previewId
@@ -44,7 +48,7 @@ public sealed partial class AgentRunStore
         AgentRevisionPreview saved = preview;
         var result = Update(runId, (runDirectory, state) =>
         {
-            EnsureCurrentRevision(state, preview.Changes.BaseRevisionId);
+            EnsurePreviewBase(state, preview.Changes.BaseRevisionId);
             if (reservationId.HasValue && state.RevisionPreviews.ContainsKey(preview.Id))
             {
                 var existing = LoadRevisionPreview(runDirectory, state, preview.Id);
@@ -58,6 +62,10 @@ public sealed partial class AgentRunStore
             if (reservationId is { } reservedId)
             {
                 state = WithCompletedReservation(state, reservedId, AgentReservationStatus.Succeeded);
+                if (state.RunSpec.Mode == AgentMode.Analyze)
+                {
+                    state = StoreAnalyzePreview(runDirectory, state, preview);
+                }
             }
             else if (!state.RevisionPreviews.ContainsKey(preview.Id))
             {
@@ -83,6 +91,10 @@ public sealed partial class AgentRunStore
         string? rejectionReason = null;
         var result = Update(runId, (runDirectory, state) =>
         {
+            if (assess is not null)
+            {
+                EnsureAnalyzeOperationAvailable(state);
+            }
             var preview = LoadRevisionPreview(runDirectory, state, previewId);
             var now = RevisionTime;
             var revision = preview.Candidate.Revision;

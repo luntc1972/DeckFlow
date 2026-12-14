@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
 
+using System.Globalization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>
@@ -7,6 +9,16 @@ namespace DeckFlow.Core.Agent;
 /// </summary>
 public sealed record AgentToolSettings
 {
+    internal const string AnalyzeMaxLineageDepth = "analyze.maxLineageDepth";
+
+    internal bool HasValidAnalyzeLineageDepth(AgentMode mode) => mode == AgentMode.Analyze
+        ? TryGetAnalyzeLineageDepth(out _)
+        : Parameters is not null && !Parameters.ContainsKey(AnalyzeMaxLineageDepth);
+
+    internal bool TryGetAnalyzeLineageDepth(out int depth) =>
+        int.TryParse(Parameters?.GetValueOrDefault(AnalyzeMaxLineageDepth),
+            NumberStyles.Integer, CultureInfo.InvariantCulture, out depth) && depth is >= 1 and <= 16;
+
     /// <summary>Optional bracket argument for tools, not a compliance assertion.</summary>
     public int? Bracket { get; init; }
 

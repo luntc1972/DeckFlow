@@ -57,7 +57,7 @@ public sealed partial class AgentRevisionWorkflow(
 
         var normalized = changes with { Adds = Ordered(changes.Adds), Removes = Ordered(changes.Removes) };
         var previewId = AgentRunStore.RevisionContentHash(normalized);
-        var canResolve = resolveCards is not null && state.RunSpec.Mode == AgentMode.Tune
+        var canResolve = resolveCards is not null && (state.RunSpec.Mode is AgentMode.Tune or AgentMode.Analyze)
             && !removalsOnly && state.RunSpec.Pool.Mode != AgentPoolMode.OriginalOnly;
         Guid[] addedIds = canResolve ? normalized.Adds.Select(card => card.CardId).Distinct().ToArray() : [];
         var unresolvedIds = addedIds.Where(id => !canonicalNames.ContainsKey(id)).ToArray();
@@ -225,6 +225,10 @@ public sealed partial class AgentRevisionWorkflow(
         if (opened.Value is not { } state)
         {
             return Fail<AgentRunFinalization>(opened.Error!.Value, opened.Diagnostic);
+        }
+        if (state.RunSpec.Mode == AgentMode.Analyze)
+        {
+            return Fail<AgentRunFinalization>(AgentErrorCode.AnalyzeOperationUnavailable);
         }
         if (state.Finalization is { } finalized)
         {

@@ -54,6 +54,7 @@ internal sealed class AgentWorkflowFixture : IDisposable
     internal AgentCommandCardCatalog Catalog { get; }
     internal AgentRunStore Store { get; private set; }
     internal AgentRunState State => Value(Store.Open(RunId));
+    internal string StatePath => Path.Combine(_root, "agent-runs", RunId, "state.json");
     internal AgentRevisionWorkflow Workflow => new(Store, new AgentDeckValidator(Catalog, Catalog, ReadCatalog), Catalog.Names);
 
     internal static Guid Id(int value) => new(value, 0, 0, new byte[8]);
@@ -80,7 +81,13 @@ internal sealed class AgentWorkflowFixture : IDisposable
             new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardName, AgentProviderData.CommanderName] },
             new AgentProviderPermission { Provider = AgentProvider.Spellbook, AllowedData = [AgentProviderData.CardName] }
         ],
-        ToolSettings = new AgentToolSettings { Seed = 7351 },
+        ToolSettings = new AgentToolSettings
+        {
+            Seed = 7351,
+            Parameters = mode == AgentMode.Analyze
+                ? new Dictionary<string, string> { ["analyze.maxLineageDepth"] = "4" }
+                : new Dictionary<string, string>()
+        },
         BatchLimits = new AgentBatchLimits { Adds = mode == AgentMode.Trim ? 0 : 5, Removes = mode == AgentMode.Trim ? 25 : 5 }
     };
 
@@ -92,9 +99,13 @@ internal sealed class AgentWorkflowFixture : IDisposable
 
     internal AgentRunStoreResult<AgentRevisionPreview> Propose(
         IReadOnlyList<AgentCardQuantity> adds, IReadOnlyList<AgentCardQuantity> removes, string? rationale = null) =>
+        ProposeFrom(State.CurrentRevisionId, adds, removes, rationale);
+
+    internal AgentRunStoreResult<AgentRevisionPreview> ProposeFrom(Guid baseRevisionId,
+        IReadOnlyList<AgentCardQuantity> adds, IReadOnlyList<AgentCardQuantity> removes, string? rationale = null) =>
         Workflow.Preview(RunId, new AgentRevisionChangeSet
         {
-            BaseRevisionId = State.CurrentRevisionId,
+            BaseRevisionId = baseRevisionId,
             Adds = adds,
             Removes = removes
         }, baselineEvidence: null, rationale: rationale);

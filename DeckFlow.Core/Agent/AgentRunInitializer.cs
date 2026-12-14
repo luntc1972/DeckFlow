@@ -47,6 +47,7 @@ public static class AgentRunInitializer
 
         if (!Enum.IsDefined(request.Mode) || string.IsNullOrWhiteSpace(request.InitialDeckHash)
             || !string.Equals(request.Format, "commander", StringComparison.OrdinalIgnoreCase)
+            || request.ToolSettings?.HasValidAnalyzeLineageDepth(request.Mode) != true
             || (request.ParentRun is { } parent && (parent.SchemaVersion != 1 || parent.RunId == Guid.Empty)))
         {
             return Reject(AgentErrorCode.InvalidRunInput);
@@ -62,7 +63,7 @@ public static class AgentRunInitializer
             || request.Commanders.Any(commander => commander.Slot is < 1 or > 2)
             || request.Commanders.GroupBy(commander => commander.Slot).Any(group => group.Count() > 1)
             || request.Commanders.GroupBy(commander => commander.CardId).Any(group => group.Count() > 1)
-            || (request.Mode is AgentMode.Trim or AgentMode.Tune
+            || (request.Mode is AgentMode.Trim or AgentMode.Tune or AgentMode.Analyze
                 && request.Commanders.Any(commander => !request.InitialDeck.Any(entry =>
                     entry.CardId == commander.CardId && entry.Zone == AgentZone.CommandZone))))
         {
@@ -129,7 +130,7 @@ public static class AgentRunInitializer
         var limits = request.BatchLimits ?? (request.Mode switch
         {
             AgentMode.Trim => new AgentBatchLimits { Removes = 15 },
-            AgentMode.Tune => new AgentBatchLimits { Adds = 5, Removes = 5 },
+            AgentMode.Tune or AgentMode.Analyze => new AgentBatchLimits { Adds = 5, Removes = 5 },
             AgentMode.Build => new AgentBatchLimits { Adds = 25 },
             _ => throw new ArgumentOutOfRangeException(nameof(request))
         });

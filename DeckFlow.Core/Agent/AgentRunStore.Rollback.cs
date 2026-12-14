@@ -9,7 +9,7 @@ public sealed partial class AgentRunStore
         Guid? reservationId = null;
         if (!userAuthorized)
         {
-            var reserved = ReserveRevisionProposal(runId, expectedCurrentId);
+            var reserved = ReserveRevisionProposal(runId, expectedCurrentId, forRollback: true);
             if (reserved.Error is { } reserveError)
             {
                 return AgentRunStoreResult<AgentRevisionRollback>.Failure(reserveError);
@@ -22,6 +22,7 @@ public sealed partial class AgentRunStore
         string? reason = null;
         var result = Update(runId, (runDirectory, state) =>
         {
+            EnsureAnalyzeOperationAvailable(state);
             EnsureCurrentRevision(state, expectedCurrentId);
             var current = LoadRevision(runDirectory, state, expectedCurrentId)
                 ?? throw new StoreException(AgentErrorCode.RevisionNotFound);

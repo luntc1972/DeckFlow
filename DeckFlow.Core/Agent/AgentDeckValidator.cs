@@ -226,7 +226,7 @@ public sealed partial class AgentDeckValidator
             Add(failures, AgentDeckValidationReason.InvalidRunSpec, "Unsupported or unapproved candidate pool.");
         }
 
-        if (spec.Mode is AgentMode.Trim or AgentMode.Tune)
+        if (spec.Mode is AgentMode.Trim or AgentMode.Tune or AgentMode.Analyze)
         {
             var originalCommanders = Quantities(spec.Pool.OriginalEntries.Where(entry => entry.Zone == AgentZone.CommandZone));
             if (originalCommanders.Count != spec.Commanders.Count

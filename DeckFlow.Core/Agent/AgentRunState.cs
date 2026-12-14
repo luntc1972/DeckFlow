@@ -24,6 +24,9 @@ public sealed record AgentRunState
     /// <summary>Gets the immutable snapshot blob hashes keyed by revision identifier.</summary>
     public IReadOnlyDictionary<Guid, string> RevisionHashes { get; init; } = new Dictionary<Guid, string>();
 
+    /// <summary>Gets the lineage of indexed analyze versions by revision identifier.</summary>
+    public IReadOnlyDictionary<Guid, AgentAnalyzeVersion> AnalyzeVersions { get; init; } = new Dictionary<Guid, AgentAnalyzeVersion>();
+
     /// <summary>Gets the inferred card intent revisions in commit order.</summary>
     public IReadOnlyList<AgentIntentRevision> IntentRevisions { get; init; } = Array.Empty<AgentIntentRevision>();
 
@@ -74,7 +77,7 @@ public sealed record AgentRunState
         AcceptedRevisions = Reservations.Sum(reservation => reservation.Cost.AcceptedRevisions),
     };
 
-    /// <summary>Compares state, including preview entries ordered by their change-set hash.</summary>
+    /// <summary>Compares state, including preview and analyze version entries ordered by key.</summary>
     public bool Equals(AgentRunState? other) =>
         other is not null &&
         object.Equals(Reservations, other.Reservations) &&
@@ -88,6 +91,8 @@ public sealed record AgentRunState
         Finalization == other.Finalization &&
         RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal)
             .SequenceEqual(other.RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal)) &&
+        AnalyzeVersions.OrderBy(version => version.Key)
+            .SequenceEqual(other.AnalyzeVersions.OrderBy(version => version.Key)) &&
         SchemaVersion == other.SchemaVersion &&
         RunId == other.RunId &&
         RunSpec == other.RunSpec &&
@@ -113,6 +118,11 @@ public sealed record AgentRunState
         foreach (var preview in RevisionPreviews.OrderBy(preview => preview.Key, StringComparer.Ordinal))
         {
             hash.Add(preview);
+        }
+
+        foreach (var version in AnalyzeVersions.OrderBy(version => version.Key))
+        {
+            hash.Add(version);
         }
 
         hash.Add(SchemaVersion);
