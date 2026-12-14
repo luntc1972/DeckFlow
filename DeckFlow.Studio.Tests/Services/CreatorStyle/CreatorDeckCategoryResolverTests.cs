@@ -216,6 +216,10 @@ public sealed class CreatorDeckCategoryResolverTests
         internal List<string> Saves { get; } = [];
 
         /// <inheritdoc />
+        public Task<int> CountFetchedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default)
+            => Task.FromResult(_entries.Values.Count(entry => entry.FetchedUtc >= sinceUtc));
+
+        /// <inheritdoc />
         public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAsync(
             IReadOnlyCollection<string> cardNames, DateTimeOffset freshSinceUtc, CancellationToken cancellationToken = default)
         {
@@ -238,6 +242,10 @@ public sealed class CreatorDeckCategoryResolverTests
 
     private sealed class ThrowingCardTagCache : ICreatorCardTagCache
     {
+        /// <inheritdoc />
+        public Task<int> CountFetchedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default)
+            => throw new IOException("Test cache read failed.");
+
         /// <inheritdoc />
         public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAsync(
             IReadOnlyCollection<string> cardNames, DateTimeOffset freshSinceUtc, CancellationToken cancellationToken = default)

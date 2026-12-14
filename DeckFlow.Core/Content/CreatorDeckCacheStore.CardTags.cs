@@ -54,6 +54,17 @@ public sealed partial class CreatorDeckCacheStore
     }
 
     /// <inheritdoc />
+    public async Task<int> CountFetchedSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken = default)
+    {
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM creator_card_tag WHERE fetched_utc >= @SinceUtc;",
+            new { SinceUtc = ToStoredTimestamp(sinceUtc) },
+            cancellationToken: cancellationToken)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task SaveAsync(
         string cardName,
         IReadOnlyList<string> tags,

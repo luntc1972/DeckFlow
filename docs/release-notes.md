@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Creator profiles:** Run Crawl + Measure retries automatically when a timed-out attempt saved card tags, up to four attempts, and reports how many were saved if the run still times out.
 - **Creator profiles:** Crawl + Measure caches non-empty Scryfall Tagger results for 30 days so a rerun after a timeout can resume from saved results.
 - **Creator profiles:** Decks with fewer than 90 cards are excluded from measurement by default, with an owner override. Removing an account clears the pending deck changes notice when the profile is re-measured.
 - **Deck Modules downloads:** Download compiled text is disabled, with the reason shown, when the compiled configuration has structural problems such as a card count other than 100. Copy compiled text remains available. Legality-only findings, such as a banned card, do not block Download.

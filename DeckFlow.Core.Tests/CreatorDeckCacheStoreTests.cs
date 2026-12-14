@@ -56,6 +56,23 @@ public sealed class CreatorDeckCacheStoreTests : IDisposable
         Assert.Equal(["draw"], result["Fresh Card"]);
     }
 
+    /// <summary>Verifies inclusive UTC filtering and that a refreshed row counts without adding a row.</summary>
+    [Fact]
+    public async Task CardTags_CountFetchedSinceAsync_IncludesBoundaryAndRefetchedRows()
+    {
+        await _store.SaveAsync("Stale Card", ["ramp"], CachedUtc.AddTicks(-1));
+        await _store.SaveAsync("Boundary Card", ["draw"], CachedUtc);
+        await _store.SaveAsync("New Card", ["draw"], CachedUtc.AddTicks(1));
+
+        var since = CachedUtc.ToOffset(TimeSpan.FromHours(2));
+        Assert.Equal(2, await _store.CountFetchedSinceAsync(since));
+
+        await _store.SaveAsync("STALE CARD", ["draw"], CachedUtc.AddTicks(2));
+
+        Assert.Equal(3, await _store.CountFetchedSinceAsync(since));
+        Assert.Equal(3, await _store.CountFetchedSinceAsync(CachedUtc.AddDays(-1)));
+    }
+
     /// <summary>Verifies that an upsert replaces both tags and the fetched timestamp.</summary>
     [Fact]
     public async Task CardTags_SaveAsync_OverwritesTagsAndTimestamp()

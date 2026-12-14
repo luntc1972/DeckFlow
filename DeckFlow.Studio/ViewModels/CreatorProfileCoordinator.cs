@@ -13,6 +13,8 @@ public sealed class CreatorProfileCoordinator
 {
     private const string SuppressedCreatorError = "This creator is suppressed and cannot be rebuilt.";
 
+    private const int MaxRunAttempts = 4;
+
     private static readonly TimeSpan DefaultRunTimeout = TimeSpan.FromMinutes(10);
     private static readonly StringComparer PlatformComparer = StringComparer.OrdinalIgnoreCase;
     private static readonly IReadOnlySet<string> AllowedPlatforms = CreatorPlatforms.Supported;
@@ -25,6 +27,7 @@ public sealed class CreatorProfileCoordinator
     private readonly Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> _measureFromCacheAsync;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _runTimeout;
+    private readonly ICreatorCardTagCache? _cardTagCache;
     private readonly ILogger<CreatorProfileCoordinator> _logger;
 
     /// <summary>
@@ -37,6 +40,7 @@ public sealed class CreatorProfileCoordinator
     /// <param name="crawler">Crawler that imports individual manual decks.</param>
     /// <param name="timeProvider">Clock used to timestamp profile updates.</param>
     /// <param name="logger">Logger.</param>
+    /// <param name="cardTagCache">Optional cache used to detect progress after a timeout.</param>
     public CreatorProfileCoordinator(
         ICreatorProfileSourceStore sourceStore,
         MeasuredStyleProfileBuilder builder,
@@ -44,7 +48,8 @@ public sealed class CreatorProfileCoordinator
         ICreatorDeckCurationStore curationStore,
         CreatorProfileDeckCrawler crawler,
         TimeProvider timeProvider,
-        ILogger<CreatorProfileCoordinator>? logger = null)
+        ILogger<CreatorProfileCoordinator>? logger = null,
+        ICreatorCardTagCache? cardTagCache = null)
         : this(
             sourceStore,
             BindBuildDelegate(builder),
@@ -54,7 +59,8 @@ public sealed class CreatorProfileCoordinator
             suppressionGate: suppressionGate,
             measureFromCacheAsync: builder.BuildDetailedFromCacheAsync,
             curationStore: curationStore,
-            importManualDeckAsync: crawler.ImportManualDeckAsync)
+            importManualDeckAsync: crawler.ImportManualDeckAsync,
+            cardTagCache: cardTagCache)
     {
     }
 
@@ -74,6 +80,7 @@ public sealed class CreatorProfileCoordinator
     /// <param name="measureFromCacheAsync">Delegate that measures cached decks after a committed change.</param>
     /// <param name="curationStore">Store persisting owner deck selections and manual decks.</param>
     /// <param name="importManualDeckAsync">Delegate that imports a manual deck from its URL.</param>
+    /// <param name="cardTagCache">Optional cache used to detect progress after a timeout.</param>
     internal CreatorProfileCoordinator(
         ICreatorProfileSourceStore sourceStore,
         Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> buildDetailedAsync,
@@ -83,7 +90,8 @@ public sealed class CreatorProfileCoordinator
         ICreatorSuppressionGate suppressionGate,
         Func<string, string, CancellationToken, Task<MeasuredStyleBuildResult>> measureFromCacheAsync,
         ICreatorDeckCurationStore curationStore,
-        Func<string, string, CancellationToken, Task<ManualDeckImportResult>> importManualDeckAsync)
+        Func<string, string, CancellationToken, Task<ManualDeckImportResult>> importManualDeckAsync,
+        ICreatorCardTagCache? cardTagCache = null)
     {
         ArgumentNullException.ThrowIfNull(sourceStore);
         ArgumentNullException.ThrowIfNull(buildDetailedAsync);
@@ -100,6 +108,7 @@ public sealed class CreatorProfileCoordinator
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger<CreatorProfileCoordinator>.Instance;
         _runTimeout = runTimeout ?? DefaultRunTimeout;
+        _cardTagCache = cardTagCache;
     }
 
     /// <summary>Validates the input, updates the source and builds the measured report.</summary>
@@ -166,9 +175,45 @@ public sealed class CreatorProfileCoordinator
 
         try
         {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(_runTimeout);
-            CancellationToken runToken = timeoutCts.Token;
+            MeasuredStyleBuildResult result = await BuildWithContinuationAsync(
+                normalizedSlug,
+                runToken => _buildDetailedAsync(normalizedSlug, normalizedPlatform, runToken),
+                cancellationToken,
+                PrepareSourceAsync).ConfigureAwait(false);
+            DeckTendenciesReport report = DeckTendenciesReportBuilder.Build(result.Samples, result.CardCategories, result.Baseline);
+            return BuildViewModel(normalizedInput, result.Profile, report);
+        }
+        catch (OperationCanceledException exception)
+        {
+            _logger.LogWarning(exception, "Creator profile run for {CreatorSlug} timed out or was canceled.", normalizedSlug);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return BuildViewModel(normalizedInput, errorMessage: "Creator crawl and measurement was canceled.");
+            }
+
+            if (exception is CardTagProgressTimeoutException timeout)
+            {
+                return BuildViewModel(
+                    normalizedInput,
+                    errorMessage: $"Timed out after {timeout.Attempts} attempts while looking up card tags. "
+                        + $"{timeout.TagsSaved} card tags were saved, so the next run continues from there — "
+                        + "select Run Crawl + Measure again.");
+            }
+
+            return BuildViewModel(
+                normalizedInput,
+                errorMessage: "Creator crawl and measurement timed out. Try again in a moment.");
+        }
+        catch (Exception exception)
+        {
+            _logger.LogError(exception, "Failed to run creator profile pipeline for {CreatorSlug} on {Platform}.", normalizedSlug, normalizedPlatform);
+            return BuildViewModel(
+                normalizedInput,
+                errorMessage: "Creator crawl and measurement failed. Check the logs and try again.");
+        }
+
+        async Task PrepareSourceAsync(CancellationToken runToken)
+        {
             DateTimeOffset nowUtc = _timeProvider.GetUtcNow();
 
             CreatorProfileSource? existing = await _sourceStore.GetBySlugAsync(normalizedSlug, runToken).ConfigureAwait(false);
@@ -210,24 +255,6 @@ public sealed class CreatorProfileCoordinator
                 trimmedUsername);
 
             await _sourceStore.UpsertAsync(upsertedSource, runToken).ConfigureAwait(false);
-
-            MeasuredStyleBuildResult result = await _buildDetailedAsync(normalizedSlug, normalizedPlatform, runToken).ConfigureAwait(false);
-            DeckTendenciesReport report = DeckTendenciesReportBuilder.Build(result.Samples, result.CardCategories, result.Baseline);
-            return BuildViewModel(normalizedInput, result.Profile, report);
-        }
-        catch (OperationCanceledException exception)
-        {
-            _logger.LogWarning(exception, "Creator profile run for {CreatorSlug} timed out or was canceled.", normalizedSlug);
-            return BuildViewModel(
-                normalizedInput,
-                errorMessage: "Creator crawl and measurement timed out after 10 minutes. Try again in a moment.");
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(exception, "Failed to run creator profile pipeline for {CreatorSlug} on {Platform}.", normalizedSlug, normalizedPlatform);
-            return BuildViewModel(
-                normalizedInput,
-                errorMessage: "Creator crawl and measurement failed. Check the logs and try again.");
         }
     }
 
@@ -403,15 +430,20 @@ public sealed class CreatorProfileCoordinator
     {
         try
         {
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(_runTimeout);
-            CancellationToken runToken = timeoutCts.Token;
-
-            // Why: The committed removal can promote a primary on another platform.
-            var source = await _sourceStore.GetBySlugAsync(normalizedSlug, runToken).ConfigureAwait(false);
-            if (source is not null)
+            CreatorProfileSource? source = null;
+            MeasuredStyleBuildResult? result = await BuildWithContinuationAsync<MeasuredStyleBuildResult?>(
+                normalizedSlug,
+                async runToken => source is null
+                    ? null
+                    : await _measureFromCacheAsync(normalizedSlug, source.Platform, runToken).ConfigureAwait(false),
+                cancellationToken,
+                async runToken =>
+                {
+                    // Why: The committed removal can promote a primary on another platform.
+                    source = await _sourceStore.GetBySlugAsync(normalizedSlug, runToken).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            if (result is not null)
             {
-                MeasuredStyleBuildResult result = await _measureFromCacheAsync(normalizedSlug, source.Platform, runToken).ConfigureAwait(false);
                 DeckTendenciesReport report = DeckTendenciesReportBuilder.Build(result.Samples, result.CardCategories, result.Baseline);
                 return new AccountChangeResult(null, result.Profile, report);
             }
@@ -423,6 +455,67 @@ public sealed class CreatorProfileCoordinator
         }
 
         return new AccountChangeResult(null);
+    }
+
+    private async Task<TResult> BuildWithContinuationAsync<TResult>(
+        string slug,
+        Func<CancellationToken, Task<TResult>> buildAsync,
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task> prepareAsync)
+    {
+        int totalTagsSaved = 0;
+        for (int attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(_runTimeout);
+            CancellationToken runToken = timeoutCts.Token;
+
+            // Why: Repeating source edits can reset crawl freshness and undo work completed by the first attempt.
+            if (attempt == 1)
+            {
+                await prepareAsync(runToken).ConfigureAwait(false);
+            }
+
+            runToken.ThrowIfCancellationRequested();
+
+            // Why: The tag resolver stamps cache writes with wall-clock UTC, independent of the profile clock.
+            DateTimeOffset attemptStartedUtc = DateTimeOffset.UtcNow;
+            try
+            {
+                TResult result = await buildAsync(runToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                return result;
+            }
+            catch (OperationCanceledException exception) when (
+                _cardTagCache is not null && timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                // Why: The expired attempt token cannot read the cache, but the caller can still cancel the lookup.
+                int tagsSaved = await _cardTagCache.CountFetchedSinceAsync(attemptStartedUtc, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                totalTagsSaved += tagsSaved;
+                if (tagsSaved == 0 || attempt == MaxRunAttempts)
+                {
+                    if (totalTagsSaved > 0)
+                    {
+                        throw new CardTagProgressTimeoutException(attempt, totalTagsSaved, exception);
+                    }
+
+                    throw;
+                }
+
+                _logger.LogInformation(
+                    "Continuing creator profile build for {CreatorSlug} after attempt {Attempt} saved {TagsSaved} card tags.",
+                    slug, attempt, tagsSaved);
+            }
+        }
+    }
+
+    private sealed class CardTagProgressTimeoutException(int attempts, int tagsSaved, OperationCanceledException innerException)
+        : OperationCanceledException(innerException.Message, innerException, innerException.CancellationToken)
+    {
+        internal int Attempts { get; } = attempts;
+        internal int TagsSaved { get; } = tagsSaved;
     }
 
     private async Task<bool> IsNonblankSlugSuppressedAsync(string normalizedSlug, CancellationToken cancellationToken)
