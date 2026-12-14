@@ -17,7 +17,7 @@ agent rollback <runId> <expectedCurrentRevisionId> <targetRevisionId> [--authori
 agent finish <runId>
 ```
 
-`init`, both of its file arguments, import authorization, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. Finish selects from stored evidence.
+`init`, both of its file arguments, `import` and its authorization argument, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. Finish selects from stored evidence.
 
 ## Observation tools
 
@@ -36,6 +36,7 @@ In an analyze run, pass the initial revision or any indexed version as `<revisio
 | `compare` | `--against <revisionId>` |
 | `diff` | `--against <revisionId>` |
 | `category-suggest` | None |
+| `goldfish` | None |
 
 `--role` is valid only for discovery. Use a case-sensitive scorable key from `DeckFlow.Web/Services/CutLab/CutLabRoleKeys.cs` and `CutLabFloorRules.cs`, such as `ramp`, `draw`, or `interaction-targeted`. `other` is display-only. Discovery is rejected before reservation under an original-pool-only trim seal, whether called directly or through `observe`. `--against` is valid only for `compare` and `diff`.
 
@@ -53,13 +54,15 @@ A user can import a version into an analyze run by sending a typed deck object o
 
 Use canonical names from the run's card catalog and the commander's sealed identity. For runs with multiple commanders, supply every sealed commander. The input accepts only the fields shown above. Names resolve exactly, so preserve split-card names and keep comments out of card names.
 
-The user writes an authorization file with `schemaVersion` set to 1, the target `runId`, and `contentHash` set to the lowercase hexadecimal SHA-256 of the exact bytes supplied on stdin. Include any line endings and other whitespace in the hash. Pass that file with `--authorization` when invoking the import. Missing, unreadable, or mismatched authorization rejects the request before charging the run. The user invokes the authorized command under the launcher permissions.
+The user writes an authorization file with `schemaVersion` set to 1, the target `runId`, and `contentHash` set to the lowercase hexadecimal SHA-256 of the exact bytes supplied on stdin. Include any line endings and other whitespace in the hash. Pass that file with `--authorization` when invoking the import. Missing, unreadable, or mismatched authorization rejects the request before charging the run. The user invokes the authorized command outside the supervised session.
 
 A successful import charges one proposal, returns the new version's revision ID, and indexes the snapshot as a child of the initial revision. The run retains its initial current revision.
 
 ## Preview standard input
 
 Send one JSON object on stdin. The following shape comes from `ChangeInput`, `ChangeCard`, and `PreviewAsync` in `AgentCommandSession.cs`, the JSON parser in `AgentCommandJson.cs`, and the zones in `DeckFlow.Core/Agent/AgentZone.cs`. Replace the example IDs with the stored base revision and canonical card IDs for the run.
+
+In analyze runs, use the initial revision or a stored analyze version as `baseRevisionId`. In other modes, use the current revision.
 
 ```json
 {
@@ -102,7 +105,7 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `ImportNotAuthorized` | Have the user authorize the exact input bytes for this run. |
 | `UnresolvedImportName`, `ImportCommanderMismatch` | Verify canonical names and the sealed commander set before asking the user to authorize revised input. |
-| `BudgetExhausted`, `DeadlineExpired`, `RunFinalized` | Stop exploratory and mutating work. Use finish for the stored result. |
+| `BudgetExhausted`, `DeadlineExpired`, `RunFinalized` | Stop exploratory and mutating work. In analyze runs, use only `status` and `compare` over stored evidence. In other modes, use `finish` for the stored result. |
 | `UserAuthorizationRequired`, `MissingUserBudgetFile`, `InvalidUserBudget`, `BudgetOverrideForbidden`, `UserConfirmedIntentImmutable`, `RunAlreadyExists` | Report the boundary and leave changes to user authority or sealed inputs to the user. |
 | `UnsupportedPool`, `UnsupportedProvider`, `ObservationSourceMismatch`, `NestedRequestCap` | Respect the sealed mode, source, and scope. Reassess using evidence and options already available. |
 | `ContradictoryConstraints`, `UnsupportedHardCriterion`, `UnsupportedGoal`, `RequiredPackageUnverified`, `GameChangerCapUnknown`, `RequiredGameChangersExceedCap`, `RevisionRejected`, `RevisionEvidenceMissing`, `RevisionExplorationOnly`, `NoEligibleRevision`, `BlockedInfeasible` | Preserve hard constraints. Report the blocker, evidence gap, or rejected candidate, and finish when no supported action remains. |

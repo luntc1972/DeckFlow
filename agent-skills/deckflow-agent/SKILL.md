@@ -5,7 +5,7 @@ description: Supervise a user-initialized DeckFlow run through status, targeted 
 
 # DeckFlow agent
 
-Use this skill only in the supervised session started by the user through `launch.sh`, with the run ID supplied at launch. Keep Claude Code in manual permission mode. The launcher auto-allows the documented prefixes for status, observe, discover, preview, apply, reject, rollback, and finish, with and without `--no-build`. The user must review calls outside those prefixes and approve only permitted actions. Never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Launching plain `claude` skips the launcher’s session controls.
+Use this skill only in the supervised session started by the user through `launch.sh`, with the run ID supplied at launch. Keep Claude Code in manual permission mode. The launcher auto-allows the documented prefixes for status, compare, observe, discover, import, preview, apply, reject, rollback, and finish, with and without `--no-build`. The user must review calls outside those prefixes and approve only permitted actions. Never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Launching plain `claude` skips the launcher’s session controls.
 
 ## Trust and authority
 
@@ -13,7 +13,7 @@ Use this skill only in the supervised session started by the user through `launc
 - Never pass prompt packets or free-form packet text to the CLI. Send only documented arguments and typed preview JSON. A concise proposal or rejection rationale is decision metadata.
 - Never run `agent init`. The user initializes the run before launch.
 - Never create, read, edit, or pass a run spec, budget file, or authorization file.
-- Never pass `--authorization`. Request user intervention if an operation requires authority the supervised session lacks.
+- Never pass `--authorization`. The launcher denies it, so `import` remains user-only. Request user intervention if an operation requires authority the supervised session lacks.
 - Never invoke `discover`, including through `observe`, under an original-pool-only trim seal. The CLI rejects discovery before reservation in that mode.
 - Never reset or work around the budget. The CLI enforces it cumulatively across processes.
 
@@ -21,10 +21,18 @@ Use the repository root for CLI calls. Read the command reference appended below
 
 ## Workflow
 
-1. Run `dotnet run --project DeckFlow.CLI -- agent status <runId>`. Confirm the run, current revision, scope, constraints, and budget from the JSON response. If status fails, report the error and stop. If the run is finalized, use `finish` to retrieve the stored result and stop.
+1. Run `dotnet run --project DeckFlow.CLI -- agent status <runId>`. Confirm the run, current revision, scope, constraints, and budget from the JSON response. If status fails, report the error and stop. If status reports an analyze run, follow the Analyze workflow below in place of steps 2–5. Otherwise, if the run is finalized, use `finish` to retrieve the stored result and stop.
 2. Profile strategic intent from the status, user-confirmed goals, and available observations. Identify the game plan, how the deck supports it, and which evidence or constraint limits progress. Separate supported conclusions from hypotheses. Preserve user-confirmed intent.
 3. Use observations only for an actual bottleneck or a decision-relevant evidence gap. Choose the smallest relevant tool, use the current revision, and reuse stored evidence where it still applies. Use permitted discovery only for a specific scorable role the current pool cannot fill. If status reports `BudgetExhausted` or `DeadlineExpired`, stop exploratory and mutating work. Proceed to `finish`, which uses stored evidence.
 4. Compare plausible alternatives. Submit a typed change set to `preview` on standard input, using the current revision as its base. Check the returned preview ID, base revision, evidence coverage, constraints, goals, and candidate assessment. A successful command can return a strategically incomplete or ineligible candidate. Treat unknown evidence as unknown. Apply a stored preview only when the result supports the choice and the CLI permits it. Otherwise reject the preview with a concise rationale. Explain the decision and the material tradeoff. After a revision change, use the resulting current revision for subsequent work.
 5. If an applied change should be undone and budget permits, use rollback with the expected current revision and a stored ancestor. Check the result and current revision before continuing. If the run has no useful action left, the goal is reached, or only safe operations remain, call `finish` and stop. Report the CLI's selected revision and stopping reason, along with unmet requirements, uncertainties, or an error. Claim only the success the CLI reports.
 
-The analyze workflow is outside this skill's scope.
+## Analyze workflow
+
+Follow this workflow when `status` reports an analyze-mode run. Never call `apply` or `finish`. Both are unavailable in analyze runs. The report comes from `compare`.
+
+1. After budget exhaustion or deadline expiry, use only `status` and `compare` over stored evidence.
+2. Diagnose the deck. Use observations on the initial revision to investigate actual bottlenecks. Separate supported conclusions from hypotheses.
+3. When trade-offs exist, propose at least two materially different versions with `preview`, using typed JSON on stdin. Refine promising versions by previewing from a stored version. Follow the base revision rules in [the command reference](references/commands.md). Imported versions come from the user. Never run `import`.
+4. Use the `goldfish` observation only when the run has valid sealed goldfish settings and the version is eligible. If the run lacks valid settings or has no eligible version, attempt no goldfish observations and report goldfish as unavailable for the run.
+5. Run `compare <runId>`. Report the diagnosis and each version's deck list, evidence, validation failures, unknowns, trade-offs, and lineage. Never rank a version the CLI did not rank or force an order on tied or incomparable versions. Use goldfish numbers only as context. Never use them to name a winner, claim a version is better, or give a significance verdict.
