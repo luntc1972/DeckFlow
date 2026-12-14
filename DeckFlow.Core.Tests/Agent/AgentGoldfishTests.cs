@@ -139,6 +139,8 @@ public sealed class AgentGoldfishTests
 
         Assert.Equal(JsonSerializer.Serialize(first), JsonSerializer.Serialize(repeated));
         Assert.NotEqual(first.InputFingerprint, reseeded.InputFingerprint);
+        Assert.False(first.MeanManaByTurn.SequenceEqual(reseeded.MeanManaByTurn)
+            && first.CastableByTurn.SequenceEqual(reseeded.CastableByTurn));
     }
 
     [Fact]
@@ -179,6 +181,91 @@ public sealed class AgentGoldfishTests
         Assert.Equal(1, withRitual.Turns[0].ManaRemaining);
         Assert.False(withoutRitual.Turns[0].Castable);
         Assert.True(withoutRitual.Turns[1].Castable);
+    }
+
+    [Fact]
+    public void Goldfish_ManabaseSources_ReuseCastabilityClassification()
+    {
+        const string commanderMana = "{T}: Add one mana of any color in your commander's color identity.";
+        AgentGoldfishDeckCard tower = Named(Card(1, null, "Land", commanderMana), "Command Tower");
+        AgentGoldfishDeckCard signet = Named(Card(2, "{2}", "Artifact", commanderMana), "Arcane Signet");
+        AgentGoldfishDeckCard ring = Named(Card(3, "{1}", "Artifact", "{T}: Add {C}{C}."), "Sol Ring");
+        AgentGoldfishDeckCard grave = Named(Card(4, null, "Land — Island Swamp",
+            "({T}: Add {U} or {B}.)\nAs Watery Grave enters, you may pay 2 life. If you don't, it enters tapped."),
+            "Watery Grave");
+        AgentGoldfishDeckCard fetch = Named(Card(5, null, "Land",
+            "{T}, Pay 1 life, Sacrifice Polluted Delta: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle."),
+            "Polluted Delta");
+        AgentGoldfishDeckCard commander = Card(6, "{U}{B}", "Legendary Creature");
+        commander = commander with { Facts = commander.Facts! with { ColorIdentity = ["U", "B"] } };
+        AgentGoldfishDeckCard bluePiece = Card(7, "{U}", "Instant");
+        AgentGoldfishDeckCard colorlessPiece = Card(8, "{C}{C}", "Instant");
+        AgentGoldfishDeckCard[] deck = [tower, signet, ring, grave, fetch, commander, bluePiece, colorlessPiece];
+
+        foreach (var (source, amount, isLand) in new[]
+        {
+            (tower, 1, true), (signet, 1, false), (ring, 2, false), (grave, 1, true), (fetch, 1, true)
+        })
+        {
+            AgentGoldfishDeckCard piece = source == ring ? colorlessPiece : bluePiece;
+            var setup = new AgentGoldfishSimulator.TrialSetup([], isLand ? [Copy(source), Copy(piece)] : [Copy(piece)],
+                isLand ? [] : [Copy(source)]);
+            var turn = AgentGoldfishSimulator.RunTrial(deck, [commander.CardId], Package(piece), 1, setup).Turns[0];
+
+            Assert.Equal(amount, turn.ManaAvailable);
+            Assert.True(turn.Castable);
+        }
+
+        AgentRequiredPackage package = Package(bluePiece);
+        var settings = new AgentGoldfishSettings(package.Id, 2, 1, 7);
+        AgentGoldfishResult result = AgentGoldfishSimulator.Simulate(deck, [commander.CardId], package, settings, "version");
+        AgentGoldfishResult evidence = JsonSerializer.Deserialize<AgentGoldfishResult>(JsonSerializer.Serialize(result))!;
+
+        foreach (AgentGoldfishDeckCard source in new[] { tower, signet, ring, grave, fetch })
+        {
+            Assert.DoesNotContain(Copy(source), evidence.Unmodeled);
+            AgentGoldfishCardEffects record = Assert.Single(evidence.CardEffects, entry => entry.Card == Copy(source));
+            var effect = Assert.IsType<AgentGoldfishManaProducer>(Assert.Single(record.Effects));
+            Assert.Equal(AgentGoldfishEffectSource.CardFacts, effect.Source);
+        }
+
+        static AgentGoldfishDeckCard Named(AgentGoldfishDeckCard card, string name) =>
+            card with { Facts = card.Facts! with { Name = name } };
+    }
+
+    [Fact]
+    public void Goldfish_GenericCost_PreservesColoredSources()
+    {
+        AgentGoldfishDeckCard island = Land(1, "{U}");
+        AgentGoldfishDeckCard wastes = Land(2, "{C}");
+        AgentGoldfishDeckCard draw = Card(3, "{1}", "Sorcery", "Draw a card.");
+        AgentGoldfishDeckCard piece = Card(4, "{U}") with { NeverCast = true };
+        var setup = new AgentGoldfishSimulator.TrialSetup(
+            [], [Copy(draw), Copy(piece)], [Copy(island), Copy(wastes)]);
+
+        var turn = AgentGoldfishSimulator.RunTrial(
+            [island, wastes, draw, piece], [], Package(piece), 1, setup).Turns[0];
+
+        Assert.Equal(1, turn.ManaRemaining);
+        Assert.True(turn.Castable);
+    }
+
+    [Fact]
+    public void Goldfish_InstantPackagePiece_HeldForAssembly()
+    {
+        AgentGoldfishDeckCard island = Land(1, "{U}");
+        AgentGoldfishDeckCard instant = Card(2, "{U}", "Instant", "Draw a card.");
+        var setup = new AgentGoldfishSimulator.TrialSetup([], [Copy(instant)], [Copy(island)]);
+
+        var trial = AgentGoldfishSimulator.RunTrial([island, instant], [], Package(instant), 2, setup);
+
+        Assert.Equal(1, trial.FirstAssembledTurn);
+        Assert.All(trial.Turns, turn =>
+        {
+            Assert.True(turn.Assembled);
+            Assert.True(turn.Castable);
+            Assert.Equal(1, turn.ManaRemaining);
+        });
     }
 
     [Fact]
@@ -531,6 +618,25 @@ public sealed class AgentGoldfishTests
     }
 
     [Fact]
+    public async Task Goldfish_FactsFetchFailure_ChargedObservation()
+    {
+        using var run = new GoldfishFixture();
+        await run.InitAsync(GoldfishParameters(), knowledgeSource: AgentProvider.ProductionCategories);
+        run.FailFactsFetch();
+
+        var (code, output) = await run.ObserveAsync();
+        var state = run.State;
+        var reservation = Assert.Single(state.Reservations);
+
+        Assert.Equal(AgentCommandExitCodes.Rejected, code);
+        Assert.Equal("ObservationFailed", output.GetProperty("error").GetProperty("code").GetString());
+        Assert.Equal(1, run.ProviderCalls);
+        Assert.Equal(AgentOperation.Observe, reservation.Operation);
+        Assert.Equal(AgentReservationStatus.Failed, reservation.Status);
+        Assert.Equal(1, state.GetChargedCost().Observations);
+    }
+
+    [Fact]
     public async Task Goldfish_ProdSealedRun_OneChargedObserveSourceUnchanged()
     {
         using var run = new GoldfishFixture();
@@ -641,6 +747,8 @@ public sealed class AgentGoldfishTests
             _facts.FetchedBatches.Clear();
         }
 
+        internal void FailFactsFetch() => _facts.FailFetch = true;
+
         internal Task<(int Code, JsonElement Output)> ObserveAsync(params string[] args) =>
             InvokeAsync(["observe", RunId, RevisionId.ToString("D"), "goldfish", .. args]);
 
@@ -692,6 +800,7 @@ public sealed class AgentGoldfishTests
 
         private sealed class FixtureFacts : IAgentCommanderFacts, IAgentCardFacts, IModularCardLegalityResolver, IModularCardLegalityCatalog
         {
+            internal bool FailFetch { get; set; }
             internal List<IReadOnlyList<Guid>> FetchedBatches { get; } = [];
 
             public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == CommanderId
@@ -701,6 +810,11 @@ public sealed class AgentGoldfishTests
             public Task<IReadOnlyList<AgentCardFacts>?> ResolveAsync(IReadOnlyList<Guid> ids, CancellationToken cancellationToken)
             {
                 FetchedBatches.Add(ids.ToArray());
+                if (FailFetch)
+                {
+                    return Task.FromResult<IReadOnlyList<AgentCardFacts>?>(null);
+                }
+
                 IReadOnlyList<AgentCardFacts> facts = ids.Select(id => id == IslandId
                     ? new AgentCardFacts { CardId = id, Name = "Island", TypeLine = "Basic Land — Island", OracleText = "{T}: Add {U}." }
                     : new AgentCardFacts { CardId = id, Name = "Fixture Commander", TypeLine = "Legendary Creature — Human", ManaCost = "{U}", OracleText = "" })

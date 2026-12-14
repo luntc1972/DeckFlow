@@ -19,13 +19,8 @@ public sealed record AgentGoldfishResult(
     AgentGoldfishProportion LandScrewRate,
     AgentGoldfishProportion LandFloodRate,
     IReadOnlyList<AgentGoldfishTurnMana> MeanManaByTurn,
-    string InputFingerprint);
-
-/// <summary>An observed share of trials and its descriptive interval.</summary>
-public sealed record AgentGoldfishProportion(double Proportion, AgentGoldfishInterval Interval);
-
-/// <summary>The cumulative observed share of castable trials by a turn.</summary>
-public sealed record AgentGoldfishTurnProportion(int Turn, double Proportion, AgentGoldfishInterval Interval);
-
-/// <summary>Mean producible mana at the start of a turn's casting loop.</summary>
-public sealed record AgentGoldfishTurnMana(int Turn, double Mean, AgentGoldfishInterval Interval);
+    string InputFingerprint)
+{
+    /// <summary>The effects supplied to the simulation, keyed by card ID and copy index.</summary>
+    public IReadOnlyList<AgentGoldfishCardEffects> CardEffects { get; init; } = [];
+}

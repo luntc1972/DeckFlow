@@ -107,9 +107,29 @@ internal sealed class AgentGoldfishManaPool
 
     private void PayGeneric(int generic)
     {
-        for (int source = 0; generic > 0 && source < sources.Count; source++)
+        if (generic == 0)
         {
-            ManaColor[] option = sources[source].MaxBy(choice => choice.Length)!;
+            sources.RemoveAll(options => options[0].Length == 0);
+            return;
+        }
+
+        // Colored requirements have already been paid. Spend sources with the fewest
+        // remaining color choices first, including colorless-only sources.
+        int[] paymentOrder = Enumerable.Range(0, sources.Count)
+            .OrderBy(source => sources[source].SelectMany(option => option)
+                .Where(color => color != ManaColor.Colorless).Distinct().Count())
+            .ToArray();
+        foreach (int source in paymentOrder)
+        {
+            if (generic == 0)
+            {
+                break;
+            }
+
+            ManaColor[] option = sources[source].OrderByDescending(choice => choice.Length)
+                .ThenByDescending(choice => choice.Count(color => color == ManaColor.Colorless))
+                .First()
+                .OrderBy(color => color != ManaColor.Colorless).ToArray();
             int spend = Math.Min(generic, option.Length);
             if (spend > 0)
             {

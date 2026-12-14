@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using DeckFlow.Core.Manabase;
 
 namespace DeckFlow.Core.Agent;
@@ -18,7 +17,8 @@ namespace DeckFlow.Core.Agent;
 /// package spell it enables, then the cheapest other spell. Ties follow deck input and copy order.
 /// A tutor fetches the first missing package card matching its restriction, moves it to its named
 /// destination, and reshuffles the remaining library. Commander spells pay two extra generic mana
-/// per previous command-zone cast. Never-cast cards cannot be cast.
+/// per previous command-zone cast. Never-cast cards cannot be cast. Instant and sorcery package
+/// pieces are held for assembly and priced against the mana remaining at the end of the turn.
 /// Sources choose one mana option when spent. Rocks can produce on arrival and dorks from the next
 /// turn. Assembly requires each package copy in hand or on the battlefield, with commander pieces
 /// counting on the battlefield only. A final affordability check uses the remaining mana and prices
@@ -40,9 +40,6 @@ public static class AgentGoldfishSimulator
     private const int LandScrewAllowance = 1;
     private const int LandFloodAllowance = 2;
     private const int CommanderTax = 2;
-
-    private static readonly Regex EntersTapped = new(
-        @"\benters(?: the battlefield)? tapped\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Runs all seeded trials for the supplied revision and sealed settings.</summary>
     public static AgentGoldfishResult Simulate(
@@ -94,7 +91,7 @@ public static class AgentGoldfishSimulator
 
         AgentGoldfishCoverage coverage = AgentGoldfishCoverage.Build(
             deck.Select(card => new AgentCardQuantity { CardId = card.CardId, Quantity = card.Quantity }).ToArray(),
-            deck.Select(card => card.ParseResult).ToArray());
+            prepared.Models.Select(model => model.ParseResult).ToArray());
         return new AgentGoldfishResult(
             versionLabel, package.Id, settings.TrialCount, settings.MaximumTurn, settings.SeedBlock, SimulatorVersion,
             PlayDraw, coverage.Unmodeled, coverage.PartiallyModeled,
@@ -107,7 +104,14 @@ public static class AgentGoldfishSimulator
             Share(mulligans), Share(screw), Share(flood),
             Array.AsReadOnly(manaByTurn.Select((samples, index) => new AgentGoldfishTurnMana(
                 index + 1, samples.Average(), AgentGoldfishInterval.NormalApproximation95(samples))).ToArray()),
-            Fingerprint(deck, commanderCardIds, package, settings, versionLabel));
+            Fingerprint(deck, prepared.Models, commanderCardIds, package, settings, versionLabel))
+        {
+            CardEffects = Array.AsReadOnly(prepared.Library.Concat(prepared.Commanders)
+                .Where(card => card.Model.Effects.Count > 0)
+                .OrderBy(card => card.Order)
+                .Select(card => new AgentGoldfishCardEffects(card.Identity, card.Model.Effects))
+                .ToArray())
+        };
     }
 
     internal sealed record TrialSetup(
@@ -146,6 +150,7 @@ public static class AgentGoldfishSimulator
 
     private static string Fingerprint(
         IReadOnlyList<AgentGoldfishDeckCard> deck,
+        IReadOnlyList<CardModel> models,
         IReadOnlyCollection<Guid> commanderCardIds,
         AgentRequiredPackage package,
         AgentGoldfishSettings settings,
@@ -157,7 +162,7 @@ public static class AgentGoldfishSimulator
             Settings = settings,
             Commanders = commanderCardIds.Order().ToArray(),
             Package = new { package.Id, package.Cards },
-            Deck = deck.Select(card =>
+            Deck = deck.Select((card, index) =>
             {
                 AgentCardFaceFacts? face = card.Facts?.Faces?.FirstOrDefault();
                 return new
@@ -168,9 +173,10 @@ public static class AgentGoldfishSimulator
                     ManaCost = face is null ? card.Facts?.ManaCost : face.ManaCost,
                     TypeLine = face is null ? card.Facts?.TypeLine : face.TypeLine,
                     OracleText = face is null ? card.Facts?.OracleText : face.OracleText,
-                    ParsedCardId = card.ParseResult.CardId,
-                    card.ParseResult.Status,
-                    Effects = card.ParseResult.Effects.Select(effect => new
+                    ParsedCardId = models[index].ParseResult.CardId,
+                    models[index].ParseResult.Status,
+                    models[index].LandSource,
+                    Effects = models[index].Effects.Select(effect => new
                     {
                         Kind = effect.GetType().Name,
                         Parameters = (object)effect
@@ -227,25 +233,26 @@ public static class AgentGoldfishSimulator
 
     private sealed class CardModel
     {
-        internal CardModel(AgentGoldfishDeckCard card)
+        internal CardModel(AgentGoldfishDeckCard card, ManaSource? source, OneShotMana? oneShot)
         {
             AgentCardFaceFacts? face = card.Facts?.Faces?.FirstOrDefault();
             string? manaCost = face is null ? card.Facts?.ManaCost : face.ManaCost;
             string? typeLine = face is null ? card.Facts?.TypeLine : face.TypeLine;
-            string? text = face is null ? card.Facts?.OracleText : face.OracleText;
-            Types = (typeLine ?? "").Split(['—', '–'], 2)[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string[] typeParts = (typeLine ?? "").Split(['—', '–'], 2);
+            Types = typeParts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            LandSubtypes = typeParts.Length == 2 ? typeParts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
             ParsedManaCost cost = ManaCostParser.Parse(manaCost);
             ManaValue = cost.ManaValue;
             Pips = cost.Pips.SelectMany(pip => Enumerable.Repeat(pip.Key, pip.Value)).ToArray();
-            Effects = card.ParseResult.Effects;
+            ParseResult = AgentGoldfishManabase.Apply(card, source, oneShot, HasType("Creature"));
+            LandSource = source is { IsLand: true } ? source : null;
             AgentGoldfishManaProducer[] producers = Effects.OfType<AgentGoldfishManaProducer>().ToArray();
             Producer = producers.FirstOrDefault();
             ManaOptions = producers.SelectMany(producer => producer.ColorOptions.Select(option => option.Count == 1
                 ? Enumerable.Repeat(option[0], producer.Amount).ToArray()
                 : option.ToArray())).Where(option => option.Length > 0).ToArray();
-            IsLand = HasType("Land") || Producer?.Kind == AgentGoldfishProducerKind.Land;
+            IsLand = LandSource is not null || HasType("Land") || Producer?.Kind == AgentGoldfishProducerKind.Land;
             IsPermanent = !HasType("Instant") && !HasType("Sorcery");
-            IsTappedLand = IsLand && EntersTapped.IsMatch(text ?? "");
             HasManaCost = !string.IsNullOrWhiteSpace(manaCost);
             IsCastableSpell = !IsLand && !card.NeverCast && HasManaCost;
             Draws = Effects.OfType<AgentGoldfishDraw>().Any();
@@ -254,14 +261,16 @@ public static class AgentGoldfishSimulator
         }
 
         private string[] Types { get; }
+        private string[] LandSubtypes { get; }
         internal int ManaValue { get; }
         internal ManaColor[] Pips { get; }
-        internal IReadOnlyList<AgentGoldfishEffect> Effects { get; }
+        internal AgentGoldfishParseResult ParseResult { get; }
+        internal IReadOnlyList<AgentGoldfishEffect> Effects => ParseResult.Effects;
+        internal ManaSource? LandSource { get; }
         internal AgentGoldfishManaProducer? Producer { get; }
         internal ManaColor[][] ManaOptions { get; }
         internal bool IsLand { get; }
         internal bool IsPermanent { get; }
-        internal bool IsTappedLand { get; }
         internal bool IsCastableSpell { get; }
         internal bool HasManaCost { get; }
         internal bool Draws { get; }
@@ -269,6 +278,7 @@ public static class AgentGoldfishSimulator
         internal AgentGoldfishRitual? Ritual { get; }
 
         internal bool HasType(string type) => Types.Contains(type, StringComparer.OrdinalIgnoreCase);
+        internal bool HasLandSubtype(string type) => LandSubtypes.Contains(type, StringComparer.OrdinalIgnoreCase);
     }
 
     private sealed class PreparedDeck
@@ -283,9 +293,18 @@ public static class AgentGoldfishSimulator
             var nextIndex = new Dictionary<Guid, int>();
             var commanderIds = commanderCardIds.ToHashSet();
             int order = 0;
-            foreach (AgentGoldfishDeckCard entry in deck)
+            ManabaseDeck manabase = AgentGoldfishManabase.Classify(deck, commanderIds);
+            var sources = manabase.Sources.Where(source => !source.IsConditional)
+                .ToLookup(source => source.Name);
+            var oneShots = manabase.OneShots.ToLookup(oneShot => oneShot.Name);
+            Models = deck.Select(entry =>
             {
-                var model = new CardModel(entry);
+                string key = entry.CardId.ToString("D");
+                return new CardModel(entry, sources[key].FirstOrDefault(), oneShots[key].FirstOrDefault());
+            }).ToArray();
+
+            foreach ((AgentGoldfishDeckCard entry, CardModel model) in deck.Zip(Models))
+            {
                 bool commander = commanderIds.Contains(entry.CardId);
                 for (int copy = 0; copy < entry.Quantity; copy++)
                 {
@@ -308,6 +327,7 @@ public static class AgentGoldfishSimulator
         }
 
         private readonly double highCurveKeepProbability;
+        internal CardModel[] Models { get; }
         internal Card[] Library { get; }
         internal Card[] Commanders { get; }
         internal (Guid Id, int Quantity)[] Requirements { get; }
@@ -413,11 +433,12 @@ public static class AgentGoldfishSimulator
                 .FirstOrDefault(spell => !pool.TryPay(spell.Cost, spell.Card.Model.Pips, out _))
                 .Card?.Model.Pips ?? [];
             Card? land = hand.Where(card => card.Model.IsLand)
-                .OrderBy(card => card.Model.IsTappedLand)
-                .ThenByDescending(card => !card.Model.IsTappedLand
-                    && card.Model.ManaOptions.Any(option => option.Any(color => desiredColors.Contains(color))))
-                .ThenBy(card => card.Order)
-                .FirstOrDefault();
+                .Select(card => (Card: card, Tapped: LandEntersTapped(card)))
+                .OrderBy(entry => entry.Tapped)
+                .ThenByDescending(entry => !entry.Tapped
+                    && entry.Card.Model.ManaOptions.Any(option => option.Any(color => desiredColors.Contains(color))))
+                .ThenBy(entry => entry.Card.Order)
+                .FirstOrDefault().Card;
             if (land is not null)
             {
                 hand.Remove(land);
@@ -425,10 +446,27 @@ public static class AgentGoldfishSimulator
             }
         }
 
+        private bool LandEntersTapped(Card card)
+        {
+            if (card.Model.LandSource is not { } source)
+            {
+                return false;
+            }
+
+            // Match the castability simulator's count conditions using the lands already in play.
+            return source.CountCondition switch
+            {
+                CountConditionKind.FastLand => LandCount() > source.CountThreshold,
+                CountConditionKind.SlowLand => LandCount() < source.CountThreshold,
+                CountConditionKind.EldThreshold => battlefield.Count(entry => entry.Card.Model.IsLand
+                    && source.CountTypeFilter.Any(entry.Card.Model.HasLandSubtype)) < source.CountThreshold,
+                _ => !source.EntersUntapped,
+            };
+        }
+
         private void AddManaSource(AgentGoldfishManaPool pool, Card card, int entryTurn)
         {
-            bool needsNextTurn = card.Model.IsTappedLand || card.Model.Producer?.Kind == AgentGoldfishProducerKind.Dork;
-            if (!needsNextTurn || entryTurn < turn)
+            if (entryTurn < turn || (!LandEntersTapped(card) && card.Model.Producer?.Kind != AgentGoldfishProducerKind.Dork))
             {
                 pool.Add(card.Model.ManaOptions);
             }
@@ -436,8 +474,8 @@ public static class AgentGoldfishSimulator
 
         private void EnterBattlefield(AgentGoldfishManaPool pool, Card card)
         {
-            battlefield.Add((card, turn));
             AddManaSource(pool, card, turn);
+            battlefield.Add((card, turn));
             RecordAssembly();
         }
 
@@ -452,8 +490,10 @@ public static class AgentGoldfishSimulator
 
         private bool CastNext(ref AgentGoldfishManaPool pool)
         {
-            Spell[] candidates = Candidates().Where(spell =>
-                spell.Card.Model.Tutors.Length == 0 || spell.Card.Model.Tutors.Any(tutor => FindTutorTarget(tutor) >= 0))
+            Spell[] candidates = Candidates()
+                .Where(spell => spell.Card.Model.IsPermanent || !deck.PackageIds.Contains(spell.Card.Id))
+                .Where(spell => spell.Card.Model.Tutors.Length == 0
+                    || spell.Card.Model.Tutors.Any(tutor => FindTutorTarget(tutor) >= 0))
                 .ToArray();
             var ordinary = candidates.Where(spell => spell.Card.Model.Ritual is null)
                 .Select(spell => (Spell: spell, Priority: CastPriority(spell.Card)))

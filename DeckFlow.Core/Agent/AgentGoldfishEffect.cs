@@ -1,6 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>An effect in the closed goldfish model.</summary>
+[JsonDerivedType(typeof(AgentGoldfishDraw), "draw")]
+[JsonDerivedType(typeof(AgentGoldfishManaProducer), "manaProducer")]
+[JsonDerivedType(typeof(AgentGoldfishRitual), "ritual")]
+[JsonDerivedType(typeof(AgentGoldfishTutor), "tutor")]
 public abstract record AgentGoldfishEffect
 {
     private protected AgentGoldfishEffect(AgentGoldfishEffectSource source)
