@@ -767,17 +767,16 @@ internal sealed partial class CardCategoryRepository
             {
                 var stored = await ReadStoredRetentionCoreAsync(connection, transaction, candidate.Id,
                     sourcesByDeck.GetValueOrDefault(candidate.Id) ?? [], _connectionInfo.IsPostgres, cancellationToken).ConfigureAwait(false);
-                var (observations, totals) = stored;
                 // Why: only pre-T1 decks need to reconstruct the legacy fingerprint from their stored rows.
                 coreHashes[candidate.Id] = confirmedCandidates[candidate.Id] ?? stored.ComputeFingerprint();
-                foreach (var row in totals)
+                foreach (var row in stored.Totals)
                 {
                     await connection.ExecuteAsync(new CommandDefinition(
                         "INSERT INTO card_deck_totals_archive (card_id, board, deck_count) VALUES (@CardId, @Board, @DeckCount) " +
                         "ON CONFLICT(card_id, board) DO UPDATE SET deck_count = card_deck_totals_archive.deck_count + excluded.deck_count;",
                         row, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
                 }
-                foreach (var row in observations)
+                foreach (var row in stored.Observations)
                 {
                     await connection.ExecuteAsync(new CommandDefinition(
                         "INSERT INTO card_category_archive (card_id, category, board, raw_rows) VALUES (@CardId, @Category, @Board, 1) " +
@@ -785,8 +784,8 @@ internal sealed partial class CardCategoryRepository
                         row, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
                 }
                 // Why: only observations with a matching totals grain participate in the live reader's JOIN.
-                var totalKeys = totals.Select(row => (row.SourceId, row.CardId, row.Board)).ToHashSet();
-                var contributions = CategoryDeckCountAggregation.Fold(observations
+                var totalKeys = stored.Totals.Select(row => (row.SourceId, row.CardId, row.Board)).ToHashSet();
+                var contributions = CategoryDeckCountAggregation.Fold(stored.Observations
                     .Where(row => totalKeys.Contains((row.SourceId, row.CardId, row.Board)))
                     .Select(row => new CategoryDeckCountAggregation.LiveRow(row.SourceId, row.CardId, row.Board, row.Category, row.DeckCount)));
                 foreach (var row in contributions)
@@ -801,13 +800,13 @@ internal sealed partial class CardCategoryRepository
                         new { row.CardId, row.CanonicalCategory, row.Board, row.IncludedDeckCount, row.FallbackDeckCount, row.IncludedLabelRows },
                         transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
                 }
-                foreach (var row in observations)
+                foreach (var row in stored.Observations)
                 {
                     deltas.AddArchived(row.CardId, row.Category, 1);
                 }
                 var manifest = new DeckCategoryArchiveManifest(
-                    observations.Select(row => (row.CardId, row.Category, row.Board, checked((int)row.DeckCount))).ToArray(),
-                    totals.Select(row => (row.CardId, row.Board, checked((int)row.DeckCount))).ToArray(), contributions);
+                    stored.Observations.Select(row => (row.CardId, row.Category, row.Board, checked((int)row.DeckCount))).ToArray(),
+                    stored.Totals.Select(row => (row.CardId, row.Board, checked((int)row.DeckCount))).ToArray(), contributions);
                 await connection.ExecuteAsync(new CommandDefinition(
                     "INSERT INTO deck_category_archive_manifest (deck_queue_id, archived_utc, format_version, payload) " +
                     "VALUES (@deckQueueId, @archivedUtc, @formatVersion, @payload);",
@@ -1771,9 +1770,9 @@ internal sealed partial class CardCategoryRepository
         DbConnection connection, DbTransaction transaction, long[] candidateIds, bool isPostgres, CancellationToken cancellationToken)
     {
         var membership = isPostgres ? "= ANY(@ids)" : "IN @ids";
-        var sourceRows = (await connection.QueryAsync<StoredLiveSourceRow>(new CommandDefinition(
+        var sourceRows = await connection.QueryAsync<StoredLiveSourceRow>(new CommandDefinition(
             $"SELECT s.id AS SourceId, {IntegerProjection("s.deck_queue_id", "DeckQueueId", isPostgres)} FROM sources s WHERE s.deck_queue_id {membership} AND SUBSTR(s.source, 1, @livePrefixLength) = @livePrefix ORDER BY s.id" + (isPostgres ? " FOR UPDATE;" : ";"),
-            new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false)).ToArray();
+            new { ids = candidateIds, livePrefix = ArchidektLiveSourcePrefix, livePrefixLength = ArchidektLiveSourcePrefix.Length }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         return sourceRows.GroupBy(row => row.DeckQueueId).ToDictionary(group => group.Key, group => group.Select(row => row.SourceId).ToArray());
     }
 
@@ -1799,7 +1798,6 @@ internal sealed partial class CardCategoryRepository
             Observations.Select(row => (row.CardName, row.Category, row.Board, checked((int)row.Quantity))),
             Totals.Select(row => (row.CardName, row.Board)));
     }
-
 
     internal static string IntegerProjection(string column, string alias, bool isPostgres)
     {
