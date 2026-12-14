@@ -1800,7 +1800,6 @@ internal sealed partial class CardCategoryRepository
             Totals.Select(row => (row.CardName, row.Board)));
     }
 
-
     private static string IntegerProjection(string column, string alias, bool isPostgres)
     {
         return isPostgres ? $"CAST({column} AS BIGINT) AS {alias}" : $"{column} AS {alias}";

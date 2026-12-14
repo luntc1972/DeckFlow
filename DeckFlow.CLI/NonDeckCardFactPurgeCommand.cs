@@ -68,6 +68,11 @@ internal static class NonDeckCardFactPurgeCommand
 
         var environmentConnectionString = readEnvironment(ConnectionStringVariable);
         var hasEnvironment = !string.IsNullOrWhiteSpace(environmentConnectionString);
+        if (hasEnvironment && postgresOption is not null)
+        {
+            return Fail(error, $"--connection-string cannot be combined with {ConnectionStringVariable}.");
+        }
+
         var postgresConnectionString = hasEnvironment ? environmentConnectionString : postgresOption;
         if (sqliteFile is not null && !string.IsNullOrWhiteSpace(postgresConnectionString))
         {
@@ -105,7 +110,7 @@ internal static class NonDeckCardFactPurgeCommand
             {
                 builder = new NpgsqlConnectionStringBuilder(PostgresConnectionStringNormalizer.Normalize(postgresConnectionString!));
             }
-            catch (Exception ex) when (ex is ArgumentException or FormatException)
+            catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException)
             {
                 return Fail(error, "Invalid Postgres connection string.");
             }
@@ -126,10 +131,28 @@ internal static class NonDeckCardFactPurgeCommand
 
         var reportPath = reportFile?.FullName ?? Path.GetFullPath(
             $"non-deck-card-fact-purge-{(apply ? "apply" : "dry-run")}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}.json");
-        if (string.Equals(expectedFile?.FullName, reportPath,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (string.Equals(expectedFile?.FullName, reportPath, pathComparison))
         {
             return Fail(error, "--report must use a different path from --expect-report.");
+        }
+
+        if (sqliteFile is not null && (string.Equals(sqliteFile.FullName, reportPath, pathComparison)
+            || string.Equals(sqliteFile.FullName + "-wal", reportPath, pathComparison)
+            || string.Equals(sqliteFile.FullName + "-shm", reportPath, pathComparison)
+            || string.Equals(sqliteFile.FullName + "-journal", reportPath, pathComparison)))
+        {
+            return Fail(error, "--report must use a different path from --db or its SQLite sidecar files.");
+        }
+
+        if (Directory.Exists(reportPath))
+        {
+            return Fail(error, $"--report destination is a directory: {reportPath}");
+        }
+
+        if (!Directory.Exists(Path.GetDirectoryName(reportPath)))
+        {
+            return Fail(error, $"--report parent directory does not exist: {reportPath}");
         }
 
         var temporaryReport = reportPath + $".{Guid.NewGuid():N}.tmp";
@@ -181,6 +204,11 @@ internal static class NonDeckCardFactPurgeCommand
             output.WriteLine($"Report: {reportPath}");
             return 0;
         }
+        catch (Exception ex) when (apply && completed && stagedReport)
+        {
+            error.WriteLine($"APPLIED — report kept at {temporaryReport}; move failed: {ex.Message}");
+            return 0;
+        }
         catch (PostgresException ex)
         {
             return Fail(error, $"Postgres rejected the purge command (SQLSTATE {ex.SqlState}).");
@@ -200,7 +228,7 @@ internal static class NonDeckCardFactPurgeCommand
         }
         finally
         {
-            if (stagedReport)
+            if (stagedReport && !(apply && completed))
             {
                 try
                 {
