@@ -9,6 +9,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 ### Unreleased
 
 - Archidekt harvests and URL imports omit tokens, emblems, and art-series cards from category statistics on every board. Imported deck lists still include those cards.
+- **Category fact maintenance:** The CLI can generate non-deck card lists and purge eligible stored facts from SQLite or Postgres. Apply requires a reviewed dry-run report. See the [purge runbook](ops/non-deck-card-fact-purge.md).
 - **Studio published artifacts:** The selected artifact's details stay visible while scrolling the list on wide screens and scroll into view when needed on narrow screens.
 - **Studio distill failures:** A clip that quotes more than 25 words is now dropped instead of failing the whole video. If fewer than three clips are left, distill retries once and then fails with a stated reason. Failed videos show a red **Failed** badge in the pending-distill list instead of **Harvested**. The failure message, or the classifier's reason for filtering a video, is saved and shown under the video title.
 - **Studio Harvest:** Skip or block videos from the pending-distill list, see how many videos are selected to distill, and keep Harvest rows, selections, and results when navigating within Studio.
