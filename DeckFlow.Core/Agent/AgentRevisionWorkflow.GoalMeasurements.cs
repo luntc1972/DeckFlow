@@ -80,20 +80,43 @@ public sealed partial class AgentRevisionWorkflow
             CallerEvidenceFrom(preview.Candidate));
     }
 
-    private static AgentEvaluationRevision MergeGoalMeasurements(AgentRunState state, AgentEvaluationRevision revision)
+    private static AgentEvaluationRevision MergeGoalEvidence(AgentRunState state, AgentEvaluationRevision revision)
     {
-        if (!state.GoalMeasurements.TryGetValue(revision.Revision.RevisionId, out var measurements))
+        var revisionId = revision.Revision.RevisionId;
+        state.GoalJudgments.TryGetValue(revisionId, out var judgments);
+        state.GoalMeasurements.TryGetValue(revisionId, out var measurements);
+        if (judgments is null && measurements is null)
         {
             return revision;
         }
 
-        // Why: Replays and apply must distinguish caller evidence from the last produced measurement.
+        // Why: Replays and apply must distinguish caller evidence from stored judgments and measurements.
         var callerGoals = revision.CallerGoalEvidence ?? revision.GoalEvidence;
         var evidence = new Dictionary<int, AgentEvidence<AgentGoalObservation>>(callerGoals);
         var omissions = new Dictionary<int, string>();
-        foreach (var (index, measurement) in measurements)
+        if (judgments is not null)
         {
-            if (callerGoals.ContainsKey(index))
+            foreach (var (index, recorded) in judgments)
+            {
+                if (callerGoals.ContainsKey(index))
+                {
+                    continue;
+                }
+
+                var observation = new AgentGoalObservation
+                {
+                    Assessment = recorded.Judgment.Assessment,
+                    Reason = recorded.Judgment.Reason
+                };
+                evidence[index] = AgentGoalEvidenceEnvelope.Create(state.RunSpec, revision.Revision,
+                    AgentGoalKind.StrategicAssessment, observation, producerVersion: "1", recorded.RecordedAt)
+                    with { EvidenceId = recorded.EvidenceId };
+            }
+        }
+
+        foreach (var (index, measurement) in measurements ?? new Dictionary<int, AgentGoalMeasurement>())
+        {
+            if (evidence.ContainsKey(index))
             {
                 continue;
             }

@@ -10,6 +10,10 @@ public sealed record AgentRunState
     public IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> GoalMeasurements { get; init; } =
         new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>();
 
+    /// <summary>Gets the latest strategic judgments keyed by revision ID and sealed goal index.</summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentRecordedStrategicJudgment>> GoalJudgments { get; init; } =
+        new Dictionary<Guid, IReadOnlyDictionary<int, AgentRecordedStrategicJudgment>>();
+
     /// <summary>Gets the write-ahead reservations, including charges with no recorded outcome.</summary>
     public IReadOnlyList<AgentReservation> Reservations { get; init; } = Array.Empty<AgentReservation>();
 

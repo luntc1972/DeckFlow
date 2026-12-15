@@ -194,6 +194,16 @@ public sealed partial class AgentRevisionWorkflow(
                 "Previews lack compatible evidence for the required packages.");
         }
 
+        reference = reference with
+        {
+            Baseline = MergeGoalEvidence(state, reference.Baseline),
+            Candidate = MergeGoalEvidence(state, reference.Candidate)
+        };
+        candidate = candidate with
+        {
+            Baseline = MergeGoalEvidence(state, candidate.Baseline),
+            Candidate = MergeGoalEvidence(state, candidate.Candidate)
+        };
         var request = EvaluationRequest(state, reference.Candidate, candidate.Candidate);
         var referenceResult = AgentEvaluationPolicy.Evaluate(request with
         {
@@ -340,8 +350,8 @@ public sealed partial class AgentRevisionWorkflow(
         AgentDeckRevision candidateRevision, AgentRevisionEvidence? baselineEvidence, AgentRevisionEvidence? candidateEvidence,
         AgentDeckValidationIssue? issue, AgentUntrustedText? rationale)
     {
-        var baseline = MergeGoalMeasurements(state, AssessRevision(state.RunSpec, baseRevision, baselineEvidence));
-        var candidate = MergeGoalMeasurements(state, AssessRevision(state.RunSpec, candidateRevision, candidateEvidence));
+        var baseline = MergeGoalEvidence(state, AssessRevision(state.RunSpec, baseRevision, baselineEvidence));
+        var candidate = MergeGoalEvidence(state, AssessRevision(state.RunSpec, candidateRevision, candidateEvidence));
         if (issue is not null)
         {
             candidate = AddFailure(candidate, issue);
