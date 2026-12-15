@@ -59,13 +59,17 @@ internal sealed class AgentRoleCountGoalProducer(
                 new AgentToolHostOptions(AgentKnowledgeSource.Local, dataDir, AppContext.BaseDirectory, null),
                 budget, sealedFlags: spec.ToolSettings.FeatureFlags, configureServices: configureServices);
 
-            var before = await AssignAsync(services, baseline, cancellationToken);
+            // Why: Both revisions and their evidence must use the same effective lookup configuration.
+            var categoryOptions = Options.Create(services.GetService<IOptions<CutLabCategoryOptions>>()?.Value
+                ?? new CutLabCategoryOptions());
+            string categoryLookupMode = categoryOptions.Value.Mode.ToString();
+            var before = await AssignAsync(services, baseline, categoryOptions, cancellationToken);
             if (BudgetOmission(budget) is { } baselineOmission)
             {
                 return Omit(baselineOmission);
             }
 
-            var after = await AssignAsync(services, candidate, cancellationToken);
+            var after = await AssignAsync(services, candidate, categoryOptions, cancellationToken);
             if (BudgetOmission(budget) is { } candidateOmission)
             {
                 return Omit(candidateOmission);
@@ -103,7 +107,7 @@ internal sealed class AgentRoleCountGoalProducer(
                 measurements[revision.RevisionId] = indexes.ToDictionary(index => index, index =>
                     AgentRoleCountMeasure.CreateMeasurement(spec, revision, index,
                         AgentRoleCountMeasure.Measure(revision, assignments, context.Classification.CategoryDataAvailable,
-                            assignmentSucceeded: true, subject: spec.Goals[index].Subject), snapshot, observedAt));
+                            assignmentSucceeded: true, subject: spec.Goals[index].Subject), snapshot, observedAt, categoryLookupMode));
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -129,7 +133,8 @@ internal sealed class AgentRoleCountGoalProducer(
     }
 
     private async Task<CutLabAnalysisContext> AssignAsync(
-        IServiceProvider services, AgentDeckRevision revision, CancellationToken cancellationToken)
+        IServiceProvider services, AgentDeckRevision revision, IOptions<CutLabCategoryOptions> categoryOptions,
+        CancellationToken cancellationToken)
     {
         var pool = revision.Entries.GroupBy(entry => entry.CardId).Select(entries => new CutLabPoolCard
         {
@@ -144,7 +149,7 @@ internal sealed class AgentRoleCountGoalProducer(
             services.GetRequiredService<ScryfallReferenceResolver>(), spellbook: null,
             categoryKnowledge: services.GetRequiredService<ICategoryKnowledgeReader>(),
             logger: services.GetService<ILogger<CutLabAnalysisContextBuilder>>(), commanderStapleProvider: null,
-            categoryOptions: services.GetService<IOptions<CutLabCategoryOptions>>());
+            categoryOptions: categoryOptions);
         // Why: Observe leaves PlayExperience at the Cut Lab request default.
         return await builder.BuildAsync(pool, string.Empty, commanders, cancellationToken: cancellationToken);
     }

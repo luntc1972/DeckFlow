@@ -59,16 +59,22 @@ public static class AgentRoleCountMeasure
         int goalIndex,
         AgentRoleCountResult result,
         string localContentHash,
-        DateTimeOffset observedAt)
+        DateTimeOffset observedAt,
+        string categoryLookupMode)
     {
         if (result.Value is not decimal value)
         {
             return new AgentGoalMeasurement { OmissionReason = result.OmissionReason };
         }
 
-        // Why: The goal index is the store key. Settings must stay exactly as sealed.
-        var subject = spec.Goals[goalIndex].Subject;
-        var fixedOptions = subject is null ? null : new Dictionary<string, string> { ["subject"] = subject };
+        // Why: Lookup mode affects role assignment and must participate in comparison without changing sealed settings.
+        var fixedOptions = new Dictionary<string, string> { ["categoryLookupMode"] = categoryLookupMode };
+        // Why: The goal index is the store key and retrieves the sealed subject when supplied.
+        if (spec.Goals[goalIndex].Subject is { } subject)
+        {
+            fixedOptions["subject"] = subject;
+        }
+
         return new AgentGoalMeasurement
         {
             Evidence = AgentGoalEvidenceEnvelope.Create(

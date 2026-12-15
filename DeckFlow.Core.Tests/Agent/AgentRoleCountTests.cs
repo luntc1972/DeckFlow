@@ -81,7 +81,7 @@ public sealed class AgentRoleCountTests
         var unavailable = AgentRoleCountMeasure.Measure(revision, assignments, false, true, "draw");
         var failed = AgentRoleCountMeasure.Measure(revision, assignments, true, false, "draw");
         var spec = new AgentRunSpec { Goals = [Goal("draw")] };
-        var measurement = AgentRoleCountMeasure.CreateMeasurement(spec, revision, 0, failed, "local-snapshot", Now);
+        var measurement = AgentRoleCountMeasure.CreateMeasurement(spec, revision, 0, failed, "local-snapshot", Now, categoryLookupMode: "Legacy");
 
         Assert.Null(unavailable.Value);
         Assert.Equal("Category data was unavailable.", unavailable.OmissionReason);
@@ -143,9 +143,27 @@ public sealed class AgentRoleCountTests
         AgentEvidence<AgentGoalObservation> EvidenceFor(AgentDeckRevision revision)
         {
             var result = AgentRoleCountMeasure.Measure(revision, assignments, true, true, "draw");
-            var measurement = AgentRoleCountMeasure.CreateMeasurement(spec, revision, 0, result, localContentHash, Now);
+            var measurement = AgentRoleCountMeasure.CreateMeasurement(
+                spec, revision, 0, result, localContentHash, Now, categoryLookupMode: "Legacy");
             Assert.Null(measurement.OmissionReason);
             return Assert.IsType<AgentEvidence<AgentGoalObservation>>(measurement.Evidence);
+        }
+    }
+
+    [Fact]
+    public void CreateMeasurement_CategoryLookupMode_HashIsStableAndDistinctByMode()
+    {
+        var spec = new AgentRunSpec { Goals = [Goal("draw")] };
+        var revision = new AgentDeckRevision { Entries = [Card(Id(1))] };
+        var result = new AgentRoleCountResult(1m);
+
+        Assert.Equal(Hash("Legacy"), Hash("Legacy"));
+        Assert.NotEqual(Hash("Legacy"), Hash("BoardRole"));
+
+        string Hash(string mode)
+        {
+            var measurement = AgentRoleCountMeasure.CreateMeasurement(spec, revision, 0, result, "local-snapshot", Now, mode);
+            return Assert.IsType<AgentEvidence<AgentGoalObservation>>(measurement.Evidence).ParameterHash;
         }
     }
 
