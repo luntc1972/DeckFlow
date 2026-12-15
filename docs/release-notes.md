@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Deck Analysis:** The combo prompt lists Spellbook template requirements and marks those combos as conditional until the required pieces are confirmed.
 - **Commander Bracket Checker and deck analysis:** Spellbook combos with two named cards and an additional template requirement no longer trigger the two-card combo bracket floor.
 - **Creator profiles:** Run Crawl + Measure retries automatically when a timed-out attempt saved card tags, up to four attempts, and reports how many were saved if the run still times out.
 - **Creator profiles:** Crawl + Measure caches non-empty Scryfall Tagger results for 30 days so a rerun after a timeout can resume from saved results.

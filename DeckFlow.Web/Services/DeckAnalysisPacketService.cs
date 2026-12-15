@@ -1093,21 +1093,22 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         var builder = new StringBuilder();
         builder.AppendLine("Commander Spellbook combo reference (verified data — use this when answering combo questions):");
 
-        if (result.IncludedCombos.Count > 0)
+        var completeCombos = new List<SpellbookCombo>();
+        var conditionalCombos = new List<SpellbookCombo>();
+        foreach (var combo in result.IncludedCombos)
         {
-            builder.AppendLine();
-            builder.AppendLine($"COMPLETE COMBOS IN THIS DECK ({result.IncludedCombos.Count}):");
-            for (var i = 0; i < result.IncludedCombos.Count; i++)
+            if (combo.TemplateRequirements.Count > 0 || combo.TemplateRequirementCount != 0)
             {
-                var combo = result.IncludedCombos[i];
-                builder.AppendLine($"{i + 1}. Cards: {string.Join(" + ", combo.CardNames)}");
-                builder.AppendLine($"   Result: {string.Join(", ", combo.Results)}");
-                if (!string.IsNullOrWhiteSpace(combo.Instructions))
-                {
-                    builder.AppendLine($"   How: {combo.Instructions}");
-                }
+                conditionalCombos.Add(combo);
+            }
+            else
+            {
+                completeCombos.Add(combo);
             }
         }
+
+        AppendIncludedCombos("COMPLETE COMBOS IN THIS DECK", completeCombos);
+        AppendIncludedCombos("CONDITIONAL COMBOS (required pieces unconfirmed)", conditionalCombos, conditional: true);
 
         if (result.AlmostIncludedCombos.Count > 0)
         {
@@ -1126,6 +1127,36 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         return builder.ToString().TrimEnd();
+
+        void AppendIncludedCombos(string heading, IReadOnlyList<SpellbookCombo> combos, bool conditional = false)
+        {
+            if (combos.Count == 0)
+            {
+                return;
+            }
+
+            builder.AppendLine();
+            builder.AppendLine($"{heading} ({combos.Count}):");
+            for (var i = 0; i < combos.Count; i++)
+            {
+                var combo = combos[i];
+                builder.AppendLine($"{i + 1}. Cards: {string.Join(" + ", combo.CardNames)}");
+                if (conditional)
+                {
+                    var requirements = combo.TemplateRequirements.Count > 0
+                        ? string.Join(", ", combo.TemplateRequirements.Select(requirement =>
+                            $"{requirement.Quantity} × {requirement.Name ?? "unspecified template piece"}"))
+                        : $"{combo.TemplateRequirementCount} × unspecified template piece";
+                    builder.AppendLine($"   Requires: {requirements}");
+                }
+
+                builder.AppendLine($"   Result: {string.Join(", ", combo.Results)}");
+                if (!string.IsNullOrWhiteSpace(combo.Instructions))
+                {
+                    builder.AppendLine($"   How: {combo.Instructions}");
+                }
+            }
+        }
     }
 
     /// <summary>

@@ -21,7 +21,12 @@ public sealed record SpellbookCombo(
     string Instructions,
     int? Popularity = null,
     int? ManaValueNeeded = null,
-    int TemplateRequirementCount = 0);
+    int TemplateRequirementCount = 0)
+{
+    internal IReadOnlyList<SpellbookTemplateRequirement> TemplateRequirements { get; init; } = [];
+}
+
+internal sealed record SpellbookTemplateRequirement(string? Name, int Quantity);
 
 /// <summary>
 /// A combo that is one card away from being complete in the submitted deck.
@@ -313,30 +318,51 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 ? mvVal
                 : null;
 
-            yield return new SpellbookCombo(
-                cards, results, instructions, popularity, manaValueNeeded, CountTemplateRequirements(variant));
+            var requirements = ExtractTemplateRequirements(variant, out var requirementCount);
+            yield return new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded, requirementCount)
+            {
+                TemplateRequirements = requirements
+            };
         }
     }
 
-    private static int CountTemplateRequirements(JsonElement variant)
+    private static IReadOnlyList<SpellbookTemplateRequirement> ExtractTemplateRequirements(
+        JsonElement variant, out int count)
     {
+        count = 0;
         if (!variant.TryGetProperty("requires", out var requires) || requires.ValueKind != JsonValueKind.Array)
         {
-            return 0;
+            return [];
         }
 
-        var count = 0;
+        if (requires.GetArrayLength() == 0)
+        {
+            return [];
+        }
+
+        var requirements = new List<SpellbookTemplateRequirement>(requires.GetArrayLength());
         foreach (var requirement in requires.EnumerateArray())
         {
-            count += requirement.ValueKind == JsonValueKind.Object
+            var isObject = requirement.ValueKind == JsonValueKind.Object;
+            var requiredQuantity = isObject
                 && requirement.TryGetProperty("quantity", out var quantity)
                 && quantity.ValueKind == JsonValueKind.Number
                 && quantity.TryGetInt32(out var value)
                 ? value
                 : 1;
+            var name = isObject
+                && requirement.TryGetProperty("template", out var template)
+                && template.ValueKind == JsonValueKind.Object
+                && template.TryGetProperty("name", out var templateName)
+                && templateName.ValueKind == JsonValueKind.String
+                ? templateName.GetString()
+                : null;
+
+            requirements.Add(new SpellbookTemplateRequirement(name, requiredQuantity));
+            count += requiredQuantity;
         }
 
-        return count;
+        return requirements;
     }
 
     private static IReadOnlyList<string>? ExtractMissingCardIdentity(JsonElement variant, string missingCard)

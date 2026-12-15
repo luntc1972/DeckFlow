@@ -2007,6 +2007,33 @@ Commander
         Assert.Contains("How does this deck compare to a typical Atraxa superfriends build?", result.AnalysisPromptText);
     }
 
+    [Fact]
+    public void BuildComboReferenceText_HullbreakerWithRequiredPermanent_IsConditional()
+    {
+        const string json = """
+            {
+              "results": {
+                "included": [
+                  {
+                    "uses": [{"card": {"name": "Hullbreaker Horror"}}, {"card": {"name": "Sol Ring"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}],
+                    "requires": [{"template": {"name": "Permanent castable for one colorless mana or less"}, "quantity": 1}]
+                  }
+                ]
+              }
+            }
+            """;
+
+        var result = CommanderSpellbookService.ParseResponse(json, ["Hullbreaker Horror", "Sol Ring", "Island"]);
+
+        var reference = DeckAnalysisPacketService.BuildComboReferenceText(result);
+
+        Assert.Contains("CONDITIONAL COMBOS", reference);
+        Assert.DoesNotContain("COMPLETE COMBOS", reference);
+        Assert.Contains("Cards: Hullbreaker Horror + Sol Ring", reference);
+        Assert.Contains("Requires: 1 × Permanent castable for one colorless mana or less", reference);
+    }
+
     /// <summary>
     /// When the score flag is ON and a combo question is ALSO selected, the widened combo gate must
     /// still fire Commander Spellbook exactly once — the single fetch is reused for both the prompt
