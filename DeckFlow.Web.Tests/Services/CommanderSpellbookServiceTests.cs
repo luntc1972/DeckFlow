@@ -88,13 +88,13 @@ public sealed class CommanderSpellbookServiceTests
         string? requirementsJson, int expectedCount)
     {
         var requirementsProperty = requirementsJson is null ? "" : $", \"requires\": {requirementsJson}";
-        var json = $$"""
+        var json = $$$"""
             {
               "results": {
                 "included": [
                   {
                     "uses": [{"card": {"name": "Hullbreaker Horror"}}, {"card": {"name": "Sol Ring"}}],
-                    "produces": [{"feature": {"name": "Infinite mana"}}]{{requirementsProperty}}
+                    "produces": [{"feature": {"name": "Infinite mana"}}]{{{requirementsProperty}}}
                   }
                 ]
               }
