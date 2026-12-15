@@ -4,7 +4,7 @@ namespace DeckFlow.Core.Agent;
 public static class AgentRoleCountMeasure
 {
     /// <summary>The version of the RoleCount evidence producer.</summary>
-    public const string ProducerVersion = "1";
+    public const string ProducerVersion = "2";
 
     /// <summary>Counts entries in all zones when category data and card assignments are complete.</summary>
     public static AgentRoleCountResult Measure(
@@ -60,15 +60,24 @@ public static class AgentRoleCountMeasure
         AgentRoleCountResult result,
         string localContentHash,
         DateTimeOffset observedAt,
-        string categoryLookupMode)
+        string categoryLookupMode,
+        bool oracleTagRolesEnabled = false,
+        bool oracleTagRolesApplied = false,
+        string? oracleTagRoleIndexHash = null)
     {
         if (result.Value is not decimal value)
         {
             return new AgentGoalMeasurement { OmissionReason = result.OmissionReason };
         }
 
-        // Why: Lookup mode affects role assignment and must participate in comparison without changing sealed settings.
-        var fixedOptions = new Dictionary<string, string> { ["categoryLookupMode"] = categoryLookupMode };
+        // Why: Role assignment inputs must participate in comparison without changing sealed settings.
+        var fixedOptions = new Dictionary<string, string>
+        {
+            ["categoryLookupMode"] = categoryLookupMode,
+            ["oracleTagRolesEnabled"] = oracleTagRolesEnabled.ToString(),
+            ["oracleTagRolesApplied"] = oracleTagRolesApplied.ToString(),
+            ["oracleTagRoleIndexHash"] = oracleTagRoleIndexHash ?? string.Empty,
+        };
         // Why: The goal index is the store key and retrieves the sealed subject when supplied.
         if (spec.Goals[goalIndex].Subject is { } subject)
         {

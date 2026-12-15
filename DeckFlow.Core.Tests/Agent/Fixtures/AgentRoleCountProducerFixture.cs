@@ -7,6 +7,7 @@ using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -33,12 +34,17 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
     internal string DataDir => _dataDir;
 
     internal AgentRoleCountGoalProducer Create(
-        IReadOnlyDictionary<Guid, string> names, CutLabCategoryLookupMode? categoryLookupMode = null) =>
+        IReadOnlyDictionary<Guid, string> names, CutLabCategoryLookupMode? categoryLookupMode = null,
+        IOracleTagRoleIndexProvider? oracleTagRoles = null) =>
         new(_dataDir, names, new FixedClock(),
             () => CreateTransport(names),
             services =>
             {
                 services.AddSingleton<ICategoryKnowledgeReader>(_categories);
+                if (oracleTagRoles is not null)
+                {
+                    services.AddSingleton(oracleTagRoles);
+                }
                 // Why: Fingerprint tests need an explicit mode while the other producer tests use the default configuration.
                 if (categoryLookupMode is { } mode)
                 {

@@ -4,6 +4,7 @@ using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -63,13 +64,26 @@ internal sealed class AgentRoleCountGoalProducer(
             var categoryOptions = Options.Create(services.GetService<IOptions<CutLabCategoryOptions>>()?.Value
                 ?? new CutLabCategoryOptions());
             string categoryLookupMode = categoryOptions.Value.Mode.ToString();
-            var before = await AssignAsync(services, baseline, categoryOptions, cancellationToken);
+            var oracleTagRoles = services.GetService<IOracleTagRoleIndexProvider>();
+            var featureFlags = services.GetService<IFeatureFlagCache>();
+            bool oracleTagRolesEnabled = featureFlags.IsExplicitlyEnabled(CutLabTagRoleMerger.OracleTagRolesFlagKey);
+            bool oracleTagRolesApplied = oracleTagRolesEnabled && oracleTagRoles is not null;
+            // Why: The bundled index is loaded once. Hash its mappings so a data refresh changes the evidence identity.
+            string? oracleTagRoleIndexHash = oracleTagRolesApplied && oracleTagRoles?.Index is { } index
+                ? AgentLocalFingerprint.Hash(index.Roles.OrderBy(entry => entry.Key).Select(entry => new
+                {
+                    OracleId = entry.Key,
+                    Roles = entry.Value.Order(StringComparer.Ordinal).ToArray(),
+                }).ToArray())
+                : null;
+
+            var before = await AssignAsync(services, baseline, categoryOptions, oracleTagRoles, featureFlags, cancellationToken);
             if (BudgetOmission(budget) is { } baselineOmission)
             {
                 return Omit(baselineOmission);
             }
 
-            var after = await AssignAsync(services, candidate, categoryOptions, cancellationToken);
+            var after = await AssignAsync(services, candidate, categoryOptions, oracleTagRoles, featureFlags, cancellationToken);
             if (BudgetOmission(budget) is { } candidateOmission)
             {
                 return Omit(candidateOmission);
@@ -107,7 +121,8 @@ internal sealed class AgentRoleCountGoalProducer(
                 measurements[revision.RevisionId] = indexes.ToDictionary(index => index, index =>
                     AgentRoleCountMeasure.CreateMeasurement(spec, revision, index,
                         AgentRoleCountMeasure.Measure(revision, assignments, context.Classification.CategoryDataAvailable,
-                            assignmentSucceeded: true, subject: spec.Goals[index].Subject), snapshot, observedAt, categoryLookupMode));
+                            assignmentSucceeded: true, subject: spec.Goals[index].Subject), snapshot, observedAt, categoryLookupMode,
+                        oracleTagRolesEnabled, oracleTagRolesApplied, oracleTagRoleIndexHash));
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -134,7 +149,7 @@ internal sealed class AgentRoleCountGoalProducer(
 
     private async Task<CutLabAnalysisContext> AssignAsync(
         IServiceProvider services, AgentDeckRevision revision, IOptions<CutLabCategoryOptions> categoryOptions,
-        CancellationToken cancellationToken)
+        IOracleTagRoleIndexProvider? oracleTagRoles, IFeatureFlagCache? featureFlags, CancellationToken cancellationToken)
     {
         var pool = revision.Entries.GroupBy(entry => entry.CardId).Select(entries => new CutLabPoolCard
         {
@@ -149,7 +164,7 @@ internal sealed class AgentRoleCountGoalProducer(
             services.GetRequiredService<ScryfallReferenceResolver>(), spellbook: null,
             categoryKnowledge: services.GetRequiredService<ICategoryKnowledgeReader>(),
             logger: services.GetService<ILogger<CutLabAnalysisContextBuilder>>(), commanderStapleProvider: null,
-            categoryOptions: categoryOptions);
+            oracleTagRoles: oracleTagRoles, featureFlags: featureFlags, categoryOptions: categoryOptions);
         // Why: Observe leaves PlayExperience at the Cut Lab request default.
         return await builder.BuildAsync(pool, string.Empty, commanders, cancellationToken: cancellationToken);
     }

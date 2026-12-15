@@ -1,6 +1,8 @@
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.OracleTags;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using DeckFlow.Web.Configuration;
+using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Scryfall;
 using Xunit;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
@@ -154,6 +156,50 @@ public sealed class AgentRoleCountProducerTests
             Assert.Equal(expected.Evidence!.ParameterHash, evidence.ParameterHash);
             return evidence.ParameterHash;
         }
+    }
+
+    [Fact]
+    public async Task MeasureAsync_OracleTagRolesEnabled_CountsIndexRolesAndChangesParameterHash()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount("protection")));
+        using var fixture = new AgentRoleCountProducerFixture();
+        var index = new OracleTagRoleIndex(OracleTagRoleIndex.CurrentFormatVersion, "", "", 1,
+            new Dictionary<Guid, IReadOnlyList<string>> { [Id(4)] = ["protection"] });
+
+        var tagged = await MeasureAsync(true, index);
+        var untagged = await MeasureAsync(true, null);
+        var disabled = await MeasureAsync(false, index);
+        var disabledWithoutIndex = await MeasureAsync(false, null);
+
+        Assert.Equal(1m, tagged.Result!.Value);
+        Assert.Equal(0m, untagged.Result!.Value);
+        Assert.NotEqual(tagged.ParameterHash, untagged.ParameterHash);
+        Assert.Equal(0m, disabled.Result!.Value);
+        Assert.Equal(disabledWithoutIndex.ParameterHash, disabled.ParameterHash);
+        Assert.NotEqual(disabled.ParameterHash, untagged.ParameterHash);
+
+        async Task<AgentEvidence<AgentGoalObservation>> MeasureAsync(bool enabled, OracleTagRoleIndex? roleIndex)
+        {
+            var settings = run.Spec.ToolSettings with
+            {
+                FeatureFlags = new Dictionary<string, bool> { [CutLabTagRoleMerger.OracleTagRolesFlagKey] = enabled },
+            };
+            var state = run.State with { RunSpec = run.Spec with { ToolSettings = settings } };
+            var candidate = run.Initial with { RevisionId = Id(999), Entries = Deck(100, Card(Id(4))) };
+            var producer = fixture.Create(run.Catalog.Names, oracleTagRoles: new OracleTagProvider(roleIndex));
+            var pair = await producer.MeasureAsync(state, run.Initial, candidate, [0], CancellationToken.None);
+            return Assert.IsType<AgentEvidence<AgentGoalObservation>>(pair[candidate.RevisionId][0].Evidence);
+        }
+    }
+
+    private sealed class OracleTagProvider(OracleTagRoleIndex? index) : IOracleTagRoleIndexProvider
+    {
+        public OracleTagRoleIndex? Index => index;
+        public OracleTagRoleIndexLoadStatus LoadStatus =>
+            index is null ? OracleTagRoleIndexLoadStatus.Missing : OracleTagRoleIndexLoadStatus.Loaded;
+
+        public IReadOnlyList<string> GetRoles(Guid oracleId) =>
+            index?.Roles.GetValueOrDefault(oracleId) ?? [];
     }
 
     /// <summary>Rejects missing Scryfall CardName permission before any provider work.</summary>
