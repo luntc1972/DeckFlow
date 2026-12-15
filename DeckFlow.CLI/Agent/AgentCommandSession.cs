@@ -210,10 +210,12 @@ internal sealed class AgentCommandSession(
             throw new AgentCommandException("Change input requires valid revision and card IDs, positive quantities, and a bounded rationale.");
         }
 
-        if (!AgentPreviewStrategicAssessment.AreValidFor(request.State!.RunSpec, changes.StrategicAssessments))
+        var strategicAssessments = changes.StrategicAssessments
+            ?.Select(assessment => assessment?.ToAssessment() ?? throw InvalidStrategicAssessment())
+            .ToArray();
+        if (!AgentPreviewStrategicAssessment.AreValidFor(request.State!.RunSpec, strategicAssessments))
         {
-            throw new AgentCommandException(
-                "Strategic assessments require distinct sealed strategic goal indexes, named assessments, and reasons of 1 to 2,048 characters.");
+            throw InvalidStrategicAssessment();
         }
 
         request.BaseRevisionId = changes.BaseRevisionId;
@@ -229,7 +231,7 @@ internal sealed class AgentCommandSession(
             Removes = changes.Removes.Select(card => card.ToQuantity()).ToArray()
         }, baselineEvidence: null, rationale: changes.Rationale,
             (state, ids, token) => ResolvePreviewCardsAsync(services, request, state, ids, token), cancellationToken,
-            changes.StrategicAssessments));
+            strategicAssessments));
         request.PreviewId = preview.Id;
         request.RevisionId = preview.Candidate.Revision.RevisionId;
 
@@ -237,6 +239,7 @@ internal sealed class AgentCommandSession(
         {
             preview.Changes,
             preview.Evaluation,
+            QualitativeJudgment = AgentCommandReport.QualitativeJudgments(preview.Evaluation),
             Untrusted = new { changes.Rationale }
         };
     }
@@ -676,7 +679,42 @@ internal sealed class AgentCommandSession(
         /// <summary>Gets the proposed change rationale as text.</summary>
         public string? Rationale { get; init; }
         /// <summary>Gets the optional model judgments for sealed strategic goals.</summary>
-        public IReadOnlyList<AgentPreviewStrategicAssessment>? StrategicAssessments { get; init; }
+        public IReadOnlyList<StrategicAssessmentInput?>? StrategicAssessments { get; init; }
+    }
+
+    private static AgentCommandException InvalidStrategicAssessment() =>
+        new("Strategic assessments require distinct sealed strategic goal indexes, named assessments, and reasons of 1 to 2,048 characters.");
+
+    private sealed record StrategicAssessmentInput
+    {
+        public required int GoalIndex { get; init; }
+        public required StrategicJudgmentInput? Baseline { get; init; }
+        public required StrategicJudgmentInput? Candidate { get; init; }
+
+        internal AgentPreviewStrategicAssessment ToAssessment() => new()
+        {
+            GoalIndex = GoalIndex,
+            Baseline = Baseline?.ToJudgment() ?? throw InvalidStrategicAssessment(),
+            Candidate = Candidate?.ToJudgment() ?? throw InvalidStrategicAssessment()
+        };
+    }
+
+    private sealed record StrategicJudgmentInput
+    {
+        public required string? Assessment { get; init; }
+        public required string? Reason { get; init; }
+
+        internal AgentStrategicJudgment ToJudgment() => new()
+        {
+            Assessment = Assessment switch
+            {
+                nameof(AgentQualitativeAssessment.Unfavorable) => AgentQualitativeAssessment.Unfavorable,
+                nameof(AgentQualitativeAssessment.Neutral) => AgentQualitativeAssessment.Neutral,
+                nameof(AgentQualitativeAssessment.Favorable) => AgentQualitativeAssessment.Favorable,
+                _ => throw InvalidStrategicAssessment()
+            },
+            Reason = Reason ?? throw InvalidStrategicAssessment()
+        };
     }
 
     private sealed record ChangeCard

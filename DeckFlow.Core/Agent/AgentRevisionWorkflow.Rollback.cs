@@ -19,13 +19,13 @@ public sealed partial class AgentRevisionWorkflow
         return _store.RestoreAncestor(runId, expectedCurrentRevisionId, targetRevisionId, authorization is not null,
             (state, current, target) =>
         {
-            var restored = AssessRevision(state.RunSpec, target, targetEvidence);
+            var restored = AssessRevision(state, target, targetEvidence);
             if (authorization is not null)
             {
                 return AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, restored));
             }
 
-            var parent = AssessRevision(state.RunSpec, current, currentEvidence);
+            var parent = AssessRevision(state, current, currentEvidence);
             if (IsRemovalsOnly(state.RunSpec) && target.Entries.Any(card => card.Quantity > current.Entries
                 .Where(existing => existing.CardId == card.CardId && existing.Zone == card.Zone)
                 .Sum(existing => (long)existing.Quantity)))

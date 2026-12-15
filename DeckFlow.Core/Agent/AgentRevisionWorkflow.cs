@@ -23,7 +23,7 @@ public sealed partial class AgentRevisionWorkflow(
         string runId, AgentRevisionChangeSet changes, AgentRevisionEvidence? baselineEvidence, string? rationale) =>
         PreviewAsync(runId, changes, baselineEvidence, rationale, resolveCards: null).GetAwaiter().GetResult();
 
-    /// <summary>Charges a proposal before resolving any missing card facts for a pool-permitted Tune preview.</summary>
+    /// <summary>Previews a change set and records optional model judgments for its revisions.</summary>
     public async Task<AgentRunStoreResult<AgentRevisionPreview>> PreviewAsync(
         string runId,
         AgentRevisionChangeSet changes,
@@ -337,7 +337,7 @@ public sealed partial class AgentRevisionWorkflow(
     internal AgentRevisionEligibility AssessEligibility(
         AgentRunState state, AgentDeckRevision revision, AgentRevisionEvidence? evidence)
     {
-        var assessed = MergeGoalEvidence(state, AssessRevision(state.RunSpec, revision, evidence, final: true));
+        var assessed = AssessRevision(state, revision, evidence, final: true);
         var evaluation = AgentEvaluationPolicy.Evaluate(EvaluationRequest(state, assessed, final: true));
         var violations = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Failed).ToArray();
         var unknowns = evaluation.Gates.Where(gate => gate.Status == AgentEvaluationGateStatus.Unknown).ToArray();
@@ -374,8 +374,8 @@ public sealed partial class AgentRevisionWorkflow(
         AgentDeckRevision candidateRevision, AgentRevisionEvidence? baselineEvidence, AgentRevisionEvidence? candidateEvidence,
         AgentDeckValidationIssue? issue, AgentUntrustedText? rationale)
     {
-        var baseline = MergeGoalEvidence(state, AssessRevision(state.RunSpec, baseRevision, baselineEvidence));
-        var candidate = MergeGoalEvidence(state, AssessRevision(state.RunSpec, candidateRevision, candidateEvidence));
+        var baseline = AssessRevision(state, baseRevision, baselineEvidence);
+        var candidate = AssessRevision(state, candidateRevision, candidateEvidence);
         if (issue is not null)
         {
             candidate = AddFailure(candidate, issue);
@@ -397,14 +397,14 @@ public sealed partial class AgentRevisionWorkflow(
     }
 
     private AgentEvaluationRevision AssessRevision(
-        AgentRunSpec spec, AgentDeckRevision revision, AgentRevisionEvidence? evidence, bool final = false) =>
-        new()
+        AgentRunState state, AgentDeckRevision revision, AgentRevisionEvidence? evidence, bool final = false) =>
+        MergeGoalEvidence(state, new AgentEvaluationRevision
         {
             Revision = revision,
-            Validation = validator.ValidateRevision(spec, revision.Entries, canonicalNames, requireComplete: final),
+            Validation = validator.ValidateRevision(state.RunSpec, revision.Entries, canonicalNames, requireComplete: final),
             GoalEvidence = evidence?.Goals ?? new Dictionary<int, AgentEvidence<AgentGoalObservation>>(),
             PackageEvidence = evidence?.Packages
-        };
+        });
 
     private AgentEvaluationRequest EvaluationRequest(
         AgentRunState state, AgentEvaluationRevision baseline, AgentEvaluationRevision? candidate = null, bool final = false)
