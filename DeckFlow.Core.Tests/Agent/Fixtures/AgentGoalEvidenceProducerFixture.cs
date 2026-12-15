@@ -13,6 +13,7 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
     internal int Calls { get; private set; }
     internal bool OmitFirstMeasurement { get; init; }
     internal Action? OnMeasure { get; init; }
+    internal TimeProvider? Clock { get; set; }
 
     public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
         AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
@@ -20,11 +21,13 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
     {
         Calls++;
         OnMeasure?.Invoke();
-        return Task.FromResult(Pair(state.RunSpec, baseline, candidate, goalIndexes, OmitFirstMeasurement && Calls == 1));
+        return Task.FromResult(Pair(state.RunSpec, baseline, candidate, goalIndexes,
+            OmitFirstMeasurement && Calls == 1, Clock?.GetUtcNow()));
     }
 
     internal static IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Pair(
-        AgentRunSpec spec, AgentDeckRevision baseline, AgentDeckRevision candidate, IReadOnlyList<int> indexes, bool omit = false)
+        AgentRunSpec spec, AgentDeckRevision baseline, AgentDeckRevision candidate, IReadOnlyList<int> indexes,
+        bool omit = false, DateTimeOffset? observedAt = null)
     {
         return new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>
         {
@@ -35,11 +38,11 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
         IReadOnlyDictionary<int, AgentGoalMeasurement> ForRevision(AgentDeckRevision revision, decimal value) =>
             indexes.ToDictionary(index => index, index => omit
                 ? new AgentGoalMeasurement { OmissionReason = Omission }
-                : new AgentGoalMeasurement { Evidence = Evidence(spec, revision, index, value) });
+                : new AgentGoalMeasurement { Evidence = Evidence(spec, revision, index, value, observedAt) });
     }
 
     internal static AgentEvidence<AgentGoalObservation> Evidence(
-        AgentRunSpec spec, AgentDeckRevision revision, int index, decimal value) =>
+        AgentRunSpec spec, AgentDeckRevision revision, int index, decimal value, DateTimeOffset? observedAt = null) =>
         AgentGoalEvidenceEnvelope.Create(spec, revision, spec.Goals[index].Kind, new AgentGoalObservation { Value = value },
-            "fixture-v1", Now);
+            "fixture-v1", observedAt ?? Now);
 }

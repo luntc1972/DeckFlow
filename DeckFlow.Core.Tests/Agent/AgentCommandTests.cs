@@ -970,6 +970,8 @@ public sealed class AgentCommandTests
             BudgetPath = WriteFile("budget.json",
                 $$"""{"observations":{{observations}},"proposals":{{proposals}},"acceptedRevisions":{{acceptedRevisions}},"durationMinutes":20}""" + "\n");
             _goalEvidenceProducer = goalEvidenceProducer;
+            if (_goalEvidenceProducer is not null)
+                _goalEvidenceProducer.Clock = Clock;
         }
 
         internal string Root { get; } = Directory.CreateTempSubdirectory("deckflow-agent-command-").FullName;
