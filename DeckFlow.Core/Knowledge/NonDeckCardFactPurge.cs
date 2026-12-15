@@ -44,6 +44,9 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
 
     internal Action? BeforeQualifiedPurge { get; init; }
 
+    /// <summary>Receives purge progress messages. Leave unset to run silently.</summary>
+    public Action<string>? Progress { get; init; }
+
     /// <summary>Runs the purge. Apply requires an expected report and exclusive access by the caller.</summary>
     public async Task<NonDeckCardFactPurgeReport> RunAsync(
         DbConnection connection,
@@ -64,13 +67,15 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var purge = new PurgeTransaction(connection, transaction, _isPostgres, cancellationToken);
+            var purge = new PurgeTransaction(connection, transaction, _isPostgres, cancellationToken, Progress);
             if (_isPostgres)
             {
                 await purge.ExecuteAsync("SET LOCAL lock_timeout = '5s';").ConfigureAwait(false);
             }
 
+            Progress?.Invoke("Reading eligibility");
             var (ids, skipped) = await purge.ReadEligibilityAsync(lists).ConfigureAwait(false);
+            Progress?.Invoke($"Eligibility: {ids.Length} eligible, {skipped.Length} skipped");
             var residualCounts = Array.Empty<NonDeckCardPurgeResidual>();
             var fingerprints = 0;
             var manifests = 0;
@@ -78,8 +83,11 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             var leftovers = 0;
             if (ids.Length > 0)
             {
+                Progress?.Invoke("Reading residual counts");
                 residualCounts = await purge.ReadResidualCountsAsync(ids).ConfigureAwait(false);
+                Progress?.Invoke("Reading decks for fingerprints");
                 fingerprints = await purge.FillFingerprintsAsync(ids).ConfigureAwait(false);
+                Progress?.Invoke("Scanning archive manifests");
                 (manifests, emptyManifests, leftovers) = await purge.RewriteArchiveAsync(ids).ConfigureAwait(false);
                 await purge.PurgeLiveAsync(ids).ConfigureAwait(false);
                 await purge.PurgeDerivedAsync(ids, BeforeQualifiedPurge).ConfigureAwait(false);
@@ -89,11 +97,14 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 residualCounts, purge.TableCounts, fingerprints, manifests, emptyManifests, leftovers);
             if (mode == NonDeckCardFactPurgeMode.DryRun)
             {
+                Progress?.Invoke("Rolling back (dry run)");
                 await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             }
             else
             {
+                Progress?.Invoke("Verifying expected report");
                 VerifyExpectedReport(report, expectedReport!);
+                Progress?.Invoke("Committing");
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
@@ -117,9 +128,12 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
     }
 
     private sealed class PurgeTransaction(
-        DbConnection connection, DbTransaction transaction, bool isPostgres, CancellationToken cancellationToken)
+        DbConnection connection, DbTransaction transaction, bool isPostgres, CancellationToken cancellationToken,
+        Action<string>? progress)
     {
         private const int QueueBatchSize = 500;
+        // Why: Reporting after roughly four 256-manifest pages keeps remote scans visible without logging every page.
+        private const int ManifestProgressInterval = 1000;
 
         public SortedDictionary<string, NonDeckCardPurgeTableCount> TableCounts { get; } =
             new(HandledTables.ToDictionary(table => table, _ => new NonDeckCardPurgeTableCount(0, 0)),
@@ -184,7 +198,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         public async Task<int> FillFingerprintsAsync(long[] ids)
         {
             var livePrefix = CardCategoryRepository.ArchidektLiveSourcePrefix;
-            var affectedDecks = await connection.QueryAsync<long>(Command($"""
+            var affectedDecks = (await connection.QueryAsync<long>(Command($"""
                 SELECT DISTINCT q.id FROM deck_queue q
                 JOIN sources s ON s.deck_queue_id = q.id
                 JOIN (
@@ -193,8 +207,10 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 ) affected ON affected.source_id = s.id
                 WHERE q.retention_core_fingerprint IS NULL AND SUBSTR(s.source, 1, @livePrefixLength) = @livePrefix
                 ORDER BY q.id;
-                """, new { ids, livePrefix, livePrefixLength = livePrefix.Length })).ConfigureAwait(false);
+                """, new { ids, livePrefix, livePrefixLength = livePrefix.Length })).ConfigureAwait(false)).AsList();
+            progress?.Invoke($"Fingerprints: {affectedDecks.Count} affected decks");
             var filled = 0;
+            var processed = 0;
             foreach (var batch in affectedDecks.Chunk(QueueBatchSize))
             {
                 var sources = await CardCategoryRepository.ReadRetentionLiveSourcesAsync(connection, transaction, batch,
@@ -207,9 +223,13 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                         "UPDATE deck_queue SET retention_core_fingerprint = @fingerprint WHERE id = @deckQueueId AND retention_core_fingerprint IS NULL;",
                         new { deckQueueId, fingerprint = core.ComputeFingerprint() }).ConfigureAwait(false);
                 }
+
+                processed += batch.Length;
+                progress?.Invoke($"Fingerprints: {processed}/{affectedDecks.Count} decks");
             }
 
             Record(Queue, updated: filled);
+            progress?.Invoke($"Fingerprints complete: {filled} filled");
             return filled;
         }
 
@@ -218,6 +238,8 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             var eligible = ids.ToHashSet();
             var rewritten = 0;
             var empty = 0;
+            var scanned = 0L;
+            var lastReported = 0L;
             var lastDeckQueueId = long.MinValue;
             while (true)
             {
@@ -259,8 +281,15 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 }
 
                 lastDeckQueueId = page[^1].DeckQueueId;
+                scanned += page.Count;
+                if (progress is not null && scanned - lastReported >= ManifestProgressInterval)
+                {
+                    progress($"Archive manifests: {scanned} scanned, {rewritten} rewritten");
+                    lastReported = scanned;
+                }
             }
 
+            progress?.Invoke($"Archive manifests complete: {scanned} scanned, {rewritten} rewritten");
             Record(Manifests, updated: rewritten);
             var leftovers = await DeleteFactsAsync(CategoryArchive, ids).ConfigureAwait(false)
                 + await DeleteFactsAsync(CategoryDeckArchive, ids).ConfigureAwait(false)
@@ -288,6 +317,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                 var updated = await DeckQueueRepository.RecomputeStoredLiveRowsMarkerAsync(connection, transaction, batch,
                     isPostgres, cancellationToken).ConfigureAwait(false);
                 Record(Queue, updated: updated);
+                progress?.Invoke($"{Queue} markers: {batch.Length} decks, {updated} updated");
             }
         }
 
@@ -302,6 +332,7 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         {
             var deleted = await ExecuteAsync($"DELETE FROM {table} WHERE card_id {CardMembership};", new { ids }).ConfigureAwait(false);
             Record(table, deleted: deleted);
+            progress?.Invoke($"{table}: {deleted} deleted");
             return deleted;
         }
 

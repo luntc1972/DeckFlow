@@ -63,6 +63,27 @@ public sealed partial class NonDeckCardFactPurgeTests
     [Fact]
     public Task SQLite_ArchiveAndLivePurge_DryRunApplyAndRepeat() => WithDatabaseAsync(false, VerifyPurgeAsync);
 
+    [Fact]
+    public Task SQLite_ProgressPreservesReportAndFollowsPurgeOrder() => WithDatabaseAsync(false, async (connection, info, directory) =>
+    {
+        await SeedPurgeAsync(connection, info);
+        var lists = LoadLists(directory);
+        var expected = await new NonDeckCardFactPurge(info).RunAsync(connection, lists, NonDeckCardFactPurgeMode.DryRun);
+        var messages = new List<string>();
+        var purge = new NonDeckCardFactPurge(info) { Progress = messages.Add };
+
+        var report = await purge.RunAsync(connection, lists, NonDeckCardFactPurgeMode.DryRun);
+
+        string[] phases = ["Reading eligibility", "Reading decks for fingerprints", "Scanning archive manifests", "Rolling back (dry run)"];
+        Assert.NotEmpty(messages);
+        Assert.Equal(phases, messages.Where(message => phases.Contains(message)));
+        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(report));
+
+        messages.Clear();
+        await purge.RunAsync(connection, lists, NonDeckCardFactPurgeMode.Apply, expected);
+        Assert.Contains("Committing", messages);
+    });
+
     /// <summary>Verifies dry-run, apply, and repeat behavior for archive and live purges on PostgreSQL.</summary>
     [CreatorSuppressionPostgresFact]
     public Task Postgres_ArchiveAndLivePurge_DryRunApplyAndRepeat() => WithDatabaseAsync(true, VerifyPurgeAsync);
