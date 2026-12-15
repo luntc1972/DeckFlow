@@ -25,6 +25,7 @@ public sealed record SpellbookCombo(
     int? ManaValueNeeded = null)
 {
     internal IReadOnlyList<SpellbookTemplateRequirement> TemplateRequirements { get; init; } = [];
+    /// <summary>Total quantity of unnamed template pieces the combo also needs (Spellbook <c>requires[]</c>).</summary>
     public int TemplateRequirementCount => TemplateRequirements.Sum(requirement => requirement.Quantity);
     internal bool HasTemplatePieces => TemplateRequirementCount > 0;
 }
