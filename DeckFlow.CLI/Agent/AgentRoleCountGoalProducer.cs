@@ -22,9 +22,15 @@ internal sealed class AgentRoleCountGoalProducer(
     public IReadOnlyList<AgentGoalKind> GoalKinds { get; init; } = [AgentGoalKind.RoleCount];
 
     /// <inheritdoc />
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
         AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
-        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken)
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken) =>
+        MeasureAsync(state, baseline, candidate, goalIndexes,
+            new AgentObservationRequestBudget(transportHandlerFactory, AgentCostTable.MaxDeckToolNestedRequests), cancellationToken);
+
+    internal async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
+        AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
+        IReadOnlyList<int> goalIndexes, AgentObservationRequestBudget budget, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var spec = state.RunSpec;
@@ -46,7 +52,6 @@ internal sealed class AgentRoleCountGoalProducer(
             return Omit("Sealed Scryfall CardName permission is required for role assignment.");
         }
 
-        var budget = new AgentObservationRequestBudget(transportHandlerFactory, AgentCostTable.MaxDeckToolNestedRequests);
         try
         {
             var snapshot = await ReadSnapshotAsync(cancellationToken);

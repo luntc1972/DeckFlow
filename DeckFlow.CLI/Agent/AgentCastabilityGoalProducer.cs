@@ -41,6 +41,8 @@ internal sealed class AgentCastabilityGoalProducer(
             return Omit("Sealed Scryfall CardId permission is required for castability.");
         }
 
+        // Why: A RoleCount rejection must not discard a successful Castability lookup on the same budget.
+        var blockedBeforeMeasurement = budget.BlockedRequest;
         var failureReason = "Castability card facts lookup failed.";
         try
         {
@@ -74,7 +76,7 @@ internal sealed class AgentCastabilityGoalProducer(
                     var fetched = await AgentObservationSession.FetchCardFactsAsync(
                         source, batch, includeRulings: false, countRequest: null, cancellationToken: cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (BudgetOmission(budget) is { } budgetOmission)
+                    if (BudgetOmission(budget, blockedBeforeMeasurement) is { } budgetOmission)
                     {
                         return Omit(budgetOmission);
                     }
@@ -125,7 +127,7 @@ internal sealed class AgentCastabilityGoalProducer(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return Omit(BudgetOmission(budget) ?? failureReason);
+            return Omit(BudgetOmission(budget, blockedBeforeMeasurement) ?? failureReason);
         }
 
         IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Omit(string reason)
@@ -137,8 +139,8 @@ internal sealed class AgentCastabilityGoalProducer(
         }
     }
 
-    private static string? BudgetOmission(AgentObservationRequestBudget budget) =>
+    private static string? BudgetOmission(AgentObservationRequestBudget budget, bool blockedBeforeMeasurement) =>
         budget.Exceeded ? "Observation request cap exceeded."
-        : budget.BlockedRequest ? AgentObservationRequestBudget.BlockedRequestReason
+        : budget.BlockedRequest && !blockedBeforeMeasurement ? AgentObservationRequestBudget.BlockedRequestReason
         : null;
 }
