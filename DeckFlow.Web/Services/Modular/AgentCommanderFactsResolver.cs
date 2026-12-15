@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 
@@ -177,13 +178,33 @@ public sealed class AgentCommanderFactsResolver(
             Keywords = card.Keywords?.ToArray(),
             Colors = ReadColors(raw),
             ColorIdentity = card.ColorIdentity?.ToArray(),
-            Legalities = card.Legalities is { Count: > 0 } legalities
-                ? new SortedDictionary<string, string>(legalities.ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal)
-                : null,
+            Legalities = ReadLegalities(card),
             Faces = faces,
             AlternateCostEvidence = ReadAlternateCostEvidence(oracle),
             Truncated = truncated,
         };
+    }
+
+    private static IReadOnlyDictionary<string, string>? ReadLegalities(ScryfallCard card)
+    {
+        const string commander = "commander";
+        var legalities = card.Legalities?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        string? upstream = legalities.GetValueOrDefault(commander);
+        // Why: Use the validator's placement-neutral ruleset decision for Commander card facts.
+        string? status = CommanderBanResolver.Default.Resolve(card.Name, upstreamCommanderStatus: upstream).Status switch
+        {
+            CommanderBanStatus.Banned => CommanderLegalityStatus.Banned,
+            CommanderBanStatus.Legal => CommanderLegalityStatus.Legal,
+            _ => upstream,
+        };
+
+        if (status is not null)
+        {
+            legalities[commander] = status;
+        }
+
+        return legalities.Count > 0 ? new SortedDictionary<string, string>(legalities, StringComparer.Ordinal) : null;
     }
 
     private static string? LimitText(string? text, ref bool truncated)

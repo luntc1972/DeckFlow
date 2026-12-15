@@ -266,6 +266,31 @@ public sealed class AgentCommanderFactsResolverTests
             });
     }
 
+    [Theory]
+    [InlineData("Mana Crypt", "legal", "banned")]
+    [InlineData("Griselbrand", "banned", "legal")]
+    public async Task Resolve_CommanderBanRuleset_OverridesOnlyCommanderLegality(
+        string name, string upstreamStatus, string expectedStatus)
+    {
+        var card = Card(OtherId) with
+        {
+            Name = name,
+            Legalities = new Dictionary<string, string>
+            {
+                ["commander"] = upstreamStatus,
+                ["legacy"] = "legal",
+                ["modern"] = "not_legal",
+            },
+        };
+        var resolver = new AgentCommanderFactsResolver(new FakeResolver([card]));
+
+        var facts = Assert.Single((await resolver.ResolveAsync([OtherId]))!);
+        var legalities = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(facts.Legalities);
+        Assert.Equal(expectedStatus, legalities["commander"]);
+        Assert.Equal("legal", legalities["legacy"]);
+        Assert.Equal("not_legal", legalities["modern"]);
+    }
+
     [Fact]
     public async Task Resolve_TextLengthCap_Truncates()
     {

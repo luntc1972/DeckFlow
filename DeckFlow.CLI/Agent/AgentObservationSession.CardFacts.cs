@@ -8,7 +8,7 @@ namespace DeckFlow.CLI.Agent;
 public sealed partial class AgentObservationSession
 {
     private const string CardFactsTool = "card-facts";
-    private const int CardFactsSchemaVersion = 2;
+    private const int CardFactsSchemaVersion = 3;
 
     // Why: Keep a single observation within one collection batch, including when all IDs miss the cache.
     private const int MaxCardFactsPerCall = AgentCostTable.MaxScryfallCollectionIds;
