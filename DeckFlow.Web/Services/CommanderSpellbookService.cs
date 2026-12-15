@@ -6,8 +6,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Polly;
 using Polly.Registry;
 using RestSharp;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Scryfall;
 
 namespace DeckFlow.Web.Services;
@@ -20,10 +22,11 @@ public sealed record SpellbookCombo(
     IReadOnlyList<string> Results,
     string Instructions,
     int? Popularity = null,
-    int? ManaValueNeeded = null,
-    int TemplateRequirementCount = 0)
+    int? ManaValueNeeded = null)
 {
     internal IReadOnlyList<SpellbookTemplateRequirement> TemplateRequirements { get; init; } = [];
+    public int TemplateRequirementCount => TemplateRequirements.Sum(requirement => requirement.Quantity);
+    internal bool HasTemplatePieces => TemplateRequirementCount > 0;
 }
 
 internal sealed record SpellbookTemplateRequirement(string? Name, int Quantity);
@@ -51,8 +54,8 @@ public sealed record CommanderSpellbookResult(
     IReadOnlyList<SpellbookCombo> IncludedCombos,
     IReadOnlyList<SpellbookAlmostCombo> AlmostIncludedCombos)
 {
-    /// <summary>Full set for combo detection when the display list is capped.</summary>
-    internal IReadOnlyList<SpellbookCombo>? AllIncludedCombos { get; init; }
+    /// <summary>Two-card combos selected from all included variants during parsing.</summary>
+    internal IReadOnlyList<TwoCardCombo>? TwoCardCombos { get; init; }
 }
 
 /// <summary>
@@ -277,22 +280,31 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return null;
         }
 
-        var included = results.TryGetProperty("included", out var inc)
-            ? ParseVariants(inc).ToList()
-            : [];
+        var included = new List<SpellbookCombo>();
+        var twoCardCombos = new List<TwoCardCombo>();
+        if (results.TryGetProperty("included", out var inc))
+        {
+            foreach (var combo in ParseVariants(inc))
+            {
+                if (included.Count < MaxIncluded)
+                {
+                    included.Add(combo);
+                }
+
+                if (SpellbookTwoCardCombos.CreateIfTwoCard(combo) is { } twoCardCombo)
+                {
+                    twoCardCombos.Add(twoCardCombo);
+                }
+            }
+        }
 
         var almostIncluded = results.TryGetProperty("almostIncluded", out var almost)
             ? ParseAlmostVariants(almost, deckCardKeys).Take(MaxAlmostIncluded).ToList()
             : [];
 
-        if (included.Count <= MaxIncluded)
+        return new CommanderSpellbookResult(included, almostIncluded)
         {
-            return new CommanderSpellbookResult(included, almostIncluded);
-        }
-
-        return new CommanderSpellbookResult(included.Take(MaxIncluded).ToArray(), almostIncluded)
-        {
-            AllIncludedCombos = included
+            TwoCardCombos = twoCardCombos
         };
     }
 
@@ -330,24 +342,16 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 ? mvVal
                 : null;
 
-            var requirements = ExtractTemplateRequirements(variant, out var requirementCount);
-            yield return new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded, requirementCount)
+            yield return new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded)
             {
-                TemplateRequirements = requirements
+                TemplateRequirements = ExtractTemplateRequirements(variant)
             };
         }
     }
 
-    private static IReadOnlyList<SpellbookTemplateRequirement> ExtractTemplateRequirements(
-        JsonElement variant, out int count)
+    private static IReadOnlyList<SpellbookTemplateRequirement> ExtractTemplateRequirements(JsonElement variant)
     {
-        count = 0;
         if (!variant.TryGetProperty("requires", out var requires) || requires.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        if (requires.GetArrayLength() == 0)
         {
             return [];
         }
@@ -355,27 +359,32 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         var requirements = new List<SpellbookTemplateRequirement>(requires.GetArrayLength());
         foreach (var requirement in requires.EnumerateArray())
         {
-            var isObject = requirement.ValueKind == JsonValueKind.Object;
-            var requiredQuantity = isObject
-                && requirement.TryGetProperty("quantity", out var quantity)
-                && quantity.ValueKind == JsonValueKind.Number
-                && quantity.TryGetInt32(out var value)
-                ? value
-                : 1;
-            var name = isObject
-                && requirement.TryGetProperty("template", out var template)
-                && template.ValueKind == JsonValueKind.Object
-                && template.TryGetProperty("name", out var templateName)
-                && templateName.ValueKind == JsonValueKind.String
-                ? templateName.GetString()
-                : null;
-
-            requirements.Add(new SpellbookTemplateRequirement(name, requiredQuantity));
-            count += requiredQuantity;
+            var quantity = ReadQuantity(requirement);
+            if (quantity > 0)
+            {
+                requirements.Add(new SpellbookTemplateRequirement(ReadTemplateName(requirement), quantity));
+            }
         }
 
         return requirements;
     }
+
+    private static int ReadQuantity(JsonElement requirement) =>
+        requirement.ValueKind == JsonValueKind.Object
+        && requirement.TryGetProperty("quantity", out var quantity)
+        && quantity.ValueKind == JsonValueKind.Number
+        && quantity.TryGetInt32(out var value)
+            ? value
+            : 1;
+
+    private static string? ReadTemplateName(JsonElement requirement) =>
+        requirement.ValueKind == JsonValueKind.Object
+        && requirement.TryGetProperty("template", out var template)
+        && template.ValueKind == JsonValueKind.Object
+        && template.TryGetProperty("name", out var name)
+        && name.ValueKind == JsonValueKind.String
+            ? name.GetString()
+            : null;
 
     private static IReadOnlyList<string>? ExtractMissingCardIdentity(JsonElement variant, string missingCard)
     {

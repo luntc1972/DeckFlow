@@ -15,7 +15,10 @@ public sealed class SpellbookTwoCardCombosTests
             IncludedCombos:
             [
                 new SpellbookCombo(
-                    ["Hullbreaker Horror", "Sol Ring"], ["Infinite mana"], "", TemplateRequirementCount: 1),
+                    ["Hullbreaker Horror", "Sol Ring"], ["Infinite mana"], "")
+                {
+                    TemplateRequirements = [new SpellbookTemplateRequirement("Additional permanent", 1)]
+                },
                 expected,
                 new SpellbookCombo(["Card A", "Card B", "Card C"], ["Infinite mana"], ""),
             ],

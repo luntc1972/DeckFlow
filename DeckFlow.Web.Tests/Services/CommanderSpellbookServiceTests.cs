@@ -83,8 +83,8 @@ public sealed class CommanderSpellbookServiceTests
     [InlineData("[{}]", 1)]
     [InlineData("""[{"quantity":1.5}]""", 1)]
     [InlineData("""[{"quantity":"2"}]""", 1)]
-    [InlineData("""[{"quantity":2},{}]""", 3)]
-    public void ParseResponse_RequiresQuantities_PopulatesTemplateRequirementCount(
+    [InlineData("""[{"quantity":2},{},{"quantity":-1}]""", 3)]
+    public void ParseResponse_RequiresQuantities_DerivesTemplateRequirementCount(
         string? requirementsJson, int expectedCount)
     {
         var requirementsProperty = requirementsJson is null ? "" : $", \"requires\": {requirementsJson}";

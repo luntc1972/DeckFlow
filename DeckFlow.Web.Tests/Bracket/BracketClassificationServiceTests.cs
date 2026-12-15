@@ -193,8 +193,10 @@ public sealed class BracketClassificationServiceTests
                 new SpellbookCombo(
                     ["Hullbreaker Horror", "Sol Ring"],
                     ["Infinite mana"],
-                    "Cast an additional permanent to start the loop.",
-                    TemplateRequirementCount: 1),
+                    "Cast an additional permanent to start the loop.")
+                {
+                    TemplateRequirements = [new SpellbookTemplateRequirement("Additional permanent", 1)]
+                },
             ],
             AlmostIncludedCombos: []);
 

@@ -1093,19 +1093,8 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         var builder = new StringBuilder();
         builder.AppendLine("Commander Spellbook combo reference (verified data — use this when answering combo questions):");
 
-        var completeCombos = new List<SpellbookCombo>();
-        var conditionalCombos = new List<SpellbookCombo>();
-        foreach (var combo in result.IncludedCombos)
-        {
-            if (combo.TemplateRequirements.Count > 0 || combo.TemplateRequirementCount != 0)
-            {
-                conditionalCombos.Add(combo);
-            }
-            else
-            {
-                completeCombos.Add(combo);
-            }
-        }
+        var completeCombos = result.IncludedCombos.Where(combo => !combo.HasTemplatePieces).ToArray();
+        var conditionalCombos = result.IncludedCombos.Where(combo => combo.HasTemplatePieces).ToArray();
 
         AppendIncludedCombos("COMPLETE COMBOS IN THIS DECK", completeCombos);
         AppendIncludedCombos("CONDITIONAL COMBOS (required pieces unconfirmed)", conditionalCombos, conditional: true);
@@ -1143,10 +1132,8 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
                 builder.AppendLine($"{i + 1}. Cards: {string.Join(" + ", combo.CardNames)}");
                 if (conditional)
                 {
-                    var requirements = combo.TemplateRequirements.Count > 0
-                        ? string.Join(", ", combo.TemplateRequirements.Select(requirement =>
-                            $"{requirement.Quantity} × {requirement.Name ?? "unspecified template piece"}"))
-                        : $"{combo.TemplateRequirementCount} × unspecified template piece";
+                    var requirements = string.Join(", ", combo.TemplateRequirements.Select(requirement =>
+                        $"{requirement.Quantity} × {requirement.Name ?? "unspecified template piece"}"));
                     builder.AppendLine($"   Requires: {requirements}");
                 }
 

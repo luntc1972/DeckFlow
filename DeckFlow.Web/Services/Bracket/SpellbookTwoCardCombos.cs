@@ -10,9 +10,14 @@ internal static class SpellbookTwoCardCombos
     /// </summary>
     internal static IReadOnlyList<TwoCardCombo>? Select(CommanderSpellbookResult? result)
     {
-        var included = result?.AllIncludedCombos ?? result?.IncludedCombos;
-        return included?.Where(combo => combo.CardNames.Count == 2 && combo.TemplateRequirementCount == 0)
-            .Select(combo => new TwoCardCombo(combo.CardNames, combo.Results))
+        return result?.TwoCardCombos ?? result?.IncludedCombos
+            .Select(CreateIfTwoCard)
+            .OfType<TwoCardCombo>()
             .ToList();
     }
+
+    internal static TwoCardCombo? CreateIfTwoCard(SpellbookCombo combo) =>
+        combo.CardNames.Count == 2 && !combo.HasTemplatePieces
+            ? new TwoCardCombo(combo.CardNames, combo.Results)
+            : null;
 }

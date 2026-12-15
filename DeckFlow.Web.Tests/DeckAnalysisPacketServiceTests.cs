@@ -2026,12 +2026,47 @@ Commander
 
         var result = CommanderSpellbookService.ParseResponse(json, ["Hullbreaker Horror", "Sol Ring", "Island"]);
 
-        var reference = DeckAnalysisPacketService.BuildComboReferenceText(result);
+        var expected = string.Join(Environment.NewLine,
+            "Commander Spellbook combo reference (verified data — use this when answering combo questions):",
+            "",
+            "CONDITIONAL COMBOS (required pieces unconfirmed) (1):",
+            "1. Cards: Hullbreaker Horror + Sol Ring",
+            "   Requires: 1 × Permanent castable for one colorless mana or less",
+            "   Result: Infinite mana");
+        Assert.Equal(expected, DeckAnalysisPacketService.BuildComboReferenceText(result));
+    }
 
-        Assert.Contains("CONDITIONAL COMBOS", reference);
-        Assert.DoesNotContain("COMPLETE COMBOS", reference);
-        Assert.Contains("Cards: Hullbreaker Horror + Sol Ring", reference);
-        Assert.Contains("Requires: 1 × Permanent castable for one colorless mana or less", reference);
+    [Fact]
+    public void ZeroQuantityRequirement_IsIgnoredByTwoCardSelectionAndComboReference()
+    {
+        const string json = """
+            {
+              "results": {
+                "included": [
+                  {
+                    "uses": [{"card": {"name": "Isochron Scepter"}}, {"card": {"name": "Dramatic Reversal"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}],
+                    "requires": [{"template": {"name": "Unused template"}, "quantity": 0}]
+                  }
+                ]
+              }
+            }
+            """;
+
+        var result = CommanderSpellbookService.ParseResponse(json, ["Isochron Scepter", "Dramatic Reversal"]);
+
+        var twoCardCombos = SpellbookTwoCardCombos.Select(result);
+        Assert.NotNull(twoCardCombos);
+        var combo = Assert.Single(twoCardCombos);
+        Assert.Equal(new[] { "Isochron Scepter", "Dramatic Reversal" }, combo.CardNames);
+
+        var expected = string.Join(Environment.NewLine,
+            "Commander Spellbook combo reference (verified data — use this when answering combo questions):",
+            "",
+            "COMPLETE COMBOS IN THIS DECK (1):",
+            "1. Cards: Isochron Scepter + Dramatic Reversal",
+            "   Result: Infinite mana");
+        Assert.Equal(expected, DeckAnalysisPacketService.BuildComboReferenceText(result));
     }
 
     /// <summary>
