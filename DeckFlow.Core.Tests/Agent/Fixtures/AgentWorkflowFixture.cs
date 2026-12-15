@@ -57,6 +57,9 @@ internal sealed class AgentWorkflowFixture : IDisposable
     internal string StatePath => System.IO.Path.Combine(_root, "agent-runs", RunId, "state.json");
     internal AgentRevisionWorkflow Workflow => new(Store, new AgentDeckValidator(Catalog, Catalog, ReadCatalog), Catalog.Names);
 
+    internal AgentRevisionWorkflow WorkflowWithGoalEvidence(IAgentGoalEvidenceProducer producer) =>
+        new(Store, new AgentDeckValidator(Catalog, Catalog, ReadCatalog), Catalog.Names, producer);
+
     internal static Guid Id(int value) => new(value, 0, 0, new byte[8]);
 
     internal static AgentCardQuantity Card(Guid id, int quantity = 1, AgentZone zone = AgentZone.MainDeck) =>

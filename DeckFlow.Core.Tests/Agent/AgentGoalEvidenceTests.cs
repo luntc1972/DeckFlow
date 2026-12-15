@@ -1,0 +1,312 @@
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Tests.Agent.Fixtures;
+using Xunit;
+using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
+
+namespace DeckFlow.Core.Tests.Agent;
+
+public sealed class AgentGoalEvidenceTests
+{
+    [Fact]
+    public async Task Preview_WithProducer_StoresBaselineAndCandidate()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var preview = Value(await PreviewAsync(run, producer));
+
+        run.Reopen();
+        var state = run.State;
+        var baseline = preview.Baseline.Revision;
+        var candidate = preview.Candidate.Revision;
+        var before = Assert.IsType<AgentEvidence<AgentGoalObservation>>(state.GoalMeasurements[baseline.RevisionId][0].Evidence);
+        var after = Assert.IsType<AgentEvidence<AgentGoalObservation>>(state.GoalMeasurements[candidate.RevisionId][0].Evidence);
+        var request = EvaluationRequest(run, preview);
+
+        Assert.Equal("goal-role-count", after.Tool);
+        Assert.Equal("local", after.Fingerprint.Source);
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(request, baseline, before));
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(request, candidate, after));
+        Assert.Null(AgentEvaluationEvidence.Compare(before, after));
+        Assert.Equal(AgentGoalEvaluationStatus.Improved, Assert.Single(preview.Evaluation.Goals).Status);
+    }
+
+    [Fact]
+    public void Preview_NoProducer_BehaviorUnchanged()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var preview = run.Preview([Card(Id(4))], [Card(Island)]);
+
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, Assert.Single(preview.Evaluation.Goals).Status);
+        Assert.Empty(run.State.GoalMeasurements);
+        Assert.Equal(0, run.State.GetChargedCost().Observations);
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
+    }
+
+    [Fact]
+    public async Task Preview_CallerEvidence_WinsOverProduced()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var baseline = AgentGoalEvidenceProducerFixture.Evidence(run.Spec, run.Initial, 0, 2);
+        var caller = CallerEvidence(baseline);
+        var preview = Value(await PreviewAsync(run, producer, caller));
+        Assert.Equal(baseline.EvidenceId, preview.Baseline.GoalEvidence[0].EvidenceId);
+        Assert.Equal(AgentGoalEvaluationStatus.Neutral, Assert.Single(preview.Evaluation.Goals).Status);
+
+        var candidate = AgentGoalEvidenceProducerFixture.Evidence(run.Spec, preview.Candidate.Revision, 0, 3);
+        var evaluated = run.Evaluate(preview, caller, CallerEvidence(candidate));
+        Assert.Equal(baseline.EvidenceId, evaluated.Baseline.GoalEvidence[0].EvidenceId);
+        Assert.Equal(candidate.EvidenceId, evaluated.Candidate.GoalEvidence[0].EvidenceId);
+        Assert.Equal(AgentGoalEvaluationStatus.Improved, Assert.Single(evaluated.Evaluation.Goals).Status);
+        Assert.NotEqual(candidate.EvidenceId, run.State.GoalMeasurements[candidate.DeckRevisionId][0].Evidence!.EvidenceId);
+    }
+
+    [Fact]
+    public async Task Preview_OneMeasurement_OneObservation()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount(), new AgentGoal
+        {
+            Kind = AgentGoalKind.Castability,
+            Unit = AgentGoalUnit.PercentagePoints
+        }));
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var preview = Value(await PreviewAsync(run, producer));
+
+        Assert.Equal(1, producer.Calls);
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
+        Assert.Equal("goal-castability", preview.Candidate.GoalEvidence[1].Tool);
+        Assert.All(preview.Evaluation.Goals, goal => Assert.Equal(AgentGoalEvaluationStatus.Improved, goal.Status));
+    }
+
+    [Fact]
+    public async Task Preview_ObservationsExhausted_SucceedsGoalsUnknown()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var limit = run.Spec.Authorization.Budget.Limits.Observations;
+        for (var index = 0; index < limit; index++)
+        {
+            var reservation = Value(run.Store.Reserve(run.RunId, AgentOperation.Observe));
+            Value(run.Store.Complete(run.RunId, reservation.ReservationId, AgentReservationStatus.Failed));
+        }
+
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var preview = Value(await PreviewAsync(run, producer));
+
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, Assert.Single(preview.Evaluation.Goals).Status);
+        Assert.Equal(0, producer.Calls);
+        Assert.Equal(limit, run.State.GetChargedCost().Observations);
+        Assert.Equal(limit + 1, run.State.Reservations.Count);
+        Assert.Empty(run.State.GoalMeasurements);
+    }
+
+    [Fact]
+    public async Task GoalMeasurement_FailedOrCancelled_ChargedNothingWritten()
+    {
+        foreach (var cancel in new[] { false, true })
+        {
+            using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+            using var cancellation = new CancellationTokenSource();
+            var producer = new AgentGoalEvidenceProducerFixture
+            {
+                OnMeasure = cancel
+                    ? cancellation.Cancel
+                    : () => throw new InvalidOperationException("Producer failed.")
+            };
+            if (cancel)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => PreviewAsync(run, producer, cancellationToken: cancellation.Token));
+            }
+            else
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => PreviewAsync(run, producer));
+            }
+
+            run.Reopen();
+            var state = run.State;
+            var reservation = Assert.Single(state.Reservations, entry => entry.Operation == AgentOperation.Observe);
+            Assert.Equal(AgentReservationStatus.Failed, reservation.Status);
+            Assert.Equal(1, state.GetChargedCost().Observations);
+            Assert.Equal(1, producer.Calls);
+            Assert.Empty(state.GoalMeasurements);
+        }
+    }
+
+    [Fact]
+    public async Task GoalMeasurement_SealedGoalIndexParameter_NoCollision()
+    {
+        var request = GoalRequest(new AgentGoal { Kind = AgentGoalKind.DeckCount, Unit = AgentGoalUnit.Count }, RoleCount());
+        using var run = new AgentWorkflowFixture(request with
+        {
+            ToolSettings = request.ToolSettings with { Parameters = new Dictionary<string, string> { ["goalIndex"] = "77" } }
+        });
+        var preview = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
+
+        var measurements = run.State.GoalMeasurements[preview.Candidate.Revision.RevisionId];
+        var measured = Assert.Single(measurements);
+        Assert.Equal(1, measured.Key);
+        var evidence = Assert.IsType<AgentEvidence<AgentGoalObservation>>(measured.Value.Evidence);
+        Assert.Equal("77", Assert.Single(evidence.Settings.Parameters).Value);
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(EvaluationRequest(run, preview), preview.Candidate.Revision, evidence));
+    }
+
+    [Fact]
+    public async Task Preview_CacheHitWithUnknown_Remeasures()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var producer = new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true };
+        var first = Value(await PreviewAsync(run, producer));
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, Assert.Single(first.Evaluation.Goals).Status);
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+
+        var second = Value(await PreviewAsync(run, producer));
+        Assert.Equal(first.Id, second.Id);
+        Assert.Equal(first.Candidate.Revision.RevisionId, second.Candidate.Revision.RevisionId);
+        Assert.Equal(AgentGoalEvaluationStatus.Improved, Assert.Single(second.Evaluation.Goals).Status);
+        Assert.All(run.State.GoalMeasurements.Values, goals => Assert.Null(goals[0].OmissionReason));
+
+        Value(await PreviewAsync(run, producer));
+        Assert.Equal(2, producer.Calls);
+        Assert.Equal(2, run.State.GetChargedCost().Observations);
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
+    }
+
+    [Fact]
+    public async Task Preview_StaleReplay_MeasuredEvidenceAndChargesUnchanged()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var producer = new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true };
+        var first = Value(await PreviewAsync(run, producer));
+        var winner = Value(await PreviewAsync(run, producer, addition: Id(5)));
+        Assert.Equal(winner.Candidate.Revision.RevisionId, run.Apply(winner).CurrentRevisionId);
+        var beforeReplay = File.ReadAllBytes(run.StatePath);
+        var charged = run.State.GetChargedCost();
+
+        var replayed = Value(await PreviewAsync(run, producer));
+        Assert.Equal(first.Id, replayed.Id);
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, Assert.Single(replayed.Evaluation.Goals).Status);
+        Assert.Equal(2, producer.Calls);
+        Assert.Equal(charged, run.State.GetChargedCost());
+        Assert.Equal(beforeReplay, File.ReadAllBytes(run.StatePath));
+    }
+
+    [Fact]
+    public void GoalMeasurement_ImportTarget_WritesPairAtomically()
+    {
+        using var run = new AgentWorkflowFixture(Request(AgentMode.Analyze, Deck(100)) with { Goals = [RoleCount()] });
+        var import = Value(run.Store.ImportAnalyzeVersion(run.RunId, Deck(100, Card(Id(4))), run.Catalog.Names));
+        var target = new AgentGoalMeasurementTarget
+        {
+            BaselineRevisionId = run.Initial.RevisionId,
+            CandidateRevisionId = import.RevisionId
+        };
+
+        var wrongTarget = run.Store.ReserveGoalMeasurement(run.RunId, target with { BaselineRevisionId = Id(5) }, AgentProvider.Local);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, wrongTarget.Error);
+        Assert.Equal(0, run.State.GetChargedCost().Observations);
+        var reservation = Value(run.Store.ReserveGoalMeasurement(run.RunId, target, AgentProvider.Local));
+
+        var pair = AgentGoalEvidenceProducerFixture.Pair(run.Spec, run.Initial, import, [0]);
+        var wrongPair = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>(pair)
+        {
+            [import.RevisionId] = new Dictionary<int, AgentGoalMeasurement>
+            {
+                [0] = new()
+                {
+                    Evidence = AgentGoalEvidenceProducerFixture.Evidence(run.Spec, import with { RevisionId = Id(5) }, 0, 2)
+                }
+            }
+        };
+        var rejected = run.Store.CompleteGoalMeasurement(run.RunId, reservation.ReservationId, wrongPair);
+        Assert.Equal(AgentErrorCode.InvalidRunInput, rejected.Error);
+        Assert.Empty(run.State.GoalMeasurements);
+        Assert.Equal(AgentReservationStatus.Pending, run.State.Reservations[^1].Status);
+        Value(run.Store.CompleteGoalMeasurement(run.RunId, reservation.ReservationId, pair));
+
+        run.Reopen();
+        var state = run.State;
+        Assert.Equal(2, state.GoalMeasurements.Count);
+        Assert.Equal(pair[run.Initial.RevisionId][0].Evidence!.EvidenceId, state.GoalMeasurements[run.Initial.RevisionId][0].Evidence!.EvidenceId);
+        Assert.Equal(pair[import.RevisionId][0].Evidence!.EvidenceId, state.GoalMeasurements[import.RevisionId][0].Evidence!.EvidenceId);
+        Assert.Equal(AgentReservationStatus.Succeeded, state.Reservations.Single(entry => entry.ReservationId == reservation.ReservationId).Status);
+        Assert.Equal(1, state.GetChargedCost().Observations);
+    }
+
+    [Fact]
+    public async Task Preview_NoProducerKindGoals_NoObservation()
+    {
+        foreach (var kind in new[] { AgentGoalKind.StrategicAssessment, AgentGoalKind.RequiredPackage })
+        {
+            using var run = new AgentWorkflowFixture(GoalRequest(new AgentGoal { Kind = kind, Subject = "Unverified" }));
+            var producer = new AgentGoalEvidenceProducerFixture();
+            var preview = Value(await PreviewAsync(run, producer));
+
+            Assert.Equal(AgentGoalEvaluationStatus.Unknown, Assert.Single(preview.Evaluation.Goals).Status);
+            Value(await PreviewAsync(run, producer));
+            Assert.Equal(0, producer.Calls);
+            Assert.Equal(0, run.State.GetChargedCost().Observations);
+        }
+    }
+
+    [Fact]
+    public async Task Preview_OutOfPoolCandidate_NoMeasurement()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()) with
+        {
+            PoolMode = AgentPoolMode.OriginalOnly,
+            ApproveAllLegal = false
+        });
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var preview = Value(await PreviewAsync(run, producer));
+
+        Assert.Contains(preview.Candidate.Validation.Failures, failure => failure.Reason == AgentDeckValidationReason.Pool);
+        Value(await PreviewAsync(run, producer));
+        Assert.Equal(0, producer.Calls);
+        Assert.Equal(0, run.State.GetChargedCost().Observations);
+    }
+
+    [Fact]
+    public async Task Evaluate_OmissionReason_ReportedForGoal()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var producer = new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true };
+        var preview = Value(await PreviewAsync(run, producer));
+
+        run.Reopen();
+        var evaluated = run.Evaluate(preview, null, null);
+        var goal = Assert.Single(evaluated.Evaluation.Goals);
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, goal.Status);
+        Assert.Contains(AgentGoalEvidenceProducerFixture.Omission, goal.Reason, StringComparison.Ordinal);
+    }
+
+    private static AgentRunInitRequest GoalRequest(params AgentGoal[] goals) =>
+        Request(AgentMode.Tune, Deck(100)) with { Goals = goals };
+
+    private static AgentGoal RoleCount() =>
+        new() { Kind = AgentGoalKind.RoleCount, Unit = AgentGoalUnit.Count, Subject = "draw" };
+
+    private static Task<AgentRunStoreResult<AgentRevisionPreview>> PreviewAsync(
+        AgentWorkflowFixture run, AgentGoalEvidenceProducerFixture producer, AgentRevisionEvidence? baselineEvidence = null,
+        Guid? addition = null, CancellationToken cancellationToken = default) =>
+        run.WorkflowWithGoalEvidence(producer).PreviewAsync(run.RunId, new AgentRevisionChangeSet
+        {
+            BaseRevisionId = run.Initial.RevisionId,
+            Adds = [Card(addition ?? Id(4))],
+            Removes = [Card(Island)]
+        }, baselineEvidence, rationale: null, resolveCards: null, cancellationToken);
+
+    private static AgentRevisionEvidence CallerEvidence(AgentEvidence<AgentGoalObservation> evidence) =>
+        new() { Goals = new Dictionary<int, AgentEvidence<AgentGoalObservation>> { [0] = evidence } };
+
+    private static AgentEvaluationRequest EvaluationRequest(AgentWorkflowFixture run, AgentRevisionPreview preview) =>
+        new()
+        {
+            Spec = run.Spec,
+            Baseline = preview.Baseline,
+            Candidate = preview.Candidate,
+            EvidenceWindowStart = run.Spec.Authorization.Budget.StartedAt,
+            EvidenceWindowEnd = Now,
+            EvaluatedAt = Now
+        };
+}
