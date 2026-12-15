@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>A durable charge against a run's sealed budget.</summary>
@@ -22,5 +24,6 @@ public sealed record AgentReservation
     public string? PreviewKey { get; init; }
 
     /// <summary>Gets the revision pair bound to a goal measurement reservation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AgentGoalMeasurementTarget? GoalMeasurementTarget { get; init; }
 }

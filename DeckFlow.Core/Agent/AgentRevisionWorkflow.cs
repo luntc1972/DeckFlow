@@ -4,6 +4,7 @@ namespace DeckFlow.Core.Agent;
 /// <param name="store">The authoritative local run _store.</param>
 /// <param name="validator">The deck validator backed by local legality and catalog snapshots.</param>
 /// <param name="canonicalNames">The local canonical ID-to-name lookup.</param>
+/// <param name="goalEvidenceProducer">Optional producer for preview goal measurements.</param>
 public sealed partial class AgentRevisionWorkflow(
     AgentRunStore store, AgentDeckValidator validator, IReadOnlyDictionary<Guid, string> canonicalNames,
     IAgentGoalEvidenceProducer? goalEvidenceProducer = null)

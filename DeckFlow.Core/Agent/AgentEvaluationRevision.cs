@@ -1,12 +1,16 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>A revision and the evidence supplied for it by the caller.</summary>
 public sealed record AgentEvaluationRevision
 {
     /// <summary>Gets the caller's original goal evidence when the assessed map includes measurements.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int, AgentEvidence<AgentGoalObservation>>? CallerGoalEvidence { get; init; }
 
     /// <summary>Gets producer omission reasons for goals without caller evidence.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int, string>? GoalEvidenceOmissions { get; init; }
 
     /// <summary>The exact deck and intent revisions being evaluated.</summary>

@@ -47,7 +47,9 @@ public sealed partial class AgentRevisionWorkflow
             cancellationToken.ThrowIfCancellationRequested();
             var measurements = await producer.MeasureAsync(state, baseline, candidate, indexes, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            completed = _store.CompleteGoalMeasurement(runId, reservationId, measurements);
+            completed = measurements.Values.All(goals => goals.Count == indexes.Length && indexes.All(goals.ContainsKey))
+                ? _store.CompleteGoalMeasurement(runId, reservationId, measurements)
+                : Fail<AgentRunState>(AgentErrorCode.InvalidRunInput, "Goal measurement results must match the requested indexes.");
         }
         catch
         {
