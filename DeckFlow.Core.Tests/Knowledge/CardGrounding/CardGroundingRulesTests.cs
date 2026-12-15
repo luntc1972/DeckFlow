@@ -43,10 +43,10 @@ public sealed class CardGroundingRulesTests
     }
 
     /// <summary>
-    /// Verifies Commander legality fails closed when the commander key is absent.
+    /// Preserves the current answer for a Mountain with no Commander entry (plan test 4a).
     /// </summary>
     [Fact]
-    public void IsLegalForCommander_ReturnsFalseWhenCommanderEntryIsMissing()
+    public void IsLegalForCommander_MountainWithoutCommanderStatus_ReturnsFalse()
     {
         IReadOnlyDictionary<string, string> legalities = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -56,6 +56,18 @@ public sealed class CardGroundingRulesTests
         var result = CardGroundingRules.IsLegalForCommander(legalities);
 
         Assert.False(result);
+    }
+
+    /// <summary>Preserves the current answer for a Mountain reported as not legal (plan test 4a).</summary>
+    [Fact]
+    public void IsLegalForCommander_MountainWithNotLegalCommanderStatus_ReturnsFalse()
+    {
+        IReadOnlyDictionary<string, string> legalities = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["commander"] = "not_legal",
+        };
+
+        Assert.False(CardGroundingRules.IsLegalForCommander(legalities));
     }
 
     /// <summary>

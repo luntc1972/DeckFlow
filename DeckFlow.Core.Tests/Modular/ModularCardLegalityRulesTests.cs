@@ -26,11 +26,25 @@ public sealed class ModularCardLegalityRulesTests
         Assert.Null(ModularCardLegalityRules.CreateFacts(null, [], [], null));
     }
 
-    /// <summary>Verifies mapping rejects absent Commander status.</summary>
+    /// <summary>Preserves the current answer for a Mountain with no Commander entry (plan test 4a).</summary>
     [Fact]
-    public void CreateFacts_MissingCommanderKey_ReturnsNull()
+    public void CreateFacts_MountainWithoutCommanderStatus_ReturnsNull()
     {
-        Assert.Null(ModularCardLegalityRules.CreateFacts(null, [], [], new Dictionary<string, string> { ["modern"] = "legal" }));
+        var facts = ModularCardLegalityRules.CreateFacts("Basic Land — Mountain", [], ["R"],
+            new Dictionary<string, string> { ["modern"] = "legal" });
+
+        Assert.Null(facts);
+    }
+
+    /// <summary>Preserves the ban fact for a Mountain reported as not legal (plan test 4a).</summary>
+    [Fact]
+    public void CreateFacts_MountainWithNotLegalCommanderStatus_ReportsBanned()
+    {
+        var facts = ModularCardLegalityRules.CreateFacts("Basic Land — Mountain", [], ["R"],
+            new Dictionary<string, string> { ["commander"] = "not_legal" });
+
+        Assert.NotNull(facts);
+        Assert.True(facts.IsBanned);
     }
 
     /// <summary>Verifies mapping rejects unrecognized Commander status.</summary>
