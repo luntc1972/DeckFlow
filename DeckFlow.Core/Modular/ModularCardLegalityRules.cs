@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Knowledge.CardGrounding;
 
 namespace DeckFlow.Core.Modular;
@@ -7,17 +8,21 @@ namespace DeckFlow.Core.Modular;
 public static partial class ModularCardLegalityRules
 {
     /// <summary>Creates known Commander legality facts, or returns null for incomplete data or an unreadable copy cap.</summary>
-    public static ModularCardLegalityFacts? CreateFacts(string? typeLine, IReadOnlyList<string?> oracleTexts,
-        IReadOnlyList<string>? colorIdentity, IReadOnlyDictionary<string, string>? legalities)
+    public static ModularCardLegalityFacts? CreateFacts(string cardName, string? typeLine, IReadOnlyList<string?> oracleTexts,
+        IReadOnlyList<string>? colorIdentity, IReadOnlyDictionary<string, string>? legalities, CommanderBanResolver? banResolver = null)
     {
-        if (legalities is null || !legalities.TryGetValue("commander", out var status))
+        var status = legalities?.GetValueOrDefault("commander");
+        bool? banned = (banResolver ?? CommanderBanResolver.Default).Resolve(cardName, upstreamCommanderStatus: status).Status switch
         {
-            return null;
-        }
+            CommanderBanStatus.Banned => true,
+            CommanderBanStatus.Legal => false,
+            _ when string.Equals(status, "banned", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(status, "not_legal", StringComparison.OrdinalIgnoreCase) => true,
+            _ when string.Equals(status, "legal", StringComparison.OrdinalIgnoreCase) => false,
+            _ => null,
+        };
 
-        var banned = string.Equals(status, "banned", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(status, "not_legal", StringComparison.OrdinalIgnoreCase);
-        if (!banned && !string.Equals(status, "legal", StringComparison.OrdinalIgnoreCase))
+        if (banned is null)
         {
             return null;
         }
@@ -50,7 +55,7 @@ public static partial class ModularCardLegalityRules
         return new ModularCardLegalityFacts
         {
             ColorIdentity = Array.AsReadOnly(colorIdentity.ToArray()),
-            IsBanned = banned,
+            IsBanned = banned.Value,
             IsSingletonExempt = unlimitedCopies || maxCopies is not null,
             MaxCopies = maxCopies,
         };

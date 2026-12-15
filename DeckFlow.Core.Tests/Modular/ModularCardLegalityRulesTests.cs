@@ -23,14 +23,14 @@ public sealed class ModularCardLegalityRulesTests
     [Fact]
     public void CreateFacts_MissingLegalities_ReturnsNull()
     {
-        Assert.Null(ModularCardLegalityRules.CreateFacts(null, [], [], null));
+        Assert.Null(ModularCardLegalityRules.CreateFacts("Mountain", null, [], [], null));
     }
 
     /// <summary>Preserves the current answer for a Mountain with no Commander entry (plan test 4a).</summary>
     [Fact]
     public void CreateFacts_MountainWithoutCommanderStatus_ReturnsNull()
     {
-        var facts = ModularCardLegalityRules.CreateFacts("Basic Land — Mountain", [], ["R"],
+        var facts = ModularCardLegalityRules.CreateFacts("Mountain", "Basic Land — Mountain", [], ["R"],
             new Dictionary<string, string> { ["modern"] = "legal" });
 
         Assert.Null(facts);
@@ -40,7 +40,7 @@ public sealed class ModularCardLegalityRulesTests
     [Fact]
     public void CreateFacts_MountainWithNotLegalCommanderStatus_ReportsBanned()
     {
-        var facts = ModularCardLegalityRules.CreateFacts("Basic Land — Mountain", [], ["R"],
+        var facts = ModularCardLegalityRules.CreateFacts("Mountain", "Basic Land — Mountain", [], ["R"],
             new Dictionary<string, string> { ["commander"] = "not_legal" });
 
         Assert.NotNull(facts);
@@ -48,6 +48,28 @@ public sealed class ModularCardLegalityRulesTests
     }
 
     /// <summary>Verifies mapping rejects unrecognized Commander status.</summary>
+    [Fact]
+    public void CreateFacts_GriselbrandWithUpstreamBan_ReportsLegal()
+    {
+        var facts = ModularCardLegalityRules.CreateFacts("Griselbrand", "Legendary Creature", [], ["B"],
+            new Dictionary<string, string> { ["commander"] = "banned" });
+
+        Assert.NotNull(facts);
+        Assert.False(facts.IsBanned);
+    }
+
+    [Theory]
+    [InlineData("legal")]
+    [InlineData(null)]
+    public void CreateFacts_ManaCryptWithLegalOrMissingStatus_ReportsBanned(string? status)
+    {
+        var legalities = status is null ? null : new Dictionary<string, string> { ["commander"] = status };
+        var facts = ModularCardLegalityRules.CreateFacts("Mana Crypt", "Artifact", [], [], legalities);
+
+        Assert.NotNull(facts);
+        Assert.True(facts.IsBanned);
+    }
+
     [Fact]
     public void CreateFacts_UnknownStatus_ReturnsNull()
     {
@@ -58,14 +80,14 @@ public sealed class ModularCardLegalityRulesTests
     [Fact]
     public void CreateFacts_NullColorIdentity_ReturnsNull()
     {
-        Assert.Null(ModularCardLegalityRules.CreateFacts(null, [], null, new Dictionary<string, string> { ["commander"] = "legal" }));
+        Assert.Null(ModularCardLegalityRules.CreateFacts("Mountain", null, [], null, new Dictionary<string, string> { ["commander"] = "legal" }));
     }
 
     /// <summary>Verifies Fire // Ice retains both colors.</summary>
     [Fact]
     public void CreateFacts_SplitCardIdentity_PassesThrough()
     {
-        var facts = ModularCardLegalityRules.CreateFacts("Instant // Instant", [], ["R", "U"],
+        var facts = ModularCardLegalityRules.CreateFacts("Fire // Ice", "Instant // Instant", [], ["R", "U"],
             new Dictionary<string, string> { ["commander"] = "legal" });
 
         Assert.NotNull(facts);
@@ -155,6 +177,6 @@ public sealed class ModularCardLegalityRulesTests
 
     private static ModularCardLegalityFacts? CreateFacts(string? typeLine = null,
         IReadOnlyList<string?>? oracleTexts = null, string status = "legal")
-        => ModularCardLegalityRules.CreateFacts(typeLine, oracleTexts ?? [], [],
+        => ModularCardLegalityRules.CreateFacts("Test Card", typeLine, oracleTexts ?? [], [],
             new Dictionary<string, string> { ["commander"] = status });
 }

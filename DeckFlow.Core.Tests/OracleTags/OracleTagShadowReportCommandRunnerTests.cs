@@ -38,6 +38,44 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Index, Map, Staples, Output, Path.Combine(_root, "cache"), false, examples,
         _client, TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None);
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not_legal")]
+    public async Task Run_OrdinaryCardWithoutLegalCommanderStatus_ExcludesFromCommanderPool(string? status)
+    {
+        await AssertCommanderPoolAsync("Opt", status, expectedCount: 1);
+    }
+
+    [Fact]
+    public async Task Run_GriselbrandWithUpstreamBan_IncludesInCommanderPool()
+    {
+        await AssertCommanderPoolAsync("Griselbrand", "banned", expectedCount: 2);
+    }
+
+    [Theory]
+    [InlineData("legal")]
+    [InlineData(null)]
+    public async Task Run_ManaCryptWithLegalOrMissingStatus_ExcludesFromCommanderPool(string? status)
+    {
+        await AssertCommanderPoolAsync("Mana Crypt", status, expectedCount: 1);
+    }
+
+    private async Task AssertCommanderPoolAsync(string name, string? status, int expectedCount)
+    {
+        _client.ExtraLine = JsonSerializer.Serialize(new
+        {
+            name,
+            oracle_id = Guid.NewGuid(),
+            type_line = "Instant",
+            legalities = status is null ? null : new { commander = status }
+        });
+
+        Assert.Equal(0, await Run());
+
+        var markdown = File.ReadAllText(Path.Combine(Output, "report.md"));
+        Assert.Contains($"## Commander-legal\nCards: {expectedCount}\n", markdown);
+    }
+
     [Fact]
     public async Task Run_SampleBulk_WritesMarkdownAndCsv()
     {

@@ -3,12 +3,16 @@ namespace DeckFlow.Core.Commander;
 /// <summary>Resolves Commander bans against a ruleset snapshot and the upstream Commander status.</summary>
 public sealed class CommanderBanResolver
 {
+    private static readonly Lazy<CommanderBanResolver> Embedded = new(() => new CommanderBanResolver());
     private static readonly CommanderBanResult OfficialBan = new(CommanderBanStatus.Banned, CommanderBanSource.Official);
     private static readonly CommanderBanResult UpstreamBan = new(CommanderBanStatus.Banned, CommanderBanSource.Upstream);
     private static readonly CommanderBanResult Legal = new(CommanderBanStatus.Legal);
     private static readonly CommanderBanResult Defer = new(CommanderBanStatus.Defer);
 
     private readonly CommanderBanRuleset _ruleset;
+
+    /// <summary>Gets the shared resolver for the embedded snapshot.</summary>
+    public static CommanderBanResolver Default => Embedded.Value;
 
     /// <summary>Creates a resolver for the embedded snapshot.</summary>
     public CommanderBanResolver() : this(CommanderBanRuleset.LoadEmbedded())

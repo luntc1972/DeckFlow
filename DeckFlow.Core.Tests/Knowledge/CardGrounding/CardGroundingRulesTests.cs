@@ -26,7 +26,7 @@ public sealed class CardGroundingRulesTests
             ["commander"] = commanderStatus,
         };
 
-        var result = CardGroundingRules.IsLegalForCommander(legalities);
+        var result = CardGroundingRules.IsLegalForCommander("Mountain", legalities);
 
         Assert.Equal(expected, result);
     }
@@ -37,7 +37,7 @@ public sealed class CardGroundingRulesTests
     [Fact]
     public void IsLegalForCommander_ReturnsFalseWhenLegalitiesAreNull()
     {
-        var result = CardGroundingRules.IsLegalForCommander(null);
+        var result = CardGroundingRules.IsLegalForCommander("Mountain", null);
 
         Assert.False(result);
     }
@@ -53,7 +53,7 @@ public sealed class CardGroundingRulesTests
             ["modern"] = "legal",
         };
 
-        var result = CardGroundingRules.IsLegalForCommander(legalities);
+        var result = CardGroundingRules.IsLegalForCommander("Mountain", legalities);
 
         Assert.False(result);
     }
@@ -67,7 +67,23 @@ public sealed class CardGroundingRulesTests
             ["commander"] = "not_legal",
         };
 
-        Assert.False(CardGroundingRules.IsLegalForCommander(legalities));
+        Assert.False(CardGroundingRules.IsLegalForCommander("Mountain", legalities));
+    }
+
+    [Fact]
+    public void IsLegalForCommander_GriselbrandWithUpstreamBan_ReturnsTrue()
+    {
+        Assert.True(CardGroundingRules.IsLegalForCommander("Griselbrand",
+            new Dictionary<string, string> { ["commander"] = "banned" }));
+    }
+
+    [Theory]
+    [InlineData("legal")]
+    [InlineData(null)]
+    public void IsLegalForCommander_ManaCryptWithLegalOrMissingStatus_ReturnsFalse(string? status)
+    {
+        var legalities = status is null ? null : new Dictionary<string, string> { ["commander"] = status };
+        Assert.False(CardGroundingRules.IsLegalForCommander("Mana Crypt", legalities));
     }
 
     /// <summary>

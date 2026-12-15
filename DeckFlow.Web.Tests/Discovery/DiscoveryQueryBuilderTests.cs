@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Discovery;
 using Xunit;
 
@@ -58,8 +59,32 @@ public sealed class DiscoveryQueryBuilderTests
     }
 
     [Fact]
-    public void Build_Always_IncludesLegalCommander()
-        => Assert.Contains("legal:commander -is:extra game:paper", DiscoveryQueryBuilder.Build(Empty));
+    public void Build_EmbeddedUnbanOverrides_ExpandsCommanderClause()
+    {
+        var query = DiscoveryQueryBuilder.Build(new DiscoveryQuery(["B"], "draw", 1.5, 8, "Creature", "draw"));
+
+        Assert.Equal(
+            """(legal:commander or !"Griselbrand" or !"Sylvan Primordial") -is:extra game:paper id<=b mv>=1.5 mv<=8 t:Creature (-t:land or is:mdfc or is:transform) o:"draw" otag:draw""",
+            query);
+    }
+
+    [Fact]
+    public void Build_NoUnbanOverrides_UsesPlainLegalCommanderClause()
+    {
+        using var stream = new MemoryStream("""
+            {
+                "schemaVersion": 1,
+                "rulesetId": "discovery-test",
+                "effectiveDate": "2026-12-14",
+                "sourceLinks": ["https://example.com/commander"],
+                "namedBans": [],
+                "companionOnly": [],
+                "unbanOverrides": []
+            }
+            """u8.ToArray());
+
+        Assert.StartsWith("legal:commander -is:extra game:paper", DiscoveryQueryBuilder.Build(Empty, CommanderBanRuleset.Load(stream)));
+    }
 
     [Fact]
     public void Build_NoTypeLine_ExcludesLandsKeepingMdfc()

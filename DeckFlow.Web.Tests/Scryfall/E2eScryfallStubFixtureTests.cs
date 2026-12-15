@@ -73,7 +73,7 @@ public sealed class E2eScryfallStubFixtureTests
         var card = E2eScryfallStubHandler.LoadFixtureCards()[name]
             .Deserialize<ScryfallCard>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(card);
-        var facts = ModularCardLegalityRules.CreateFacts(card.TypeLine, [card.OracleText], card.ColorIdentity, card.Legalities);
+        var facts = ModularCardLegalityRules.CreateFacts(card.Name, card.TypeLine, [card.OracleText], card.ColorIdentity, card.Legalities);
         Assert.NotNull(facts);
         return facts;
     }

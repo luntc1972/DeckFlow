@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.CutLab;
 
 namespace DeckFlow.Web.Services.Discovery;
@@ -27,10 +28,18 @@ public static class DiscoveryQueryBuilder
 
     /// <summary>Builds the search query, rejecting invalid type and oracle clauses.</summary>
     public static string Build(DiscoveryQuery query)
+        => Build(query, CommanderBanRuleset.LoadEmbedded());
+
+    /// <summary>Builds the search query with the supplied Commander ban ruleset.</summary>
+    public static string Build(DiscoveryQuery query, CommanderBanRuleset banRuleset)
     {
+        var overrides = banRuleset.UnbanOverrides.Keys;
+        var commanderClause = banRuleset.UnbanOverrides.Count == 0
+            ? "legal:commander"
+            : $"(legal:commander or {string.Join(" or ", overrides.Select(name => $"!\"{name}\""))})";
         var clauses = new List<string>
         {
-            "legal:commander -is:extra game:paper",
+            $"{commanderClause} -is:extra game:paper",
             query.ColorIdentity.Count == 0 ? "id:c" : $"id<={string.Concat(query.ColorIdentity).ToLowerInvariant()}"
         };
 

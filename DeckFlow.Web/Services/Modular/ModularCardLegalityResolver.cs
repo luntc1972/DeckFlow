@@ -186,7 +186,7 @@ internal sealed class ModularCardLegalityResolver(
             }
 
             var oracleTexts = new[] { card.OracleText }.Concat((card.CardFaces ?? []).Select(face => face.OracleText)).ToArray();
-            var resolved = ModularCardLegalityRules.CreateFacts(card.TypeLine, oracleTexts, card.ColorIdentity, card.Legalities);
+            var resolved = ModularCardLegalityRules.CreateFacts(card.Name, card.TypeLine, oracleTexts, card.ColorIdentity, card.Legalities);
             if (resolved is not null)
             {
                 facts.Add(pair.Key, resolved);

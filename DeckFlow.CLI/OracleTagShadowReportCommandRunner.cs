@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DeckFlow.CLI.ScryfallBulk;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Web.Services.CutLab;
@@ -83,7 +84,13 @@ internal static class OracleTagShadowReportCommandRunner
                     if (!Guid.TryParse(data.OracleId, out var oracleId))
                         throw new FormatException($"Invalid oracle_id for {projection.Name}.");
                     bulkCount++;
-                    var legal = projection.Legalities?.GetValueOrDefault("commander") == "legal";
+                    var status = projection.Legalities?.GetValueOrDefault("commander");
+                    var legal = CommanderBanResolver.Default.Resolve(projection.Name, upstreamCommanderStatus: status).Status switch
+                    {
+                        CommanderBanStatus.Banned => false,
+                        CommanderBanStatus.Legal => true,
+                        _ => status == "legal",
+                    };
                     var staple = staples.Contains(projection.Name);
                     if (!legal && !staple) continue;
                     var card = new OracleTagShadowCard(oracleId, projection.Name, projection.EdhrecRank,

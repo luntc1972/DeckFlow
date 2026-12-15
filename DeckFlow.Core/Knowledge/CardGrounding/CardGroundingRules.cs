@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Normalization;
 
 namespace DeckFlow.Core.Knowledge.CardGrounding;
@@ -22,15 +23,22 @@ public static partial class CardGroundingRules
         => !string.IsNullOrWhiteSpace(typeLine) && BasicLandTypeRegex().IsMatch(typeLine);
 
     /// <summary>
-    /// Determines whether a card is legal in Commander using Scryfall legality data.
+    /// Determines whether a card is legal in Commander using the ban ruleset and Scryfall legality data.
     /// </summary>
+    /// <param name="cardName">The card name to resolve against the ban ruleset.</param>
     /// <param name="legalities">Scryfall legality map keyed by format name.</param>
-    /// <returns><see langword="true"/> only when the commander legality entry exists and is <c>legal</c>.</returns>
-    public static bool IsLegalForCommander(IReadOnlyDictionary<string, string>? legalities)
+    /// <param name="banResolver">The resolver to use in place of the embedded default, when supplied.</param>
+    /// <returns><see langword="true"/> for an explicit legal override or a deferred <c>legal</c> status.</returns>
+    public static bool IsLegalForCommander(string cardName, IReadOnlyDictionary<string, string>? legalities,
+        CommanderBanResolver? banResolver = null)
     {
-        return legalities is not null
-            && legalities.TryGetValue("commander", out var status)
-            && string.Equals(status, "legal", StringComparison.OrdinalIgnoreCase);
+        var status = legalities?.GetValueOrDefault("commander");
+        return (banResolver ?? CommanderBanResolver.Default).Resolve(cardName, upstreamCommanderStatus: status).Status switch
+        {
+            CommanderBanStatus.Banned => false,
+            CommanderBanStatus.Legal => true,
+            _ => string.Equals(status, "legal", StringComparison.OrdinalIgnoreCase),
+        };
     }
 
     /// <summary>
