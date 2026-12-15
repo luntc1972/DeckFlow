@@ -667,8 +667,8 @@ public static class ManabaseAnalyzer
             // "enough mana incl. colors by turn T" event plus a London mulligan — replacing the old
             // pessimistic P_mana × P_color independence product (it ran ~30 pts under the reference estimate
             // because the same lands feed both factors and we skipped the mulligan).
-            int genericReduction = GenericReduction(spell, deck.CostReduction);
-            int onCurveTurn = EffectiveTurn(spell, deck.CostReduction, colorlessSnow);
+            int genericReduction = CastabilityTurns.GenericReduction(spell, deck.CostReduction);
+            int onCurveTurn = CastabilityTurns.EffectiveTurn(spell, deck.CostReduction, colorlessSnow);
 
             CardCastability row = CastabilitySimulator.Simulate(
                 deck, librarySize, spell, onCurveTurn, genericReduction,
@@ -683,65 +683,6 @@ public static class ManabaseAnalyzer
             .ThenBy(r => r.IsCommander ? 0 : r.CastPercent)
             .ToList();
     }
-
-    /// <summary>
-    /// REDUCE-01: the spell's effective on-curve turn after applicable always-on reducers. Never
-    /// drops below the spell's total colored pips, and caps the total generic reduction at 2.
-    /// A reducer only applies when its own mana value is below the spell's (deployable first).
-    /// </summary>
-    private static int EffectiveTurn(SpellRequirement spell, IReadOnlyList<CostReducer> reducers, bool colorlessSnow)
-    {
-        int totalPips = spell.Pips.Where(p => p.Key != ManaColor.Colorless).Sum(p => p.Value);
-        if (colorlessSnow)
-        {
-            totalPips += spell.TrueColorlessPips + spell.SnowPips;
-        }
-
-        int floor = Math.Max(1, totalPips);
-        int applicable = GenericReduction(spell, reducers);
-        return Math.Max(floor, spell.ManaValue - applicable);
-    }
-
-    /// <summary>
-    /// REDUCE-01: the total generic mana shaved off this spell by applicable always-on reducers,
-    /// capped at 2. A reducer applies only when its scope matches the spell and its own mana value
-    /// is below the spell's (it must be deployable first). Shared by <see cref="EffectiveTurn"/> and
-    /// the castability simulator so the table and the color verdict use the same reduction.
-    /// </summary>
-    private static int GenericReduction(SpellRequirement spell, IReadOnlyList<CostReducer> reducers)
-    {
-        if (reducers.Count == 0)
-        {
-            return 0;
-        }
-
-        int applicable = 0;
-        foreach (CostReducer reducer in reducers)
-        {
-            if (reducer.SourceManaValue >= spell.ManaValue)
-            {
-                continue;
-            }
-
-            if (!ScopeMatches(reducer.Scope, spell.Kinds))
-            {
-                continue;
-            }
-
-            applicable += reducer.GenericReduction;
-        }
-
-        return Math.Min(2, applicable);
-    }
-
-    private static bool ScopeMatches(ReductionScope scope, SpellKinds kinds) => scope switch
-    {
-        ReductionScope.All => true,
-        ReductionScope.InstantSorcery => (kinds & (SpellKinds.Instant | SpellKinds.Sorcery)) != 0,
-        ReductionScope.Creature => (kinds & SpellKinds.Creature) != 0,
-        ReductionScope.Artifact => (kinds & SpellKinds.Artifact) != 0,
-        _ => false,
-    };
 
     // COLOR-AGG-01 + COMMANDER-01/02: each color's finding keeps the worst single-spell driver
     // (so a lone bomb still shows its real requirement) AND aggregates the whole population
@@ -784,7 +725,7 @@ public static class ManabaseAnalyzer
         {
             effectiveTurnBySpellName.TryAdd(
                 spell.Name,
-                EffectiveTurn(spell, deck.CostReduction, colorlessSnow));
+                CastabilityTurns.EffectiveTurn(spell, deck.CostReduction, colorlessSnow));
         }
 
         foreach (ManaColor color in EnumerateUsedColors(deck))
