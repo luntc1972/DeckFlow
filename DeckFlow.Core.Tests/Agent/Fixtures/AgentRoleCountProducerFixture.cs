@@ -27,10 +27,15 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
     internal Action? OnCategoryRead { get; set; }
     internal string? UnresolvedName { get; set; }
 
-    internal IAgentGoalEvidenceProducer Create(IReadOnlyDictionary<Guid, string> names) =>
-        new AgentRoleCountGoalProducer(_dataDir, names, new FixedClock(),
-            () => new ScryfallTransport(this, names),
+    internal ConcurrentQueue<IReadOnlyList<Guid>> IdBatches { get; init; } = new();
+    internal string DataDir => _dataDir;
+
+    internal AgentRoleCountGoalProducer Create(IReadOnlyDictionary<Guid, string> names) =>
+        new(_dataDir, names, new FixedClock(),
+            () => CreateTransport(names),
             services => services.AddSingleton<ICategoryKnowledgeReader>(_categories));
+
+    internal HttpMessageHandler CreateTransport(IReadOnlyDictionary<Guid, string> names) => new ScryfallTransport(this, names);
 
     internal void ChangeSnapshot(string filename) => File.AppendAllText(Path.Combine(_dataDir, filename), "changed");
 
@@ -59,8 +64,15 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
             }
 
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
-            var requested = body.RootElement.GetProperty("identifiers").EnumerateArray()
-                .Select(identifier => identifier.GetProperty("name").GetString()!).ToArray();
+            var identifiers = body.RootElement.GetProperty("identifiers");
+            if (identifiers[0].TryGetProperty("id", out _))
+            {
+                var ids = identifiers.EnumerateArray().Select(identifier => identifier.GetProperty("id").GetGuid()).ToArray();
+                fixture.IdBatches.Enqueue(ids);
+                return Json(HttpStatusCode.OK, new { @object = "list", data = ids.Select(id => CardData(names[id])).ToArray(), not_found = Array.Empty<object>() });
+            }
+
+            var requested = identifiers.EnumerateArray().Select(identifier => identifier.GetProperty("name").GetString()!).ToArray();
             var data = requested.Where(name => !string.Equals(name, fixture.UnresolvedName, StringComparison.OrdinalIgnoreCase))
                 .Select(CardData).ToArray();
             var missing = requested.Where(name => string.Equals(name, fixture.UnresolvedName, StringComparison.OrdinalIgnoreCase))

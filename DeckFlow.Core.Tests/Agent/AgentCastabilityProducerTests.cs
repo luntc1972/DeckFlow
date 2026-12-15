@@ -1,0 +1,244 @@
+using DeckFlow.CLI.Agent;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Tests.Agent.Fixtures;
+using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
+
+namespace DeckFlow.Core.Tests.Agent;
+
+/// <summary>Exercises CLI Castability evidence, provider authorization, and the shared measurement budget.</summary>
+public sealed class AgentCastabilityProducerTests
+{
+    /// <summary>Reuses a baseline-scoped card fact and requests each missing ID once for the pair.</summary>
+    [Fact]
+    public async Task Castability_FactsCacheFirst_ScryfallOnlyForMisses()
+    {
+        using var run = NewRun();
+        using var transport = new AgentRoleCountProducerFixture();
+        var source = Facts(run);
+        await source.CacheAsync(run, transport.DataDir, Island);
+        var candidate = Candidate(run);
+
+        var pair = await AgentCastabilityProducerFixture.Create(run, transport, run.Catalog.Names)
+            .MeasureAsync(run.State, run.Initial, candidate, [0], CancellationToken.None);
+
+        AssertPairMeasured(pair);
+        Assert.Equal<Guid>([Island], Assert.Single(source.Batches));
+        Assert.Equal<Guid>([Id(1), Id(4), Commander], Assert.Single(transport.IdBatches).Order());
+        Assert.Equal("/cards/collection", Assert.Single(transport.Requests).AbsolutePath);
+    }
+
+    /// <summary>Omitting CardId permission prevents cache, fallback, and transport work.</summary>
+    [Fact]
+    public async Task Castability_NoCardIdPermission_ZeroRequests()
+    {
+        using var run = NewRun();
+        using var transport = new AgentRoleCountProducerFixture();
+        var source = Facts(run);
+        var state = run.State with
+        {
+            RunSpec = run.Spec with
+            {
+                Authorization = run.Spec.Authorization with
+                {
+                    Providers = [new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardName] }]
+                }
+            }
+        };
+
+        var pair = await AgentCastabilityProducerFixture.Create(run, transport, run.Catalog.Names, source)
+            .MeasureAsync(state, run.Initial, Candidate(run), [0], CancellationToken.None);
+
+        Assert.Equal(2, pair.Count);
+        Assert.All(pair.Values, goals =>
+        {
+            Assert.Null(goals[0].Evidence);
+            Assert.Equal("Sealed Scryfall CardId permission is required for castability.", goals[0].OmissionReason);
+        });
+        Assert.Empty(source.Batches);
+        Assert.Empty(transport.Requests);
+    }
+
+    /// <summary>Stores both kinds and charges one Observation for the preview.</summary>
+    [Fact]
+    public async Task Castability_WithRoleCount_OneObservation()
+    {
+        using var run = NewRun(withRoleCount: true);
+        using var transport = new AgentRoleCountProducerFixture();
+
+        var preview = await PreviewAsync(run, transport);
+        var measurements = run.State.GoalMeasurements;
+
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        foreach (var id in new[] { preview.Baseline.Revision.RevisionId, preview.Candidate.Revision.RevisionId })
+        {
+            Assert.Equal("goal-castability", Assert.IsType<AgentEvidence<AgentGoalObservation>>(measurements[id][0].Evidence).Tool);
+            Assert.Equal("goal-role-count", Assert.IsType<AgentEvidence<AgentGoalObservation>>(measurements[id][1].Evidence).Tool);
+        }
+
+        Assert.Single(transport.IdBatches);
+        Assert.Equal(3, transport.Requests.Count);
+    }
+
+    /// <summary>Seals the CLI envelope with the selected knowledge source and no category snapshot hash.</summary>
+    [Theory]
+    [InlineData(AgentProvider.Local, "local")]
+    [InlineData(AgentProvider.ProductionCategories, "prod")]
+    public async Task Castability_CliEnvelope_PassesCheckUnderLocalAndProd(AgentProvider knowledgeSource, string label)
+    {
+        using var run = NewRun(knowledgeSource: knowledgeSource);
+        using var transport = new AgentRoleCountProducerFixture();
+
+        var preview = await PreviewAsync(run, transport);
+        var (before, after) = CheckEnvelopes(run, preview);
+
+        Assert.All(new[] { before, after }, evidence =>
+        {
+            Assert.Equal(label, evidence.Fingerprint.Source);
+            Assert.Null(evidence.Fingerprint.LocalContentHash);
+            Assert.Equal(Now, evidence.ObservedAt);
+        });
+    }
+
+    /// <summary>Checks both envelopes and their comparability with nonempty sealed settings.</summary>
+    [Fact]
+    public async Task Castability_BaselineCandidate_Comparable()
+    {
+        using var run = NewRun();
+        using var transport = new AgentRoleCountProducerFixture();
+
+        var preview = await PreviewAsync(run, transport);
+        var (before, after) = CheckEnvelopes(run, preview);
+
+        Assert.Null(AgentEvaluationEvidence.Compare(before, after));
+        Assert.StartsWith("Card facts SHA-256: ", before.Diagnostic);
+        Assert.StartsWith("Card facts SHA-256: ", after.Diagnostic);
+        Assert.NotEqual(before.Diagnostic, after.Diagnostic);
+        Assert.All(new[] { before, after }, evidence =>
+        {
+            Assert.Equal("sealed", evidence.Settings.Parameters["fixture"]);
+            Assert.Equal(run.Spec.ToolSettings.Seed, evidence.Settings.Seed);
+        });
+    }
+
+    /// <summary>Omits the pair for a missing candidate fact and preserves RoleCount.</summary>
+    [Fact]
+    public async Task Castability_FactsGap_OmittedRoleCountStillMeasured()
+    {
+        using var run = NewRun(withRoleCount: true);
+        using var transport = new AgentRoleCountProducerFixture();
+
+        var preview = await PreviewAsync(run, transport, Facts(run, missing: Id(4)));
+        var measurements = run.State.GoalMeasurements;
+
+        foreach (var id in new[] { preview.Baseline.Revision.RevisionId, preview.Candidate.Revision.RevisionId })
+        {
+            Assert.Null(measurements[id][0].Evidence);
+            Assert.Equal("Castability card facts incomplete.", measurements[id][0].OmissionReason);
+            Assert.NotNull(measurements[id][1].Evidence);
+        }
+
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+    }
+
+    /// <summary>Uses up the budget with valid RoleCount requests before attempting Castability.</summary>
+    [Fact]
+    public async Task Composite_SharedBudgetExceeded_BothOmitted()
+    {
+        using var run = NewRun(withRoleCount: true);
+        using var transport = new AgentRoleCountProducerFixture();
+        var extraCards = Enumerable.Range(0, (AgentCostTable.MaxDeckToolNestedRequests - 2) * AgentCostTable.MaxScryfallCollectionIds + 1)
+            .ToDictionary(index => Id(2000 + index), index => $"Fixture Role Card {index}");
+        var names = run.Catalog.Names.Concat(extraCards).ToDictionary(pair => pair.Key, pair => pair.Value);
+        var candidate = run.Initial with { RevisionId = Id(999), Entries = extraCards.Keys.Select(id => Card(id)).ToArray() };
+        var producer = Composite(run, transport, names);
+
+        var pair = await producer.MeasureAsync(run.State, run.Initial, candidate, [0, 1], CancellationToken.None);
+
+        Assert.Equal(2, pair.Count);
+        Assert.All(pair.Values, goals =>
+        {
+            Assert.Equal(2, goals.Count);
+            Assert.All(goals.Values, goal =>
+            {
+                Assert.Null(goal.Evidence);
+                Assert.Equal("Observation request cap exceeded.", goal.OmissionReason);
+            });
+        });
+        Assert.Equal(AgentCostTable.MaxDeckToolNestedRequests, transport.Requests.Count);
+        Assert.Empty(transport.IdBatches);
+    }
+
+    private static AgentWorkflowFixture NewRun(bool withRoleCount = false, AgentProvider knowledgeSource = AgentProvider.Local)
+    {
+        var request = Request(AgentMode.Tune, Deck(100, Card(Id(1))));
+        var castability = new AgentGoal
+        {
+            Kind = AgentGoalKind.Castability,
+            Unit = AgentGoalUnit.PercentagePoints,
+            Direction = AgentGoalDirection.Increase,
+            Floor = 70
+        };
+        return new AgentWorkflowFixture(request with
+        {
+            Goals = withRoleCount ? [castability, new AgentGoal { Kind = AgentGoalKind.RoleCount, Unit = AgentGoalUnit.Count, Subject = "draw" }] : [castability],
+            KnowledgeSource = knowledgeSource,
+            Providers =
+            [
+                new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardId, AgentProviderData.CardName] },
+                new AgentProviderPermission { Provider = AgentProvider.ProductionCategories, AllowedData = [AgentProviderData.CardName] }
+            ],
+            ToolSettings = request.ToolSettings with { Parameters = new Dictionary<string, string> { ["fixture"] = "sealed" } }
+        });
+    }
+
+    private static AgentDeckRevision Candidate(AgentWorkflowFixture run) =>
+        run.Initial with { RevisionId = Id(999), Entries = Deck(100, Card(Id(1)), Card(Id(4))) };
+
+    private static AgentCastabilityProducerFixture Facts(AgentWorkflowFixture run, Guid? missing = null) =>
+        new(id => id == missing ? null
+            : AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == Commander));
+
+    private static AgentCompositeGoalEvidenceProducer Composite(AgentWorkflowFixture run,
+        AgentRoleCountProducerFixture transport, IReadOnlyDictionary<Guid, string> names, IAgentCardFacts? fake = null) =>
+        new(transport.Create(names), AgentCastabilityProducerFixture.Create(run, transport, names, fake),
+            () => transport.CreateTransport(names));
+
+    private static async Task<AgentRevisionPreview> PreviewAsync(AgentWorkflowFixture run,
+        AgentRoleCountProducerFixture transport, IAgentCardFacts? fake = null) =>
+        Value(await run.WorkflowWithGoalEvidence(Composite(run, transport, run.Catalog.Names, fake))
+            .PreviewAsync(run.RunId, new AgentRevisionChangeSet
+            {
+                BaseRevisionId = run.Initial.RevisionId,
+                Adds = [Card(Id(4))],
+                Removes = [Card(Island)]
+            }, baselineEvidence: null, rationale: null, resolveCards: null, CancellationToken.None));
+
+    private static void AssertPairMeasured(IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> pair)
+    {
+        Assert.Equal(2, pair.Count);
+        Assert.All(pair.Values, goals => Assert.NotNull(goals[0].Evidence));
+    }
+
+    private static (AgentEvidence<AgentGoalObservation> Before, AgentEvidence<AgentGoalObservation> After) CheckEnvelopes(
+        AgentWorkflowFixture run, AgentRevisionPreview preview)
+    {
+        var baseline = preview.Baseline.Revision;
+        var candidate = preview.Candidate.Revision;
+        var measurements = run.State.GoalMeasurements;
+        var before = Assert.IsType<AgentEvidence<AgentGoalObservation>>(measurements[baseline.RevisionId][0].Evidence);
+        var after = Assert.IsType<AgentEvidence<AgentGoalObservation>>(measurements[candidate.RevisionId][0].Evidence);
+        var request = new AgentEvaluationRequest
+        {
+            Spec = run.Spec,
+            Baseline = preview.Baseline,
+            Candidate = preview.Candidate,
+            EvidenceWindowStart = run.Spec.Authorization.Budget.StartedAt,
+            EvidenceWindowEnd = Now,
+            EvaluatedAt = Now
+        };
+
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(request, baseline, before));
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(request, candidate, after));
+        return (before, after);
+    }
+}

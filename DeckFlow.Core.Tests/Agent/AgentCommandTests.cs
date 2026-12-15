@@ -381,6 +381,63 @@ public sealed class AgentCommandTests
         Assert.Equal(0, run.ProviderCalls);
     }
 
+    /// <summary>Produces Castability through the default CLI factory using injected card facts.</summary>
+    [Fact]
+    public async Task Preview_DefaultFactory_ProducesCastabilityEvidence()
+    {
+        using var run = new Fixture(complete: true, resolveReplacement: true, goals:
+        [
+            new AgentGoal
+            {
+                Kind = AgentGoalKind.Castability,
+                Unit = AgentGoalUnit.PercentagePoints,
+                Direction = AgentGoalDirection.Increase
+            }
+        ], providers:
+        [
+            new AgentProviderPermission
+            {
+                Provider = AgentProvider.Scryfall,
+                AllowedData = [AgentProviderData.CardId, AgentProviderData.CardName]
+            }
+        ]);
+        await run.InitAsync();
+        var names = run.Spec.CanonicalCards.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+        names.Add(FullDeckReplacement, "Fixture Replacement");
+        var source = new AgentCastabilityProducerFixture(id =>
+            AgentCastabilityProducerFixture.CardFacts(id, names[id], id == Land, id == Commander));
+        var legality = new FixtureFacts(hasCommanderFacts: true, resolveReplacement: true);
+        using var stdin = new StringReader(Change(run.InitialId, [Card(FullDeckReplacement)], [Card(Cut)]));
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var root = new RootCommand
+        {
+            AgentCommands.Build(name => name == "MTG_DATA_DIR" ? run.Root : null, stdout, stderr, stdin, run.Clock,
+                new Probe(), cardResolutionServices: () => new ServiceCollection()
+                    .AddSingleton<IAgentCardFacts>(source)
+                    .AddSingleton<IModularCardLegalityResolver>(legality)
+                    .BuildServiceProvider())
+        };
+
+        var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", "preview", run.RunId]);
+
+        Assert.Equal("", stderr.ToString());
+        using var output = JsonDocument.Parse(stdout.ToString());
+        var preview = AssertOk(new CommandResult(code, output.RootElement), "preview");
+        var candidate = preview.GetProperty("revisionId").GetGuid();
+        Assert.Single(run.State.CatalogExtensionHashes);
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        Assert.Equal(2, source.Batches.Count);
+        Assert.Equal<Guid>([FullDeckReplacement], source.Batches[0]);
+        Assert.Equal<Guid>(names.Keys.Order(), source.Batches[1].Order());
+        foreach (var revisionId in new[] { run.InitialId, candidate })
+        {
+            var evidence = Assert.IsType<AgentEvidence<AgentGoalObservation>>(run.State.GoalMeasurements[revisionId][0].Evidence);
+            Assert.Equal("goal-castability", evidence.Tool);
+            Assert.Equal(run.Clock.Now, evidence.ObservedAt);
+        }
+    }
+
     /// <summary>Measures a tune preview after resolving an addition outside the original catalog.</summary>
     [Fact]
     public async Task Preview_ProducerSurvivesResolutionRebuild()
