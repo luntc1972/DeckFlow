@@ -86,6 +86,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IMechanicLookupService _mechanicLookupService;
     private readonly ICommanderBanListService _commanderBanListService;
+    private readonly CommanderBanRulesetProvider _rulesetProvider;
     private readonly IScryfallSetService _scryfallSetService;
     private readonly ICommanderSpellbookService _commanderSpellbookService;
     private readonly IGameChangerCatalogService _catalogService;
@@ -208,7 +209,8 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         ILogger<DeckAnalysisPacketService>? logger = null,
         IScryfallCollectionProtocol? collectionProtocol = null,
         TimeProvider? timeProvider = null,
-        ICommanderCategoryNormsProvider? normsProvider = null)
+        ICommanderCategoryNormsProvider? normsProvider = null,
+        CommanderBanRulesetProvider? rulesetProvider = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallCardResolver);
         ArgumentNullException.ThrowIfNull(scryfallReferenceResolver);
@@ -227,6 +229,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         _deckEntryLoader = deckEntryLoader;
         _mechanicLookupService = mechanicLookupService;
         _commanderBanListService = commanderBanListService;
+        _rulesetProvider = rulesetProvider ?? CommanderBanRulesetProvider.Default;
         _scryfallSetService = scryfallSetService;
         _commanderSpellbookService = commanderSpellbookService;
         _catalogService = catalogService;
@@ -1188,7 +1191,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     /// <summary>
     /// Builds the authoritative card, mechanic, and banned-list reference bundle used during analysis.
     /// </summary>
-    private static string BuildReferenceText(
+    private string BuildReferenceText(
         DeckAnalysisRequest request,
         IReadOnlyList<MechanicReference> mechanicReferences,
         IReadOnlyList<CardReference> cardReferences,
@@ -1211,6 +1214,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         builder.AppendLine($"official_commander_banned_cards: {FormatBannedCardsLine(bannedCards)}");
+        AppendCompanionOnlyBanSentence(builder, _rulesetProvider.CompanionOnly);
         builder.AppendLine();
         builder.AppendLine("mechanics:");
         if (mechanicReferences.Count == 0)
@@ -2219,6 +2223,17 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
 
     internal static string FormatBannedCardsLine(IReadOnlyList<string> bannedCards)
         => string.Join(", ", bannedCards);
+
+    internal static void AppendCompanionOnlyBanSentence(StringBuilder builder, IReadOnlyList<string> companionOnly)
+    {
+        if (companionOnly.Count == 0)
+        {
+            return;
+        }
+
+        var predicate = companionOnly.Count == 1 ? "is banned as companion only." : "are banned as companions only.";
+        builder.AppendLine($"{string.Join(", ", companionOnly)} {predicate}");
+    }
 
     /// <summary>
     /// Parses a newline- or comma-separated list of card names into a deduplicated, trimmed list.

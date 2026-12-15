@@ -159,6 +159,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -226,6 +227,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -241,6 +243,7 @@ cards:
   </cards>
   <banlist>
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
   </banlist>
 </reference>
 
@@ -443,6 +446,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -480,6 +484,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -500,6 +505,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -520,6 +526,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -723,6 +730,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -738,6 +746,7 @@ cards:
   </cards>
   <banlist>
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
   </banlist>
 </reference>
 
@@ -959,6 +968,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -1109,6 +1119,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -1280,6 +1291,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -1442,6 +1454,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -1600,6 +1613,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -1743,6 +1757,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -1894,6 +1909,7 @@ mana_curve: 0-1=3 2=1 3=0 4=0 5+=0
 role_counts: ramp=2 draw=1 interaction=0 wipes=0 recursion=0 closing_power=0
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.
@@ -2082,6 +2098,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Background: A keyword ability used for fixture determinism.
@@ -2257,6 +2274,7 @@ generated_at_utc: <TIMESTAMP>
 format: Commander
 
 official_commander_banned_cards: Dockside Extortionist, Mana Crypt
+Lutri, the Spellchaser is banned as companion only.
 
 mechanics:
 Flying: A keyword ability used for fixture determinism.

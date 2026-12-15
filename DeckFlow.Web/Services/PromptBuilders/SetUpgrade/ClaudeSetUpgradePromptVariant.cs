@@ -11,7 +11,7 @@ namespace DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 /// <summary>
 /// Builds a set-upgrade prompt body formatted for Claude (XML-tagged prompts with direct JSON fenced-block output).
 /// </summary>
-internal sealed class ClaudeSetUpgradePromptVariant : ISetUpgradePromptVariant
+internal sealed class ClaudeSetUpgradePromptVariant(CommanderBanRulesetProvider? rulesetProvider = null) : ISetUpgradePromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
     public AiPlatform Platform => AiPlatform.Claude;
@@ -79,6 +79,8 @@ internal sealed class ClaudeSetUpgradePromptVariant : ISetUpgradePromptVariant
         builder.AppendLine("  </decklist>");
         builder.AppendLine("  <banlist>");
         builder.AppendLine($"official_commander_banned_cards: {DeckAnalysisPacketService.FormatBannedCardsLine(bannedCards)}");
+        DeckAnalysisPacketService.AppendCompanionOnlyBanSentence(builder,
+            (rulesetProvider ?? CommanderBanRulesetProvider.Default).CompanionOnly);
         builder.AppendLine("  </banlist>");
         builder.AppendLine("</reference>");
         builder.AppendLine();

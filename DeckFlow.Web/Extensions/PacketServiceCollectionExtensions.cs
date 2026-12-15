@@ -65,7 +65,8 @@ public static class PacketServiceCollectionExtensions
                 sp.GetService<IFeatureFlagCache>(),
                 sp.GetService<ILogger<DeckAnalysisPacketService>>(),
                 sp.GetRequiredService<IScryfallCollectionProtocol>(),
-                normsProvider: sp.GetRequiredService<ICommanderCategoryNormsProvider>()));
+                normsProvider: sp.GetRequiredService<ICommanderCategoryNormsProvider>(),
+                rulesetProvider: sp.GetService<CommanderBanRulesetProvider>()));
         services.AddScoped<IDeckComparisonService>(sp =>
             new DeckComparisonService(
                 sp.GetRequiredService<IScryfallCardResolver>(),

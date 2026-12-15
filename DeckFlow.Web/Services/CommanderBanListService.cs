@@ -1,5 +1,3 @@
-using DeckFlow.Core.Commander;
-
 namespace DeckFlow.Web.Services;
 
 /// <summary>
@@ -16,11 +14,12 @@ public interface ICommanderBanListService
 /// <summary>
 /// Serves the embedded Commander named ban list.
 /// </summary>
-public sealed class CommanderBanListService : ICommanderBanListService
+/// <param name="rulesetProvider">The Commander ruleset provider.</param>
+public sealed class CommanderBanListService(CommanderBanRulesetProvider? rulesetProvider = null) : ICommanderBanListService
 {
     /// <inheritdoc />
     public Task<IReadOnlyList<string>> GetBannedCardsAsync(CancellationToken cancellationToken = default)
         => cancellationToken.IsCancellationRequested
             ? Task.FromCanceled<IReadOnlyList<string>>(cancellationToken)
-            : Task.FromResult(CommanderBanRuleset.LoadEmbedded().NamedBans);
+            : Task.FromResult((rulesetProvider ?? CommanderBanRulesetProvider.Default).NamedBans);
 }
