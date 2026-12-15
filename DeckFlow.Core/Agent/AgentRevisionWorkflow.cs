@@ -10,6 +10,7 @@ public sealed partial class AgentRevisionWorkflow(
     IAgentGoalEvidenceProducer? goalEvidenceProducer = null)
 {
     private readonly AgentRunStore _store = store;
+    private readonly IAgentGoalEvidenceProducer? _goalEvidenceProducer = goalEvidenceProducer;
 
     private IReadOnlyDictionary<Guid, string> CanonicalNames => canonicalNames;
 
@@ -152,8 +153,9 @@ public sealed partial class AgentRevisionWorkflow(
         {
             _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
         }
-        return saved.Value is not null && issue is null && goalEvidenceProducer is not null
-            ? await workflow.MeasurePreviewAsync(runId, currentState, saved, baselineEvidence, goalEvidenceProducer,
+        // Why: The resolved workflow's producer has the canonical names for the added cards.
+        return saved.Value is not null && issue is null && workflow._goalEvidenceProducer is { } producer
+            ? await workflow.MeasurePreviewAsync(runId, currentState, saved, baselineEvidence, producer,
                 retry: false, cancellationToken)
             : saved;
 
@@ -169,8 +171,8 @@ public sealed partial class AgentRevisionWorkflow(
                 ? _store.SaveRevisionPreview(runId, cached, reservationId: null, strategicAssessments: strategicAssessments,
                     refreshEvaluation: (latest, draft) => RefreshPreview(latest, draft))
                 : AgentRunStoreResult<AgentRevisionPreview>.Success(RefreshPreview(state, cached));
-            return current && goalEvidenceProducer is not null && replayed.Error is null
-                ? await MeasurePreviewAsync(runId, state, replayed, baselineEvidence, goalEvidenceProducer,
+            return current && _goalEvidenceProducer is { } replayProducer && replayed.Error is null
+                ? await MeasurePreviewAsync(runId, state, replayed, baselineEvidence, replayProducer,
                     retry: true, cancellationToken)
                 : replayed;
         }
