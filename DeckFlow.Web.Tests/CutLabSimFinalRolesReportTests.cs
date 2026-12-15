@@ -337,10 +337,11 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
         {
             using JsonDocument record = JsonDocument.Parse(line);
             JsonElement card = record.RootElement;
-            // Why: An art series or other non-playable record can take the first match for a playable card.
+            // Why: Auxiliary records can appear before the deck card and consume its normalized name match.
             if (card.TryGetProperty("layout", out JsonElement layout)
                 && layout.ValueKind == JsonValueKind.String
-                && (layout.GetString() is "art_series" or "token" or "double_faced_token" or "emblem"))
+                && (layout.GetString() is "art_series" or "token" or "double_faced_token" or "emblem"
+                    or "front_card" or "planar" or "scheme" or "vanguard"))
             {
                 continue;
             }

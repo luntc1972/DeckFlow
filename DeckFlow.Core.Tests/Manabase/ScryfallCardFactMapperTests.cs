@@ -287,6 +287,21 @@ public sealed class ScryfallCardFactMapperTests
     }
 
     [Fact]
+    public void ToCardFact_SingleFaceCreatureWithFlash_IsInstantSpeed()
+    {
+        var card = new ScryfallCardData
+        {
+            Name = "Snapcaster Mage",
+            TypeLine = "Creature — Human Wizard",
+            Keywords = ["Flash"],
+        };
+
+        CardFact fact = ScryfallCardFactMapper.ToCardFact(card, 1);
+
+        Assert.True(fact.IsInstantSpeed);
+    }
+
+    [Fact]
     public void ToCardFacts_BatchPairsQuantitiesAndCommander()
     {
         var entries = new List<DeckCardEntry>

@@ -833,7 +833,7 @@ public sealed class CutLabSimulationServiceTests
 
         var expected = pool.Where(card => !card.TypeLine.Contains("Land", StringComparison.Ordinal)).Select(card =>
         {
-            bool isInstantSpeed = card.TypeLine.Contains("Instant", StringComparison.Ordinal);
+            bool isInstantSpeed = CardInstantSpeed.IsInstantSpeed([card.TypeLine], keywords: null);
             var (planRoles, interaction) = CutLabSimPlanRoleMapper.Map(roles.RolesFor(card.Name)!, card.TypeLine, isInstantSpeed);
             return $"{card.Name}:{planRoles}:{interaction}";
         });
