@@ -1,5 +1,6 @@
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
+using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services.Scryfall;
 using Xunit;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
@@ -131,6 +132,30 @@ public sealed class AgentRoleCountProducerTests
         Assert.Equal(before.Fingerprint.LocalContentHash, after.Fingerprint.LocalContentHash);
     }
 
+    [Fact]
+    public async Task MeasureAsync_ConfiguredCategoryLookupModes_ProduceDistinctParameterHashes()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+
+        var legacy = await MeasureHashAsync(CutLabCategoryLookupMode.Legacy);
+        var boardRole = await MeasureHashAsync(CutLabCategoryLookupMode.BoardRole);
+
+        Assert.NotEqual(legacy, boardRole);
+
+        async Task<string> MeasureHashAsync(CutLabCategoryLookupMode mode)
+        {
+            var pair = await MeasurePairAsync(run, fixture, categoryLookupMode: mode);
+            var evidence = Assert.IsType<AgentEvidence<AgentGoalObservation>>(pair[run.Initial.RevisionId][0].Evidence);
+            var value = Assert.IsType<decimal>(evidence.Result?.Value);
+            var expected = AgentRoleCountMeasure.CreateMeasurement(run.Spec, run.Initial, 0,
+                new AgentRoleCountResult(value), evidence.Fingerprint.LocalContentHash!,
+                evidence.ObservedAt, mode.ToString());
+            Assert.Equal(expected.Evidence!.ParameterHash, evidence.ParameterHash);
+            return evidence.ParameterHash;
+        }
+    }
+
     /// <summary>Rejects missing Scryfall CardName permission before any provider work.</summary>
     [Fact]
     public async Task RoleCount_NoCardNamePermission_ZeroRequests()
@@ -206,10 +231,11 @@ public sealed class AgentRoleCountProducerTests
             }, baselineEvidence: null, rationale: null, resolveCards: null, CancellationToken.None));
 
     private static Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasurePairAsync(
-        AgentWorkflowFixture run, AgentRoleCountProducerFixture fixture, AgentRunState? state = null)
+        AgentWorkflowFixture run, AgentRoleCountProducerFixture fixture, AgentRunState? state = null,
+        CutLabCategoryLookupMode? categoryLookupMode = null)
     {
         var candidate = run.Initial with { RevisionId = Id(999), Entries = Deck(100, Card(Id(4))) };
-        return fixture.Create(run.Catalog.Names).MeasureAsync(
+        return fixture.Create(run.Catalog.Names, categoryLookupMode).MeasureAsync(
             state ?? run.State, run.Initial, candidate, [0], CancellationToken.None);
     }
 
