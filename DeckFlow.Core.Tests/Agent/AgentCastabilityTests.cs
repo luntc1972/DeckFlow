@@ -76,6 +76,47 @@ public sealed class AgentCastabilityTests
         Assert.Equal("Ponder", Assert.Single(fixture.Measure().Rows).Name);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void Castability_NoPrintedCost_ExcludesSpellWithoutChangingMean(string? manaCost)
+    {
+        ScryfallCardData paid = Spell("Duress", "{B}", 1);
+        ScryfallCardData noCost = Spell("Ancestral Vision", "", 0) with { ManaCost = manaCost };
+        var baseline = Create([paid], filler: 62);
+        var withNoCost = Create([paid, noCost], filler: 61);
+
+        AgentCastabilityResult result = withNoCost.Measure();
+
+        Assert.Equal(paid.Name, Assert.Single(result.Rows).Name);
+        Assert.Equal(baseline.Measure().Value, result.Value);
+    }
+
+    [Fact]
+    public void Castability_FrontFaceWithoutPrintedCost_ExcludesSpell()
+    {
+        ScryfallCardData noCost = Spell("No Cost // Back", "{0}", 0) with
+        {
+            CardFaces = [
+                new ScryfallFaceData { Name = "No Cost", TypeLine = "Sorcery" },
+                new ScryfallFaceData { Name = "Back", ManaCost = "{U}", TypeLine = "Sorcery" },
+            ],
+        };
+
+        AgentCastabilityResult result = Create([noCost]).Measure();
+
+        Assert.Null(result.Value);
+        Assert.Empty(result.Rows);
+    }
+
+    [Fact]
+    public void Castability_PrintedZero_IncludesSpell()
+    {
+        var fixture = Create([Spell("Mox Opal", "{0}", 0, "Legendary Artifact")]);
+
+        Assert.Equal("Mox Opal", Assert.Single(fixture.Measure().Rows).Name);
+    }
+
     [Fact]
     public void Castability_OnlyManaSourceSpells_Measured()
     {

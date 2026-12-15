@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Agent;
 public static class AgentCastabilityMeasure
 {
     /// <summary>Version of the castability calculation and its fixed options.</summary>
-    public const string ProducerVersion = "1";
+    public const string ProducerVersion = "2";
 
     private const int Trials = CastabilitySimulator.DefaultTrials;
     private const bool UseManaQuantity = false;
@@ -81,7 +81,10 @@ public static class AgentCastabilityMeasure
             // Why: Classification emits requirements in input order, even for IDs with the same canonical name.
             for (int i = 0; i < spells.Length; i++)
             {
-                if (!excluded.Contains(cardIds[i]))
+                Guid cardId = cardIds[i];
+                // Why: The classifier treats missing printed costs and a printed {0} as mana value zero.
+                if (!excluded.Contains(cardId)
+                    && !string.IsNullOrEmpty(AgentCastabilityManabase.PrintedManaCost(facts[cardId])))
                 {
                     eligible.Add(spells[i]);
                 }

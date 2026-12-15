@@ -18,12 +18,16 @@ internal static class AgentCastabilityManabase
         => ManabaseClassifier.Classify(cards, IsSingleton, RampCreditV2, LandRampSim,
             PayLifeUntapped, CheckLandUntapped, RestrictedLands);
 
+    internal static string? PrintedManaCost(AgentCardFacts facts)
+        // Why: A multiface spell uses its front face's cost, even when that face has no printed cost.
+        => facts.Faces?.FirstOrDefault() is { } front ? front.ManaCost : facts.ManaCost;
+
     internal static CardFact ToCardFact(
         AgentCardQuantity entry, AgentCardFacts facts, string name, string[] commanderIdentity)
     {
         AgentCardFaceFacts? front = facts.Faces?.FirstOrDefault();
         string typeLine = (front is null ? facts.TypeLine : front.TypeLine) ?? "";
-        string? manaCost = front is null ? facts.ManaCost : front.ManaCost;
+        string? manaCost = PrintedManaCost(facts);
         string frontText = (front is null ? facts.OracleText : front.OracleText) ?? "";
         string[] faceTexts = facts.Faces?.Select(face => face.OracleText ?? "").ToArray() ?? [];
         string oracleText = faceTexts.Length == 0 ? frontText : string.Join("\n", faceTexts);
