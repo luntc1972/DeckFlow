@@ -70,7 +70,8 @@ public static class AgentEvaluationPolicy
         }
 
         var measuredGoals = goals.Where(goal => goal.Goal.Kind != AgentGoalKind.StrategicAssessment).ToArray();
-        var satisfied = measuredGoals.Length > 0 && current.Validation.TotalCardCount == DeckLegality.CommanderDeckSize
+        var satisfied = (goals.Length == 0 || measuredGoals.Length > 0)
+            && current.Validation.TotalCardCount == DeckLegality.CommanderDeckSize
             && gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed)
             && measuredGoals.All(goal => IsSatisfied(goal, request.Candidate is not null));
         var searchStop = request.SearchExhausted ? AgentEvaluationStoppingReason.Exhausted

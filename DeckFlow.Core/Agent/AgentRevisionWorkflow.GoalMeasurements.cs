@@ -110,7 +110,8 @@ public sealed partial class AgentRevisionWorkflow
                 };
                 evidence[index] = AgentGoalEvidenceEnvelope.Create(state.RunSpec, revision.Revision,
                     AgentGoalKind.StrategicAssessment, observation, producerVersion: "1", recorded.RecordedAt)
-                    with { EvidenceId = recorded.EvidenceId };
+                    with
+                { EvidenceId = recorded.EvidenceId };
             }
         }
 

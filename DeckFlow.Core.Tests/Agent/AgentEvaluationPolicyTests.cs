@@ -532,6 +532,16 @@ public sealed class AgentEvaluationPolicyTests
     }
 
     [Fact]
+    public void Policy_NoGoals_CompleteDeck_StillAlreadySatisfied()
+    {
+        var request = Tune() with { Candidate = null };
+
+        var result = AgentEvaluationPolicy.Evaluate(request);
+
+        Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, result.StoppingReason);
+    }
+
+    [Fact]
     public void Policy_StrategicOnlyBaseline_NotAlreadySatisfied()
     {
         var request = Observe(Tune(Strategy()), 0, FavorableStrategy(), FavorableStrategy()) with { Candidate = null };
