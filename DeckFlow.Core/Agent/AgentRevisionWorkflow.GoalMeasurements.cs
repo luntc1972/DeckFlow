@@ -2,42 +2,91 @@ namespace DeckFlow.Core.Agent;
 
 public sealed partial class AgentRevisionWorkflow
 {
+    /// <summary>Measures a registered analyze import and its parent when a producer and budget are available.</summary>
+    public async Task<AgentRunStoreResult<AgentDeckRevision>> MeasureImportAsync(
+        string runId, Guid importedRevisionId, CancellationToken cancellationToken = default)
+    {
+        var opened = _store.Open(runId);
+        if (opened.Value is not { } state)
+        {
+            return Fail<AgentDeckRevision>(opened.Error ?? AgentErrorCode.StateCorrupt, opened.Diagnostic);
+        }
+
+        if (state.RunSpec.Mode != AgentMode.Analyze
+            || !state.AnalyzeVersions.TryGetValue(importedRevisionId, out var version)
+            || version.Source != AgentAnalyzeVersionSource.Import)
+        {
+            return Fail<AgentDeckRevision>(AgentErrorCode.InvalidRunInput);
+        }
+
+        var candidate = _store.ReadRevision(runId, importedRevisionId);
+        if (candidate.Value is not { } revision || _goalEvidenceProducer is not { } producer)
+        {
+            return candidate;
+        }
+
+        var parent = _store.ReadRevision(runId, version.ParentVersionId);
+        if (parent.Value is not { } baseline)
+        {
+            return parent;
+        }
+
+        var measured = await MeasurePairAsync(runId, state, baseline, revision, producer,
+            preview: null, retry: false, cancellationToken);
+        return measured.Error is { } error ? Fail<AgentDeckRevision>(error, measured.Diagnostic) : candidate;
+    }
+
     private async Task<AgentRunStoreResult<AgentRevisionPreview>> MeasurePreviewAsync(
         string runId, AgentRunState state, AgentRunStoreResult<AgentRevisionPreview> saved,
         AgentRevisionEvidence? baselineEvidence, IAgentGoalEvidenceProducer producer, bool retry,
         CancellationToken cancellationToken)
     {
         var preview = saved.Value!;
-        var baseline = preview.Baseline.Revision;
-        var candidate = preview.Candidate.Revision;
+        var measured = await MeasurePairAsync(runId, state, preview.Baseline.Revision, preview.Candidate.Revision,
+            producer, preview, retry, cancellationToken);
+        if (measured.Error is { } error)
+        {
+            return Fail<AgentRevisionPreview>(error, measured.Diagnostic);
+        }
+
+        return measured.Value
+            ? Evaluate(runId, preview.Id, baselineEvidence ?? CallerEvidenceFrom(preview.Baseline),
+                CallerEvidenceFrom(preview.Candidate))
+            : saved;
+    }
+
+    private async Task<AgentRunStoreResult<bool>> MeasurePairAsync(
+        string runId, AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
+        IAgentGoalEvidenceProducer producer, AgentRevisionPreview? preview, bool retry, CancellationToken cancellationToken)
+    {
         var indexes = Enumerable.Range(0, state.RunSpec.Goals.Count)
             .Where(index => state.RunSpec.Goals[index].Kind is AgentGoalKind.RoleCount or AgentGoalKind.Castability
                 && producer.GoalKinds.Contains(state.RunSpec.Goals[index].Kind))
             .ToArray();
         if (indexes.Length == 0
-            || (retry && !preview.Evaluation.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown
+            || (retry && !preview!.Evaluation.Goals.Any(goal => goal.Status == AgentGoalEvaluationStatus.Unknown
                 && indexes.Contains(goal.GoalIndex)))
             || !AgentDeckValidator.IsWithinSealedPool(state.RunSpec, candidate.Entries)
-            || (retry && ChangeDeck(state.RunSpec, baseline.Entries, preview.Changes).Issue is not null))
+            || (retry && ChangeDeck(state.RunSpec, baseline.Entries, preview!.Changes).Issue is not null))
         {
-            return saved;
+            return AgentRunStoreResult<bool>.Success(false);
         }
 
         var target = new AgentGoalMeasurementTarget
         {
-            PreviewId = preview.Id,
+            PreviewId = preview?.Id,
             BaselineRevisionId = baseline.RevisionId,
             CandidateRevisionId = candidate.RevisionId
         };
         var reserved = _store.ReserveGoalMeasurement(runId, target, state.RunSpec.Authorization.KnowledgeSource, retry);
         if (reserved.Error is AgentErrorCode.BudgetExhausted or AgentErrorCode.StaleRevision)
         {
-            return saved;
+            return AgentRunStoreResult<bool>.Success(false);
         }
 
         if (reserved.Error is { } reservationError)
         {
-            return Fail<AgentRevisionPreview>(reservationError, reserved.Diagnostic);
+            return Fail<bool>(reservationError, reserved.Diagnostic);
         }
 
         var reservationId = reserved.Value!.ReservationId;
@@ -52,11 +101,11 @@ public sealed partial class AgentRevisionWorkflow
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // Why: The preview is already stored and can be replayed to retry measurement.
+                // Why: The version was already stored and remains usable without measured evidence.
                 var failed = _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
                 return failed.Error is { } failure
-                    ? Fail<AgentRevisionPreview>(failure, failed.Diagnostic)
-                    : saved;
+                    ? Fail<bool>(failure, failed.Diagnostic)
+                    : AgentRunStoreResult<bool>.Success(false);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -73,11 +122,10 @@ public sealed partial class AgentRevisionWorkflow
         if (completed.Error is { } error)
         {
             var failed = _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
-            return Fail<AgentRevisionPreview>(failed.Error ?? error, failed.Diagnostic ?? completed.Diagnostic);
+            return Fail<bool>(failed.Error ?? error, failed.Diagnostic ?? completed.Diagnostic);
         }
 
-        return Evaluate(runId, preview.Id, baselineEvidence ?? CallerEvidenceFrom(preview.Baseline),
-            CallerEvidenceFrom(preview.Candidate));
+        return AgentRunStoreResult<bool>.Success(true);
     }
 
     private static AgentEvaluationRevision MergeGoalEvidence(AgentRunState state, AgentEvaluationRevision revision)
