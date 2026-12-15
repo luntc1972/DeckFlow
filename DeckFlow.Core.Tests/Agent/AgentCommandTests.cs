@@ -464,6 +464,35 @@ public sealed class AgentCommandTests
         Assert.Contains(preview.GetProperty("revisionId").GetGuid(), run.State.GoalMeasurements.Keys);
     }
 
+    /// <summary>Assigns roles to tune additions using the catalog loaded after resolution.</summary>
+    [Fact]
+    public async Task Preview_ResolvedAddition_ProducesRoleCountEvidence()
+    {
+        using var roleCount = new AgentRoleCountProducerFixture();
+        using var run = new Fixture(complete: true, resolveReplacement: true, goals: [AgentAnalyzeWorkflowFixture.RoleGoal()],
+            providers:
+            [
+                new AgentProviderPermission
+                {
+                    Provider = AgentProvider.Scryfall,
+                    AllowedData = [AgentProviderData.CardId, AgentProviderData.CardName]
+                }
+            ]);
+        await run.InitAsync();
+        Assert.Empty(run.State.CatalogExtensionHashes);
+
+        var preview = AssertOk(await run.InvokeWithGoalEvidenceFactoryAsync(
+            Change(run.InitialId, [Card(FullDeckReplacement)], [Card(Cut)]),
+            () => roleCount.Create(AgentCommandSession.ReadCatalog(run.Store, run.State).Names),
+            "preview", run.RunId), "preview");
+
+        var candidate = preview.GetProperty("revisionId").GetGuid();
+        var measurement = run.State.GoalMeasurements[candidate][0];
+        Assert.Null(measurement.OmissionReason);
+        Assert.NotNull(measurement.Evidence);
+        Assert.Contains(roleCount.CategoryInputs, names => names.Contains("Fixture Replacement"));
+    }
+
     /// <summary>Applies a tune preview evaluated with evidence for a sealed role goal.</summary>
     [Fact]
     public async Task Apply_ProducedEvidence_AllowsTuneApply()
