@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Agent;
 public static class AgentCastabilityMeasure
 {
     /// <summary>Version of the castability calculation and its fixed options.</summary>
-    public const string ProducerVersion = "3";
+    public const string ProducerVersion = "4";
 
     private const int Trials = CastabilitySimulator.DefaultTrials;
     private const bool UseManaQuantity = false;
@@ -82,9 +82,7 @@ public static class AgentCastabilityMeasure
             for (int i = 0; i < spells.Length; i++)
             {
                 Guid cardId = cardIds[i];
-                // Why: The classifier treats missing printed costs and a printed {0} as mana value zero.
-                if (!excluded.Contains(cardId)
-                    && !string.IsNullOrEmpty(AgentCastabilityManabase.PrintedManaCost(facts[cardId])))
+                if (!excluded.Contains(cardId) && HasScorableCost(spells[i], facts[cardId]))
                 {
                     eligible.Add(spells[i]);
                 }
@@ -140,6 +138,13 @@ public static class AgentCastabilityMeasure
                 spec, revision, AgentGoalKind.Castability, new AgentGoalObservation { Value = value },
                 ProducerVersion, observedAt, FixedOptions, localContentHash: null)
         };
+    }
+
+    internal static bool HasScorableCost(SpellRequirement spell, AgentCardFacts facts)
+    {
+        // Why: Match the analyzer's board-scaled exclusion, and distinguish missing costs from printed {0}.
+        return !spell.HasUnscoredBoardScaledCost
+            && !string.IsNullOrEmpty(AgentCastabilityManabase.PrintedManaCost(facts));
     }
 
     private static AgentCastabilityResult Omit(string reason) => new() { OmissionReason = reason };

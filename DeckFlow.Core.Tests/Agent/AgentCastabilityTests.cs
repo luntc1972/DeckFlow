@@ -178,6 +178,35 @@ public sealed class AgentCastabilityTests
     }
 
     [Fact]
+    public void Castability_BoardScaledCost_MatchesAnalyzerEligibility()
+    {
+        var fixture = Create([
+            Spell("Blasphemous Act", "{8}{R}", 9, "Sorcery",
+                "This spell costs {1} less to cast for each creature on the battlefield. Destroy all creatures."),
+            Spell("Ponder", "{U}", 1),
+        ]);
+        ManabaseDeck reference = fixture.ClassifyReference();
+        Assert.Contains(reference.Spells, spell => spell.IsBoardScaledCost && !spell.IsCostOverridden);
+
+        string[] expected = ManabaseAnalyzer.Analyze(reference, ManabaseMode.Casual)
+            .Castability.Select(row => row.Name).ToArray();
+        Assert.Equal(new[] { "Ponder" }, expected);
+        Assert.Equal(expected, fixture.Measure().Rows.Select(row => row.Name).ToArray());
+    }
+
+    [Fact]
+    public void HasScorableCost_BoardScaledCostOverridden_RemainsEligible()
+    {
+        var fixture = Create([Spell("Blasphemous Act", "{8}{R}", 9, "Sorcery",
+            "This spell costs {1} less to cast for each creature on the battlefield. Destroy all creatures.")]);
+        SpellRequirement spell = Assert.Single(fixture.ClassifyReference().Spells);
+        AgentCardFacts facts = fixture.Facts[fixture.Revision.Entries[0].CardId];
+
+        Assert.False(AgentCastabilityMeasure.HasScorableCost(spell, facts));
+        Assert.True(AgentCastabilityMeasure.HasScorableCost(spell with { IsCostOverridden = true }, facts));
+    }
+
+    [Fact]
     public void Castability_ReducerSensitiveSpell_MatchesAnalyzer()
     {
         const string target = "Benthic Giant";
