@@ -1657,9 +1657,6 @@ public sealed record CutLabExportView
 
     /// <summary>Warnings produced while reconstructing the original deck-entry metadata.</summary>
     public IReadOnlyList<string> ReconstructionWarnings { get; init; } = [];
-
-    /// <summary>Additional non-blocking export warnings.</summary>
-    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 /// <summary>A pool card available to the role editor.</summary>

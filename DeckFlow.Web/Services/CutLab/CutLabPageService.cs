@@ -376,9 +376,8 @@ internal sealed class CutLabPageService : ICutLabPageService
         }
 
         // W-1 (round-1 review): a swallowed transient lookup failure leaves a card with no facts --
-        // its land counts, role assignment, and commander detection can silently be wrong. Surface
-        // that through the same user-visible warnings channel the banlist failure already uses,
-        // rather than only a server-side LogWarning.
+        // its land counts, role assignment, and commander detection can silently be wrong.
+        // Surface incomplete facts in the Cut Lab warnings shown to the user.
         if (stillUnresolvedNames.Count > 0)
         {
             warnings.Add(BuildUnresolvedCardsWarning(stillUnresolvedNames));

@@ -36,7 +36,7 @@ public static class DiscoveryQueryBuilder
         var overrides = banRuleset.UnbanOverrides.Keys;
         var commanderClause = banRuleset.UnbanOverrides.Count == 0
             ? "legal:commander"
-            : $"(legal:commander or {string.Join(" or ", overrides.Select(name => $"!\"{name}\""))})";
+            : $"(legal:commander or {string.Join(" or ", overrides.Select(ExactNameClause))})";
         var clauses = new List<string>
         {
             $"{commanderClause} -is:extra game:paper",
@@ -84,5 +84,11 @@ public static class DiscoveryQueryBuilder
         }
 
         return string.Join(" ", clauses);
+    }
+
+    private static string ExactNameClause(string name)
+    {
+        var escaped = name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        return $"!\"{escaped}\"";
     }
 }

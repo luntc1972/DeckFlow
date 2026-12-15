@@ -69,6 +69,26 @@ public sealed class DiscoveryQueryBuilderTests
     }
 
     [Fact]
+    public void Build_UnbanOverrideWithQuoteAndBackslash_EscapesExactNameClause()
+    {
+        using var stream = new MemoryStream("""
+            {
+                "schemaVersion": 1,
+                "rulesetId": "discovery-test",
+                "effectiveDate": "2026-12-14",
+                "sourceLinks": ["https://example.com/commander"],
+                "namedBans": [],
+                "companionOnly": [],
+                "unbanOverrides": [{ "name": "Test \"Quote\" \\ Card", "effectiveDate": "2026-12-14" }]
+            }
+            """u8.ToArray());
+
+        Assert.StartsWith(
+            """(legal:commander or !"Test \"Quote\" \\ Card") -is:extra game:paper""",
+            DiscoveryQueryBuilder.Build(Empty, CommanderBanRuleset.Load(stream)));
+    }
+
+    [Fact]
     public void Build_NoUnbanOverrides_UsesPlainLegalCommanderClause()
     {
         using var stream = new MemoryStream("""

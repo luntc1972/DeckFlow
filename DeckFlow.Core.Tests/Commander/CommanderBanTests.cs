@@ -8,6 +8,12 @@ public sealed class CommanderBanTests
 {
     /// <summary>Verifies all 40 named bans from Appendix B (plan test 1).</summary>
     [Fact]
+    public void LoadEmbedded_ReusesSharedRuleset()
+    {
+        Assert.Same(CommanderBanRuleset.LoadEmbedded(), CommanderBanRuleset.LoadEmbedded());
+    }
+
+    [Fact]
     public void LoadEmbedded_AppendixBSnapshot_ContainsExactlyTheNamedBans()
     {
         string[] expected =
@@ -98,13 +104,24 @@ public sealed class CommanderBanTests
     [InlineData("legal")]
     [InlineData("not_legal")]
     [InlineData("banned")]
-    [InlineData(null)]
-    public void Resolve_ManaCryptByUpstreamStatus_ReturnsOfficialBan(string? upstreamStatus)
+    public void Resolve_ManaCryptByUpstreamStatus_ReturnsOfficialBan(string upstreamStatus)
     {
         var result = new CommanderBanResolver().Resolve("Mana Crypt", upstreamCommanderStatus: upstreamStatus);
 
         Assert.Equal(CommanderBanStatus.Banned, result.Status);
         Assert.Equal<CommanderBanSource?>(CommanderBanSource.Official, result.Source);
+    }
+
+    [Fact]
+    public void Resolve_ManaCryptWithoutUpstreamStatus_BansOnlyWhenNamed()
+    {
+        var named = CommanderBanResolver.Default.Resolve("Mana Crypt");
+        var unnamed = new CommanderBanResolver(LoadRuleset([])).Resolve("Mana Crypt");
+
+        Assert.Equal(CommanderBanStatus.Banned, named.Status);
+        Assert.Equal<CommanderBanSource?>(CommanderBanSource.Official, named.Source);
+        Assert.Equal(CommanderBanStatus.Defer, unnamed.Status);
+        Assert.Null(unnamed.Source);
     }
 
     /// <summary>Verifies a complete re-ban ruleset edit (plan test 7b).</summary>

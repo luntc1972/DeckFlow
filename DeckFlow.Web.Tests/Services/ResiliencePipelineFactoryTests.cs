@@ -1,6 +1,8 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Threading.Tasks;
 using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.Http;
@@ -65,6 +67,35 @@ public sealed class ResiliencePipelineFactoryTests
 
         Assert.Equal(statusCode, response.StatusCode);
         Assert.Equal(expectedAttempts, attempts);
+    }
+
+    [Fact]
+    public void RenderApiPipeline_RegisteredOptions_HasConstant200MillisecondDelayAndFiveSecondAttemptTimeout()
+    {
+        var pipeline = Provider.GetPipeline<RestResponse>("render");
+
+        // Polly 8.7 wraps the registered composite pipeline in an execution-tracking component.
+        // Read its strategy options directly so each duration is exact and the test uses no wall-clock waits.
+        var tracking = ReadProperty(pipeline, "Component");
+        Assert.NotNull(tracking);
+        var composite = ReadProperty(tracking, "Component");
+        Assert.NotNull(composite);
+        var components = Assert.IsAssignableFrom<IEnumerable>(ReadProperty(composite, "Components"));
+        var options = components.Cast<object>().Select(component => ReadProperty(component, "Options"));
+
+        Assert.Collection(options,
+            option =>
+            {
+                var retry = Assert.IsType<Polly.Retry.RetryStrategyOptions<RestResponse>>(option);
+                Assert.Equal(TimeSpan.FromMilliseconds(200), retry.Delay);
+                Assert.Equal(DelayBackoffType.Constant, retry.BackoffType);
+                Assert.False(retry.UseJitter);
+            },
+            option => Assert.Equal(TimeSpan.FromSeconds(5), Assert.IsType<TimeoutStrategyOptions>(option).Timeout));
+
+        static object? ReadProperty(object instance, string name)
+            => instance.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                ?.GetValue(instance);
     }
 
     [Fact]

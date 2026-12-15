@@ -9,6 +9,9 @@ namespace DeckFlow.Core.Knowledge.CardGrounding;
 /// </summary>
 public static partial class CardGroundingRules
 {
+    /// <summary>The Scryfall status for a card that is legal in Commander.</summary>
+    public const string CommanderLegalStatus = "legal";
+
     /// <summary>Canonical order of colored mana pips.</summary>
     public const string ColoredManaPips = "WUBRG";
 
@@ -37,7 +40,7 @@ public static partial class CardGroundingRules
         {
             CommanderBanStatus.Banned => false,
             CommanderBanStatus.Legal => true,
-            _ => string.Equals(status, "legal", StringComparison.OrdinalIgnoreCase),
+            _ => string.Equals(status, CommanderLegalStatus, StringComparison.OrdinalIgnoreCase),
         };
     }
 

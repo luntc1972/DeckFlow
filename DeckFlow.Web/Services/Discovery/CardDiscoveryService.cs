@@ -125,7 +125,7 @@ public sealed class CardDiscoveryService(
             int maxDeckCount = cardRows.Length == 0 ? 0 : cardRows.Max(row => row.DeckCount);
             var evidence = BuildEvidence(request.RoleKey, categories, observations);
             candidates.Add(new DiscoveryCandidate(card.Name, card.OracleId, card.Id, card.Cmc, card.TypeLine,
-                card.OracleText, card.ColorIdentity!, "legal", roles, evidence,
+                card.OracleText, card.ColorIdentity!, CardGroundingRules.CommanderLegalStatus, roles, evidence,
                 observations, maxDeckCount, categories));
         }
 

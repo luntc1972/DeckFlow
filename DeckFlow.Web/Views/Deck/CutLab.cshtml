@@ -1563,18 +1563,6 @@
                             </div>
                         }
 
-                        @if (Model.Export.Warnings.Count > 0)
-                        {
-                            <div class="cutlab-export__warning">
-                                <strong>⚠ Export warnings</strong>
-                                <ul>
-                                    @foreach (var warning in Model.Export.Warnings)
-                                    {
-                                        <li>@(CutLabCardNames.ToDisplayName(warning))</li>
-                                    }
-                                </ul>
-                            </div>
-                        }
                     </div>
 
                     @if (Model.Export.HardBlock || currentCount != 100)

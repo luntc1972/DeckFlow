@@ -63,7 +63,18 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         await AssertCommanderPoolAsync("Mana Crypt", status, expectedCount: BaselineCommanderPoolCount);
     }
 
-    private async Task AssertCommanderPoolAsync(string name, string? status, int expectedCount)
+    [Theory]
+    [InlineData(null, null, 0)]
+    [InlineData("", null, 0)]
+    [InlineData(null, "legal", 1)]
+    [InlineData("", "legal", 1)]
+    public async Task Run_MissingOrEmptyCardName_PreservesUpstreamCommanderStatus(
+        string? name, string? status, int extraCommanderCards)
+    {
+        await AssertCommanderPoolAsync(name, status, BaselineCommanderPoolCount + extraCommanderCards);
+    }
+
+    private async Task AssertCommanderPoolAsync(string? name, string? status, int expectedCount)
     {
         _client.ExtraLine = JsonSerializer.Serialize(new
         {

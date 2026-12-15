@@ -1190,7 +1190,6 @@ public sealed class CutLabControllerTests
                 CountOk = false,
                 OffCount = 2,
                 HardBlock = true,
-                Warnings = ["Reach 100 cards to export."],
             },
         };
         var controller = CreateController(service, exportService: exportService);

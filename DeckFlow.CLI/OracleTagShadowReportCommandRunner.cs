@@ -85,7 +85,10 @@ internal static class OracleTagShadowReportCommandRunner
                         throw new FormatException($"Invalid oracle_id for {projection.Name}.");
                     bulkCount++;
                     var status = projection.Legalities?.GetValueOrDefault("commander");
-                    var legal = CommanderBanResolver.Default.Resolve(projection.Name, upstreamCommanderStatus: status).Status switch
+                    var banStatus = string.IsNullOrEmpty(projection.Name)
+                        ? CommanderBanStatus.Defer
+                        : CommanderBanResolver.Default.Resolve(projection.Name, upstreamCommanderStatus: status).Status;
+                    var legal = banStatus switch
                     {
                         CommanderBanStatus.Banned => false,
                         CommanderBanStatus.Legal => true,
