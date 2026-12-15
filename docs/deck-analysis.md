@@ -34,16 +34,15 @@ Configure the analysis:
 Click **Generate Analysis Packet** to build the reference data and analysis prompt. The service:
 - Resolves all deck cards via Scryfall (`POST /cards/collection` in batches of 75) to supply authoritative Oracle text.
 - Fetches official mechanic rules text from the WOTC rules page for any keyword mechanics found on resolved cards.
-- Fetches the Commander banned list.
+- Reads the Commander named bans and companion-only restrictions from the embedded ruleset, which is available offline.
 - Queries the Commander Spellbook API if combo questions are selected.
-- Fires the banned-list fetch, set-packet fetch, and Spellbook combo lookup concurrently to minimize wait time.
 - Generates a suggested AI conversation title displayed in the UI with a copy button.
 
 The generated prompt uses `##` section headings (TASK, EVIDENCE RULES, BRACKET GUIDANCE, ANALYSIS QUESTIONS, OUTPUT FORMAT, REFERENCE DATA, DECKLIST) to keep long prompts structured.
 
 **Multi-axis score and bracket facts (optional).** When `analysis.multi-axis-score` is enabled, the prompt includes DeckFlow's Power, Speed, Control, and Consistency bands. An indented `rule:` line below each axis gives the rule that produced its band. When the score block is present, all three prompt variants ask your AI to validate all four scores against the actual deck.
 
-The same score flag supplies computed bracket facts: Game Changer count against the bracket's cap, detected two-card combos, mass land denial, and extra-turn cards. These facts are input for your AI's own bracket judgment; the computed bracket is not a minimum or floor. Unavailable combo detection is not reported as zero combos. This facts block is included only when the score flag is on.
+The same score flag supplies computed bracket facts using the Game Changer snapshot effective 2026-12-14. These include the Game Changer count against the bracket's cap, detected two-card combos, mass land denial, and extra-turn cards. These facts are input for your AI's own bracket judgment; the computed bracket is not a minimum or floor. Unavailable combo detection is not reported as zero combos. This facts block is included only when the score flag is on.
 
 **Reference Oracle-text recency gate (optional, off by default).** By default every reference card carries its full Oracle text. Because well-known older cards are already in the target AI's training data, that text is mostly redundant tokens. The `analysis.reference.full-oracle-text` feature flag, when an operator **disables** it, drops Oracle text from cards released more than 12 months ago (keeping it for recent or undatable printings the model may not know yet) — roughly a 30% prompt-token reduction with no measured change to analysis verdicts in cEDH testing. The flag is fail-safe: its enabled state (the default, and the state assumed if the flag store is unreachable) always keeps the legacy full-Oracle output, so the gate only ever engages on an explicit operator opt-in.
 

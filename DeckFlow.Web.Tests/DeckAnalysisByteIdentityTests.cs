@@ -4,6 +4,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
+using DeckFlow.Web.Tests.TestDoubles;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -197,6 +198,52 @@ public sealed class DeckAnalysisByteIdentityTests
         });
 
         Assert.Equal(AnalysisGoldens.WhitespaceRequestContextText, PacketByteIdentityFixtures.NormalizeForGoldenComparison(result.RequestContextText), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(PacketByteIdentityFixtures.ChatGpt, "- ")]
+    [InlineData(PacketByteIdentityFixtures.Claude, "")]
+    [InlineData(PacketByteIdentityFixtures.Gemini, "- ")]
+    public async Task BanLines_RenderCompanionOnlyEntriesFromRuleset(string platform, string setUpgradePrefix)
+    {
+        var withLutri = await BuildPromptsWithCompanionRulesetAsync(platform, ["Lutri, the Spellchaser"]);
+        var withEntries = await BuildPromptsWithCompanionRulesetAsync(platform, ["Test Companion", "Another Companion"]);
+        var withoutEntries = await BuildPromptsWithCompanionRulesetAsync(platform, []);
+        const string sentence = "Test Companion, Another Companion are banned as companions only.";
+        var setUpgradeSentence = setUpgradePrefix + sentence;
+
+        Assert.Contains($"\n{setUpgradePrefix}Lutri, the Spellchaser is banned as companion only.\n", withLutri.SetUpgrade, StringComparison.Ordinal);
+        Assert.Contains(sentence, withEntries.Analysis, StringComparison.Ordinal);
+        Assert.Contains($"\n{setUpgradeSentence}\n", withEntries.SetUpgrade, StringComparison.Ordinal);
+        Assert.Equal(withEntries.Analysis.Replace(sentence + "\n", "", StringComparison.Ordinal), withoutEntries.Analysis);
+        Assert.Equal(withEntries.SetUpgrade.Replace(setUpgradeSentence + "\n", "", StringComparison.Ordinal), withoutEntries.SetUpgrade);
+    }
+
+    private static async Task<(string Analysis, string SetUpgrade)> BuildPromptsWithCompanionRulesetAsync(
+        string platform, string[] companionOnly)
+    {
+        var ruleset = TestCommanderRulesets.Load("companion-prompt-test", namedBans: ["Mana Crypt"], companionOnly: companionOnly);
+        var rulesetProvider = new CommanderBanRulesetProvider(ruleset);
+        var service = PacketByteIdentityFixtures.CreateAnalysisService(
+            moxfieldDeckImporter: new StaticMoxfieldDeckImporter(PacketByteIdentityFixtures.BaselineEntries()),
+            flagCache: PacketByteIdentityFixtures.AllAnalysisFlagsOff(),
+            rulesetProvider: rulesetProvider);
+        var result = await service.BuildAsync(new DeckAnalysisRequest
+        {
+            DeckInputSource = DeckInputSource.PublicUrl,
+            WorkflowStep = 2,
+            DeckSource = DeckUrl,
+            Format = "Commander",
+            TargetCommanderBracket = "Upgraded",
+            TargetAiPlatform = platform,
+            SelectedAnalysisQuestions = ["strengths-weaknesses"],
+        });
+        var setUpgrade = service.BuildSetUpgradePrompt(new DeckAnalysisRequest { TargetAiPlatform = platform },
+            "1 Sol Ring", "{}", null, null, ["Mana Crypt"]);
+
+        return (
+            PacketByteIdentityFixtures.NormalizeForGoldenComparison(Assert.IsType<string>(result.AnalysisPromptText)),
+            PacketByteIdentityFixtures.NormalizeForGoldenComparison(setUpgrade));
     }
 
     private static async Task<DeckAnalysisPacketResult> BuildBaselineAsync(

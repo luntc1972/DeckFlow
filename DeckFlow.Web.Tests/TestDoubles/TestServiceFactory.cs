@@ -75,15 +75,6 @@ internal static class TestServiceFactory
             null,
             executeAsync);
 
-    public static CommanderBanListService CreateCommanderBanListService(
-        IMemoryCache memoryCache,
-        Func<CancellationToken, Task<string>>? fetchPageAsync = null)
-        => new(
-            CreateHttpClientFactory("commander-banlist"),
-            new FakeResiliencePipelineProvider(),
-            memoryCache,
-            fetchPageAsync);
-
     public static CommanderSpellbookService CreateCommanderSpellbookService(
         IHttpClientFactory httpClientFactory,
         IMemoryCache memoryCache,

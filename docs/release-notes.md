@@ -8,6 +8,16 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Commander ruleset:** Griselbrand and Sylvan Primordial are legal through unban overrides following the 2026-12-14 announcement. Lutri, the Spellchaser is banned as companion only. The Game Changer list now has 59 cards, with 10 additions and 4 removals. The embedded ruleset replaces the Wizards banned-list scrape.
+- **Deck Analysis:** The combo prompt lists Spellbook template requirements and marks those combos as conditional until the required pieces are confirmed.
+- **Commander Bracket Checker and Deck Analysis:** Two-card combo detection checks all included Spellbook matches and excludes combos that require additional template pieces from the two-card bracket floor. Combo reference lists still show up to 20 included matches.
+- **Creator profiles:** Run Crawl + Measure retries automatically when a timed-out attempt saved card tags, up to four attempts, and reports how many were saved if the run still times out.
+- **Creator profiles:** Crawl + Measure caches non-empty Scryfall Tagger results for 30 days so a rerun after a timeout can resume from saved results.
+- **Creator profiles:** Decks with fewer than 90 cards are excluded from measurement by default, with an owner override. Removing an account clears the pending deck changes notice when the profile is re-measured.
+- **Mana Base:** Fixed on-curve castability estimates for spells with two or more pips of the same color. The simulator now prioritizes lands that help pay repeated pips and can play a tapped land earlier to have another needed color ready in time. Some decks may see higher castability percentages, lower required source counts, or a better health verdict. Land choice also no longer counts a dual land toward both of its colors at once when a spell needs one pip of each.
+  - Spells whose costs scale down with the board, such as Blasphemous Act, are excluded from on-curve scoring until you enter a cost override. Their colored pips still count toward source requirements. Source warnings use "this deck" when one of these unscored spells drives the requirement.
+- Archidekt harvests and URL imports omit tokens, emblems, and art-series cards from category statistics on every board. Imported deck lists still include those cards.
+- **Category fact maintenance:** The CLI can generate non-deck card lists and purge eligible stored facts from SQLite or Postgres. Apply requires a reviewed dry-run report. See the [purge runbook](ops/non-deck-card-fact-purge.md).
 - **Studio published artifacts:** The selected artifact's details stay visible while scrolling the list on wide screens and scroll into view when needed on narrow screens.
 - **Studio distill failures:** A clip that quotes more than 25 words is now dropped instead of failing the whole video. If fewer than three clips are left, distill retries once and then fails with a stated reason. Failed videos show a red **Failed** badge in the pending-distill list instead of **Harvested**. The failure message, or the classifier's reason for filtering a video, is saved and shown under the video title.
 - **Studio Harvest:** Skip or block videos from the pending-distill list, see how many videos are selected to distill, and keep Harvest rows, selections, and results when navigating within Studio.

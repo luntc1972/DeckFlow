@@ -26,10 +26,44 @@ public sealed class CutLabUiPatchBuilderTests
     }
 
     [Fact]
+    public async Task UiPatch_IncludesTagRoleKeysAfterRoleEdit()
+    {
+        const string cardName = "Arcane Signet";
+        var builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList =>
+        {
+            CutLabAnalysisContext context = CreateAnalysisContext(workingList);
+            return context with
+            {
+                AnalyzedCards = context.AnalyzedCards.Select(card => card.Name == cardName
+                    ? card with { Roles = ["ramp", "draw", "protection"], TagSourcedRoles = ["draw", "protection"] }
+                    : card).ToArray(),
+                TagSourcedRolesByCardName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [cardName] = ["draw", "protection"],
+                },
+            };
+        }));
+        var state = CreateState() with { RoleOverrides = [new CutLabRoleOverride { Name = cardName, Removed = ["protection"] }] };
+
+        CutLabUiPatchDto patch = await builder.BuildAsync(state, "cEDH", ["Commander"], false);
+
+        Assert.NotNull(patch.TagRoleKeysByCardName);
+        Assert.Equal(["draw"], patch.TagRoleKeysByCardName["arcane signet"]);
+
+        state = state with { RoleOverrides = [new CutLabRoleOverride { Name = cardName, Removed = ["draw", "protection"] }] };
+        patch = await builder.BuildAsync(state, "cEDH", ["Commander"], false);
+
+        Assert.NotNull(patch.TagRoleKeysByCardName);
+        Assert.Empty(patch.TagRoleKeysByCardName);
+    }
+
+    [Fact]
     public async Task BuildAdjustPatch_Always_LeavesRoleKeysByCardNameEmpty()
     {
         var builder = CreateBuilder(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)));
-        Assert.Empty((await builder.BuildAdjustPatchAsync(CreateState(), ["Commander"])).RoleKeysByCardName);
+        CutLabUiPatchDto patch = await builder.BuildAdjustPatchAsync(CreateState(), ["Commander"]);
+        Assert.Empty(patch.RoleKeysByCardName);
+        Assert.Null(patch.TagRoleKeysByCardName);
     }
 
     [Fact]
@@ -37,6 +71,65 @@ public sealed class CutLabUiPatchBuilderTests
     {
         CardFact fact = new() { Name = "Plains", Quantity = 1, TypeLine = "Basic Land — Plains", OracleText = "({T}: Add {W}.)", ManaValue = 0 };
         Assert.Equal(["lands"], CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UiPatch_FlagOn_PassesOverrideAppliedRoles(bool withAffinityFactory)
+    {
+        await AssertOverrideSimulationRoles(flagOn: true, withAffinityFactory);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UiPatch_FlagOff_PassesNullSimRoles(bool withAffinityFactory)
+    {
+        await AssertOverrideSimulationRoles(flagOn: false, withAffinityFactory);
+    }
+
+    private static async Task AssertOverrideSimulationRoles(bool flagOn, bool withAffinityFactory)
+    {
+        CutLabState state = CreateState() with
+        {
+            RoleOverrides = [new CutLabRoleOverride { Name = "Arcane Signet", Added = ["draw"] }],
+        };
+        var simulation = new FakeSimulationService();
+        var builder = new CutLabUiPatchBuilder(
+            new FakeAnalysisContextBuilder(pool => CreateAnalysisContext(pool)),
+            simulation,
+            CreateFloorResolver(),
+            withAffinityFactory ? new AvailableThemesAffinityFactory() : null,
+            new FixedSimMode(flagOn));
+
+        await builder.BuildAsync(state, "cEDH", ["Commander"], false,
+            planAffinities: withAffinityFactory ? null : new Dictionary<string, CutLabPlanAffinity>());
+
+        CutLabSimRoles? snapshotRoles = Assert.Single(simulation.SnapshotRoles);
+        CutLabSimRoles? deltaRoles = Assert.Single(simulation.DeltaRoles);
+        if (flagOn)
+        {
+            CutLabSimRoles expected = CutLabSimRoles.From(CutLabRoleOverrideApplier.Apply(
+                CreateAnalysisContext(state.Pool), state.RoleOverrides));
+            foreach (CutLabSimRoles? roles in new[] { snapshotRoles, deltaRoles })
+            {
+                Assert.NotNull(roles);
+                Assert.Equal(expected.Fingerprint, roles.Fingerprint);
+                Assert.Equal(expected.Degraded, roles.Degraded);
+                Assert.Contains("draw", roles.RolesFor("Arcane Signet")!);
+            }
+        }
+        else
+        {
+            Assert.Null(snapshotRoles);
+            Assert.Null(deltaRoles);
+        }
+    }
+
+    private sealed class FixedSimMode(bool flagOn) : ICutLabSimMode
+    {
+        public bool FinalRolesOn => flagOn;
     }
 
     [Fact]
@@ -1396,6 +1489,9 @@ public sealed class CutLabUiPatchBuilderTests
     {
         public IReadOnlyList<CutLabRoleOverride>? RoleOverrides { get; private set; }
 
+        public List<CutLabSimRoles?> SnapshotRoles { get; } = [];
+        public List<CutLabSimRoles?> DeltaRoles { get; } = [];
+
         public int ComputeProposalDeltasCalls { get; private set; }
 
         public bool ThrowOnComputeProposalDeltas { get; init; }
@@ -1407,9 +1503,11 @@ public sealed class CutLabUiPatchBuilderTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;
+            SnapshotRoles.Add(simRoles);
             return Task.FromResult(new CutLabSimulationResult());
         }
 
@@ -1420,6 +1518,7 @@ public sealed class CutLabUiPatchBuilderTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;
@@ -1434,9 +1533,11 @@ public sealed class CutLabUiPatchBuilderTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;
+            DeltaRoles.Add(simRoles);
             ComputeProposalDeltasCalls++;
             if (ThrowOnComputeProposalDeltas)
             {

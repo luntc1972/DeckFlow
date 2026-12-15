@@ -8,6 +8,20 @@ namespace DeckFlow.Web.Tests;
 /// <summary>Tests for <see cref="CutLabStateSerializer"/> covering round-trip, tamper defense, and size/error handling.</summary>
 public sealed class CutLabStateSerializerTests
 {
+    [Fact]
+    public void Serialize_NullBaselineRoleSource_OmitsProperty()
+    {
+        CutLabState legacy = new() { BaselineActualLands = 37, BaselineTargetLands = 36.5 };
+        string legacyBytes = CutLabStateSerializer.Serialize(legacy);
+        string stampedBytes = CutLabStateSerializer.Serialize(legacy with { BaselineRoleSource = "final-roles:v1:test" });
+
+        Assert.DoesNotContain("baselineRoleSource", legacyBytes, StringComparison.Ordinal);
+        Assert.Equal(legacyBytes, stampedBytes.Replace(
+            ",\"baselineRoleSource\":\"final-roles:v1:test\"", string.Empty, StringComparison.Ordinal));
+        Assert.Equal("final-roles:v1:test", CutLabStateSerializer.Deserialize(stampedBytes).BaselineRoleSource);
+        Assert.Null(CutLabStateSerializer.Deserialize(legacyBytes).BaselineRoleSource);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -254,6 +254,10 @@ public sealed record CutLabViewModel
     public IReadOnlyDictionary<string, string> RoleKeysByCardName { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Effective oracle-tag role keys, keyed by card name.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> TagRoleKeysByCardName { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Per-card text and printing details for the pool table, keyed by card name.</summary>
     public IReadOnlyDictionary<string, CutLabCardTextView> CardTextByCardName { get; init; } =
         new Dictionary<string, CutLabCardTextView>(StringComparer.OrdinalIgnoreCase);
@@ -319,6 +323,11 @@ public sealed record CutLabViewModel
                 entry["roleKeys"] = RoleKeysByCardName.GetValueOrDefault(cardName, string.Empty);
             }
 
+            if (TagRoleKeysByCardName.TryGetValue(cardName, out var tagRoleKeys) && tagRoleKeys.Count > 0)
+            {
+                entry["tagRoleKeys"] = string.Join(",", tagRoleKeys);
+            }
+
             if (entry.Count > 0)
             {
                 cardTextData[cardName] = entry;
@@ -353,7 +362,8 @@ public sealed record CutLabViewModel
         IReadOnlyList<CutLabPoolCard> derivedWorkingList = CutLabWorkingList.Derive(pool, result.State?.Decisions ?? [], adjustments);
         IReadOnlyList<CutLabTunableRowView> workingListRows = BuildWorkingListRows(derivedWorkingList, pool, result.RoleAssignmentsByCardName);
         IReadOnlyList<string> addableBasics = CutLabSharedHelpers.BuildAddableBasics(workingListRows.Select(row => row.Name));
-        IReadOnlyList<CutLabRoleGroupView> roleGroups = BuildRoleGroups(pool, result.RoleAssignmentsByCardName, result.ActiveTriggerFamilies);
+        IReadOnlyList<CutLabRoleGroupView> roleGroups = BuildRoleGroups(pool, result.RoleAssignmentsByCardName,
+            result.TagSourcedRolesByCardName, result.ActiveTriggerFamilies);
         IReadOnlyList<CutLabRoleGroupView> typeGroups = BuildTypeGroups(pool);
         IReadOnlyList<CutLabFindingView> findings = CutLabFindingPresenter.BuildFindings(result.Findings.Findings);
         IReadOnlyList<CutLabFindingGroupView> findingGroups = CutLabFindingPresenter.BuildFindingGroups(findings);
@@ -378,10 +388,11 @@ public sealed record CutLabViewModel
         int lockedCount = pool.Where(card => card.IsLocked).Sum(card => card.Quantity);
         IReadOnlyList<string> whatifCardOutOptions = CutLabSharedHelpers.BuildWhatifCardOutOptions(derivedWorkingList);
         IReadOnlyList<string> whatifCardInOptions = CutLabSharedHelpers.BuildWhatifCardInOptions(pool, result.State?.Decisions);
+        CutLabMetricSnapshot? baselineSnapshot = result.State?.BaselineSnapshot ?? result.TransientBaseline?.Snapshot;
         IReadOnlyList<CutLabGoalRowView> goalRows = BuildGoalRows(
             result.State?.Goals ?? new(),
             result.CurrentSnapshot,
-            result.State?.BaselineSnapshot,
+            baselineSnapshot,
             request.PlayExperience);
         CutLabStickyBarView stickyBar = BuildStickyBar(result.RoundPlan, result.State?.Decisions, lockedCount, currentCount);
         CutLabProposalView proposal = BuildProposal(
@@ -392,7 +403,7 @@ public sealed record CutLabViewModel
             result.RoleAssignmentsByCardName,
             countsByRole,
             findingHeadingsByKind);
-        IReadOnlyList<CutLabCompareRowView> compareRows = BuildCompareRows(result.State?.BaselineSnapshot, result.CurrentSnapshot);
+        IReadOnlyList<CutLabCompareRowView> compareRows = BuildCompareRows(baselineSnapshot, result.CurrentSnapshot);
 
         var roleOverrideCardsByName = pool
             .Where(card => !card.IsCommander && result.RoleAssignmentsByCardName.TryGetValue(card.Name, out var roles) && roles.Count > 0)
@@ -457,6 +468,7 @@ public sealed record CutLabViewModel
             AddableBasics = addableBasics,
             RoleListByCardName = roleListByCardName,
             RoleKeysByCardName = roleKeysByCardName,
+            TagRoleKeysByCardName = result.TagSourcedRolesByCardName,
             CardTextByCardName = cardTextByCardName,
             ComboBadgeByCardName = comboBadgeByCardName,
         };
@@ -542,7 +554,8 @@ public sealed record CutLabViewModel
         string key,
         string label,
         IEnumerable<CutLabPoolCard> cards,
-        bool isLockable = true)
+        bool isLockable = true,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tagRolesByCardName = null)
     {
         CutLabRoleMemberView[] members = cards.OrderBy(card => card.Name, PoolDisplayNameComparer).Select(card => new CutLabRoleMemberView
         {
@@ -550,6 +563,7 @@ public sealed record CutLabViewModel
             Quantity = card.Quantity,
             IsLocked = card.IsLocked,
             IsCommander = card.IsCommander,
+            IsTagSourced = tagRolesByCardName?.GetValueOrDefault(card.Name)?.Contains(key, StringComparer.Ordinal) == true,
         }).ToArray();
 
         return new CutLabRoleGroupView
@@ -566,6 +580,7 @@ public sealed record CutLabViewModel
     private static IReadOnlyList<CutLabRoleGroupView> BuildRoleGroups(
         IReadOnlyList<CutLabPoolCard> pool,
         IReadOnlyDictionary<string, IReadOnlyList<string>> roleAssignmentsByCardName,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tagRolesByCardName,
         IReadOnlyList<string> activeTriggerFamilies)
     {
         return CutLabRoleKeys.Display
@@ -573,7 +588,8 @@ public sealed record CutLabViewModel
             .Select(roleKey => BuildGroup(roleKey, DisplayLabelFor(roleKey),
                 pool.Where(card => roleAssignmentsByCardName.TryGetValue(card.Name, out IReadOnlyList<string>? roles)
                     && roles.Contains(roleKey, StringComparer.Ordinal)),
-                !string.Equals(roleKey, CutLabRoleKeys.Residual, StringComparison.Ordinal)))
+                !string.Equals(roleKey, CutLabRoleKeys.Residual, StringComparison.Ordinal),
+                tagRolesByCardName))
             .ToArray();
     }
 
@@ -1243,6 +1259,9 @@ public sealed record CutLabRoleMemberView
 
     /// <summary>True when the card is the resolved commander.</summary>
     public bool IsCommander { get; init; }
+
+    /// <summary>True when oracle tags contribute the role represented by this group.</summary>
+    public bool IsTagSourced { get; init; }
 }
 
 /// <summary>View-ready structural finding with preformatted evidence text.</summary>
@@ -1657,9 +1676,6 @@ public sealed record CutLabExportView
 
     /// <summary>Warnings produced while reconstructing the original deck-entry metadata.</summary>
     public IReadOnlyList<string> ReconstructionWarnings { get; init; } = [];
-
-    /// <summary>Additional non-blocking export warnings.</summary>
-    public IReadOnlyList<string> Warnings { get; init; } = [];
 }
 
 /// <summary>A pool card available to the role editor.</summary>

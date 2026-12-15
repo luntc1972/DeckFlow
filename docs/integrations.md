@@ -169,6 +169,12 @@ curl -X POST http://localhost:5000/api/suggestions/commander \
 
 ---
 
+## Commander ruleset snapshots
+
+The application serves Commander named bans and companion-only restrictions from its embedded ruleset. The snapshot is available offline. The shipped Game Changer list is effective 2026-12-14.
+
+Run `python3 scripts/commander-ruleset-drift.py` from the repository root to compare both snapshots with Scryfall. The command always exits zero and reports unban overrides separately. Confirm each override that Scryfall still marks banned against the Wizards banned list.
+
 ## CLI usage examples
 ```bash
 dotnet run --project DeckFlow.CLI -- compare \

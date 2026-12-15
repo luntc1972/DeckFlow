@@ -11,7 +11,7 @@ namespace DeckFlow.Web.Services.PromptBuilders.SetUpgrade;
 /// <summary>
 /// Builds a set-upgrade prompt body formatted for ChatGPT (markdown-headed, fenced JSON output).
 /// </summary>
-internal sealed class ChatGptSetUpgradePromptVariant : ISetUpgradePromptVariant
+internal sealed class ChatGptSetUpgradePromptVariant(CommanderBanRulesetProvider? rulesetProvider = null) : ISetUpgradePromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
     public AiPlatform Platform => AiPlatform.ChatGpt;
@@ -80,6 +80,11 @@ internal sealed class ChatGptSetUpgradePromptVariant : ISetUpgradePromptVariant
         builder.AppendLine("- If you encounter a card name you do not recognize, treat it as unknown instead of guessing. Do not invent its rules text; flag it as unrecognized. Some cards are alternate-art or Universe Beyond printings with unfamiliar names, so match by exact name before concluding a card is unknown.");
         builder.AppendLine("- Cards listed under Possible Includes are not part of the current deck. Treat them only as candidate additions.");
         builder.AppendLine($"- Do not recommend cards from the official Commander banned list: {DeckAnalysisPacketService.FormatBannedCardsLine(bannedCards)}");
+        if (DeckAnalysisPacketService.FormatCompanionOnlyBanSentence(
+                (rulesetProvider ?? CommanderBanRulesetProvider.Default).CompanionOnly) is { } companionOnlyBanSentence)
+        {
+            builder.AppendLine($"- {companionOnlyBanSentence}");
+        }
 
         // --- Upgrade focus ---
         if (isLateralOnly)

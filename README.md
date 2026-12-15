@@ -166,7 +166,7 @@ These two commands measure Scryfall's community oracle tags against Cut Lab's ha
 They run offline, and nothing on the site reads their output yet.
 
 ```bash
-# Download the oracle_tags bulk file and write DeckFlow.Web/Data/oracle-tag-role-index/latest.json
+# Download oracle_tags and, for filtered maps, oracle_cards, then write DeckFlow.Web/Data/oracle-tag-role-index/latest.json
 dotnet run --project DeckFlow.CLI -- oracle-tag-index --generated 2026-12-10
 
 # Compare tag roles with CutLabRoleAssigner roles (cEDH mode) over the oracle_cards bulk file
@@ -175,14 +175,27 @@ dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
 
 - **Map:** `DeckFlow.Web/Data/oracle-tag-role-index/tag-role-map.json` maps Scryfall tag **ids** (not
   slugs, which can change) to Cut Lab role keys. Changing the map means bumping its `version`
-  and regenerating the index.
-- **Data:** bulk files cache under `artifacts/scryfall-bulk/` and are never committed. They are reused while the
-  bulk `updated_at` is unchanged; pass `--refresh` to force a download. Only the derived `oracle_id → roles`
-  index is committed. It is excluded from publish (`CopyToPublishDirectory=Never`) until a consumer is wired.
-- **Report:** `artifacts/oracle-tag-shadow/<date>/report.md` and `disagreements.csv`. Markdown examples are capped
-  by `--examples`; the CSV contains every disagreement. CSV text cells starting with `=`, `+`, `-`, or `@`
-  are prefixed with `'`. The report exits 2 and writes
-  nothing if the index is missing, corrupt, built from another map version or in an unknown format.
+  and regenerating the index. An entry's optional `excludeTagIds` prunes branches for that entry.
+  Global `denyTagIds` suppresses direct taggings while preserving descendant traversal. Optional
+  `roleFilters` remove roles using card keywords and oracle text after tag mapping. Optional
+  `roleOverrides` then apply per-card `add` and `remove` lists.
+- **Data:** bulk files and their `updated_at` sidecars cache under `artifacts/scryfall-bulk/`. Pass
+  `--offline` to either command to use cached files without contacting Scryfall. Filtered maps
+  require both `oracle_tags` and `oracle_cards` with their sidecars cached for offline runs. Pass `--refresh`
+  to force a download in online mode. Only the derived `oracle_id → roles` index is committed.
+  It is excluded from publish (`CopyToPublishDirectory=Never`) until a consumer is wired.
+- **Report:** `artifacts/oracle-tag-shadow/<date>/report.md` records both bulk timestamps and counts
+  agreements and tag-only disagreements by source. For filtered maps, it also records roles removed
+  by each filter across all cards and Commander-legal cards, plus the count of filter-eligible cards
+  missing facts. `--examples` limits the Markdown examples.
+  `disagreements.csv` contains every disagreement with semicolon-separated `tag_sources`.
+  `label-sample.csv` contains the highest-ranked cEDH staple examples per role (40 tag-only,
+  20 hand-only and 10 both), card text and blank label fields. Keep that file under `artifacts/`.
+  Each CSV guards cells that could be interpreted as formulas.
+- **Rebuilding:** the report recomputes attribution from the cached `oracle_tags` payload and map.
+  Rebuild the index when the tag timestamp, map revision or recomputed card roles differ.
+  The commands exit 2 on missing required cache files or invalid input, including a missing, corrupt,
+  incompatible or stale report index.
 
 ## UI Notes
 - The floating back-to-top control uses inline SVG in the shared layout, not the old `chevron-up.png` bitmap.

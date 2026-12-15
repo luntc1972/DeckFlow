@@ -804,6 +804,28 @@ public sealed class CutLabRoleAssignerTests
         Assert.DoesNotContain("stax", CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Casual));
     }
 
+    [Theory]
+    [InlineData("Boseiju, Who Endures", "G", "Channel — {1}{G}, Discard Boseiju, Who Endures: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle. This ability costs {1} less to activate for each legendary creature you control.", true, true, false)]
+    [InlineData("Otawara, Soaring City", "U", "Channel — {3}{U}, Discard Otawara, Soaring City: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control.", false, true, false)]
+    [InlineData("Eiganjo, Seat of the Empire", "W", "Channel — {2}{W}, Discard Eiganjo, Seat of the Empire: Eiganjo, Seat of the Empire deals 4 damage to target attacking or blocking creature. This ability costs {1} less to activate for each legendary creature you control.", false, true, false)]
+    [InlineData("Takenuma, Abandoned Mire", "B", "Channel — {3}{B}, Discard Takenuma, Abandoned Mire: Mill three cards, then return a creature or planeswalker card from your graveyard to your hand. This ability costs {1} less to activate for each legendary creature you control.", false, false, true)]
+    [InlineData("Sokenzan, Crucible of Defiance", "R", "Channel — {3}{R}, Discard Sokenzan, Crucible of Defiance: Create two 1/1 colorless Spirit creature tokens. They gain haste until end of turn. This ability costs {1} less to activate for each legendary creature you control.", false, false, false)]
+    public void AssignRoles_ChannelLands_InteractionDependsOnFinalRoles(
+        string name, string color, string ability, bool legacyInteraction, bool finalInteraction, bool recursion)
+    {
+        CardFact fact = Fact(name, "Legendary Land", $"{{T}}: Add {{{color}}}.\n{ability}") with
+        {
+            IsInstantSpeed = CardInstantSpeed.IsInstantSpeed(["Legendary Land"], ["Channel"]),
+        };
+        string[] Expected(bool interaction) => interaction
+            ? ["lands", "interaction-targeted"]
+            : recursion ? ["lands", "recursion"] : ["lands"];
+
+        Assert.Equal(Expected(legacyInteraction), CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Cedh));
+        Assert.Equal(Expected(legacyInteraction), CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Cedh, simFinalRoles: false));
+        Assert.Equal(Expected(finalInteraction), CutLabRoleAssigner.AssignRoles(fact, [], ManabaseMode.Cedh, simFinalRoles: true));
+    }
+
     private static CardFact Fact(string name, string typeLine, string? oracle = null) => new()
     {
         Name = name,

@@ -117,6 +117,45 @@ public sealed class CastabilitySimulatorKeepShapeTests
         Assert.Equal(0, result.ShapeBridgePercent);
     }
 
+    [Theory]
+    [InlineData(1, 4, 100)]
+    [InlineData(6, 5, 0)]
+    [InlineData(1, null, 0)]
+    public void ShapeC_ChannelLandRequiresInteractionByTurnFourAndStaysOneLand(
+        int channelIndex, int? interactionManaValue, int expectedBridgePercent)
+    {
+        // With 12 cards the first seeded deal keeps 3 lands and the counterspell.
+        // Source indices 1 and 6 are the turn-four and turn-five draws, respectively.
+        // A mana value of five makes the late draw reach the bridge counter on curve.
+        const int librarySize = 12;
+        const int landCount = 7;
+        ManaSource[] sources = Enumerable.Range(0, landCount)
+            .Select(index => Land($"Island {index}", ManaColor.Blue))
+            .ToArray();
+        sources[channelIndex] = Land("Otawara, Soaring City", ManaColor.Blue) with
+        {
+            InteractionManaValue = interactionManaValue,
+        };
+        ManabaseDeck deck = Deck(sources,
+        [
+            new SpellRequirement
+            {
+                Name = "Counterspell",
+                ManaValue = 1,
+                Pips = Pip(ManaColor.Blue, 1),
+                IsInteractionSpell = true,
+            },
+        ]) with
+        { TotalCards = librarySize };
+
+        IReadOnlyList<object> library = BuildLibraryForTest(deck);
+        Assert.Equal(librarySize, library.Count);
+        Assert.Equal(landCount, library.Count(card => (bool)card.GetType().GetProperty("IsLand")!.GetValue(card)!));
+        ManabasePlanPresence result = Run(deck, keepShapes: true);
+        Assert.Equal(1, result.KeepableTrials);
+        Assert.Equal(expectedBridgePercent, result.ShapeBridgePercent);
+    }
+
     private static ManabasePlanPresence Run(ManabaseDeck deck, bool keepShapes, int trials = 1)
         => CastabilitySimulator.SimulatePlanPresence(
             deck,

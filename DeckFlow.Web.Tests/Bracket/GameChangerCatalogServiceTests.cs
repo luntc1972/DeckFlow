@@ -5,6 +5,7 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services.Bracket;
+using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -107,13 +108,28 @@ public sealed class GameChangerCatalogServiceTests
         Assert.Equal(catalog.GameChangers.Count, catalog.GameChangers.Select(CardNormalizer.Normalize).Distinct(StringComparer.Ordinal).Count());
     }
 
+    private static readonly IReadOnlyList<string> AddedGameChangers =
+    [
+        "Griselbrand", "Sylvan Primordial", "Entomb", "Demonic Consultation", "Tainted Pact",
+        "Displacer Kitten", "Mana Drain", "Mox Opal", "Mox Amber", "Gemstone Caverns",
+    ];
+
     [Fact]
-    public void GetCatalog_ReturnsCorrectGameChangerCount()
+    public void GetCatalog_ReturnsCorrectGameChangerNamesAndCount()
     {
         var svc = new GameChangerCatalogService(DataFilePath, NewCache());
         var catalog = svc.GetCatalog();
 
-        Assert.Equal(53, catalog.GameChangers.Count);
+        Assert.Equal(59, catalog.GameChangers.Count);
+        foreach (var name in AddedGameChangers)
+        {
+            Assert.Contains(name, catalog.GameChangers, StringComparer.Ordinal);
+        }
+
+        foreach (var name in new[] { "Biorhythm", "Coalition Victory", "Consecrated Sphinx", "Panoptic Mirror" })
+        {
+            Assert.DoesNotContain(name, catalog.GameChangers, StringComparer.Ordinal);
+        }
     }
 
     [Fact]
@@ -122,7 +138,21 @@ public sealed class GameChangerCatalogServiceTests
         var svc = new GameChangerCatalogService(DataFilePath, NewCache());
         var catalog = svc.GetCatalog();
 
-        Assert.Equal(new DateOnly(2026, 2, 9), catalog.EffectiveDate);
+        Assert.Equal(new DateOnly(2026, 12, 14), catalog.EffectiveDate);
+    }
+
+    [Fact]
+    public void BuildPrompt_FromShippedCatalog_UsesEffectiveDateAndDetectsAllAddedGameChangers()
+    {
+        var catalog = LoadShippedCatalog();
+        var entries = AddedGameChangers.Select(name => Entry(name)).ToArray();
+        var classification = BracketClassifier.Classify(entries, catalog, []);
+        var prompt = new ChatGptBracketPromptVariant().Build(classification, null, null, catalog.Tiers, catalog);
+
+        Assert.Equal(AddedGameChangers.OrderBy(name => name, StringComparer.Ordinal),
+            classification.DetectedGameChangers.OrderBy(name => name, StringComparer.Ordinal));
+        Assert.Contains("- 10 Game Changers (", prompt, StringComparison.Ordinal);
+        Assert.Contains("Game Changers list effective 2026-12-14.", prompt, StringComparison.Ordinal);
     }
 
     [Fact]

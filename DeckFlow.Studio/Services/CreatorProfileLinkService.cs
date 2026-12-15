@@ -22,11 +22,14 @@ public sealed class CreatorProfileLinkService(
             foreach (var slug in slugs.Select(NormalizeSlug).Where(slug => slug.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var source = await sourceStore.GetBySlugAsync(slug, cancellationToken);
+                // Why: Listing accounts materializes the primary for sources saved before account rows existed.
+                IReadOnlyList<CreatorProfileAccount> accounts = source is null ? [] : await sourceStore.ListAccountsAsync(slug, cancellationToken);
                 bySlug.TryGetValue(slug, out var profile);
                 links[slug] = new CreatorProfileLink
                 {
                     Platform = source?.Platform,
                     Username = source?.ProfileUsername,
+                    Accounts = accounts,
                     LastCrawledUtc = source?.LastCrawledUtc,
                     MeasuredUtc = profile?.UpdatedUtc,
                     InsufficientSample = profile?.InsufficientSample ?? false,
@@ -61,6 +64,30 @@ public sealed class CreatorProfileLinkService(
         {
             logger.LogWarning(exception, "Could not load creator profile source for {Slug}", slug);
             return null;
+        }
+    }
+
+    /// <summary>Loads the accounts for a builder, including a lazily materialized legacy primary.</summary>
+    public async Task<IReadOnlyList<CreatorProfileAccount>> GetAccountsAsync(string slug, CancellationToken cancellationToken = default)
+    {
+        string normalizedSlug = NormalizeSlug(slug);
+        if (normalizedSlug.Length == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            return await sourceStore.ListAccountsAsync(normalizedSlug, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return [];
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not load creator profile accounts for {Slug}", normalizedSlug);
+            return [];
         }
     }
 

@@ -21,6 +21,57 @@ namespace DeckFlow.Web.Tests;
 public sealed class CutLabWhatifTests
 {
     [Fact]
+    public async Task PreviewSwap_FlagOn_AfterRolesIncludeSwappedInCard()
+    {
+        var (provider, simulation) = await PreviewWithRolesAsync(flagOn: true);
+
+        var after = provider.Calls[1];
+        Assert.Contains(after.Pool, card => card.Name == "Cut Card");
+        Assert.DoesNotContain(after.Pool, card => card.Name == "Working Card");
+        Assert.Same(after.Roles, simulation.RoleCalls[1].Roles);
+    }
+
+    [Fact]
+    public async Task PreviewSwap_FlagOn_BeforeRolesFromWorkingList()
+    {
+        var (provider, simulation) = await PreviewWithRolesAsync(flagOn: true);
+
+        Assert.Equal(2, provider.Calls.Count);
+        Assert.Equal(2, simulation.RoleCalls.Count);
+        var before = provider.Calls[0];
+        Assert.Contains(before.Pool, card => card.Name == "Working Card");
+        Assert.DoesNotContain(before.Pool, card => card.Name == "Cut Card");
+        Assert.Same(before.Roles, simulation.RoleCalls[0].Roles);
+    }
+
+    [Fact]
+    public async Task PreviewSwap_FlagOff_SimRolesNull()
+    {
+        var (provider, simulation) = await PreviewWithRolesAsync(flagOn: false);
+
+        Assert.Empty(provider.Calls);
+        Assert.Equal(2, simulation.RoleCalls.Count);
+        Assert.All(simulation.RoleCalls, call => Assert.Null(call.Roles));
+    }
+
+    private static async Task<(CutLabRoleEditServiceTests.CapturingRolesProvider Provider, CutLabRoleEditServiceTests.CountingSimulationService Simulation)>
+        PreviewWithRolesAsync(bool flagOn)
+    {
+        var state = CreateState() with { RoleOverrides = [new() { Name = "Working Card", Added = ["draw"] }] };
+        var simulation = new CutLabRoleEditServiceTests.CountingSimulationService();
+        var provider = new CutLabRoleEditServiceTests.CapturingRolesProvider();
+        var context = new FakeAnalysisContextBuilder();
+        context.SeedFullPool(state.Pool);
+        var service = new CutLabWhatifService(simulation, context, new CutLabResolvedCardCache(),
+            provider, new CutLabRoleEditServiceTests.SimMode(flagOn));
+
+        await service.PreviewSwapAsync(state, "Working Card", "Cut Card", CancellationToken.None);
+
+        Assert.All(provider.Calls, call => Assert.Same(state.RoleOverrides, call.Overrides));
+        return (provider, simulation);
+    }
+
+    [Fact]
     public async Task PreviewSwapAsync_RoleOverride_ForwardsToBothSnapshots()
     {
         CutLabState state = CreateState() with { RoleOverrides = [new CutLabRoleOverride { Name = "Working Card", Added = ["draw"] }] };

@@ -1,5 +1,9 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.CutLab;
+using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging;
@@ -16,6 +20,7 @@ public interface ICutLabSimulationService
     /// <param name="poolKey">Optional precomputed pool key for the working list.</param>
     /// <param name="goals">Optional by-turn goal overrides; null keeps the seeded defaults.</param>
     /// <param name="roleOverrides">Optional per-card role overrides for simulation.</param>
+    /// <param name="simRoles">Optional displayed roles to use for simulation plan flags.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     Task<CutLabSimulationResult> BuildSnapshotResult(
         IReadOnlyList<CutLabPoolCard> workingList,
@@ -24,6 +29,7 @@ public interface ICutLabSimulationService
         string? poolKey = null,
         CutLabGoalSettings? goals = null,
         IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+        CutLabSimRoles? simRoles = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Gets the current land count and target without computing goal probabilities.</summary>
@@ -43,6 +49,7 @@ public interface ICutLabSimulationService
     /// <param name="trialsOverride">Optional simulation trial count override; null keeps the engine default.</param>
     /// <param name="poolKey">Optional precomputed pool key for the working list.</param>
     /// <param name="goals">Optional by-turn goal overrides; null keeps the seeded defaults.</param>
+    /// <param name="simRoles">Optional displayed roles to use for simulation plan flags.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The projected seven-family metric snapshot.</returns>
     /// <param name="roleOverrides">Optional per-card role overrides for simulation.</param>
@@ -53,6 +60,7 @@ public interface ICutLabSimulationService
         string? poolKey = null,
         CutLabGoalSettings? goals = null,
         IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+        CutLabSimRoles? simRoles = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Builds proposal deltas for removing a candidate card from the current working list.</summary>
@@ -62,6 +70,7 @@ public interface ICutLabSimulationService
     /// <param name="trialsOverride">Optional simulation trial count override; null keeps the engine default.</param>
     /// <param name="poolKey">Optional precomputed pool key for the current working list.</param>
     /// <param name="goals">Optional by-turn goal overrides; null keeps the seeded defaults.</param>
+    /// <param name="simRoles">Optional displayed roles to use for simulation plan flags.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The noise-floored proposal deltas keyed to the current working list.</returns>
     /// <param name="roleOverrides">Optional per-card role overrides for simulation.</param>
@@ -73,6 +82,7 @@ public interface ICutLabSimulationService
         string? poolKey = null,
         CutLabGoalSettings? goals = null,
         IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+        CutLabSimRoles? simRoles = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Default in-loop trial count for Task 103-05 delta snapshots.</summary>
@@ -133,8 +143,10 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
     private readonly IScryfallCardResolver _resolver;
     private readonly ScryfallReferenceResolver _referenceResolver;
     private readonly ILogger<CutLabSimulationService> _logger;
-    private readonly Func<IReadOnlyList<DeckCardEntry>, string?, int?, CutLabGoalSettings?, IReadOnlyList<CutLabRoleOverride>?, CutLabMetricSnapshot> _snapshotBuilder;
-    private readonly Func<IReadOnlyList<DeckCardEntry>, string?, int?, CutLabGoalSettings?, IReadOnlyList<CutLabRoleOverride>?, CutLabSimulationResult> _simulationResultBuilder;
+    private readonly IOracleTagRoleIndexProvider? _oracleTagRoles;
+    private readonly IFeatureFlagCache? _featureFlags;
+    private readonly Func<IReadOnlyList<DeckCardEntry>, string?, int?, CutLabGoalSettings?, IReadOnlyList<CutLabRoleOverride>?, IOracleTagRoleIndexProvider?,
+        CutLabSimRoles?, HashSet<string>?, Action<IReadOnlyList<SpellRequirement>>?, CutLabSimulationResult> _simulationResultBuilder;
 
     /// <summary>Creates a new <see cref="CutLabSimulationService"/>.</summary>
     /// <param name="resolvedCardCache">Resolved-card cache for working pools.</param>
@@ -142,15 +154,25 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
     /// <param name="resolver">Shared Scryfall resolver pipeline.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="referenceResolver">Shared batch resolver and collection cache.</param>
+    /// <param name="oracleTagRoles">Optional oracle tag role index.</param>
+    /// <param name="featureFlags">Optional feature flag snapshot cache.</param>
     public CutLabSimulationService(
         CutLabResolvedCardCache resolvedCardCache,
         CutLabDeltaCache deltaCache,
         IScryfallCardResolver resolver,
         ILogger<CutLabSimulationService> logger,
-        ScryfallReferenceResolver referenceResolver)
-        : this(resolvedCardCache, deltaCache, resolver, logger, BuildSnapshot, BuildSnapshotResult,
-            referenceResolver ?? throw new ArgumentNullException(nameof(referenceResolver)))
+        ScryfallReferenceResolver referenceResolver,
+        IOracleTagRoleIndexProvider? oracleTagRoles = null,
+        IFeatureFlagCache? featureFlags = null)
     {
+        _resolvedCardCache = resolvedCardCache ?? throw new ArgumentNullException(nameof(resolvedCardCache));
+        _deltaCache = deltaCache ?? throw new ArgumentNullException(nameof(deltaCache));
+        _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
+        _referenceResolver = referenceResolver ?? throw new ArgumentNullException(nameof(referenceResolver));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _oracleTagRoles = oracleTagRoles;
+        _featureFlags = featureFlags;
+        _simulationResultBuilder = BuildSnapshotResult;
     }
 
     internal CutLabSimulationService(
@@ -158,7 +180,8 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         CutLabDeltaCache deltaCache,
         IScryfallCardResolver resolver,
         ILogger<CutLabSimulationService> logger)
-        : this(resolvedCardCache, deltaCache, resolver, logger, BuildSnapshot, BuildSnapshotResult)
+        : this(resolvedCardCache, deltaCache, resolver, logger,
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()))
     {
     }
 
@@ -170,18 +193,16 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         Func<IReadOnlyList<DeckCardEntry>, string?, int?, CutLabGoalSettings?, IReadOnlyList<CutLabRoleOverride>?, CutLabMetricSnapshot> snapshotBuilder,
         Func<IReadOnlyList<DeckCardEntry>, string?, int?, CutLabGoalSettings?, IReadOnlyList<CutLabRoleOverride>?, CutLabSimulationResult>? simulationResultBuilder = null,
         ScryfallReferenceResolver? referenceResolver = null)
+        : this(resolvedCardCache, deltaCache, resolver, logger,
+            referenceResolver ?? new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()))
     {
-        _resolvedCardCache = resolvedCardCache ?? throw new ArgumentNullException(nameof(resolvedCardCache));
-        _deltaCache = deltaCache ?? throw new ArgumentNullException(nameof(deltaCache));
-        _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
-        _referenceResolver = referenceResolver ?? new ScryfallReferenceResolver(_resolver, new ScryfallCollectionCardCache());
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _snapshotBuilder = snapshotBuilder ?? throw new ArgumentNullException(nameof(snapshotBuilder));
-        _simulationResultBuilder = simulationResultBuilder
-            ?? ((entries, experience, trials, goals, overrides) => new CutLabSimulationResult
+        ArgumentNullException.ThrowIfNull(snapshotBuilder);
+        _simulationResultBuilder = simulationResultBuilder is null
+            ? (entries, experience, trials, goals, overrides, _, _, _, _) => new CutLabSimulationResult
             {
-                Snapshot = _snapshotBuilder(entries, experience, trials, goals, overrides),
-            });
+                Snapshot = snapshotBuilder(entries, experience, trials, goals, overrides),
+            }
+            : (entries, experience, trials, goals, overrides, _, _, _, _) => simulationResultBuilder(entries, experience, trials, goals, overrides);
     }
 
     /// <inheritdoc />
@@ -192,20 +213,21 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         string? poolKey = null,
         CutLabGoalSettings? goals = null,
         IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+        CutLabSimRoles? simRoles = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(workingList);
 
-        return await GetOrBuildSnapshot(workingList, playExperience, trialsOverride, goals, roleOverrides, cancellationToken, poolKey).ConfigureAwait(false);
+        bool tagRolesEnabled = _featureFlags.IsExplicitlyEnabled(CutLabTagRoleMerger.OracleTagRolesFlagKey);
+        string resolvedPoolKey = poolKey ?? CutLabResolvedCardCache.ComputePoolKey(workingList);
+        var list = new SimulationList(resolvedPoolKey, CommanderNames(workingList), tagRolesEnabled, simRoles);
+        IReadOnlyList<DeckCardEntry> deckEntries = await ResolveDeckEntries(workingList, resolvedPoolKey, cancellationToken).ConfigureAwait(false);
+        HashSet<string>? missingRoles = simRoles is null ? null : new(CutLabCardNames.Comparer);
+        CutLabMetricSnapshot snapshot = GetOrBuildSnapshot(deckEntries, list, playExperience, trialsOverride, goals, roleOverrides,
+            tagRolesEnabled ? _oracleTagRoles : null, simRoles, missingRoles, nameof(BuildSnapshot), "single");
+        WarnMissingRoles(missingRoles);
+        return snapshot;
     }
-
-    private static CutLabMetricSnapshot BuildSnapshot(
-        IReadOnlyList<DeckCardEntry> deckEntries,
-        string? playExperience,
-        int? trialsOverride,
-        CutLabGoalSettings? goals,
-        IReadOnlyList<CutLabRoleOverride>? roleOverrides)
-        => BuildSnapshotResult(deckEntries, playExperience, trialsOverride, goals, roleOverrides).Snapshot;
 
     /// <inheritdoc />
     public async Task<CutLabSimulationResult> BuildSnapshotResult(
@@ -215,19 +237,26 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         string? poolKey = null,
         CutLabGoalSettings? goals = null,
         IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+        CutLabSimRoles? simRoles = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(workingList);
 
+        bool tagRolesEnabled = _featureFlags.IsExplicitlyEnabled(CutLabTagRoleMerger.OracleTagRolesFlagKey);
         string resolvedPoolKey = poolKey ?? CutLabResolvedCardCache.ComputePoolKey(workingList);
-        if (_deltaCache.TryGetResult(resolvedPoolKey, playExperience, trialsOverride, out CutLabSimulationResult? cached, goals, roleOverrides: roleOverrides) && cached is not null)
+        var list = new SimulationList(resolvedPoolKey, CommanderNames(workingList), tagRolesEnabled, simRoles);
+        bool bypass = simRoles?.Degraded == true;
+        if (!bypass && _deltaCache.TryGetResult(list.Key, playExperience, trialsOverride, out CutLabSimulationResult? cached, goals, roleOverrides: roleOverrides) && cached is not null)
         {
+            TracePlanRoles(nameof(BuildSnapshotResult), "single", list, simRoles, "hit", roleOverrides);
             return cached;
         }
 
         IReadOnlyList<DeckCardEntry> deckEntries = await ResolveDeckEntries(workingList, resolvedPoolKey, cancellationToken).ConfigureAwait(false);
-        CutLabSimulationResult result = _simulationResultBuilder(deckEntries, playExperience, trialsOverride, goals, roleOverrides);
-        _deltaCache.SetResult(resolvedPoolKey, playExperience, trialsOverride, result, goals, roleOverrides: roleOverrides);
+        HashSet<string>? missingRoles = simRoles is null ? null : new(CutLabCardNames.Comparer);
+        CutLabSimulationResult result = BuildAndCacheResult(deckEntries, list, playExperience, trialsOverride, goals, roleOverrides,
+            tagRolesEnabled ? _oracleTagRoles : null, simRoles, missingRoles, nameof(BuildSnapshotResult), "single");
+        WarnMissingRoles(missingRoles);
         return result;
     }
 
@@ -293,11 +322,20 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         string? playExperience,
         int? trialsOverride,
         CutLabGoalSettings? goals,
-        IReadOnlyList<CutLabRoleOverride>? roleOverrides)
+        IReadOnlyList<CutLabRoleOverride>? roleOverrides,
+        IOracleTagRoleIndexProvider? oracleTagRoles,
+        CutLabSimRoles? simRoles,
+        HashSet<string>? missingRoles,
+        Action<IReadOnlyList<SpellRequirement>>? trace)
     {
         ManabaseMode mode = CutLabRoleAssigner.ResolveMode(playExperience);
         IReadOnlyList<CardFact> facts = ScryfallCardFactMapper.ToCardFacts(deckEntries);
-        ManabaseDeck deck = TagPlanRoles(Classify(facts), facts, mode, roleOverrides);
+        ManabaseDeck classifiedDeck = Classify(facts);
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tagRolesByName = simRoles is null && oracleTagRoles is not null
+            ? BuildTagRolesByName(deckEntries, facts, classifiedDeck.Spells, mode, oracleTagRoles)
+            : null;
+        ManabaseDeck deck = TagPlanRoles(classifiedDeck, facts, mode, roleOverrides, tagRolesByName, simRoles, missingRoles);
+        trace?.Invoke(deck.Spells);
 
         // Why: 103-01 measured 5,164 ms at DefaultTrials on a 147-card pool. In-loop Cut Lab deltas
         // therefore default to 4,000 trials here, while callers can pass null for full-fidelity runs.
@@ -344,22 +382,37 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         string? poolKey = null,
         CutLabGoalSettings? goals = null,
         IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+        CutLabSimRoles? simRoles = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(currentWorkingList);
         ArgumentException.ThrowIfNullOrWhiteSpace(candidateCardName);
 
+        bool tagRolesEnabled = _featureFlags.IsExplicitlyEnabled(CutLabTagRoleMerger.OracleTagRolesFlagKey);
         string currentPoolKey = poolKey ?? CutLabResolvedCardCache.ComputePoolKey(currentWorkingList);
-        if (_deltaCache.TryGet(currentPoolKey, candidateCardName, playExperience, out CutLabProposalDeltas? cached, trialsOverride, goals, roleOverrides: roleOverrides) && cached is not null)
+        var beforeList = new SimulationList(currentPoolKey, CommanderNames(currentWorkingList), tagRolesEnabled, simRoles);
+        bool bypass = simRoles?.Degraded == true;
+        if (!bypass && _deltaCache.TryGet(beforeList.Key, candidateCardName, playExperience, out CutLabProposalDeltas? cached, trialsOverride, goals, roleOverrides: roleOverrides) && cached is not null)
         {
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                SimulationList cachedAfterList = GetCachedDeltaAfterList(currentWorkingList, candidateCardName, currentPoolKey, tagRolesEnabled, simRoles);
+                TracePlanRoles(nameof(ComputeProposalDeltas), "before", beforeList, simRoles, "delta", roleOverrides);
+                TracePlanRoles(nameof(ComputeProposalDeltas), "after", cachedAfterList, simRoles, "delta", roleOverrides);
+            }
             return cached;
         }
 
         IReadOnlyList<DeckCardEntry> beforeEntries = await ResolveDeckEntries(currentWorkingList, currentPoolKey, cancellationToken).ConfigureAwait(false);
-        CutLabMetricSnapshot before = GetOrBuildSnapshot(beforeEntries, currentPoolKey, playExperience, trialsOverride, goals, roleOverrides);
         IReadOnlyList<DeckCardEntry> afterEntries = RemoveCandidate(beforeEntries, candidateCardName);
-        string afterPoolKey = CutLabResolvedCardCache.ComputePoolKey(afterEntries.Select(entry => (entry.Card.Name, entry.Quantity)).ToArray());
-        CutLabMetricSnapshot after = GetOrBuildSnapshot(afterEntries, afterPoolKey, playExperience, trialsOverride, goals, roleOverrides);
+        SimulationList afterList = CreateAfterList(afterEntries, tagRolesEnabled, simRoles);
+        IOracleTagRoleIndexProvider? oracleTagRoles = tagRolesEnabled ? _oracleTagRoles : null;
+        HashSet<string>? missingRoles = simRoles is null ? null : new(CutLabCardNames.Comparer);
+        CutLabMetricSnapshot before = GetOrBuildSnapshot(beforeEntries, beforeList, playExperience, trialsOverride, goals, roleOverrides,
+            oracleTagRoles, simRoles, missingRoles, nameof(ComputeProposalDeltas), "before");
+        CutLabMetricSnapshot after = GetOrBuildSnapshot(afterEntries, afterList, playExperience, trialsOverride, goals, roleOverrides,
+            oracleTagRoles, simRoles, missingRoles, nameof(ComputeProposalDeltas), "after");
+        WarnMissingRoles(missingRoles);
 
         CutLabMetricDeltaSet metricDeltaSet = CutLabMetricDeltaSet.From(before.Metrics, after.Metrics);
 
@@ -370,40 +423,147 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
             ChangedFamilyCount = metricDeltaSet.ChangedFamilyCount,
         };
 
-        _deltaCache.Set(currentPoolKey, candidateCardName, playExperience, computed, trialsOverride, goals, roleOverrides: roleOverrides);
+        if (!bypass)
+        {
+            _deltaCache.Set(beforeList.Key, candidateCardName, playExperience, computed, trialsOverride, goals, roleOverrides: roleOverrides);
+        }
         return computed;
     }
 
     private CutLabMetricSnapshot GetOrBuildSnapshot(
         IReadOnlyList<DeckCardEntry> deckEntries,
-        string poolKey,
-        string? playExperience,
-        int? trialsOverride,
-        CutLabGoalSettings? goals,
-        IReadOnlyList<CutLabRoleOverride>? roleOverrides)
-    {
-        if (_deltaCache.TryGetSnapshot(poolKey, playExperience, trialsOverride, out CutLabMetricSnapshot? cached, goals, roleOverrides: roleOverrides) && cached is not null)
-        {
-            return cached;
-        }
-
-        CutLabSimulationResult result = _simulationResultBuilder(deckEntries, playExperience, trialsOverride, goals, roleOverrides);
-        _deltaCache.SetResult(poolKey, playExperience, trialsOverride, result, goals, roleOverrides: roleOverrides);
-        return result.Snapshot;
-    }
-
-    private async Task<CutLabMetricSnapshot> GetOrBuildSnapshot(
-        IReadOnlyList<CutLabPoolCard> workingList,
+        SimulationList list,
         string? playExperience,
         int? trialsOverride,
         CutLabGoalSettings? goals,
         IReadOnlyList<CutLabRoleOverride>? roleOverrides,
-        CancellationToken cancellationToken,
-        string? poolKeyOverride = null)
+        IOracleTagRoleIndexProvider? oracleTagRoles,
+        CutLabSimRoles? simRoles,
+        HashSet<string>? missingRoles,
+        string operation,
+        string listRole)
     {
-        string poolKey = poolKeyOverride ?? CutLabResolvedCardCache.ComputePoolKey(workingList);
-        IReadOnlyList<DeckCardEntry> deckEntries = await ResolveDeckEntries(workingList, poolKey, cancellationToken).ConfigureAwait(false);
-        return GetOrBuildSnapshot(deckEntries, poolKey, playExperience, trialsOverride, goals, roleOverrides);
+        if (simRoles?.Degraded != true && _deltaCache.TryGetSnapshot(list.Key, playExperience, trialsOverride, out CutLabMetricSnapshot? cached, goals, roleOverrides: roleOverrides) && cached is not null)
+        {
+            TracePlanRoles(operation, listRole, list, simRoles, "hit", roleOverrides);
+            return cached;
+        }
+
+        return BuildAndCacheResult(deckEntries, list, playExperience, trialsOverride, goals, roleOverrides,
+            oracleTagRoles, simRoles, missingRoles, operation, listRole).Snapshot;
+    }
+
+    private CutLabSimulationResult BuildAndCacheResult(
+        IReadOnlyList<DeckCardEntry> deckEntries,
+        SimulationList list,
+        string? playExperience,
+        int? trialsOverride,
+        CutLabGoalSettings? goals,
+        IReadOnlyList<CutLabRoleOverride>? roleOverrides,
+        IOracleTagRoleIndexProvider? oracleTagRoles,
+        CutLabSimRoles? simRoles,
+        HashSet<string>? missingRoles,
+        string operation,
+        string listRole)
+    {
+        bool bypass = simRoles?.Degraded == true;
+        Action<IReadOnlyList<SpellRequirement>>? trace = _logger.IsEnabled(LogLevel.Debug)
+            ? spells => TracePlanRoles(operation, listRole, list, simRoles, bypass ? "bypass" : "miss", roleOverrides, spells)
+            : null;
+        CutLabSimulationResult result = _simulationResultBuilder(deckEntries, playExperience, trialsOverride, goals, roleOverrides,
+            oracleTagRoles, simRoles, missingRoles, trace);
+        if (!bypass)
+        {
+            _deltaCache.SetResult(list.Key, playExperience, trialsOverride, result, goals, roleOverrides: roleOverrides);
+        }
+
+        return result;
+    }
+
+    private void WarnMissingRoles(HashSet<string>? missingRoles)
+    {
+        if (missingRoles is { Count: > 0 })
+        {
+            _logger.LogWarning("Cut Lab simulation final roles were missing for {Cards}.",
+                string.Join(", ", missingRoles.Order(StringComparer.Ordinal)));
+        }
+    }
+
+    private void TracePlanRoles(
+        string operation,
+        string listRole,
+        SimulationList list,
+        CutLabSimRoles? simRoles,
+        string cacheHit,
+        IReadOnlyList<CutLabRoleOverride>? roleOverrides,
+        IReadOnlyList<SpellRequirement>? spells = null)
+    {
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            string keyHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(list.Key)))[..12];
+            _logger.LogDebug(
+                "Cut Lab sim plan roles {Operation} {ListRole} {RequestId} {Mode} {CacheHit} {CacheKey} {ListFingerprint} {Commanders} {Overrides} {Spells}",
+                operation, listRole, Activity.Current?.TraceId.ToString() ?? "none", simRoles is null ? "legacy" : "final",
+                cacheHit, keyHash, list.PoolKey, string.Join(", ", list.Commanders),
+                roleOverrides is null ? string.Empty : System.Text.Json.JsonSerializer.Serialize(roleOverrides),
+                spells is null ? string.Empty : string.Join('|', spells.Select(spell => $"{spell.Name}:{spell.PlanRoles}:{spell.IsInteractionSpell}")));
+        }
+    }
+
+    private static IEnumerable<string> CommanderNames(IReadOnlyList<CutLabPoolCard> list) =>
+        list.Where(card => card.IsCommander).Select(card => card.Name);
+
+    private static SimulationList CreateAfterList(
+        IReadOnlyList<DeckCardEntry> afterEntries,
+        bool tagRolesEnabled,
+        CutLabSimRoles? simRoles) =>
+        new(CutLabResolvedCardCache.ComputePoolKey(afterEntries.Select(entry => (entry.Card.Name, entry.Quantity)).ToArray()),
+            afterEntries.Where(entry => entry.IsCommander).Select(entry => entry.Card.Name).ToArray(), tagRolesEnabled, simRoles);
+
+    private SimulationList GetCachedDeltaAfterList(
+        IReadOnlyList<CutLabPoolCard> currentWorkingList,
+        string candidateCardName,
+        string currentPoolKey,
+        bool tagRolesEnabled,
+        CutLabSimRoles? simRoles)
+    {
+        _resolvedCardCache.TryGetLookup(currentPoolKey, out var cardsByName, logCacheEvent: false);
+        var entries = currentWorkingList.Select(card => (
+            Name: cardsByName?.GetValueOrDefault(CutLabCardNames.Normalize(card.Name))?.Name ?? card.Name,
+            card.Quantity, card.IsCommander)).ToList();
+        string candidateName = CutLabCardNames.Normalize(candidateCardName);
+        int removedIndex = entries.FindIndex(entry => CutLabCardNames.Normalize(entry.Name) == candidateName);
+        if (removedIndex >= 0)
+        {
+            entries.RemoveAt(removedIndex);
+        }
+
+        return new SimulationList(CutLabResolvedCardCache.ComputePoolKey(entries.Select(entry => (entry.Name, entry.Quantity)).ToArray()),
+            entries.Where(entry => entry.IsCommander).Select(entry => entry.Name), tagRolesEnabled, simRoles);
+    }
+
+    private sealed class SimulationList
+    {
+        public SimulationList(string poolKey, IEnumerable<string> commanders, bool tagRolesEnabled, CutLabSimRoles? simRoles)
+        {
+            PoolKey = poolKey;
+            Commanders = commanders;
+            if (tagRolesEnabled || simRoles is not null)
+            {
+                string normalizedCommanders = string.Join(",", commanders.Select(CutLabCardNames.Normalize).Order(StringComparer.Ordinal));
+                string tagSuffix = tagRolesEnabled ? "|tagRoles:on|cmd:" + normalizedCommanders : string.Empty;
+                string rolesSuffix = simRoles is null ? string.Empty : "|simRoles:" + simRoles.Fingerprint + "|cmd:" + normalizedCommanders;
+                Key = poolKey + tagSuffix + rolesSuffix;
+            }
+            else
+            {
+                Key = poolKey;
+            }
+        }
+
+        public string PoolKey { get; }
+        public IEnumerable<string> Commanders { get; }
+        public string Key { get; }
     }
 
     private async Task<IReadOnlyList<DeckCardEntry>> ResolveDeckEntries(
@@ -565,35 +725,136 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         return remainingEntries;
     }
 
-    private static ManabaseDeck TagPlanRoles(
+    /// <summary>Maps normalized spell names to roles introduced by the index for the resolved deck entries.</summary>
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> BuildTagRolesByName(
+        IReadOnlyList<DeckCardEntry> deckEntries,
+        IReadOnlyList<CardFact> facts,
+        IReadOnlyList<SpellRequirement> spells,
+        ManabaseMode mode,
+        IOracleTagRoleIndexProvider oracleTagRoles)
+    {
+        HashSet<string> spellNames = spells.Where(spell => !spell.IsCommander).Select(spell => spell.Name).ToHashSet(StringComparer.Ordinal);
+        var tagRolesByName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        for (int index = 0; index < deckEntries.Count; index++)
+        {
+            DeckCardEntry entry = deckEntries[index];
+            CardFact fact = facts[index];
+            if (entry.IsCommander || !spellNames.Contains(fact.Name))
+            {
+                continue;
+            }
+
+            IReadOnlyList<string> indexRoles = CutLabTagRoleMerger.LookupIndexRoles(oracleTagRoles, entry.Card.OracleId);
+            if (indexRoles.Count == 0)
+            {
+                continue;
+            }
+
+            IReadOnlyList<string> handRoles = CutLabRoleAssigner.AssignRoles(fact, [], mode);
+            IReadOnlyList<string> tagRoles = CutLabTagRoleMerger.Merge(handRoles, indexRoles).TagSourced;
+            if (tagRoles.Count > 0)
+            {
+                tagRolesByName[CutLabCardNames.Normalize(fact.Name)] = tagRoles;
+            }
+        }
+
+        return tagRolesByName;
+    }
+
+    internal static ManabaseDeck TagPlanRoles(
         ManabaseDeck deck,
         IReadOnlyList<CardFact> facts,
         ManabaseMode mode,
-        IReadOnlyList<CutLabRoleOverride>? roleOverrides)
+        IReadOnlyList<CutLabRoleOverride>? roleOverrides,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? tagRolesByName,
+        CutLabSimRoles? simRoles,
+        HashSet<string>? missingRoles)
     {
         IReadOnlyDictionary<string, CardFact> factsByName = CutLabCardNames.ToLastWinsDictionary(
             facts,
             fact => fact.Name);
+        if (simRoles is { } finalRoles)
+        {
+            (CardFact? Fact, IReadOnlyList<string>? RoleKeys) FindFinalRoleInputs(string cardName) =>
+                factsByName.TryGetValue(CutLabCardNames.Normalize(cardName), out CardFact? fact)
+                    ? (fact, finalRoles.RolesFor(cardName))
+                    : (null, null);
+
+            return deck with
+            {
+                Sources = deck.Sources.Select(source =>
+                {
+                    if (!source.IsLand)
+                    {
+                        return source;
+                    }
+
+                    var (fact, roleKeys) = FindFinalRoleInputs(source.Name);
+                    if (fact is null || roleKeys is null || CutLabChannelLand.GetAbility(fact) is not { } channel)
+                    {
+                        return source;
+                    }
+
+                    var (_, interaction) = CutLabSimPlanRoleMapper.Map(roleKeys, fact.TypeLine, fact.IsInstantSpeed);
+                    return interaction ? source with { InteractionManaValue = channel.ManaValue } : source;
+                }).ToArray(),
+                Spells = deck.Spells.Select(spell =>
+                {
+                    var (fact, roleKeys) = FindFinalRoleInputs(spell.Name);
+                    if (fact is null)
+                    {
+                        return spell;
+                    }
+
+                    if (roleKeys is null)
+                    {
+                        missingRoles?.Add(spell.Name);
+                        return spell with { PlanRoles = PlanRole.None, IsInteractionSpell = false };
+                    }
+
+                    var (roles, interaction) = CutLabSimPlanRoleMapper.Map(roleKeys, fact.TypeLine, fact.IsInstantSpeed);
+                    return spell with { PlanRoles = roles, IsInteractionSpell = interaction };
+                }).ToArray(),
+            };
+        }
+
         var overridesByName = CutLabRoleOverrideRules.BuildLookup(roleOverrides);
         return deck with
         {
             Spells = deck.Spells
                 .Select(spell =>
                 {
-                    if (!factsByName.TryGetValue(CutLabCardNames.Normalize(spell.Name), out CardFact? fact))
+                    string name = CutLabCardNames.Normalize(spell.Name);
+                    if (!factsByName.TryGetValue(name, out CardFact? fact))
                     {
                         return spell;
                     }
 
-                    // Why: this service is intentionally scoped to resolver/cache/logger dependencies.
-                    // With no category or Spellbook sources available, mirror ManabaseAnalysisService's
-                    // heuristic fallback tier and leave the richer upstream sources fail-open.
+                    // Without category or Spellbook sources, use the same heuristic fallback as ManabaseAnalysisService.
                     PlanRole roles = PlanRoleClassifier.Classify(fact, [], false, mode, out bool interactionMeritPreGate);
+                    IReadOnlyList<string> tagRoles = spell.IsCommander ? [] : tagRolesByName?.GetValueOrDefault(name) ?? [];
+                    bool isNonPermanentFront = CardTypeLine.IsNonPermanentFront(fact.TypeLine);
+                    // Tag-derived draw advances the engine plan only on a permanent front.
+                    if (!isNonPermanentFront && tagRoles.Contains("draw"))
+                    {
+                        roles |= PlanRole.Engine;
+                    }
+
+                    if (tagRoles.Contains("interaction-mass") || tagRoles.Contains("protection"))
+                    {
+                        roles |= PlanRole.Interaction;
+                        interactionMeritPreGate = true;
+                        if (isNonPermanentFront)
+                        {
+                            roles &= ~(PlanRole.Payoff | PlanRole.Interaction);
+                        }
+                    }
+
                     SpellRequirement classifiedSpell = spell with { PlanRoles = roles, IsInteractionSpell = interactionMeritPreGate };
-                    CutLabRoleOverride? roleOverride = overridesByName.GetValueOrDefault(CutLabCardNames.Normalize(fact.Name));
+                    CutLabRoleOverride? roleOverride = overridesByName.GetValueOrDefault(name);
                     return roleOverride is null
                         ? classifiedSpell
-                        : CutLabRoleOverridePlanRoles.Apply(classifiedSpell, fact, mode, roleOverride);
+                        : CutLabRoleOverridePlanRoles.Apply(classifiedSpell, fact, mode, roleOverride, tagRoles);
                 })
                 .ToArray(),
         };

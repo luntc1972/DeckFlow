@@ -51,7 +51,7 @@ public sealed class ScryfallBulkTests : IDisposable
     {
         using var services = Services();
         using var rest = Rest(_ => Reply(HttpStatusCode.OK, """{"object":"list","data":[]}"""));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Client(rest, services).GetEntryAsync("missing"));
+        await Assert.ThrowsAsync<ScryfallBulkTypeNotFoundException>(() => Client(rest, services).GetEntryAsync("missing"));
     }
 
     [Fact]
@@ -312,6 +312,35 @@ public sealed class ScryfallBulkTests : IDisposable
                 if (field.GetValue(value) is { } child)
                     pending.Push(child);
         }
+    }
+
+    [Theory]
+    [InlineData("{broken")]
+    [InlineData("{}")]
+    [InlineData("""{"data":[{"type":"oracle_tags","jsonl_download_uri":"https://example.test/tags"}]}""")]
+    [InlineData("""{"data":[{"type":"oracle_tags","updated_at":null,"jsonl_download_uri":"https://example.test/tags"}]}""")]
+    [InlineData("""{"data":[{"type":"oracle_tags","updated_at":"stamp","jsonl_download_uri":null}]}""")]
+    public async Task InvalidMetadata_RunnerReturns2WithoutDownload(string metadata)
+    {
+        using var services = Services();
+        var requests = 0;
+        using var rest = Rest(request =>
+        {
+            requests++;
+            Assert.Equal("https://api.scryfall.com/bulk-data", request.RequestUri!.AbsoluteUri);
+            return Reply(HttpStatusCode.OK, metadata);
+        });
+        using var client = Client(rest, services);
+        var map = Path.Combine(_dir, "map.json");
+        var output = Path.Combine(_dir, "output");
+        File.WriteAllText(map, """{"version":7,"entries":[],"denyTagIds":[]}""");
+
+        using var stderr = new StringWriter();
+        Assert.Equal(2, await DeckFlow.CLI.OracleTagIndexCommandRunner.RunAsync("2026-12-10", map, output, _dir,
+            false, client, TextWriter.Null, stderr, CancellationToken.None));
+        Assert.Contains("Malformed Scryfall bulk metadata", stderr.ToString());
+        Assert.Equal(1, requests);
+        Assert.False(Directory.Exists(output));
     }
 
     private static ServiceProvider Services() => new ServiceCollection().AddScryfallBulkPipeline().BuildServiceProvider();

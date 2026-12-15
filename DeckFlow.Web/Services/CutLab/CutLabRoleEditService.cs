@@ -15,14 +15,22 @@ public sealed class CutLabRoleEditService : ICutLabRoleEditService
 {
     private readonly ICutLabSimulationService _simulationService;
     private readonly ILogger<CutLabRoleEditService> _logger;
+    private readonly ICutLabSimRolesProvider? _simRolesProvider;
+    private readonly ICutLabSimMode? _simMode;
 
     /// <summary>Creates a role editor with its simulation service and logger.</summary>
-    public CutLabRoleEditService(ICutLabSimulationService simulationService, ILogger<CutLabRoleEditService> logger)
+    public CutLabRoleEditService(
+        ICutLabSimulationService simulationService,
+        ILogger<CutLabRoleEditService> logger,
+        ICutLabSimRolesProvider? simRolesProvider = null,
+        ICutLabSimMode? simMode = null)
     {
         ArgumentNullException.ThrowIfNull(simulationService);
         ArgumentNullException.ThrowIfNull(logger);
         _simulationService = simulationService;
         _logger = logger;
+        _simRolesProvider = simRolesProvider;
+        _simMode = simMode;
     }
 
     /// <inheritdoc />
@@ -40,6 +48,21 @@ public sealed class CutLabRoleEditService : ICutLabRoleEditService
         var watch = Stopwatch.StartNew();
         try
         {
+            CutLabSimRoles? simRoles = null;
+            string? baselineRoleSource = null;
+            if (_simMode?.FinalRolesOn == true)
+            {
+                var provider = _simRolesProvider ?? throw new InvalidOperationException("Displayed-role simulation requires a roles provider.");
+                IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(updated);
+                simRoles = await provider.BuildAsync(updated.Pool, updated.Intent.PlayExperience, commanderNames,
+                    updated.RoleOverrides, cancellationToken: cancellationToken);
+                if (!simRoles.Degraded)
+                {
+                    baselineRoleSource = simRoles.BaselineStampFor(updated.Pool, commanderNames,
+                        CutLabRoleAssigner.ResolveMode(updated.Intent.PlayExperience), updated.Goals);
+                }
+            }
+
             CutLabSimulationResult result = await _simulationService.BuildSnapshotResult(
                 updated.Pool,
                 updated.Intent.PlayExperience,
@@ -48,12 +71,15 @@ public sealed class CutLabRoleEditService : ICutLabRoleEditService
                 poolKey: null,
                 goals: updated.Goals,
                 roleOverrides: updated.RoleOverrides,
+                simRoles: simRoles,
                 cancellationToken: cancellationToken);
+            bool keepBaseline = simRoles?.Degraded != true;
             updated = updated with
             {
-                BaselineSnapshot = result.Snapshot,
-                BaselineActualLands = result.ActualLands,
-                BaselineTargetLands = result.TargetLands,
+                BaselineSnapshot = keepBaseline ? result.Snapshot : null,
+                BaselineActualLands = keepBaseline ? result.ActualLands : null,
+                BaselineTargetLands = keepBaseline ? result.TargetLands : null,
+                BaselineRoleSource = baselineRoleSource,
                 Pool = CutLabSimulationResult.ApplySimulationCardData(updated.Pool, result.CastabilityByCardName),
             };
             _logger.LogInformation("Cut Lab role edit rebuilt baseline at {Trials} trials in {ElapsedMs} ms", ICutLabSimulationService.InLoopTrials, watch.ElapsedMilliseconds);

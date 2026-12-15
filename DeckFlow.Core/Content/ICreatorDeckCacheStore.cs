@@ -18,6 +18,9 @@ public interface ICreatorDeckCacheStore
     /// <param name="cancellationToken">Cancellation token.</param>
     Task UpsertAsync(CreatorDeckCacheEntry entry, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets cached deck counts keyed by creator slug, excluding suppressed creators.</summary>
+    Task<IReadOnlyDictionary<string, int>> CountByCreatorAsync(CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Gets all cached decks for a creator slug.
     /// </summary>
@@ -43,6 +46,21 @@ public interface ICreatorDeckCacheStore
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of deleted cache rows.</returns>
     Task<int> DeleteExceptAsync(string creatorSlug, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Gets the accounts that list cached decks for the creator.</summary>
+    Task<IReadOnlyList<CreatorDeckMembership>> GetMembershipsAsync(string creatorSlug, CancellationToken cancellationToken = default);
+
+    /// <summary>Attributes legacy cache rows to the primary account.</summary>
+    Task ClaimLegacyRowsAsync(string creatorSlug, string primaryPlatform, string primaryUsername, CancellationToken cancellationToken = default);
+
+    /// <summary>Writes a deck and its membership when the account and the existing deck platform permit it.</summary>
+    Task<bool> UpsertForAccountAsync(CreatorDeckCacheEntry entry, string accountUsername, CancellationToken cancellationToken = default);
+
+    /// <summary>Attributes cached decks on the supplied platform to the account without updating deck contents.</summary>
+    Task AttributeAsync(string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> deckIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes unlisted memberships for the account and returns the number of orphaned decks deleted.</summary>
+    Task<int> PruneAccountAsync(string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes cached decks belonging to a resolved creator identity.</summary>
     Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default);

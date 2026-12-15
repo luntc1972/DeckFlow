@@ -8,8 +8,10 @@ using Polly;
 using Polly.Registry;
 using RestSharp;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
+using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Scryfall;
 
 namespace DeckFlow.Web.Services;
@@ -27,7 +29,14 @@ public sealed record SpellbookCombo(
     /// <summary>Structured inventory facts for agent observations.</summary>
     [JsonIgnore]
     public AgentComboPath? InventoryDetails { get; init; }
+
+    internal IReadOnlyList<SpellbookTemplateRequirement> TemplateRequirements { get; init; } = [];
+    /// <summary>Total quantity of unnamed template pieces the combo also needs (Spellbook <c>requires[]</c>).</summary>
+    public int TemplateRequirementCount => TemplateRequirements.Sum(requirement => requirement.Quantity);
+    internal bool HasTemplatePieces => TemplateRequirementCount > 0;
 }
+
+internal sealed record SpellbookTemplateRequirement(string? Name, int Quantity);
 
 /// <summary>
 /// A combo that is one card away from being complete in the submitted deck.
@@ -59,6 +68,9 @@ public sealed record CommanderSpellbookResult(
     /// <summary>Per-list cap metadata. Null by default when no counts are available.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SpellbookResultTruncation? Truncation { get; init; }
+
+    /// <summary>Two-card combos selected from all included variants during parsing.</summary>
+    internal IReadOnlyList<TwoCardCombo>? TwoCardCombos { get; init; }
 }
 
 /// <summary>
@@ -283,8 +295,10 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return null;
         }
 
+        var twoCardCombos = new List<TwoCardCombo>();
         var (included, includedTotal) = ParseCappedVariants<SpellbookCombo>(
-            results, "included", MaxIncluded, ParseVariant);
+            results, "included", MaxIncluded,
+            (variant, includeDetails) => ParseVariant(variant, includeDetails, twoCardCombos));
         var (almostIncluded, almostTotal) = ParseCappedVariants<SpellbookAlmostCombo>(
             results, "almostIncluded", MaxAlmostIncluded,
             (variant, includeDetails) => ParseAlmostVariant(variant, deckCardKeys, includeDetails));
@@ -298,6 +312,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 AlmostTotal = almostTotal,
                 AlmostReturned = almostIncluded.Length,
             },
+            TwoCardCombos = twoCardCombos,
         };
     }
 
@@ -340,7 +355,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         return (returned.ToArray(), total);
     }
 
-    private static (bool Eligible, SpellbookCombo? Combo) ParseVariant(JsonElement variant, bool includeDetails)
+    private static (bool Eligible, SpellbookCombo? Combo) ParseVariant(
+        JsonElement variant, bool includeDetails, List<TwoCardCombo> twoCardCombos)
     {
         var cards = ExtractCardNames(variant);
         var results = ExtractResults(variant);
@@ -349,8 +365,15 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return (false, null);
         }
 
+        // Why: Bracket analysis needs every eligible two-card combo, even when display details are capped.
         if (!includeDetails)
         {
+            if (cards.Count == 2
+                && ExtractTemplateRequirements(variant, includeInventoryDetails: false).Requirements.Count == 0)
+            {
+                twoCardCombos.Add(new TwoCardCombo(cards, results));
+            }
+
             return (true, null);
         }
 
@@ -371,11 +394,66 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             ? mvVal
             : null;
 
-        return (true, new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded)
+        var (requirements, inventoryNames, hasDependencies) = ExtractTemplateRequirements(
+            variant, includeInventoryDetails: true);
+        var combo = new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded)
         {
-            InventoryDetails = ExtractInventoryDetails(variant),
-        });
+            InventoryDetails = ExtractInventoryDetails(variant, inventoryNames, hasDependencies),
+            TemplateRequirements = requirements,
+        };
+        if (SpellbookTwoCardCombos.CreateIfTwoCard(combo) is { } twoCardCombo)
+        {
+            twoCardCombos.Add(twoCardCombo);
+        }
+
+        return (true, combo);
     }
+
+    private static (IReadOnlyList<SpellbookTemplateRequirement> Requirements, IReadOnlyList<string> InventoryNames,
+        bool HasDependencies) ExtractTemplateRequirements(JsonElement variant, bool includeInventoryDetails)
+    {
+        if (!variant.TryGetProperty("requires", out var requires) || requires.ValueKind != JsonValueKind.Array)
+        {
+            return ([], [], false);
+        }
+
+        var requirements = new List<SpellbookTemplateRequirement>(requires.GetArrayLength());
+        var inventoryNames = includeInventoryDetails ? new List<string>() : null;
+        foreach (var requirement in requires.EnumerateArray())
+        {
+            var template = requirement.ValueKind == JsonValueKind.Object
+                && requirement.TryGetProperty("template", out var value) ? value : default;
+
+            // Why: Bracket counts positive quantities, while agent inventory records every dependency.
+            var quantity = ReadQuantity(requirement);
+            if (quantity > 0)
+            {
+                requirements.Add(new SpellbookTemplateRequirement(ReadTemplateName(template), quantity));
+            }
+
+            if (inventoryNames is not null && (ReadText(template, "name") ?? ReadId(template, "id")) is { } name)
+            {
+                inventoryNames.Add(name);
+            }
+        }
+
+        return (requirements, inventoryNames is null ? [] : inventoryNames.ToArray(), requires.GetArrayLength() > 0);
+    }
+
+    private static int ReadQuantity(JsonElement requirement) =>
+        requirement.ValueKind == JsonValueKind.Object
+        && requirement.TryGetProperty("quantity", out var quantity)
+        && quantity.ValueKind == JsonValueKind.Number
+        && quantity.TryGetInt32(out var value)
+            ? value
+            : 1;
+
+    private static string? ReadTemplateName(JsonElement template) =>
+        template.ValueKind == JsonValueKind.Object
+        && template.TryGetProperty("name", out var name)
+        && name.ValueKind == JsonValueKind.String
+            ? name.GetString()
+            : null;
 
     private static IReadOnlyList<string>? ExtractMissingCardIdentity(JsonElement variant, string missingCard)
     {
@@ -438,9 +516,10 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             return (true, null);
         }
 
+        var (_, inventoryNames, hasDependencies) = ExtractTemplateRequirements(variant, includeInventoryDetails: true);
         return (true, new SpellbookAlmostCombo(missing[0], inDeck, results, ExtractInstructions(variant))
         {
-            InventoryDetails = ExtractInventoryDetails(variant),
+            InventoryDetails = ExtractInventoryDetails(variant, inventoryNames, hasDependencies),
             MissingCardColorIdentity = ExtractMissingCardIdentity(variant, missing[0]),
             VariantColorIdentity = variant.TryGetProperty("identity", out var identity)
                 && identity.ValueKind == JsonValueKind.String
@@ -490,7 +569,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
             .ToList();
     }
 
-    private static AgentComboPath ExtractInventoryDetails(JsonElement variant) =>
+    private static AgentComboPath ExtractInventoryDetails(
+        JsonElement variant, IReadOnlyList<string> requiredTemplates, bool hasTemplateDependencies) =>
         new()
         {
             Id = ReadId(variant, "id") ?? string.Empty,
@@ -508,12 +588,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 .OfType<string>().Select(AgentUntrustedText.FromProvider).ToArray(),
             ManaNeeded = ReadText(variant, "manaNeeded"),
             ManaValueNeeded = ReadCount(variant, "manaValueNeeded"),
-            RequiredTemplates = ReadArray(variant, "requires").Where(requirement =>
-                    requirement.ValueKind == JsonValueKind.Object && requirement.TryGetProperty("template", out _))
-                .Select(requirement => requirement.GetProperty("template"))
-                .Select(template => ReadText(template, "name") ?? ReadId(template, "id"))
-                .OfType<string>().ToArray(),
-            HasTemplateDependencies = ReadArray(variant, "requires").Any(),
+            RequiredTemplates = requiredTemplates,
+            HasTemplateDependencies = hasTemplateDependencies,
         };
 
     private static AgentComboPiece ReadInventoryPiece(JsonElement use)

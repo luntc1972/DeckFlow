@@ -131,24 +131,6 @@ public sealed class CutLabExportServiceTests
     }
 
     [Fact]
-    public async Task BuildExportAsync_BanlistHttpRequestExceptionFailsOpen()
-    {
-        var service = CreateService(
-            contextBuilder: new FakeAnalysisContextBuilder
-            {
-                Result = BuildAnalysisContext(
-                    CreateResolvedCard("Zur the Enchanter", "Legendary Creature", ["W", "U", "B"]),
-                    CreateResolvedCard("Arcane Signet", "Artifact", []))
-            },
-            banListService: new ThrowingBanListService(new HttpRequestException("banlist unavailable")));
-
-        CutLabExportView result = await service.BuildExportAsync(CreateState(), "Focused", ["Zur the Enchanter"], CancellationToken.None);
-
-        Assert.False(result.HardBlock);
-        Assert.Contains(result.Warnings, warning => warning.Contains("legality was not verified", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
     public async Task BuildExportAsync_ReusesResolvedCardsWithoutSecondResolution()
     {
         var contextBuilder = new FakeAnalysisContextBuilder
@@ -354,8 +336,7 @@ public sealed class CutLabExportServiceTests
                     CreateResolvedCard("Arcane Signet", "Artifact", []))
             },
             new CutLabResolvedCardCache(),
-            banListService ?? new FakeBanListService([]),
-            new FakeLogger<CutLabExportService>());
+            banListService ?? new FakeBanListService([]));
 
     private static CutLabState CreateState()
         => new()
@@ -476,11 +457,5 @@ public sealed class CutLabExportServiceTests
     {
         public Task<IReadOnlyList<string>> GetBannedCardsAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(bannedCards);
-    }
-
-    private sealed class ThrowingBanListService(HttpRequestException exception) : ICommanderBanListService
-    {
-        public Task<IReadOnlyList<string>> GetBannedCardsAsync(CancellationToken cancellationToken = default)
-            => Task.FromException<IReadOnlyList<string>>(exception);
     }
 }

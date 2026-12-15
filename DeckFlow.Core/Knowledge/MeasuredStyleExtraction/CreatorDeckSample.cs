@@ -10,6 +10,9 @@ public sealed record CreatorDeckSample
     /// <summary>Stable host-supplied deck identifier.</summary>
     public required string DeckId { get; init; }
 
+    /// <summary>Platform that supplied the deck identifier, when known.</summary>
+    public string? Platform { get; init; }
+
     /// <summary>Deck entries already loaded by the host tier.</summary>
     public required IReadOnlyList<DeckEntry> Entries { get; init; }
 

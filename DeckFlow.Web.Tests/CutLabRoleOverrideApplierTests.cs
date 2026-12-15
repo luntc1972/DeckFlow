@@ -104,6 +104,78 @@ public sealed class CutLabRoleOverrideApplierTests
         Assert.Equal(1, result.RoleCounts["ramp"]);
     }
 
+    [Fact]
+    public void RoleOverrideApplier_RemovingTagRole_ClearsProvenance()
+    {
+        CutLabAnalysisContext context = CreateTaggedContext();
+        CutLabAnalysisContext result = CutLabRoleOverrideApplier.Apply(context,
+            [new CutLabRoleOverride { Name = "Card", Removed = ["protection"] }]);
+
+        Assert.DoesNotContain("protection", result.RolesByCardName["Card"]);
+        Assert.Empty(result.AnalyzedCards.Single().TagSourcedRoles);
+        Assert.Empty(result.TagSourcedRolesByCardName);
+    }
+
+    [Fact]
+    public void RoleOverrideApplier_NoOverrides_KeepsProvenance()
+    {
+        CutLabAnalysisContext result = CutLabRoleOverrideApplier.Apply(CreateTaggedContext(), []);
+
+        Assert.Equal(["protection"], result.AnalyzedCards.Single().TagSourcedRoles);
+        Assert.Equal(["protection"], result.TagSourcedRolesByCardName["Card"]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RoleOverrideApplier_QuantityTwo_ProvenanceCaseInsensitive(bool splitRows)
+    {
+        CutLabAnalysisContext context = CreateTaggedContext();
+        if (splitRows)
+        {
+            CutLabAnalyzedCard card = Assert.Single(context.AnalyzedCards);
+            context = context with { AnalyzedCards = [card with { Quantity = 1 }, card with { Name = "cArD", Quantity = 1 }] };
+        }
+
+        CutLabAnalysisContext result = CutLabRoleOverrideApplier.Apply(context,
+            [new CutLabRoleOverride { Name = "card", Added = ["draw"] }]);
+
+        Assert.Equal(["draw", "protection"], result.RolesByCardName["CARD"]);
+        Assert.Single(result.TagSourcedRolesByCardName);
+        Assert.Equal(["protection"], result.TagSourcedRolesByCardName["CARD"]);
+        Assert.All(result.AnalyzedCards, card => Assert.Equal(["protection"], card.TagSourcedRoles));
+        Assert.Equal(2, result.RoleCounts["protection"]);
+    }
+
+    [Fact]
+    public void RoleOverrideApplier_ReAddingTagRole_KeepsRoleWithoutProvenance()
+    {
+        CutLabAnalysisContext context = CreateTaggedContext();
+        var removed = new CutLabRoleOverride { Name = "Card", Removed = ["protection"] };
+        var reAdded = new CutLabRoleOverride { Name = "Card", Added = ["protection"] };
+
+        Assert.DoesNotContain("protection", CutLabRoleOverrideApplier.Apply(context, [removed]).RolesByCardName["Card"]);
+
+        CutLabAnalysisContext result = CutLabRoleOverrideApplier.Apply(context, [reAdded]);
+
+        Assert.Contains("protection", result.RolesByCardName["Card"]);
+        Assert.Empty(result.AnalyzedCards.Single().TagSourcedRoles);
+        Assert.Empty(result.TagSourcedRolesByCardName);
+    }
+
+    private static CutLabAnalysisContext CreateTaggedContext() =>
+        CreateContext([new CutLabAnalyzedCard("Card", 1, false, ["protection"], [])
+        {
+            Quantity = 2,
+            TagSourcedRoles = ["protection"],
+        }]) with
+        {
+            TagSourcedRolesByCardName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Card"] = ["protection"],
+            },
+        };
+
     private sealed class CountingOverrides(IReadOnlyList<CutLabRoleOverride> items) : IReadOnlyList<CutLabRoleOverride>
     {
         public int Enumerations { get; private set; }

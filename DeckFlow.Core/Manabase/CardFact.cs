@@ -22,6 +22,9 @@ public sealed record CardFact
     /// <summary>Scryfall type line (e.g. "Legendary Creature — Elf Druid", "Land").</summary>
     public required string TypeLine { get; init; }
 
+    /// <summary>Whether any face is an instant or the card has Flash or Channel.</summary>
+    public bool IsInstantSpeed { get; init; }
+
     /// <summary>Scryfall oracle text (joined across faces), used for ramp/dork/rock heuristics.</summary>
     public string? OracleText { get; init; }
 

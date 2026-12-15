@@ -305,7 +305,8 @@ internal static class PacketByteIdentityFixtures
         IMoxfieldDeckImporter? moxfieldDeckImporter = null,
         IFeatureFlagCache? flagCache = null,
         ICommanderSpellbookService? spellbookService = null,
-        ICommanderCategoryNormsProvider? normsProvider = null)
+        ICommanderCategoryNormsProvider? normsProvider = null,
+        CommanderBanRulesetProvider? rulesetProvider = null)
     {
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
@@ -329,19 +330,20 @@ internal static class PacketByteIdentityFixtures
             new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
             {
                 new ChatGptAnalysisPromptVariant(),
-                new ClaudeAnalysisPromptVariant(),
+                new ClaudeAnalysisPromptVariant(rulesetProvider),
                 new GeminiAnalysisPromptVariant(),
             }),
             new SetUpgradePromptVariantRegistry(new ISetUpgradePromptVariant[]
             {
-                new ChatGptSetUpgradePromptVariant(),
-                new ClaudeSetUpgradePromptVariant(),
-                new GeminiSetUpgradePromptVariant(),
+                new ChatGptSetUpgradePromptVariant(rulesetProvider),
+                new ClaudeSetUpgradePromptVariant(rulesetProvider),
+                new GeminiSetUpgradePromptVariant(rulesetProvider),
             }),
             new PacketSessionCache(),
             flagCache,
             NullLogger<DeckAnalysisPacketService>.Instance,
-            normsProvider: normsProvider);
+            normsProvider: normsProvider,
+            rulesetProvider: rulesetProvider);
     }
 
     /// <summary>All 6 flag keys that can mutate an Analysis artifact (4 PromptMutatingAnalysisFlags

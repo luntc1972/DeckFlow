@@ -51,11 +51,13 @@
         else
         {
             var chipClasses = $"kb-chip cutlab-role-chip{(member.IsLocked ? " cutlab-role-chip--locked" : string.Empty)}";
+            var displayName = CutLabCardNames.ToDisplayName(member.Name);
+            var tagRoleLabel = member.IsTagSourced ? $"{displayName}, role from oracle tags" : null;
             <button type="button"
                     class="@chipClasses"
                     data-cutlab-card-open="@member.Name"
                     data-cut-lab-chip-card="@member.Name"
-                    aria-pressed="@(member.IsLocked ? "true" : "false")">@(CutLabCardNames.ToDisplayName(member.Name))@(member.Quantity > 1 ? $" ×{member.Quantity}" : string.Empty)</button>
+                    aria-pressed="@(member.IsLocked ? "true" : "false")" aria-label="@tagRoleLabel">@displayName@(member.Quantity > 1 ? $" ×{member.Quantity}" : string.Empty)@(member.IsTagSourced ? " ◆" : string.Empty)</button>
         }
     }
 
@@ -379,6 +381,10 @@
                                     await RenderGroupChip(member);
                                 }
                             </div>
+                            @if (group.Members.Any(member => member.IsTagSourced))
+                            {
+                                <p class="cutlab-role-group__help">◆ = role from Scryfall oracle tags.</p>
+                            }
                             <p class="kb-chip-area__empty-hint" hidden="@(memberCount > 0)">No @lowerDisplayLabel cards detected in this pool.</p>
 
                             @if (string.Equals(group.RoleKey, "interaction-targeted", StringComparison.Ordinal))
@@ -813,6 +819,7 @@
                             var card = poolRow.Card;
                             var frontTypeLine = CardTypeLine.FrontFace(card.TypeLine);
                             var roleList = Model.RoleListByCardName.TryGetValue(card.Name, out var displayRoles) ? displayRoles : string.Empty;
+                            var tagRoleKeys = Model.TagRoleKeysByCardName.GetValueOrDefault(card.Name);
                             var roleKeys = Model.RoleKeysByCardName.TryGetValue(card.Name, out var rawRoleKeys) ? rawRoleKeys : string.Empty;
                             <tr data-cut-lab-card="@card.Name"
                                 data-cut-lab-pool-index="@poolRow.PoolIndex"
@@ -843,7 +850,20 @@
                                 </td>
                                 <td data-label="Type / role">
                                     @frontTypeLine
-                                    @if (!string.IsNullOrWhiteSpace(roleList))
+                                    @if (tagRoleKeys is { Count: > 0 })
+                                    {
+                                        var roleKeyTokens = roleKeys
+                                            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                                        <div class="cutlab-role-list">@for (int index = 0; index < roleKeyTokens.Length; index++)
+                                        {
+                                            var roleKey = roleKeyTokens[index];
+                                            var label = Model.RoleLabelsByKey.GetValueOrDefault(roleKey, roleKey);
+                                            var separator = index == 0 ? string.Empty : " · ";
+                                            <text>@(separator + label)@if (tagRoleKeys.Contains(roleKey, StringComparer.Ordinal))
+                                            {<span class="cutlab-role-list__tag" aria-label="role from oracle tags">◆</span>}</text>
+                                        }</div>
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(roleList))
                                     {
                                         <div class="cutlab-role-list">@roleList</div>
                                     }
@@ -853,6 +873,11 @@
                                         {
                                             <span class="cutlab-role-edited-chip">Edited</span>
                                         }
+                                    }
+                                    @if (tagRoleKeys is { Count: > 0 })
+                                    {
+                                        var tagRoleLabels = string.Join(", ", tagRoleKeys.Select(key => Model.RoleLabelsByKey.GetValueOrDefault(key, key)));
+                                        <span class="cutlab-role-tag-chip" title="Role from Scryfall oracle tags: @tagRoleLabels">Tag role</span>
                                     }
                                 </td>
                                 <td data-label="Package">
@@ -1556,19 +1581,6 @@
                                 <strong>⚠ Reconstruction warnings</strong>
                                 <ul>
                                     @foreach (var warning in Model.Export.ReconstructionWarnings)
-                                    {
-                                        <li>@(CutLabCardNames.ToDisplayName(warning))</li>
-                                    }
-                                </ul>
-                            </div>
-                        }
-
-                        @if (Model.Export.Warnings.Count > 0)
-                        {
-                            <div class="cutlab-export__warning">
-                                <strong>⚠ Export warnings</strong>
-                                <ul>
-                                    @foreach (var warning in Model.Export.Warnings)
                                     {
                                         <li>@(CutLabCardNames.ToDisplayName(warning))</li>
                                     }

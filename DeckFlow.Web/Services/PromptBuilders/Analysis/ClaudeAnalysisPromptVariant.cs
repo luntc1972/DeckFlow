@@ -14,7 +14,7 @@ namespace DeckFlow.Web.Services.PromptBuilders.Analysis;
 /// <summary>
 /// Builds a deck-analysis prompt body formatted for Claude (XML-tagged prompts with direct JSON fenced-block output).
 /// </summary>
-internal sealed class ClaudeAnalysisPromptVariant : IAnalysisPromptVariant
+internal sealed class ClaudeAnalysisPromptVariant(CommanderBanRulesetProvider? rulesetProvider = null) : IAnalysisPromptVariant
 {
     /// <summary>The AI platform this variant targets.</summary>
     public AiPlatform Platform => AiPlatform.Claude;
@@ -169,6 +169,11 @@ internal sealed class ClaudeAnalysisPromptVariant : IAnalysisPromptVariant
         }
         builder.AppendLine("  <banlist>");
         builder.AppendLine($"official_commander_banned_cards: {DeckAnalysisPacketService.FormatBannedCardsLine(bannedCards)}");
+        if (DeckAnalysisPacketService.FormatCompanionOnlyBanSentence(
+                (rulesetProvider ?? CommanderBanRulesetProvider.Default).CompanionOnly) is { } companionOnlyBanSentence)
+        {
+            builder.AppendLine(companionOnlyBanSentence);
+        }
         builder.AppendLine("  </banlist>");
         builder.AppendLine("</reference>");
         builder.AppendLine();

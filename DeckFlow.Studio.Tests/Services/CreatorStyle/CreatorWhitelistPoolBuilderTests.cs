@@ -379,6 +379,10 @@ public sealed class CreatorWhitelistPoolBuilderTests
         public Task<string?> GetContentHashAsync(string creatorSlug, string deckId, CancellationToken cancellationToken = default)
             => Task.FromResult<string?>(null);
 
+        public Task<IReadOnlyDictionary<string, int>> CountByCreatorAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, int>>(
+                entries.GroupBy(entry => entry.CreatorSlug, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal));
+
         public async Task<IReadOnlyList<CreatorDeckCacheEntry>> GetByCreatorAsync(string creatorSlug, CancellationToken cancellationToken = default)
         {
             GetByCreatorCallCount++;
@@ -391,12 +395,41 @@ public sealed class CreatorWhitelistPoolBuilderTests
 
         public Task UpsertAsync(CreatorDeckCacheEntry entry, CancellationToken cancellationToken = default)
             => throw new NotSupportedException("Test store does not support writes.");
+
+        public Task<IReadOnlyList<CreatorDeckMembership>> GetMembershipsAsync(string creatorSlug, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CreatorDeckMembership>>([]);
+
+        public Task ClaimLegacyRowsAsync(string creatorSlug, string primaryPlatform, string primaryUsername, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("Test store does not support writes.");
+
+        public Task<bool> UpsertForAccountAsync(CreatorDeckCacheEntry entry, string accountUsername, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("Test store does not support writes.");
+
+        public Task AttributeAsync(string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> deckIds, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException("Test store does not support writes.");
+
+        public Task<int> PruneAccountAsync(string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken = default)
+            => Task.FromResult(0);
     }
 
     private sealed class FakeCreatorDeckCacheStore(params CreatorDeckCacheEntry[] entries) : ICreatorDeckCacheStore
     {
-        public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default) => Task.FromResult(0);
-        public Task<int> DeleteExceptAsync(string creatorSlug, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken = default) => Task.FromResult(0);
+        private readonly List<CreatorDeckCacheEntry> _entries = [.. entries];
+        private readonly List<(string CreatorSlug, CreatorDeckMembership Membership)> _memberships = [];
+
+        public Task<int> DeleteByCreatorAsync(CreatorIdentity identity, CancellationToken cancellationToken = default)
+        {
+            var slugKeys = identity.FolderSlugs.Append(identity.CanonicalSlug).ToHashSet(StringComparer.Ordinal);
+            _memberships.RemoveAll(item => slugKeys.Contains(item.CreatorSlug));
+            return Task.FromResult(_entries.RemoveAll(entry => slugKeys.Contains(entry.CreatorSlug)));
+        }
+
+        public Task<int> DeleteExceptAsync(string creatorSlug, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken = default)
+        {
+            _memberships.RemoveAll(item => item.CreatorSlug == creatorSlug && !keepDeckIds.Contains(item.Membership.DeckId, StringComparer.Ordinal));
+            return Task.FromResult(_entries.RemoveAll(entry => entry.CreatorSlug == creatorSlug && !keepDeckIds.Contains(entry.DeckId, StringComparer.Ordinal)));
+        }
+
         public int GetByCreatorCallCount { get; private set; }
 
         public Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
@@ -405,15 +438,117 @@ public sealed class CreatorWhitelistPoolBuilderTests
         public Task<string?> GetContentHashAsync(string creatorSlug, string deckId, CancellationToken cancellationToken = default)
             => Task.FromResult<string?>(null);
 
+        public Task<IReadOnlyDictionary<string, int>> CountByCreatorAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<string, int>>(
+                _entries.GroupBy(entry => entry.CreatorSlug, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal));
+
         public Task<IReadOnlyList<CreatorDeckCacheEntry>> GetByCreatorAsync(string creatorSlug, CancellationToken cancellationToken = default)
         {
             GetByCreatorCallCount++;
-            IReadOnlyList<CreatorDeckCacheEntry> matches = [.. entries.Where(entry => string.Equals(entry.CreatorSlug, creatorSlug, StringComparison.Ordinal))];
+            IReadOnlyList<CreatorDeckCacheEntry> matches = [.. _entries.Where(entry => string.Equals(entry.CreatorSlug, creatorSlug, StringComparison.Ordinal))];
             return Task.FromResult(matches);
         }
 
         public Task UpsertAsync(CreatorDeckCacheEntry entry, CancellationToken cancellationToken = default)
             => throw new NotSupportedException("Test store does not support writes.");
+
+        public Task<IReadOnlyList<CreatorDeckMembership>> GetMembershipsAsync(string creatorSlug, CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<CreatorDeckMembership> matches = [.. _memberships
+                .Where(item => item.CreatorSlug == creatorSlug)
+                .Select(item => item.Membership)];
+            return Task.FromResult(matches);
+        }
+
+        public Task ClaimLegacyRowsAsync(string creatorSlug, string primaryPlatform, string primaryUsername, CancellationToken cancellationToken = default)
+        {
+            var platform = primaryPlatform.ToLowerInvariant();
+            for (var index = 0; index < _entries.Count; index++)
+            {
+                var entry = _entries[index];
+                if (entry.CreatorSlug == creatorSlug && entry.Platform is null)
+                {
+                    _entries[index] = entry with { Platform = platform };
+                    AddMembership(creatorSlug, platform, primaryUsername, entry.DeckId);
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> UpsertForAccountAsync(CreatorDeckCacheEntry entry, string accountUsername, CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(entry.Platform);
+            var platform = entry.Platform.ToLowerInvariant();
+            var index = _entries.FindIndex(row => row.CreatorSlug == entry.CreatorSlug && row.DeckId == entry.DeckId);
+            if (index >= 0)
+            {
+                if (_entries[index].Platform != platform)
+                {
+                    return Task.FromResult(false);
+                }
+
+                _entries[index] = entry with { Platform = platform };
+            }
+            else
+            {
+                _entries.Add(entry with { Platform = platform });
+            }
+
+            AddMembership(entry.CreatorSlug, platform, accountUsername, entry.DeckId);
+            return Task.FromResult(true);
+        }
+
+        public Task AttributeAsync(string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> deckIds, CancellationToken cancellationToken = default)
+        {
+            var normalizedPlatform = platform.ToLowerInvariant();
+            foreach (var entry in _entries)
+            {
+                if (entry.CreatorSlug == creatorSlug && entry.Platform == normalizedPlatform && deckIds.Contains(entry.DeckId, StringComparer.Ordinal))
+                {
+                    AddMembership(creatorSlug, normalizedPlatform, accountUsername, entry.DeckId);
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public Task<int> PruneAccountAsync(string creatorSlug, string platform, string accountUsername, IReadOnlyCollection<string> keepDeckIds, CancellationToken cancellationToken = default)
+        {
+            var normalizedPlatform = platform.ToLowerInvariant();
+            _memberships.RemoveAll(item =>
+                item.CreatorSlug == creatorSlug
+                && item.Membership.Platform == normalizedPlatform
+                && CreatorAccountNames.Equals(item.Membership.AccountUsername, accountUsername)
+                && !keepDeckIds.Contains(item.Membership.DeckId, StringComparer.Ordinal));
+            var listedDeckIds = _memberships
+                .Where(item => item.CreatorSlug == creatorSlug)
+                .Select(item => item.Membership.DeckId)
+                .ToHashSet(StringComparer.Ordinal);
+
+            // Why: legacy rows have no membership until the primary claims them.
+            return Task.FromResult(_entries.RemoveAll(entry =>
+                entry.CreatorSlug == creatorSlug && entry.Platform is not null && !listedDeckIds.Contains(entry.DeckId)));
+        }
+
+        private void AddMembership(string creatorSlug, string platform, string accountUsername, string deckId)
+        {
+            if (_memberships.Any(item =>
+                item.CreatorSlug == creatorSlug
+                && item.Membership.Platform == platform
+                && item.Membership.DeckId == deckId
+                && CreatorAccountNames.Equals(item.Membership.AccountUsername, accountUsername)))
+            {
+                return;
+            }
+
+            _memberships.Add((creatorSlug, new CreatorDeckMembership
+            {
+                Platform = platform,
+                AccountUsername = accountUsername,
+                DeckId = deckId
+            }));
+        }
     }
 
     private sealed class FakeCardGroundingGuard : ICardGroundingGuard

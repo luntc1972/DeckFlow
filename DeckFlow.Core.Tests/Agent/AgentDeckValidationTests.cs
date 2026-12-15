@@ -94,7 +94,7 @@ public sealed class AgentDeckValidationTests
         var deck = new[] { Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, 92), Entry(Other, 7) };
         var catalog = Catalog();
         catalog.Facts[CardNormalizer.Normalize("Other")] = ModularCardLegalityRules.CreateFacts(
-            "Creature", ["A deck can have up to seven cards named Other."], ["U"],
+            "Other", "Creature", ["A deck can have up to seven cards named Other."], ["U"],
             new Dictionary<string, string> { ["commander"] = "legal" });
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, catalog: catalog).Status);
 

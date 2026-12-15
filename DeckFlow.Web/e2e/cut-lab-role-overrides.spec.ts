@@ -58,6 +58,49 @@ test.afterEach(async ({ page }) => {
   await clearScenarioStorage(page);
 });
 
+test('shows oracle-tag role markers when the flag is on', async ({ page }, testInfo) => {
+  // Why: the flag lives on the shared web server; parallel projects toggling it race each other.
+  test.skip(testInfo.project.name !== 'chromium-desktop', 'Flag-mutating test runs in one project only.');
+  const flag = page.locator('tr[data-flag-key="analysis.cut-lab.oracle-tag-roles"]');
+  const flagStatus = flag.locator('[data-label="Status"]');
+  const openFlags = async (): Promise<void> => {
+    const response = await page.goto('/Admin/Flags');
+    expect(response?.ok()).toBeTruthy();
+    await expect(flagStatus).toHaveText(/^(On|Off)$/);
+  };
+  const setFlag = async (enabled: boolean): Promise<void> => {
+    const desired = enabled ? 'On' : 'Off';
+    if ((await flagStatus.textContent())?.trim() === desired) return;
+    await flag.getByRole('button', { name: enabled ? 'Enable' : 'Disable', exact: true }).click();
+    await expect(page.locator('.admin-banner--success')).toBeVisible();
+    await expect(flagStatus).toHaveText(desired);
+  };
+
+  await openFlags();
+  const wasEnabled = (await flagStatus.textContent())?.trim() === 'On';
+  try {
+    await setFlag(true);
+    await importPool(page, `${oversizedPool}\n1 Evacuation`, { commander: 'Zur the Enchanter' });
+    const row = page.locator('tr[data-cut-lab-card="Evacuation"]');
+    const roleCell = row.locator('[data-label="Type / role"]');
+    const badge = roleCell.locator('.cutlab-role-tag-chip');
+    await expect(badge).toHaveText('Tag role');
+    await expect(badge).toHaveAttribute('title', 'Role from Scryfall oracle tags: Mass removal');
+    await expect(roleCell.locator('.cutlab-role-list__tag')).toHaveAttribute('aria-label', 'role from oracle tags');
+
+    const group = page.locator('details[data-cut-lab-group-role="interaction-mass"]');
+    await expect(group.locator('[data-cut-lab-chip-card="Evacuation"]')).toHaveText('Evacuation ◆');
+    await expect(group.getByText('◆ = role from Scryfall oracle tags.', { exact: true })).toHaveCount(1);
+
+    await row.locator('[data-cutlab-card-open="Evacuation"]').click();
+    const modal = page.locator('#cutlab-card-modal');
+    await expect(modal.locator('[data-cut-lab-role-chips] .cutlab-role-chip--tag')).toContainText('Mass removal · tags');
+    await expect(modal.getByText('"Mass removal" comes from Scryfall oracle tags, not DeckFlow\'s rules. Remove it if it\'s wrong.', { exact: true })).toBeVisible();
+  } finally {
+    await openFlags();
+    await setFlag(wasEnabled);
+  }
+});
 
 test('edits card roles, preserves them through locks, and resets inferred roles', async ({ page }) => {
   await importPool(page, oversizedPool, { commander: 'Zur the Enchanter' });

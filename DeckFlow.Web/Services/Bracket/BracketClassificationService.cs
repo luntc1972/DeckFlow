@@ -92,16 +92,7 @@ public sealed class BracketClassificationService : IBracketClassificationService
             .FindCombosAsync(load.Entries, cancellationToken)
             .ConfigureAwait(false);
 
-        // Why: map only two-card combos from the Spellbook result; 3+-card combos do not trigger
-        // the two-card B4 gate per the WotC rubric. If comboResult is null (API unavailable) we
-        // preserve null rather than falling back to an empty list so the classifier knows combo
-        // detection was unavailable (not that the deck has zero combos).
-        IReadOnlyList<TwoCardCombo>? twoCardCombos = comboResult is null
-            ? null
-            : comboResult.IncludedCombos
-                .Where(c => c.CardNames.Count == 2)
-                .Select(c => new TwoCardCombo(c.CardNames, c.Results))
-                .ToList();
+        var twoCardCombos = SpellbookTwoCardCombos.Select(comboResult);
 
         GameChangerCatalog catalog = _catalogService.GetCatalog();
 

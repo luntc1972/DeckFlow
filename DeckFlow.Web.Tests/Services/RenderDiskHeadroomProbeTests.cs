@@ -243,7 +243,7 @@ public sealed class RenderDiskHeadroomProbeTests
         services.AddLogging();
         services.AddDeckFlowHttpClients();
         var factory = services.BuildServiceProvider().GetRequiredService<IHttpMessageHandlerFactory>();
-        Assert.Contains(Handlers(factory.CreateHandler("commander-banlist")), handler => handler.GetType().Name.StartsWith("Logging", StringComparison.Ordinal));
+        Assert.Contains(Handlers(factory.CreateHandler("commander-spellbook")), handler => handler.GetType().Name.StartsWith("Logging", StringComparison.Ordinal));
         Assert.DoesNotContain(Handlers(factory.CreateHandler("render-api")), handler => handler.GetType().Name.StartsWith("Logging", StringComparison.Ordinal));
     }
 

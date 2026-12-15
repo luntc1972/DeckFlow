@@ -1,4 +1,5 @@
 using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Web.Tests.TestDoubles;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Discovery;
@@ -58,8 +59,32 @@ public sealed class DiscoveryQueryBuilderTests
     }
 
     [Fact]
-    public void Build_Always_IncludesLegalCommander()
-        => Assert.Contains("legal:commander -is:extra game:paper", DiscoveryQueryBuilder.Build(Empty));
+    public void Build_EmbeddedUnbanOverrides_ExpandsCommanderClause()
+    {
+        var query = DiscoveryQueryBuilder.Build(new DiscoveryQuery(["B"], "draw", 1.5, 8, "Creature", "draw"));
+
+        Assert.Equal(
+            """(legal:commander or !"Griselbrand" or !"Sylvan Primordial") -is:extra game:paper id<=b mv>=1.5 mv<=8 t:Creature (-t:land or is:mdfc or is:transform) o:"draw" otag:draw""",
+            query);
+    }
+
+    [Fact]
+    public void Build_UnbanOverrideWithQuoteAndBackslash_EscapesExactNameClause()
+    {
+        var ruleset = TestCommanderRulesets.Load("discovery-test", unbanOverrides: ["Test \"Quote\" \\ Card"]);
+
+        Assert.StartsWith(
+            """(legal:commander or !"Test \"Quote\" \\ Card") -is:extra game:paper""",
+            DiscoveryQueryBuilder.Build(Empty, ruleset));
+    }
+
+    [Fact]
+    public void Build_NoUnbanOverrides_UsesPlainLegalCommanderClause()
+    {
+        var ruleset = TestCommanderRulesets.Load("discovery-test");
+
+        Assert.StartsWith("legal:commander -is:extra game:paper", DiscoveryQueryBuilder.Build(Empty, ruleset));
+    }
 
     [Fact]
     public void Build_NoTypeLine_ExcludesLandsKeepingMdfc()

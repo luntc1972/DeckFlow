@@ -125,6 +125,60 @@ public sealed class ArchidektApiDeckImporterTests : IDisposable
         Assert.Equal(7, entries.Count);
     }
 
+    [Theory]
+    [InlineData("Krenko, Mob Boss", false)]
+    [InlineData("Sol Ring", false)]
+    [InlineData("_____ Goblin", false)]
+    [InlineData("Goblin", true)]
+    [InlineData("Monster // Virtuous", true)]
+    [InlineData("Sol Ring // Sol Ring", true)]
+    [InlineData("Treasure", true)]
+    [InlineData("Cavern of Souls", false)]
+    public async Task ImportAsync_TokenFixture_MarksTokensEmblemsAndArtSeries(string name, bool isToken)
+    {
+        var importer = CreateImporterReturningFixture("archidekt-tokens.json");
+
+        var entries = await importer.ImportAsync("https://archidekt.com/decks/3674983");
+
+        Assert.Equal(isToken, Assert.Single(entries, entry => entry.Name == name).IsNonDeckCard);
+    }
+
+    [Fact]
+    public async Task ImportAsync_TokenFixture_KeepsAllEntriesWithCurrentBoards()
+    {
+        var importer = CreateImporterReturningFixture("archidekt-tokens.json");
+
+        var entries = await importer.ImportAsync("https://archidekt.com/decks/3674983");
+
+        (string Name, string Board)[] expected =
+        [
+            ("Krenko, Mob Boss", "commander"),
+            ("Sol Ring", "mainboard"),
+            ("_____ Goblin", "mainboard"),
+            ("Goblin", "maybeboard"),
+            ("Monster // Virtuous", "maybeboard"),
+            ("Sol Ring // Sol Ring", "maybeboard"),
+            ("Treasure", "mainboard"),
+            ("Cavern of Souls", "maybeboard"),
+        ];
+        Assert.Equal(expected.Length, entries.Count);
+        foreach (var (name, board) in expected)
+        {
+            Assert.Equal(board, Assert.Single(entries, entry => entry.Name == name).Board);
+        }
+    }
+
+    [Fact]
+    public async Task ImportAsync_MissingLayoutAndTypes_IsNotToken()
+    {
+        var importer = CreateImporterReturningFixture("archidekt-includedindeck.json");
+
+        var entries = await importer.ImportAsync("https://archidekt.com/decks/3674983");
+
+        Assert.NotEmpty(entries);
+        Assert.All(entries, entry => Assert.False(entry.IsNonDeckCard));
+    }
+
     [Fact]
     public async Task ImportAsync_SideboardCategory_RoutesCardToSideboard()
     {

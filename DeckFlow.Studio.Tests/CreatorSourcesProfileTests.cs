@@ -111,6 +111,33 @@ public sealed class CreatorSourcesProfileTests : BunitContext
         }
     }
 
+    /// <summary>Verifies that a measured builder shows its accounts alongside the measurement date.</summary>
+    [Fact]
+    public async Task CreatorSources_ProfileColumn_MeasuredBuilder_ShowsAccountsAndDate()
+    {
+        _fixtures.Sources.Sources["measured"] = Source("measured") with
+        {
+            Platform = "archidekt",
+            ProfileUsername = "alice",
+        };
+        await _fixtures.Sources.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "measured",
+            Platform = "moxfield",
+            Username = "alice2",
+            AddedUtc = Timestamp,
+        });
+
+        var page = Render<CreatorSources>();
+
+        page.WaitForAssertion(() =>
+        {
+            var measured = page.FindAll("tbody tr").Single(row => row.Children[0].TextContent == "Measured");
+            Assert.Contains("archidekt: alice, moxfield: alice2", measured.Children[4].TextContent);
+            Assert.Contains("measured 2026-12-10", measured.Children[4].TextContent);
+        });
+    }
+
     private static CreatorProfileSource Source(string slug) => new()
     {
         Slug = slug,

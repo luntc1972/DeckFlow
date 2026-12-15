@@ -1,3 +1,4 @@
+using System.Net;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
@@ -5,6 +6,7 @@ using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
 using DeckFlow.Web.Services.Scryfall;
+using RestSharp;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Discovery;
@@ -30,8 +32,51 @@ public sealed class CardDiscoveryServiceTests
         var result = await fixture.Service.DiscoverAsync(Request with { CommanderNames = ["Leader", "Partner"] });
         Assert.Equal(new[] { "W", "U", "R" }, result.ColorIdentity);
         Assert.Equal(result.ColorIdentity, fixture.Provider.Query!.ColorIdentity);
-        Assert.Equal("legal:commander -is:extra game:paper id<=wur (-t:land or is:mdfc or is:transform) otag:draw", result.ScryfallQuery);
+        Assert.Equal(
+            """(legal:commander or !"Griselbrand" or !"Sylvan Primordial") -is:extra game:paper id<=wur (-t:land or is:mdfc or is:transform) otag:draw""",
+            result.ScryfallQuery);
         Assert.Equal(1, fixture.Resolver.Calls);
+    }
+
+    [Fact]
+    public async Task DiscoverAsync_GriselbrandWithUpstreamBan_ReturnsResolvedLegalCandidate()
+    {
+        var griselbrand = Card("Griselbrand", ["B"]) with
+        {
+            ManaCost = "{4}{B}{B}{B}{B}",
+            TypeLine = "Legendary Creature — Demon",
+            OracleText = "Flying, lifelink\nPay 7 life: Draw seven cards.",
+            Cmc = 8,
+            Legalities = new Dictionary<string, string> { ["commander"] = "banned" },
+        };
+        var scryfallCards = new[] { griselbrand, griselbrand with { Name = "Other Upstream Ban" } };
+        using var client = new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") };
+        var provider = new ScryfallCardDiscoveryProvider(
+            new FakeScryfallRestClientFactory(client),
+            new FakeResiliencePipelineProvider(),
+            executeAsyncOverride: (request, _) =>
+            {
+                var query = Assert.IsType<string>(Assert.Single(request.Parameters, parameter => parameter.Name == "q").Value);
+                var hits = scryfallCards.Where(card =>
+                    !query.Contains("legal:commander", StringComparison.Ordinal)
+                    || card.Legalities!["commander"] == "legal"
+                    || query.Contains($"!\"{card.Name}\"", StringComparison.Ordinal)).ToList();
+
+                return Task.FromResult(new RestResponse<ScryfallSearchResponse>(request)
+                {
+                    StatusCode = HttpStatusCode.OK,
+                    Data = new ScryfallSearchResponse(hits),
+                });
+            });
+        var resolver = new FakeResolver { Cards = [Card("Leader", ["B"])] };
+        var service = new CardDiscoveryService(provider, resolver, new FakeLoader(), new FakeCategoryKnowledgeReader());
+
+        var result = await service.DiscoverAsync(Request);
+
+        Assert.Equal(1, result.ScannedCount);
+        var candidate = Assert.Single(result.Candidates);
+        Assert.Equal("Griselbrand", candidate.Name);
+        Assert.Equal("legal", candidate.CommanderLegality);
     }
 
     [Fact]

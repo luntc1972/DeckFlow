@@ -15,6 +15,10 @@ public sealed record CutLabUiPatchDto
     /// <summary>Effective role keys per working-list card after overrides.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> RoleKeysByCardName { get; init; } = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Effective oracle-tag role keys by card name. Null leaves existing markers alone. A supplied map replaces provenance for cards in the patch scope.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? TagRoleKeysByCardName { get; init; }
+
     /// <summary>Total card count in the current derived working list.</summary>
     public int CurrentCount { get; init; }
 

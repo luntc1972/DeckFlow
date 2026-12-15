@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.Api;
@@ -74,19 +75,31 @@ public sealed class CutLabWhatifService : ICutLabWhatifService
     private readonly ICutLabSimulationService _simulationService;
     private readonly ICutLabAnalysisContextBuilder _contextBuilder;
     private readonly CutLabResolvedCardCache _resolvedCardCache;
+    private readonly ICutLabSimRolesProvider? _simRolesProvider;
+    private readonly ICutLabSimMode? _simMode;
+    private readonly ILogger<CutLabWhatifService>? _logger;
 
     /// <summary>Creates a new <see cref="CutLabWhatifService"/>.</summary>
     /// <param name="simulationService">Simulation service used to build before/after snapshots.</param>
     /// <param name="contextBuilder">Context builder that exposes the full-pool resolved superset cache.</param>
     /// <param name="resolvedCardCache">Shared resolved-card cache used by the simulation service.</param>
+    /// <param name="simRolesProvider">Optional provider for displayed roles on each list.</param>
+    /// <param name="simMode">Optional request-scoped final-roles flag.</param>
+    /// <param name="logger">Optional logger for preview timing.</param>
     public CutLabWhatifService(
         ICutLabSimulationService simulationService,
         ICutLabAnalysisContextBuilder contextBuilder,
-        CutLabResolvedCardCache resolvedCardCache)
+        CutLabResolvedCardCache resolvedCardCache,
+        ICutLabSimRolesProvider? simRolesProvider = null,
+        ICutLabSimMode? simMode = null,
+        ILogger<CutLabWhatifService>? logger = null)
     {
         _simulationService = simulationService ?? throw new ArgumentNullException(nameof(simulationService));
         _contextBuilder = contextBuilder ?? throw new ArgumentNullException(nameof(contextBuilder));
         _resolvedCardCache = resolvedCardCache ?? throw new ArgumentNullException(nameof(resolvedCardCache));
+        _simRolesProvider = simRolesProvider;
+        _simMode = simMode;
+        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -104,6 +117,8 @@ public sealed class CutLabWhatifService : ICutLabWhatifService
         {
             throw new InvalidOperationException("Cut Lab what-if preview requires a non-empty pool.");
         }
+
+        Stopwatch? watch = _simMode?.FinalRolesOn == true ? Stopwatch.StartNew() : null;
 
         // Why: preview and commit MUST reject the same pairs. Both route through the one
         // validator so the rules cannot drift (the pre-consolidation copies already had).
@@ -123,8 +138,20 @@ public sealed class CutLabWhatifService : ICutLabWhatifService
 
         string beforePoolKey = CutLabResolvedCardCache.ComputePoolKey(beforeWorkingList);
         string afterPoolKey = CutLabResolvedCardCache.ComputePoolKey(afterWorkingList);
-        SeedResolvedSnapshotPool(state.Pool, beforeWorkingList, beforePoolKey);
-        SeedResolvedSnapshotPool(state.Pool, afterWorkingList, afterPoolKey);
+        IReadOnlyList<ScryfallCardData> beforeResolved = SeedResolvedSnapshotPool(state.Pool, beforeWorkingList, beforePoolKey);
+        IReadOnlyList<ScryfallCardData> afterResolved = SeedResolvedSnapshotPool(state.Pool, afterWorkingList, afterPoolKey);
+
+        CutLabSimRoles? beforeRoles = null;
+        CutLabSimRoles? afterRoles = null;
+        if (watch is not null)
+        {
+            var provider = _simRolesProvider ?? throw new InvalidOperationException("Displayed-role simulation requires a roles provider.");
+            IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
+            beforeRoles = await provider.BuildAsync(beforeWorkingList, state.Intent.PlayExperience, commanderNames,
+                state.RoleOverrides, beforeResolved, beforePoolKey, cancellationToken).ConfigureAwait(false);
+            afterRoles = await provider.BuildAsync(afterWorkingList, state.Intent.PlayExperience, commanderNames,
+                state.RoleOverrides, afterResolved, afterPoolKey, cancellationToken).ConfigureAwait(false);
+        }
 
         CutLabMetricSnapshot before = await _simulationService.BuildSnapshot(
             beforeWorkingList,
@@ -133,6 +160,7 @@ public sealed class CutLabWhatifService : ICutLabWhatifService
             beforePoolKey,
             state.Goals,
             roleOverrides: state.RoleOverrides,
+            simRoles: beforeRoles,
             cancellationToken: cancellationToken).ConfigureAwait(false);
         CutLabMetricSnapshot after = await _simulationService.BuildSnapshot(
             afterWorkingList,
@@ -141,9 +169,14 @@ public sealed class CutLabWhatifService : ICutLabWhatifService
             afterPoolKey,
             state.Goals,
             roleOverrides: state.RoleOverrides,
+            simRoles: afterRoles,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         CutLabMetricDeltaSet metricDeltaSet = CutLabMetricDeltaSet.From(before.Metrics, after.Metrics);
+        if (watch is not null)
+        {
+            _logger?.LogInformation("Cut Lab what-if preview in {ElapsedMs} ms", watch.ElapsedMilliseconds);
+        }
 
         return new CutLabWhatifPreview
         {
@@ -278,7 +311,7 @@ public sealed class CutLabWhatifService : ICutLabWhatifService
         });
     }
 
-    private void SeedResolvedSnapshotPool(
+    private IReadOnlyList<ScryfallCardData> SeedResolvedSnapshotPool(
         IReadOnlyList<CutLabPoolCard> fullPool,
         IReadOnlyList<CutLabPoolCard> targetPool,
         string targetPoolKey)
@@ -300,6 +333,7 @@ public sealed class CutLabWhatifService : ICutLabWhatifService
         }
 
         _resolvedCardCache.Set(targetPoolKey, subset);
+        return subset;
     }
 
     private static IReadOnlyList<ScryfallCardData> BuildResolvedSubset(

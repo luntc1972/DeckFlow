@@ -11,6 +11,8 @@ using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -1100,6 +1102,40 @@ public sealed class CutLabApiControllerTests
     }
 
     [Fact]
+    public async Task PostWhatifCommitAsync_ProvenEquivalenceEnabled_ForwardsFlagToPatchBuilder()
+    {
+        FakeCutLabWhatifService whatifService = new()
+        {
+            CommitResultFactory = (state, cardOut, cardIn) => new CutLabWhatifCommitResult
+            {
+                Applied = true,
+                State = state,
+                CardOut = cardOut,
+                CardIn = cardIn,
+            },
+        };
+        TrackingPatchBuilder patchBuilder = new();
+        CutLabApiController controller = CreateController(
+            new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)),
+            new FakeSimulationService(),
+            patchBuilder,
+            whatifService: whatifService,
+            featureFlags: EnabledProvenEquivalenceFlag());
+
+        ActionResult<CutLabWhatifApiResponse> response = await controller.PostWhatifCommitAsync(
+            new CutLabWhatifApiRequest
+            {
+                CutLabStateJson = CutLabStateSerializer.Serialize(CreateState()),
+                CardOut = "Arcane Signet",
+                CardIn = "Counterspell",
+            },
+            CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(response.Result);
+        Assert.True(patchBuilder.LastProvenEquivalenceEnabled);
+    }
+
+    [Fact]
     public async Task PostWhatifCommitAsync_WhenServiceApplies_BuildsPatchFromCommittedState()
     {
         CutLabState state = CreateState(
@@ -1369,6 +1405,24 @@ public sealed class CutLabApiControllerTests
             CancellationToken.None);
 
         Assert.IsType<BadRequestObjectResult>(response.Result);
+    }
+
+    [Fact]
+    public async Task PostPlanApplyAsync_ProvenEquivalenceEnabled_ForwardsFlagToPatchBuilder()
+    {
+        TrackingPatchBuilder patchBuilder = new();
+        CutLabApiController controller = CreateController(
+            new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)),
+            new FakeSimulationService(),
+            patchBuilder,
+            featureFlags: EnabledProvenEquivalenceFlag());
+
+        ActionResult<CutLabPlanApplyApiResponse> response = await controller.PostPlanApplyAsync(
+            new CutLabPlanApplyApiRequest { CutLabStateJson = CutLabStateSerializer.Serialize(CreateState()) },
+            CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(response.Result);
+        Assert.True(patchBuilder.LastProvenEquivalenceEnabled);
     }
 
     [Fact]
@@ -1875,6 +1929,23 @@ public sealed class CutLabApiControllerTests
     }
 
     [Fact]
+    public async Task PostRoleOverrideAsync_ProvenEquivalenceEnabled_ForwardsFlagToPatchBuilder()
+    {
+        TrackingPatchBuilder patchBuilder = new();
+        CutLabApiController controller = CreateController(
+            new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)),
+            new FakeSimulationService(),
+            patchBuilder,
+            featureFlags: EnabledProvenEquivalenceFlag());
+
+        ActionResult<CutLabRoleOverrideApiResponse> response = await controller.PostRoleOverrideAsync(
+            RoleRequest(), CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(response.Result);
+        Assert.True(patchBuilder.LastProvenEquivalenceEnabled);
+    }
+
+    [Fact]
     public async Task PostRoleOverrideAsync_NonTerminalNextProposal_ReturnsComposedGlanceLine()
     {
         var controller = CreateController(new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)), new FakeSimulationService());
@@ -1960,11 +2031,55 @@ public sealed class CutLabApiControllerTests
     }
 
     [Fact]
+    public async Task RoleEdit_FlagFlippedBetweenEditAndPatch_SameModeThroughout()
+    {
+        string flag = CutLabSimPlanRoleMapper.SimFinalRolesFlagKey;
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [flag] = true,
+            [CutLabStructuralFindings.FunctionalTwinsFlagKey] = false,
+        });
+        var simulation = new FakeSimulationService { AfterBaseline = () => flags.Flags[flag] = false };
+        var builder = new FakeAnalysisContextBuilder(_ => CreateAnalysisContext());
+        var floors = new PassThroughFloorResolver();
+        using var services = new ServiceCollection()
+            .AddSingleton<IFeatureFlagCache>(flags)
+            .AddScoped<ICutLabSimMode, CutLabSimMode>()
+            .AddSingleton<ICutLabSimulationService>(simulation)
+            .AddSingleton<ICutLabSimRolesProvider, CutLabRoleEditServiceTests.CapturingRolesProvider>()
+            .AddSingleton<ICutLabAnalysisContextBuilder>(builder)
+            .AddSingleton<ICutLabFloorResolver>(floors)
+            .AddSingleton<ILogger<CutLabRoleEditService>>(NullLogger<CutLabRoleEditService>.Instance)
+            .AddScoped<ICutLabRoleEditService, CutLabRoleEditService>()
+            .AddScoped<ICutLabUiPatchBuilder, CutLabUiPatchBuilder>()
+            .BuildServiceProvider();
+        using var scope = services.CreateScope();
+        var controller = CreateController(builder, simulation,
+            scope.ServiceProvider.GetRequiredService<ICutLabUiPatchBuilder>(),
+            floorResolver: floors, featureFlags: flags,
+            roleEditService: scope.ServiceProvider.GetRequiredService<ICutLabRoleEditService>());
+
+        var response = await controller.PostRoleOverrideAsync(RoleRequest(), default);
+
+        var payload = Assert.IsType<CutLabRoleOverrideApiResponse>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        Assert.NotNull(payload.Patch);
+        Assert.False(flags.Flags[flag]);
+        Assert.Equal(2 + simulation.DeltaCalls, simulation.RoleCarriers.Count);
+        Assert.All(simulation.RoleCarriers, roles => Assert.NotNull(roles));
+    }
+
+    [Fact]
     public async Task PostRoleOverrideAsync_PatchBuildThrows_ReturnsFormFallbackBadRequest()
     {
-        var controller = CreateController(new FakeAnalysisContextBuilder(_ => CreateAnalysisContext()), new FakeSimulationService(), new ThrowingPatchBuilder());
+        ThrowingPatchBuilder patchBuilder = new();
+        var controller = CreateController(
+            new FakeAnalysisContextBuilder(_ => CreateAnalysisContext()),
+            new FakeSimulationService(),
+            patchBuilder,
+            featureFlags: EnabledProvenEquivalenceFlag());
         var result = await controller.PostRoleOverrideAsync(RoleRequest(), default);
         var body = Assert.IsType<BadRequestObjectResult>(result.Result).Value!;
+        Assert.True(patchBuilder.LastProvenEquivalenceEnabled);
         Assert.Equal(CutLabMessages.NoChangeMessage, body.GetType().GetProperty("Message")!.GetValue(body));
         Assert.Equal(true, body.GetType().GetProperty("FormFallback")!.GetValue(body));
     }
@@ -1986,6 +2101,24 @@ public sealed class CutLabApiControllerTests
         Assert.Equal("tool.cut-lab.enabled", method.GetCustomAttribute<FeatureFlagGateAttribute>()!.Key);
         Assert.Equal(2L * 1024 * 1024, method.CustomAttributes.Single(attribute => attribute.AttributeType == typeof(RequestSizeLimitAttribute)).ConstructorArguments[0].Value);
         Assert.Equal("role-override", method.GetCustomAttribute<HttpPostAttribute>()!.Template);
+    }
+
+    [Fact]
+    public async Task PostRefreshAsync_ProvenEquivalenceEnabled_ForwardsFlagToPatchBuilder()
+    {
+        TrackingPatchBuilder patchBuilder = new();
+        CutLabApiController controller = CreateController(
+            new FakeAnalysisContextBuilder(workingList => CreateAnalysisContext(workingList)),
+            new FakeSimulationService(),
+            patchBuilder,
+            featureFlags: EnabledProvenEquivalenceFlag());
+
+        ActionResult<CutLabDecideApiResponse> response = await controller.PostRefreshAsync(
+            new CutLabRefreshApiRequest { CutLabStateJson = CutLabStateSerializer.Serialize(CreateState()) },
+            CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(response.Result);
+        Assert.True(patchBuilder.LastProvenEquivalenceEnabled);
     }
 
     [Fact]
@@ -2043,6 +2176,12 @@ public sealed class CutLabApiControllerTests
         Role = "draw",
         Operation = CutLabRoleOverrideOperation.Add,
     };
+
+    private static FakeFeatureFlagCache EnabledProvenEquivalenceFlag()
+        => new(new Dictionary<string, bool>
+        {
+            [CutLabStructuralFindings.ProvenEquivalenceFlagKey] = true,
+        });
 
     private static CutLabApiController CreateController(
         FakeAnalysisContextBuilder builder,
@@ -2311,6 +2450,10 @@ public sealed class CutLabApiControllerTests
 
         public bool ThrowOnBaseline { get; init; }
 
+        public Action? AfterBaseline { get; init; }
+
+        public List<CutLabSimRoles?> RoleCarriers { get; } = [];
+
         public (int Actual, double Target) LandCounts { get; init; }
 
         public int DeltaCalls { get; private set; }
@@ -2322,10 +2465,17 @@ public sealed class CutLabApiControllerTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             Calls++;
             RoleOverrides = roleOverrides;
+            RoleCarriers.Add(simRoles);
+            if (trialsOverride == ICutLabSimulationService.InLoopTrials && poolKey is null)
+            {
+                AfterBaseline?.Invoke();
+            }
+
             if (ThrowOnBaseline && trialsOverride == ICutLabSimulationService.InLoopTrials && poolKey is null)
             {
                 throw new InvalidOperationException("Baseline rebuild failed.");
@@ -2345,6 +2495,7 @@ public sealed class CutLabApiControllerTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             Calls++;
@@ -2360,11 +2511,13 @@ public sealed class CutLabApiControllerTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             Calls++;
             RoleOverrides = roleOverrides;
             DeltaCalls++;
+            RoleCarriers.Add(simRoles);
             return Task.FromResult(new CutLabProposalDeltas
             {
                 CardName = candidateCardName,
@@ -2437,6 +2590,8 @@ public sealed class CutLabApiControllerTests
 
         public IReadOnlyDictionary<string, CutLabPlanAffinity>? LastPlanAffinities { get; private set; }
 
+        public bool LastProvenEquivalenceEnabled { get; private set; }
+
         public Task<CutLabUiPatchDto> BuildAsync(
             CutLabState state,
             string playExperience,
@@ -2447,10 +2602,12 @@ public sealed class CutLabApiControllerTests
             IReadOnlyList<CutLabDecideFloorWarningDto>? floorWarnings = null,
             IReadOnlyDictionary<string, CutLabPlanAffinity>? planAffinities = null,
             bool checkedCommanderThemesAvailable = false,
+            bool provenEquivalenceEnabled = false,
             CancellationToken cancellationToken = default)
         {
             LastState = state;
             LastPlanAffinities = planAffinities;
+            LastProvenEquivalenceEnabled = provenEquivalenceEnabled;
             return Task.FromResult(CreatePatch(state));
         }
 
@@ -2479,6 +2636,8 @@ public sealed class CutLabApiControllerTests
 
     private sealed class ThrowingPatchBuilder : ICutLabUiPatchBuilder
     {
+        public bool LastProvenEquivalenceEnabled { get; private set; }
+
         public Task<CutLabUiPatchDto> BuildAdjustPatchAsync(CutLabState state, IReadOnlyList<string> commanderNames, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("boom");
 
@@ -2492,8 +2651,12 @@ public sealed class CutLabApiControllerTests
             IReadOnlyList<CutLabDecideFloorWarningDto>? floorWarnings,
             IReadOnlyDictionary<string, CutLabPlanAffinity>? planAffinities,
             bool checkedCommanderThemesAvailable = false,
+            bool provenEquivalenceEnabled = false,
             CancellationToken cancellationToken = default)
-            => throw new InvalidOperationException("boom");
+        {
+            LastProvenEquivalenceEnabled = provenEquivalenceEnabled;
+            throw new InvalidOperationException("boom");
+        }
     }
 
     private sealed class PassThroughFloorResolver : ICutLabFloorResolver

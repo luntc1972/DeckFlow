@@ -26,7 +26,7 @@ public sealed class CardGroundingRulesTests
             ["commander"] = commanderStatus,
         };
 
-        var result = CardGroundingRules.IsLegalForCommander(legalities);
+        var result = CardGroundingRules.IsLegalForCommander("Mountain", legalities);
 
         Assert.Equal(expected, result);
     }
@@ -37,25 +37,53 @@ public sealed class CardGroundingRulesTests
     [Fact]
     public void IsLegalForCommander_ReturnsFalseWhenLegalitiesAreNull()
     {
-        var result = CardGroundingRules.IsLegalForCommander(null);
+        var result = CardGroundingRules.IsLegalForCommander("Mountain", null);
 
         Assert.False(result);
     }
 
     /// <summary>
-    /// Verifies Commander legality fails closed when the commander key is absent.
+    /// Preserves the current answer for a Mountain with no Commander entry (plan test 4a).
     /// </summary>
     [Fact]
-    public void IsLegalForCommander_ReturnsFalseWhenCommanderEntryIsMissing()
+    public void IsLegalForCommander_MountainWithoutCommanderStatus_ReturnsFalse()
     {
         IReadOnlyDictionary<string, string> legalities = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["modern"] = "legal",
         };
 
-        var result = CardGroundingRules.IsLegalForCommander(legalities);
+        var result = CardGroundingRules.IsLegalForCommander("Mountain", legalities);
 
         Assert.False(result);
+    }
+
+    /// <summary>Preserves the current answer for a Mountain reported as not legal (plan test 4a).</summary>
+    [Fact]
+    public void IsLegalForCommander_MountainWithNotLegalCommanderStatus_ReturnsFalse()
+    {
+        IReadOnlyDictionary<string, string> legalities = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["commander"] = "not_legal",
+        };
+
+        Assert.False(CardGroundingRules.IsLegalForCommander("Mountain", legalities));
+    }
+
+    [Fact]
+    public void IsLegalForCommander_GriselbrandWithUpstreamBan_ReturnsTrue()
+    {
+        Assert.True(CardGroundingRules.IsLegalForCommander("Griselbrand",
+            new Dictionary<string, string> { ["commander"] = "banned" }));
+    }
+
+    [Theory]
+    [InlineData("legal")]
+    [InlineData(null)]
+    public void IsLegalForCommander_ManaCryptWithLegalOrMissingStatus_ReturnsFalse(string? status)
+    {
+        var legalities = status is null ? null : new Dictionary<string, string> { ["commander"] = status };
+        Assert.False(CardGroundingRules.IsLegalForCommander("Mana Crypt", legalities));
     }
 
     /// <summary>

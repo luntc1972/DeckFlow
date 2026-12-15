@@ -26,4 +26,10 @@
     <PackageReference Include="AngleSharp" Version="1.7.2" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Commander/commander-ruleset.json" LogicalName="DeckFlow.Core.Commander.Ruleset.json" />
+    <None Update="Knowledge/Data/non-deck-card-names.txt;Knowledge/Data/non-deck-card-real-collisions.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

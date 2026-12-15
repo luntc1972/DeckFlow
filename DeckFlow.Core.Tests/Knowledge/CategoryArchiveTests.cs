@@ -133,6 +133,9 @@ public sealed class CategoryArchiveTests
     [Fact]
     public Task FaultMidUnarchive_RollsBackAll() => WithArchiveSqliteAsync("fault");
 
+    [Fact]
+    public Task Reentry_DriftedArchiveTotal_DeletesExhaustedRow() => WithArchiveSqliteAsync("drifted-total");
+
     internal static async Task VerifyReentryAsync(DbConnection connection, RelationalDatabaseConnection info, string scenario)
     {
         var repository = new CategoryKnowledgeRepository(info);
@@ -165,6 +168,14 @@ public sealed class CategoryArchiveTests
         await repository.MarkDeckProcessedAsync("719", "Test Commander", skip: false);
         var id = await connection.QuerySingleAsync<long>("SELECT id FROM deck_queue WHERE deck_id = '719';");
         Assert.Equal(1, await repository.RemoveStoredDecksAsync([(id, DeckSkipReasons.Retention)]));
+        if (scenario == "drifted-total")
+        {
+            Assert.Equal(1, await connection.ExecuteAsync("UPDATE card_deck_totals_archive SET deck_count = 0 WHERE board = 'mainboard';"));
+            await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, source, entries);
+            Assert.Equal(0, await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM card_deck_totals_archive WHERE board = 'mainboard';"));
+            Assert.Equal(0, await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM deck_category_archive_manifest WHERE deck_queue_id = @id;", new { id }));
+            return;
+        }
         if (scenario == "canonical")
         {
             // Why: a recorded key that today's canonicalizer would not produce proves exact reversal.
@@ -654,7 +665,7 @@ public sealed class CategoryArchiveTests
             await VerifyArchivedPurgeAsync(connection, info, scenario);
             return;
         }
-        if (scenario is "reentry" or "canonical" or "remove" or "fault")
+        if (scenario is "reentry" or "canonical" or "remove" or "fault" or "drifted-total")
         {
             await VerifyReentryAsync(connection, info, scenario);
             return;

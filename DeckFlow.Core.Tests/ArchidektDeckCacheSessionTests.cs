@@ -816,6 +816,34 @@ public sealed class ArchidektDeckCacheSessionTests : IDisposable
         Assert.Equal(DeckSkipReasons.Retention, await ReadSkipReasonAsync(deckId));
     }
 
+    [Fact]
+    public async Task RunAsync_TokenEntrySkipsCategoryFactsAndRepeatIsUnchanged()
+    {
+        const string deckId = "token-refresh";
+        var repository = new CategoryKnowledgeRepository(_databasePath);
+        var importer = new FakeDeckImporter();
+        var session = CreateCategoryRefreshSession(repository, importer);
+        var start = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+        var token = new DeckEntry
+        {
+            Name = "Treasure",
+            NormalizedName = "treasure",
+            Category = "Ramp",
+            Quantity = 1,
+            Board = "maybeboard",
+            IsNonDeckCard = true,
+        };
+        var entries = LegalCommanderDeck.Complete([CategoryEntry("Ramp"), token]);
+
+        var first = await RefreshCategoryDeckAsync(repository, importer, session, deckId, entries, start);
+        var second = await RefreshCategoryDeckAsync(repository, importer, session, deckId, entries, start.AddHours(1));
+
+        Assert.Equal(1, first.DecksAdded);
+        Assert.Equal(1, second.DecksUnchanged);
+        Assert.Equal(new[] { "Ramp" }, await repository.GetCategoriesAsync("Sol Ring"));
+        Assert.Empty(await repository.GetCategoriesAsync("Treasure"));
+    }
+
     private static DeckEntry CategoryEntry(string category, IReadOnlyList<string>? labels = null, int quantity = 1)
         => new() { Name = "Sol Ring", NormalizedName = "sol ring", Category = category, CategoryLabels = labels, Quantity = quantity, Board = "mainboard" };
 

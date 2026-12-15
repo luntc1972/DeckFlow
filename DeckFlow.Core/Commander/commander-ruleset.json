@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "rulesetId": "commander-2026-12-14",
+  "effectiveDate": "2026-12-14",
+  "sourceLinks": [
+    "https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-december-14-2026",
+    "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026",
+    "https://magic.wizards.com/en/banned-restricted-list"
+  ],
+  "namedBans": [
+    "Ancestral Recall",
+    "Balance",
+    "Black Lotus",
+    "Channel",
+    "Chaos Orb",
+    "Dockside Extortionist",
+    "Emrakul, the Aeons Torn",
+    "Erayo, Soratami Ascendant",
+    "Falling Star",
+    "Fastbond",
+    "Flash",
+    "Golos, Tireless Pilgrim",
+    "Hullbreacher",
+    "Iona, Shield of Emeria",
+    "Jeweled Lotus",
+    "Karakas",
+    "Leovold, Emissary of Trest",
+    "Library of Alexandria",
+    "Limited Resources",
+    "Mana Crypt",
+    "Mox Emerald",
+    "Mox Jet",
+    "Mox Pearl",
+    "Mox Ruby",
+    "Mox Sapphire",
+    "Nadu, Winged Wisdom",
+    "Paradox Engine",
+    "Primeval Titan",
+    "Prophet of Kruphix",
+    "Recurring Nightmare",
+    "Rofellos, Llanowar Emissary",
+    "Shahrazad",
+    "Sundering Titan",
+    "Time Vault",
+    "Time Walk",
+    "Tinker",
+    "Tolarian Academy",
+    "Trade Secrets",
+    "Upheaval",
+    "Yawgmoth's Bargain"
+  ],
+  "companionOnly": [
+    "Lutri, the Spellchaser"
+  ],
+  "unbanOverrides": [
+    { "name": "Griselbrand", "effectiveDate": "2026-12-14" },
+    { "name": "Sylvan Primordial", "effectiveDate": "2026-12-14" }
+  ]
+}

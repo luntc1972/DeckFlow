@@ -21,4 +21,21 @@ public sealed class CreatorProfileViewModel : CreatorProfileInputModel
 
     /// <summary>Deterministic deck-tendencies report for the crawled sample.</summary>
     public DeckTendenciesReport? Report { get; init; }
+
+    /// <summary>Gets the builder's cached and skipped decks, including decks excluded from measurement.</summary>
+    public IReadOnlyList<CreatorDeckCurationRow> DeckCuration { get; init; } = [];
+
+    internal CreatorProfileViewModel WithDeckCuration(IReadOnlyList<CreatorDeckCurationRow> rows) => new()
+    {
+        Slug = Slug,
+        Username = Username,
+        DisplayName = DisplayName,
+        Platform = Platform,
+        ForceRefresh = ForceRefresh,
+        ErrorMessage = ErrorMessage,
+        ValidationErrors = ValidationErrors,
+        Profile = Profile,
+        Report = Report,
+        DeckCuration = rows
+    };
 }

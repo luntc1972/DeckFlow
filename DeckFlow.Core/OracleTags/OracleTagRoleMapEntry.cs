@@ -5,4 +5,8 @@ namespace DeckFlow.Core.OracleTags;
 /// <param name="Slug">Informational tag slug.</param>
 /// <param name="RoleKey">Role to assign.</param>
 /// <param name="IncludeDescendants">Whether to include descendant taggings.</param>
-public sealed record OracleTagRoleMapEntry(Guid TagId, string Slug, string RoleKey, bool IncludeDescendants);
+public sealed record OracleTagRoleMapEntry(Guid TagId, string Slug, string RoleKey, bool IncludeDescendants)
+{
+    /// <summary>Tag IDs whose branches are skipped for this entry.</summary>
+    public IReadOnlyList<Guid> ExcludeTagIds { get; init; } = [];
+}

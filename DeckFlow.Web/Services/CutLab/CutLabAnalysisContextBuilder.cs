@@ -8,6 +8,7 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
+using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.Logging;
@@ -87,8 +88,15 @@ public sealed record CutLabAnalysisContext(
     CutLabClassificationContext Classification,
     IReadOnlyList<ScryfallCardData> ResolvedCards)
 {
+    /// <summary>Normalized names of pool entries that could not be resolved to card data.</summary>
+    public IReadOnlySet<string> UnresolvedCardNames { get; init; } = FrozenSet<string>.Empty;
+
     /// <summary>Commander trigger families activated for this deck.</summary>
     public IReadOnlyList<string> ActiveTriggerFamilies { get; init; } = [];
+
+    /// <summary>Effective oracle tag roles keyed by card name, excluding cards without tag-sourced roles.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> TagSourcedRolesByCardName { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>Per-card combo membership from Commander Spellbook.</summary>
@@ -171,6 +179,10 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     // same request.
     private readonly Dictionary<string, HashSet<string>> _unattemptedNamesByPoolKey = new(StringComparer.Ordinal);
 
+    private readonly IOracleTagRoleIndexProvider? _oracleTagRoles;
+    private readonly IFeatureFlagCache? _featureFlags;
+    private readonly ICutLabSimMode? _simMode;
+
     /// <summary>Creates a new <see cref="CutLabAnalysisContextBuilder"/>.</summary>
     /// <param name="cardResolver">Shared Scryfall resolver pipeline.</param>
     /// <param name="resolvedCardCache">Resolved-card cache keyed by working-pool hash.</param>
@@ -179,6 +191,9 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     /// <param name="categoryKnowledge">Optional category lookup dependency.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="commanderStapleProvider">Optional bundled commander-staple lookup for infrastructure routing.</param>
+    /// <param name="oracleTagRoles">Optional oracle tag role index provider.</param>
+    /// <param name="featureFlags">Optional snapshot cache for Cut Lab flags.</param>
+    /// <param name="simMode">Optional request-scoped final-role mode shared with the simulator callers.</param>
     /// <param name="categoryOptions">Optional category lookup configuration.</param>
     public CutLabAnalysisContextBuilder(
         IScryfallCardResolver cardResolver,
@@ -188,6 +203,9 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         ICategoryKnowledgeReader? categoryKnowledge = null,
         ILogger<CutLabAnalysisContextBuilder>? logger = null,
         ICommanderStapleProvider? commanderStapleProvider = null,
+        IOracleTagRoleIndexProvider? oracleTagRoles = null,
+        IFeatureFlagCache? featureFlags = null,
+        ICutLabSimMode? simMode = null,
         IOptions<CutLabCategoryOptions>? categoryOptions = null)
     {
         _cardResolver = cardResolver ?? throw new ArgumentNullException(nameof(cardResolver));
@@ -197,6 +215,9 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         _categoryKnowledge = categoryKnowledge;
         _logger = logger ?? NullLogger<CutLabAnalysisContextBuilder>.Instance;
         _commanderStapleProvider = commanderStapleProvider ?? NullCommanderStapleProvider.Instance;
+        _oracleTagRoles = oracleTagRoles;
+        _featureFlags = featureFlags;
+        _simMode = simMode;
         _categoryLookupMode = categoryOptions?.Value.Mode ?? CutLabCategoryLookupMode.Legacy;
     }
 
@@ -212,6 +233,11 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         ArgumentNullException.ThrowIfNull(workingList);
         ArgumentNullException.ThrowIfNull(playExperience);
         ArgumentNullException.ThrowIfNull(commanderNames);
+
+        IOracleTagRoleIndexProvider? oracleTagRoles =
+            _featureFlags.IsExplicitlyEnabled(CutLabTagRoleMerger.OracleTagRolesFlagKey) ? _oracleTagRoles : null;
+        // Why: Direct callers without a shared mode must keep display and simulation roles in legacy mode.
+        bool simFinalRoles = _simMode?.FinalRolesOn == true;
 
         string resolvedPoolKey = poolKey ?? CutLabResolvedCardCache.ComputePoolKey(workingList);
         Task<IReadOnlyList<ScryfallCardData>> resolvedCardsTask = ResolveCardsAsync(
@@ -234,11 +260,13 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         classification = FilterNearCombos(classification, workingList, commanderNameSet, cardsByName);
         ManabaseMode mode = CutLabRoleAssigner.ResolveMode(playExperience);
         Dictionary<string, IReadOnlyList<string>> rolesByCardName = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, IReadOnlyList<string>> tagSourcedRolesByCardName = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, int> roleCounts = new(StringComparer.OrdinalIgnoreCase);
         List<CutLabAnalyzedCard> analyzedCards = new(workingList.Count);
         List<string?> frontOracleTexts = new(workingList.Count);
         List<string?> commanderTexts = [];
         double commanderManaValue = 0;
+        HashSet<string>? unresolvedCardNames = null;
 
         foreach (CutLabPoolCard entry in workingList)
         {
@@ -250,6 +278,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                 ? hit
                 : Array.Empty<string>();
             IReadOnlyList<string> roles = [];
+            IReadOnlyList<string> tagSourcedRoles = [];
             double manaValue = 0;
             string? frontOracleText = null;
 
@@ -259,7 +288,14 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                 roles = CutLabRoleAssigner.AssignRoles(
                     fact,
                     categories,
-                    mode);
+                    mode,
+                    simFinalRoles);
+                if (!isCommander && oracleTagRoles is not null)
+                {
+                    (roles, tagSourcedRoles) = CutLabTagRoleMerger.Merge(
+                        roles, CutLabTagRoleMerger.LookupIndexRoles(oracleTagRoles, card.OracleId));
+                }
+
                 manaValue = fact.ManaValue;
                 frontOracleText = fact.FrontOracleText;
 
@@ -268,6 +304,10 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                     commanderManaValue = Math.Max(commanderManaValue, fact.ManaValue);
                     commanderTexts.Add(frontOracleText);
                 }
+            }
+            else
+            {
+                (unresolvedCardNames ??= new HashSet<string>(CutLabCardNames.Comparer)).Add(normalizedEntryName);
             }
 
             frontOracleTexts.Add(frontOracleText);
@@ -282,6 +322,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                 TypeLine = entry.TypeLine,
                 IsLocked = entry.IsLocked,
                 IsCommander = isCommander,
+                TagSourcedRoles = tagSourcedRoles,
                 SemanticProfile = card is not null && card.CardFaces is not { Count: > 0 }
                     ? new CutLabSemanticProfile(card.OracleId, card.ManaCost, card.TypeLine, card.Power, card.Toughness, card.Keywords, card.ColorIdentity, card.OracleText, card.Layout, OracleName: card.Name)
                     : null,
@@ -306,6 +347,14 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
             analyzedCards[index] = analyzed;
 
             rolesByCardName[analyzed.Name] = analyzed.Roles;
+            if (analyzed.TagSourcedRoles.Count > 0)
+            {
+                tagSourcedRolesByCardName[analyzed.Name] = analyzed.TagSourcedRoles;
+            }
+            else if (tagSourcedRolesByCardName.Count > 0)
+            {
+                tagSourcedRolesByCardName.Remove(analyzed.Name);
+            }
             foreach (string role in analyzed.Roles)
             {
                 roleCounts[role] = roleCounts.TryGetValue(role, out int count) ? count + analyzed.Quantity : analyzed.Quantity;
@@ -321,7 +370,9 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
             classification,
             resolvedCards)
         {
-            ActiveTriggerFamilies = activeFamilies
+            UnresolvedCardNames = unresolvedCardNames?.ToFrozenSet(CutLabCardNames.Comparer) ?? FrozenSet<string>.Empty,
+            ActiveTriggerFamilies = activeFamilies,
+            TagSourcedRolesByCardName = tagSourcedRolesByCardName
         };
     }
 

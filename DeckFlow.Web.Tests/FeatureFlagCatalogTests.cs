@@ -1,3 +1,4 @@
+using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 
 using Xunit;
@@ -35,6 +36,7 @@ public sealed class FeatureFlagCatalogTests
     [InlineData("tool.deck-primer.enabled")]
     [InlineData("tool.deck-history.enabled")]
     [InlineData("tool.cut-lab.enabled")]
+    [InlineData("analysis.cut-lab.sim-final-roles")]
     [InlineData("analysis.cut-lab.proven-equivalence")]
     [InlineData("service.scryfall-collection-cache.enabled")]
     [InlineData("tool.card-lookup.enabled")]
@@ -65,6 +67,7 @@ public sealed class FeatureFlagCatalogTests
     [InlineData("analysis.manabase.restricted-lands")]
     [InlineData("analysis.manabase.cedh-land-target")]
     [InlineData("analysis.manabase.baseline")]
+    [InlineData(CutLabTagRoleMerger.OracleTagRolesFlagKey)]
     public void Describe_EverySeededFlag_HasNonEmptyDescription(string key)
     {
         string description = FeatureFlagCatalog.Describe(key);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using RestSharp;
 using Microsoft.Extensions.Logging;
+using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 
@@ -107,7 +108,8 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
                 .ToList();
 
             var card = item.GetProperty("card");
-            var name = card.GetProperty("oracleCard").GetProperty("name").GetString()
+            var oracleCard = card.GetProperty("oracleCard");
+            var name = oracleCard.GetProperty("name").GetString()
                 ?? card.GetProperty("displayName").GetString()
                 ?? "Unknown";
 
@@ -125,6 +127,7 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
                     : null,
                 Category = userCategories.Count == 0 ? (board == "maybeboard" ? "Maybeboard" : null) : string.Join(",", userCategories),
                 CategoryLabels = userCategories.Count == 0 && board == "maybeboard" ? ["Maybeboard"] : userCategories,
+                IsNonDeckCard = IsNonDeckCard(oracleCard),
                 IsFoil = item.TryGetProperty("modifier", out var modifierElement)
                     && string.Equals(modifierElement.GetString(), "Foil", StringComparison.OrdinalIgnoreCase),
             });
@@ -297,6 +300,20 @@ public sealed class ArchidektApiDeckImporter : IArchidektDeckImporter
         }
 
         return "mainboard";
+    }
+
+    /// <summary>Checks whether Archidekt identifies the oracle card as a token, emblem, or art-series card.</summary>
+    /// <param name="oracleCard">The Archidekt oracle card object.</param>
+    private static bool IsNonDeckCard(JsonElement oracleCard)
+    {
+        IEnumerable<string?> listedTypes = oracleCard.TryGetProperty("types", out var types) && types.ValueKind == JsonValueKind.Array
+            ? types.EnumerateArray().Where(type => type.ValueKind == JsonValueKind.String).Select(type => type.GetString())
+            : [];
+        var layout = oracleCard.TryGetProperty("layout", out var layoutValue) && layoutValue.ValueKind == JsonValueKind.String
+            ? layoutValue.GetString()
+            : null;
+
+        return NonDeckCardRules.IsNonDeck(layout, listedTypes, exactLayoutCase: false);
     }
 
     /// <summary>

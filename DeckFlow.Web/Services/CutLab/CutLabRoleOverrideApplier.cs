@@ -18,19 +18,36 @@ internal static class CutLabRoleOverrideApplier
             ? overrides.Select(item => item with { Added = item.Added.Where(role => CutLabRoleKeys.IsApplicable(role, context.ActiveTriggerFamilies)).ToArray() }).ToArray()
             : overrides;
         var overridesByName = CutLabRoleOverrideRules.BuildLookup(applicable);
-        CutLabAnalyzedCard[] cards = context.AnalyzedCards
-            .Select(card => !card.IsCommander
-                && card.Roles.Count > 0
-                && overridesByName.TryGetValue(CutLabCardNames.Normalize(card.Name), out CutLabRoleOverride? item)
-                    ? card with { Roles = CutLabRoleOverrideRules.ApplyToRoles(card.Roles, item) }
-                    : card)
-            .ToArray();
+        CutLabAnalyzedCard[] cards = new CutLabAnalyzedCard[context.AnalyzedCards.Count];
         Dictionary<string, IReadOnlyList<string>> roles = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, IReadOnlyList<string>> tagSourcedRoles = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, int> counts = new(StringComparer.OrdinalIgnoreCase);
 
-        foreach (CutLabAnalyzedCard card in cards)
+        for (int index = 0; index < cards.Length; index++)
         {
+            CutLabAnalyzedCard card = context.AnalyzedCards[index];
+            if (!card.IsCommander
+                && card.Roles.Count > 0
+                && overridesByName.TryGetValue(CutLabCardNames.Normalize(card.Name), out CutLabRoleOverride? item))
+            {
+                IReadOnlyList<string> effectiveRoles = CutLabRoleOverrideRules.ApplyToRoles(card.Roles, item);
+                card = card with
+                {
+                    Roles = effectiveRoles,
+                    TagSourcedRoles = CutLabTagRoleMerger.TagSourcedAfterOverride(card.TagSourcedRoles, effectiveRoles, item),
+                };
+            }
+
+            cards[index] = card;
             roles[card.Name] = card.Roles;
+            if (card.TagSourcedRoles.Count > 0)
+            {
+                tagSourcedRoles[card.Name] = card.TagSourcedRoles;
+            }
+            else if (tagSourcedRoles.Count > 0)
+            {
+                tagSourcedRoles.Remove(card.Name);
+            }
 
             foreach (string role in card.Roles)
             {
@@ -40,6 +57,12 @@ internal static class CutLabRoleOverrideApplier
             }
         }
 
-        return context with { AnalyzedCards = cards, RolesByCardName = roles, RoleCounts = counts };
+        return context with
+        {
+            AnalyzedCards = cards,
+            RolesByCardName = roles,
+            RoleCounts = counts,
+            TagSourcedRolesByCardName = tagSourcedRoles,
+        };
     }
 }

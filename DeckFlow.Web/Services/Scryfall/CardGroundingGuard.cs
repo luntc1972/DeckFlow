@@ -321,7 +321,7 @@ public sealed class CardGroundingGuard(
                 ["commander"] = resolution.CommanderLegalityStatus,
             };
 
-        if (!CardGroundingRules.IsLegalForCommander(legalities))
+        if (!CardGroundingRules.IsLegalForCommander(resolution.CanonicalName, legalities))
         {
             return CreateRejectedVerdict(resolution.CanonicalName, CardGroundingRejectReason.NotLegal);
         }

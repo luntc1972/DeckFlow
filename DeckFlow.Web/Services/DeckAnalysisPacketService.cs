@@ -86,6 +86,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IMechanicLookupService _mechanicLookupService;
     private readonly ICommanderBanListService _commanderBanListService;
+    private readonly CommanderBanRulesetProvider _rulesetProvider;
     private readonly IScryfallSetService _scryfallSetService;
     private readonly ICommanderSpellbookService _commanderSpellbookService;
     private readonly IGameChangerCatalogService _catalogService;
@@ -208,7 +209,8 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         ILogger<DeckAnalysisPacketService>? logger = null,
         IScryfallCollectionProtocol? collectionProtocol = null,
         TimeProvider? timeProvider = null,
-        ICommanderCategoryNormsProvider? normsProvider = null)
+        ICommanderCategoryNormsProvider? normsProvider = null,
+        CommanderBanRulesetProvider? rulesetProvider = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallCardResolver);
         ArgumentNullException.ThrowIfNull(scryfallReferenceResolver);
@@ -227,6 +229,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         _deckEntryLoader = deckEntryLoader;
         _mechanicLookupService = mechanicLookupService;
         _commanderBanListService = commanderBanListService;
+        _rulesetProvider = rulesetProvider ?? CommanderBanRulesetProvider.Default;
         _scryfallSetService = scryfallSetService;
         _commanderSpellbookService = commanderSpellbookService;
         _catalogService = catalogService;
@@ -843,12 +846,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
                     var scoreStats = DeckStatAggregator.Compute(currentDeckNonCommanderCards
                         .Select(ToStatInput));
 
-                    IReadOnlyList<TwoCardCombo>? scoreTwoCardCombos = comboResult is null
-                        ? null
-                        : comboResult.IncludedCombos
-                            .Where(combo => combo.CardNames.Count == 2)
-                            .Select(combo => new TwoCardCombo(combo.CardNames, combo.Results))
-                            .ToList();
+                    var scoreTwoCardCombos = SpellbookTwoCardCombos.Select(comboResult);
 
                     var catalog = _catalogService.GetCatalog();
                     var bracketClassification = BracketClassifier.Classify(
@@ -1098,21 +1096,11 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         var builder = new StringBuilder();
         builder.AppendLine("Commander Spellbook combo reference (verified data — use this when answering combo questions):");
 
-        if (result.IncludedCombos.Count > 0)
-        {
-            builder.AppendLine();
-            builder.AppendLine($"COMPLETE COMBOS IN THIS DECK ({result.IncludedCombos.Count}):");
-            for (var i = 0; i < result.IncludedCombos.Count; i++)
-            {
-                var combo = result.IncludedCombos[i];
-                builder.AppendLine($"{i + 1}. Cards: {string.Join(" + ", combo.CardNames)}");
-                builder.AppendLine($"   Result: {string.Join(", ", combo.Results)}");
-                if (!string.IsNullOrWhiteSpace(combo.Instructions))
-                {
-                    builder.AppendLine($"   How: {combo.Instructions}");
-                }
-            }
-        }
+        var completeCombos = result.IncludedCombos.Where(combo => !combo.HasTemplatePieces).ToArray();
+        var conditionalCombos = result.IncludedCombos.Where(combo => combo.HasTemplatePieces).ToArray();
+
+        AppendIncludedCombos("COMPLETE COMBOS IN THIS DECK", completeCombos);
+        AppendIncludedCombos("CONDITIONAL COMBOS (required pieces unconfirmed)", conditionalCombos, conditional: true);
 
         if (result.AlmostIncludedCombos.Count > 0)
         {
@@ -1131,6 +1119,34 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         return builder.ToString().TrimEnd();
+
+        void AppendIncludedCombos(string heading, IReadOnlyList<SpellbookCombo> combos, bool conditional = false)
+        {
+            if (combos.Count == 0)
+            {
+                return;
+            }
+
+            builder.AppendLine();
+            builder.AppendLine($"{heading} ({combos.Count}):");
+            for (var i = 0; i < combos.Count; i++)
+            {
+                var combo = combos[i];
+                builder.AppendLine($"{i + 1}. Cards: {string.Join(" + ", combo.CardNames)}");
+                if (conditional)
+                {
+                    var requirements = string.Join(", ", combo.TemplateRequirements.Select(requirement =>
+                        $"{requirement.Quantity} × {requirement.Name ?? "unspecified template piece"}"));
+                    builder.AppendLine($"   Requires: {requirements}");
+                }
+
+                builder.AppendLine($"   Result: {string.Join(", ", combo.Results)}");
+                if (!string.IsNullOrWhiteSpace(combo.Instructions))
+                {
+                    builder.AppendLine($"   How: {combo.Instructions}");
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1188,7 +1204,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     /// <summary>
     /// Builds the authoritative card, mechanic, and banned-list reference bundle used during analysis.
     /// </summary>
-    private static string BuildReferenceText(
+    private string BuildReferenceText(
         DeckAnalysisRequest request,
         IReadOnlyList<MechanicReference> mechanicReferences,
         IReadOnlyList<CardReference> cardReferences,
@@ -1211,6 +1227,10 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         builder.AppendLine($"official_commander_banned_cards: {FormatBannedCardsLine(bannedCards)}");
+        if (FormatCompanionOnlyBanSentence(_rulesetProvider.CompanionOnly) is { } companionOnlyBanSentence)
+        {
+            builder.AppendLine(companionOnlyBanSentence);
+        }
         builder.AppendLine();
         builder.AppendLine("mechanics:");
         if (mechanicReferences.Count == 0)
@@ -2218,7 +2238,18 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     }
 
     internal static string FormatBannedCardsLine(IReadOnlyList<string> bannedCards)
-        => bannedCards.Count == 0 ? "(unavailable)" : string.Join(", ", bannedCards);
+        => string.Join(", ", bannedCards);
+
+    internal static string? FormatCompanionOnlyBanSentence(IReadOnlyList<string> companionOnly)
+    {
+        if (companionOnly.Count == 0)
+        {
+            return null;
+        }
+
+        var predicate = companionOnly.Count == 1 ? "is banned as companion only." : "are banned as companions only.";
+        return $"{string.Join(", ", companionOnly)} {predicate}";
+    }
 
     /// <summary>
     /// Parses a newline- or comma-separated list of card names into a deduplicated, trimmed list.
