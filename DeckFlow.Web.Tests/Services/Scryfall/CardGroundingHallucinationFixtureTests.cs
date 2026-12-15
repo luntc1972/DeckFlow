@@ -10,8 +10,9 @@ using Xunit;
 namespace DeckFlow.Web.Tests.Services.Scryfall;
 
 /// <summary>
-/// CS-25 regression fixtures for LLM-typical fake names and the Dockside Extortionist commander-ban case
-/// (banned 2024-09-23), plus typo-heal, off-identity, duplicate, and ambiguous fuzzy lookup behavior.
+/// CS-25 regression fixtures for LLM-typical fake names and typo-healing, including rejection of
+/// Commander-banned Dockside Extortionist after exact or fuzzy lookup. Also covers off-identity,
+/// duplicate, and ambiguous fuzzy lookup behavior.
 /// </summary>
 public sealed class CardGroundingHallucinationFixtureTests
 {
@@ -69,6 +70,25 @@ public sealed class CardGroundingHallucinationFixtureTests
                 CardGroundingRejectReason.SingletonDuplicate
             },
             {
+                "Lightnng Bolt",
+                new FakeResolver
+                {
+                    ExecuteCollectionAsyncImpl = _ => Task.FromResult(CollectionResponse()),
+                    ExecuteNamedFuzzyAsyncImpl = _ => Task.FromResult(NamedResponse(
+                        HttpStatusCode.OK,
+                        Card(
+                            "Lightning Bolt",
+                            manaCost: "{R}",
+                            typeLine: "Instant",
+                            colorIdentity: ["R"],
+                            legalities: Legalities("legal")))),
+                },
+                CreateContext(commanderIdentity: SetOf("R"), producedColors: CharSetOf('R')),
+                true,
+                "Lightning Bolt",
+                CardGroundingRejectReason.None
+            },
+            {
                 "Dockside Extortonist",
                 new FakeResolver
                 {
@@ -83,9 +103,9 @@ public sealed class CardGroundingHallucinationFixtureTests
                             legalities: Legalities("legal")))),
                 },
                 CreateContext(commanderIdentity: SetOf("R"), producedColors: CharSetOf('R')),
-                true,
+                false,
                 "Dockside Extortionist",
-                CardGroundingRejectReason.None
+                CardGroundingRejectReason.NotLegal
             },
             {
                 "Forest",

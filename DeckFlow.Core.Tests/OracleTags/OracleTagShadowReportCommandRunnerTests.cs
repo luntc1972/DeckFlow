@@ -38,18 +38,21 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Index, Map, Staples, Output, Path.Combine(_root, "cache"), false, examples,
         _client, TextWriter.Null, stderr ?? TextWriter.Null, CancellationToken.None);
 
+    // All ten cards in oracle-cards-sample.jsonl are legal in Commander.
+    private const int BaselineCommanderPoolCount = 10;
+
     [Theory]
     [InlineData(null)]
     [InlineData("not_legal")]
     public async Task Run_OrdinaryCardWithoutLegalCommanderStatus_ExcludesFromCommanderPool(string? status)
     {
-        await AssertCommanderPoolAsync("Opt", status, expectedCount: 1);
+        await AssertCommanderPoolAsync("Opt", status, expectedCount: BaselineCommanderPoolCount);
     }
 
     [Fact]
     public async Task Run_GriselbrandWithUpstreamBan_IncludesInCommanderPool()
     {
-        await AssertCommanderPoolAsync("Griselbrand", "banned", expectedCount: 2);
+        await AssertCommanderPoolAsync("Griselbrand", "banned", expectedCount: BaselineCommanderPoolCount + 1);
     }
 
     [Theory]
@@ -57,7 +60,7 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
     [InlineData(null)]
     public async Task Run_ManaCryptWithLegalOrMissingStatus_ExcludesFromCommanderPool(string? status)
     {
-        await AssertCommanderPoolAsync("Mana Crypt", status, expectedCount: 1);
+        await AssertCommanderPoolAsync("Mana Crypt", status, expectedCount: BaselineCommanderPoolCount);
     }
 
     private async Task AssertCommanderPoolAsync(string name, string? status, int expectedCount)
@@ -73,7 +76,7 @@ public sealed class OracleTagShadowReportCommandRunnerTests : IDisposable
         Assert.Equal(0, await Run());
 
         var markdown = File.ReadAllText(Path.Combine(Output, "report.md"));
-        Assert.Contains($"## Commander-legal\nCards: {expectedCount}\n", markdown);
+        Assert.Contains($"## Commander-legal{Environment.NewLine}Cards: {expectedCount}{Environment.NewLine}", markdown);
     }
 
     [Fact]
