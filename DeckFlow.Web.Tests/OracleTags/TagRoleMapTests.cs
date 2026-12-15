@@ -19,11 +19,12 @@ public sealed class TagRoleMapTests
     }
 
     [Fact]
-    public void TagRoleMap_ShippedFile_IsRevisionThree()
+    public void TagRoleMap_ShippedFile_IsRevisionFour()
     {
         var map = LoadShippedMap();
 
-        Assert.Equal(3, map.Version);
+        Assert.Equal(4, map.Version);
+        Assert.Equal(10, map.Entries.Count);
     }
 
     [Fact]
@@ -87,6 +88,30 @@ public sealed class TagRoleMapTests
         using var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
 
         Assert.Equal(LoadShippedMap().Version, index.RootElement.GetProperty("mapVersion").GetInt32());
+    }
+
+    [Fact]
+    public void TagRoleMap_ShippedEntries_MapSilenceToProtection()
+    {
+        var entry = Assert.Single(LoadShippedMap().Entries, entry => entry.Slug == "silence");
+
+        Assert.Equal(Guid.Parse("a84ab2de-07aa-493c-935d-3e4eafd45ed1"), entry.TagId);
+        Assert.Equal("protection", entry.RoleKey);
+        Assert.False(entry.IncludeDescendants);
+        Assert.Empty(entry.ExcludeTagIds);
+    }
+
+    [Theory]
+    [InlineData("8aed54cb-d1bb-45ad-adbe-38e55d84ff31")] // Silence
+    [InlineData("26d3a818-7faf-443a-a6bd-9773edaedf17")] // Orim's Chant
+    [InlineData("c749f23c-40c0-4159-b84c-a70cbb062c14")] // Grand Abolisher
+    public void TagRoleMap_ShippedIndex_GrantsProtectionToSilenceCards(string oracleId)
+    {
+        var path = Path.Combine(RepoPaths.Root(), "DeckFlow.Web", "Data", "oracle-tag-role-index", "latest.json");
+        using var index = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        var roles = index.RootElement.GetProperty("roles").GetProperty(oracleId);
+
+        Assert.Contains(roles.EnumerateArray(), role => role.GetString() == "protection");
     }
 
     [Fact]

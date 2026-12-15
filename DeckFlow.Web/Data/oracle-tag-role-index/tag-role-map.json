@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "entries": [
     {
       "tagId": "b6448c45-ce65-4848-aa98-2151e4e07437",
@@ -70,6 +70,12 @@
         "296e1941-a9ba-4c6e-9548-c1efe2d67a8f",
         "4389dbae-ebcc-471e-a84a-637e3267bec5"
       ]
+    },
+    {
+      "tagId": "a84ab2de-07aa-493c-935d-3e4eafd45ed1",
+      "slug": "silence",
+      "roleKey": "protection",
+      "includeDescendants": false
     }
   ],
   "denyTagIds": [],

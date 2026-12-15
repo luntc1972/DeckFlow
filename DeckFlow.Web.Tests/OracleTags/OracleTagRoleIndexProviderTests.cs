@@ -76,7 +76,7 @@ public sealed class OracleTagRoleIndexProviderTests
             scope.ServiceProvider.GetRequiredService<IOracleTagRoleIndexProvider>());
         Assert.Same(provider, app.Services.GetRequiredService<IOracleTagRoleIndexProvider>());
         Assert.Equal(OracleTagRoleIndexLoadStatus.Loaded, provider.LoadStatus);
-        Assert.Equal(3, provider.Index!.MapVersion);
+        Assert.Equal(4, provider.Index!.MapVersion);
     }
 
     private static void AssertFailed(OracleTagRoleIndexProvider provider, OracleTagRoleIndexLoadStatus status)
