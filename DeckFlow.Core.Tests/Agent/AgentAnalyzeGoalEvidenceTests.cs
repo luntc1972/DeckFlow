@@ -105,6 +105,37 @@ public sealed class AgentAnalyzeGoalEvidenceTests
             && finding.Reason.Contains("StrategicAssessment", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Analyze_UnknownRequiredPackage_ReportsReasonAndBlocksOrdering()
+    {
+        const string subject = "undefined-package";
+        // Why: A soft undefined package reaches pairwise ranking as Unknown without excluding either version.
+        var packageGoal = new AgentGoal
+        {
+            Kind = AgentGoalKind.RequiredPackage,
+            Subject = subject,
+            Unit = AgentGoalUnit.None,
+            Direction = AgentGoalDirection.Maintain,
+            Priority = 2,
+        };
+        using var run = NewRun(RoleGoal(), packageGoal);
+        var workflow = run.WorkflowWithGoalEvidence(new AgentGoalEvidenceProducerFixture());
+        var imported = RegisterImport(run);
+        Value(await workflow.MeasureImportAsync(run.RunId, imported.RevisionId));
+
+        var report = Value(workflow.CompareAnalyzeVersions(run.RunId));
+
+        var ranking = Assert.Single(report.Ranking);
+        Assert.Equal(AgentAnalyzeRankingRelation.Incomparable, ranking.Relation);
+        Assert.Contains(run.Initial.RevisionId, ranking.VersionIds);
+        Assert.Contains(imported.RevisionId, ranking.VersionIds);
+        Assert.NotEmpty(ranking.EvidenceIds);
+        var unknown = Assert.Single(report.Unknowns, finding => finding.VersionId == imported.RevisionId
+            && finding.ComparedToVersionId == run.Initial.RevisionId);
+        Assert.Contains(subject, unknown.Reason, StringComparison.Ordinal);
+        Assert.Contains("The required package could not be verified on the evaluated revision.", unknown.Reason, StringComparison.Ordinal);
+    }
+
     /// <summary>A later preview measurement replaces the stored import measurement for comparison.</summary>
     [Fact]
     public async Task Analyze_LatestMeasurementWins()
