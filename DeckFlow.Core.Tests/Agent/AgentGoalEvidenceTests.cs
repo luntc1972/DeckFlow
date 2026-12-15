@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
@@ -164,7 +166,7 @@ public sealed class AgentGoalEvidenceTests
 
         // Why: A matching revision ID must never stand in for the checksum of the measured deck.
         var earlier = run.State.GoalMeasurements[baseline.RevisionId][0].Evidence!;
-        StoreBaselineEvidence(run, first, earlier with { DeckHash = first.Candidate.Revision.DeckHash });
+        RewriteStoredGoalEvidenceHash(run, baseline.RevisionId, earlier.DeckHash!, first.Candidate.Revision.DeckHash);
         Value(await PreviewAsync(run,
             new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true }, addition: Id(5)));
 
@@ -204,7 +206,7 @@ public sealed class AgentGoalEvidenceTests
         var preview = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
         var baselineId = preview.Baseline.Revision.RevisionId;
         var earlier = run.State.GoalMeasurements[baselineId][0].Evidence!;
-        StoreBaselineEvidence(run, preview, earlier with { DeckHash = null });
+        RewriteStoredGoalEvidenceHash(run, baselineId, earlier.DeckHash!, deckHash: null);
 
         using var document = JsonDocument.Parse(File.ReadAllBytes(run.StatePath));
         var stored = document.RootElement.GetProperty("payload").GetProperty("goalMeasurements")
@@ -335,8 +337,10 @@ public sealed class AgentGoalEvidenceTests
         Assert.Equal(beforeReplay, File.ReadAllBytes(run.StatePath));
     }
 
-    [Fact]
-    public void GoalMeasurement_ImportTarget_WritesPairAtomically()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CompleteGoalMeasurement_InvalidImportEvidence_RejectsPairUntilCorrected(bool wrongRevisionId)
     {
         using var run = new AgentWorkflowFixture(Request(AgentMode.Analyze, Deck(100)) with { Goals = [RoleCount()] });
         var import = Value(run.Store.ImportAnalyzeVersion(run.RunId, Deck(100, Card(Id(4))), run.Catalog.Names));
@@ -352,13 +356,16 @@ public sealed class AgentGoalEvidenceTests
         var reservation = Value(run.Store.ReserveGoalMeasurement(run.RunId, target, AgentProvider.Local));
 
         var pair = AgentGoalEvidenceProducerFixture.Pair(run.Spec, run.Initial, import, [0]);
+        // Why: Isolate revision ID validation from deck hash validation while exercising the same atomic write.
+        var evidence = pair[import.RevisionId][0].Evidence!;
         var wrongPair = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>(pair)
         {
             [import.RevisionId] = new Dictionary<int, AgentGoalMeasurement>
             {
                 [0] = new()
                 {
-                    Evidence = AgentGoalEvidenceProducerFixture.Evidence(run.Spec, import with { RevisionId = Id(5) }, 0, 2)
+                    Evidence = wrongRevisionId ? evidence with { DeckRevisionId = Id(5) }
+                        : evidence with { DeckHash = run.Initial.DeckHash }
                 }
             }
         };
@@ -373,6 +380,7 @@ public sealed class AgentGoalEvidenceTests
         Assert.Equal(2, state.GoalMeasurements.Count);
         Assert.Equal(pair[run.Initial.RevisionId][0].Evidence!.EvidenceId, state.GoalMeasurements[run.Initial.RevisionId][0].Evidence!.EvidenceId);
         Assert.Equal(pair[import.RevisionId][0].Evidence!.EvidenceId, state.GoalMeasurements[import.RevisionId][0].Evidence!.EvidenceId);
+        Assert.Equal(import.DeckHash, state.GoalMeasurements[import.RevisionId][0].Evidence!.DeckHash);
         Assert.Equal(AgentReservationStatus.Succeeded, state.Reservations.Single(entry => entry.ReservationId == reservation.ReservationId).Status);
         Assert.Equal(1, state.GetChargedCost().Observations);
     }
@@ -577,15 +585,23 @@ public sealed class AgentGoalEvidenceTests
         StoreMeasurementPair(run, preview,
             AgentGoalEvidenceProducerFixture.Pair(run.Spec, preview.Baseline.Revision, preview.Candidate.Revision, [0], omit: true));
 
-    private static void StoreBaselineEvidence(AgentWorkflowFixture run, AgentRevisionPreview preview,
-        AgentEvidence<AgentGoalObservation> evidence)
+    private static void RewriteStoredGoalEvidenceHash(
+        AgentWorkflowFixture run, Guid revisionId, string originalHash, string? deckHash)
     {
-        var pair = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>(
-            AgentGoalEvidenceProducerFixture.Pair(run.Spec, preview.Baseline.Revision, preview.Candidate.Revision, [0]))
-        {
-            [preview.Baseline.Revision.RevisionId] = new Dictionary<int, AgentGoalMeasurement> { [0] = new() { Evidence = evidence } }
-        };
-        StoreMeasurementPair(run, preview, pair);
+        using var state = JsonDocument.Parse(File.ReadAllBytes(run.StatePath));
+        var payload = state.RootElement.GetProperty("payload");
+        var evidence = payload.GetProperty("goalMeasurements").GetProperty(revisionId.ToString("D")).GetProperty("0")
+            .GetProperty("evidence").GetRawText();
+        var property = $"\"deckHash\":\"{originalHash}\"";
+        var replacement = deckHash is null
+            ? evidence.Replace($"{property},", "", StringComparison.Ordinal)
+            : evidence.Replace(property, $"\"deckHash\":\"{deckHash}\"", StringComparison.Ordinal);
+        Assert.NotEqual(evidence, replacement);
+
+        // Why: Simulate pre-validation state without passing invalid evidence through the live write path.
+        var edited = payload.GetRawText().Replace(evidence, replacement, StringComparison.Ordinal);
+        var checksum = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(edited)));
+        File.WriteAllText(run.StatePath, $"{{\"sha256\":\"{checksum}\",\"payload\":{edited}}}");
     }
 
     private static AgentRunState StoreMeasurementPair(AgentWorkflowFixture run, AgentRevisionPreview preview,

@@ -70,12 +70,15 @@ public sealed partial class AgentRunStore
                     : new Dictionary<int, AgentGoalMeasurement>();
                 foreach (var (goalIndex, measurement) in goals)
                 {
+                    // Why: Reuse depends on the hash verified when available evidence first enters the store.
                     if (goalIndex < 0 || goalIndex >= state.RunSpec.Goals.Count
                         || state.RunSpec.Goals[goalIndex].Kind is not (AgentGoalKind.RoleCount or AgentGoalKind.Castability)
                         || measurement is null || measurement.Reused
                         || (measurement.Evidence is { } evidence
                             ? measurement.OmissionReason is not null || evidence.DeckRevisionId != revisionId
                                 || evidence.Fingerprint.Source != source
+                                || (evidence.Status == AgentEvidenceStatus.Available
+                                    && !string.Equals(evidence.DeckHash, revision.DeckHash, StringComparison.Ordinal))
                             : string.IsNullOrWhiteSpace(measurement.OmissionReason)))
                     {
                         throw new StoreException(AgentErrorCode.InvalidRunInput);
