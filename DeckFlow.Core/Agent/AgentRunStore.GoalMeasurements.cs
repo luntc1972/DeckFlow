@@ -65,6 +65,12 @@ public sealed partial class AgentRunStore
                 var revision = preview is null
                     ? LoadRevision(directory, state, revisionId)
                     : revisionId == target.BaselineRevisionId ? preview.Baseline.Revision : preview.Candidate.Revision;
+                // Why: Goal measurements require a known revision to validate the deck hash.
+                if (revision is null)
+                {
+                    throw new StoreException(AgentErrorCode.InvalidRunInput);
+                }
+
                 var merged = stored.TryGetValue(revisionId, out var previous)
                     ? new Dictionary<int, AgentGoalMeasurement>(previous)
                     : new Dictionary<int, AgentGoalMeasurement>();
@@ -89,7 +95,7 @@ public sealed partial class AgentRunStore
                         && merged.TryGetValue(goalIndex, out var earlier)
                         && earlier.Evidence is { Status: AgentEvidenceStatus.Available, DeckHash: { } measuredHash }
                         && !string.IsNullOrWhiteSpace(measuredHash)
-                        && string.Equals(measuredHash, revision?.DeckHash, StringComparison.Ordinal))
+                        && string.Equals(measuredHash, revision.DeckHash, StringComparison.Ordinal))
                     {
                         merged[goalIndex] = measurement with { Evidence = earlier.Evidence, Reused = true };
                         continue;
