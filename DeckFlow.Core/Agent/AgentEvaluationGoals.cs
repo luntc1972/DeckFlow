@@ -12,17 +12,23 @@ internal static class AgentEvaluationGoals
         var evaluated = request.Candidate ?? request.Baseline;
         if (evaluated.GoalEvidenceReuseNotices?.GetValueOrDefault(index) is { } evaluatedNotice)
         {
-            reason += $" Evaluated revision {evaluatedNotice}";
+            reason = AppendReuseNotice(reason, $"Evaluated revision {evaluatedNotice}");
         }
 
         // Why: A comparison may use earlier evidence on either revision. A single-deck assessment reports it once.
         if (evaluated.Revision.RevisionId != request.Baseline.Revision.RevisionId
             && request.Baseline.GoalEvidenceReuseNotices?.GetValueOrDefault(index) is { } baselineNotice)
         {
-            reason += $" Baseline revision {baselineNotice}";
+            reason = AppendReuseNotice(reason, $"Baseline revision {baselineNotice}");
         }
 
         return reason == result.Reason ? result : result with { Reason = reason };
+    }
+
+    internal static string AppendReuseNotice(string? reason, string notice)
+    {
+        // Why: A reuse notice can be the whole reason and needs no separator on its own.
+        return string.IsNullOrEmpty(reason) ? notice : $"{reason} {notice}";
     }
 
     private static AgentGoalEvaluation AssessGoal(

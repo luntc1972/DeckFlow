@@ -256,9 +256,20 @@ public sealed class AgentGoalEvidenceTests
         void AssertNotice(string? reason)
         {
             Assert.NotNull(reason);
+            Assert.Equal(reason.TrimStart(), reason);
             Assert.Contains($"Evaluated revision reused an earlier measurement from {earlier.ObservedAt:O}", reason, StringComparison.Ordinal);
             Assert.Contains(AgentGoalEvidenceProducerFixture.Omission, reason, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void AppendReuseNotice_MissingReason_ReturnsNoticeWithoutLeadingWhitespace(string? reason)
+    {
+        const string notice = "Evaluated revision reused an earlier measurement.";
+
+        Assert.Equal(notice, AgentEvaluationGoals.AppendReuseNotice(reason, notice));
     }
 
     /// <summary>Returns the stored preview when its producer fails after the Observation is charged.</summary>
