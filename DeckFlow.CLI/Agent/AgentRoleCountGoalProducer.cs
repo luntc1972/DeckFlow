@@ -1,8 +1,8 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
-using DeckFlow.Core.Knowledge;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
+using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
@@ -71,6 +71,7 @@ internal sealed class AgentRoleCountGoalProducer(
                 return Omit("local knowledge changed during measurement");
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             var observedAt = clock.GetUtcNow();
             AddMeasurements(baseline, before);
             AddMeasurements(candidate, after);
