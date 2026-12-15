@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Data.Common;
+using System.Diagnostics;
 using System.Text.Json;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Storage;
@@ -192,7 +193,20 @@ internal static class NonDeckCardFactPurgeCommand
             {
                 stagedReport = true;
                 var mode = apply ? NonDeckCardFactPurgeMode.Apply : NonDeckCardFactPurgeMode.DryRun;
-                report = await new NonDeckCardFactPurge(target).RunAsync(
+                var stopwatch = Stopwatch.StartNew();
+                var purge = new NonDeckCardFactPurge(target)
+                {
+                    Progress = message =>
+                    {
+                        var elapsed = stopwatch.Elapsed;
+                        var timestamp = elapsed.TotalHours >= 1
+                            ? FormattableString.Invariant($"{(long)elapsed.TotalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}")
+                            : FormattableString.Invariant($"{elapsed.Minutes:00}:{elapsed.Seconds:00}");
+                        output.WriteLine($"[{timestamp}] {message}");
+                        output.Flush();
+                    },
+                };
+                report = await purge.RunAsync(
                     connection, lists, mode, expectedReport, cancellationToken).ConfigureAwait(false);
                 completed = true;
                 PrintSummary(output, report, apply);
