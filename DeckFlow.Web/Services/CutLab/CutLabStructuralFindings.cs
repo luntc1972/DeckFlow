@@ -167,6 +167,14 @@ public static class CutLabStructuralFindings
     /// <summary>Dark-launch gate for disclosure-only complete-profile evidence.</summary>
     public const string ProvenEquivalenceFlagKey = "analysis.cut-lab.proven-equivalence";
 
+    /// <summary>Reads both finding flags from the same snapshot, treating missing values as disabled.</summary>
+    internal static (bool TwinsEnabled, bool ProvenEquivalenceEnabled) ReadFlags(IReadOnlyDictionary<string, bool>? snapshot)
+    {
+        return (IsEnabled(FunctionalTwinsFlagKey), IsEnabled(ProvenEquivalenceFlagKey));
+
+        bool IsEnabled(string key) => snapshot is not null && snapshot.TryGetValue(key, out bool enabled) && enabled;
+    }
+
     // Why: A bucket needs a materially concentrated share before the curve read is worth surfacing.
     private const double CongestionShareThreshold = 0.30;
 

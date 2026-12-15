@@ -561,14 +561,16 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         CutLabPlanAffinityFactoryResult planAffinityResult = await planAffinitiesTask.ConfigureAwait(false);
         IReadOnlyDictionary<string, CutLabPlanAffinity>? planAffinities = planAffinityResult.Affinities;
+        (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(_featureFlags?.Snapshot());
         (CutLabStructuralFindingsResult findings, CutLabRoundPlan roundPlan) = CutLabCutRoundEngine.BuildFindingsAndRoundPlan(
             derivedWorkingList,
             analysisContext,
             floorByRole,
             state.Decisions,
-            IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey),
+            twinsEnabled,
             planAffinities: planAffinities,
-            checkedCommanderThemesAvailable: planAffinityResult.CheckedCommanderThemesAvailable);
+            checkedCommanderThemesAvailable: planAffinityResult.CheckedCommanderThemesAvailable,
+            provenEquivalenceEnabled: provenEquivalenceEnabled);
 
         CutLabMetricSnapshot? currentSnapshot = null;
         int? currentActualLands = null;

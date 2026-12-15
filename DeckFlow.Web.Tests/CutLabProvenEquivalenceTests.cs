@@ -225,7 +225,7 @@ public sealed class CutLabProvenEquivalenceTests
     private static CutLabStructuralFindingsResult Compute(params CutLabAnalyzedCard[] cards) =>
         CutLabStructuralFindings.Compute(cards, [], Floors(), true, true, provenEquivalenceEnabled: true);
 
-    private static CutLabAnalyzedCard Card(string name, string oracleId, string manaCost, string typeLine, string power, string toughness, IReadOnlyList<string> keywords, IReadOnlyList<string> colorIdentity, string oracleText, string layout = "normal") =>
+    internal static CutLabAnalyzedCard Card(string name, string oracleId, string manaCost, string typeLine, string power, string toughness, IReadOnlyList<string> keywords, IReadOnlyList<string> colorIdentity, string oracleText, string layout = "normal") =>
         new(name, 1, false, ["ramp"], [])
         {
             // Why: OracleName mirrors name here because these hand-built profiles have no separate

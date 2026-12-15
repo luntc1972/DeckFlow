@@ -170,6 +170,66 @@ public sealed class CutLabFunctionalTwinsFlagTests
 
         Assert.Equal(CutLabCutRoundEngine.InfrastructureKey, Assert.Single(CutLabStateSerializer.Deserialize(payload.CutLabStateJson).Decisions).Round);
         Assert.Empty(Twins(payload.Patch));
+        Assert.DoesNotContain(payload.Patch.StructuralFindings, group => group.Kind == CutLabFindingKind.ProvenEquivalence);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildFindingsAndRoundPlan_ProvenEquivalenceFlagToggled_ControlsFindingPresence(bool enabled)
+    {
+        CutLabState state = BuildState();
+        CutLabAnalysisContext context = await new FakeAnalysisContextBuilder().BuildAsync(
+            state.Pool, state.Intent.PlayExperience, ["Twin Commander"]);
+
+        var (findings, _) = CutLabCutRoundEngine.BuildFindingsAndRoundPlan(
+            state.Pool, context, new Dictionary<string, int>(), state.Decisions,
+            twinsEnabled: false, provenEquivalenceEnabled: enabled);
+
+        Assert.Equal(enabled, findings.Findings.Any(finding => finding.Kind == CutLabFindingKind.ProvenEquivalence));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PageRender_ProvenEquivalenceFlagToggled_ControlsFindingPresence(bool enabled)
+    {
+        CutLabProcessResult result = await RenderPageAsync(ProvenEquivalenceFlag(enabled));
+
+        Assert.Equal(enabled, result.Findings!.Findings.Any(finding => finding.Kind == CutLabFindingKind.ProvenEquivalence));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PatchBuilder_ProvenEquivalenceFlagToggled_ControlsFindingPresence(bool enabled)
+    {
+        CutLabUiPatchDto patch = await BuildPatchAsync(ProvenEquivalenceFlag(enabled));
+
+        Assert.Equal(enabled, patch.StructuralFindings.Any(group => group.Kind == CutLabFindingKind.ProvenEquivalence));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DecideApi_ProvenEquivalenceFlagToggled_ControlsFindingPresence(bool enabled)
+    {
+        CutLabDecideApiResponse payload = await DecideResponseAsync(ProvenEquivalenceFlag(enabled));
+
+        Assert.Equal(enabled, payload.Patch.StructuralFindings.Any(group => group.Kind == CutLabFindingKind.ProvenEquivalence));
+    }
+
+    [Fact]
+    public async Task DecideApi_ProvenEquivalenceFlagToggled_ProposesSameCard()
+    {
+        CutLabDecideApiResponse enabled = await DecideResponseAsync(ProvenEquivalenceFlag(true));
+        CutLabDecideApiResponse disabled = await DecideResponseAsync(ProvenEquivalenceFlag(false));
+
+        CutLabDecideNextProposalDto enabledProposal = Assert.IsType<CutLabDecideNextProposalDto>(enabled.Patch.NextProposal);
+        CutLabDecideNextProposalDto disabledProposal = Assert.IsType<CutLabDecideNextProposalDto>(disabled.Patch.NextProposal);
+        Assert.False(enabledProposal.IsTerminal);
+        Assert.False(disabledProposal.IsTerminal);
+        Assert.Equal(disabledProposal.CardName, enabledProposal.CardName);
     }
 
     private static async Task<CutLabProcessResult> RenderPageAsync(IFeatureFlagCache flagCache)
@@ -204,8 +264,10 @@ public sealed class CutLabFunctionalTwinsFlagTests
         ICutLabFloorResolver floorResolver = new CutLabFloorResolver(null, null, null, flagCache);
         CutLabUiPatchBuilder builder = new(contextBuilder, new FakeSimulationService(), floorResolver);
         CutLabState state = BuildState();
-        bool twinsEnabled = flagCache.Snapshot().TryGetValue(CutLabStructuralFindings.FunctionalTwinsFlagKey, out bool enabled) && enabled;
-        return builder.BuildAsync(state, state.Intent.PlayExperience, ["Twin Commander"], twinsEnabled);
+        (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(flagCache.Snapshot());
+        return builder.BuildAsync(
+            state, state.Intent.PlayExperience, ["Twin Commander"], twinsEnabled,
+            provenEquivalenceEnabled: provenEquivalenceEnabled);
     }
 
     private static async Task<CutLabState> DecideAsync(IFeatureFlagCache flagCache)
@@ -241,6 +303,9 @@ public sealed class CutLabFunctionalTwinsFlagTests
 
     private static FakeFeatureFlagCache Flag(bool enabled)
         => new(new Dictionary<string, bool> { [CutLabStructuralFindings.FunctionalTwinsFlagKey] = enabled });
+
+    private static FakeFeatureFlagCache ProvenEquivalenceFlag(bool enabled)
+        => new(new Dictionary<string, bool> { [CutLabStructuralFindings.ProvenEquivalenceFlagKey] = enabled });
 
     private static CutLabState BuildState()
         => new()
@@ -331,6 +396,9 @@ public sealed class CutLabFunctionalTwinsFlagTests
                 TypeLine = TypeLineFor(card.Name),
                 IsLocked = card.IsLocked,
                 IsCommander = card.IsCommander,
+                SemanticProfile = card.Name is "Twin A" or "Twin B" or "Twin C"
+                    ? CutLabProvenEquivalenceTests.Card(card.Name, card.Name, "{2}", "Artifact", "", "", [], [], "{T}: Add {C}.").SemanticProfile
+                    : null,
             }).ToArray();
             IReadOnlyDictionary<string, IReadOnlyList<string>> roles = analyzed.ToDictionary(card => card.Name, card => card.Roles, StringComparer.OrdinalIgnoreCase);
             IReadOnlyDictionary<string, int> roleCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
@@ -387,6 +455,7 @@ public sealed class CutLabFunctionalTwinsFlagTests
             return new Dictionary<string, bool>
             {
                 [CutLabStructuralFindings.FunctionalTwinsFlagKey] = _snapshotCalls > 1,
+                [CutLabStructuralFindings.ProvenEquivalenceFlagKey] = _snapshotCalls > 1,
             };
         }
 

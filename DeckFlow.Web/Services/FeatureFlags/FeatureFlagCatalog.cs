@@ -51,8 +51,8 @@ public static class FeatureFlagCatalog
             ["tool.cut-lab.enabled"] =
                 "Cut Lab tool: intake an oversized (101–150 card) Commander pool, declare deck intent (primary/secondary plan, bracket, play experience), and lock cards, named packages, and role groups so later cut rounds can never propose them. Seeded OFF.",
             ["analysis.cut-lab.proven-equivalence"] =
-                "Disclosure-only deterministic Cut Lab evidence for complete distinct-card semantic profiles. " +
-                "NOT YET WIRED -- no runtime path reads this flag; toggling it currently has no effect. Seeded OFF.",
+                "Shows disclosure-only Cut Lab findings for distinct cards with identical complete Oracle profiles. " +
+                "Never changes the cut tally, queue order, or which card is proposed. Seeded OFF.",
             ["tool.deck-modules.enabled"] =
                 "Deck Modules tool: import one baseline deck, manually assign 2-4 named strategy alternatives with linked mana support, and compile a complete 100-card configuration with Commander checks against Scryfall card data (banned or not legal cards, copy limits and command zone color identity) and an exact swap/reset checklist. Session-scoped only, no saved projects. Seeded OFF.",
             ["service.scryfall-collection-cache.enabled"] =

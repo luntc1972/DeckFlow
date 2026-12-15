@@ -426,6 +426,7 @@ public static class CutLabCutRoundEngine
     /// <param name="round3DeltaMagnitudes">Optional pure ordering hint for round 3 tradeoff magnitude.</param>
     /// <param name="planAffinities">Optional plan affinity keyed by normalized card name.</param>
     /// <param name="checkedCommanderThemesAvailable">Whether checked commander theme data was available.</param>
+    /// <param name="provenEquivalenceEnabled">Proven-equivalence flag value captured for this request.</param>
     /// <returns>The structural findings and the corresponding round plan.</returns>
     internal static (CutLabStructuralFindingsResult Findings, CutLabRoundPlan RoundPlan) BuildFindingsAndRoundPlan(
         IReadOnlyList<CutLabPoolCard> workingList,
@@ -435,7 +436,8 @@ public static class CutLabCutRoundEngine
         bool twinsEnabled,
         IReadOnlyDictionary<string, double>? round3DeltaMagnitudes = null,
         IReadOnlyDictionary<string, CutLabPlanAffinity>? planAffinities = null,
-        bool checkedCommanderThemesAvailable = false)
+        bool checkedCommanderThemesAvailable = false,
+        bool provenEquivalenceEnabled = false)
     {
         ArgumentNullException.ThrowIfNull(workingList);
         ArgumentNullException.ThrowIfNull(context);
@@ -453,7 +455,8 @@ public static class CutLabCutRoundEngine
                 .Distinct()
                 .ToArray(),
             twinsEnabled: twinsEnabled,
-            planAffinities: planAffinities);
+            planAffinities: planAffinities,
+            provenEquivalenceEnabled: provenEquivalenceEnabled);
         CutLabRoundPlan roundPlan = BuildQueue(
             BuildInputs(workingList, context.AnalyzedCards),
             findings,
