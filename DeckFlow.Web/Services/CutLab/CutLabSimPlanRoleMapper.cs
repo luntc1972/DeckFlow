@@ -8,8 +8,9 @@ internal static class CutLabSimPlanRoleMapper
     /// <summary>Enables the simulator's use of final Cut Lab roles.</summary>
     public const string SimFinalRolesFlagKey = "analysis.cut-lab.sim-final-roles";
 
-    /// <summary>Returns plan flags and interaction eligibility for the card's front face.</summary>
-    public static (PlanRole Roles, bool IsInteractionSpell) Map(IReadOnlyList<string> roleKeys, string? typeLine)
+    /// <summary>Returns front-face plan flags and instant-speed interaction eligibility.</summary>
+    public static (PlanRole Roles, bool IsInteractionSpell) Map(IReadOnlyList<string> roleKeys, string? typeLine,
+        bool isInstantSpeed = false)
     {
         bool permanent = !CardTypeLine.IsNonPermanentFront(typeLine);
         PlanRole roles = PlanRole.None;
@@ -39,7 +40,7 @@ internal static class CutLabSimPlanRoleMapper
                 case CutLabRoleKeys.InteractionTargeted:
                 case CutLabRoleKeys.InteractionMass:
                 case CutLabRoleKeys.Protection:
-                    isInteractionSpell = true;
+                    isInteractionSpell = isInstantSpeed;
                     if (permanent)
                     {
                         roles |= PlanRole.Interaction;

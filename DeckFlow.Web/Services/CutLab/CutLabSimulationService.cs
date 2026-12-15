@@ -791,7 +791,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                         return spell with { PlanRoles = PlanRole.None, IsInteractionSpell = false };
                     }
 
-                    var (roles, interaction) = CutLabSimPlanRoleMapper.Map(roleKeys, fact.TypeLine);
+                    var (roles, interaction) = CutLabSimPlanRoleMapper.Map(roleKeys, fact.TypeLine, fact.IsInstantSpeed);
                     return spell with { PlanRoles = roles, IsInteractionSpell = interaction };
                 }).ToArray(),
             };

@@ -249,6 +249,43 @@ public sealed class ScryfallCardFactMapperTests
         Assert.False(fact.HasLandFace);
     }
 
+    [Theory]
+    [InlineData("iNsTaNt — Arcane", null, null, true)]
+    [InlineData("Creature — Human", null, "fLaSh", true)]
+    [InlineData("Creature — Spirit", null, "cHaNnEl", true)]
+    [InlineData("Sorcery", null, null, false)]
+    [InlineData("Creature — Human", null, "Flying", false)]
+    [InlineData("Legendary Creature — Human Faerie Detective", "Sorcery — Adventure", null, false)]
+    [InlineData("Creature — Giant", "Instant — Adventure", null, true)]
+    public void IsInstantSpeed_UsesAllFaceTypesAndKeywords(string frontType, string? backType,
+        string? keyword, bool expected)
+    {
+        string[] typeLines = backType is null ? [frontType] : [frontType, backType];
+        string[]? keywords = keyword is null ? null : [keyword];
+
+        Assert.Equal(expected, CardInstantSpeed.IsInstantSpeed(typeLines, keywords));
+    }
+
+    [Fact]
+    public void ToCardFact_InstantBackFace_SetsInstantSpeedAndKeepsFrontType()
+    {
+        var card = new ScryfallCardData
+        {
+            Name = "Bonecrusher Giant // Stomp",
+            TypeLine = "Creature — Giant // Instant — Adventure",
+            CardFaces =
+            [
+                new ScryfallFaceData { TypeLine = "Creature — Giant", ManaCost = "{2}{R}" },
+                new ScryfallFaceData { TypeLine = "Instant — Adventure", ManaCost = "{1}{R}" },
+            ],
+        };
+
+        CardFact fact = ScryfallCardFactMapper.ToCardFact(card, 1);
+
+        Assert.True(fact.IsInstantSpeed);
+        Assert.Equal("Creature — Giant", fact.TypeLine);
+    }
+
     [Fact]
     public void ToCardFacts_BatchPairsQuantitiesAndCommander()
     {

@@ -54,22 +54,27 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
             failures.Add("Manifest contains no deck captures.");
         }
 
-        HashSet<string> missingTypes = decks.Where(deck => deck.On is not null)
-            .SelectMany(deck => deck.On!.A.Rows.Values.Concat(deck.On.B.Rows.Values))
-            .Where(row => string.IsNullOrWhiteSpace(row.TypeLine))
+        HashSet<string> missingOracleCards = decks.SelectMany(deck => new[] { deck.Off, deck.On })
+            .OfType<ProcessRun>()
+            .SelectMany(run => run.A.Rows.Values.Concat(run.B.Rows.Values))
             .Select(row => CutLabCardNames.Normalize(row.Name))
             .ToHashSet(CutLabCardNames.Comparer);
-        Dictionary<string, string> oracleTypes = new(CutLabCardNames.Comparer);
-        if (missingTypes.Count > 0)
+        Dictionary<string, OracleCardFacts> oracleFacts = new(CutLabCardNames.Comparer);
+        if (missingOracleCards.Count > 0)
         {
             try
             {
-                LoadOracleTypes(ResolveOraclePath(manifest.OracleCards, manifestDirectory), missingTypes, oracleTypes);
+                LoadOracleFacts(ResolveOraclePath(manifest.OracleCards, manifestDirectory), missingOracleCards, oracleFacts);
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {
-                failures.Add($"Could not read oracle card types: {ex.Message}");
+                failures.Add($"Could not read oracle card facts: {ex.Message}");
             }
+        }
+
+        foreach (string name in missingOracleCards.Order(CutLabCardNames.Comparer))
+        {
+            failures.Add($"Captured card '{name}' has no match in the oracle card data.");
         }
 
         foreach (DeckRun deck in decks)
@@ -79,10 +84,10 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
                 continue;
             }
 
-            CheckParity(deck.Name, deck.On, oracleTypes, parity, failures);
+            CheckParity(deck.Name, deck.On, oracleFacts, parity, failures);
             if (deck.Off is not null)
             {
-                CompareFlags(deck.Name, deck.Off, deck.On, oracleTypes, changes, failures);
+                CompareFlags(deck.Name, deck.Off, deck.On, oracleFacts, changes, failures);
             }
         }
 
@@ -183,7 +188,7 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
         }
     }
 
-    private static void CheckParity(string deck, ProcessRun run, Dictionary<string, string> oracleTypes,
+    private static void CheckParity(string deck, ProcessRun run, Dictionary<string, OracleCardFacts> oracleFacts,
         StringBuilder parity, List<string> failures)
     {
         foreach (TracedCall call in run.Calls)
@@ -196,15 +201,15 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
             foreach ((string card, (PlanRole Roles, bool IsInteractionSpell) actual) in call.Spells)
             {
                 (RoleSource source, bool ownCapture) = CutLabSimRolesChecks.SelectRoleSource(call.Trace.ListFingerprint, card, run.A, run.B);
-                if (!TryGetRoleFacts(source, card, oracleTypes, out string[] roles, out string typeLine))
+                if (!TryGetRoleFacts(source, card, oracleFacts, out string[] roles, out string typeLine, out bool isInstantSpeed))
                 {
-                    failures.Add($"[{deck}/on] Step {call.Step} {call.Label} '{card}' is missing captured roles or an oracle type line.");
+                    failures.Add($"[{deck}/on] Step {call.Step} {call.Label} '{card}' is missing captured roles, an oracle card match, or a type line.");
                     AppendRow(parity, deck, call.Step, call.Label, call.Trace.ListFingerprint, card,
                         source == run.A ? "A" : "B", "unavailable", FormatFlags(actual), "FAIL");
                     continue;
                 }
 
-                (PlanRole Roles, bool IsInteractionSpell) expected = CutLabSimPlanRoleMapper.Map(roles, typeLine);
+                (PlanRole Roles, bool IsInteractionSpell) expected = CutLabSimPlanRoleMapper.Map(roles, typeLine, isInstantSpeed);
                 // FilterNearCombos affects near-combo membership and presentation. The mapped
                 // wincons role reads qualifying complete combos in CutLabComboWinconPass.
                 string verdict = CutLabSimRolesChecks.ClassifyParity(ownCapture, expected, actual, nearComboFlags: default);
@@ -219,7 +224,7 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
         }
     }
 
-    private static void CompareFlags(string deck, ProcessRun off, ProcessRun on, Dictionary<string, string> oracleTypes,
+    private static void CompareFlags(string deck, ProcessRun off, ProcessRun on, Dictionary<string, OracleCardFacts> oracleFacts,
         StringBuilder changes, List<string> failures)
     {
         if (off.A.Fingerprint != on.A.Fingerprint || off.B.Fingerprint != on.B.Fingerprint
@@ -270,9 +275,9 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
 
                     (RoleSource source, _) = CutLabSimRolesChecks.SelectRoleSource(onCall.Trace.ListFingerprint, card, on.A, on.B);
                     string explanation = "unavailable";
-                    if (TryGetRoleFacts(source, card, oracleTypes, out string[] roles, out string typeLine))
+                    if (TryGetRoleFacts(source, card, oracleFacts, out string[] roles, out string typeLine, out bool isInstantSpeed))
                     {
-                        explanation = ExplainChanges(roles, typeLine, oldFlags, newFlags);
+                        explanation = ExplainChanges(roles, typeLine, isInstantSpeed, oldFlags, newFlags);
                     }
 
                     AppendRow(changes, deck, onCall.Step, onCall.Label, onCall.Trace.ListFingerprint, card,
@@ -282,7 +287,7 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
         }
     }
 
-    private static string ExplainChanges(string[] roles, string typeLine,
+    private static string ExplainChanges(string[] roles, string typeLine, bool isInstantSpeed,
         (PlanRole Roles, bool IsInteractionSpell) oldFlags, (PlanRole Roles, bool IsInteractionSpell) newFlags)
     {
         List<string> changes = [];
@@ -291,14 +296,14 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
             if (((oldFlags.Roles ^ newFlags.Roles) & bit) != 0)
             {
                 AddChange(bit.ToString(), (newFlags.Roles & bit) != 0,
-                    key => (CutLabSimPlanRoleMapper.Map([key], typeLine).Roles & bit) != 0);
+                    key => (CutLabSimPlanRoleMapper.Map([key], typeLine, isInstantSpeed).Roles & bit) != 0);
             }
         }
 
         if (oldFlags.IsInteractionSpell != newFlags.IsInteractionSpell)
         {
             AddChange(nameof(newFlags.IsInteractionSpell), newFlags.IsInteractionSpell,
-                key => CutLabSimPlanRoleMapper.Map([key], typeLine).IsInteractionSpell);
+                key => CutLabSimPlanRoleMapper.Map([key], typeLine, isInstantSpeed).IsInteractionSpell);
         }
 
         return string.Join("; ", changes);
@@ -311,17 +316,19 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
         }
     }
 
-    private static bool TryGetRoleFacts(RoleSource source, string card, Dictionary<string, string> oracleTypes,
-        out string[] roles, out string typeLine)
+    private static bool TryGetRoleFacts(RoleSource source, string card, Dictionary<string, OracleCardFacts> oracleFacts,
+        out string[] roles, out string typeLine, out bool isInstantSpeed)
     {
         string name = CutLabCardNames.Normalize(card);
         Row? row = source.Rows.GetValueOrDefault(name);
+        OracleCardFacts? facts = oracleFacts.GetValueOrDefault(name);
         roles = row?.DisplayedRoles ?? [];
-        typeLine = (string.IsNullOrWhiteSpace(row?.TypeLine) ? oracleTypes.GetValueOrDefault(name) : row.TypeLine) ?? string.Empty;
-        return row is not null && !string.IsNullOrWhiteSpace(typeLine);
+        typeLine = (string.IsNullOrWhiteSpace(row?.TypeLine) ? facts?.TypeLine : row.TypeLine) ?? string.Empty;
+        isInstantSpeed = facts?.IsInstantSpeed ?? false;
+        return row is not null && facts is not null && !string.IsNullOrWhiteSpace(typeLine);
     }
 
-    private static void LoadOracleTypes(string path, HashSet<string> wanted, Dictionary<string, string> types)
+    private static void LoadOracleFacts(string path, HashSet<string> wanted, Dictionary<string, OracleCardFacts> facts)
     {
         using FileStream file = File.OpenRead(path);
         using GZipStream gzip = new(file, CompressionMode.Decompress);
@@ -330,15 +337,41 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
         {
             using JsonDocument record = JsonDocument.Parse(line);
             JsonElement card = record.RootElement;
-            if (card.TryGetProperty("name", out JsonElement name)
-                && card.TryGetProperty("type_line", out JsonElement type)
-                && name.GetString() is { } cardName && type.GetString() is { Length: > 0 } typeLine
-                && wanted.Remove(CutLabCardNames.Normalize(cardName)))
+            // Why: An art series or other non-playable record can take the first match for a playable card.
+            if (card.TryGetProperty("layout", out JsonElement layout)
+                && layout.ValueKind == JsonValueKind.String
+                && (layout.GetString() is "art_series" or "token" or "double_faced_token" or "emblem"))
             {
-                types.Add(CutLabCardNames.Normalize(cardName), typeLine);
+                continue;
             }
+
+            if (!card.TryGetProperty("name", out JsonElement name) || name.GetString() is not { } cardName)
+            {
+                continue;
+            }
+
+            string normalized = CutLabCardNames.Normalize(cardName);
+            if (!wanted.Remove(normalized))
+            {
+                continue;
+            }
+
+            string? cardTypeLine = ReadTypeLine(card);
+            string?[] faceTypeLines = card.TryGetProperty("card_faces", out JsonElement faces)
+                && faces.ValueKind == JsonValueKind.Array && faces.GetArrayLength() > 0
+                ? faces.EnumerateArray().Select(ReadTypeLine).ToArray()
+                : [cardTypeLine];
+            IEnumerable<string>? keywords = card.TryGetProperty("keywords", out JsonElement keywordArray)
+                && keywordArray.ValueKind == JsonValueKind.Array
+                ? keywordArray.EnumerateArray().Select(keyword => keyword.GetString()).OfType<string>()
+                : null;
+            facts.Add(normalized, new OracleCardFacts(faceTypeLines[0] ?? cardTypeLine,
+                CardInstantSpeed.IsInstantSpeed(faceTypeLines, keywords)));
         }
     }
+
+    private static string? ReadTypeLine(JsonElement card) =>
+        card.TryGetProperty("type_line", out JsonElement type) ? type.GetString() : null;
 
     private static string ResolveOraclePath(string path, string manifestDirectory)
     {
@@ -370,6 +403,8 @@ public sealed class CutLabSimFinalRolesReportTests(ITestOutputHelper output)
     private static void AppendRow(StringBuilder table, params object[] cells)
         => table.Append("| ").AppendJoin(" | ", cells.Select(cell => cell.ToString()!
             .Replace("|", "\\|", StringComparison.Ordinal).ReplaceLineEndings(" "))).AppendLine(" |");
+
+    private sealed record OracleCardFacts(string? TypeLine, bool IsInstantSpeed);
 
     private sealed record DeckRun(string Name, ProcessRun? Off, ProcessRun? On);
 

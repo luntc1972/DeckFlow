@@ -833,7 +833,8 @@ public sealed class CutLabSimulationServiceTests
 
         var expected = pool.Where(card => !card.TypeLine.Contains("Land", StringComparison.Ordinal)).Select(card =>
         {
-            var (planRoles, interaction) = CutLabSimPlanRoleMapper.Map(roles.RolesFor(card.Name)!, card.TypeLine);
+            bool isInstantSpeed = card.TypeLine.Contains("Instant", StringComparison.Ordinal);
+            var (planRoles, interaction) = CutLabSimPlanRoleMapper.Map(roles.RolesFor(card.Name)!, card.TypeLine, isInstantSpeed);
             return $"{card.Name}:{planRoles}:{interaction}";
         });
         Assert.Equal(expected.Order(StringComparer.Ordinal), TraceSpells(Assert.Single(logger.Traces)).Order(StringComparer.Ordinal));
