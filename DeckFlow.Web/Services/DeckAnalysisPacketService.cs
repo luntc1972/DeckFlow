@@ -846,12 +846,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
                     var scoreStats = DeckStatAggregator.Compute(currentDeckNonCommanderCards
                         .Select(ToStatInput));
 
-                    IReadOnlyList<TwoCardCombo>? scoreTwoCardCombos = comboResult is null
-                        ? null
-                        : comboResult.IncludedCombos
-                            .Where(combo => combo.CardNames.Count == 2)
-                            .Select(combo => new TwoCardCombo(combo.CardNames, combo.Results))
-                            .ToList();
+                    var scoreTwoCardCombos = SpellbookTwoCardCombos.Select(comboResult);
 
                     var catalog = _catalogService.GetCatalog();
                     var bracketClassification = BracketClassifier.Classify(
@@ -1101,21 +1096,11 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         var builder = new StringBuilder();
         builder.AppendLine("Commander Spellbook combo reference (verified data — use this when answering combo questions):");
 
-        if (result.IncludedCombos.Count > 0)
-        {
-            builder.AppendLine();
-            builder.AppendLine($"COMPLETE COMBOS IN THIS DECK ({result.IncludedCombos.Count}):");
-            for (var i = 0; i < result.IncludedCombos.Count; i++)
-            {
-                var combo = result.IncludedCombos[i];
-                builder.AppendLine($"{i + 1}. Cards: {string.Join(" + ", combo.CardNames)}");
-                builder.AppendLine($"   Result: {string.Join(", ", combo.Results)}");
-                if (!string.IsNullOrWhiteSpace(combo.Instructions))
-                {
-                    builder.AppendLine($"   How: {combo.Instructions}");
-                }
-            }
-        }
+        var completeCombos = result.IncludedCombos.Where(combo => !combo.HasTemplatePieces).ToArray();
+        var conditionalCombos = result.IncludedCombos.Where(combo => combo.HasTemplatePieces).ToArray();
+
+        AppendIncludedCombos("COMPLETE COMBOS IN THIS DECK", completeCombos);
+        AppendIncludedCombos("CONDITIONAL COMBOS (required pieces unconfirmed)", conditionalCombos, conditional: true);
 
         if (result.AlmostIncludedCombos.Count > 0)
         {
@@ -1134,6 +1119,34 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         return builder.ToString().TrimEnd();
+
+        void AppendIncludedCombos(string heading, IReadOnlyList<SpellbookCombo> combos, bool conditional = false)
+        {
+            if (combos.Count == 0)
+            {
+                return;
+            }
+
+            builder.AppendLine();
+            builder.AppendLine($"{heading} ({combos.Count}):");
+            for (var i = 0; i < combos.Count; i++)
+            {
+                var combo = combos[i];
+                builder.AppendLine($"{i + 1}. Cards: {string.Join(" + ", combo.CardNames)}");
+                if (conditional)
+                {
+                    var requirements = string.Join(", ", combo.TemplateRequirements.Select(requirement =>
+                        $"{requirement.Quantity} × {requirement.Name ?? "unspecified template piece"}"));
+                    builder.AppendLine($"   Requires: {requirements}");
+                }
+
+                builder.AppendLine($"   Result: {string.Join(", ", combo.Results)}");
+                if (!string.IsNullOrWhiteSpace(combo.Instructions))
+                {
+                    builder.AppendLine($"   How: {combo.Instructions}");
+                }
+            }
+        }
     }
 
     /// <summary>
