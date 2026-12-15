@@ -98,7 +98,7 @@ internal static class AgentGoldfishManabase
 
     // Agent facts do not carry Scryfall's produced_mana. Recover the explicit output of tap
     // abilities and the intrinsic mana of typed lands. The classifier resolves fetches and timing.
-    private static string[] ProducedMana(string text, string[] types, bool isLand, string[] identity)
+    internal static string[] ProducedMana(string text, string[] types, bool isLand, string[] identity)
     {
         IEnumerable<string> symbols = isLand
             ? BasicTypes.Where(entry => types.Contains(entry.Type, StringComparer.OrdinalIgnoreCase))
