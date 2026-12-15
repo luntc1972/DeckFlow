@@ -158,7 +158,8 @@ public sealed class AgentCastabilityTests
         const string target = "Giant Growth";
         var mox = Spell("Mox Opal", "{0}", 0, "Legendary Artifact",
             "Metalcraft — {T}: Add one mana of any color. Activate only if you control three or more artifacts.")
-            with { ProducedMana = ["W", "U", "B", "R", "G"] };
+            with
+        { ProducedMana = ["W", "U", "B", "R", "G"] };
         var fixture = Create([mox, Spell(target, "{G}", 1, "Instant")], filler: 61);
         ManabaseDeck reference = fixture.ClassifyReference();
 
