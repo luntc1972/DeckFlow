@@ -77,6 +77,22 @@ public sealed partial class AgentRevisionWorkflow
         diagnosis.AddRange(tradeOffs);
 
         var ranking = RankAnalyzeVersions(state, passing, unknowns);
+        var notices = new List<AgentAnalyzeFinding>();
+        foreach (var (versionId, version) in assessed)
+        {
+            // Why: Ranking groups carry evidence IDs, so report reuse even when it produces no unknown or trade-off.
+            foreach (var (index, notice) in version.Revision.GoalEvidenceReuseNotices ?? new Dictionary<int, string>())
+            {
+                var goal = state.RunSpec.Goals[index];
+                notices.Add(new AgentAnalyzeFinding
+                {
+                    VersionId = versionId,
+                    Reason = $"Goal {index} ({goal.Subject ?? goal.Kind.ToString()}): Evaluated revision {notice}",
+                    EvidenceIds = [version.Revision.GoalEvidence[index].EvidenceId]
+                });
+            }
+        }
+
         var goldfishUnavailable = AgentGoldfishSettingsValidator.TryValidate(state.RunSpec.ToolSettings,
             state.RunSpec.Constraints.RequiredPackages, out _, out var rejection)
             ? null : $"Invalid sealed goldfish setting '{rejection.ParameterName}' ({rejection.Reason}).";
@@ -105,6 +121,7 @@ public sealed partial class AgentRevisionWorkflow
             GoldfishUnavailable = goldfishUnavailable,
             TradeOffs = tradeOffs.ToArray(),
             Unknowns = unknowns.ToArray(),
+            Notices = notices.ToArray(),
             Lineage = lineage.ToArray(),
             ExactList = revisions.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<AgentAnalyzeCard>)pair.Value.Entries
                 .Select(card => new AgentAnalyzeCard

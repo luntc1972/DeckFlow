@@ -12,6 +12,7 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
 
     internal int Calls { get; private set; }
     internal bool OmitFirstMeasurement { get; init; }
+    internal int? OmitOnCall { get; init; }
     internal Action? OnMeasure { get; init; }
     internal TimeProvider? Clock { get; set; }
 
@@ -22,7 +23,7 @@ internal sealed class AgentGoalEvidenceProducerFixture : IAgentGoalEvidenceProdu
         Calls++;
         OnMeasure?.Invoke();
         return Task.FromResult(Pair(state.RunSpec, baseline, candidate, goalIndexes,
-            OmitFirstMeasurement && Calls == 1, Clock?.GetUtcNow()));
+            (OmitFirstMeasurement && Calls == 1) || Calls == OmitOnCall, Clock?.GetUtcNow()));
     }
 
     internal static IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Pair(

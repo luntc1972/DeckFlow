@@ -59,6 +59,27 @@ public sealed class AgentAnalyzeGoalEvidenceTests
         Assert.Equal(imported, Assert.Single(report.Ranking[0].VersionIds));
         Assert.Equal(run.Initial.RevisionId, Assert.Single(report.Ranking[1].VersionIds));
         Assert.Empty(report.Unknowns);
+        Assert.Empty(report.Notices);
+    }
+
+    [Fact]
+    public async Task CompareAnalyzeVersions_ReusedImportMeasurement_ReportsNotice()
+    {
+        var producer = new AgentGoalEvidenceProducerFixture { OmitOnCall = 2 };
+        using var run = new AgentAnalyzeCommandFixture(goal: RoleGoal(), goalEvidenceProducer: producer);
+        var imported = await run.ImportFullVersionAsync();
+        var original = run.State.GoalMeasurements[imported][0].Evidence!;
+        await AssertOkAsync(run.PreviewAsync(imported));
+
+        var report = await run.CompareAsync();
+
+        Assert.True(run.State.GoalMeasurements[imported][0].Reused);
+        var notice = Assert.Single(report.Notices);
+        Assert.Equal(imported, notice.VersionId);
+        Assert.Equal(original.EvidenceId, Assert.Single(notice.EvidenceIds));
+        Assert.Contains(original.EvidenceId, report.Ranking.SelectMany(group => group.EvidenceIds));
+        Assert.Equal($"Goal 0 (ramp): Evaluated revision reused an earlier measurement from {original.ObservedAt:O} "
+            + $"after a later omission with reason \"{AgentGoalEvidenceProducerFixture.Omission}\".", notice.Reason);
     }
 
     /// <summary>Preview judgments become strategic evidence for an imported base revision.</summary>

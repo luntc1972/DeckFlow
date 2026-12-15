@@ -24,6 +24,9 @@ public sealed record AgentAnalyzeResult
     /// <summary>Unresolved goals, gates, or comparisons.</summary>
     public required IReadOnlyList<AgentAnalyzeFinding> Unknowns { get; init; }
 
+    /// <summary>Earlier goal measurements retained after a later omission.</summary>
+    public IReadOnlyList<AgentAnalyzeFinding> Notices { get; init; } = [];
+
     /// <summary>Origin and parent of each version.</summary>
     public required IReadOnlyList<AgentAnalyzeLineage> Lineage { get; init; }
 
