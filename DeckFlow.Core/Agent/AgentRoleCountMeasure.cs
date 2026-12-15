@@ -1,0 +1,74 @@
+namespace DeckFlow.Core.Agent;
+
+/// <summary>Counts final role assignments and packages complete counts as goal evidence.</summary>
+public static class AgentRoleCountMeasure
+{
+    /// <summary>The version of the RoleCount evidence producer.</summary>
+    public const string ProducerVersion = "1";
+
+    /// <summary>Counts entries in all zones when category data and card assignments are complete.</summary>
+    public static AgentRoleCountResult Measure(
+        AgentDeckRevision revision,
+        IReadOnlyDictionary<Guid, AgentRoleCountCardAssignment> assignments,
+        bool categoryDataAvailable,
+        bool assignmentSucceeded,
+        string? subject)
+    {
+        if (!categoryDataAvailable)
+        {
+            return new AgentRoleCountResult("Category data was unavailable.");
+        }
+
+        if (!assignmentSucceeded)
+        {
+            return new AgentRoleCountResult("Role assignment failed.");
+        }
+
+        decimal count = 0;
+        foreach (var entry in revision.Entries)
+        {
+            if (!assignments.TryGetValue(entry.CardId, out var assignment))
+            {
+                return new AgentRoleCountResult($"Deck card {entry.CardId} is missing from the role assignment.");
+            }
+
+            if (!assignment.Resolved)
+            {
+                return new AgentRoleCountResult($"Deck card {entry.CardId} could not be resolved for role assignment.");
+            }
+
+            // Why: Role keys are case-sensitive even if the supplied set uses another comparer.
+            if (subject is not null && assignment.Roles.Contains(subject, StringComparer.Ordinal))
+            {
+                count += entry.Quantity;
+            }
+        }
+
+        return new AgentRoleCountResult(count);
+    }
+
+    /// <summary>Wraps the count with its sealed settings and knowledge snapshot, or forwards its omission reason.</summary>
+    public static AgentGoalMeasurement CreateMeasurement(
+        AgentRunSpec spec,
+        AgentDeckRevision revision,
+        int goalIndex,
+        AgentRoleCountResult result,
+        string localContentHash,
+        DateTimeOffset observedAt)
+    {
+        if (result.Value is not decimal value)
+        {
+            return new AgentGoalMeasurement { OmissionReason = result.OmissionReason };
+        }
+
+        // Why: The goal index is the store key. Settings must stay exactly as sealed.
+        var subject = spec.Goals[goalIndex].Subject;
+        var fixedOptions = subject is null ? null : new Dictionary<string, string> { ["subject"] = subject };
+        return new AgentGoalMeasurement
+        {
+            Evidence = AgentGoalEvidenceEnvelope.Create(
+                spec, revision, AgentGoalKind.RoleCount, new AgentGoalObservation { Value = value },
+                ProducerVersion, observedAt, fixedOptions, localContentHash)
+        };
+    }
+}
