@@ -352,6 +352,35 @@ public sealed class AgentCommandTests
         Assert.Equal(1, used.GetProperty("proposals").GetInt32());
     }
 
+    /// <summary>Reports per-goal omissions for the sealed production source without provider requests.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RoleCount_ProdSource_Omitted(bool useDefaultProducer)
+    {
+        using var fixture = new AgentRoleCountProducerFixture();
+        using var run = new Fixture(complete: true, goals: [AgentAnalyzeWorkflowFixture.RoleGoal()],
+            knowledgeSource: AgentProvider.ProductionCategories,
+            providers:
+            [
+                new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardName] },
+                new AgentProviderPermission { Provider = AgentProvider.ProductionCategories, AllowedData = [AgentProviderData.CardName] }
+            ]);
+        await run.InitAsync();
+        var change = Change(run.InitialId, [Card(Land)], [Card(Cut)]);
+        var preview = AssertOk(await run.InvokeWithGoalEvidenceFactoryAsync(change,
+            useDefaultProducer ? null : () => fixture.Create(run.Spec.CanonicalCards.ToDictionary(
+                pair => pair.Key, pair => pair.Value.Name)),
+            "preview", run.RunId), "preview");
+
+        var goal = Assert.Single(preview.GetProperty("data").GetProperty("evaluation").GetProperty("goals").EnumerateArray());
+        Assert.Equal("Unknown", Text(goal, "status"));
+        Assert.Contains("knowledge snapshot not identifiable", Text(goal, "reason"));
+        Assert.Empty(fixture.Requests);
+        Assert.Empty(fixture.CategoryInputs);
+        Assert.Equal(0, run.ProviderCalls);
+    }
+
     /// <summary>Measures a tune preview after resolving an addition outside the original catalog.</summary>
     [Fact]
     public async Task Preview_ProducerSurvivesResolutionRebuild()
@@ -1114,7 +1143,11 @@ public sealed class AgentCommandTests
         internal async Task<string> PreviewCutAsync() =>
             Text(AssertOk(await InvokeAsync(Change(InitialId, removes: [Card(Cut)]), "preview", RunId), "preview"), "previewId");
 
-        internal async Task<CommandResult> InvokeAsync(string input, params string[] args)
+        internal Task<CommandResult> InvokeAsync(string input, params string[] args) =>
+            InvokeWithGoalEvidenceFactoryAsync(input, () => _goalEvidenceProducer, args);
+
+        internal async Task<CommandResult> InvokeWithGoalEvidenceFactoryAsync(
+            string input, Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory, params string[] args)
         {
             using var stdin = new StringReader(input);
             using var stdout = new StringWriter();
@@ -1122,7 +1155,7 @@ public sealed class AgentCommandTests
             var root = new RootCommand
             {
                 AgentCommands.Build(name => name == "MTG_DATA_DIR" ? Root : null, stdout, stderr, stdin,
-                    Clock, new Probe(), Observe, BuildCardResolutionServices, () => _goalEvidenceProducer)
+                    Clock, new Probe(), Observe, BuildCardResolutionServices, goalEvidenceProducerFactory)
             };
             var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", .. args]);
             Assert.Equal("", stderr.ToString());

@@ -1,0 +1,225 @@
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Tests.Agent.Fixtures;
+using DeckFlow.Web.Services.Scryfall;
+using Xunit;
+using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
+
+namespace DeckFlow.Core.Tests.Agent;
+
+/// <summary>Exercises the CLI RoleCount producer using Cut Lab and an isolated transport.</summary>
+public sealed class AgentRoleCountProducerTests
+{
+    /// <summary>Rejects either database changing while assignment is in progress.</summary>
+    [Theory]
+    [InlineData("category-knowledge.db")]
+    [InlineData("feedback.db")]
+    [InlineData("category-knowledge.db-wal")]
+    [InlineData("feedback.db-wal")]
+    public async Task RoleCount_LocalDbChangedMidMeasurement_Omitted(string filename)
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+        fixture.OnCategoryRead = () => fixture.ChangeSnapshot(filename);
+
+        var pair = await MeasurePairAsync(run, fixture);
+
+        AssertOmitted(pair, "local knowledge changed during measurement");
+        Assert.NotEmpty(fixture.Requests);
+    }
+
+    /// <summary>Measures roles without contacting Spellbook even when it is authorized.</summary>
+    [Fact]
+    public async Task RoleCount_NoSpellbookRequest()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+
+        var pair = await MeasurePairAsync(run, fixture);
+
+        Assert.All(pair.Values, goals => Assert.NotNull(goals[0].Evidence));
+        Assert.NotEmpty(fixture.Requests);
+        Assert.DoesNotContain(fixture.Requests, uri => uri.Host.Contains("spellbook", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Produces complete evidence with Scryfall and local categories as the only inputs.</summary>
+    [Fact]
+    public async Task RoleCount_SuppressedProviders_StillComplete()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+
+        var pair = await MeasurePairAsync(run, fixture);
+
+        Assert.All(pair.Values, goals => Assert.Equal(AgentEvidenceCompleteness.Complete,
+            Assert.IsType<AgentEvidence<AgentGoalObservation>>(goals[0].Evidence).Completeness));
+        Assert.NotEmpty(fixture.Requests);
+        Assert.All(fixture.Requests, uri => Assert.Equal("api.scryfall.com", uri.Host));
+        Assert.Contains(pair.Values, goals => goals[0].Evidence!.Result!.Value == 1);
+    }
+
+    /// <summary>Charges one observation and assigns each revision once for two goals.</summary>
+    [Fact]
+    public async Task RoleCount_TwoGoalsOneObservation()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount(), RoleCount("ramp") with { Priority = 2 }));
+        using var fixture = new AgentRoleCountProducerFixture();
+
+        var preview = await PreviewAsync(run, fixture);
+
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        var categoryInputs = fixture.CategoryInputs.ToArray();
+        Assert.Equal(2, categoryInputs.Length);
+        Assert.DoesNotContain(run.Catalog.Names[Id(4)], categoryInputs[0]);
+        Assert.Contains(run.Catalog.Names[Id(4)], categoryInputs[1]);
+        Assert.All(run.State.GoalMeasurements[preview.Candidate.Revision.RevisionId].Values,
+            result => Assert.NotNull(result.Evidence));
+        Assert.Equal(2, run.State.GoalMeasurements[preview.Candidate.Revision.RevisionId].Count);
+    }
+
+    /// <summary>Discards the pair when the shared cap blocks the final collection attempt.</summary>
+    [Fact]
+    public async Task RoleCount_BlockedProvider_FinalAttempt_OverCap()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+        var uniqueCandidateNames = Enumerable.Range(0,
+                (AgentCostTable.MaxDeckToolNestedRequests - 1) * ScryfallLimits.CollectionBatchSize + 1)
+            .ToDictionary(index => Id(2000 + index), index => $"Fixture Role Card {index}");
+        var names = run.Catalog.Names.Concat(uniqueCandidateNames).ToDictionary(pair => pair.Key, pair => pair.Value);
+        var candidate = run.Initial with
+        {
+            RevisionId = Id(999),
+            Entries = uniqueCandidateNames.Keys.Select(id => Card(id)).ToArray()
+        };
+
+        var pair = await fixture.Create(names).MeasureAsync(run.State, run.Initial, candidate, [0], CancellationToken.None);
+
+        AssertOmitted(pair, "Observation request cap exceeded.");
+        Assert.Equal(AgentCostTable.MaxDeckToolNestedRequests, fixture.Requests.Count);
+        Assert.All(fixture.Requests, uri => Assert.Equal("/cards/collection", uri.AbsolutePath));
+    }
+
+    /// <summary>Checks both evidence envelopes against the sealed preview evaluation request.</summary>
+    [Fact]
+    public async Task RoleCount_BaselineCandidate_Comparable()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+
+        var preview = await PreviewAsync(run, fixture);
+        var before = Assert.IsType<AgentEvidence<AgentGoalObservation>>(
+            run.State.GoalMeasurements[preview.Baseline.Revision.RevisionId][0].Evidence);
+        var after = Assert.IsType<AgentEvidence<AgentGoalObservation>>(
+            run.State.GoalMeasurements[preview.Candidate.Revision.RevisionId][0].Evidence);
+        var request = new AgentEvaluationRequest
+        {
+            Spec = run.Spec,
+            Baseline = preview.Baseline,
+            Candidate = preview.Candidate,
+            EvidenceWindowStart = run.Spec.Authorization.Budget.StartedAt,
+            EvidenceWindowEnd = Now,
+            EvaluatedAt = Now
+        };
+
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(request, preview.Baseline.Revision, before));
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(request, preview.Candidate.Revision, after));
+        Assert.Null(AgentEvaluationEvidence.Compare(before, after));
+        Assert.Equal("sealed", before.Settings.Parameters["fixture"]);
+        Assert.Equal(run.Spec.ToolSettings.Seed, before.Settings.Seed);
+        Assert.Equal(Now, after.ObservedAt);
+        Assert.False(string.IsNullOrWhiteSpace(before.Fingerprint.LocalContentHash));
+        Assert.Equal(before.Fingerprint.LocalContentHash, after.Fingerprint.LocalContentHash);
+    }
+
+    /// <summary>Rejects missing Scryfall CardName permission before any provider work.</summary>
+    [Fact]
+    public async Task RoleCount_NoCardNamePermission_ZeroRequests()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+        var spec = run.Spec with
+        {
+            Authorization = run.Spec.Authorization with
+            {
+                Providers =
+                [
+                    new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardId] }
+                ]
+            }
+        };
+
+        var pair = await MeasurePairAsync(run, fixture, run.State with { RunSpec = spec });
+
+        AssertOmitted(pair, "Sealed Scryfall CardName permission is required for role assignment.");
+        Assert.Empty(fixture.Requests);
+        Assert.Empty(fixture.CategoryInputs);
+    }
+
+    /// <summary>Uses builder resolution, so an unresolved card cannot contribute a zero count.</summary>
+    [Fact]
+    public async Task RoleCount_UnresolvedCardViaBuilder_Omitted()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture { UnresolvedName = run.Catalog.Names[Id(4)] };
+
+        var pair = await MeasurePairAsync(run, fixture);
+
+        Assert.NotNull(pair[run.Initial.RevisionId][0].Evidence);
+        var result = pair[Id(999)][0];
+        Assert.Null(result.Evidence);
+        Assert.Equal($"Deck card {Id(4)} could not be resolved for role assignment.", result.OmissionReason);
+    }
+
+    /// <summary>Omits legacy or invalid sealed goals that lack a role subject.</summary>
+    [Fact]
+    public async Task RoleCount_NullSubject_Omitted()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        using var fixture = new AgentRoleCountProducerFixture();
+        var spec = run.Spec with { Goals = [RoleCount() with { Subject = null }] };
+
+        var pair = await MeasurePairAsync(run, fixture, run.State with { RunSpec = spec });
+
+        AssertOmitted(pair, "RoleCount subject is missing.");
+    }
+
+    private static AgentGoal RoleCount(string subject = "draw") =>
+        new() { Kind = AgentGoalKind.RoleCount, Unit = AgentGoalUnit.Count, Subject = subject };
+
+    private static AgentRunInitRequest GoalRequest(params AgentGoal[] goals)
+    {
+        var request = Request(AgentMode.Tune, Deck(100));
+        return request with
+        {
+            Goals = goals,
+            ToolSettings = request.ToolSettings with { Parameters = new Dictionary<string, string> { ["fixture"] = "sealed" } }
+        };
+    }
+
+    private static async Task<AgentRevisionPreview> PreviewAsync(AgentWorkflowFixture run, AgentRoleCountProducerFixture fixture) =>
+        Value(await run.WorkflowWithGoalEvidence(fixture.Create(run.Catalog.Names))
+            .PreviewAsync(run.RunId, new AgentRevisionChangeSet
+            {
+                BaseRevisionId = run.Initial.RevisionId,
+                Adds = [Card(Id(4))],
+                Removes = [Card(Island)]
+            }, baselineEvidence: null, rationale: null, resolveCards: null, CancellationToken.None));
+
+    private static Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasurePairAsync(
+        AgentWorkflowFixture run, AgentRoleCountProducerFixture fixture, AgentRunState? state = null)
+    {
+        var candidate = run.Initial with { RevisionId = Id(999), Entries = Deck(100, Card(Id(4))) };
+        return fixture.Create(run.Catalog.Names).MeasureAsync(
+            state ?? run.State, run.Initial, candidate, [0], CancellationToken.None);
+    }
+
+    private static void AssertOmitted(IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> pair, string reason)
+    {
+        Assert.Equal(2, pair.Count);
+        Assert.All(pair.Values, goals =>
+        {
+            Assert.Null(goals[0].Evidence);
+            Assert.Equal(reason, goals[0].OmissionReason);
+        });
+    }
+}
