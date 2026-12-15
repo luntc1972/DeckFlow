@@ -23,15 +23,21 @@ Use the repository root for CLI calls. Read the command reference appended below
 
 1. Run `dotnet run --project DeckFlow.CLI -- agent status <runId>`. Confirm the run, current revision, scope, constraints, and budget from the JSON response. If status fails, report the error and stop. If status reports an analyze run, follow the Analyze workflow below in place of steps 2–5. Otherwise, if the run is finalized, use `finish` to retrieve the stored result and stop.
 2. Profile strategic intent from the status, user-confirmed goals, and available observations. Identify the game plan, how the deck supports it, and which evidence or constraint limits progress. Separate supported conclusions from hypotheses. Preserve user-confirmed intent.
-3. Use observations only for an actual bottleneck or a decision-relevant evidence gap. Choose the smallest relevant tool, use the current revision, and reuse stored evidence where it still applies. Use permitted discovery only for a specific scorable role the current pool cannot fill. If status reports `BudgetExhausted` or `DeadlineExpired`, stop exploratory and mutating work. Proceed to `finish`, which uses stored evidence.
+3. Use observations only for an actual bottleneck or a decision-relevant evidence gap. Choose the smallest relevant tool, use the current revision, and reuse stored evidence where it still applies. Use permitted discovery only for a specific scorable role the current pool cannot fill. Check the operation’s budget counter before each call. After status reports `BudgetExhausted` or `DeadlineExpired`, proceed to `finish` with stored evidence.
 4. Compare plausible alternatives. Submit a typed change set to `preview` on standard input, using the current revision as its base. Check the returned preview ID, base revision, evidence coverage, constraints, goals, and candidate assessment. A successful command can return a strategically incomplete or ineligible candidate. Treat unknown evidence as unknown. Apply a stored preview only when the result supports the choice and the CLI permits it. Otherwise reject the preview with a concise rationale. Explain the decision and the material tradeoff. After a revision change, use the resulting current revision for subsequent work.
 5. If an applied change should be undone and budget permits, use rollback with the expected current revision and a stored ancestor. Check the result and current revision before continuing. If the run has no useful action left, the goal is reached, or only safe operations remain, call `finish` and stop. Report the CLI's selected revision and stopping reason, along with unmet requirements, uncertainties, or an error. Claim only the success the CLI reports.
+
+## Goal evidence
+
+Preview and user-authorized import automatically measure sealed RoleCount and Castability goals when the producer and Observation capacity are available. A measurement of the baseline and candidate costs one Observation total. New previews and imports require Proposal capacity. Apply requires AcceptedRevisions capacity.
+
+Supply strategic judgments for the baseline and candidate through `strategicAssessments` on preview. Judgments are free and never count as measured success. Use the preview report’s reasons to explain omitted measurements. See [goal evidence in the command reference](references/commands.md#goal-evidence-and-budget) for measurement details.
 
 ## Analyze workflow
 
 Follow this workflow when `status` reports an analyze-mode run. Never call `apply` or `finish`. Both are unavailable in analyze runs. The report comes from `compare`.
 
-1. After budget exhaustion or deadline expiry, use only `status` and `compare` over stored evidence.
+1. After deadline expiry, use only `status` and `compare` over stored evidence. Check each budget counter before using a command. Preview can still succeed when Observations are exhausted.
 2. Diagnose the deck. Use observations on the initial revision to investigate actual bottlenecks. Separate supported conclusions from hypotheses.
 3. When trade-offs exist, propose at least two materially different versions with `preview`, using typed JSON on stdin. Refine promising versions by previewing from a stored version. Follow the base revision rules in [the command reference](references/commands.md). Imported versions come from the user. Never run `import`.
 4. Use the `goldfish` observation only when the run has valid sealed goldfish settings and the version is eligible. If the run lacks valid settings or has no eligible version, attempt no goldfish observations and report goldfish as unavailable for the run.

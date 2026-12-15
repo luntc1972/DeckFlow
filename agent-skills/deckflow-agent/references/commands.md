@@ -79,6 +79,15 @@ In analyze runs, use the initial revision or a stored analyze version as `baseRe
 
 An eligible tune preview can resolve added card IDs missing from the stored catalog when the sealed pool allows the additions. Preview charges one proposal before attempting resolution. Resolution requires sealed Scryfall `CardId` and `CardName` authorization. If either permission is missing, preview returns `UnsupportedProvider` before any provider request. Resolution handles at most 75 distinct unlisted IDs and uses at most four nested requests per preview. More than 75 unlisted IDs returns `RevisionEvidenceMissing` before any provider request. A resolution failure also returns `RevisionEvidenceMissing`. If persisting the resolved catalog fails, preview returns the store's error code. Each of these failures retains the proposal charge.
 
+## Goal evidence and budget
+
+- Preview and import automatically measure sealed RoleCount and Castability goals when a producer and Observation capacity are available. Measurements cover the baseline and candidate and cost one Observation total. DeckCount and RequiredPackage use built-in evaluation. An exhausted Observation budget leaves unavailable measurements Unknown and still permits preview and import when their other requirements are met.
+- RoleCount supports Cut Lab scorable roles except `wincons` and uses local category knowledge. With `prod`, the producer omits RoleCount with the reason “knowledge snapshot not identifiable”.
+- Castability measures mean on-curve cast percentage. It excludes X-cost cards and cards the user marked `Never` or `Conditional` in sealed intent.
+- Add `strategicAssessments` to preview JSON as an array of entries with `goalIndex` and required `baseline` and `candidate` judgments. Each judgment requires an `assessment` (`Unfavorable`, `Neutral`, or `Favorable`) and a `reason`. Judgments cost no budget and never count as measured success.
+- New previews and imports require Proposal capacity. An existing preview can be replayed without spending another Proposal. Apply requires AcceptedRevisions capacity. Measurement spends only the single Observation.
+- The preview report gives reasons for omitted measurements in its goal evaluations. Analyze compare uses the latest stored evidence for each revision and reports the goals that prevent ordering.
+
 ## Result and exit status
 
 The JSON envelope from `AgentCommands.cs` contains `schemaVersion` (currently 1), `command`, `ok`, `runId`, `revisionId`, `baseRevisionId`, `previewId`, `data`, `status`, and `error` (null or an object with `code` and `message`). Context IDs, data, and status may be null. Check the exit code and envelope. An `ok: true` result confirms command completion. Check the stored evaluation and stopping reason before reporting strategic success.
@@ -105,7 +114,8 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
 | `ImportNotAuthorized` | Have the user authorize the exact input bytes for this run. |
 | `UnresolvedImportName`, `ImportCommanderMismatch` | Verify canonical names and the sealed commander set before asking the user to authorize revised input. |
-| `BudgetExhausted`, `DeadlineExpired`, `RunFinalized` | Stop exploratory and mutating work. In analyze runs, use only `status` and `compare` over stored evidence. In other modes, use `finish` for the stored result. |
+| `BudgetExhausted` | Check the operation’s counter in `status`. Use commands with remaining capacity. |
+| `DeadlineExpired`, `RunFinalized` | Stop exploratory and mutating work. In analyze runs, use only `status` and `compare` over stored evidence. In other modes, use `finish` for the stored result. |
 | `UserAuthorizationRequired`, `MissingUserBudgetFile`, `InvalidUserBudget`, `BudgetOverrideForbidden`, `UserConfirmedIntentImmutable`, `RunAlreadyExists` | Report the boundary and leave changes to user authority or sealed inputs to the user. |
 | `UnsupportedPool`, `UnsupportedProvider`, `ObservationSourceMismatch`, `NestedRequestCap` | Respect the sealed mode, source, and scope. Reassess using evidence and options already available. |
 | `ContradictoryConstraints`, `UnsupportedHardCriterion`, `UnsupportedGoal`, `RequiredPackageUnverified`, `GameChangerCapUnknown`, `RequiredGameChangersExceedCap`, `RevisionRejected`, `RevisionEvidenceMissing`, `RevisionExplorationOnly`, `NoEligibleRevision`, `BlockedInfeasible` | Preserve hard constraints. Report the blocker, evidence gap, or rejected candidate, and finish when no supported action remains. |
