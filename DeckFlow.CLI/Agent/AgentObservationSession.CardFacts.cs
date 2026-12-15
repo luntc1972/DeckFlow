@@ -156,7 +156,7 @@ public sealed partial class AgentObservationSession
             };
             var result = await _execute(invocation, async (services, ct) =>
             {
-                var source = services.GetService<IAgentCardFacts>() ?? services.GetRequiredService<AgentCommanderFactsResolver>();
+                var source = ResolveCardFactsSource(services);
                 var observed = await FetchCardFactsAsync(source, misses, includeRulings, countRequest, ct);
                 return new AgentToolOutcome(observed, null, [], observed is null ? "Scryfall collection unavailable." : null);
             }, transportBudget, cancellationToken);

@@ -52,7 +52,7 @@ internal sealed class AgentCastabilityGoalProducer(
             {
                 foreach (var (id, row) in AgentObservationSession.ReadDeckCardFactsCache(store, runId, state, revision, clock))
                 {
-                    if (row.Facts is { Truncated: false } fact)
+                    if (row is { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } fact })
                     {
                         facts.TryAdd(id, fact);
                     }
@@ -88,7 +88,7 @@ internal sealed class AgentCastabilityGoalProducer(
 
                     foreach (var row in fetched)
                     {
-                        if (row.Facts is { Truncated: false } fact)
+                        if (row is { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } fact })
                         {
                             facts.Add(fact.CardId, fact);
                         }
@@ -110,11 +110,23 @@ internal sealed class AgentCastabilityGoalProducer(
             var before = Measure(baseline);
             var after = Measure(candidate);
             var observedAt = clock.GetUtcNow();
-            measurements[baseline.RevisionId] = indexes.ToDictionary(index => index, _ =>
-                AgentCastabilityMeasure.CreateMeasurement(spec, baseline, before, observedAt));
-            measurements[candidate.RevisionId] = indexes.ToDictionary(index => index, _ =>
-                AgentCastabilityMeasure.CreateMeasurement(spec, candidate, after, observedAt));
+            AddMeasurements(baseline, before, observedAt);
+            AddMeasurements(candidate, after, observedAt);
             return measurements;
+
+            void AddMeasurements(AgentDeckRevision revision, AgentCastabilityResult result, DateTimeOffset observed)
+            {
+                // Why: ResponseHash is compared across revisions, so the per-deck digest belongs in the diagnostic.
+                var diagnostic = result.Value is null ? null : "Card facts SHA-256: " + AgentLocalFingerprint.Hash(
+                    revision.Entries.Select(entry => entry.CardId).Distinct().Order().Select(id => facts[id]).ToArray());
+                measurements[revision.RevisionId] = indexes.ToDictionary(index => index, _ =>
+                {
+                    var measurement = AgentCastabilityMeasure.CreateMeasurement(spec, revision, result, observed);
+                    return measurement.Evidence is { } evidence
+                        ? measurement with { Evidence = evidence with { Diagnostic = diagnostic } }
+                        : measurement;
+                });
+            }
 
             AgentCastabilityResult Measure(AgentDeckRevision revision)
             {
