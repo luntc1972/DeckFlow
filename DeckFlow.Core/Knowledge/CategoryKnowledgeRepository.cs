@@ -9,7 +9,7 @@ namespace DeckFlow.Core.Knowledge;
 /// <summary>
 /// Reads and writes card-category knowledge rows in the SQLite or Postgres knowledge-cache database.
 /// </summary>
-public sealed class CategoryKnowledgeRepository
+public sealed partial class CategoryKnowledgeRepository
 {
     private readonly RelationalDatabaseConnection _connectionInfo;
     private readonly ILogger? _logger;
@@ -70,7 +70,7 @@ public sealed class CategoryKnowledgeRepository
     /// </summary>
     /// <param name="cancellationToken">Optional cancellation token.</param>
     public Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
-        => _schema.EnsureSchemaAsync(cancellationToken);
+        => _schema.EnsureSchemaAsync(cancellationToken, ensureRetentionFingerprint: true);
 
     /// <summary>
     /// Backfills the qualified category side table outside read-request execution.
@@ -118,6 +118,19 @@ public sealed class CategoryKnowledgeRepository
         CancellationToken cancellationToken = default)
         => _cardCategory.GetCategoriesForNamesAsync(cardNames, options, timingReporter, cancellationToken);
 
+    /// <summary>Gets qualifying canonical roles for each requested card on the specified board.</summary>
+    /// <param name="cardNames">Card names to resolve.</param>
+    /// <param name="board">Board whose deck appearances are counted.</param>
+    /// <param name="options">Optional board-role thresholds.</param>
+    /// <param name="cancellationToken">Token used to cancel the query.</param>
+    /// <returns>Roles by requested name, using case-insensitive keys and empty lists for cards without qualifying roles.</returns>
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+        IReadOnlyCollection<string> cardNames,
+        string board,
+        CategoryLookupOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => _cardCategory.GetBoardRolesForNamesAsync(cardNames, board, options, cancellationToken);
+
     /// <summary>
     /// Retrieves detail rows for a card, including display name and count.
     /// </summary>
@@ -151,6 +164,14 @@ public sealed class CategoryKnowledgeRepository
     /// </summary>
     public Task<GlobalCategoryBaseline> GetGlobalCategoryBaselineAsync(CancellationToken cancellationToken = default)
         => _cardCategory.GetGlobalCategoryBaselineAsync(cancellationToken);
+
+    /// <summary>
+    /// Returns category and pair counts for processed decks present on the selected boards, including untagged decks.
+    /// </summary>
+    public Task<GlobalCategoryBaseline> GetBoardAwareGlobalCategoryBaselineAsync(
+        IReadOnlyCollection<string> boards,
+        CancellationToken cancellationToken = default)
+        => _cardCategory.GetBoardAwareGlobalCategoryBaselineAsync(boards, cancellationToken);
 
     /// <summary>
     /// Returns per-deck card-category memberships from decks led by <paramref name="commanderName"/>.
@@ -303,6 +324,10 @@ public sealed class CategoryKnowledgeRepository
     /// </summary>
     public Task PersistCardDeckTotalsAsync(string source, string cardName, string board = "mainboard", int deckCountIncrement = 1, CancellationToken cancellationToken = default)
         => _cardCategory.PersistCardDeckTotalsAsync(source, cardName, board, deckCountIncrement, cancellationToken);
+
+    internal Task<(long? LastSourceId, int SourcesUpdated)> BackfillSourceHarvestedUtcBatchAsync(
+        long afterSourceId, int batchSize, CancellationToken cancellationToken)
+        => _cardCategory.BackfillSourceHarvestedUtcBatchAsync(afterSourceId, batchSize, cancellationToken);
 
     internal Task PersistDeckCategoryBatchAsync(
         string source,
@@ -470,6 +495,9 @@ public sealed class CategoryKnowledgeRepository
     /// <param name="cancellationToken">Cancellation token.</param>
     public Task<string?> GetContentHashAsync(string deckId, CancellationToken cancellationToken = default)
         => _deckQueue.GetContentHashAsync(deckId, cancellationToken);
+
+    internal Task RefreshRetentionCoreFingerprintAsync(string deckId, string contentHash, string fingerprint, CancellationToken cancellationToken)
+        => _cardCategory.RefreshRetentionCoreFingerprintAsync(deckId, contentHash, fingerprint, cancellationToken);
 
     /// <summary>
     /// Gets canonical content hashes for queued Archidekt decks keyed by <c>deck_queue.id</c>.

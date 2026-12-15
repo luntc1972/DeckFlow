@@ -58,12 +58,12 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
             var columns = await GetTableColumnsAsync(connection, "creator_sources", cancellationToken).ConfigureAwait(false);
             if (!columns.Contains("source_slug"))
             {
-                await TryAddColumnAsync(connection, "ALTER TABLE creator_sources ADD COLUMN source_slug TEXT NULL;", cancellationToken).ConfigureAwait(false);
+                await CreatorSchemaColumns.TryAddColumnAsync(connection, "ALTER TABLE creator_sources ADD COLUMN source_slug TEXT NULL;", cancellationToken).ConfigureAwait(false);
             }
 
             if (!columns.Contains("content_source_id"))
             {
-                await TryAddColumnAsync(
+                await CreatorSchemaColumns.TryAddColumnAsync(
                     connection,
                     "ALTER TABLE creator_sources ADD COLUMN content_source_id INTEGER NULL;",
                     cancellationToken).ConfigureAwait(false);
@@ -199,20 +199,6 @@ public sealed class CreatorSourceStore : ICreatorSourceStore
     // Why: the schema gate is process-local, so two Studio instances upgrading the same content-kb.db
     // can both pass the introspect check and race on the ALTER. SQLite has no ADD COLUMN IF NOT EXISTS,
     // so tolerate the loser's "duplicate column" error — the column exists afterward either way.
-    private static async Task TryAddColumnAsync(DbConnection connection, string alterSql, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var command = connection.CreateCommand();
-            command.CommandText = alterSql;
-            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (DbException exception) when (exception.Message.Contains("duplicate column", StringComparison.OrdinalIgnoreCase))
-        {
-            // Another instance won the race and already added the column — the desired end state.
-        }
-    }
-
     // Why: PRAGMA introspection is an intentional raw ADO.NET carve-out so the
     // additive column migration can run only when a column is actually missing (idempotent).
     private async Task<IReadOnlySet<string>> GetTableColumnsAsync(

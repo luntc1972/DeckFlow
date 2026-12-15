@@ -1,10 +1,12 @@
 using System.Collections.Frozen;
 using System.Net;
+using System.Text.Json;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Core.Reporting;
+using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
@@ -12,6 +14,7 @@ using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Services.Scryfall;
 using DeckFlow.Web.Tests.TestDoubles;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using RestSharp;
 using Xunit;
 
@@ -296,6 +299,88 @@ public sealed class CutLabAnalysisContextBuilderTests
         CutLabAnalysisContext context = await builder.BuildAsync(workingList, "Focused", []);
 
         Assert.Equal("missing card", Assert.Single(context.UnresolvedCardNames));
+    }
+
+    [Fact]
+    public async Task BuildAsync_LegacyModePreservesOutputBytesAndOnlyUsesLegacyLookup()
+    {
+        IReadOnlyList<CutLabPoolCard> workingList = [PoolCard("Test Card", "Artifact")];
+        var card = new ScryfallCardData { Name = "Test Card", TypeLine = "Artifact" };
+        var resolver = new CountingResolver([]);
+        var referenceResolver = new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache());
+        var categoryStore = new FakeCategoryKnowledgeStore();
+        categoryStore.CategoriesByName["Test Card"] = ["rEmOvAl"];
+        categoryStore.BoardRolesByName["Test Card"] = [new BoardCategoryRole("draw", 5, 20)];
+        IReadOnlyList<string> oldRoles = [CutLabRoleKeys.InteractionTargeted];
+
+        // Why: pin the pre-switch output, including the reader's original label casing.
+        var expected = new CutLabAnalysisContext(
+            [new CutLabAnalyzedCard("Test Card", 0, false, oldRoles, ["rEmOvAl"])
+            {
+                TypeLine = "Artifact",
+                SemanticProfile = new CutLabSemanticProfile(null, null, "Artifact", null, null, null, null, null, null, "Test Card"),
+            }],
+            new Dictionary<string, IReadOnlyList<string>> { ["Test Card"] = oldRoles },
+            new Dictionary<string, int> { [CutLabRoleKeys.InteractionTargeted] = 1 },
+            0,
+            ManabaseMode.Focused,
+            new CutLabClassificationContext([], false, true,
+                new Dictionary<string, IReadOnlyList<string>> { ["test card"] = ["rEmOvAl"] },
+                new Dictionary<string, CutLabCardComboMembership>()),
+            [card]);
+        var expectedBytes = JsonSerializer.SerializeToUtf8Bytes(expected);
+
+        var defaultBuilder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(), referenceResolver,
+            categoryKnowledge: categoryStore);
+        var defaultContext = await defaultBuilder.BuildAsync(workingList, "Focused", [], preResolvedCards: [card]);
+        Assert.Equal(expectedBytes, JsonSerializer.SerializeToUtf8Bytes(defaultContext));
+        Assert.Equal(1, categoryStore.GetCategoriesForNamesCalls);
+
+        var legacyBuilder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(), referenceResolver,
+            categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.Legacy }));
+        var legacy = await legacyBuilder.BuildAsync(workingList, "Focused", [], preResolvedCards: [card]);
+
+        Assert.Equal(expectedBytes, JsonSerializer.SerializeToUtf8Bytes(legacy));
+        Assert.Equal(2, categoryStore.GetCategoriesForNamesCalls);
+        Assert.Empty(categoryStore.BoardRoleLookups);
+    }
+
+    [Fact]
+    public async Task BuildAsync_BoardRoleModeUsesMainboardDisplayLabelsAndHeuristicFallback()
+    {
+        IReadOnlyList<CutLabPoolCard> workingList =
+        [
+            PoolCard("Flagged Commander", "Legendary Creature — Human Wizard", isCommander: true),
+            PoolCard("Named Commander", "Legendary Creature — Human Wizard"),
+            PoolCard("Tagged Artifact", "Artifact"),
+            PoolCard("Untagged Enchantment", "Enchantment"),
+        ];
+        var resolver = new CountingResolver(
+        [
+            Spell("Flagged Commander", "Legendary Creature — Human Wizard"),
+            Spell("Named Commander", "Legendary Creature — Human Wizard"),
+            Spell("Tagged Artifact", "Artifact"),
+            Spell("Untagged Enchantment", "Enchantment", oracleText: "At the beginning of your upkeep, draw a card."),
+        ]);
+        var categoryStore = new FakeCategoryKnowledgeStore();
+        categoryStore.BoardRolesByName["Tagged Artifact"] =
+            [new BoardCategoryRole("removal", 6, 20), new BoardCategoryRole("draw", 5, 20)];
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()), categoryKnowledge: categoryStore,
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = CutLabCategoryLookupMode.BoardRole }));
+
+        var context = await builder.BuildAsync(workingList, "Focused", ["Named Commander"]);
+
+        var (board, names) = Assert.Single(categoryStore.BoardRoleLookups);
+        Assert.Equal("mainboard", board);
+        Assert.Equal(["Tagged Artifact", "Untagged Enchantment"], names);
+        Assert.Equal(0, categoryStore.GetCategoriesForNamesCalls);
+        Assert.True(context.Classification.CategoryDataAvailable);
+        Assert.Equal(["Removal", "Draw"], context.AnalyzedCards.Single(card => card.Name == "Tagged Artifact").Categories);
+        Assert.Contains(CutLabRoleKeys.InteractionTargeted, context.RolesByCardName["Tagged Artifact"]);
+        Assert.Empty(context.AnalyzedCards.Single(card => card.Name == "Untagged Enchantment").Categories);
+        Assert.Contains(CutLabRoleKeys.Engines, context.RolesByCardName["Untagged Enchantment"]);
     }
 
     [Fact]
@@ -779,8 +864,10 @@ public sealed class CutLabAnalysisContextBuilderTests
         Assert.Equal(3, context.CommanderManaValue);
     }
 
-    [Fact]
-    public async Task BuildAsync_CacheMiss_ResolvesCachesAndFailsOpenWhenClassificationUnavailable()
+    [Theory]
+    [InlineData(CutLabCategoryLookupMode.Legacy)]
+    [InlineData(CutLabCategoryLookupMode.BoardRole)]
+    public async Task BuildAsync_CacheMiss_ResolvesCachesAndFailsOpenWhenClassificationUnavailable(CutLabCategoryLookupMode mode)
     {
         IReadOnlyList<CutLabPoolCard> workingList =
         [
@@ -799,7 +886,8 @@ public sealed class CutLabAnalysisContextBuilderTests
             cache,
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
             new LocalSpellbookService { Exception = new InvalidOperationException("spellbook down") },
-            new ThrowingCategoryKnowledgeStore(new InvalidOperationException("db down")));
+            new ThrowingCategoryKnowledgeStore(new InvalidOperationException("db down")),
+            categoryOptions: Options.Create(new CutLabCategoryOptions { Mode = mode }));
 
         CutLabAnalysisContext context = await builder.BuildAsync(
             workingList,
@@ -2028,6 +2116,12 @@ public sealed class CutLabAnalysisContextBuilderTests
 
         public Task<long?> GetDatabaseSizeBytesAsync(CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
+
+        /// <inheritdoc/>
+        public Task<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>> GetBoardRolesForNamesAsync(
+            IReadOnlyCollection<string> cardNames, string board, CategoryLookupOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromException<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(exception);
 
         public Task<CardDeckTotals> GetCardDeckTotalsAsync(string cardName, string? boardFilter = null, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();

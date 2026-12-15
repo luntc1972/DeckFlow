@@ -11,6 +11,9 @@ public class CreatorProfileInputModel
     /// <summary>Platform username used for crawl routing.</summary>
     public string Username { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the optional builder display name.</summary>
+    public string? DisplayName { get; set; }
+
     /// <summary>Platform identifier; currently <c>archidekt</c> or <c>moxfield</c>.</summary>
     public string Platform { get; set; } = "archidekt";
 

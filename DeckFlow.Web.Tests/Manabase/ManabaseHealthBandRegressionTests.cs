@@ -73,11 +73,21 @@ public sealed class ManabaseHealthBandRegressionTests
         // runs a surplus no longer drags the verdict. The Avatar deck drops Excellent -> Solid: its worst
         // color still casts a cheap spell just under the bar on curve (a minor note), but no color is
         // source-limited, so it is Solid, not Excellent and never "needs work". No other deck changes band.
-        new("Stale Brago (WU control)", ".manabase-brago-facts.json", "Needs work", "Workable"),
+        //
+        // Re-baselined a SIXTH time for the multi-pip land-choice fix. MissingColorMask treated a color
+        // as satisfied once any on-color land was online, ignoring pip count. For spells with 2+ pips
+        // of the same color, the second and later on-color lands were picked by hand order, yielding
+        // random-land odds (e.g. CC at 30/41 sources cast at 53% vs. Karsten's ~91%).
+        // Counting pips lifts multi-pip castability and lowers sim-required source counts. Stale Brago
+        // rises from Needs work/Workable to Solid/Solid (worst color 65%, max color deficit -1.5).
+        // Marchesa rises from Needs work/Needs work to Solid/Solid with a 9-source surplus (max color
+        // deficit -9.0). Its 11% worst-color spell is curve-limited, not a fixing gap.
+        // No other calibration deck changes band.
+        new("Stale Brago (WU control)", ".manabase-brago-facts.json", "Solid", "Solid"),
         new("Kenrith 5-color rocks", ".manabase-5c-facts.json", "Excellent", "Excellent"),
         new("Meren Golgari ramp/ritual", ".manabase-golgari-facts.json", "Solid", "Solid"),
         new("Avatar - Sokka/Aang", "avatar-facts.json", "Solid", "Solid", IsAssemblyFixture: true),
-        new("Archidekt 23563520 - Marchesa", ".manabase-arch-23563520-facts.json", "Needs work", "Needs work"),
+        new("Archidekt 23563520 - Marchesa", ".manabase-arch-23563520-facts.json", "Solid", "Solid"),
         new("Archidekt 23753514 - graveyard fungus", ".manabase-arch-23753514-facts.json", "Solid", "Solid"),
         new("Archidekt 23638601 - Townos", ".manabase-arch-23638601-facts.json", "Excellent", "Excellent"),
         new("Archidekt 8066726 - The Necrobloom", ".manabase-arch-8066726-facts.json", "Needs work", "Needs work"),
@@ -166,20 +176,27 @@ public sealed class ManabaseHealthBandRegressionTests
     }
 
     [Fact]
-    public async Task HealthBandHeadlineFloor_SevereColorDeficit_StaysNeedsWork()
+    public void HealthBandHeadlineFloor_SevereColorDeficit_StaysNeedsWork()
     {
-        // Marchesa carries a real >2-source color deficit, so the headline floor must NOT promote it.
-        // (Repointed from Stale Brago, which dropped below the severe threshold once the sim drew on
-        // turn 1 — its extra card lifts it into Workable.)
-        CalibrationDeck severe = CalibrationDecks.Single(d => d.Name.StartsWith("Archidekt 23563520", StringComparison.Ordinal));
-        IReadOnlyList<CardFact> facts = await LoadFactsAsync(severe);
-        ManabaseDeck deck = ManabaseClassifier.Classify(facts, isSingleton: true);
-        ManabaseReport report = ManabaseAnalyzer.Analyze(
-            deck, ManabaseMode.Casual, CommanderImportance.Standard,
-            useHealthBandHeadlineFloor: true);
+        // Use a synthetic report so this threshold test does not depend on a real fixture's
+        // simulation margin. The old Necrobloom fixture had a 3.0 deficit against the > 2 cutoff.
+        var severe = new ColorSourceFinding
+        {
+            Color = ManaColor.Black,
+            ActualSources = 20,
+            RequiredSources = 23,
+            DrivingSpell = "Source short",
+            WorstSpell = "Source short",
+            WorstSpellCastPercent = 90,
+        };
 
-        Assert.Contains(report.ColorFindings, f => f.Deficit > 2);
-        Assert.Equal("Needs work", ManabaseDisplay.HealthLabel(report.Health));
+        ManabaseReport off = SyntheticReport(false, false, severe);
+        ManabaseReport on = SyntheticReport(false, true, severe);
+        ManabaseReport boundary = SyntheticReport(false, true, severe with { ActualSources = 21 });
+
+        Assert.Equal(ManabaseHealth.NeedsWork, off.Health);
+        Assert.Equal(ManabaseHealth.NeedsWork, on.Health);
+        Assert.Equal(ManabaseHealth.Workable, boundary.Health);
     }
 
     [Fact]

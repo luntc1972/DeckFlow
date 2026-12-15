@@ -54,6 +54,12 @@ Deploy the legality gate and Commander-only discovery filters. Check boot logs f
 
 Deploy the per-deck table compaction while both schedules remain paused. Check boot logs for each table: if either reports compaction skipped because a lock was busy, restart once and check again. Complete the rollout's read-only schema and disk-headroom checks before continuing. Stop before Step 3 if compaction, schema verification, or headroom verification fails.
 
+## Structured Archidekt labels and retention fingerprints
+
+Schema initialization adds nullable `deck_queue.retention_core_fingerprint` on SQLite and PostgreSQL, including populated queues. Existing rows can keep a null value until refresh. A successful refresh writes the legacy fingerprint alongside the content hash, or updates just the fingerprint when the canonical content is unchanged. When pruning an older row without a fingerprint, retention derives it from the legacy observations and presence rows. Refetch compares the retained hash with the legacy fingerprint computed from the incoming deck.
+
+Canonical facts preserve literal commas in Archidekt labels and count case-insensitive duplicates once per entry. An affected live source replaces its facts on the next refresh, then skips subsequent identical refreshes. Admin URL re-imports replace that URL source's category observations in one transaction and contribute no presence totals.
+
 ## Marker backfill (before Step 3)
 
 The old maintenance count queries timed out. The stored-live marker replaces those queries, but legacy rows must be backfilled before maintenance reads are ready. Preview shows "Maintenance counts wait for the marker backfill. Run Marker backfill first." and returns no counts while it is pending. Drain and Refetch are refused with `marker_backfill_pending`; Purge, Refetch runs, and Web post-harvest retention stop with `MarkerBackfillPending` without changing decks. Keep both harvest schedules paused and wait for any active run to end.

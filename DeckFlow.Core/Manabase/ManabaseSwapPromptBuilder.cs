@@ -120,7 +120,7 @@ public static class ManabaseSwapPromptBuilder
             {
                 int sourceShortfall = ManabaseWording.ApproximateCount(f.Deficit);
                 sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                    $"- {f.Color}: {f.ActualSources:F1} sources vs {f.RequiredSources} needed for \"{f.DrivingSpell}\" (add ~{sourceShortfall})."));
+                    $"- {f.Color}: {f.ActualSources:F1} sources vs {f.RequiredSources} needed for \"{f.DisplayDrivingSpell}\" (add ~{sourceShortfall})."));
             }
         }
 

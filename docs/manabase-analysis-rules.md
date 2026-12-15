@@ -89,8 +89,9 @@ The land-target credit excludes commanders; the draw budget counts commanders an
 
 ### 1.8 Cost reducers & alt/reduced-cost
 - **`DetectCostReducer`** (always-on static generic reducers): needs `(<scope>) spells you cast cost {N} less`; excluded if oracle has "for each / less for / affinity / improvise / convoke / delve / opponent(s)"; amount > 0 — `Cls:938-987`. `ReductionScope` (whole-word): empty→All, instant/sorcery→InstantSorcery, creature→Creature, artifact→Artifact, anything else → dropped — `Cls:1120-1154`.
-- **`DetectSelfCost`** (below-printed cost, most-specific first) — `Cls:994-1062`: free/pitch → "0"; greatest-power reducer (Skullspore Nexus); board-scaling ("costs {1} less for each …") → "0"; evoke cost; suspend cost.
-- **Auto-applied to the analysis**: greatest-power reduction and free/alt-cost (override to "0") — `Cls:149,161-171`. **Suggestion-only** (pre-fills the override box): evoke / suspend / board-scaling — `Cls:157-159`.
+- **`DetectSelfCost`** — `Cls:2039`: detects board-scaling reductions, free/pitch, greatest-power reductions (Skullspore Nexus), evoke, and suspend. For board-scaling reductions it suggests the colored remainder (or `0` with no colored pips).
+- **Auto-applied to the analysis**: greatest-power reduction and free/alt-cost (override to "0") — `Cls:196-218`. Evoke and suspend pre-fill the override box.
+- **Board-scaling self-reducers** such as Blasphemous Act keep their printed mana value and pips for source requirements and driver ranking. Their cast turn depends on a board state the simulator does not model, so they receive no castability row and do not contribute to on-curve percentages, timing-based color findings, or demanding-card advice. A user cost override supplies a concrete cost and restores scoring.
 - `EffectiveTurn`/`GenericReduction` (`MA:411-449`): reduction floors at `max(1, colored pips)`, total generic reduction capped at **2**, reducer applies only when its own MV < the spell's MV and scope matches.
 - **Cost overrides** change a spell's effective MV/pips before analysis but deliberately do **not** touch deck aggregates (land target, avg MV) — "an alt cost changes castability, not the curve" — `MA:213-296`.
 
@@ -189,10 +190,10 @@ count as real lands, §1.4 — so the old `MdfcCommonCredit`/`MdfcMythicCredit` 
 - **Draws every turn including turn 1** (multiplayer — CR 103.8a doesn't apply); by turn N a card has seen 7+N — `CS:988-995`.
 - Prefix window `min(library, 7 + turn + grace + 2)`; only the prefix is shuffled (Fisher-Yates), covering the mulligan look and every draw plus a +2 never-drawn margin — `CS:273, 1762-1771`.
 
-### 4.5 Land play priority (`PlayOneLand`, `CS:1144-1247`)
-- Order: untapped-that-adds-a-missing-color → any untapped → tapped. Missing colors judged only against lands already **online**.
-- **M2**: on a slack turn before the cast turn, a tapped fixer that adds a missing color beats a color-useless untapped land (it comes online next turn, still ≤ cast turn) — `CS:1225-1228`.
-- Tapped land is online **next** turn (`onlineTurn = currentTurn+1`); untapped same turn — `CS:1244`.
+### 4.5 Land play priority (`PlayOneLand`, `CS:1789-1908`)
+- Order: untapped-that-adds-a-missing-color → any untapped → tapped. A color is missing when adding one land of that color would let the **online** lands pay more of the spell's colored pips (`MissingColorMask`, a max pip-to-land matching where each land pays one pip). A W/U dual therefore covers a {W} pip or a {U} pip, never both, so land choice keeps preferring on-color lands until the pips are truly payable. The simulator checks exact payment separately.
+- **M2**: on a slack turn before the cast turn, play the first tapped land in hand that adds a missing color outside the best untapped needed land’s color set. If no untapped land adds a missing color, the first tapped land that adds any missing color takes priority. For example, with {U}{U}{B} and one blue source already online, playing a tapped black source now lets it come online in time while an untapped blue source can supply the second blue pip on the cast turn. The override applies only before the cast turn (`CS:1877-1896`).
+- Tapped land is online **next** turn (`onlineTurn = currentTurn+1`); untapped same turn — `CS:1905`, `CS:2017-2031`.
 - **ConditionalCountLand** (gated by `analysis.manabase.accuracy`, ON in prod): fast / slow / ELD threshold lands are resolved at the moment the land is played, using the trial's own `landsOnBoard` state. The simulator keys this path off the classifier-emitted metadata: when the accuracy bundle is OFF the metadata is absent, so no card enters the `ConditionalCountLand` path.
   - **Fast**: untapped when the trial already has **≤ 2** other lands in play.
   - **Slow**: untapped when the trial already has **≥ 2** other lands in play.

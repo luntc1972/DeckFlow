@@ -1,5 +1,7 @@
 @using System.Globalization
+@using DeckFlow.Core.Content
 @using DeckFlow.Studio.Models
+@using DeckFlow.Studio.Services
 
 <div>
 
@@ -41,15 +43,19 @@
                 </select>
             }
         </div>
+        <div class="pb-3">
+            <label for="creator-profile-display-name">Display name</label>
+            <input id="creator-profile-display-name" type="text" class="form-control" disabled="@Busy" @bind="Model.DisplayName" />
+        </div>
         <div class="mb-3">
-            <label for="creator-profile-username">Username</label>
+            <label for="creator-profile-username">Primary account username</label>
             <input id="creator-profile-username" type="text" class="form-control" disabled="@Busy" autocomplete="off" @bind="Model.Username" />
         </div>
         <div class="mb-3">
-            <label for="creator-profile-platform">Platform</label>
+            <label for="creator-profile-platform">Primary account platform</label>
             <select id="creator-profile-platform" class="form-select" disabled="@Busy" @bind="Model.Platform">
-                <option value="archidekt">archidekt</option>
-                <option value="moxfield">moxfield</option>
+                <option value="@CreatorPlatforms.Archidekt">archidekt</option>
+                <option value="@CreatorPlatforms.Moxfield">moxfield</option>
             </select>
         </div>
         <div class="mb-3">
@@ -58,6 +64,62 @@
         </div>
         <button type="submit" class="btn btn-primary" disabled="@Busy">Run Crawl + Measure</button>
     </form>
+
+    @if (Accounts.Count > 0 || OnAddAccount.HasDelegate)
+    {
+        <section id="creator-profile-accounts" class="card p-3 mb-3" aria-labelledby="creator-profile-accounts-heading">
+            <h2 id="creator-profile-accounts-heading" class="h5 fw-semibold">Accounts</h2>
+            @if (!string.IsNullOrWhiteSpace(AccountError))
+            {
+                <div class="alert alert-danger" role="alert">@AccountError</div>
+            }
+            @if (HasAccountsForCurrentBuilder)
+            {
+                <ul class="list-group mb-3">
+                    @foreach (var account in Accounts)
+                    {
+                        <li class="list-group-item d-flex flex-wrap gap-2 align-items-center">
+                            <span>@($"{account.Platform}: {account.Username}")</span>
+                            @if (account.IsPrimary)
+                            {
+                                <span class="badge text-bg-secondary">Primary</span>
+                            }
+                            @if (account.LastCrawledUtc is { } lastCrawledUtc)
+                            {
+                                <span class="text-muted">Last crawled @(lastCrawledUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)) UTC</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted">Never crawled</span>
+                            }
+                            @if (Accounts.Count > 1)
+                            {
+                                <button type="button" class="btn btn-outline-danger btn-sm ms-auto" disabled="@Busy"
+                                        @onclick="() => OnRemoveAccount.InvokeAsync(account)">Remove</button>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            <div class="row g-2 align-items-end">
+                <div class="col-auto">
+                    <label for="creator-profile-add-platform">Account platform</label>
+                    <select id="creator-profile-add-platform" class="form-select" disabled="@Busy" @bind="_addPlatform">
+                        <option value="@CreatorPlatforms.Archidekt">archidekt</option>
+                        <option value="@CreatorPlatforms.Moxfield">moxfield</option>
+                    </select>
+                </div>
+                <div class="col-auto">
+                    <label for="creator-profile-add-username">Account username</label>
+                    <input id="creator-profile-add-username" type="text" class="form-control" disabled="@Busy" autocomplete="off" @bind="_addUsername" />
+                </div>
+                <div class="col-auto">
+                    <button id="creator-profile-add-account" type="button" class="btn btn-outline-primary" disabled="@Busy"
+                            @onclick="AddAccountAsync">Add account</button>
+                </div>
+            </div>
+        </section>
+    }
 
 @if (Model.Profile is not null)
 {
@@ -91,6 +153,11 @@
     </section>
 }
 
+@if (DeckChangesPending)
+{
+    <p role="status">Deck changes are saved. Run Crawl + Measure to update the measured profile.</p>
+}
+
 @if (Model.Profile?.MeasuredMetrics.Count > 0)
 {
     <section class="card p-3 mb-3" aria-labelledby="creator-profile-metrics">
@@ -118,45 +185,91 @@
     </section>
 }
 
-@if (Model.Report is not null)
+@if (ShowDecks || !string.IsNullOrWhiteSpace(DeckError))
 {
     <section class="card p-3 mb-3" aria-labelledby="creator-profile-decks">
         <h2 id="creator-profile-decks">Decks</h2>
-        <table class="table table-striped">
-            <caption class="sr-only">Deck rows used in the creator tendencies report</caption>
-            <thead>
-                <tr>
-                    <th scope="col">Deck Id</th>
-                    <th scope="col">Deck Name</th>
-                    <th scope="col">Card Count</th>
-                    <th scope="col">Folder Name</th>
-                    <th scope="col">Commanders</th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (Model.Report.Decks.Count == 0)
-                {
-                    <tr>
-                        <td colspan="5">No decks.</td>
-                    </tr>
-                }
-                else
-                {
-                    @foreach (var row in Model.Report.Decks)
-                    {
+        @if (!string.IsNullOrWhiteSpace(DeckError))
+        {
+            <div class="alert alert-danger" role="alert">@DeckError</div>
+        }
+        @if (ShowDecks)
+        {
+            @if (OnAddManualDeck.HasDelegate)
+            {
+                <form class="mb-3" @onsubmit="AddManualDeckAsync" @onsubmit:preventDefault>
+                    <label for="creator-profile-deck-url">Add deck by URL</label>
+                    <input id="creator-profile-deck-url" type="text" class="form-control" disabled="@Busy"
+                           inputmode="url" autocomplete="off" @bind="_deckUrl" />
+                    <button type="submit" class="btn btn-secondary mt-2" disabled="@(Busy || string.IsNullOrWhiteSpace(_deckUrl))">Add deck</button>
+                </form>
+            }
+            <div class="table-responsive">
+                <table class="table table-striped">
+                    <caption class="sr-only">Cached and oversized decks for this builder</caption>
+                    <thead>
                         <tr>
-                            <td data-label="Deck Id"><code>@row.DeckId</code></td>
-                            <td data-label="Deck Name">@(string.IsNullOrWhiteSpace(row.DeckName) ? "—" : row.DeckName)</td>
-                            <td data-label="Card Count">@row.CardCount</td>
-                            <td data-label="Folder Name">@(string.IsNullOrWhiteSpace(row.FolderName) ? "—" : row.FolderName)</td>
-                            <td data-label="Commanders">@(row.Commanders.Count == 0 ? "—" : string.Join(", ", row.Commanders))</td>
+                            <th scope="col" id="creator-profile-deck-include">Include</th>
+                            <th scope="col">Deck</th>
+                            <th scope="col">Platform</th>
+                            <th scope="col">Source</th>
+                            <th scope="col">Cards</th>
+                            <th scope="col">Reason</th>
+                            <th scope="col">Health</th>
+                            <th scope="col">Combos</th>
                         </tr>
-                    }
-                }
-            </tbody>
-        </table>
+                    </thead>
+                    <tbody>
+                        @if (Model.DeckCuration.Count == 0)
+                        {
+                            <tr><td colspan="8">No decks.</td></tr>
+                        }
+                        @for (var rowIndex = 0; rowIndex < Model.DeckCuration.Count; rowIndex++)
+                        {
+                            var row = Model.DeckCuration[rowIndex];
+                            var deckLabelId = $"creator-profile-deck-label-{rowIndex}";
+                            var resetLabelId = $"creator-profile-deck-reset-{rowIndex}";
+                            var removeLabelId = $"creator-profile-deck-remove-{rowIndex}";
+                            var hasDeckName = !string.IsNullOrWhiteSpace(row.DeckName);
+                            <tr @key="(row.Platform, row.DeckId)">
+                                <td data-label="Include">
+                                    <input type="checkbox" aria-labelledby="@($"creator-profile-deck-include {deckLabelId}")"
+                                           disabled="@(Busy || row.IsSkipped)" @bind:get="row.IsCounted"
+                                           @bind:set="(bool included) => SetDeckIncludedAsync(row, included)" />
+                                    @if (row.IncludedOverride.HasValue)
+                                    {
+                                        <button type="button" class="btn btn-secondary btn-sm" disabled="@Busy"
+                                                aria-labelledby="@($"{resetLabelId} {deckLabelId}")"
+                                                @onclick="() => OnSetDeckIncluded.InvokeAsync((row.DeckId, null))"><span id="@resetLabelId">Reset</span></button>
+                                    }
+                                </td>
+                                <td data-label="Deck">
+                                    <span id="@(hasDeckName ? deckLabelId : null)">@(hasDeckName ? row.DeckName : "—")</span>
+                                    <code class="d-block" id="@(hasDeckName ? null : deckLabelId)">@row.DeckId</code>
+                                    @if (row.IsManual)
+                                    {
+                                        <button type="button" class="btn btn-secondary btn-sm" disabled="@Busy"
+                                                aria-labelledby="@($"{removeLabelId} {deckLabelId}")"
+                                                @onclick="() => OnRemoveManualDeck.InvokeAsync(row.DeckId)"><span id="@removeLabelId">Remove</span></button>
+                                    }
+                                </td>
+                                <td data-label="Platform">@(row.Platform ?? "—")</td>
+                                <td data-label="Source">@(row.IsManual ? "manual" : "crawled")</td>
+                                <td data-label="Cards">@row.CardCount</td>
+                                <td data-label="Reason">@row.Reason</td>
+                                <td data-label="Health">@(row.Health?.ToString("0.###", CultureInfo.InvariantCulture))</td>
+                                <td data-label="Combos">@(row.Combos?.ToString("0.###", CultureInfo.InvariantCulture))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     </section>
+}
 
+@if (Model.Report is not null)
+{
     <section class="card p-3 mb-3" aria-labelledby="creator-profile-repeat-cards">
         <h2 id="creator-profile-repeat-cards">Repeat Cards</h2>
         <table class="table table-striped">
@@ -275,6 +388,22 @@
     [Parameter]
     public EventCallback<string> OnCreatorPicked { get; set; }
 
+    /// <summary>Gets or sets the saved accounts for the builder.</summary>
+    [Parameter]
+    public IReadOnlyList<CreatorProfileAccount> Accounts { get; set; } = [];
+
+    /// <summary>Gets or sets the callback for removing a saved account.</summary>
+    [Parameter]
+    public EventCallback<CreatorProfileAccount> OnRemoveAccount { get; set; }
+
+    /// <summary>Gets or sets the callback for adding an account by platform and username.</summary>
+    [Parameter]
+    public EventCallback<(string Platform, string Username)> OnAddAccount { get; set; }
+
+    /// <summary>Gets or sets the error from the latest account operation.</summary>
+    [Parameter]
+    public string? AccountError { get; set; }
+
     [Parameter, EditorRequired]
     public CreatorProfileViewModel Model { get; set; } = new();
 
@@ -283,4 +412,48 @@
 
     [Parameter]
     public bool Busy { get; set; }
+
+    /// <summary>Gets or sets the saved builder whose decks were loaded.</summary>
+    [Parameter]
+    public string? CurationSlug { get; set; }
+
+    /// <summary>Gets or sets an operator-facing error from a deck action or reload.</summary>
+    [Parameter]
+    public string? DeckError { get; set; }
+
+    /// <summary>Gets or sets whether saved deck changes are pending measurement.</summary>
+    [Parameter]
+    public bool DeckChangesPending { get; set; }
+
+    /// <summary>Gets or sets the handler for a change to a deck's inclusion override.</summary>
+    [Parameter]
+    public EventCallback<(string DeckId, bool? Included)> OnSetDeckIncluded { get; set; }
+
+    /// <summary>Gets or sets the handler for adding a deck by URL.</summary>
+    [Parameter]
+    public EventCallback<string> OnAddManualDeck { get; set; }
+
+    /// <summary>Gets or sets the handler for removing a manual deck.</summary>
+    [Parameter]
+    public EventCallback<string> OnRemoveManualDeck { get; set; }
+
+    private string _deckUrl = string.Empty;
+
+    private bool ShowDecks => CurationSlug is null
+        ? Model.DeckCuration.Count > 0
+        : string.Equals(CurationSlug, CreatorProfileLinkService.NormalizeSlug(Model.Slug), StringComparison.OrdinalIgnoreCase);
+
+    private Task AddManualDeckAsync() => OnAddManualDeck.InvokeAsync(_deckUrl);
+
+    private Task SetDeckIncludedAsync(CreatorDeckCurationRow row, bool included)
+        => OnSetDeckIncluded.InvokeAsync(row.CreateSetIncludedCommand(included));
+
+    private string _addPlatform = "archidekt";
+    private string _addUsername = string.Empty;
+
+    // Why: Editing the slug manually leaves the account list loaded for the previous builder until it is refreshed.
+    private bool HasAccountsForCurrentBuilder => Accounts.Count > 0
+        && string.Equals(Accounts[0].Slug, Model.Slug.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private Task AddAccountAsync() => OnAddAccount.InvokeAsync((_addPlatform, _addUsername));
 }

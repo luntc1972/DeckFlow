@@ -71,6 +71,8 @@ public static class CreatorToolsServiceCollectionExtensions
                 creatorDeckCachePath,
                 suppressionStore: provider.GetRequiredService<ICreatorSuppressionStore>(),
                 identityResolver: new Lazy<ICreatorIdentityResolver>(() => provider.GetRequiredService<ICreatorIdentityResolver>())));
+        services.AddSingleton<ICreatorDeckCurationStore>(provider => (CreatorDeckCacheStore)provider.GetRequiredService<ICreatorDeckCacheStore>());
+        services.AddSingleton<ICreatorCardTagCache>(provider => (CreatorDeckCacheStore)provider.GetRequiredService<ICreatorDeckCacheStore>());
         services.AddSingleton<ICreatorProfileSourceStore>(_ =>
             new CreatorProfileSourceStore(
                 creatorDeckCachePath));

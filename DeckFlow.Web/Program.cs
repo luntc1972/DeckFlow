@@ -84,7 +84,7 @@ public partial class Program
             await app.Services.GetRequiredService<IHarvestScheduleStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestUpdateScheduleStore>().EnsureSchemaAsync();
             await app.Services.GetRequiredService<IHarvestThrottleStore>().EnsureSchemaAsync();
-            await app.Services.GetRequiredService<IHarvestMaintenanceRunStore>().EnsureSchemaAsync();
+            await RecoverHarvestMaintenanceAsync(app.Services);
             app.Logger.LogInformation("Harvest store schemas ensured during startup.");
             await ApplyHarvestThrottleRateAsync(app.Services, app.Logger);
 
@@ -209,6 +209,7 @@ public partial class Program
             .Bind(builder.Configuration.GetSection(HarvestHealthOptions.SectionName))
             .ValidateDataAnnotations();
         HarvestRetentionOptions.AddTo(builder.Services, builder.Configuration);
+        CutLabCategoryOptions.AddTo(builder.Services, builder.Configuration);
         RenderDiskHeadroomProbe.AddTo(builder.Services);
         builder.Services.Configure<Microsoft.AspNetCore.Mvc.Razor.RazorViewEngineOptions>(options => options.ViewLocationExpanders.Add(new DeckFlow.Web.Controllers.DeckViewLocationExpander()));
         builder.Services.AddMemoryCache();
@@ -247,6 +248,8 @@ public partial class Program
         builder.Services.AddDeckFlowFeatureFlags();
         builder.Services.AddDeckFlowTools();
         builder.Services.AddDeckFlowHarvest(builder.Environment);
+        builder.Services.Configure<BoardRoleSummaryScheduleOptions>(
+            builder.Configuration.GetSection(BoardRoleSummaryScheduleOptions.SectionName));
         builder.Services.AddDeckFlowAnalytics(builder.Environment);
 
         // Honor X-Forwarded-* headers from the reverse proxy so request.Scheme reflects
@@ -455,6 +458,17 @@ public partial class Program
     /// </summary>
     internal static string DeriveAdminPartitionKey(HttpContext context)
         => "admin:" + ClientIpPartition.Normalize(DeriveCloudflareClientIp(context));
+
+    internal static async Task RecoverHarvestMaintenanceAsync(IServiceProvider services, CancellationToken cancellationToken = default)
+    {
+        var maintenanceRunStore = services.GetRequiredService<IHarvestMaintenanceRunStore>();
+        if (services.GetRequiredService<IBoardRoleSummaryMaintenance>().IsSupported)
+        {
+            await services.GetRequiredService<CategoryKnowledgeRepository>().EnsureSchemaAsync(cancellationToken);
+        }
+        await maintenanceRunStore.EnsureSchemaAsync(cancellationToken);
+        await maintenanceRunStore.ReconcileBoardRoleSummaryAsync(cancellationToken);
+    }
 
     private static bool IsApiPath(PathString path)
         => path.StartsWithSegments("/api") || path.StartsWithSegments("/Admin/api");

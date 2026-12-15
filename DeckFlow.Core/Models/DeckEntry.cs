@@ -26,6 +26,14 @@ public sealed record DeckEntry
     /// <summary>Comma-separated category tags assigned to the card, or <see langword="null"/> if untagged.</summary>
     public string? Category { get; init; }
 
+    /// <summary>
+    /// Gets the individual category labels. Null indicates legacy category text, and an empty list indicates no labels.
+    /// </summary>
+    public IReadOnlyList<string>? CategoryLabels { get; init; }
+
+    /// <summary><see langword="true"/> for a non-deck card such as a token, emblem, or art-series card.</summary>
+    public bool IsNonDeckCard { get; init; }
+
     /// <summary><see langword="true"/> if the card is marked as a foil printing.</summary>
     public bool IsFoil { get; init; }
 }

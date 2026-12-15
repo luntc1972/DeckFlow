@@ -133,6 +133,9 @@ public sealed class CategoryArchiveTests
     [Fact]
     public Task FaultMidUnarchive_RollsBackAll() => WithArchiveSqliteAsync("fault");
 
+    [Fact]
+    public Task Reentry_DriftedArchiveTotal_DeletesExhaustedRow() => WithArchiveSqliteAsync("drifted-total");
+
     internal static async Task VerifyReentryAsync(DbConnection connection, RelationalDatabaseConnection info, string scenario)
     {
         var repository = new CategoryKnowledgeRepository(info);
@@ -165,6 +168,14 @@ public sealed class CategoryArchiveTests
         await repository.MarkDeckProcessedAsync("719", "Test Commander", skip: false);
         var id = await connection.QuerySingleAsync<long>("SELECT id FROM deck_queue WHERE deck_id = '719';");
         Assert.Equal(1, await repository.RemoveStoredDecksAsync([(id, DeckSkipReasons.Retention)]));
+        if (scenario == "drifted-total")
+        {
+            Assert.Equal(1, await connection.ExecuteAsync("UPDATE card_deck_totals_archive SET deck_count = 0 WHERE board = 'mainboard';"));
+            await DeckCategoryCacheWriter.ReplaceDeckEntriesAsync(repository, source, entries);
+            Assert.Equal(0, await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM card_deck_totals_archive WHERE board = 'mainboard';"));
+            Assert.Equal(0, await connection.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM deck_category_archive_manifest WHERE deck_queue_id = @id;", new { id }));
+            return;
+        }
         if (scenario == "canonical")
         {
             // Why: a recorded key that today's canonicalizer would not produce proves exact reversal.
@@ -434,6 +445,12 @@ public sealed class CategoryArchiveTests
     [Fact]
     public Task UrlImport_NonArchivedDeck_MatchesControllerWrites() => WithArchiveSqliteAsync("url-happy");
 
+    [Fact]
+    public Task UrlImport_CommaCorrectionReplacesOnlySourceObservations() => WithArchiveSqliteAsync("url-comma-reimport");
+
+    [Fact]
+    public Task RetentionFingerprintSchema_FreshAndPopulatedQueue() => WithArchiveSqliteAsync("fingerprint-schema");
+
     internal static async Task VerifyUrlImportAsync(DbConnection connection, RelationalDatabaseConnection info, string scenario)
     {
         var cancellationToken = CancellationToken.None;
@@ -447,6 +464,43 @@ public sealed class CategoryArchiveTests
             new() { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "SIDEBOARD", Category = "Artifact" }
         ];
         const string source = "archidekt_url:https://archidekt.com/decks/719";
+        if (scenario == "url-comma-reimport")
+        {
+            const string facts = """
+                SELECT o.category, o.count, o.deck_count
+                FROM card_category_observations o JOIN sources s ON s.id = o.source_id
+                WHERE s.source = @source ORDER BY o.category;
+                """;
+            var legacy = entries[0] with { Category = "Tokens, Copy" };
+            Assert.False((await repository.PersistUrlImportDeckAsync("719", source, [legacy], cancellationToken)).Archived);
+            Assert.Equal(new[] { ("Copy", 2, 1), ("Tokens", 2, 1) },
+                await connection.QueryAsync<(string Category, int Quantity, int DeckCount)>(facts, new { source }));
+            const string otherSource = "archidekt_url:https://archidekt.com/decks/other";
+            Assert.False((await repository.PersistUrlImportDeckAsync("other", otherSource, [legacy with { Category = "Copy" }], cancellationToken)).Archived);
+
+            var corrected = legacy with { CategoryLabels = ["Tokens, Copy"] };
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                Assert.False((await repository.PersistUrlImportDeckAsync("719", source, [corrected], cancellationToken)).Archived);
+                Assert.Equal(("Tokens, Copy", 2, 1),
+                    Assert.Single(await connection.QueryAsync<(string Category, int Quantity, int DeckCount)>(facts, new { source })));
+            }
+
+            Assert.Equal(("Copy", 2, 1),
+                Assert.Single(await connection.QueryAsync<(string Category, int Quantity, int DeckCount)>(facts, new { source = otherSource })));
+            Assert.Equal(new[] { ("Copy", 1), ("Tokens, Copy", 1) },
+                await connection.QueryAsync<(string Category, int ObservationRows)>(
+                    "SELECT category, observation_rows FROM card_category_summary ORDER BY category;"));
+            Assert.Empty(await connection.QueryAsync<int>("SELECT 1 FROM card_deck_totals;"));
+
+            Assert.False((await repository.PersistUrlImportDeckAsync("719", source, [corrected with { CategoryLabels = [] }], cancellationToken)).Archived);
+            Assert.Empty(await connection.QueryAsync<(string Category, int Quantity, int DeckCount)>(facts, new { source }));
+            Assert.Equal(("Copy", 1), Assert.Single(await connection.QueryAsync<(string Category, int ObservationRows)>(
+                "SELECT category, observation_rows FROM card_category_summary;")));
+            Assert.Empty(await connection.QueryAsync<int>("SELECT 1 FROM card_deck_totals;"));
+            return;
+        }
+
         if (scenario == "url-happy")
         {
             var counts = new Dictionary<(string Name, string Category, string Board), int>();
@@ -572,8 +626,30 @@ public sealed class CategoryArchiveTests
         }
     }
 
+    private static async Task VerifyRetentionFingerprintSchemaAsync(DbConnection connection, RelationalDatabaseConnection info)
+    {
+        const string fingerprint = "SELECT retention_core_fingerprint FROM deck_queue WHERE deck_id = 'legacy';";
+        var repository = new CategoryKnowledgeRepository(info);
+        await repository.EnsureSchemaAsync();
+        await repository.AddDeckIdsAsync(["legacy"]);
+        Assert.Null(await connection.QuerySingleAsync<string?>(fingerprint));
+
+        // Why: recreate the pre-T1 column layout while preserving the populated queue.
+        await connection.ExecuteAsync("ALTER TABLE deck_queue DROP COLUMN retention_core_fingerprint;");
+        await new CategoryKnowledgeRepository(info).EnsureSchemaAsync();
+        Assert.Null(await connection.QuerySingleAsync<string?>(fingerprint));
+        await connection.ExecuteAsync("UPDATE deck_queue SET retention_core_fingerprint = 'retained-value' WHERE deck_id = 'legacy';");
+        await new CategoryKnowledgeRepository(info).EnsureSchemaAsync();
+        Assert.Equal("retained-value", await connection.QuerySingleAsync<string?>(fingerprint));
+    }
+
     internal static async Task VerifyDrainAsync(DbConnection connection, RelationalDatabaseConnection info, string scenario)
     {
+        if (scenario == "fingerprint-schema")
+        {
+            await VerifyRetentionFingerprintSchemaAsync(connection, info);
+            return;
+        }
         if (scenario is "reject-url" or "reject-harvest" or "stale-purge" or "stale-reset")
         {
             await VerifyArchiveRejectionAsync(connection, info, scenario);
@@ -589,7 +665,7 @@ public sealed class CategoryArchiveTests
             await VerifyArchivedPurgeAsync(connection, info, scenario);
             return;
         }
-        if (scenario is "reentry" or "canonical" or "remove" or "fault")
+        if (scenario is "reentry" or "canonical" or "remove" or "fault" or "drifted-total")
         {
             await VerifyReentryAsync(connection, info, scenario);
             return;

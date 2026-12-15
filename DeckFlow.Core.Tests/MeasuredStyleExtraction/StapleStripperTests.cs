@@ -168,8 +168,8 @@ public sealed class StapleStripperTests
     {
         var samples = new[]
         {
-            Sample("deck-1", "trusted", Enumerable.Range(1, 20).Select(index => Entry($"Card {index}")).ToArray()),
-            Sample("deck-2", "trusted", Enumerable.Range(1, 19).Select(index => Entry($"Card {index}")).Append(Entry("Card 21")).ToArray()),
+            Sample("deck-1", 100, "trusted", Enumerable.Range(1, 20).Select(index => Entry($"Card {index}")).ToArray()),
+            Sample("deck-2", 100, "trusted", Enumerable.Range(1, 19).Select(index => Entry($"Card {index}")).Append(Entry("Card 21")).ToArray()),
         };
 
         var flagged = StapleStripper.FlagNearPrecons(samples);
@@ -179,12 +179,27 @@ public sealed class StapleStripperTests
     }
 
     [Fact]
+    public void FlagNearPrecons_UndersizedDeckDoesNotFlagLaterDeck()
+    {
+        var cards = Enumerable.Range(1, 100).Select(index => Entry($"Card {index}")).ToArray();
+        var samples = new[]
+        {
+            Sample("draft", cards[..89]),
+            Sample("finished", cards),
+        };
+
+        var flagged = StapleStripper.FlagNearPrecons(samples);
+
+        Assert.Equal(samples, flagged.ToArray());
+    }
+
+    [Fact]
     public void FlagNearPrecons_DoesNotRemarkAtExactlySeventyPercentOverlap()
     {
         var samples = new[]
         {
-            Sample("deck-1", "trusted", Enumerable.Range(1, 21).Select(index => Entry($"Card {index}")).ToArray()),
-            Sample("deck-2", "trusted", Enumerable.Range(1, 21).Select(index => Entry($"Card {index}")).Concat(Enumerable.Range(22, 9).Select(index => Entry($"Card {index}"))).ToArray()),
+            Sample("deck-1", 100, "trusted", Enumerable.Range(1, 21).Select(index => Entry($"Card {index}")).ToArray()),
+            Sample("deck-2", 100, "trusted", Enumerable.Range(1, 21).Select(index => Entry($"Card {index}")).Concat(Enumerable.Range(22, 9).Select(index => Entry($"Card {index}"))).ToArray()),
         };
 
         var flagged = StapleStripper.FlagNearPrecons(samples);
@@ -197,8 +212,8 @@ public sealed class StapleStripperTests
     {
         var samples = new[]
         {
-            Sample("deck-1", "trusted", Enumerable.Range(1, 16).Select(index => Entry($"Card {index}")).Concat(Enumerable.Range(17, 3).Select(index => Entry($"Left {index}"))).Append(Entry("Commander's Sphere")).ToArray()),
-            Sample("deck-2", "trusted", Enumerable.Range(1, 16).Select(index => Entry($"Card {index}")).Concat(Enumerable.Range(17, 3).Select(index => Entry($"Right {index}"))).Append(EntryWithNormalizedName("Commander's Sphere", string.Empty)).ToArray()),
+            Sample("deck-1", 100, "trusted", Enumerable.Range(1, 16).Select(index => Entry($"Card {index}")).Concat(Enumerable.Range(17, 3).Select(index => Entry($"Left {index}"))).Append(Entry("Commander's Sphere")).ToArray()),
+            Sample("deck-2", 100, "trusted", Enumerable.Range(1, 16).Select(index => Entry($"Card {index}")).Concat(Enumerable.Range(17, 3).Select(index => Entry($"Right {index}"))).Append(EntryWithNormalizedName("Commander's Sphere", string.Empty)).ToArray()),
         };
 
         var flagged = StapleStripper.FlagNearPrecons(samples);
@@ -211,8 +226,8 @@ public sealed class StapleStripperTests
     {
         var samples = new[]
         {
-            Sample("deck-1", Entry("Card A")),
-            Sample("deck-2", Entry("Card A")),
+            Sample("deck-1", Entry("Card A", 100)),
+            Sample("deck-2", Entry("Card A", 100)),
         };
 
         var flagged = StapleStripper.FlagNearPrecons(samples);

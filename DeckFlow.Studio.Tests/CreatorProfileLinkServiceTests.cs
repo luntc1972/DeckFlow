@@ -8,6 +8,47 @@ namespace DeckFlow.Studio.Tests;
 
 public sealed class CreatorProfileLinkServiceTests
 {
+    /// <summary>Verifies that link metadata includes the primary and secondary accounts.</summary>
+    [Fact]
+    public async Task GetLinksAsync_TwoAccounts_ReturnsBoth()
+    {
+        var sources = new FakeCreatorProfileSourceStore();
+        sources.Sources["alice"] = new CreatorProfileSource
+        {
+            Slug = "alice",
+            Platform = "archidekt",
+            ProfileUsername = "alice",
+            UpdatedUtc = DateTimeOffset.UnixEpoch,
+        };
+        await sources.AddAccountAsync(new CreatorProfileAccount
+        {
+            Slug = "alice",
+            Platform = "moxfield",
+            Username = "alice2",
+            AddedUtc = DateTimeOffset.UnixEpoch,
+        });
+        var service = new CreatorProfileLinkService(sources, new CreatorStyleTestStore(), NullLogger<CreatorProfileLinkService>.Instance);
+
+        var link = Assert.Single(await service.GetLinksAsync(["alice"])).Value;
+
+        Assert.True(link.HasSavedSource);
+        Assert.Equal("archidekt", link.Platform);
+        Assert.Equal("alice", link.Username);
+        Assert.Collection(link.Accounts,
+            primary =>
+            {
+                Assert.Equal("archidekt", primary.Platform);
+                Assert.Equal("alice", primary.Username);
+                Assert.True(primary.IsPrimary);
+            },
+            secondary =>
+            {
+                Assert.Equal("moxfield", secondary.Platform);
+                Assert.Equal("alice2", secondary.Username);
+                Assert.False(secondary.IsPrimary);
+            });
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

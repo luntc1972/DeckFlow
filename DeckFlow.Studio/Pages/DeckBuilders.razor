@@ -1,0 +1,48 @@
+@page "/deck-builders"
+@inherits StudioCancellableComponentBase
+@using System.Globalization
+
+<PageTitle>Deck Builders</PageTitle>
+
+<h1>Deck Builders</h1>
+
+@if (_loadFailed)
+{
+    <p class="alert alert-danger" role="alert">Could not load deck builders.</p>
+}
+else if (_rows is null)
+{
+    <p role="status">Loading deck builders…</p>
+}
+else if (_rows.Count == 0)
+{
+    <p>No deck builders yet. <a href="creator-profile">Run a profile</a> to add one.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Accounts</th>
+                    <th scope="col">Decks</th>
+                    <th scope="col">Included</th>
+                    <th scope="col">Last crawled</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in _rows)
+                {
+                    <tr>
+                        <td><a href="@($"creator-profile?slug={Uri.EscapeDataString(row.Builder.Slug)}")">@(string.IsNullOrWhiteSpace(row.Builder.DisplayName) ? row.Builder.Slug : row.Builder.DisplayName)</a></td>
+                        <td>@(string.Join(", ", row.Builder.Accounts.Select(account => $"{account.Platform}: {account.Username}")))</td>
+                        <td>@row.DeckCount</td>
+                        <td data-label="Included">@row.IncludedCount</td>
+                        <td data-label="Last crawled">@(row.Builder.LastCrawledUtc?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture) ?? "never")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

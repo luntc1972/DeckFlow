@@ -163,6 +163,47 @@ public sealed class CategoryKnowledgeApiControllerTests
         OkBody<IReadOnlyDictionary<string, int>>(afterFailure.Result);
     }
 
+    [Theory]
+    [InlineData(null, null, null, 5, 0.15, 3)]
+    [InlineData(4, 0.25, 2, 4, 0.25, 2)]
+    public async Task PostBoardRolesForNamesAsync_ForwardsBoardAndThresholds(
+        int? minDecks, double? minShare, int? maxRoles, int expectedDecks, double expectedShare, int expectedMax)
+    {
+        var role = new BoardCategoryRole("draw", 5, 20);
+        var reader = new FakeCategoryKnowledgeReader
+        {
+            BoardRoles = new Dictionary<string, IReadOnlyList<BoardCategoryRole>> { ["Sol Ring"] = [role] }
+        };
+        var request = new BoardRolesForNamesRequest(["Sol Ring", "Missing Card"], "sideboard", minDecks, minShare, maxRoles);
+
+        var result = await CreateController(reader).PostBoardRolesForNamesAsync(request);
+
+        var roles = OkBody<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(result.Result);
+        Assert.Equal(role, Assert.Single(roles["Sol Ring"]));
+        Assert.Empty(roles["Missing Card"]);
+        Assert.Equal("sideboard", reader.LastBoardFilter);
+        var options = Assert.IsType<CategoryLookupOptions>(reader.LastLookupOptions);
+        Assert.Equal(expectedDecks, options.MinimumDistinctDecks);
+        Assert.Equal(expectedShare, options.MinimumRoleShare);
+        Assert.Equal(expectedMax, options.MaximumRolesPerCard);
+    }
+
+    [Theory]
+    [InlineData("", 5, 0.15, 3)]
+    [InlineData("mainboard", 0, 0.15, 3)]
+    [InlineData("mainboard", 5, 1.01, 3)]
+    [InlineData("mainboard", 5, 0.15, 0)]
+    public async Task PostBoardRolesForNamesAsync_InvalidBoardOrThreshold_Returns400(string board, int minDecks, double minShare, int maxRoles)
+    {
+        var reader = new FakeCategoryKnowledgeReader();
+        var request = new BoardRolesForNamesRequest(["Sol Ring"], board, minDecks, minShare, maxRoles);
+
+        var result = await CreateController(reader).PostBoardRolesForNamesAsync(request);
+
+        Assert.Equal(400, Assert.IsAssignableFrom<ObjectResult>(result.Result).StatusCode);
+        Assert.Null(reader.LastLookupOptions);
+    }
+
     [Fact]
     public async Task PostCategoriesForNamesAsync_BothOptions_UsesOptionsOverload()
     {
@@ -200,17 +241,19 @@ public sealed class CategoryKnowledgeApiControllerTests
     }
 
     [Fact]
-    public void Controller_OnlyNonGetActionIsCategoriesForNamesLookup()
+    public void Controller_OnlyNonGetActionsAreReadOnlyBatchLookups()
     {
         var nonGet = typeof(CategoryKnowledgeApiController)
             .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
             .Select(method => method.GetCustomAttribute<HttpMethodAttribute>())
-            .Where(attribute => attribute is not null && !attribute.HttpMethods.SequenceEqual(new[] { "GET" }))
+            .OfType<HttpMethodAttribute>()
+            .Where(attribute => !attribute.HttpMethods.SequenceEqual(new[] { "GET" }))
             .ToList();
 
-        var post = Assert.Single(nonGet);
-        Assert.Equal(new[] { "POST" }, post!.HttpMethods);
-        Assert.Equal(CategoryKnowledgeApiRoutes.CategoriesForNames, post.Template);
+        Assert.All(nonGet, action => Assert.Equal(new[] { "POST" }, action.HttpMethods));
+        Assert.Equal(
+            new[] { CategoryKnowledgeApiRoutes.BoardRolesForNames, CategoryKnowledgeApiRoutes.CategoriesForNames },
+            nonGet.Select(action => action.Template).OrderBy(template => template, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -240,6 +283,33 @@ public sealed class CategoryKnowledgeApiControllerTests
 
         var afterRelease = await CreateController(reader, throttle).GetCommanderCategoryDeckCountsAsync("Atraxa, Praetors' Voice");
         OkBody<IReadOnlyDictionary<string, int>>(afterRelease.Result);
+    }
+
+    [Fact]
+    public async Task PostBoardRolesForNamesAsync_SharesCommanderThrottle()
+    {
+        var blocker = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new FakeCategoryKnowledgeReader { CommanderQueryBlocker = blocker.Task };
+        var throttle = new CommanderQueryThrottle(1, TimeSpan.FromMilliseconds(100));
+        var commander = CreateController(reader, throttle).GetCommanderRowsAsync("Atraxa, Praetors' Voice");
+        var request = new BoardRolesForNamesRequest(["Sol Ring"], "mainboard");
+
+        try
+        {
+            Assert.Equal(1, reader.CommanderQueriesEntered);
+            var result = await CreateController(reader, throttle).PostBoardRolesForNamesAsync(request);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<StatusCodeResult>(result.Result).StatusCode);
+            Assert.Null(reader.LastBoardFilter);
+        }
+        finally
+        {
+            blocker.SetResult();
+            await commander;
+        }
+
+        var afterRelease = await CreateController(reader, throttle).PostBoardRolesForNamesAsync(request);
+        OkBody<IReadOnlyDictionary<string, IReadOnlyList<BoardCategoryRole>>>(afterRelease.Result);
+        Assert.Equal("mainboard", reader.LastBoardFilter);
     }
 
     [Fact]

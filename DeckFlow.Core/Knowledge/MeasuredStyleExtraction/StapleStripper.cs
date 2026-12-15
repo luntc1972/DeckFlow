@@ -9,6 +9,16 @@ namespace DeckFlow.Core.Knowledge.MeasuredStyleExtraction;
 public static class StapleStripper
 {
     internal const int MaxDeckSize = 105;
+    internal const string NearPreconMarker = "near-precon";
+
+    // Why: Commander decks have 100 cards. Below 90, the commander and mainboard quantities
+    // indicate an unfinished list. Sideboard, maybeboard, and other optional boards do not count.
+    internal const int MinDeckSize = 90;
+    internal const string UndersizedMarker = "undersized";
+
+    /// <summary>Determines whether a deck has too few cards to count as a finished list.</summary>
+    internal static bool IsUndersized(int cardCount) => cardCount < MinDeckSize;
+
     // Why: 0.70 Jaccard is a conservative cut for near-precon detection - high enough that two
     // genuinely distinct decks in the same archetype are not merged, low enough to catch reprints.
     private const double NearPreconJaccardThreshold = 0.70;
@@ -48,13 +58,17 @@ public static class StapleStripper
             {
                 if (ComputeJaccard(currentSet, priorSet) > NearPreconJaccardThreshold)
                 {
-                    confidenceMarker = "near-precon";
+                    confidenceMarker = NearPreconMarker;
                     break;
                 }
             }
 
             flagged.Add(sample with { ConfidenceMarker = confidenceMarker });
-            cardSets.Add(currentSet);
+            // Why: An unfinished deck must not cause a later deck to be excluded as a near-precon.
+            if (!IsUndersized(sample.CardCount))
+            {
+                cardSets.Add(currentSet);
+            }
         }
 
         return flagged;

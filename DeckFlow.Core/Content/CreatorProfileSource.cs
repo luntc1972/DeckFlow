@@ -17,6 +17,9 @@ public sealed record CreatorProfileSource
     /// <summary>Optional canonical creator profile URL.</summary>
     public string? ProfileUrl { get; init; }
 
+    /// <summary>The builder's optional display name.</summary>
+    public string? DisplayName { get; init; }
+
     /// <summary>Curated Archidekt parent-folder weights keyed by <c>parentFolderId</c>.</summary>
     public IReadOnlyDictionary<int, double> FolderWeights { get; init; } = new Dictionary<int, double>();
 
