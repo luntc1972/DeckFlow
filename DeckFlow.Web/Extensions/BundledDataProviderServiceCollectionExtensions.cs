@@ -45,6 +45,9 @@ public static class BundledDataProviderServiceCollectionExtensions
         services.AddSingleton<ICommanderStapleProvider>(sp => new CommanderStapleProvider(
             CommanderStapleProvider.DataFilePathFor(getContentRootPath(sp)),
             sp.GetService<ILogger<CommanderStapleProvider>>()));
+        services.AddSingleton<IOracleTagRoleIndexProvider>(sp => new OracleTagRoleIndexProvider(
+            OracleTagRoleIndexProvider.DataFilePathFor(getContentRootPath(sp)),
+            sp.GetService<ILogger<OracleTagRoleIndexProvider>>()));
         return services;
     }
 }

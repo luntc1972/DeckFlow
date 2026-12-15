@@ -63,6 +63,27 @@ public sealed partial class NonDeckCardFactPurgeTests
     [Fact]
     public Task SQLite_ArchiveAndLivePurge_DryRunApplyAndRepeat() => WithDatabaseAsync(false, VerifyPurgeAsync);
 
+    [Fact]
+    public Task SQLite_ProgressPreservesReportAndFollowsPurgeOrder() => WithDatabaseAsync(false, async (connection, info, directory) =>
+    {
+        await SeedPurgeAsync(connection, info);
+        var lists = LoadLists(directory);
+        var expected = await new NonDeckCardFactPurge(info).RunAsync(connection, lists, NonDeckCardFactPurgeMode.DryRun);
+        var messages = new List<string>();
+        var purge = new NonDeckCardFactPurge(info) { Progress = messages.Add };
+
+        var report = await purge.RunAsync(connection, lists, NonDeckCardFactPurgeMode.DryRun);
+
+        string[] phases = ["Reading eligibility", "Reading decks for fingerprints", "Scanning archive manifests", "Rolling back (dry run)"];
+        Assert.NotEmpty(messages);
+        Assert.Equal(phases, messages.Where(message => phases.Contains(message)));
+        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(report));
+
+        messages.Clear();
+        await purge.RunAsync(connection, lists, NonDeckCardFactPurgeMode.Apply, expected);
+        Assert.Contains("Committing", messages);
+    });
+
     /// <summary>Verifies dry-run, apply, and repeat behavior for archive and live purges on PostgreSQL.</summary>
     [CreatorSuppressionPostgresFact]
     public Task Postgres_ArchiveAndLivePurge_DryRunApplyAndRepeat() => WithDatabaseAsync(true, VerifyPurgeAsync);
@@ -74,6 +95,16 @@ public sealed partial class NonDeckCardFactPurgeTests
     /// <summary>Verifies rollback after report drift or a phase-four failure on PostgreSQL.</summary>
     [CreatorSuppressionPostgresFact]
     public Task Postgres_DriftAndPhaseFourFailureRollBack() => WithDatabaseAsync(true, VerifyRollbackAsync);
+
+    /// <summary>Verifies the original phase-four failure survives a failed rollback on SQLite.</summary>
+    [Fact]
+    public Task SQLite_RunAsync_WhenRollbackFailsAfterFault_RethrowsOriginalException() =>
+        WithDatabaseAsync(false, VerifyRollbackFailureAsync);
+
+    /// <summary>Verifies the original phase-four failure survives a failed rollback on PostgreSQL.</summary>
+    [CreatorSuppressionPostgresFact]
+    public Task Postgres_RunAsync_WhenRollbackFailsAfterFault_RethrowsOriginalException() =>
+        WithDatabaseAsync(true, VerifyRollbackFailureAsync);
 
     private static async Task VerifyEligibilityAsync(DbConnection connection, RelationalDatabaseConnection info, string directory)
     {
@@ -229,6 +260,30 @@ public sealed partial class NonDeckCardFactPurgeTests
             Assert.Equal(0, counts.Updated);
             Assert.Equal(0, counts.Deleted);
         });
+    }
+
+    private static async Task VerifyRollbackFailureAsync(DbConnection connection, RelationalDatabaseConnection info, string directory)
+    {
+        await SeedPurgeAsync(connection, info);
+        var lists = LoadLists(directory);
+        var purge = new NonDeckCardFactPurge(info);
+        var validReport = await purge.RunAsync(connection, lists, NonDeckCardFactPurgeMode.DryRun);
+        var fault = new InvalidOperationException("P4 fault after connection loss");
+        var messages = new List<string>();
+        var faultingPurge = new NonDeckCardFactPurge(info)
+        {
+            BeforeQualifiedPurge = () =>
+            {
+                connection.Close();
+                throw fault;
+            },
+            Progress = messages.Add,
+        };
+
+        var surfaced = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            faultingPurge.RunAsync(connection, lists, NonDeckCardFactPurgeMode.Apply, validReport));
+        Assert.Same(fault, surfaced);
+        Assert.Single(messages, message => message.StartsWith("Rollback failed: ", StringComparison.Ordinal));
     }
 
     private static async Task VerifyRollbackAsync(DbConnection connection, RelationalDatabaseConnection info, string directory)

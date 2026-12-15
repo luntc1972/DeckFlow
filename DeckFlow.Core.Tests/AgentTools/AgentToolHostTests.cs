@@ -45,6 +45,21 @@ public sealed class AgentToolHostTests : IDisposable
         Assert.NotNull(services.GetRequiredService<IManabaseRunService>());
     }
 
+    [Theory]
+    [InlineData(AgentKnowledgeSource.Prod)]
+    [InlineData(AgentKnowledgeSource.Local)]
+    public async Task Build_ResolvesCutLabAnalysisContextBuilderAndOracleTagRoleIndexProvider(AgentKnowledgeSource source)
+    {
+        await CreateKnowledgeAsync();
+        using var provider = AgentToolHost.Build(Options(source));
+        using var scope = provider.CreateScope();
+        var services = scope.ServiceProvider;
+
+        Assert.NotNull(services.GetRequiredService<ICutLabAnalysisContextBuilder>());
+        var oracleTagRoleIndex = services.GetRequiredService<IOracleTagRoleIndexProvider>();
+        Assert.Same(oracleTagRoleIndex, provider.GetRequiredService<IOracleTagRoleIndexProvider>());
+    }
+
     [Fact]
     public void Build_Prod_RegistersNoCategoryKnowledgeRepository()
     {

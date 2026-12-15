@@ -1,10 +1,7 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using DeckFlow.CLI.ScryfallBulk;
-using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.OracleTags;
 using DeckFlow.Web.Services.CutLab;
@@ -17,19 +14,19 @@ internal static class OracleTagShadowReportCommandRunner
     internal const string Limitation = "Hand roles are single-card CutLabRoleAssigner.AssignRoles output in cEDH mode; pool-aware passes (CutLabEnablersPass, CutLabTokenRampPass, CutLabComboWinconPass) and crowd categories are excluded.";
 
     public static async Task<int> RunAsync(string indexPath, string? mapPath, string staplesPath,
-        string outputDirectory, string cacheDirectory, bool refresh, int examples)
+        string outputDirectory, string cacheDirectory, bool refresh, int examples, bool offline = false)
     {
         var services = new ServiceCollection();
         services.AddScryfallBulkPipeline();
         using var provider = services.BuildServiceProvider();
         return await RunAsync(indexPath, mapPath, staplesPath, outputDirectory, cacheDirectory, refresh,
             examples, provider.GetRequiredService<IScryfallBulkDataClient>(), Console.Out, Console.Error,
-            CancellationToken.None);
+            CancellationToken.None, offline);
     }
 
     internal static async Task<int> RunAsync(string indexPath, string? mapPath, string staplesPath,
         string outputDirectory, string cacheDirectory, bool refresh, int examples,
-        IScryfallBulkDataClient client, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken)
+        IScryfallBulkDataClient client, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken, bool offline = false)
     {
         if (examples < 0 || new[] { indexPath, staplesPath, outputDirectory, cacheDirectory }.Any(string.IsNullOrWhiteSpace)
             || mapPath is not null && string.IsNullOrWhiteSpace(mapPath))
@@ -40,6 +37,7 @@ internal static class OracleTagShadowReportCommandRunner
 
         string markdown;
         string csv;
+        string sample;
         try
         {
             var provider = new OracleTagRoleIndexProvider(indexPath);
@@ -53,53 +51,91 @@ internal static class OracleTagShadowReportCommandRunner
             var index = provider.Index!;
             if (index.MapVersion != map.Version)
             {
-                stderr.WriteLine($"Index map version {index.MapVersion} differs from map version {map.Version}.");
+                stderr.WriteLine($"Index map version {index.MapVersion} differs from map version {map.Version}. Rebuild the index.");
                 return 2;
             }
 
-            var mapped = map.Entries.Select(entry => entry.RoleKey).Distinct(StringComparer.Ordinal).ToArray();
-            if (mapped.Any(role => !CutLabRoleKeys.Scorable.Contains(role)))
+            string tagPath;
+            string tagsUpdatedAt;
+            try
             {
-                stderr.WriteLine("Role map contains an invalid role key.");
+                (tagPath, tagsUpdatedAt) = await ScryfallBulkCache.ReadCachedAsync("oracle_tags", cacheDirectory, cancellationToken);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException)
+            {
+                stderr.WriteLine($"{exception.Message} Rebuild the index.");
                 return 2;
             }
+
+            if (!string.Equals(tagsUpdatedAt, index.SourceUpdatedAt, StringComparison.Ordinal))
+            {
+                stderr.WriteLine("Cached oracle_tags updated_at differs from index sourceUpdatedAt. Rebuild the index.");
+                return 2;
+            }
+
+            List<OracleCardBulkReader.Card>? cachedCards = null;
+            Dictionary<Guid, OracleTagCardFacts>? cardFacts = null;
+            var cardsUpdatedAt = "";
+            if (map.RoleFilters.Count > 0)
+            {
+                var (cardsPath, updatedAt) = await ScryfallBulkCache.GetAsync(client, "oracle_cards",
+                    cacheDirectory, refresh, offline, cancellationToken);
+                cardsUpdatedAt = updatedAt;
+                cachedCards = [];
+                cardFacts = [];
+                await foreach (var card in OracleCardBulkReader.ReadAsync(cardsPath, cancellationToken))
+                {
+                    cachedCards.Add(card);
+                    cardFacts[card.OracleId] = card.ToFacts();
+                }
+            }
+
+            var tags = OracleTagBulkParser.ParseGzipFile(tagPath);
+            var attribution = OracleTagRoleIndexBuilder.BuildAttribution(tags, map, CutLabRoleKeys.Scorable, cardFacts);
+            if (attribution.Sources.Count != index.Roles.Count || index.Roles.Any(card =>
+                    !attribution.Sources.TryGetValue(card.Key, out var roles) ||
+                    !roles.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(card.Value)))
+            {
+                stderr.WriteLine("Recomputed oracle tag roles differ from the index. Rebuild the index.");
+                return 2;
+            }
+
+            var slugs = tags.ToDictionary(tag => tag.Id, tag => tag.Slug);
+            var mapped = map.GetMappedRoles();
             var staples = await ReadStaplesAsync(staplesPath, cancellationToken);
-            var (path, entry) = await ScryfallBulkCache.EnsureAsync(client, "oracle_cards", cacheDirectory,
-                refresh, cancellationToken);
             var commanderCards = new List<OracleTagShadowCard>();
             var stapleCards = new List<OracleTagShadowCard>();
             var bulkCount = 0;
-            await using (var file = File.OpenRead(path))
-            await using (var gzip = new GZipStream(file, CompressionMode.Decompress))
-            using (var reader = new StreamReader(gzip))
+
+            void AddCard(OracleCardBulkReader.Card bulkCard)
             {
-                while (await reader.ReadLineAsync(cancellationToken) is { } line)
+                bulkCount++;
+                var staple = staples.Contains(bulkCard.Name);
+                if (!bulkCard.CommanderLegal && !staple) return;
+
+                var data = bulkCard.Data;
+                var card = new OracleTagShadowCard(bulkCard.OracleId, bulkCard.Name, bulkCard.EdhrecRank,
+                    ScryfallCardFactMapper.ToCardFact(data, 1))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-                    var data = JsonSerializer.Deserialize<ScryfallCardData>(line)
-                        ?? throw new FormatException("Bulk line must contain a card.");
-                    var projection = JsonSerializer.Deserialize<CardProjection>(line)
-                        ?? throw new FormatException("Bulk line must contain card report fields.");
-                    if (!Guid.TryParse(data.OracleId, out var oracleId))
-                        throw new FormatException($"Invalid oracle_id for {projection.Name}.");
-                    bulkCount++;
-                    var status = projection.Legalities?.GetValueOrDefault("commander");
-                    var banStatus = string.IsNullOrEmpty(projection.Name)
-                        ? CommanderBanStatus.Defer
-                        : CommanderBanResolver.Default.Resolve(projection.Name, upstreamCommanderStatus: status).Status;
-                    var legal = banStatus switch
-                    {
-                        CommanderBanStatus.Banned => false,
-                        CommanderBanStatus.Legal => true,
-                        _ => status == "legal",
-                    };
-                    var staple = staples.Contains(projection.Name);
-                    if (!legal && !staple) continue;
-                    var card = new OracleTagShadowCard(oracleId, projection.Name, projection.EdhrecRank,
-                        ScryfallCardFactMapper.ToCardFact(data, 1));
-                    if (legal) commanderCards.Add(card);
-                    if (staple) stapleCards.Add(card);
+                    TypeLine = data.TypeLine ?? string.Join("\n//\n", data.CardFaces?.Select(face => face.TypeLine) ?? []),
+                    OracleText = data.OracleText ?? string.Join("\n//\n", data.CardFaces?.Select(face => face.OracleText) ?? [])
+                };
+                if (bulkCard.CommanderLegal) commanderCards.Add(card);
+                if (staple) stapleCards.Add(card);
+            }
+
+            if (cachedCards is not null)
+            {
+                foreach (var card in cachedCards) AddCard(card);
+            }
+            else
+            {
+                var (cardsPath, updatedAt) = await ScryfallBulkCache.GetAsync(client, "oracle_cards", cacheDirectory,
+                    refresh, offline, cancellationToken);
+                cardsUpdatedAt = updatedAt;
+                await foreach (var card in OracleCardBulkReader.ReadAsync(cardsPath, cancellationToken))
+                {
+                    AddCard(card);
                 }
             }
 
@@ -108,10 +144,10 @@ internal static class OracleTagShadowReportCommandRunner
                 (Name: "Commander-legal", Result: OracleTagShadowComparer.Compare(commanderCards, provider.GetRoles, mapped)),
                 (Name: "cEDH staples", Result: OracleTagShadowComparer.Compare(stapleCards, provider.GetRoles, mapped)),
             };
-            (markdown, csv) = Render(slices, entry.UpdatedAt, map.Version, bulkCount, examples);
+            (markdown, csv, sample) = Render(slices, attribution, slugs, cardsUpdatedAt, tagsUpdatedAt,
+                map, commanderCards.Select(card => card.OracleId).ToHashSet(), bulkCount, examples);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-            or JsonException or FormatException or InvalidOperationException or OracleTagMapException or HttpRequestException)
+        catch (Exception exception) when (OracleTagCommandFailures.IsExpected(exception))
         {
             stderr.WriteLine(exception.Message);
             return 2;
@@ -121,32 +157,70 @@ internal static class OracleTagShadowReportCommandRunner
         Directory.CreateDirectory(outputDirectory);
         SnapshotFileWriter.WriteLfFile(Path.Combine(outputDirectory, "report.md"), markdown);
         SnapshotFileWriter.WriteLfFile(Path.Combine(outputDirectory, "disagreements.csv"), csv);
+        SnapshotFileWriter.WriteLfFile(Path.Combine(outputDirectory, "label-sample.csv"), sample);
         stdout.WriteLine($"Wrote oracle tag shadow report to {outputDirectory}.");
         return 0;
     }
 
     private static async Task<HashSet<string>> ReadStaplesAsync(string path, CancellationToken cancellationToken)
     {
-        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken));
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var commander in document.RootElement.GetProperty("commanders").EnumerateArray())
-            foreach (var staple in commander.GetProperty("staples").EnumerateArray())
-                if (staple.GetString() is { } name && !string.IsNullOrWhiteSpace(name)) names.Add(name);
-        return names;
+        var json = await File.ReadAllTextAsync(path, cancellationToken);
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var commander in document.RootElement.GetProperty("commanders").EnumerateArray())
+                foreach (var staple in commander.GetProperty("staples").EnumerateArray())
+                    if (staple.GetString() is { } name && !string.IsNullOrWhiteSpace(name)) names.Add(name);
+            return names;
+        }
+        catch (Exception exception) when (OracleTagCommandFailures.IsInvalidJson(exception))
+        {
+            throw new FormatException($"Malformed staples JSON in {path}: {exception.Message}", exception);
+        }
     }
 
-    private static (string Markdown, string Csv) Render(
-        IReadOnlyList<(string Name, OracleTagShadowComparison Result)> slices, string updatedAt, int version, int bulkCount, int examples)
+    private static (string Markdown, string Csv, string Sample) Render(
+        IReadOnlyList<(string Name, OracleTagShadowComparison Result)> slices, OracleTagRoleAttribution attribution,
+        IReadOnlyDictionary<Guid, string> slugs, string cardsUpdatedAt, string tagsUpdatedAt,
+        OracleTagRoleMap map, IReadOnlySet<Guid> commanderIds, int bulkCount, int examples)
     {
         var md = new StringBuilder();
         md.AppendLine("# Oracle tag shadow report");
         md.AppendLine($"Generated: {DateTimeOffset.UtcNow:yyyy-MM-dd}");
-        md.AppendLine($"Bulk updated_at: {updatedAt}");
-        md.AppendLine($"Map version: {version}");
+        md.AppendLine($"Bulk updated_at: {cardsUpdatedAt} (oracle_cards)");
+        md.AppendLine($"Oracle tags updated_at: {tagsUpdatedAt}");
+        md.AppendLine($"Map version: {map.Version}");
         md.AppendLine($"Bulk cards: {bulkCount}");
         md.AppendLine();
         md.AppendLine(Limitation);
-        var csv = new StringBuilder("slice,role,bucket,oracle_id,name,edhrec_rank\n");
+        if (map.RoleFilters.Count > 0)
+        {
+            var removedByFilter = attribution.FilteredRoles.ToLookup(item => item.Filter, StringComparer.Ordinal);
+            md.AppendLine();
+            md.AppendLine("## Role filters");
+            md.AppendLine();
+            md.AppendLine($"Cards missing facts for at least one filter-eligible role: {attribution.MissingCardFacts.Count}");
+            md.AppendLine();
+            md.AppendLine("| filter | card-roles removed (all cards) | card-roles removed (Commander-legal) |");
+            md.AppendLine("| --- | ---: | ---: |");
+            foreach (var filter in map.RoleFilters.Select(item => item.Filter).Distinct(StringComparer.Ordinal))
+            {
+                var removed = removedByFilter[filter];
+                md.AppendLine($"| {filter} | {removed.Count()} | {removed.Count(item => commanderIds.Contains(item.OracleId))} |");
+            }
+        }
+
+        var csv = new StringBuilder("slice,role,bucket,oracle_id,name,edhrec_rank,tag_sources\n");
+        var sample = new StringBuilder("role,bucket,oracle_id,name,edhrec_rank,tag_sources,type_line,oracle_text,label,reason\n");
+
+        IReadOnlyList<Guid?> Sources(OracleTagShadowCard card, string role) =>
+            attribution.Sources.GetValueOrDefault(card.OracleId)?.GetValueOrDefault(role) ?? [];
+
+        string SourceName(Guid? id) => id is Guid tagId ? slugs[tagId] : "override";
+
+        string SourceCell(OracleTagShadowCard card, string role) =>
+            string.Join(";", Sources(card, role).Select(SourceName).Order(StringComparer.Ordinal));
         foreach (var (name, result) in slices)
         {
             md.AppendLine();
@@ -160,6 +234,24 @@ internal static class OracleTagShadowReportCommandRunner
             md.AppendLine();
             md.AppendLine($"Unmapped roles (not scored): {string.Join(", ", result.UnmappedRoles)}");
             md.AppendLine($"Cards with no mapped tag roles: {result.NoMappedTagRoles}");
+            md.AppendLine();
+            md.AppendLine("### Attribution");
+            md.AppendLine("| role | tag slug | tag id | both | tag-only |");
+            md.AppendLine("| --- | --- | --- | ---: | ---: |");
+            foreach (var role in result.Roles)
+            {
+                var counts = role.BothCards.SelectMany(card => Sources(card, role.Role).Select(id => (Id: id, Both: true)))
+                    .Concat(role.TagOnlyDisagreements.SelectMany(card => Sources(card, role.Role).Select(id => (Id: id, Both: false))))
+                    .GroupBy(source => source.Id)
+                    .OrderBy(group => SourceName(group.Key), StringComparer.Ordinal).ThenBy(group => group.Key);
+                foreach (var group in counts)
+                {
+                    var both = group.Count(source => source.Both);
+                    var slug = MarkdownName(SourceName(group.Key)).Replace("|", "\\|");
+                    md.AppendLine($"| {role.Role} | {slug} | {group.Key:D} | {both} | {group.Count() - both} |");
+                }
+            }
+
             foreach (var role in result.Roles)
             {
                 foreach (var (bucket, disagreements) in new[]
@@ -178,19 +270,34 @@ internal static class OracleTagShadowReportCommandRunner
                     }
                     foreach (var card in disagreements)
                     {
-                        var rank = FormatRank(card);
-                        csv.AppendJoin(',', new[]
+                        AppendCsvRow(csv, name, role.Role, bucket, card.OracleId.ToString("D"),
+                            card.Name, FormatRank(card), SourceCell(card, role.Role));
+                    }
+                }
+                if (name == "cEDH staples")
+                {
+                    foreach (var (bucket, cards) in new[]
+                    {
+                        ("tag-only", role.TagOnlyDisagreements.Take(40)),
+                        ("hand-only", role.HandOnlyDisagreements.Take(20)),
+                        ("both", role.BothCards.Take(10))
+                    })
+                    {
+                        foreach (var card in cards)
                         {
-                            CsvField(name), CsvField(role.Role), CsvField(bucket),
-                            card.OracleId.ToString(), CsvField(card.Name), rank
-                        });
-                        csv.Append('\n');
+                            AppendCsvRow(sample, role.Role, bucket, card.OracleId.ToString("D"),
+                                card.Name, FormatRank(card), SourceCell(card, role.Role),
+                                card.TypeLine, card.OracleText, "", "");
+                        }
                     }
                 }
             }
         }
-        return (md.ToString(), csv.ToString());
+        return (md.ToString(), csv.ToString(), sample.ToString());
     }
+
+    private static void AppendCsvRow(StringBuilder csv, params string[] cells) =>
+        csv.AppendJoin(',', cells.Select(CsvField)).Append('\n');
 
     private static string FormatRank(OracleTagShadowCard card) =>
         card.EdhrecRank?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -209,9 +316,4 @@ internal static class OracleTagShadowReportCommandRunner
     private static string MarkdownName(string name) => name.Replace("\\", "\\\\")
         .Replace("[", "\\[").Replace("]", "\\]").Replace("*", "\\*").Replace("_", "\\_")
         .Replace("`", "\\`").Replace("\r", " ").Replace("\n", " ");
-
-    private sealed record CardProjection(
-        [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("edhrec_rank")] int? EdhrecRank,
-        [property: JsonPropertyName("legalities")] Dictionary<string, string>? Legalities);
 }

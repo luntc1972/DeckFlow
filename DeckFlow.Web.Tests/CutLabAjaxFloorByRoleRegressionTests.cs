@@ -624,6 +624,7 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;
@@ -637,6 +638,7 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;
@@ -651,6 +653,7 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;

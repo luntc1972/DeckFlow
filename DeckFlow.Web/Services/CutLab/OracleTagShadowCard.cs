@@ -8,4 +8,11 @@ namespace DeckFlow.Web.Services.CutLab;
 /// <param name="EdhrecRank">Popularity rank, when available.</param>
 /// <param name="Fact">Facts used by the hand-written role assigner.</param>
 public sealed record OracleTagShadowCard(Guid OracleId, string Name, int? EdhrecRank,
-    CardFact Fact);
+    CardFact Fact)
+{
+    /// <summary>Type lines used in the label sample.</summary>
+    public string TypeLine { get; init; } = "";
+
+    /// <summary>Oracle text used in the label sample.</summary>
+    public string OracleText { get; init; } = "";
+}

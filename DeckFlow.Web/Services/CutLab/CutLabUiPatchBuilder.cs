@@ -19,6 +19,7 @@ public interface ICutLabUiPatchBuilder
     /// <param name="floorWarnings">Optional current-proposal floor warnings that should be preserved as-is.</param>
     /// <param name="planAffinities">Optional plan affinities already computed for the current state.</param>
     /// <param name="checkedCommanderThemesAvailable">Whether checked commander theme data was available.</param>
+    /// <param name="provenEquivalenceEnabled">Proven-equivalence flag value captured for this request.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The server-authored live UI patch for the provided state, including computed resolved floor rows.</returns>
     Task<CutLabUiPatchDto> BuildAsync(
@@ -31,6 +32,7 @@ public interface ICutLabUiPatchBuilder
         IReadOnlyList<CutLabDecideFloorWarningDto>? floorWarnings = null,
         IReadOnlyDictionary<string, CutLabPlanAffinity>? planAffinities = null,
         bool checkedCommanderThemesAvailable = false,
+        bool provenEquivalenceEnabled = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>Projects a quantity adjustment into the live UI patch contract.</summary>
@@ -161,6 +163,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
 {
     private readonly ICutLabAnalysisContextBuilder _analysisContextBuilder;
     private readonly ICutLabSimulationService _simulationService;
+    private readonly ICutLabSimMode? _simMode;
     private readonly ICutLabFloorResolver _floorResolver;
     private readonly ICutLabPlanAffinityFactory _planAffinityFactory;
 
@@ -169,16 +172,19 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
     /// <param name="simulationService">Shared Cut Lab simulation service.</param>
     /// <param name="floorResolver">Shared floor resolver reused across Cut Lab transports.</param>
     /// <param name="planAffinityFactory">Optional shared plan-affinity factory used to resolve the checked plan profile against the pool.</param>
+    /// <param name="simMode">Optional request-scoped final-roles flag.</param>
     public CutLabUiPatchBuilder(
         ICutLabAnalysisContextBuilder analysisContextBuilder,
         ICutLabSimulationService simulationService,
         ICutLabFloorResolver floorResolver,
-        ICutLabPlanAffinityFactory? planAffinityFactory = null)
+        ICutLabPlanAffinityFactory? planAffinityFactory = null,
+        ICutLabSimMode? simMode = null)
     {
         _analysisContextBuilder = analysisContextBuilder ?? throw new ArgumentNullException(nameof(analysisContextBuilder));
         _simulationService = simulationService ?? throw new ArgumentNullException(nameof(simulationService));
         _floorResolver = floorResolver ?? throw new ArgumentNullException(nameof(floorResolver));
         _planAffinityFactory = planAffinityFactory ?? NullCutLabPlanAffinityFactory.Instance;
+        _simMode = simMode;
     }
 
     /// <inheritdoc />
@@ -192,6 +198,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         IReadOnlyList<CutLabDecideFloorWarningDto>? floorWarnings = null,
         IReadOnlyDictionary<string, CutLabPlanAffinity>? planAffinities = null,
         bool checkedCommanderThemesAvailable = false,
+        bool provenEquivalenceEnabled = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -209,6 +216,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             resolvedPoolKey,
             cancellationToken).ConfigureAwait(false);
         context = CutLabRoleOverrideApplier.Apply(context, state.RoleOverrides);
+        CutLabSimRoles? simRoles = _simMode?.FinalRolesOn == true ? CutLabSimRoles.From(context) : null;
         IReadOnlyList<CutLabResolvedFloor> resolvedFloors = _floorResolver.Resolve(state, context.CommanderManaValue, commanderNames);
         IReadOnlyDictionary<string, int> floorByRole = resolvedFloors
             .ToDictionary(
@@ -231,6 +239,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
                 poolKey: resolvedPoolKey,
                 goals: state.Goals,
                 roleOverrides: state.RoleOverrides,
+                simRoles: simRoles,
                 cancellationToken: cancellationToken);
             CutLabPlanAffinityFactoryResult planAffinityResult = await planAffinitiesTask.ConfigureAwait(false);
             planAffinities = planAffinityResult.Affinities;
@@ -244,7 +253,8 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             state.Decisions,
             twinsEnabled,
             planAffinities: planAffinities,
-            checkedCommanderThemesAvailable: checkedCommanderThemesAvailable);
+            checkedCommanderThemesAvailable: checkedCommanderThemesAvailable,
+            provenEquivalenceEnabled: provenEquivalenceEnabled);
         snapshotResultTask ??= _simulationService.BuildSnapshotResult(
             workingList,
             playExperience,
@@ -252,6 +262,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
             poolKey: resolvedPoolKey,
             goals: state.Goals,
             roleOverrides: state.RoleOverrides,
+            simRoles: simRoles,
             cancellationToken: cancellationToken);
         CutLabSimulationResult snapshotResult = await snapshotResultTask.ConfigureAwait(false);
         state = state with
@@ -270,6 +281,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
                 poolKey: resolvedPoolKey,
                 goals: state.Goals,
                 roleOverrides: state.RoleOverrides,
+                simRoles: simRoles,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
             proposalDeltas = BuildProposalDeltas(deltas);
         }
@@ -281,6 +293,7 @@ public sealed class CutLabUiPatchBuilder : ICutLabUiPatchBuilder
         {
             CutLabStateJson = CutLabStateSerializer.Serialize(state),
             RoleKeysByCardName = new Dictionary<string, IReadOnlyList<string>>(context.RolesByCardName, StringComparer.OrdinalIgnoreCase),
+            TagRoleKeysByCardName = new Dictionary<string, IReadOnlyList<string>>(context.TagSourcedRolesByCardName, StringComparer.OrdinalIgnoreCase),
             CurrentCount = projection.CurrentCount,
             CardsRemaining = projection.CardsRemaining,
             ActualLands = snapshotResult.ActualLands,

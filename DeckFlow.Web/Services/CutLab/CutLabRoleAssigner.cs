@@ -95,16 +95,18 @@ public static class CutLabRoleAssigner
     }
 
     /// <summary>
-    /// Assigns the fixed-order Cut Lab role keys for a card using only existing classifier signals.
+    /// Assigns the fixed-order Cut Lab role keys for a card.
     /// </summary>
     /// <param name="fact">Resolved card fact.</param>
     /// <param name="categories">Crowd-sourced category tags for the card.</param>
     /// <param name="mode">Classifier mode derived from play experience.</param>
+    /// <param name="simFinalRoles">Whether to include Channel land removal in the hand-assigned roles.</param>
     /// <returns>The subset of role keys the card fills, in canonical order.</returns>
     public static IReadOnlyList<string> AssignRoles(
         CardFact fact,
         IReadOnlyList<string> categories,
-        ManabaseMode mode)
+        ManabaseMode mode,
+        bool simFinalRoles = false)
     {
         ArgumentNullException.ThrowIfNull(fact);
         ArgumentNullException.ThrowIfNull(categories);
@@ -157,7 +159,8 @@ public static class CutLabRoleAssigner
                 || (isLand && PlanRoleClassifier.CountersASpell(oracle)
                     && PlanRoleClassifier.FromCategories(categories, mode).HasFlag(PlanRole.Interaction))
                 || (isLand && (oracleRoles.HasFlag(PlanRole.Interaction)
-                    || DeckStatClassifier.IsPseudoRemovalCard("Land", oracle)))))
+                    || DeckStatClassifier.IsPseudoRemovalCard("Land", oracle)
+                    || IsChannelLandRemoval(fact, simFinalRoles)))))
         {
             assigned.Add(CutLabRoleKeys.InteractionTargeted);
         }
@@ -251,6 +254,10 @@ public static class CutLabRoleAssigner
         return false;
     }
 
+    private static bool IsChannelLandRemoval(CardFact fact, bool simFinalRoles) =>
+        simFinalRoles && CutLabChannelLand.GetAbility(fact) is { } channel
+        && (IsTargetedRemovalOracle(channel.Oracle) || HasTargetedDamageClause(channel.Oracle));
+
     private static bool IsTargetedRemovalOracle(string oracle)
     {
         bool hasNonSelfTarget = false;
@@ -289,6 +296,14 @@ public static class CutLabRoleAssigner
 
         return hasNonSelfTarget && oracle.Contains("exile that", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool HasTargetedDamageClause(string oracle) =>
+        // Why: Damage identifies Channel land removal here while nonland damage keeps its existing roles.
+        oracle.Split('.').Any(clause =>
+            !clause.Contains("graveyard", StringComparison.OrdinalIgnoreCase)
+            && !clause.Contains("you control", StringComparison.OrdinalIgnoreCase)
+            && clause.Contains("deals ", StringComparison.OrdinalIgnoreCase)
+            && clause.Contains(" damage to target ", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>Groups locked cards that exceed a role target for Cut Lab overshoot guidance.</summary>

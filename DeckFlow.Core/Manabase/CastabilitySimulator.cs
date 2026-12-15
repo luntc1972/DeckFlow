@@ -1341,7 +1341,8 @@ public static class CastabilitySimulator
                     countThreshold: source.CountThreshold,
                     countTypeMask: countTypeMask,
                     basicTypeMask: basicTypeMask,
-                    rampPips: null);
+                    rampPips: null,
+                    interactionManaValue: source.InteractionManaValue);
                 continue;
             }
 
@@ -1377,7 +1378,8 @@ public static class CastabilitySimulator
         CountConditionKind countCondition = CountConditionKind.None,
         int countThreshold = 0,
         int countTypeMask = 0,
-        int basicTypeMask = 0)
+        int basicTypeMask = 0,
+        int? interactionManaValue = null)
     {
         bool isLand = kind is CardKind.UntappedLand or CardKind.TappedLand or CardKind.ConditionalCountLand;
         LibraryCard Build(double activationWeight = 1.0) => new(
@@ -1391,7 +1393,9 @@ public static class CastabilitySimulator
             countThreshold: countThreshold,
             countTypeMask: countTypeMask,
             basicTypeMask: basicTypeMask,
-            rampPips: rampPips);
+            rampPips: rampPips,
+            isInteractionSpell: interactionManaValue.HasValue,
+            planManaValue: interactionManaValue.GetValueOrDefault());
 
         if (!isConditional)
         {

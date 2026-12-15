@@ -101,7 +101,7 @@ public sealed class CutLabApiController : ControllerBase
             }
 
             IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
-            bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
+            (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(_featureFlags.Snapshot());
             IReadOnlyList<CutLabPoolCard> fullPool = state.Pool;
 
             IReadOnlyList<CutLabPoolCard> beforeWorkingList = CutLabWorkingList.Derive(state.Pool, state.Decisions, state.QuantityAdjustments);
@@ -130,7 +130,8 @@ public sealed class CutLabApiController : ControllerBase
                 state.Decisions,
                 twinsEnabled,
                 planAffinities: planAffinityResult.Affinities,
-                checkedCommanderThemesAvailable: planAffinityResult.CheckedCommanderThemesAvailable);
+                checkedCommanderThemesAvailable: planAffinityResult.CheckedCommanderThemesAvailable,
+                provenEquivalenceEnabled: provenEquivalenceEnabled);
 
             string roundKey = DetermineRoundKey(state, request, beforeRoundPlan);
             IReadOnlyList<CutLabDecideFloorWarningDto> floorWarnings = request.Decision == CutLabDecideAction.Accept
@@ -154,7 +155,8 @@ public sealed class CutLabApiController : ControllerBase
                 floorWarnings,
                 request.Decision.OperatesOnExistingDecision() ? null : planAffinityResult.Affinities,
                 planAffinityResult.CheckedCommanderThemesAvailable,
-                cancellationToken).ConfigureAwait(false);
+                provenEquivalenceEnabled: provenEquivalenceEnabled,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
             return Ok(BuildDecideApiResponse(patch));
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
@@ -271,8 +273,14 @@ public sealed class CutLabApiController : ControllerBase
             CutLabUiPatchDto patch;
             try
             {
-                patch = await _patchBuilder.BuildAsync(result.State, result.State.Intent.PlayExperience, commanderNames,
-                    IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey), cancellationToken: cancellationToken).ConfigureAwait(false);
+                (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(_featureFlags.Snapshot());
+                patch = await _patchBuilder.BuildAsync(
+                    result.State,
+                    result.State.Intent.PlayExperience,
+                    commanderNames,
+                    twinsEnabled,
+                    provenEquivalenceEnabled: provenEquivalenceEnabled,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentException)
             {
@@ -491,7 +499,7 @@ public sealed class CutLabApiController : ControllerBase
         }
 
         IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(result.State);
-        bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
+        (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(_featureFlags.Snapshot());
         string cardOut = result.CardOut ?? throw new InvalidOperationException("What-if commit must provide CardOut when applied.");
         string cardIn = result.CardIn ?? throw new InvalidOperationException("What-if commit must provide CardIn when applied.");
         CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
@@ -499,6 +507,7 @@ public sealed class CutLabApiController : ControllerBase
             result.State.Intent.PlayExperience,
             commanderNames,
             twinsEnabled,
+            provenEquivalenceEnabled: provenEquivalenceEnabled,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return Ok(new CutLabWhatifApiResponse
@@ -545,7 +554,7 @@ public sealed class CutLabApiController : ControllerBase
             }
 
             IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
-            bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
+            (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(_featureFlags.Snapshot());
             EdhrecThemeResult planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderNames, cancellationToken).ConfigureAwait(false);
 
             CutLabPlanProfile? postedProfile = state.Intent.PlanProfile;
@@ -582,6 +591,7 @@ public sealed class CutLabApiController : ControllerBase
                 state.Intent.PlayExperience,
                 commanderNames,
                 twinsEnabled,
+                provenEquivalenceEnabled: provenEquivalenceEnabled,
                 cancellationToken: cancellationToken).ConfigureAwait(false);
             return Ok(new CutLabPlanApplyApiResponse
             {
@@ -602,10 +612,6 @@ public sealed class CutLabApiController : ControllerBase
             return BadRequest(new { Message = CutLabMessages.NoChangeMessage });
         }
     }
-
-    // Why: IsEnabled defaults a missing key ON; dark launch requires missing keys to land OFF.
-    private bool IsFlagOn(string key)
-        => _featureFlags.IsExplicitlyEnabled(key);
 
     private IReadOnlyList<ScryfallCardData> TryBuildAfterPreResolvedCards(
         IReadOnlyList<CutLabPoolCard> fullPool,
@@ -632,12 +638,13 @@ public sealed class CutLabApiController : ControllerBase
     private async Task<ActionResult<CutLabDecideApiResponse>> BuildPatchResponseAsync(CutLabState state, CancellationToken cancellationToken)
     {
         IReadOnlyList<string> commanderNames = CutLabCommanderNames.Resolve(state);
-        bool twinsEnabled = IsFlagOn(CutLabStructuralFindings.FunctionalTwinsFlagKey);
+        (bool twinsEnabled, bool provenEquivalenceEnabled) = CutLabStructuralFindings.ReadFlags(_featureFlags.Snapshot());
         CutLabUiPatchDto patch = await _patchBuilder.BuildAsync(
             state,
             state.Intent.PlayExperience,
             commanderNames,
             twinsEnabled,
+            provenEquivalenceEnabled: provenEquivalenceEnabled,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         return Ok(BuildDecideApiResponse(patch));

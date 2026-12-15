@@ -22,6 +22,8 @@ T1 deployed -> suspend Render web service -> dry run -> owner reviews report -> 
    dotnet run --project DeckFlow.CLI -- purge-non-deck-card-facts --apply --expect-report purge-dry-run.json --report purge-applied.json
    ```
 
+   The command prints timestamped progress lines during dry run and apply. Expect long gaps during the fingerprint and archive-manifest phases on a remote database.
+
 6. Open the suspended web service in the Render Dashboard, choose its resume action, and verify it is healthy. You can also use the [Render Resume Service API](https://api-docs.render.com/reference/resume-service-1).
 7. On Postgres, open **Admin → Harvest** (`/Admin/Harvest`) and run **Rebuild board-role summary** (`RebuildBoardRoleSummary`). Confirm the maintenance operation finishes successfully.
 

@@ -763,10 +763,13 @@ internal sealed partial class CardCategoryRepository
             }
             var coreHashes = new Dictionary<long, string?>();
             var deltas = new CategoryWriteOrder();
-            foreach (var candidate in candidates.Where(row => IsRetentionPreservingReason(reasons[row.Id])))
+            var retentionCandidates = candidates.Where(row => IsRetentionPreservingReason(reasons[row.Id])).ToArray();
+            var storedCores = await ReadStoredRetentionCoresAsync(connection, transaction,
+                retentionCandidates.Select(candidate => candidate.Id).ToArray(), sourcesByDeck, _connectionInfo.IsPostgres,
+                cancellationToken).ConfigureAwait(false);
+            foreach (var candidate in retentionCandidates)
             {
-                var stored = await ReadStoredRetentionCoreAsync(connection, transaction, candidate.Id,
-                    sourcesByDeck.GetValueOrDefault(candidate.Id) ?? [], _connectionInfo.IsPostgres, cancellationToken).ConfigureAwait(false);
+                var stored = storedCores[candidate.Id];
                 // Why: only pre-T1 decks need to reconstruct the legacy fingerprint from their stored rows.
                 coreHashes[candidate.Id] = confirmedCandidates[candidate.Id] ?? stored.ComputeFingerprint();
                 foreach (var row in stored.Totals)
@@ -1763,17 +1766,53 @@ internal sealed partial class CardCategoryRepository
     internal static async Task<StoredRetentionCore> ReadStoredRetentionCoreAsync(
         DbConnection connection, DbTransaction transaction, long deckQueueId, long[] sourceIds, bool isPostgres, CancellationToken cancellationToken)
     {
+        var sourceId = GetRetentionSourceId(deckQueueId, sourceIds);
+        var rows = await ReadStoredRetentionCoreRowsAsync(connection, transaction, sourceIds, isPostgres, cancellationToken).ConfigureAwait(false);
+        return rows.ForSource(sourceId);
+    }
+
+    /// <summary>Reads the stored retention core for each deck in a batch, including decks whose source has no facts.</summary>
+    internal static async Task<IReadOnlyDictionary<long, StoredRetentionCore>> ReadStoredRetentionCoresAsync(
+        DbConnection connection, DbTransaction transaction, IReadOnlyList<long> deckQueueIds,
+        IReadOnlyDictionary<long, long[]> sourcesByDeck, bool isPostgres, CancellationToken cancellationToken)
+    {
+        if (deckQueueIds.Count == 0)
+        {
+            return new Dictionary<long, StoredRetentionCore>();
+        }
+
+        var sourceByDeck = deckQueueIds.ToDictionary(deckId => deckId,
+            deckId => GetRetentionSourceId(deckId, sourcesByDeck.GetValueOrDefault(deckId) ?? []));
+        var rows = await ReadStoredRetentionCoreRowsAsync(connection, transaction, sourceByDeck.Values.ToArray(), isPostgres,
+            cancellationToken).ConfigureAwait(false);
+        return sourceByDeck.ToDictionary(pair => pair.Key, pair => rows.ForSource(pair.Value));
+    }
+
+    private static long GetRetentionSourceId(long deckQueueId, long[] sourceIds)
+    {
         if (sourceIds.Length != 1)
         {
             throw new InvalidOperationException($"Deck {deckQueueId} has {sourceIds.Length} live sources; refusing to archive.");
         }
+        return sourceIds[0];
+    }
+
+    private static async Task<StoredRetentionCoreRows> ReadStoredRetentionCoreRowsAsync(
+        DbConnection connection, DbTransaction transaction, long[] sourceIds, bool isPostgres, CancellationToken cancellationToken)
+    {
         var observations = await connection.QueryAsync<RetentionCoreObservationRow>(new CommandDefinition(
             $"SELECT {IntegerProjection("o.card_id", "CardId", isPostgres)}, {IntegerProjection("o.source_id", "SourceId", isPostgres)}, {IntegerProjection("o.deck_count", "DeckCount", isPostgres)}, c.normalized_card_name AS CardName, o.category AS Category, o.board AS Board, {IntegerProjection("o.count", "Quantity", isPostgres)} FROM card_category_observations o JOIN cards c ON c.id = o.card_id WHERE o.source_id {(isPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")};",
             new { sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         var totals = await connection.QueryAsync<RetentionCoreTotalRow>(new CommandDefinition(
             $"SELECT {IntegerProjection("t.card_id", "CardId", isPostgres)}, {IntegerProjection("t.source_id", "SourceId", isPostgres)}, {IntegerProjection("t.deck_count", "DeckCount", isPostgres)}, c.normalized_card_name AS CardName, t.board AS Board FROM card_deck_totals t JOIN cards c ON c.id = t.card_id WHERE t.source_id {(isPostgres ? "= ANY(@sourceIds)" : "IN @sourceIds")};",
             new { sourceIds }, transaction: transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-        return new StoredRetentionCore(observations, totals);
+        return new StoredRetentionCoreRows(observations.ToLookup(row => row.SourceId), totals.ToLookup(row => row.SourceId));
+    }
+
+    private sealed record StoredRetentionCoreRows(
+        ILookup<long, RetentionCoreObservationRow> Observations, ILookup<long, RetentionCoreTotalRow> Totals)
+    {
+        public StoredRetentionCore ForSource(long sourceId) => new(Observations[sourceId], Totals[sourceId]);
     }
 
     internal sealed record StoredRetentionCore(IEnumerable<RetentionCoreObservationRow> Observations, IEnumerable<RetentionCoreTotalRow> Totals)

@@ -14,6 +14,7 @@ using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
+using DeckFlow.Web.Tests.TestDoubles;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -56,6 +57,38 @@ public sealed class CutLabPageServiceTests
         var request = new CutLabRequest { DeckInputSource = DeckInputSource.PublicUrl, DeckUrl = "https://archidekt.com/decks/123" };
         var model = CutLabViewModel.From(request, await service.ProcessAsync(request));
         Assert.Equal("My Deck", model.DeckName);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProcessAsync_FallbackBuilderDisplaysOtawaraAsTargetedInteractionOnlyWhenSimFinalRolesIsOn(
+        bool flagEnabled)
+    {
+        const string name = "Otawara, Soaring City";
+        var entries = BuildPoolEntries(nonCommanderCount: 119, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        entries.Add(Entry(name, "mainboard"));
+        cards.Add(Spell(name, "Legendary Land", oracleText:
+            "Channel — {3}{U}, Discard Otawara, Soaring City: Return target artifact, creature, enchantment, or planeswalker to its owner’s hand. This ability costs {1} less to activate for each legendary creature you control.") with
+        { Keywords = ["Channel"] });
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = flagEnabled,
+        });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards),
+            new FakeBanListService([]), simMode: new CutLabSimMode(flags));
+        var request = new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+        };
+
+        var model = CutLabViewModel.From(request, await service.ProcessAsync(request));
+
+        Assert.Contains(model.Pool, card => card.Name == name);
+        Assert.Equal(flagEnabled, model.RoleGroups.Any(group => group.RoleKey == "interaction-targeted"
+            && group.Members.Any(member => member.Name == name)));
     }
 
     [Fact]
@@ -2380,6 +2413,489 @@ public sealed class CutLabPageServiceTests
     }
 
     [Fact]
+    public async Task Process_FlagOn_PassesDisplayedRolesToCurrentAndDeltas()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        scenario.AddCut(initial.State!);
+
+        var result = await scenario.ProcessAsync();
+
+        Assert.NotNull(result.CurrentSnapshot);
+        Assert.NotNull(result.InitialProposalDeltas);
+        scenario.AssertCalls(false, true);
+    }
+
+    [Fact]
+    public async Task Process_FlagOff_PassesNullSimRoles()
+    {
+        var scenario = new BaselineScenario { FlagOn = false };
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        scenario.AddCut(initial.State!);
+
+        await scenario.ProcessAsync();
+
+        scenario.AssertCalls(false, true);
+        Assert.Empty(scenario.Provider.Calls);
+    }
+
+    [Fact]
+    public async Task Process_FlagOn_StaleBaselineWithDecisions_RebuildsFromPoolRoles()
+    {
+        var scenario = new BaselineScenario { FlagOn = false };
+        var initial = await scenario.ProcessAsync();
+        scenario.AddCut(initial.State!, [new CutLabRoleOverride { Name = "Card 002", Added = ["draw"] }]);
+        scenario.FlagOn = true;
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, false, true);
+        var poolCall = Assert.Single(scenario.Provider.Calls);
+        Assert.Equal(result.State!.Pool.Select(card => (card.Name, card.Quantity)),
+            poolCall.Pool.Select(card => (card.Name, card.Quantity)));
+        Assert.Equal("Card 002", Assert.Single(poolCall.Overrides).Name);
+        Assert.Equal(scenario.Simulation.SnapshotCalls[0].Roles!.BaselineStampFor(
+            poolCall.Pool, poolCall.Commanders, CutLabRoleAssigner.ResolveMode(poolCall.Experience), result.State.Goals),
+            result.State.BaselineRoleSource);
+        Assert.NotEqual(scenario.Simulation.SnapshotCalls[0].Roles!.Fingerprint,
+            scenario.Simulation.SnapshotCalls[1].Roles!.Fingerprint);
+    }
+
+    [Fact]
+    public async Task Process_FlagOn_NoDecisions_ReusesContextForBaseline()
+    {
+        var scenario = new BaselineScenario();
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.Empty(scenario.Provider.Calls);
+        Assert.Same(result.State!.BaselineSnapshot, result.CurrentSnapshot);
+        Assert.NotNull(result.State.BaselineRoleSource);
+    }
+
+    [Fact]
+    public async Task Process_AfterLegacyRoleOverrideAddAndReset_RebuildsDisplayedRoleBaseline()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        Assert.NotNull(initial.State!.BaselineRoleSource);
+        var edit = new CutLabRoleEditService(scenario.Simulation, NullLogger<CutLabRoleEditService>.Instance,
+            scenario.Provider, new CutLabRoleEditServiceTests.SimMode(false));
+
+        var added = await edit.ApplyAsync(initial.State, "Card 002", "draw", CutLabRoleOverrideOperation.Add);
+        var reset = await edit.ApplyAsync(added.State, "Card 002", null, CutLabRoleOverrideOperation.Reset);
+        Assert.True(reset.Changed);
+        Assert.Empty(reset.State.RoleOverrides);
+        scenario.Request.CutLabStateJson = CutLabStateSerializer.Serialize(reset.State);
+
+        var reopened = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.Equal(initial.State.BaselineRoleSource, reopened.State!.BaselineRoleSource);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_FlagOn_DegradedRoles_NoBaselineSerialized()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.Degraded = true;
+        var edit = new CutLabRoleEditService(scenario.Simulation, NullLogger<CutLabRoleEditService>.Instance,
+            scenario.Provider, scenario);
+
+        var edited = await edit.ApplyAsync(initial.State!, "Card 002", "draw", CutLabRoleOverrideOperation.Add);
+        scenario.Request.CutLabStateJson = CutLabStateSerializer.Serialize(edited.State);
+        var saved = CutLabStateSerializer.Deserialize(scenario.Request.CutLabStateJson);
+        Assert.NotNull(saved);
+        Assert.True(edited.Changed);
+        Assert.Equal(["draw"], Assert.Single(saved.RoleOverrides).Added);
+        Assert.Null(saved.BaselineSnapshot);
+        Assert.Null(saved.BaselineActualLands);
+        Assert.Null(saved.BaselineTargetLands);
+        Assert.Null(saved.BaselineRoleSource);
+        scenario.FlagOn = false;
+
+        var reopened = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.NotNull(reopened.State!.BaselineSnapshot);
+        Assert.Null(reopened.State.BaselineRoleSource);
+    }
+
+    [Fact]
+    public async Task Process_FlagOffAfterOn_RebuildsBaselineAndClearsStamp()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        scenario.Reopen(initial);
+        scenario.FlagOn = false;
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.Null(result.State!.BaselineRoleSource);
+        Assert.Same(result.State.BaselineSnapshot, result.CurrentSnapshot);
+        Assert.Equal((await new BaselineScenario { FlagOn = false }.ProcessAsync()).SerializedStateJson,
+            result.SerializedStateJson);
+    }
+
+    [Fact]
+    public async Task Process_FlagOn_RolesChangedSamePool_RebuildsBaselineNotShortcut()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        scenario.Reopen(initial);
+        scenario.AddDrawRole = true;
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.NotEqual(initial.State!.BaselineRoleSource, result.State!.BaselineRoleSource);
+        Assert.NotEqual(initial.CurrentSnapshot!.Metrics[0].Value, result.CurrentSnapshot!.Metrics[0].Value);
+        Assert.Same(result.State.BaselineSnapshot, result.CurrentSnapshot);
+    }
+
+    [Fact]
+    public async Task Process_FlagOn_DegradedRoles_BaselineNotReusedAfterRecovery()
+    {
+        var scenario = new BaselineScenario { Degraded = true };
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, false, true);
+        AssertClearedBaseline(initial);
+        Assert.NotNull(initial.TransientBaseline);
+        Assert.NotSame(initial.TransientBaseline.Snapshot, initial.CurrentSnapshot);
+        Assert.Equal(37, initial.TransientBaseline.ActualLands);
+        Assert.Equal(36.5, initial.TransientBaseline.TargetLands);
+        var model = CutLabViewModel.From(scenario.Request, initial);
+        Assert.NotEmpty(model.CompareRows);
+        Assert.NotEmpty(Assert.Single(model.GoalRows, row => row.Kind == CutLabMetricKind.CommanderByTurn).BaselineProbability);
+        scenario.Reopen(initial);
+        scenario.Degraded = false;
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.NotNull(result.State!.BaselineRoleSource);
+        Assert.Same(result.State.BaselineSnapshot, result.CurrentSnapshot);
+    }
+
+    [Fact]
+    public async Task Process_FlagOnDegradedThenFlagOff_Reopen_RebuildsLegacyBaseline()
+    {
+        var scenario = new BaselineScenario { Degraded = true };
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, false, true);
+        AssertClearedBaseline(initial);
+        scenario.Reopen(initial);
+        scenario.FlagOn = false;
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.NotNull(result.State!.BaselineSnapshot);
+        Assert.Null(result.State.BaselineRoleSource);
+    }
+
+    [Theory]
+    [InlineData("commander")]
+    [InlineData("engine")]
+    [InlineData("plan")]
+    [InlineData("mode")]
+    public async Task Process_FlagOn_GoalOrModeChangedSameRoles_RebuildsBaseline(string change)
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        scenario.Reopen(initial);
+        CutLabGoalSettings goals = initial.State!.Goals;
+        if (change == "mode")
+        {
+            scenario.Request.PlayExperience = "Focused";
+        }
+        else
+        {
+            CutLabGoalSettings updatedGoals = change switch
+            {
+                "commander" => goals with { CommanderByTurn = goals.CommanderByTurn + 1 },
+                "engine" => goals with { EngineByTurn = goals.EngineByTurn + 1 },
+                "plan" => goals with { RepresentativeLineByTurn = goals.RepresentativeLineByTurn + 1 },
+                _ => throw new ArgumentOutOfRangeException(nameof(change)),
+            };
+            scenario.Request.CutLabStateJson = CutLabStateSerializer.Serialize(initial.State with
+            {
+                Goals = updatedGoals,
+                GoalsCustomized = true,
+            });
+        }
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.NotEqual(initial.State.BaselineRoleSource, result.State!.BaselineRoleSource);
+    }
+
+    [Fact]
+    public async Task Process_FlagOn_ConsecutiveDegraded_RebuildsEachTimeNoShortcut()
+    {
+        var scenario = new BaselineScenario { Degraded = true };
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, false, true);
+        AssertClearedBaseline(initial);
+        scenario.Reopen(initial);
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, false, true);
+        AssertClearedBaseline(result);
+        Assert.NotNull(result.CurrentSnapshot);
+    }
+
+    [Fact]
+    public async Task Process_FlagOn_CommanderChangedSameRoles_RebuildsBaseline()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        CutLabState state = initial.State!;
+        string priorStamp = scenario.Simulation.SnapshotCalls[0].Roles!.BaselineStampFor(
+            state.Pool, ["Different Commander"], ManabaseMode.Casual, state.Goals);
+        scenario.Request.CutLabStateJson = CutLabStateSerializer.Serialize(state with { BaselineRoleSource = priorStamp });
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, true);
+        Assert.Equal(state.BaselineRoleSource, result.State!.BaselineRoleSource);
+    }
+
+    [Fact]
+    public async Task Process_FlagOn_PoolRolesProviderThrows_BaselineClearedWarningShown()
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        scenario.AddCut(initial.State!);
+        scenario.Provider.Exception = new InvalidOperationException("pool roles unavailable");
+
+        var result = await scenario.ProcessAsync();
+
+        Assert.Single(scenario.Provider.Calls);
+        scenario.AssertCalls(false, true);
+        AssertClearedBaseline(result);
+        Assert.Contains(result.Warnings, warning => warning.Contains("Baseline snapshot unavailable", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Process_FlagOff_UnstampedNullSnapshotRebuildFails_StateBytesAsToday()
+    {
+        var scenario = new BaselineScenario { FlagOn = false };
+        var initial = await scenario.ProcessAsync();
+        CutLabState prior = initial.State! with { BaselineSnapshot = null };
+        string legacyBytes = CutLabStateSerializer.Serialize(prior);
+        scenario.Request.CutLabStateJson = legacyBytes;
+        scenario.FailBaseline = true;
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, false, true);
+        Assert.Equal(legacyBytes, result.SerializedStateJson);
+        Assert.Equal(37, result.State!.BaselineActualLands);
+        Assert.Equal(36.5, result.State.BaselineTargetLands);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Process_ModeSwitchRebuildFails_OldBaselineCleared(bool initiallyOn)
+    {
+        var scenario = new BaselineScenario { FlagOn = initiallyOn };
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        scenario.Reopen(initial);
+        scenario.FlagOn = !initiallyOn;
+        scenario.FailBaseline = true;
+
+        var result = await scenario.ProcessAsync();
+
+        scenario.AssertCalls(true, false, true);
+        AssertClearedBaseline(result);
+        Assert.NotNull(result.CurrentSnapshot);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Process_SerializedPriorState_StampSurvivesReconstruction(bool staysOn)
+    {
+        var scenario = new BaselineScenario();
+        var initial = await scenario.ProcessAsync();
+        scenario.AssertCalls(true, true);
+        scenario.Reopen(initial);
+        scenario.FlagOn = staysOn;
+
+        var result = await scenario.ProcessAsync();
+
+        if (staysOn)
+        {
+            scenario.AssertCalls(true);
+            Assert.Equal(initial.State!.BaselineRoleSource, result.State!.BaselineRoleSource);
+        }
+        else
+        {
+            scenario.AssertCalls(true, true);
+            Assert.Null(result.State!.BaselineRoleSource);
+        }
+
+        Assert.NotNull(result.CurrentSnapshot);
+    }
+
+    private static void AssertClearedBaseline(CutLabProcessResult result)
+    {
+        CutLabState persisted = CutLabStateSerializer.Deserialize(result.SerializedStateJson);
+        Assert.Null(persisted.BaselineSnapshot);
+        Assert.Null(persisted.BaselineActualLands);
+        Assert.Null(persisted.BaselineTargetLands);
+        Assert.Null(persisted.BaselineRoleSource);
+        Assert.Null(result.State!.BaselineSnapshot);
+        Assert.Null(result.State.BaselineActualLands);
+        Assert.Null(result.State.BaselineTargetLands);
+        Assert.Null(result.State.BaselineRoleSource);
+    }
+
+    private sealed class BaselineScenario : ICutLabSimMode
+    {
+        private const string Commander = "Atraxa, Praetors' Voice";
+        private readonly CutLabPageService _service;
+        private int _snapshotNumber;
+
+        public BaselineScenario()
+        {
+            var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: Commander);
+            Provider = new PoolRolesProvider(BuildContext);
+            Simulation.SnapshotResultFactory = (_, _, trials, goals) =>
+            {
+                if (trials is null && FailBaseline)
+                {
+                    throw new InvalidOperationException("baseline unavailable");
+                }
+
+                return new CutLabSimulationResult
+                {
+                    Snapshot = new CutLabMetricSnapshot
+                    {
+                        Metrics =
+                        [
+                            Metric(CutLabMetricKind.CommanderByTurn, CutLabMetricFamily.CategoryByTurn, FlagOn ? ++_snapshotNumber : 10)
+                                with { Label = $"Commander by turn {goals!.CommanderByTurn}" },
+                        ],
+                    },
+                    ActualLands = 37,
+                    TargetLands = 36.5,
+                };
+            };
+            _service = new CutLabPageService(
+                new FakeLoader(entries),
+                new FakeResolver(BuildResolvedCards(entries)),
+                new FakeBanListService([]),
+                analysisContextBuilder: new FakeAnalysisContextBuilder(BuildContext),
+                simulationService: Simulation,
+                simMode: this,
+                simRolesProvider: Provider);
+        }
+
+        public bool FlagOn { get; set; } = true;
+        public bool FinalRolesOn => FlagOn;
+        public bool Degraded { get; set; }
+        public bool AddDrawRole { get; set; }
+        public bool FailBaseline { get; set; }
+        public FakeSimulationService Simulation { get; } = new();
+        public PoolRolesProvider Provider { get; }
+        public CutLabRequest Request { get; } = new() { DeckInputSource = DeckInputSource.PasteText, DeckText = "pool" };
+
+        public async Task<CutLabProcessResult> ProcessAsync()
+        {
+            Simulation.SnapshotCalls.Clear();
+            Simulation.DeltaCalls.Clear();
+            Provider.Calls.Clear();
+            var result = await _service.ProcessAsync(Request);
+            Assert.True(result.HasResult, result.ErrorMessage);
+            return result;
+        }
+
+        public void Reopen(CutLabProcessResult result)
+        {
+            Assert.NotNull(result.SerializedStateJson);
+            Request.CutLabStateJson = result.SerializedStateJson;
+        }
+
+        public void AddCut(CutLabState state, IReadOnlyList<CutLabRoleOverride>? overrides = null)
+        {
+            Request.CutLabStateJson = CutLabStateSerializer.Serialize(state with
+            {
+                Decisions = [new CutLabDecision { CardName = "Card 001", Kind = CutLabDecisionKind.Accepted, Round = CutLabCutRoundEngine.Round1Key, Ordinal = 1 }],
+                RoleOverrides = overrides ?? state.RoleOverrides,
+            });
+        }
+
+        public void AssertCalls(params bool[] baselineThenDeltas)
+        {
+            Assert.Equal(baselineThenDeltas[..^1], Simulation.SnapshotCalls.Select(call => call.Baseline));
+            Assert.Equal(baselineThenDeltas[^1] ? 1 : 0, Simulation.DeltaCalls.Count);
+            foreach (var call in Simulation.SnapshotCalls.Concat(Simulation.DeltaCalls))
+            {
+                if (!FlagOn)
+                {
+                    Assert.Null(call.Roles);
+                    continue;
+                }
+
+                CutLabAnalysisContext context = BuildContext(call.Pool, Request.PlayExperience, [Commander]);
+                var expected = CutLabSimRoles.From(CutLabRoleOverrideApplier.Apply(context, call.Overrides ?? []));
+                Assert.NotNull(call.Roles);
+                Assert.Equal(expected.Fingerprint, call.Roles.Fingerprint);
+                Assert.Equal(expected.Degraded, call.Roles.Degraded);
+            }
+        }
+
+        private CutLabAnalysisContext BuildContext(IReadOnlyList<CutLabPoolCard> pool, string experience, IReadOnlyList<string> commanders)
+        {
+            CutLabAnalysisContext context = BuildAnalysisContext(pool, commanders, !Degraded, true)
+                with
+            { Mode = CutLabRoleAssigner.ResolveMode(experience) };
+            return AddDrawRole
+                ? CutLabRoleOverrideApplier.Apply(context, [new CutLabRoleOverride { Name = "Card 002", Added = ["draw"] }])
+                : context;
+        }
+    }
+
+    private sealed class PoolRolesProvider(
+        Func<IReadOnlyList<CutLabPoolCard>, string, IReadOnlyList<string>, CutLabAnalysisContext> buildContext) : ICutLabSimRolesProvider
+    {
+        public List<(IReadOnlyList<CutLabPoolCard> Pool, string Experience, IReadOnlyList<string> Commanders, IReadOnlyList<CutLabRoleOverride> Overrides)> Calls { get; } = [];
+        public Exception? Exception { get; set; }
+
+        public Task<CutLabSimRoles> BuildAsync(
+            IReadOnlyList<CutLabPoolCard> list,
+            string playExperience,
+            IReadOnlyList<string> commanderNames,
+            IReadOnlyList<CutLabRoleOverride> roleOverrides,
+            IReadOnlyList<ScryfallCardData>? preResolvedCards = null,
+            string? poolKey = null,
+            CancellationToken cancellationToken = default)
+        {
+            Calls.Add((list, playExperience, commanderNames, roleOverrides));
+            return Exception is { } exception
+                ? Task.FromException<CutLabSimRoles>(exception)
+                : Task.FromResult(CutLabSimRoles.From(CutLabRoleOverrideApplier.Apply(
+                    buildContext(list, playExperience, commanderNames), roleOverrides)));
+        }
+    }
+
+    [Fact]
     public async Task ProcessAsync_PersistsBaselineSnapshotAndReusesItAsCurrentSnapshotAtIntake()
     {
         const int expectedActualLands = 37;
@@ -4243,6 +4759,9 @@ public sealed class CutLabPageServiceTests
 
         public Func<IReadOnlyList<CutLabPoolCard>, string, string?, CutLabGoalSettings?, CutLabProposalDeltas>? DeltasFactory { get; set; }
 
+        public List<(bool Baseline, IReadOnlyList<CutLabPoolCard> Pool, IReadOnlyList<CutLabRoleOverride>? Overrides, CutLabSimRoles? Roles)> SnapshotCalls { get; } = [];
+        public List<(bool Baseline, IReadOnlyList<CutLabPoolCard> Pool, IReadOnlyList<CutLabRoleOverride>? Overrides, CutLabSimRoles? Roles)> DeltaCalls { get; } = [];
+
         public Exception? BuildSnapshotException { get; set; }
 
         public Exception? ComputeProposalDeltasException { get; set; }
@@ -4254,9 +4773,11 @@ public sealed class CutLabPageServiceTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;
+            SnapshotCalls.Add((trialsOverride is null, workingList, roleOverrides, simRoles));
             if (BuildSnapshotException is not null)
             {
                 return Task.FromException<CutLabSimulationResult>(BuildSnapshotException);
@@ -4278,6 +4799,7 @@ public sealed class CutLabPageServiceTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;
@@ -4297,9 +4819,11 @@ public sealed class CutLabPageServiceTests
             string? poolKey = null,
             CutLabGoalSettings? goals = null,
             IReadOnlyList<CutLabRoleOverride>? roleOverrides = null,
+            CutLabSimRoles? simRoles = null,
             CancellationToken cancellationToken = default)
         {
             RoleOverrides = roleOverrides;
+            DeltaCalls.Add((false, currentWorkingList, roleOverrides, simRoles));
             if (ComputeProposalDeltasException is not null)
             {
                 return Task.FromException<CutLabProposalDeltas>(ComputeProposalDeltasException);

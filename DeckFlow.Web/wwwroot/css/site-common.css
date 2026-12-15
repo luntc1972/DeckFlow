@@ -5120,13 +5120,29 @@ details.cutlab-collapsible > div.cutlab-package-help > p.cutlab-package-help__he
   font-size: var(--fs-base);
 }
 
-.cutlab-role-edited-chip {
+.cutlab-role-edited-chip,
+.cutlab-role-tag-chip {
   display: inline-block;
   padding: 0.125rem 0.5rem;
   border: 1px solid var(--accent);
   border-radius: 999px;
   color: var(--accent);
   font-size: var(--fs-base);
+}
+
+.cutlab-role-tag-chip,
+.cutlab-role-chip--tag {
+  border-style: dashed;
+}
+
+.cutlab-role-list__tag {
+  margin-inline-start: 0.25em;
+  color: var(--accent);
+  font-size: 0.75em;
+}
+
+.cutlab-role-tag-help {
+  margin: 0.375rem 0 0;
 }
 
 .cutlab-card-modal__roles {

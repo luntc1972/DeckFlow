@@ -4,7 +4,7 @@ namespace DeckFlow.Core.OracleTags;
 public sealed class OracleTagMapException : Exception
 {
     /// <summary>Creates an exception describing an invalid tag mapping.</summary>
-    public OracleTagMapException(string message) : base(message)
+    public OracleTagMapException(string message, Exception? innerException = null) : base(message, innerException)
     {
     }
 }

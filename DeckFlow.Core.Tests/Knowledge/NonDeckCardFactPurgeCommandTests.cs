@@ -136,6 +136,8 @@ public sealed partial class NonDeckCardFactPurgeTests
         Assert.Contains(databasePath, result.Output);
         Assert.Contains("no other writer", result.Output);
         await VerifyCliDryRunAsync(reportPath, result.Output, fixture.TokenId);
+        var summaryIndex = result.Output.IndexOf("DRY RUN ROLLED BACK", StringComparison.Ordinal);
+        Assert.Matches(@"(?m)^\[(?:\d{2,}:)?\d{2}:\d{2}\] .+", result.Output[..summaryIndex]);
         Assert.True(await CountFactsAsync(connection, "card_category_observations", fixture.TokenId) > 0);
     });
 

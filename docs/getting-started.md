@@ -36,6 +36,17 @@ DeckFlow commits a shipped commander-aware role-floor snapshot at `DeckFlow.Web/
 
 Options: `--findings` defaults to `.planning/workstreams/cycle21-cut-lab/phases/02-role-floor-divergence-research/RESEARCH-FINDINGS.json`; `--out` defaults to `DeckFlow.Web/Data/role-floor-baseline`; `--generated` is required and must be `YYYY-MM-DD`; `--thresholds` defaults to `scripts/role-floor-baseline/drift-thresholds.json`. The command refuses to write when the drift check fails or when any adopted role row uses a non-`postgres` source.
 
+### Oracle-tag role index
+
+Refresh the shipped Cut Lab oracle-tag role index for each Scryfall set release. From the repository root, run the following commands with the snapshot date in `YYYY-MM-DD` format.
+
+```bash
+dotnet run --project DeckFlow.CLI -- oracle-tag-index --generated YYYY-MM-DD --refresh
+dotnet run --project DeckFlow.CLI -- oracle-tag-shadow-report
+```
+
+Review the shadow report, then commit `DeckFlow.Web/Data/oracle-tag-role-index/latest.json`. The feature flag `analysis.cut-lab.oracle-tag-roles` is seeded OFF.
+
 ### Code formatting gate
 
 DeckFlow's enforced formatting source of truth is the committed `.editorconfig`. Existing files are not mass-reflowed; the format gate checks changed C# lines only.

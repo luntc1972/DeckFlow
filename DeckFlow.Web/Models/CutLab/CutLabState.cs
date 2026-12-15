@@ -48,6 +48,10 @@ public sealed record CutLabState
     /// </summary>
     public CutLabMetricSnapshot? BaselineSnapshot { get; init; }
 
+    /// <summary>Fingerprint of the healthy final roles and inputs used for the original-pool baseline.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BaselineRoleSource { get; init; }
+
     /// <summary>Original-pool actual land count paired with <see cref="BaselineSnapshot"/>, missing JSON deserializes to <see langword="null"/>, which is expected.</summary>
     public int? BaselineActualLands { get; init; }
 

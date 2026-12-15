@@ -4,6 +4,7 @@ using System.Text.Json;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.OracleTags;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
@@ -22,6 +23,129 @@ namespace DeckFlow.Web.Tests;
 /// <summary>Tests for <see cref="CutLabAnalysisContextBuilder"/> covering cache reuse, fail-open classification, and role analysis.</summary>
 public sealed class CutLabAnalysisContextBuilderTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task BuildAsync_FlagOff_RolesUnchangedAndNoProvenance(bool? flagEnabled)
+    {
+        var provider = new FixedOracleTagRoleProvider(Guid.NewGuid());
+
+        CutLabAnalysisContext baseline = await BuildTagRoleContextAsync(provider);
+        CutLabAnalysisContext result = await BuildTagRoleContextAsync(
+            provider, new FakeFeatureFlagCache(flagEnabled.HasValue
+                ? new Dictionary<string, bool> { [CutLabTagRoleMerger.OracleTagRolesFlagKey] = flagEnabled.Value }
+                : null));
+
+        Assert.Equal(baseline.RolesByCardName["Card"], result.RolesByCardName["Card"]);
+        Assert.Equal(baseline.RoleCounts.ToArray(), result.RoleCounts.ToArray());
+        Assert.Empty(result.TagSourcedRolesByCardName);
+        Assert.Empty(result.AnalyzedCards.Single().TagSourcedRoles);
+        Assert.Equal(0, provider.Lookups);
+    }
+
+    [Fact]
+    public async Task BuildAsync_FlagOn_AddsTagRoleAndCountsIt()
+    {
+        var provider = new FixedOracleTagRoleProvider(Guid.NewGuid());
+
+        CutLabAnalysisContext result = await BuildTagRoleContextAsync(provider, EnabledTagRoleFlag());
+
+        Assert.Equal(["protection"], result.RolesByCardName["Card"]);
+        Assert.Equal(2, result.RoleCounts["protection"]);
+        Assert.Equal(["protection"], result.TagSourcedRolesByCardName["CARD"]);
+        Assert.Equal(["protection"], result.AnalyzedCards.Single().TagSourcedRoles);
+        Assert.Equal(1, provider.Lookups);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task BuildAsync_FlagOn_CommanderGetsNoTagRoles(bool isCommander, bool isNamedCommander)
+    {
+        var provider = new FixedOracleTagRoleProvider(Guid.NewGuid());
+
+        CutLabAnalysisContext result = await BuildTagRoleContextAsync(
+            provider, EnabledTagRoleFlag(), isCommander, isNamedCommander);
+
+        Assert.DoesNotContain("protection", result.RolesByCardName["Card"]);
+        Assert.Empty(result.TagSourcedRolesByCardName);
+        Assert.Empty(result.AnalyzedCards.Single().TagSourcedRoles);
+        Assert.Equal(0, provider.Lookups);
+    }
+
+    [Fact]
+    public async Task BuildAsync_FlagOn_MissingIndex_HandRolesOnly()
+    {
+        var provider = new FixedOracleTagRoleProvider(Guid.NewGuid(), OracleTagRoleIndexLoadStatus.Missing);
+
+        CutLabAnalysisContext result = await BuildTagRoleContextAsync(provider, EnabledTagRoleFlag());
+
+        Assert.Equal(["other"], result.RolesByCardName["Card"]);
+        Assert.Empty(result.TagSourcedRolesByCardName);
+        Assert.Empty(result.AnalyzedCards.Single().TagSourcedRoles);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(null, false)]
+    public async Task BuildAsync_OtawaraIsTargetedInteractionOnlyWhenSimFinalRolesIsOn(
+        bool? flagEnabled, bool expectedInteraction)
+    {
+        const string name = "Otawara, Soaring City";
+        const string typeLine = "Legendary Land";
+        var resolver = new CountingResolver(
+        [
+            Spell(name, typeLine, oracleText:
+                "Channel — {3}{U}, Discard Otawara, Soaring City: Return target artifact, creature, enchantment, or planeswalker to its owner’s hand. This ability costs {1} less to activate for each legendary creature you control.") with { Keywords = ["Channel"] },
+        ]);
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = flagEnabled ?? true,
+        });
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            featureFlags: flags, simMode: flagEnabled.HasValue ? new CutLabSimMode(flags) : null);
+
+        CutLabAnalysisContext result = await builder.BuildAsync([PoolCard(name, typeLine)], "Focused", []);
+
+        Assert.Equal(expectedInteraction, result.RolesByCardName[name].Contains("interaction-targeted"));
+    }
+
+    private static FakeFeatureFlagCache EnabledTagRoleFlag() =>
+        new(new Dictionary<string, bool> { [CutLabTagRoleMerger.OracleTagRolesFlagKey] = true });
+
+    private static Task<CutLabAnalysisContext> BuildTagRoleContextAsync(
+        FixedOracleTagRoleProvider provider,
+        FakeFeatureFlagCache? flags = null,
+        bool isCommander = false,
+        bool isNamedCommander = false)
+    {
+        const string typeLine = "Artifact";
+        var resolver = new CountingResolver([Spell("Card", typeLine) with { OracleId = provider.OracleId.ToString() }]);
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            oracleTagRoles: flags is null ? null : provider, featureFlags: flags);
+        return builder.BuildAsync(
+            [PoolCard("Card", typeLine, quantity: 2, isCommander: isCommander)], "Focused", isNamedCommander ? ["CARD"] : []);
+    }
+
+    private sealed class FixedOracleTagRoleProvider(
+        Guid oracleId, OracleTagRoleIndexLoadStatus loadStatus = OracleTagRoleIndexLoadStatus.Loaded)
+        : IOracleTagRoleIndexProvider
+    {
+        public Guid OracleId => oracleId;
+        public int Lookups { get; private set; }
+        public OracleTagRoleIndexLoadStatus LoadStatus => loadStatus;
+        public OracleTagRoleIndex? Index => null;
+
+        public IReadOnlyList<string> GetRoles(Guid id)
+        {
+            Lookups++;
+            return id == oracleId && loadStatus == OracleTagRoleIndexLoadStatus.Loaded ? ["protection"] : [];
+        }
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
@@ -156,6 +280,25 @@ public sealed class CutLabAnalysisContextBuilderTests
         Assert.True(context.Classification.ComboDataAvailable);
         Assert.True(context.Classification.CategoryDataAvailable);
         Assert.Equal(["value engine"], context.AnalyzedCards.Single(card => card.Name == "Value Engine").Categories);
+    }
+
+    [Fact]
+    public async Task BuildAsync_UnresolvedEntry_ListedInUnresolvedCardNames()
+    {
+        IReadOnlyList<CutLabPoolCard> workingList =
+        [
+            PoolCard("  Missing   Card  ", "Artifact"),
+            PoolCard("Resolved Card", "Artifact"),
+        ];
+        var resolver = new CountingResolver([Spell("Resolved Card", "Artifact")]);
+        var builder = new CutLabAnalysisContextBuilder(
+            resolver,
+            new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
+
+        CutLabAnalysisContext context = await builder.BuildAsync(workingList, "Focused", []);
+
+        Assert.Equal("missing card", Assert.Single(context.UnresolvedCardNames));
     }
 
     [Fact]

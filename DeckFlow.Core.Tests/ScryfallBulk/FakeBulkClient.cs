@@ -11,6 +11,8 @@ internal sealed class FakeBulkClient(ScryfallBulkEntry entry, string? fixtureNam
     /// <summary>Gets whether bulk metadata was requested.</summary>
     public bool Called { get; private set; }
 
+    public bool FailOnAnyCall { get; init; }
+
     /// <summary>Gets the number of attempted downloads.</summary>
     public int Downloads { get; private set; }
 
@@ -31,10 +33,18 @@ internal sealed class FakeBulkClient(ScryfallBulkEntry entry, string? fixtureNam
             DownloadError = downloadError,
         };
 
+    /// <summary>Additional clients serving other bulk types.</summary>
+    public IReadOnlyDictionary<string, FakeBulkClient> AdditionalTypes { get; init; } =
+        new Dictionary<string, FakeBulkClient>();
+
     /// <inheritdoc />
     public Task<ScryfallBulkEntry> GetEntryAsync(string type, CancellationToken cancellationToken = default)
     {
+        Assert.False(FailOnAnyCall, "Unexpected metadata request.");
         Called = true;
+        if (AdditionalTypes.TryGetValue(type, out var additional))
+            return additional.GetEntryAsync(type, cancellationToken);
+
         Assert.Equal(entry.Type, type);
         return Task.FromResult(entry);
     }
@@ -42,6 +52,13 @@ internal sealed class FakeBulkClient(ScryfallBulkEntry entry, string? fixtureNam
     /// <inheritdoc />
     public async Task DownloadAsync(ScryfallBulkEntry entry, string targetPath, CancellationToken cancellationToken = default)
     {
+        Assert.False(FailOnAnyCall, "Unexpected download request.");
+        if (AdditionalTypes.TryGetValue(entry.Type, out var additional))
+        {
+            await additional.DownloadAsync(entry, targetPath, cancellationToken);
+            return;
+        }
+
         Downloads++;
         if (DownloadError != null)
             throw DownloadError;

@@ -45,10 +45,17 @@ public static class OracleTagBulkParser
     /// <summary>Decompresses and parses a gzip-compressed JSON Lines file.</summary>
     public static IReadOnlyList<OracleTag> ParseGzipFile(string path)
     {
-        using var file = File.OpenRead(path);
-        using var gzip = new GZipStream(file, CompressionMode.Decompress);
-        using var reader = new StreamReader(gzip);
-        return Parse(reader);
+        try
+        {
+            using var file = File.OpenRead(path);
+            using var gzip = new GZipStream(file, CompressionMode.Decompress);
+            using var reader = new StreamReader(gzip);
+            return Parse(reader);
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new FormatException($"Invalid gzip payload in {path}. Refresh the cache and retry.", exception);
+        }
     }
 
     private static Guid[] ReadIds(JsonElement element) =>

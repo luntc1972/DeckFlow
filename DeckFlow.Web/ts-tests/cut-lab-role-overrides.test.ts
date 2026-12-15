@@ -307,7 +307,7 @@ const buildFixture = (options: { includePlainsRow?: boolean; addableBasics?: str
 
 const overrides = [{ name: 'Relentless Rats', added: ['draw'] }];
 const api = (): any => (window as any).DeckFlowCutLab;
-const editor = (): void => {
+const editor = (ratTagRoleKeys?: string, ratRoleKeys = 'draw'): void => {
   const roleOptions: Array<[string, string]> = [['ramp', 'Ramp'], ['draw', 'Card draw'], ['other', 'Other'], ['interaction-targeted', 'Targeted removal'], ['interaction-mass', 'Mass interaction']];
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
   document.body.insertAdjacentHTML('beforeend', `
@@ -318,7 +318,8 @@ const editor = (): void => {
     <button data-cutlab-card-open="Plains" data-cutlab-card-view-only="true">View only</button>
     <script id="cutlab-card-text-data" type="application/json">${JSON.stringify({
       Plains: { roleEditable: 'true', roleLand: 'true', roles: 'Lands', roleKeys: 'lands' },
-      'Relentless Rats': { roleEditable: 'true', roleEdited: 'true', roles: '<b>Card draw</b>', roleKeys: 'draw' },
+      'Relentless Rats': { roleEditable: 'true', roleEdited: 'true', roles: '<b>Card draw</b>', roleKeys: ratRoleKeys, tagRoleKeys: ratTagRoleKeys },
+      Untouched: { roles: 'Card draw', roleKeys: 'draw', tagRoleKeys: ratTagRoleKeys },
       Commander: { oracleText: 'Commander', roleKeys: 'draw' },
     })}</script>
     <dialog id="cutlab-card-modal"><h2 id="cutlab-card-modal-title"></h2>
@@ -343,13 +344,13 @@ const setupTuners = (includePlains: boolean): void => {
   body.insertAdjacentHTML('beforeend', `<tr data-cut-lab-tuner-row="Relentless Rats"><td data-label="Role">Card draw · Payoffs</td></tr><tr data-cut-lab-tuner-row="Persistent Petitioners"><td data-label="Role">Engines</td></tr>`);
   if (includePlains) body.querySelector('[data-cut-lab-tuner-row="Plains"] td[data-label="Role"]')!.textContent = 'Lands · Card draw';
 };
-const adjust = async (newBasic: boolean): Promise<void> => {
+const adjust = async (newBasic: boolean, patchOverrides: Partial<CutLabUiPatch> = {}): Promise<void> => {
   const rows = ['Relentless Rats', 'Persistent Petitioners', 'Plains'].map(cardName => ({
     cardName, currentQuantity: 2, legalMax: 150, removeDisabled: false, addDisabled: false,
     isLockedOrCommander: false, isVisible: true, isLegalMultiple: true,
     isAddedBasic: newBasic && cardName === 'Plains', roleLabel: cardName === 'Plains' ? (newBasic ? 'Lands' : 'Lands · Card draw') : '',
   }));
-  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ patch: buildPatch(buildStateJson(98), { quantityTuners: rows }) }) });
+  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ patch: buildPatch(buildStateJson(98), { quantityTuners: rows, ...patchOverrides }) }) });
   const button = document.querySelector<HTMLButtonElement>(newBasic ? '[data-cut-lab-add-basic]' : '[data-cut-lab-tuner-row="Plains"] [data-cut-lab-delta="1"]')!;
   if (newBasic) document.querySelector<HTMLSelectElement>('[data-cut-lab-add-basic-select]')!.value = 'Plains';
   button.closest('form')!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
@@ -497,8 +498,8 @@ describe('role overrides', () => {
 
 
 describe('JSON role edits', () => {
-  const setup = (stateWriters = false): HTMLFormElement => {
-    buildFixture({ stateWriters }); editor(); openRoleCard('Relentless Rats');
+  const setup = (stateWriters = false, tagRoleKeys?: string): HTMLFormElement => {
+    buildFixture({ stateWriters }); editor(tagRoleKeys); openRoleCard('Relentless Rats');
     document.querySelector('form[data-cache-key="cut-lab"]')!.insertAdjacentHTML('beforeend', '<input name="__RequestVerificationToken" value="token-123" />');
     document.querySelector('dialog')!.insertAdjacentHTML('beforeend', '<button data-cutlab-modal-lock>Lock</button><button data-cutlab-modal-close>Close</button>');
     const block = document.querySelector('[data-cut-lab-role-block]')!;
@@ -511,6 +512,151 @@ describe('JSON role edits', () => {
   const submit = (form: HTMLFormElement): void => {
     form.querySelector<HTMLButtonElement>('[data-cut-lab-role-suggest="ramp"]')!.click();
   };
+  const rats = 'Relentless Rats';
+  const tagModalChip = '[data-cut-lab-role-chips] .cutlab-role-chip--tag';
+  const poolBadge = '.cutlab-role-tag-chip';
+  const marker = '<span class="cutlab-role-list__tag" aria-label="role from oracle tags">◆</span>';
+  const legend = '◆ = role from Scryfall oracle tags.';
+  const tagRow = (name = rats) => document.querySelector(`tr[data-cut-lab-card="${name}"] td[data-label="Type / role"]`)!;
+  const roleList = (name = rats) => tagRow(name).querySelector('.cutlab-role-list')?.outerHTML;
+  const group = (key: string) => document.querySelector(`details[data-cut-lab-group-role="${key}"]`)!;
+  const groupChip = (key: string, name = rats) => group(key).querySelector(`[data-cut-lab-chip-card="${name}"]`);
+  const groupHelp = (key: string) => [...group(key).querySelectorAll('.cutlab-role-group__help')].map(help => help.textContent);
+  const addTagSurfaces = (includeUntouched = false): void => {
+    const names = includeUntouched ? [rats, 'Untouched'] : [rats];
+    document.body.insertAdjacentHTML('beforeend', `
+      <table><tbody>${names.map(name => `
+        <tr data-cut-lab-card="${name}" data-cut-lab-role="draw" data-cut-lab-quantity="2"><td data-label="Type / role">Creature
+          <div class="cutlab-role-list">Card draw${marker}</div>
+          <span class="cutlab-role-edited-chip">Edited</span>
+          <span class="cutlab-role-tag-chip" title="Role from Scryfall oracle tags: Card draw">Tag role</span>
+        </td></tr>`).join('')}</tbody></table>
+      <details data-cut-lab-group-role="draw"><div class="kb-chip-area__chips">${names.map(name => `
+        <button type="button" data-cut-lab-chip-card="${name}" data-cutlab-card-open="${name}" aria-label="${name}, role from oracle tags">${name} ×2 ◆</button>`).join('')}
+      </div><p class="cutlab-role-group__help">${legend}</p>
+      <p class="kb-chip-area__empty-hint" hidden>No card draw cards detected in this pool.</p>
+      <p class="cutlab-role-group__help">Existing group help.</p></details>
+      <details data-cut-lab-group-role="ramp"><div class="kb-chip-area__chips" hidden></div></details>`);
+  };
+  const patchTaggedRoles = async (
+    control: string,
+    roleKeys: string[],
+    tagRoleKeysByCardName: Record<string, string[]> | null,
+    roleEdited = true,
+  ): Promise<void> => {
+    const labels: Record<string, string> = { draw: 'Card draw', ramp: 'Ramp', 'interaction-mass': 'Mass interaction' };
+    fetchMock.mockResolvedValueOnce({ ok: true, headers: new Headers(), json: async () => ({
+      cardName: rats, roleKeys, roleLabel: roleKeys.map(key => labels[key]).join(' · '), roleEdited,
+      patch: { ...buildPatch(buildStateJson(98), { nextProposal: null, quantityTuners: [] }), tagRoleKeysByCardName },
+    }) });
+    document.querySelector<HTMLButtonElement>(control)!.click();
+    await flushAdjustSubmit();
+  };
+  const removeDraw = '[data-cut-lab-role-remove="draw"]';
+  const addRamp = '[data-cut-lab-role-suggest="ramp"]';
+  const reset = '[data-cut-lab-role-reset]';
+
+  it('marks tag-sourced role chips and explains them', () => {
+    buildFixture();
+    editor('draw,interaction-mass', 'draw interaction-mass ramp');
+    openRoleCard(rats);
+    expect([...document.querySelectorAll(tagModalChip)].map(chip => chip.textContent)).toEqual(['Card draw · tags×', 'Mass interaction · tags×']);
+    const block = document.querySelector('[data-cut-lab-role-block]');
+    for (const label of ['Card draw', 'Mass interaction']) {
+      expect(block?.textContent).toContain(`"${label}" comes from Scryfall oracle tags, not DeckFlow's rules. Remove it if it's wrong.`);
+    }
+  });
+
+  it('no tag marker when tagRoleKeys is empty', () => {
+    setup(false, '');
+    expect(document.querySelector(tagModalChip)).toBeNull();
+    expect(document.querySelector('[data-cut-lab-role-block]')?.textContent).not.toContain('comes from Scryfall oracle tags');
+  });
+
+  it('removing a tag role drops its marker after the JSON patch', async () => {
+    setup(false, 'draw');
+    addTagSurfaces();
+    await patchTaggedRoles(removeDraw, ['ramp'], {});
+    expect(document.querySelector(tagModalChip)).toBeNull();
+    expect(tagRow().querySelector(poolBadge)).toBeNull();
+    expect(roleList()).toBe('<div class="cutlab-role-list">Ramp</div>');
+  });
+
+  it('re-adding a removed tag role shows it unmarked', async () => {
+    setup(false, 'draw');
+    addTagSurfaces();
+    await patchTaggedRoles(removeDraw, ['ramp'], {});
+    await patchTaggedRoles('[data-cut-lab-role-suggest="draw"]', ['ramp', 'draw'], {});
+    expect(document.querySelector('[data-cut-lab-role-chips]')?.textContent).toContain('Card draw');
+    expect(document.querySelector(tagModalChip)).toBeNull();
+    expect(groupChip('draw')?.textContent).toBe('Relentless Rats ×2');
+    expect(tagRow().querySelector(poolBadge)).toBeNull();
+  });
+
+  it('reset restores tag markers without reload', async () => {
+    setup(false, 'draw');
+    addTagSurfaces();
+    await patchTaggedRoles(removeDraw, ['ramp'], {});
+    await patchTaggedRoles(reset, ['draw', 'interaction-mass', 'ramp'], { [rats]: ['draw', 'interaction-mass'] }, false);
+    expect(document.querySelectorAll(tagModalChip)).toHaveLength(2);
+    expect(tagRow().querySelector(poolBadge)?.outerHTML).toBe('<span class="cutlab-role-tag-chip" title="Role from Scryfall oracle tags: Card draw, Mass interaction">Tag role</span>');
+    expect(roleList()).toBe(`<div class="cutlab-role-list">Card draw${marker} · Mass interaction${marker} · Ramp</div>`);
+    expect(tagRow().querySelector('.cutlab-role-edited-chip')).toBeNull();
+  });
+
+  it('cloned group chip takes marker from its own group', async () => {
+    setup(false, 'draw');
+    addTagSurfaces();
+    await patchTaggedRoles(addRamp, ['draw', 'ramp'], { [rats]: ['draw'] });
+    expect(groupChip('draw')?.textContent).toBe('Relentless Rats ×2 ◆');
+    expect(groupChip('draw')?.getAttribute('aria-label')).toBe('Relentless Rats, role from oracle tags');
+    expect(groupChip('ramp')?.textContent).toBe('Relentless Rats ×2');
+    expect(groupChip('ramp')?.hasAttribute('aria-label')).toBe(false);
+    expect(groupHelp('ramp')).toEqual([]);
+  });
+
+  it('group legend appears and disappears with its last tag member', async () => {
+    setup(false, 'draw');
+    addTagSurfaces();
+    await patchTaggedRoles(addRamp, ['draw', 'ramp'], {});
+    expect(groupChip('draw')?.textContent).toBe('Relentless Rats ×2');
+    expect(groupChip('draw')?.hasAttribute('aria-label')).toBe(false);
+    expect(groupHelp('draw')).toEqual(['Existing group help.']);
+    await patchTaggedRoles(reset, ['draw'], { [rats]: ['draw'] }, false);
+    expect(groupHelp('draw')).toEqual([legend, 'Existing group help.']);
+  });
+
+  it('full patch with empty provenance clears markers on untouched cards', async () => {
+    buildFixture({ includePlainsRow: true });
+    editor('draw');
+    addTagSurfaces(true);
+    openRoleCard('Untouched');
+    expect(document.querySelector(tagModalChip)?.textContent).toBe('Card draw · tags');
+    await adjust(false, { tagRoleKeysByCardName: {} });
+    expect(tagRow('Untouched').querySelector(poolBadge)).toBeNull();
+    expect(roleList('Untouched')).toBe('<div class="cutlab-role-list">Card draw</div>');
+    expect(groupChip('draw', 'Untouched')?.textContent).toBe('Untouched ×2');
+    expect(groupChip('draw', 'Untouched')?.hasAttribute('aria-label')).toBe(false);
+    expect(groupHelp('draw')).toEqual(['Existing group help.']);
+    expect(document.querySelector('[data-cut-lab-role-chips]')?.textContent).toBe('Card draw');
+    expect(document.querySelector(tagModalChip)).toBeNull();
+    openRoleCard(rats);
+    expect(document.querySelector(tagModalChip)).toBeNull();
+  });
+
+  it('null provenance in a partial patch leaves markers alone', async () => {
+    setup(false, 'draw');
+    addTagSurfaces(true);
+    await patchTaggedRoles(addRamp, ['draw', 'ramp'], null);
+    expect(document.querySelector(tagModalChip)?.textContent).toContain('Card draw · tags');
+    expect(roleList()).toBe(`<div class="cutlab-role-list">Card draw${marker} · Ramp</div>`);
+    expect(tagRow().querySelector('.cutlab-role-edited-chip')?.nextElementSibling?.className).toBe('cutlab-role-tag-chip');
+    expect(tagRow('Untouched').querySelector(poolBadge)?.getAttribute('title')).toBe('Role from Scryfall oracle tags: Card draw');
+    expect(groupChip('draw', 'Untouched')?.textContent).toBe('Untouched ×2 ◆');
+    expect(groupHelp('draw')).toContain(legend);
+    openRoleCard('Untouched');
+    expect(document.querySelector(tagModalChip)?.textContent).toBe('Card draw · tags');
+  });
   it('keeps constructor role edits on card data without mutating global Object', async () => {
     const form = setup();
     document.body.insertAdjacentHTML('beforeend', '<button data-cutlab-card-open="constructor">constructor</button>');

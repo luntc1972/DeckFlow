@@ -36,6 +36,9 @@ public static class ScryfallCardFactMapper
             ManaCost = manaCost,
             ManaValue = manaValue,
             TypeLine = typeLine,
+            IsInstantSpeed = CardInstantSpeed.IsInstantSpeed(
+                card.CardFaces is { Count: > 0 } faces ? faces.Select(face => face.TypeLine) : [card.TypeLine],
+                card.Keywords),
             OracleText = JoinOracleText(card),
             FaceOracleTexts = CardFaceOracleTexts.From(card),
             // Front-face text only — so a front-face permanent with a one-shot mana adventure/back

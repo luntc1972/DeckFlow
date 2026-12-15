@@ -67,6 +67,9 @@ public sealed record ManaSource
     /// </summary>
     public int? DeployCost { get; init; }
 
+    /// <summary>Channel mana value when this land also counts as interaction for the mulligan shape gate.</summary>
+    public int? InteractionManaValue { get; init; }
+
     /// <summary>
     /// True only for ENABLER-CONDITIONAL sources whose production depends on a separate permanent
     /// staying alive — the any-color sources granted by Cryptolith Rite / Relic of Legends et al.

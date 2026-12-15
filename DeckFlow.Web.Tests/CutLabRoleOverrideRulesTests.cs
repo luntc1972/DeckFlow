@@ -38,6 +38,61 @@ public sealed class CutLabRoleOverrideRulesTests
     }
 
     [Fact]
+    public void ApplyToRoles_BaseHasBoth_EditKeepsBoth()
+    {
+        Assert.Equal(["draw", "interaction-targeted", "interaction-mass"], CutLabRoleOverrideRules.ApplyToRoles(
+            ["interaction-targeted", "interaction-mass"], new CutLabRoleOverride { Added = ["draw"] }));
+    }
+
+    [Theory]
+    [InlineData("interaction-targeted", "interaction-mass")]
+    [InlineData("interaction-mass", "interaction-targeted")]
+    public void ApplyToRoles_BaseHasOne_UserAddsOther_SwapsAsToday(string handRole, string addedRole)
+    {
+        Assert.Equal([addedRole], CutLabRoleOverrideRules.ApplyToRoles(
+            [handRole], new CutLabRoleOverride { Added = [addedRole] }));
+    }
+
+    [Theory]
+    [InlineData("interaction-targeted", "interaction-mass")]
+    [InlineData("interaction-mass", "interaction-targeted")]
+    public void RoundTrip_SingleRoleBase_AddThenRemoveOther_MatchesToday(string handRole, string addedRole)
+    {
+        CutLabState state = new() { Pool = Pool() };
+        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(
+            state, "Card", addedRole, CutLabRoleOverrideOperation.Add, out CutLabState added, out _));
+        CutLabRoleOverride addedOverride = Assert.Single(added.RoleOverrides);
+        Assert.Equal([addedRole], addedOverride.Added);
+        Assert.Equal([handRole], addedOverride.Removed);
+        Assert.Equal([addedRole], CutLabRoleOverrideRules.ApplyToRoles([handRole], addedOverride));
+
+        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(
+            added, "Card", addedRole, CutLabRoleOverrideOperation.Remove, out CutLabState removed, out _));
+        CutLabRoleOverride removedOverride = Assert.Single(removed.RoleOverrides);
+        Assert.Empty(removedOverride.Added);
+        Assert.Equal(["interaction-targeted", "interaction-mass"], removedOverride.Removed);
+        Assert.Equal(["other"], CutLabRoleOverrideRules.ApplyToRoles([handRole], removedOverride));
+    }
+
+    [Fact]
+    public void TryApplyEdit_BaseHasBoth_ReAddMass_AppliesLegacySwap()
+    {
+        IReadOnlyList<string> baseRoles = ["interaction-targeted", "interaction-mass"];
+        CutLabState state = new() { Pool = Pool() };
+        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(
+            state, "Card", "interaction-mass", CutLabRoleOverrideOperation.Remove, out CutLabState removed, out _));
+        Assert.Equal(["interaction-targeted"], CutLabRoleOverrideRules.ApplyToRoles(
+            baseRoles, Assert.Single(removed.RoleOverrides)));
+
+        Assert.True(CutLabRoleOverrideRules.TryApplyEdit(
+            removed, "Card", "interaction-mass", CutLabRoleOverrideOperation.Add, out CutLabState reAdded, out _));
+        CutLabRoleOverride reAddedOverride = Assert.Single(reAdded.RoleOverrides);
+        Assert.Equal(["interaction-mass"], reAddedOverride.Added);
+        Assert.Equal(["interaction-targeted"], reAddedOverride.Removed);
+        Assert.Equal(["interaction-mass"], CutLabRoleOverrideRules.ApplyToRoles(baseRoles, reAddedOverride));
+    }
+
+    [Fact]
     public void RoleOverrideSanitize_NormalizedDuplicatePoolNames_PreservesLastCardSpelling()
     {
         var result = CutLabRoleOverrideRules.Sanitize(
@@ -367,12 +422,20 @@ public sealed class CutLabRoleOverrideRulesTests
     [Fact]
     public void RoleOverrideTryApplyEdit_ChangedEdit_NullsBaselines()
     {
-        CutLabState state = new() { Pool = Pool(), BaselineActualLands = 1, BaselineTargetLands = 2 };
+        CutLabState state = new()
+        {
+            Pool = Pool(),
+            BaselineSnapshot = new(),
+            BaselineActualLands = 1,
+            BaselineTargetLands = 2,
+            BaselineRoleSource = "old",
+        };
 
         Assert.True(CutLabRoleOverrideRules.TryApplyEdit(state, "Card", "draw", CutLabRoleOverrideOperation.Add, out CutLabState updated, out _));
         Assert.Null(updated.BaselineSnapshot);
         Assert.Null(updated.BaselineActualLands);
         Assert.Null(updated.BaselineTargetLands);
+        Assert.Null(updated.BaselineRoleSource);
     }
 
     [Fact]
