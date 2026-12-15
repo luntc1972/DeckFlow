@@ -2224,7 +2224,8 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     internal static string FormatBannedCardsLine(IReadOnlyList<string> bannedCards)
         => string.Join(", ", bannedCards);
 
-    internal static void AppendCompanionOnlyBanSentence(StringBuilder builder, IReadOnlyList<string> companionOnly)
+    internal static void AppendCompanionOnlyBanSentence(
+        StringBuilder builder, IReadOnlyList<string> companionOnly, string prefix = "")
     {
         if (companionOnly.Count == 0)
         {
@@ -2232,7 +2233,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         var predicate = companionOnly.Count == 1 ? "is banned as companion only." : "are banned as companions only.";
-        builder.AppendLine($"{string.Join(", ", companionOnly)} {predicate}");
+        builder.AppendLine($"{prefix}{string.Join(", ", companionOnly)} {predicate}");
     }
 
     /// <summary>

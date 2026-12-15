@@ -6,13 +6,14 @@ namespace DeckFlow.Core.Tests.Commander;
 /// <summary>Tests the embedded Commander ban snapshot and resolver precedence.</summary>
 public sealed class CommanderBanTests
 {
-    /// <summary>Verifies all 40 named bans from Appendix B (plan test 1).</summary>
+    /// <summary>Verifies that LoadEmbedded reuses the shared ruleset instance.</summary>
     [Fact]
     public void LoadEmbedded_ReusesSharedRuleset()
     {
         Assert.Same(CommanderBanRuleset.LoadEmbedded(), CommanderBanRuleset.LoadEmbedded());
     }
 
+    /// <summary>Verifies all 40 named bans from Appendix B (plan test 1).</summary>
     [Fact]
     public void LoadEmbedded_AppendixBSnapshot_ContainsExactlyTheNamedBans()
     {

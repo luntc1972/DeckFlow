@@ -78,7 +78,7 @@ internal sealed class GeminiSetUpgradePromptVariant(CommanderBanRulesetProvider?
         builder.AppendLine("- Cards listed under Possible Includes are not part of the current deck. Treat them only as candidate additions.");
         builder.AppendLine($"- Do not recommend cards from the official Commander banned list: {DeckAnalysisPacketService.FormatBannedCardsLine(bannedCards)}");
         DeckAnalysisPacketService.AppendCompanionOnlyBanSentence(builder,
-            (rulesetProvider ?? CommanderBanRulesetProvider.Default).CompanionOnly);
+            (rulesetProvider ?? CommanderBanRulesetProvider.Default).CompanionOnly, prefix: "- ");
 
         if (isLateralOnly)
         {

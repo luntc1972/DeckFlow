@@ -202,19 +202,22 @@ public sealed class DeckAnalysisByteIdentityTests
     }
 
     [Theory]
-    [InlineData(PacketByteIdentityFixtures.ChatGpt)]
-    [InlineData(PacketByteIdentityFixtures.Claude)]
-    [InlineData(PacketByteIdentityFixtures.Gemini)]
-    public async Task BanLines_RenderCompanionOnlyEntriesFromRuleset(string platform)
+    [InlineData(PacketByteIdentityFixtures.ChatGpt, "- ")]
+    [InlineData(PacketByteIdentityFixtures.Claude, "")]
+    [InlineData(PacketByteIdentityFixtures.Gemini, "- ")]
+    public async Task BanLines_RenderCompanionOnlyEntriesFromRuleset(string platform, string setUpgradePrefix)
     {
+        var withLutri = await BuildPromptsWithCompanionRulesetAsync(platform, ["Lutri, the Spellchaser"]);
         var withEntries = await BuildPromptsWithCompanionRulesetAsync(platform, ["Test Companion", "Another Companion"]);
         var withoutEntries = await BuildPromptsWithCompanionRulesetAsync(platform, []);
         const string sentence = "Test Companion, Another Companion are banned as companions only.";
+        var setUpgradeSentence = setUpgradePrefix + sentence;
 
+        Assert.Contains($"\n{setUpgradePrefix}Lutri, the Spellchaser is banned as companion only.\n", withLutri.SetUpgrade, StringComparison.Ordinal);
         Assert.Contains(sentence, withEntries.Analysis, StringComparison.Ordinal);
-        Assert.Contains(sentence, withEntries.SetUpgrade, StringComparison.Ordinal);
+        Assert.Contains($"\n{setUpgradeSentence}\n", withEntries.SetUpgrade, StringComparison.Ordinal);
         Assert.Equal(withEntries.Analysis.Replace(sentence + "\n", "", StringComparison.Ordinal), withoutEntries.Analysis);
-        Assert.Equal(withEntries.SetUpgrade.Replace(sentence + "\n", "", StringComparison.Ordinal), withoutEntries.SetUpgrade);
+        Assert.Equal(withEntries.SetUpgrade.Replace(setUpgradeSentence + "\n", "", StringComparison.Ordinal), withoutEntries.SetUpgrade);
     }
 
     private static async Task<(string Analysis, string SetUpgrade)> BuildPromptsWithCompanionRulesetAsync(
