@@ -142,6 +142,31 @@ public sealed class BracketClassificationServiceTests
         Assert.Single(result.Classification.TwoCardCombos!);
     }
 
+    [Fact]
+    public async Task ClassifyAsync_TwoNamedCardsWithTemplateRequirement_DoesNotGateB4()
+    {
+        var comboResult = new CommanderSpellbookResult(
+            IncludedCombos:
+            [
+                new SpellbookCombo(
+                    ["Hullbreaker Horror", "Sol Ring"],
+                    ["Infinite mana"],
+                    "Cast an additional permanent to start the loop.",
+                    TemplateRequirementCount: 1),
+            ],
+            AlmostIncludedCombos: []);
+
+        var service = BuildService(new FakeSpellbookService(comboResult));
+
+        var result = await service.ClassifyAsync(
+            "paste", targetBracketNumber: null, "ChatGPT", null);
+
+        Assert.True(result.Classification.BracketNumber < 4);
+        Assert.True(result.Classification.ComboDetectionAvailable);
+        Assert.NotNull(result.Classification.TwoCardCombos);
+        Assert.Empty(result.Classification.TwoCardCombos);
+    }
+
     /// <summary>
     /// A deck with ONLY a three-card combo (no GC, no MLD) must NOT be gated to B4 by the combo.
     /// Per the WotC rubric the two-card B4 gate applies to combos with exactly two cards; three-card

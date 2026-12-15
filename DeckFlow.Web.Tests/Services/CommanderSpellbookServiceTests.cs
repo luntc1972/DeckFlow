@@ -74,6 +74,41 @@ public sealed class CommanderSpellbookServiceTests
         Assert.Contains("Thrasios, Triton Hero", result.IncludedCombos[0].CardNames);
     }
 
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData("[]", 0)]
+    [InlineData("""[{"quantity":0}]""", 0)]
+    [InlineData("""[{"quantity":1}]""", 1)]
+    [InlineData("""[{"quantity":2}]""", 2)]
+    [InlineData("[{}]", 1)]
+    [InlineData("""[{"quantity":1.5}]""", 1)]
+    [InlineData("""[{"quantity":"2"}]""", 1)]
+    [InlineData("""[{"quantity":2},{}]""", 3)]
+    public void ParseResponse_RequiresQuantities_PopulatesTemplateRequirementCount(
+        string? requirementsJson, int expectedCount)
+    {
+        var requirementsProperty = requirementsJson is null ? "" : $", \"requires\": {requirementsJson}";
+        var json = $$"""
+            {
+              "results": {
+                "included": [
+                  {
+                    "uses": [{"card": {"name": "Hullbreaker Horror"}}, {"card": {"name": "Sol Ring"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}]{{requirementsProperty}}
+                  }
+                ]
+              }
+            }
+            """;
+
+        var result = CommanderSpellbookService.ParseResponse(json, ["Sol Ring", "Island"]);
+
+        Assert.NotNull(result);
+        var combo = Assert.Single(result.IncludedCombos);
+        Assert.Equal(new[] { "Hullbreaker Horror", "Sol Ring" }, combo.CardNames);
+        Assert.Equal(expectedCount, combo.TemplateRequirementCount);
+    }
+
     [Fact]
     public async Task ParseVariants_PopularityAndManaValueNeeded_Parsed()
     {

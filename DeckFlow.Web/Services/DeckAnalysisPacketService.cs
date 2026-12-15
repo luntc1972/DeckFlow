@@ -843,12 +843,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
                     var scoreStats = DeckStatAggregator.Compute(currentDeckNonCommanderCards
                         .Select(ToStatInput));
 
-                    IReadOnlyList<TwoCardCombo>? scoreTwoCardCombos = comboResult is null
-                        ? null
-                        : comboResult.IncludedCombos
-                            .Where(combo => combo.CardNames.Count == 2)
-                            .Select(combo => new TwoCardCombo(combo.CardNames, combo.Results))
-                            .ToList();
+                    var scoreTwoCardCombos = SpellbookTwoCardCombos.Select(comboResult);
 
                     var catalog = _catalogService.GetCatalog();
                     var bracketClassification = BracketClassifier.Classify(

@@ -20,7 +20,8 @@ public sealed record SpellbookCombo(
     IReadOnlyList<string> Results,
     string Instructions,
     int? Popularity = null,
-    int? ManaValueNeeded = null);
+    int? ManaValueNeeded = null,
+    int TemplateRequirementCount = 0);
 
 /// <summary>
 /// A combo that is one card away from being complete in the submitted deck.
@@ -312,8 +313,30 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
                 ? mvVal
                 : null;
 
-            yield return new SpellbookCombo(cards, results, instructions, popularity, manaValueNeeded);
+            yield return new SpellbookCombo(
+                cards, results, instructions, popularity, manaValueNeeded, CountTemplateRequirements(variant));
         }
+    }
+
+    private static int CountTemplateRequirements(JsonElement variant)
+    {
+        if (!variant.TryGetProperty("requires", out var requires) || requires.ValueKind != JsonValueKind.Array)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var requirement in requires.EnumerateArray())
+        {
+            count += requirement.ValueKind == JsonValueKind.Object
+                && requirement.TryGetProperty("quantity", out var quantity)
+                && quantity.ValueKind == JsonValueKind.Number
+                && quantity.TryGetInt32(out var value)
+                ? value
+                : 1;
+        }
+
+        return count;
     }
 
     private static IReadOnlyList<string>? ExtractMissingCardIdentity(JsonElement variant, string missingCard)
