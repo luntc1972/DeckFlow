@@ -210,6 +210,12 @@ internal sealed class AgentCommandSession(
             throw new AgentCommandException("Change input requires valid revision and card IDs, positive quantities, and a bounded rationale.");
         }
 
+        if (!AgentPreviewStrategicAssessment.AreValidFor(request.State!.RunSpec, changes.StrategicAssessments))
+        {
+            throw new AgentCommandException(
+                "Strategic assessments require distinct sealed strategic goal indexes, named assessments, and reasons of 1 to 2,048 characters.");
+        }
+
         request.BaseRevisionId = changes.BaseRevisionId;
         CheckBudget(request.State!, AgentCommandReport.BudgetGate.Preview);
         using var services = BuildServices();
@@ -222,7 +228,8 @@ internal sealed class AgentCommandSession(
             Adds = changes.Adds.Select(card => card.ToQuantity()).ToArray(),
             Removes = changes.Removes.Select(card => card.ToQuantity()).ToArray()
         }, baselineEvidence: null, rationale: changes.Rationale,
-            (state, ids, token) => ResolvePreviewCardsAsync(services, request, state, ids, token), cancellationToken));
+            (state, ids, token) => ResolvePreviewCardsAsync(services, request, state, ids, token), cancellationToken,
+            changes.StrategicAssessments));
         request.PreviewId = preview.Id;
         request.RevisionId = preview.Candidate.Revision.RevisionId;
 
@@ -668,6 +675,8 @@ internal sealed class AgentCommandSession(
         public required IReadOnlyList<ChangeCard> Removes { get; init; }
         /// <summary>Gets the proposed change rationale as text.</summary>
         public string? Rationale { get; init; }
+        /// <summary>Gets the optional model judgments for sealed strategic goals.</summary>
+        public IReadOnlyList<AgentPreviewStrategicAssessment>? StrategicAssessments { get; init; }
     }
 
     private sealed record ChangeCard

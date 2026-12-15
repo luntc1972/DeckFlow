@@ -197,7 +197,7 @@ public sealed class AgentEvaluationPolicyTests
     {
         var request = Observe(Tune(Strategy()), 0, NeutralStrategy() with { Value = 42 }, FavorableStrategy() with { Value = 84 });
         var result = Decide(request, AgentEvaluationDecision.Accepted, "Qualitative assessment changed from Neutral to Favorable");
-        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, result.StoppingReason);
+        Assert.Null(result.StoppingReason);
         var goal = Assert.Single(result.Goals);
         Assert.Equal(AgentGoalEvaluationStatus.Assessed, goal.Status);
         Assert.Equal(AgentQualitativeAssessment.Favorable, goal.CandidateAssessment);

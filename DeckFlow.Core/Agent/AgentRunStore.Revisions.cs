@@ -43,11 +43,22 @@ public sealed partial class AgentRunStore
             AgentRunStoreResult<AgentRevisionPreview>.Success(LoadRevisionPreview(runDirectory, state!, previewId)));
 
     internal AgentRunStoreResult<AgentRevisionPreview> SaveRevisionPreview(
-        string runId, AgentRevisionPreview preview, Guid? reservationId, Guid? replaceCandidateId = null)
+        string runId, AgentRevisionPreview preview, Guid? reservationId, Guid? replaceCandidateId = null,
+        IReadOnlyList<AgentPreviewStrategicAssessment>? strategicAssessments = null,
+        Func<AgentRunState, AgentRevisionPreview, AgentRevisionPreview>? refreshEvaluation = null)
     {
         AgentRevisionPreview saved = preview;
         var result = Update(runId, (runDirectory, state) =>
         {
+            if (!reservationId.HasValue && strategicAssessments is { Count: > 0 })
+            {
+                // Why: A cache hit can update judgments even when its baseline is no longer current.
+                var cached = LoadRevisionPreview(runDirectory, state, preview.Id);
+                state = WithGoalJudgments(state, cached, strategicAssessments);
+                saved = refreshEvaluation!(state, cached);
+                return state;
+            }
+
             EnsureVersionTarget(state, preview.Changes.BaseRevisionId);
             if (reservationId.HasValue && state.RevisionPreviews.ContainsKey(preview.Id))
             {
@@ -55,7 +66,14 @@ public sealed partial class AgentRunStore
                 if (existing.Candidate.Revision.RevisionId != replaceCandidateId)
                 {
                     saved = existing;
-                    return WithCompletedReservation(state, reservationId.Value, AgentReservationStatus.Succeeded);
+                    state = WithCompletedReservation(state, reservationId.Value, AgentReservationStatus.Succeeded);
+                    if (strategicAssessments is { Count: > 0 })
+                    {
+                        state = WithGoalJudgments(state, saved, strategicAssessments);
+                        saved = refreshEvaluation!(state, saved);
+                    }
+
+                    return state;
                 }
             }
 
@@ -73,7 +91,14 @@ public sealed partial class AgentRunStore
                 throw new StoreException(AgentErrorCode.RevisionPreviewNotFound);
             }
 
-            var stored = StoreRevisionArtifact(runDirectory, state, preview, out var hash);
+            if (strategicAssessments is { Count: > 0 })
+            {
+                // Why: The preview's current candidate and both judgments must be committed together.
+                state = WithGoalJudgments(state, saved, strategicAssessments);
+                saved = refreshEvaluation!(state, saved);
+            }
+
+            var stored = StoreRevisionArtifact(runDirectory, state, saved, out var hash);
             return stored with
             {
                 RevisionPreviews = new Dictionary<string, string>(state.RevisionPreviews) { [preview.Id] = hash }

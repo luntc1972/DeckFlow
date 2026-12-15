@@ -21,6 +21,32 @@ public sealed record AgentPreviewStrategicAssessment
 
     /// <summary>Gets the judgment of the candidate revision.</summary>
     public required AgentStrategicJudgment Candidate { get; init; }
+
+    /// <summary>Checks that optional preview judgments are complete and identify distinct sealed strategic goals.</summary>
+    public static bool AreValidFor(AgentRunSpec spec, IReadOnlyList<AgentPreviewStrategicAssessment>? assessments)
+    {
+        if (assessments is null)
+        {
+            return true;
+        }
+
+        var seen = new HashSet<int>();
+        foreach (var assessment in assessments)
+        {
+            if (assessment is null || assessment.GoalIndex < 0 || assessment.GoalIndex >= spec.Goals.Count
+                || spec.Goals[assessment.GoalIndex].Kind != AgentGoalKind.StrategicAssessment
+                || !seen.Add(assessment.GoalIndex) || !IsValid(assessment.Baseline) || !IsValid(assessment.Candidate))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsValid(AgentStrategicJudgment? judgment) =>
+        judgment is not null && Enum.IsDefined(judgment.Assessment)
+        && !string.IsNullOrWhiteSpace(judgment.Reason) && judgment.Reason.Length <= 2048;
 }
 
 /// <summary>A strategic judgment and its stored evidence identity.</summary>

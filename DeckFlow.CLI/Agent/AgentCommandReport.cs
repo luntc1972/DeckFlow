@@ -78,7 +78,15 @@ internal static class AgentCommandReport
                     .Select(goal => new { goal.GoalIndex, goal.Measurement, goal.EvidenceIds }).ToArray()
             },
             QualitativeJudgment = evaluation.Goals.Where(goal => goal.Goal.Kind == AgentGoalKind.StrategicAssessment)
-                .Select(goal => new { goal.GoalIndex, goal.Status, goal.CandidateAssessment, goal.Reason, goal.EvidenceIds }).ToArray(),
+                .Select(goal => new
+                {
+                    Source = "model judgment",
+                    goal.GoalIndex,
+                    goal.Status,
+                    goal.CandidateAssessment,
+                    goal.Reason,
+                    goal.EvidenceIds
+                }).ToArray(),
             Budget = Cost(state, now),
             UnmetRequirements = UnmetGoals(state, evaluation),
             Uncertainties = evaluation.Gates.Where(gate => gate.Status != AgentEvaluationGateStatus.Passed)
