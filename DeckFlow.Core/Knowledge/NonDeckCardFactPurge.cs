@@ -112,7 +112,22 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         }
         catch
         {
-            await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception rollbackException)
+            {
+                // Why: A broken connection can make rollback fail, and the purge failure must remain visible.
+                try
+                {
+                    Progress?.Invoke($"Rollback failed: {rollbackException.GetType().Name}: {rollbackException.Message}");
+                }
+                catch
+                {
+                    // A failing progress callback must also preserve the purge failure.
+                }
+            }
             throw;
         }
     }
