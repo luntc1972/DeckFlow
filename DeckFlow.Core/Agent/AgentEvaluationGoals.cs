@@ -72,7 +72,7 @@ internal static class AgentEvaluationGoals
 
         IEnumerable<string> EvidenceProblems()
         {
-            foreach (var reason in AgentEvaluationEvidence.CheckProblems(request, current.Revision, after))
+            foreach (var reason in RevisionProblems(current, after))
             {
                 yield return $"Evaluated revision evidence could not be used. {reason}";
             }
@@ -82,7 +82,7 @@ internal static class AgentEvaluationGoals
                 yield break;
             }
 
-            foreach (var reason in AgentEvaluationEvidence.CheckProblems(request, request.Baseline.Revision, before))
+            foreach (var reason in RevisionProblems(request.Baseline, before))
             {
                 yield return $"Baseline revision evidence could not be used. {reason}";
             }
@@ -95,6 +95,11 @@ internal static class AgentEvaluationGoals
                 }
             }
         }
+
+        IEnumerable<string> RevisionProblems(AgentEvaluationRevision revision, AgentEvidence<AgentGoalObservation>? evidence) =>
+            evidence is null && revision.GoalEvidenceOmissions?.GetValueOrDefault(index) is { } omission
+                ? [omission]
+                : AgentEvaluationEvidence.CheckProblems(request, revision.Revision, evidence);
     }
 
     internal static AgentEvaluationGate CheckHardGoal(AgentGoalEvaluation goal)

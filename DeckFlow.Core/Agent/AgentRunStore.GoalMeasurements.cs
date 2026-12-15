@@ -4,7 +4,11 @@ public sealed partial class AgentRunStore
 {
     /// <summary>Reserves one observation for the revision pair of a preview or analyze import.</summary>
     public AgentRunStoreResult<AgentReservation> ReserveGoalMeasurement(
-        string runId, AgentGoalMeasurementTarget target, AgentProvider knowledgeSource)
+        string runId, AgentGoalMeasurementTarget target, AgentProvider knowledgeSource) =>
+        ReserveGoalMeasurement(runId, target, knowledgeSource, requireCurrentBaseline: false);
+
+    internal AgentRunStoreResult<AgentReservation> ReserveGoalMeasurement(
+        string runId, AgentGoalMeasurementTarget target, AgentProvider knowledgeSource, bool requireCurrentBaseline)
     {
         var result = Update(runId, (directory, state) =>
         {
@@ -14,6 +18,11 @@ public sealed partial class AgentRunStore
             }
 
             EnsureGoalMeasurementTarget(directory, state, target);
+            if (requireCurrentBaseline && target.BaselineRevisionId != state.CurrentRevisionId)
+            {
+                throw new StoreException(AgentErrorCode.StaleRevision);
+            }
+
             var reservation = CreateReservation(state, AgentOperation.Observe, RevisionTime) with
             {
                 GoalMeasurementTarget = target

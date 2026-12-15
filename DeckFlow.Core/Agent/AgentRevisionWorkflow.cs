@@ -5,7 +5,8 @@ namespace DeckFlow.Core.Agent;
 /// <param name="validator">The deck validator backed by local legality and catalog snapshots.</param>
 /// <param name="canonicalNames">The local canonical ID-to-name lookup.</param>
 public sealed partial class AgentRevisionWorkflow(
-    AgentRunStore store, AgentDeckValidator validator, IReadOnlyDictionary<Guid, string> canonicalNames)
+    AgentRunStore store, AgentDeckValidator validator, IReadOnlyDictionary<Guid, string> canonicalNames,
+    IAgentGoalEvidenceProducer? goalEvidenceProducer = null)
 {
     private readonly AgentRunStore _store = store;
 
@@ -73,7 +74,11 @@ public sealed partial class AgentRevisionWorkflow(
             : (Guid?)null;
         if (existing.Error != AgentErrorCode.RevisionPreviewNotFound && replaceCandidateId is null)
         {
-            return existing;
+            return goalEvidenceProducer is not null && existing.Value is { } cached
+                && cached.Baseline.Revision.RevisionId == state.CurrentRevisionId
+                ? await MeasurePreviewAsync(runId, state, existing, baselineEvidence, goalEvidenceProducer,
+                    retry: true, cancellationToken)
+                : existing;
         }
 
         // Each attempt that may contact a provider must own its proposal charge.
@@ -141,7 +146,10 @@ public sealed partial class AgentRevisionWorkflow(
         {
             _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
         }
-        return saved;
+        return saved.Value is not null && issue is null && goalEvidenceProducer is not null
+            ? await workflow.MeasurePreviewAsync(runId, currentState, saved, baselineEvidence, goalEvidenceProducer,
+                retry: false, cancellationToken)
+            : saved;
     }
 
     /// <summary>Re-evaluates an existing preview using observations for the exact baseline and candidate.</summary>
@@ -213,7 +221,8 @@ public sealed partial class AgentRevisionWorkflow(
         {
             var (_, issue) = ChangeDeck(state.RunSpec, preview.Baseline.Revision.Entries, preview.Changes);
             return AssessPreview(state, previewId, preview.Changes, preview.Baseline.Revision,
-                preview.Candidate.Revision, EvidenceFrom(preview.Baseline), EvidenceFrom(preview.Candidate), issue, preview.Rationale);
+                preview.Candidate.Revision, CallerEvidenceFrom(preview.Baseline), CallerEvidenceFrom(preview.Candidate),
+                issue, preview.Rationale);
         });
 
     /// <summary>Records a preview rejection and its supporting evidence without advancing the deck.</summary>
@@ -330,8 +339,8 @@ public sealed partial class AgentRevisionWorkflow(
         AgentDeckRevision candidateRevision, AgentRevisionEvidence? baselineEvidence, AgentRevisionEvidence? candidateEvidence,
         AgentDeckValidationIssue? issue, AgentUntrustedText? rationale)
     {
-        var baseline = AssessRevision(state.RunSpec, baseRevision, baselineEvidence);
-        var candidate = AssessRevision(state.RunSpec, candidateRevision, candidateEvidence);
+        var baseline = MergeGoalMeasurements(state, AssessRevision(state.RunSpec, baseRevision, baselineEvidence));
+        var candidate = MergeGoalMeasurements(state, AssessRevision(state.RunSpec, candidateRevision, candidateEvidence));
         if (issue is not null)
         {
             candidate = AddFailure(candidate, issue);
