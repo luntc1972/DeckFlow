@@ -14,6 +14,7 @@ using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Harvest;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Scryfall;
+using DeckFlow.Web.Tests.TestDoubles;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -56,6 +57,38 @@ public sealed class CutLabPageServiceTests
         var request = new CutLabRequest { DeckInputSource = DeckInputSource.PublicUrl, DeckUrl = "https://archidekt.com/decks/123" };
         var model = CutLabViewModel.From(request, await service.ProcessAsync(request));
         Assert.Equal("My Deck", model.DeckName);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProcessAsync_FallbackBuilderDisplaysOtawaraAsTargetedInteractionOnlyWhenSimFinalRolesIsOn(
+        bool flagEnabled)
+    {
+        const string name = "Otawara, Soaring City";
+        var entries = BuildPoolEntries(nonCommanderCount: 119, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        entries.Add(Entry(name, "mainboard"));
+        cards.Add(Spell(name, "Legendary Land", oracleText:
+            "Channel — {3}{U}, Discard Otawara, Soaring City: Return target artifact, creature, enchantment, or planeswalker to its owner’s hand. This ability costs {1} less to activate for each legendary creature you control.") with
+        { Keywords = ["Channel"] });
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = flagEnabled,
+        });
+        var service = new CutLabPageService(new FakeLoader(entries), new FakeResolver(cards),
+            new FakeBanListService([]), simMode: new CutLabSimMode(flags));
+        var request = new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+        };
+
+        var model = CutLabViewModel.From(request, await service.ProcessAsync(request));
+
+        Assert.Contains(model.Pool, card => card.Name == name);
+        Assert.Equal(flagEnabled, model.RoleGroups.Any(group => group.RoleKey == "interaction-targeted"
+            && group.Members.Any(member => member.Name == name)));
     }
 
     [Fact]

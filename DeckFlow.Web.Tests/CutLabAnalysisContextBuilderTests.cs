@@ -82,6 +82,33 @@ public sealed class CutLabAnalysisContextBuilderTests
         Assert.Empty(result.AnalyzedCards.Single().TagSourcedRoles);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(null, false)]
+    public async Task BuildAsync_OtawaraIsTargetedInteractionOnlyWhenSimFinalRolesIsOn(
+        bool? flagEnabled, bool expectedInteraction)
+    {
+        const string name = "Otawara, Soaring City";
+        const string typeLine = "Legendary Land";
+        var resolver = new CountingResolver(
+        [
+            Spell(name, typeLine, oracleText:
+                "Channel — {3}{U}, Discard Otawara, Soaring City: Return target artifact, creature, enchantment, or planeswalker to its owner’s hand. This ability costs {1} less to activate for each legendary creature you control.") with { Keywords = ["Channel"] },
+        ]);
+        var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
+        {
+            [CutLabSimPlanRoleMapper.SimFinalRolesFlagKey] = flagEnabled ?? true,
+        });
+        var builder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            featureFlags: flags, simMode: flagEnabled.HasValue ? new CutLabSimMode(flags) : null);
+
+        CutLabAnalysisContext result = await builder.BuildAsync([PoolCard(name, typeLine)], "Focused", []);
+
+        Assert.Equal(expectedInteraction, result.RolesByCardName[name].Contains("interaction-targeted"));
+    }
+
     private static FakeFeatureFlagCache EnabledTagRoleFlag() =>
         new(new Dictionary<string, bool> { [CutLabTagRoleMerger.OracleTagRolesFlagKey] = true });
 

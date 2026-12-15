@@ -1,6 +1,8 @@
 using System.Net;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.OracleTags;
@@ -838,6 +840,46 @@ public sealed class CutLabSimulationServiceTests
             return $"{card.Name}:{planRoles}:{interaction}";
         });
         Assert.Equal(expected.Order(StringComparer.Ordinal), TraceSpells(Assert.Single(logger.Traces)).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(true, "interaction-targeted", 4)]
+    [InlineData(true, "recursion", 0)]
+    [InlineData(false, "interaction-targeted", 0)]
+    public void FinalRoles_ChannelLand_ForwardsInteractionAndManaValueToSingleLandCard(
+        bool finalRolesOn, string roleKey, int expectedManaValue)
+    {
+        const string name = "Otawara, Soaring City";
+        CardFact fact = new()
+        {
+            Name = name,
+            TypeLine = "Legendary Land",
+            Quantity = 1,
+            ManaValue = 0,
+            IsInstantSpeed = CardInstantSpeed.IsInstantSpeed(["Legendary Land"], ["Channel"]),
+            OracleText = "{T}: Add {U}.\nChannel — {3}{U}, Discard Otawara, Soaring City: Return target artifact, creature, enchantment, or planeswalker to its owner's hand.",
+        };
+        ManabaseDeck classified = ManabaseClassifier.Classify([fact]);
+        var roles = new CutLabSimRoles(
+            new Dictionary<string, IReadOnlyList<string>>(CutLabCardNames.Comparer)
+            {
+                [CutLabCardNames.Normalize(name)] = [CutLabRoleKeys.Lands, roleKey],
+            },
+            "channel-land-test",
+            Degraded: false);
+        ManabaseDeck deck = CutLabSimulationService.TagPlanRoles(
+            classified, [fact], ManabaseMode.Cedh, roleOverrides: null, tagRolesByName: null,
+            simRoles: finalRolesOn ? roles : null, missingRoles: null);
+
+        Assert.Single(deck.Sources);
+        Assert.Empty(deck.Spells);
+        MethodInfo buildLibrary = typeof(CastabilitySimulator).GetMethod(
+            "BuildLibrary", BindingFlags.Static | BindingFlags.NonPublic)!;
+        object library = buildLibrary.Invoke(null, [deck, 1, false, false, false, false, null, true, false])!;
+        object land = Assert.Single(((IEnumerable)library).Cast<object>());
+        Assert.True((bool)land.GetType().GetProperty("IsLand")!.GetValue(land)!);
+        Assert.Equal(expectedManaValue > 0, (bool)land.GetType().GetProperty("IsInteractionSpell")!.GetValue(land)!);
+        Assert.Equal(expectedManaValue, (int)land.GetType().GetProperty("PlanManaValue")!.GetValue(land)!);
     }
 
     /// <summary>A role already present in the carrier survives a separately supplied removal override.</summary>

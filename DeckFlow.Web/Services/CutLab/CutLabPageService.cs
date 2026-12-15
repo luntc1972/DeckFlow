@@ -210,7 +210,8 @@ internal sealed class CutLabPageService : ICutLabPageService
             ?? new CutLabAnalysisContextBuilder(
                 cardResolver,
                 sharedResolvedCardCache,
-                new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()));
+                new ScryfallReferenceResolver(cardResolver, new ScryfallCollectionCardCache()),
+                simMode: simMode);
         _simulationService = simulationService
             ?? NoOpCutLabSimulationService.Instance;
         _featureFlags = featureFlags;

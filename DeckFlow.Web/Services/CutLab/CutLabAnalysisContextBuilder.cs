@@ -176,6 +176,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
 
     private readonly IOracleTagRoleIndexProvider? _oracleTagRoles;
     private readonly IFeatureFlagCache? _featureFlags;
+    private readonly ICutLabSimMode? _simMode;
 
     /// <summary>Creates a new <see cref="CutLabAnalysisContextBuilder"/>.</summary>
     /// <param name="cardResolver">Shared Scryfall resolver pipeline.</param>
@@ -186,7 +187,8 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     /// <param name="logger">Structured logger.</param>
     /// <param name="commanderStapleProvider">Optional bundled commander-staple lookup for infrastructure routing.</param>
     /// <param name="oracleTagRoles">Optional oracle tag role index provider.</param>
-    /// <param name="featureFlags">Optional snapshot cache for the oracle tag roles flag.</param>
+    /// <param name="featureFlags">Optional snapshot cache for Cut Lab flags.</param>
+    /// <param name="simMode">Optional request-scoped final-role mode shared with the simulator callers.</param>
     public CutLabAnalysisContextBuilder(
         IScryfallCardResolver cardResolver,
         CutLabResolvedCardCache resolvedCardCache,
@@ -196,7 +198,8 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         ILogger<CutLabAnalysisContextBuilder>? logger = null,
         ICommanderStapleProvider? commanderStapleProvider = null,
         IOracleTagRoleIndexProvider? oracleTagRoles = null,
-        IFeatureFlagCache? featureFlags = null)
+        IFeatureFlagCache? featureFlags = null,
+        ICutLabSimMode? simMode = null)
     {
         _cardResolver = cardResolver ?? throw new ArgumentNullException(nameof(cardResolver));
         _resolvedCardCache = resolvedCardCache ?? throw new ArgumentNullException(nameof(resolvedCardCache));
@@ -207,6 +210,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         _commanderStapleProvider = commanderStapleProvider ?? NullCommanderStapleProvider.Instance;
         _oracleTagRoles = oracleTagRoles;
         _featureFlags = featureFlags;
+        _simMode = simMode;
     }
 
     /// <inheritdoc />
@@ -224,6 +228,8 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
 
         IOracleTagRoleIndexProvider? oracleTagRoles =
             _featureFlags.IsExplicitlyEnabled(CutLabTagRoleMerger.OracleTagRolesFlagKey) ? _oracleTagRoles : null;
+        // Why: Direct callers without a shared mode must keep display and simulation roles in legacy mode.
+        bool simFinalRoles = _simMode?.FinalRolesOn == true;
 
         string resolvedPoolKey = poolKey ?? CutLabResolvedCardCache.ComputePoolKey(workingList);
         Task<IReadOnlyList<ScryfallCardData>> resolvedCardsTask = ResolveCardsAsync(
@@ -274,7 +280,8 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                 roles = CutLabRoleAssigner.AssignRoles(
                     fact,
                     categories,
-                    mode);
+                    mode,
+                    simFinalRoles);
                 if (!isCommander && oracleTagRoles is not null)
                 {
                     (roles, tagSourcedRoles) = CutLabTagRoleMerger.Merge(

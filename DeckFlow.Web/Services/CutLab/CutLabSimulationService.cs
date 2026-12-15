@@ -750,7 +750,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                 continue;
             }
 
-            IReadOnlyList<string> handRoles = CutLabRoleAssigner.AssignRoles(fact, [], mode);
+            IReadOnlyList<string> handRoles = CutLabRoleAssigner.AssignRoles(fact, [], mode, simFinalRoles: false);
             IReadOnlyList<string> tagRoles = CutLabTagRoleMerger.Merge(handRoles, indexRoles).TagSourced;
             if (tagRoles.Count > 0)
             {
@@ -761,7 +761,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         return tagRolesByName;
     }
 
-    private static ManabaseDeck TagPlanRoles(
+    internal static ManabaseDeck TagPlanRoles(
         ManabaseDeck deck,
         IReadOnlyList<CardFact> facts,
         ManabaseMode mode,
@@ -777,6 +777,19 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         {
             return deck with
             {
+                Sources = deck.Sources.Select(source =>
+                {
+                    if (!source.IsLand
+                        || !factsByName.TryGetValue(CutLabCardNames.Normalize(source.Name), out CardFact? fact)
+                        || CutLabChannelLand.GetAbility(fact) is not { } channel
+                        || simRoles.RolesFor(source.Name) is not { } roleKeys)
+                    {
+                        return source;
+                    }
+
+                    var (_, interaction) = CutLabSimPlanRoleMapper.Map(roleKeys, fact.TypeLine, fact.IsInstantSpeed);
+                    return interaction ? source with { InteractionManaValue = channel.ManaValue } : source;
+                }).ToArray(),
                 Spells = deck.Spells.Select(spell =>
                 {
                     if (!factsByName.TryGetValue(CutLabCardNames.Normalize(spell.Name), out CardFact? fact))
