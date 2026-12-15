@@ -1214,7 +1214,10 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         builder.AppendLine($"official_commander_banned_cards: {FormatBannedCardsLine(bannedCards)}");
-        AppendCompanionOnlyBanSentence(builder, _rulesetProvider.CompanionOnly);
+        if (FormatCompanionOnlyBanSentence(_rulesetProvider.CompanionOnly) is { } companionOnlyBanSentence)
+        {
+            builder.AppendLine(companionOnlyBanSentence);
+        }
         builder.AppendLine();
         builder.AppendLine("mechanics:");
         if (mechanicReferences.Count == 0)
@@ -2224,16 +2227,15 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     internal static string FormatBannedCardsLine(IReadOnlyList<string> bannedCards)
         => string.Join(", ", bannedCards);
 
-    internal static void AppendCompanionOnlyBanSentence(
-        StringBuilder builder, IReadOnlyList<string> companionOnly, string prefix = "")
+    internal static string? FormatCompanionOnlyBanSentence(IReadOnlyList<string> companionOnly)
     {
         if (companionOnly.Count == 0)
         {
-            return;
+            return null;
         }
 
         var predicate = companionOnly.Count == 1 ? "is banned as companion only." : "are banned as companions only.";
-        builder.AppendLine($"{prefix}{string.Join(", ", companionOnly)} {predicate}");
+        return $"{string.Join(", ", companionOnly)} {predicate}";
     }
 
     /// <summary>

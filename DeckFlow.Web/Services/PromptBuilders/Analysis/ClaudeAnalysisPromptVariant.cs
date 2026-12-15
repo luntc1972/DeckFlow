@@ -169,8 +169,11 @@ internal sealed class ClaudeAnalysisPromptVariant(CommanderBanRulesetProvider? r
         }
         builder.AppendLine("  <banlist>");
         builder.AppendLine($"official_commander_banned_cards: {DeckAnalysisPacketService.FormatBannedCardsLine(bannedCards)}");
-        DeckAnalysisPacketService.AppendCompanionOnlyBanSentence(builder,
-            (rulesetProvider ?? CommanderBanRulesetProvider.Default).CompanionOnly);
+        if (DeckAnalysisPacketService.FormatCompanionOnlyBanSentence(
+                (rulesetProvider ?? CommanderBanRulesetProvider.Default).CompanionOnly) is { } companionOnlyBanSentence)
+        {
+            builder.AppendLine(companionOnlyBanSentence);
+        }
         builder.AppendLine("  </banlist>");
         builder.AppendLine("</reference>");
         builder.AppendLine();
