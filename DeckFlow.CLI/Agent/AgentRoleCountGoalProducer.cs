@@ -1,0 +1,150 @@
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Agent;
+using DeckFlow.Core.Knowledge;
+using DeckFlow.Web.Configuration;
+using DeckFlow.Web.Models.CutLab;
+using DeckFlow.Web.Services.CutLab;
+using DeckFlow.Web.Services.Scryfall;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace DeckFlow.CLI.Agent;
+
+internal sealed class AgentRoleCountGoalProducer(
+    string dataDir,
+    IReadOnlyDictionary<Guid, string> cardNames,
+    TimeProvider clock,
+    Func<HttpMessageHandler>? transportHandlerFactory = null,
+    Action<IServiceCollection>? configureServices = null) : IAgentGoalEvidenceProducer
+{
+    /// <inheritdoc />
+    public IReadOnlyList<AgentGoalKind> GoalKinds { get; init; } = [AgentGoalKind.RoleCount];
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
+        AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var spec = state.RunSpec;
+        var indexes = goalIndexes.Where(index => spec.Goals[index].Kind == AgentGoalKind.RoleCount).ToArray();
+        var measurements = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>();
+        if (indexes.Length == 0)
+        {
+            return measurements;
+        }
+
+        if (spec.Authorization.KnowledgeSource != AgentProvider.Local)
+        {
+            return Omit("knowledge snapshot not identifiable");
+        }
+
+        if (!spec.Authorization.Providers.Any(permission => permission.Provider == AgentProvider.Scryfall
+            && permission.AllowedData.Contains(AgentProviderData.CardName)))
+        {
+            return Omit("Sealed Scryfall CardName permission is required for role assignment.");
+        }
+
+        var budget = new AgentObservationRequestBudget(transportHandlerFactory, AgentCostTable.MaxDeckToolNestedRequests);
+        try
+        {
+            var snapshot = await ReadSnapshotAsync(cancellationToken);
+            await using var services = AgentToolHost.Build(
+                new AgentToolHostOptions(AgentKnowledgeSource.Local, dataDir, AppContext.BaseDirectory, null),
+                budget, sealedFlags: spec.ToolSettings.FeatureFlags, configureServices: configureServices);
+
+            var before = await AssignAsync(services, baseline, cancellationToken);
+            if (BudgetOmission(budget) is { } baselineOmission)
+            {
+                return Omit(baselineOmission);
+            }
+
+            var after = await AssignAsync(services, candidate, cancellationToken);
+            if (BudgetOmission(budget) is { } candidateOmission)
+            {
+                return Omit(candidateOmission);
+            }
+
+            if (snapshot != await ReadSnapshotAsync(cancellationToken))
+            {
+                return Omit("local knowledge changed during measurement");
+            }
+
+            var observedAt = clock.GetUtcNow();
+            AddMeasurements(baseline, before);
+            AddMeasurements(candidate, after);
+            return measurements;
+
+            void AddMeasurements(AgentDeckRevision revision, CutLabAnalysisContext context)
+            {
+                var resolvedNames = context.ResolvedCards.Select(card => CutLabCardNames.Normalize(card.Name))
+                    .ToHashSet(CutLabCardNames.Comparer);
+                var assignments = new Dictionary<Guid, AgentRoleCountCardAssignment>();
+                foreach (var entry in revision.Entries)
+                {
+                    if (cardNames.TryGetValue(entry.CardId, out var name)
+                        && context.RolesByCardName.TryGetValue(name, out var roles))
+                    {
+                        assignments[entry.CardId] = new AgentRoleCountCardAssignment
+                        {
+                            Resolved = resolvedNames.Contains(CutLabCardNames.Normalize(name)),
+                            Roles = roles.ToHashSet(StringComparer.Ordinal)
+                        };
+                    }
+                }
+
+                measurements[revision.RevisionId] = indexes.ToDictionary(index => index, index =>
+                    AgentRoleCountMeasure.CreateMeasurement(spec, revision, index,
+                        AgentRoleCountMeasure.Measure(revision, assignments, context.Classification.CategoryDataAvailable,
+                            assignmentSucceeded: true, subject: spec.Goals[index].Subject), snapshot, observedAt));
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Omit(BudgetOmission(budget) ?? "Role assignment failed.");
+        }
+
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Omit(string reason)
+        {
+            var omissions = indexes.ToDictionary(index => index, _ => new AgentGoalMeasurement { OmissionReason = reason });
+            measurements[baseline.RevisionId] = omissions;
+            measurements[candidate.RevisionId] = omissions;
+            return measurements;
+        }
+    }
+
+    private async Task<string> ReadSnapshotAsync(CancellationToken cancellationToken)
+    {
+        var categories = await AgentLocalFingerprint.ReadAsync(dataDir, "category-knowledge.db", cancellationToken);
+        var feedback = await AgentLocalFingerprint.ReadAsync(dataDir, "feedback.db", cancellationToken);
+        return AgentLocalFingerprint.Hash(new { Categories = categories, Feedback = feedback });
+    }
+
+    private async Task<CutLabAnalysisContext> AssignAsync(
+        IServiceProvider services, AgentDeckRevision revision, CancellationToken cancellationToken)
+    {
+        var pool = revision.Entries.GroupBy(entry => entry.CardId).Select(entries => new CutLabPoolCard
+        {
+            Name = cardNames[entries.Key],
+            Quantity = entries.Sum(entry => entry.Quantity),
+            IsCommander = entries.Any(entry => entry.Zone == AgentZone.CommandZone)
+        }).ToArray();
+        var commanders = pool.Where(card => card.IsCommander).Select(card => card.Name).ToArray();
+        // Why: Combo data has no snapshot identity. Staples are also outside the sealed local snapshot.
+        var builder = new CutLabAnalysisContextBuilder(
+            services.GetRequiredService<IScryfallCardResolver>(), new CutLabResolvedCardCache(),
+            services.GetRequiredService<ScryfallReferenceResolver>(), spellbook: null,
+            categoryKnowledge: services.GetRequiredService<ICategoryKnowledgeReader>(),
+            logger: services.GetService<ILogger<CutLabAnalysisContextBuilder>>(), commanderStapleProvider: null,
+            categoryOptions: services.GetService<IOptions<CutLabCategoryOptions>>());
+        // Why: Observe leaves PlayExperience at the Cut Lab request default.
+        return await builder.BuildAsync(pool, string.Empty, commanders, cancellationToken: cancellationToken);
+    }
+
+    private static string? BudgetOmission(AgentObservationRequestBudget budget) =>
+        budget.BlockedRequest ? AgentObservationRequestBudget.BlockedRequestReason
+        : budget.Exceeded ? "Observation request cap exceeded."
+        : null;
+}

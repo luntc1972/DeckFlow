@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using System.Security.Cryptography;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Commands;
@@ -637,31 +636,8 @@ public sealed partial class AgentObservationSession
         return redacted.Length > 256 ? redacted[..256] : redacted;
     }
 
-    private async Task<string?> ReadLocalFingerprintAsync(string database, CancellationToken cancellationToken)
-    {
-        var path = Path.Combine(_dataDir, database);
-        var main = await HashFileAsync(path, cancellationToken);
-        var wal = await HashFileAsync(path + "-wal", cancellationToken);
-        return main is null && wal is null ? null : Hash(new { Main = main, Wal = wal });
-    }
-
-    private static async Task<string?> HashFileAsync(string path, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return null;
-        }
-    }
+    private Task<string?> ReadLocalFingerprintAsync(string database, CancellationToken cancellationToken) =>
+        AgentLocalFingerprint.ReadAsync(_dataDir, database, cancellationToken);
 
     private void ThrowIfExpired(DateTimeOffset deadline)
     {
@@ -720,7 +696,7 @@ public sealed partial class AgentObservationSession
 
     private static string KnowledgeDependency(string name) => Hash(name.ToUpperInvariant());
 
-    private static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions))).ToLowerInvariant();
+    private static string Hash<T>(T value) => AgentLocalFingerprint.Hash(value);
 
     private sealed class ObservationDeadline : IDisposable
     {

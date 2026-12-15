@@ -14,6 +14,11 @@ public static class AgentRoleCountMeasure
         bool assignmentSucceeded,
         string? subject)
     {
+        if (subject is null)
+        {
+            return new AgentRoleCountResult("RoleCount subject is missing.");
+        }
+
         if (!categoryDataAvailable)
         {
             return new AgentRoleCountResult("Category data was unavailable.");
@@ -38,7 +43,7 @@ public static class AgentRoleCountMeasure
             }
 
             // Why: Role keys are case-sensitive even if the supplied set uses another comparer.
-            if (subject is not null && assignment.Roles.Contains(subject, StringComparer.Ordinal))
+            if (assignment.Roles.Contains(subject, StringComparer.Ordinal))
             {
                 count += entry.Quantity;
             }
