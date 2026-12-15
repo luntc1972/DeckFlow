@@ -71,7 +71,7 @@ public sealed class CommanderEvaluationTests
 
     [Theory]
     [MemberData(nameof(PhaseOneCases))]
-    public void ClassifiesPhaseOneFixture(string name)
+    public void Evaluate_PhaseOneFixture_ReturnsExpectedFloorAndFindings(string name)
     {
         var scenario = Scenarios[name];
         var facts = CommanderDeckFacts.Create(
@@ -104,7 +104,7 @@ public sealed class CommanderEvaluationTests
 
     [Theory]
     [MemberData(nameof(PhaseOneCases))]
-    public void ChecksEveryTargetAndExplainsTheFloor(string name)
+    public void Evaluate_EveryTargetTier_FloorReasonsEqualTierBelowFloor(string name)
     {
         var scenario = Scenarios[name];
         var assessment = Evaluate(scenario);
@@ -133,7 +133,7 @@ public sealed class CommanderEvaluationTests
     }
 
     [Fact]
-    public void ReportsReasonDetails()
+    public void Evaluate_ConstraintsExceeded_ReturnsReasonCodesCardsCountsAndLimits()
     {
         var assessment = new CommanderEvaluator(Ruleset).Evaluate(
             ["Mox Opal", "Armageddon", "Time Warp", "Exquisite Blood", "Sanguine Bond"],
@@ -153,7 +153,7 @@ public sealed class CommanderEvaluationTests
     }
 
     [Fact]
-    public void UsesRulesetNormalizationAndAliasesForCardFacts()
+    public void Create_NormalizedAndAliasedCardNames_ReturnsDistinctCardFacts()
     {
         var facts = CommanderDeckFacts.Create(
             ["tergrid, god of fright // tergrid's lantern", "Tergrid, God of Fright", "armageddon",
@@ -167,7 +167,7 @@ public sealed class CommanderEvaluationTests
     }
 
     [Fact]
-    public void MapsComboResultsToEvidenceWithoutAssumingAResult()
+    public void FromPairs_NullEmptyOrNonemptyResult_MapsToExpectedEvidence()
     {
         Assert.Equal(CommanderComboEvidenceStatus.Unavailable, CommanderComboEvidence.FromPairs(null).Status);
         Assert.Equal(CommanderComboEvidenceStatus.CheckedNone, CommanderComboEvidence.FromPairs([]).Status);
@@ -180,7 +180,7 @@ public sealed class CommanderEvaluationTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void PreservesCompetitiveIntent(bool intent)
+    public void Evaluate_CompetitiveIntent_PassesThroughUnchanged(bool intent)
     {
         var assessment = new CommanderEvaluator(Ruleset)
             .Evaluate(["Sol Ring"], CommanderComboEvidence.CheckedNone, competitiveIntent: intent);
@@ -203,7 +203,7 @@ public sealed class CommanderEvaluationTests
 
     [Theory]
     [MemberData(nameof(CapMutationCases))]
-    public void RaisingOneCapChangesItsBoundaryFixture(
+    public void Evaluate_CapRaisedByOne_RemovesBoundaryReasonAndReturnsExpectedFloor(
         string name, int tier, CommanderConstraintCode code, int originalLimit, int mutatedFloor)
     {
         var scenario = Scenarios[name];
