@@ -7,6 +7,327 @@
     "https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026",
     "https://magic.wizards.com/en/banned-restricted-list"
   ],
+  "tiers": [
+    {
+      "number": 1,
+      "name": "Exhibition",
+      "legacyName": "Exhibition",
+      "setupTurns": "about 9",
+      "maxGameChangers": 0,
+      "maxPermanentFastManaGameChangers": 0,
+      "twoCardCombosAllowed": false,
+      "declaredMultiExtraTurnPlanAllowed": false,
+      "massLandDenialAllowed": false
+    },
+    {
+      "number": 2,
+      "name": "Battlecruiser",
+      "legacyName": "Core",
+      "setupTurns": "about 8",
+      "maxGameChangers": 0,
+      "maxPermanentFastManaGameChangers": 0,
+      "twoCardCombosAllowed": false,
+      "declaredMultiExtraTurnPlanAllowed": false,
+      "massLandDenialAllowed": false
+    },
+    {
+      "number": 3,
+      "name": "Clash",
+      "legacyName": "Upgraded",
+      "setupTurns": "about 7",
+      "maxGameChangers": 3,
+      "maxPermanentFastManaGameChangers": 0,
+      "twoCardCombosAllowed": false,
+      "declaredMultiExtraTurnPlanAllowed": false,
+      "massLandDenialAllowed": false
+    },
+    {
+      "number": 4,
+      "name": "High-Power",
+      "legacyName": "Optimized",
+      "setupTurns": "about 5",
+      "maxGameChangers": 6,
+      "maxPermanentFastManaGameChangers": 3,
+      "twoCardCombosAllowed": true,
+      "declaredMultiExtraTurnPlanAllowed": true,
+      "massLandDenialAllowed": false
+    },
+    {
+      "number": 5,
+      "name": "Unlimited",
+      "legacyName": "cEDH",
+      "setupTurns": "not stated",
+      "twoCardCombosAllowed": true,
+      "declaredMultiExtraTurnPlanAllowed": true,
+      "massLandDenialAllowed": true
+    }
+  ],
+  "gameChangers": [
+    {
+      "name": "Aura Shards",
+      "category": "Disruption"
+    },
+    {
+      "name": "Braids, Cabal Minion",
+      "category": "Disruption"
+    },
+    {
+      "name": "Cyclonic Rift",
+      "category": "Disruption"
+    },
+    {
+      "name": "Drannith Magistrate",
+      "category": "Disruption"
+    },
+    {
+      "name": "Farewell",
+      "category": "Disruption"
+    },
+    {
+      "name": "Fierce Guardianship",
+      "category": "Disruption"
+    },
+    {
+      "name": "Force of Will",
+      "category": "Disruption"
+    },
+    {
+      "name": "Glacial Chasm",
+      "category": "Disruption"
+    },
+    {
+      "name": "Grand Arbiter Augustin IV",
+      "category": "Disruption"
+    },
+    {
+      "name": "Humility",
+      "category": "Disruption"
+    },
+    {
+      "name": "Narset, Parter of Veils",
+      "category": "Disruption"
+    },
+    {
+      "name": "Notion Thief",
+      "category": "Disruption"
+    },
+    {
+      "name": "Opposition Agent",
+      "category": "Disruption"
+    },
+    {
+      "name": "Orcish Bowmasters",
+      "category": "Disruption"
+    },
+    {
+      "name": "Teferi's Protection",
+      "category": "Disruption"
+    },
+    {
+      "name": "Tergrid, God of Fright",
+      "category": "Disruption",
+      "aliases": [
+        "Tergrid, God of Fright // Tergrid's Lantern"
+      ]
+    },
+    {
+      "name": "The Tabernacle at Pendrell Vale",
+      "category": "Disruption"
+    },
+    {
+      "name": "Crop Rotation",
+      "category": "Tutors"
+    },
+    {
+      "name": "Demonic Consultation",
+      "category": "Tutors"
+    },
+    {
+      "name": "Demonic Tutor",
+      "category": "Tutors"
+    },
+    {
+      "name": "Enlightened Tutor",
+      "category": "Tutors"
+    },
+    {
+      "name": "Entomb",
+      "category": "Tutors"
+    },
+    {
+      "name": "Gamble",
+      "category": "Tutors"
+    },
+    {
+      "name": "Gifts Ungiven",
+      "category": "Tutors"
+    },
+    {
+      "name": "Imperial Seal",
+      "category": "Tutors"
+    },
+    {
+      "name": "Intuition",
+      "category": "Tutors"
+    },
+    {
+      "name": "Mystical Tutor",
+      "category": "Tutors"
+    },
+    {
+      "name": "Natural Order",
+      "category": "Tutors"
+    },
+    {
+      "name": "Survival of the Fittest",
+      "category": "Tutors"
+    },
+    {
+      "name": "Tainted Pact",
+      "category": "Tutors"
+    },
+    {
+      "name": "Vampiric Tutor",
+      "category": "Tutors"
+    },
+    {
+      "name": "Worldly Tutor",
+      "category": "Tutors"
+    },
+    {
+      "name": "Bolas's Citadel",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Field of the Dead",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Griselbrand",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Jeska's Will",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Mana Drain",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Necropotence",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Rhystic Study",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Seedborn Muse",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Smothering Tithe",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Sylvan Primordial",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "The One Ring",
+      "category": "ResourceAdvantage"
+    },
+    {
+      "name": "Ancient Tomb",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Chrome Mox",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Gaea's Cradle",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Gemstone Caverns",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Grim Monolith",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Lion's Eye Diamond",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Mana Vault",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Mishra's Workshop",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Mox Amber",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Mox Diamond",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Mox Opal",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Serra's Sanctum",
+      "category": "PermanentFastMana"
+    },
+    {
+      "name": "Ad Nauseam",
+      "category": "ComboPieces"
+    },
+    {
+      "name": "Displacer Kitten",
+      "category": "ComboPieces"
+    },
+    {
+      "name": "Thassa's Oracle",
+      "category": "ComboPieces"
+    },
+    {
+      "name": "Underworld Breach",
+      "category": "ComboPieces"
+    }
+  ],
+  "massLandDenialCards": [
+    "Armageddon",
+    "Boom // Bust",
+    "Catastrophe",
+    "Decree of Annihilation",
+    "Devastation",
+    "Fall of the Thran",
+    "Jokulhaups",
+    "Land Equilibrium",
+    "Obliterate",
+    "Ravages of War",
+    "Ruination",
+    "Wildfire"
+  ],
+  "extraTurnCards": [
+    "Alrund's Epiphany",
+    "Capture of Jingzhou",
+    "Expropriate",
+    "Savor the Moment",
+    "Temporal Manipulation",
+    "Temporal Trespass",
+    "Time Walk",
+    "Time Warp",
+    "Walk the Aeons"
+  ],
   "namedBans": [
     "Ancestral Recall",
     "Balance",
