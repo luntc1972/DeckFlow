@@ -763,10 +763,13 @@ internal sealed partial class CardCategoryRepository
             }
             var coreHashes = new Dictionary<long, string?>();
             var deltas = new CategoryWriteOrder();
-            foreach (var candidate in candidates.Where(row => IsRetentionPreservingReason(reasons[row.Id])))
+            var retentionCandidates = candidates.Where(row => IsRetentionPreservingReason(reasons[row.Id])).ToArray();
+            var storedCores = await ReadStoredRetentionCoresAsync(connection, transaction,
+                retentionCandidates.Select(candidate => candidate.Id).ToArray(), sourcesByDeck, _connectionInfo.IsPostgres,
+                cancellationToken).ConfigureAwait(false);
+            foreach (var candidate in retentionCandidates)
             {
-                var stored = await ReadStoredRetentionCoreAsync(connection, transaction, candidate.Id,
-                    sourcesByDeck.GetValueOrDefault(candidate.Id) ?? [], _connectionInfo.IsPostgres, cancellationToken).ConfigureAwait(false);
+                var stored = storedCores[candidate.Id];
                 // Why: only pre-T1 decks need to reconstruct the legacy fingerprint from their stored rows.
                 coreHashes[candidate.Id] = confirmedCandidates[candidate.Id] ?? stored.ComputeFingerprint();
                 foreach (var row in stored.Totals)
@@ -1773,6 +1776,11 @@ internal sealed partial class CardCategoryRepository
         DbConnection connection, DbTransaction transaction, IReadOnlyList<long> deckQueueIds,
         IReadOnlyDictionary<long, long[]> sourcesByDeck, bool isPostgres, CancellationToken cancellationToken)
     {
+        if (deckQueueIds.Count == 0)
+        {
+            return new Dictionary<long, StoredRetentionCore>();
+        }
+
         var sourceByDeck = deckQueueIds.ToDictionary(deckId => deckId,
             deckId => GetRetentionSourceId(deckId, sourcesByDeck.GetValueOrDefault(deckId) ?? []));
         var rows = await ReadStoredRetentionCoreRowsAsync(connection, transaction, sourceByDeck.Values.ToArray(), isPostgres,
