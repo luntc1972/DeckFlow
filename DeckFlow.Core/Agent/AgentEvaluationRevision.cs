@@ -13,6 +13,8 @@ public sealed record AgentEvaluationRevision
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<int, string>? GoalEvidenceOmissions { get; init; }
 
+    internal IReadOnlyDictionary<int, string>? GoalEvidenceReuseNotices { get; init; }
+
     /// <summary>The exact deck and intent revisions being evaluated.</summary>
     public required AgentDeckRevision Revision { get; init; }
 

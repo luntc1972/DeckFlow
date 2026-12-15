@@ -142,6 +142,7 @@ public sealed partial class AgentRevisionWorkflow
         var callerGoals = revision.CallerGoalEvidence ?? revision.GoalEvidence;
         var evidence = new Dictionary<int, AgentEvidence<AgentGoalObservation>>(callerGoals);
         var omissions = new Dictionary<int, string>();
+        var reuseNotices = new Dictionary<int, string>();
         if (judgments is not null)
         {
             foreach (var (index, recorded) in judgments)
@@ -173,6 +174,12 @@ public sealed partial class AgentRevisionWorkflow
             if (measurement.Evidence is { } observation)
             {
                 evidence[index] = observation;
+                // Why: Only report reuse for evidence that actually participates in this evaluation.
+                if (measurement.Reused && measurement.OmissionReason is { } failure)
+                {
+                    reuseNotices[index] =
+                        $"reused an earlier measurement from {observation.ObservedAt:O} after a later omission with reason \"{failure}\".";
+                }
             }
             else if (measurement.OmissionReason is { } reason)
             {
@@ -184,7 +191,8 @@ public sealed partial class AgentRevisionWorkflow
         {
             CallerGoalEvidence = callerGoals,
             GoalEvidence = evidence,
-            GoalEvidenceOmissions = omissions
+            GoalEvidenceOmissions = omissions,
+            GoalEvidenceReuseNotices = reuseNotices
         };
     }
 

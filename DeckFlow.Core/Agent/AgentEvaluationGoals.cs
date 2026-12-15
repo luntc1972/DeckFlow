@@ -7,6 +7,28 @@ internal static class AgentEvaluationGoals
         AgentEvaluationRequest request, AgentGoal goal, int index, IReadOnlyList<string> packageBlockers,
         bool reportAllEvidenceProblems = false)
     {
+        var result = AssessGoal(request, goal, index, packageBlockers, reportAllEvidenceProblems);
+        var reason = result.Reason;
+        var evaluated = request.Candidate ?? request.Baseline;
+        if (evaluated.GoalEvidenceReuseNotices?.GetValueOrDefault(index) is { } evaluatedNotice)
+        {
+            reason += $" Evaluated revision {evaluatedNotice}";
+        }
+
+        // Why: A comparison may use earlier evidence on either revision. A single-deck assessment reports it once.
+        if (evaluated.Revision.RevisionId != request.Baseline.Revision.RevisionId
+            && request.Baseline.GoalEvidenceReuseNotices?.GetValueOrDefault(index) is { } baselineNotice)
+        {
+            reason += $" Baseline revision {baselineNotice}";
+        }
+
+        return reason == result.Reason ? result : result with { Reason = reason };
+    }
+
+    private static AgentGoalEvaluation AssessGoal(
+        AgentEvaluationRequest request, AgentGoal goal, int index, IReadOnlyList<string> packageBlockers,
+        bool reportAllEvidenceProblems)
+    {
         var result = new AgentGoalEvaluation
         {
             GoalIndex = index,

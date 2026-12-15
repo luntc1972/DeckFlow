@@ -48,7 +48,7 @@ public sealed partial class AgentRunStore
                 throw new StoreException(AgentErrorCode.InvalidRunInput);
             }
 
-            EnsureGoalMeasurementTarget(directory, state, target);
+            var preview = EnsureGoalMeasurementTarget(directory, state, target);
             if (measurements.Count != 2
                 || !measurements.TryGetValue(target.BaselineRevisionId, out var baseline)
                 || !measurements.TryGetValue(target.CandidateRevisionId, out var candidate)
@@ -62,6 +62,9 @@ public sealed partial class AgentRunStore
             var stored = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>(state.GoalMeasurements);
             foreach (var (revisionId, goals) in measurements)
             {
+                var revision = preview is null
+                    ? LoadRevision(directory, state, revisionId)
+                    : revisionId == target.BaselineRevisionId ? preview.Baseline.Revision : preview.Candidate.Revision;
                 var merged = stored.TryGetValue(revisionId, out var previous)
                     ? new Dictionary<int, AgentGoalMeasurement>(previous)
                     : new Dictionary<int, AgentGoalMeasurement>();
@@ -69,7 +72,7 @@ public sealed partial class AgentRunStore
                 {
                     if (goalIndex < 0 || goalIndex >= state.RunSpec.Goals.Count
                         || state.RunSpec.Goals[goalIndex].Kind is not (AgentGoalKind.RoleCount or AgentGoalKind.Castability)
-                        || measurement is null
+                        || measurement is null || measurement.Reused
                         || (measurement.Evidence is { } evidence
                             ? measurement.OmissionReason is not null || evidence.DeckRevisionId != revisionId
                                 || evidence.Fingerprint.Source != source
@@ -78,13 +81,18 @@ public sealed partial class AgentRunStore
                         throw new StoreException(AgentErrorCode.InvalidRunInput);
                     }
 
-                    // Why: A shared baseline can already have evidence from another preview.
-                    if (measurement.Evidence is not null
-                        || !merged.TryGetValue(goalIndex, out var earlier)
-                        || earlier.Evidence is not { Status: AgentEvidenceStatus.Available })
+                    // Why: A revision ID alone does not prove the omitted measurement would use the same deck content.
+                    if (measurement.Evidence is null
+                        && merged.TryGetValue(goalIndex, out var earlier)
+                        && earlier.Evidence is { Status: AgentEvidenceStatus.Available, DeckHash: { } measuredHash }
+                        && !string.IsNullOrWhiteSpace(measuredHash)
+                        && string.Equals(measuredHash, revision?.DeckHash, StringComparison.Ordinal))
                     {
-                        merged[goalIndex] = measurement;
+                        merged[goalIndex] = measurement with { Evidence = earlier.Evidence, Reused = true };
+                        continue;
                     }
+
+                    merged[goalIndex] = measurement;
                 }
 
                 stored[revisionId] = merged;
@@ -95,7 +103,7 @@ public sealed partial class AgentRunStore
             { GoalMeasurements = stored };
         });
 
-    private static void EnsureGoalMeasurementTarget(
+    private static AgentRevisionPreview? EnsureGoalMeasurementTarget(
         string directory, AgentRunState state, AgentGoalMeasurementTarget target)
     {
         if (target.PreviewId is { } previewId)
@@ -104,14 +112,14 @@ public sealed partial class AgentRunStore
             if (preview.Baseline.Revision.RevisionId == target.BaselineRevisionId
                 && preview.Candidate.Revision.RevisionId == target.CandidateRevisionId)
             {
-                return;
+                return preview;
             }
         }
         else if (state.RunSpec.Mode == AgentMode.Analyze
             && state.AnalyzeVersions.TryGetValue(target.CandidateRevisionId, out var import)
             && import.Source == AgentAnalyzeVersionSource.Import && import.ParentVersionId == target.BaselineRevisionId)
         {
-            return;
+            return null;
         }
 
         throw new StoreException(AgentErrorCode.InvalidRunInput);

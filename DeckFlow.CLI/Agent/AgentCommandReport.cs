@@ -87,7 +87,7 @@ internal static class AgentCommandReport
             {
                 evaluation.Gates,
                 Measurements = evaluation.Goals.Where(goal => goal.Measurement is not null)
-                    .Select(goal => new { goal.GoalIndex, goal.Measurement, goal.EvidenceIds }).ToArray()
+                    .Select(goal => new { goal.GoalIndex, goal.Measurement, goal.EvidenceIds, goal.Reason }).ToArray()
             },
             QualitativeJudgment = QualitativeJudgments(evaluation),
             Budget = Cost(state, now),

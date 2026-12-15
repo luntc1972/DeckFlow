@@ -25,6 +25,10 @@ public sealed record AgentEvidence<T>
     /// <summary>Exact observed deck revision.</summary>
     public Guid DeckRevisionId { get; init; }
 
+    /// <summary>Gets the deck content checksum recorded by the producer, when available.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeckHash { get; init; }
+
     /// <summary>Exact P0 intent revision; no P1 profile in schema v1.</summary>
     public Guid IntentRevisionId { get; init; }
 

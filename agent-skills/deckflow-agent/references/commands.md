@@ -82,6 +82,7 @@ An eligible tune preview can resolve added card IDs missing from the stored cata
 ## Goal evidence and budget
 
 - Preview and import automatically measure sealed RoleCount and Castability goals when a producer and Observation capacity are available. Measurements cover the baseline and candidate and cost one Observation total. DeckCount and RequiredPackage use built-in evaluation. An exhausted Observation budget leaves unavailable measurements Unknown and still permits preview and import when their other requirements are met.
+- If a later measurement is omitted, an earlier measurement is reused only when its recorded deck checksum matches the current revision. The goal reason identifies the reuse, the original measurement timestamp, and the later omission reason.
 - RoleCount supports Cut Lab scorable roles except `wincons` and uses local category knowledge. With `prod`, the producer omits RoleCount with the reason “knowledge snapshot not identifiable”.
 - Castability measures mean on-curve cast percentage. It excludes X-cost cards and cards the user marked `Never` or `Conditional` in sealed intent.
 - Add `strategicAssessments` to preview JSON as an array of entries with `goalIndex` and required `baseline` and `candidate` judgments. Each judgment requires an `assessment` (`Unfavorable`, `Neutral`, or `Favorable`) and a `reason`. Judgments cost no budget and never count as measured success.

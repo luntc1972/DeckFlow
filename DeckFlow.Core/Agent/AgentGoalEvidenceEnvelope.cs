@@ -33,6 +33,7 @@ public static class AgentGoalEvidenceEnvelope
             Tool = tool,
             Provider = AgentProvider.Local,
             DeckRevisionId = revision.RevisionId,
+            DeckHash = revision.DeckHash,
             IntentRevisionId = revision.IntentRevisionId,
             ParameterHash = Convert.ToHexString(SHA256.HashData(parameters)).ToLowerInvariant(),
             Settings = spec.ToolSettings,
