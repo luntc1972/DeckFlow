@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Tests.Agent.Fixtures;
 using Xunit;
@@ -133,9 +134,8 @@ public sealed class AgentGoalEvidenceTests
         }
     }
 
-    /// <summary>Preserves available evidence for a baseline shared by multiple previews.</summary>
     [Fact]
-    public async Task GoalMeasurement_LaterOmission_KeepsEarlierEvidence()
+    public async Task GoalMeasurement_LaterOmissionForSameContent_ReusesEarlierEvidence()
     {
         using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
         var first = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
@@ -146,10 +146,117 @@ public sealed class AgentGoalEvidenceTests
         var second = Value(await PreviewAsync(run,
             new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true }, addition: Id(5)));
 
-        run.Reopen();
-        Assert.Equal(baselineEvidence.EvidenceId, run.State.GoalMeasurements[baselineId][0].Evidence?.EvidenceId);
+        var reused = run.State.GoalMeasurements[baselineId][0];
+        Assert.Equal(baselineEvidence.EvidenceId, reused.Evidence?.EvidenceId);
+        Assert.True(reused.Reused);
+        Assert.Equal(AgentGoalEvidenceProducerFixture.Omission, reused.OmissionReason);
         Assert.Equal(AgentGoalEvidenceProducerFixture.Omission,
             run.State.GoalMeasurements[second.Candidate.Revision.RevisionId][0].OmissionReason);
+    }
+
+    [Fact]
+    public async Task GoalMeasurement_LaterOmissionForDifferentContent_ReportsUnknown()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var first = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
+        var baseline = first.Baseline.Revision;
+        Assert.NotEqual(baseline.DeckHash, first.Candidate.Revision.DeckHash);
+
+        // Why: A matching revision ID must never stand in for the checksum of the measured deck.
+        var earlier = run.State.GoalMeasurements[baseline.RevisionId][0].Evidence!;
+        StoreBaselineEvidence(run, first, earlier with { DeckHash = first.Candidate.Revision.DeckHash });
+        Value(await PreviewAsync(run,
+            new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true }, addition: Id(5)));
+
+        var omitted = run.State.GoalMeasurements[baseline.RevisionId][0];
+        Assert.Null(omitted.Evidence);
+        Assert.False(omitted.Reused);
+        Assert.Equal(AgentGoalEvidenceProducerFixture.Omission, omitted.OmissionReason);
+        var refreshed = run.Evaluate(first, null, null);
+        var goal = Assert.Single(refreshed.Evaluation.Goals);
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, goal.Status);
+        Assert.Contains("Baseline revision evidence could not be used.", goal.Reason, StringComparison.Ordinal);
+        Assert.Contains(AgentGoalEvidenceProducerFixture.Omission, goal.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task GoalMeasurement_ReusedEvidenceAfterReload_RetainsMarkerAndOmission()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var preview = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
+        var baselineId = preview.Baseline.Revision.RevisionId;
+        var earlier = run.State.GoalMeasurements[baselineId][0].Evidence!;
+        StoreOmission(run, preview);
+
+        run.Reopen();
+
+        var restored = run.State.GoalMeasurements[baselineId][0];
+        Assert.Equal(earlier.EvidenceId, restored.Evidence?.EvidenceId);
+        Assert.Equal(earlier.ObservedAt, restored.Evidence?.ObservedAt);
+        Assert.True(restored.Reused);
+        Assert.Equal(AgentGoalEvidenceProducerFixture.Omission, restored.OmissionReason);
+    }
+
+    [Fact]
+    public async Task GoalMeasurement_OldStateWithoutReuseMarker_LoadsAndRequiresChecksumForReuse()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var preview = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
+        var baselineId = preview.Baseline.Revision.RevisionId;
+        var earlier = run.State.GoalMeasurements[baselineId][0].Evidence!;
+        StoreBaselineEvidence(run, preview, earlier with { DeckHash = null });
+
+        using var document = JsonDocument.Parse(File.ReadAllBytes(run.StatePath));
+        var stored = document.RootElement.GetProperty("payload").GetProperty("goalMeasurements")
+            .GetProperty(baselineId.ToString("D")).GetProperty("0");
+        Assert.False(stored.TryGetProperty("reused", out _));
+        Assert.False(stored.GetProperty("evidence").TryGetProperty("deckHash", out _));
+
+        run.Reopen();
+        var loaded = run.State.GoalMeasurements[baselineId][0];
+        Assert.Equal(earlier.EvidenceId, loaded.Evidence?.EvidenceId);
+        Assert.False(loaded.Reused);
+
+        var omitted = StoreOmission(run, preview).GoalMeasurements[baselineId][0];
+        Assert.Null(omitted.Evidence);
+        Assert.False(omitted.Reused);
+        Assert.Equal(AgentGoalEvidenceProducerFixture.Omission, omitted.OmissionReason);
+    }
+
+    [Fact]
+    public async Task GoalReports_ReusedMeasurement_IncludeOriginalTimestampAndOmissionReason()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var preview = Value(await PreviewAsync(run, producer));
+        var reference = Value(await PreviewAsync(run, producer, addition: Id(5)));
+        var earlier = run.State.GoalMeasurements[preview.Candidate.Revision.RevisionId][0].Evidence!;
+        var omitted = StoreOmission(run, preview);
+        Assert.True(omitted.GoalMeasurements[preview.Candidate.Revision.RevisionId][0].Reused);
+
+        run.Reopen();
+
+        var refreshed = Value(await PreviewAsync(run, producer));
+        AssertNotice(Assert.Single(refreshed.Evaluation.Goals).Reason);
+        var compared = Value(run.Workflow.Compare(run.RunId, reference.Id, preview.Id));
+        AssertNotice(Assert.Single(compared.Goals).Reason);
+
+        var applied = run.Apply(preview);
+        var decision = Assert.Single(applied.Decisions, decision => decision.Operation == AgentOperation.Apply);
+        var applyReport = Value(run.Store.ReadBlob(run.RunId, Assert.Single(decision.EvidenceHashes)));
+        AssertNotice(Assert.Single(applyReport.GetProperty("evaluation").GetProperty("goals").EnumerateArray())
+            .GetProperty("reason").GetString());
+
+        var finishReport = run.FinishReport(run.Finish());
+        AssertNotice(Assert.Single(finishReport.GetProperty("factualEvidence").GetProperty("measurements").EnumerateArray())
+            .GetProperty("reason").GetString());
+
+        void AssertNotice(string? reason)
+        {
+            Assert.NotNull(reason);
+            Assert.Contains($"Evaluated revision reused an earlier measurement from {earlier.ObservedAt:O}", reason, StringComparison.Ordinal);
+            Assert.Contains(AgentGoalEvidenceProducerFixture.Omission, reason, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>Returns the stored preview when its producer fails after the Observation is charged.</summary>
@@ -464,6 +571,34 @@ public sealed class AgentGoalEvidenceTests
         Assert.Equal(AgentGoalEvaluationStatus.Unknown, current.Goals[1].Status);
         Assert.Equal(AgentErrorCode.RevisionEvidenceMissing, run.Workflow.Apply(run.RunId, preview.Id).Error);
         Assert.Equal(run.Initial.RevisionId, run.State.CurrentRevisionId);
+    }
+
+    private static AgentRunState StoreOmission(AgentWorkflowFixture run, AgentRevisionPreview preview) =>
+        StoreMeasurementPair(run, preview,
+            AgentGoalEvidenceProducerFixture.Pair(run.Spec, preview.Baseline.Revision, preview.Candidate.Revision, [0], omit: true));
+
+    private static void StoreBaselineEvidence(AgentWorkflowFixture run, AgentRevisionPreview preview,
+        AgentEvidence<AgentGoalObservation> evidence)
+    {
+        var pair = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>(
+            AgentGoalEvidenceProducerFixture.Pair(run.Spec, preview.Baseline.Revision, preview.Candidate.Revision, [0]))
+        {
+            [preview.Baseline.Revision.RevisionId] = new Dictionary<int, AgentGoalMeasurement> { [0] = new() { Evidence = evidence } }
+        };
+        StoreMeasurementPair(run, preview, pair);
+    }
+
+    private static AgentRunState StoreMeasurementPair(AgentWorkflowFixture run, AgentRevisionPreview preview,
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> pair)
+    {
+        var target = new AgentGoalMeasurementTarget
+        {
+            PreviewId = preview.Id,
+            BaselineRevisionId = preview.Baseline.Revision.RevisionId,
+            CandidateRevisionId = preview.Candidate.Revision.RevisionId
+        };
+        var reservation = Value(run.Store.ReserveGoalMeasurement(run.RunId, target, run.Spec.Authorization.KnowledgeSource));
+        return Value(run.Store.CompleteGoalMeasurement(run.RunId, reservation.ReservationId, pair));
     }
 
     private static AgentGoal Strategy() => new() { Kind = AgentGoalKind.StrategicAssessment, Priority = 1 };
