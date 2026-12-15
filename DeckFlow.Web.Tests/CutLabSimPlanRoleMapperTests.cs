@@ -54,6 +54,6 @@ public sealed class CutLabSimPlanRoleMapperTests
     public void Map_MultipleRoles_CombinesFlags()
     {
         Assert.Equal((PlanRole.Payoff | PlanRole.Engine | PlanRole.TutorCombo | PlanRole.Interaction, false),
-            CutLabSimPlanRoleMapper.Map(["payoffs", "engines", "tutor", "protection"], "Creature"));
+            CutLabSimPlanRoleMapper.Map(["payoffs", "engines", "tutor", "protection"], "Creature", isInstantSpeed: false));
     }
 }

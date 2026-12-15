@@ -750,7 +750,7 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                 continue;
             }
 
-            IReadOnlyList<string> handRoles = CutLabRoleAssigner.AssignRoles(fact, [], mode, simFinalRoles: false);
+            IReadOnlyList<string> handRoles = CutLabRoleAssigner.AssignRoles(fact, [], mode);
             IReadOnlyList<string> tagRoles = CutLabTagRoleMerger.Merge(handRoles, indexRoles).TagSourced;
             if (tagRoles.Count > 0)
             {
@@ -773,16 +773,24 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
         IReadOnlyDictionary<string, CardFact> factsByName = CutLabCardNames.ToLastWinsDictionary(
             facts,
             fact => fact.Name);
-        if (simRoles is not null)
+        if (simRoles is { } finalRoles)
         {
+            (CardFact? Fact, IReadOnlyList<string>? RoleKeys) FindFinalRoleInputs(string cardName) =>
+                factsByName.TryGetValue(CutLabCardNames.Normalize(cardName), out CardFact? fact)
+                    ? (fact, finalRoles.RolesFor(cardName))
+                    : (null, null);
+
             return deck with
             {
                 Sources = deck.Sources.Select(source =>
                 {
-                    if (!source.IsLand
-                        || !factsByName.TryGetValue(CutLabCardNames.Normalize(source.Name), out CardFact? fact)
-                        || CutLabChannelLand.GetAbility(fact) is not { } channel
-                        || simRoles.RolesFor(source.Name) is not { } roleKeys)
+                    if (!source.IsLand)
+                    {
+                        return source;
+                    }
+
+                    var (fact, roleKeys) = FindFinalRoleInputs(source.Name);
+                    if (fact is null || roleKeys is null || CutLabChannelLand.GetAbility(fact) is not { } channel)
                     {
                         return source;
                     }
@@ -792,12 +800,12 @@ internal sealed class CutLabSimulationService : ICutLabSimulationService
                 }).ToArray(),
                 Spells = deck.Spells.Select(spell =>
                 {
-                    if (!factsByName.TryGetValue(CutLabCardNames.Normalize(spell.Name), out CardFact? fact))
+                    var (fact, roleKeys) = FindFinalRoleInputs(spell.Name);
+                    if (fact is null)
                     {
                         return spell;
                     }
 
-                    var roleKeys = simRoles.RolesFor(spell.Name);
                     if (roleKeys is null)
                     {
                         missingRoles?.Add(spell.Name);

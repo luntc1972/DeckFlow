@@ -10,7 +10,7 @@ internal static class CutLabSimPlanRoleMapper
 
     /// <summary>Returns front-face plan flags and instant-speed interaction eligibility.</summary>
     public static (PlanRole Roles, bool IsInteractionSpell) Map(IReadOnlyList<string> roleKeys, string? typeLine,
-        bool isInstantSpeed = false)
+        bool isInstantSpeed)
     {
         bool permanent = !CardTypeLine.IsNonPermanentFront(typeLine);
         PlanRole roles = PlanRole.None;

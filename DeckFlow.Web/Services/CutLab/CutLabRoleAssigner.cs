@@ -160,8 +160,7 @@ public static class CutLabRoleAssigner
                     && PlanRoleClassifier.FromCategories(categories, mode).HasFlag(PlanRole.Interaction))
                 || (isLand && (oracleRoles.HasFlag(PlanRole.Interaction)
                     || DeckStatClassifier.IsPseudoRemovalCard("Land", oracle)
-                    || (simFinalRoles && CutLabChannelLand.GetAbility(fact) is { } channel
-                        && IsTargetedRemovalOracle(channel.Oracle, allowDamage: true))))))
+                    || IsChannelLandRemoval(fact, simFinalRoles)))))
         {
             assigned.Add(CutLabRoleKeys.InteractionTargeted);
         }
@@ -255,7 +254,11 @@ public static class CutLabRoleAssigner
         return false;
     }
 
-    private static bool IsTargetedRemovalOracle(string oracle, bool allowDamage = false)
+    private static bool IsChannelLandRemoval(CardFact fact, bool simFinalRoles) =>
+        simFinalRoles && CutLabChannelLand.GetAbility(fact) is { } channel
+        && (IsTargetedRemovalOracle(channel.Oracle) || HasTargetedDamageClause(channel.Oracle));
+
+    private static bool IsTargetedRemovalOracle(string oracle)
     {
         bool hasNonSelfTarget = false;
         foreach (string clause in oracle.Split('.'))
@@ -284,10 +287,7 @@ public static class CutLabRoleAssigner
                     || (clause.Contains("return target", StringComparison.OrdinalIgnoreCase)
                         && clause.Contains("hand", StringComparison.OrdinalIgnoreCase))
                     || (clause.Contains("target creature", StringComparison.OrdinalIgnoreCase)
-                        && clause.Contains("gets -", StringComparison.OrdinalIgnoreCase))
-                    // Why: Damage identifies Channel land removal here while nonland damage keeps its existing roles.
-                    || (allowDamage && clause.Contains("deals ", StringComparison.OrdinalIgnoreCase)
-                        && clause.Contains(" damage to target ", StringComparison.OrdinalIgnoreCase)))
+                        && clause.Contains("gets -", StringComparison.OrdinalIgnoreCase)))
                 {
                     return true;
                 }
@@ -296,6 +296,14 @@ public static class CutLabRoleAssigner
 
         return hasNonSelfTarget && oracle.Contains("exile that", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool HasTargetedDamageClause(string oracle) =>
+        // Why: Damage identifies Channel land removal here while nonland damage keeps its existing roles.
+        oracle.Split('.').Any(clause =>
+            !clause.Contains("graveyard", StringComparison.OrdinalIgnoreCase)
+            && !clause.Contains("you control", StringComparison.OrdinalIgnoreCase)
+            && clause.Contains("deals ", StringComparison.OrdinalIgnoreCase)
+            && clause.Contains(" damage to target ", StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>Groups locked cards that exceed a role target for Cut Lab overshoot guidance.</summary>
