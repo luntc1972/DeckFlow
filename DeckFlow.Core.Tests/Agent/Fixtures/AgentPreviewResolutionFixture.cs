@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Net;
 using System.Text.Json;
 using DeckFlow.CLI.Agent;
@@ -51,6 +52,30 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
 
     internal async Task InitAsync()
     {
+        var (specPath, budgetPath) = await WriteInitFilesAsync(
+            [new AgentGoal { Kind = AgentGoalKind.DeckCount, Direction = AgentGoalDirection.Increase, Unit = AgentGoalUnit.Count }]);
+        var request = new AgentCommands.Request();
+        await Session().InitAsync(specPath, budgetPath, request, CancellationToken.None);
+        _runId = request.RunId!;
+    }
+
+    internal async Task<(int Code, JsonElement Output)> InvokeInitAsync(AgentGoal goal)
+    {
+        var (specPath, budgetPath) = await WriteInitFilesAsync([goal]);
+        using var stdout = new StringWriter();
+        using var stderr = new StringWriter();
+        var root = new RootCommand
+        {
+            AgentCommands.Build(name => name == "MTG_DATA_DIR" ? _root : null, stdout, stderr, TextReader.Null,
+                rootProbe: _probe, cardResolutionServices: () => BuildCardResolutionServices(null))
+        };
+        var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", "init", specPath, budgetPath]);
+        using var json = JsonDocument.Parse(stdout.ToString());
+        return (code, json.RootElement.Clone());
+    }
+
+    private async Task<(string SpecPath, string BudgetPath)> WriteInitFilesAsync(IReadOnlyList<AgentGoal> goals)
+    {
         var spec = new AgentCommandRunSpec
         {
             SchemaVersion = 1,
@@ -59,7 +84,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
             ApprovedPool = mode == AgentMode.Tune ? [Card(Land, 99), Card(AddedCard)] : [],
             Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
             InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, mode == AgentMode.Tune ? 98 : 99)],
-            Goals = [new AgentGoal { Kind = AgentGoalKind.DeckCount, Direction = AgentGoalDirection.Increase, Unit = AgentGoalUnit.Count }],
+            Goals = goals,
             KnowledgeSource = AgentProvider.Local,
             Providers = ScryfallAllowedData.Count == 0
                 ? []
@@ -74,9 +99,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
         var budgetPath = System.IO.Path.Combine(_root, "budget.json");
         await File.WriteAllTextAsync(specPath, JsonSerializer.Serialize(spec, AgentCommandJson.Output));
         await File.WriteAllTextAsync(budgetPath, """{"observations":10,"proposals":10,"acceptedRevisions":6,"durationMinutes":20}""");
-        var request = new AgentCommands.Request();
-        await Session().InitAsync(specPath, budgetPath, request, CancellationToken.None);
-        _runId = request.RunId!;
+        return (specPath, budgetPath);
     }
 
     internal async Task<(string Id, JsonElement Data)> PreviewAsync(Guid cardId, bool removeLand = false)
