@@ -238,7 +238,7 @@ public sealed class AgentEvaluationPolicyTests
         var request = Observe(CompareDecks(spec, before, Deck(99)), 0, NeutralStrategy(), FavorableStrategy());
 
         var accepted = Decide(request, AgentEvaluationDecision.Accepted, "Qualitative assessment");
-        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, accepted.StoppingReason);
+        Assert.Null(accepted.StoppingReason);
         Assert.DoesNotContain(accepted.Gates, gate => gate.ValidationReason == AgentDeckValidationReason.RequiredIntent);
         Decide(Observe(request, 0, NeutralStrategy(), NeutralStrategy()),
             AgentEvaluationDecision.ExplorationOnly, "No measured improvement");
@@ -517,6 +517,30 @@ public sealed class AgentEvaluationPolicyTests
         Assert.Equal(AgentEvaluationStoppingReason.Exhausted, result.StoppingReason);
         var gate = Assert.Single(result.Gates, gate => gate.ErrorCode == AgentErrorCode.DeadlineExpired);
         Assert.Equal(AgentEvaluationGateStatus.Failed, gate.Status);
+    }
+
+    [Fact]
+    public void Policy_FavorableJudgmentAlone_NotSatisfied()
+    {
+        var request = Observe(Tune(Strategy()), 0, NeutralStrategy(), FavorableStrategy());
+
+        var result = AgentEvaluationPolicy.Evaluate(request);
+
+        Assert.Equal(AgentEvaluationDecision.Accepted, result.Decision);
+        Assert.Equal(AgentQualitativeAssessment.Favorable, Assert.Single(result.Goals).CandidateAssessment);
+        Assert.NotEqual(AgentEvaluationStoppingReason.Satisfied, result.StoppingReason);
+    }
+
+    [Fact]
+    public void Policy_StrategicOnlyBaseline_NotAlreadySatisfied()
+    {
+        var request = Observe(Tune(Strategy()), 0, FavorableStrategy(), FavorableStrategy()) with { Candidate = null };
+
+        var result = AgentEvaluationPolicy.Evaluate(request);
+
+        Assert.Equal(AgentEvaluationDecision.NoEdit, result.Decision);
+        Assert.Equal(AgentQualitativeAssessment.Favorable, Assert.Single(result.Goals).CandidateAssessment);
+        Assert.Equal(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated, result.StoppingReason);
     }
 
     private static void AssertUnknownComparison(AgentEvaluationRequest request, string reason)

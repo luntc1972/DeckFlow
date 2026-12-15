@@ -432,6 +432,108 @@ public sealed class AgentCommandTests
         Assert.Equal("Improved", Text(replayGoal, "status"));
     }
 
+    [Theory]
+    [InlineData("entry", null, false)]
+    [InlineData("goalIndex", null, false)]
+    [InlineData("goalIndex", "null", false)]
+    [InlineData("goalIndex", "1", false)]
+    [InlineData("goalIndex", "2", false)]
+    [InlineData("duplicate", null, false)]
+    [InlineData("baseline", null, false)]
+    [InlineData("candidate", "null", false)]
+    [InlineData("baseline.assessment", null, false)]
+    [InlineData("baseline.assessment", "null", false)]
+    [InlineData("candidate.assessment", "1", false)]
+    [InlineData("candidate.assessment", "\"Good\"", false)]
+    [InlineData("candidate.assessment", "\"Unfavorable, Neutral\"", false)]
+    [InlineData("baseline.reason", null, false)]
+    [InlineData("candidate.reason", "null", false)]
+    [InlineData("baseline.reason", "\"   \"", false)]
+    [InlineData("reasonLength", "2048", true)]
+    [InlineData("reasonLength", "2049", false)]
+    public async Task Preview_StrategicInput_MissingNullInvalidDuplicateOrLongReason_Rejects(
+        string field, string? replacement, bool valid)
+    {
+        using var run = new Fixture(complete: true, goals:
+        [
+            new AgentGoal { Kind = AgentGoalKind.StrategicAssessment },
+            AgentAnalyzeWorkflowFixture.RoleGoal()
+        ]);
+        await run.InitAsync();
+        var input = JsonNode.Parse(Change(run.InitialId, [Card(Land)], [Card(Cut)]))!.AsObject();
+        var judgment = JsonNode.Parse("""
+            {
+                "goalIndex": 0,
+                "baseline": { "assessment": "Neutral", "reason": "One engine outlet." },
+                "candidate": { "assessment": "Favorable", "reason": "Two engine outlets." }
+            }
+            """)!.AsObject();
+        var assessments = new JsonArray(judgment);
+        input["strategicAssessments"] = assessments;
+
+        switch (field)
+        {
+            case "entry":
+                assessments[0] = null;
+                break;
+            case "duplicate":
+                assessments.Add(judgment.DeepClone());
+                break;
+            case "reasonLength":
+                judgment["candidate"]!["reason"] = new string('r',
+                    int.Parse(replacement!, System.Globalization.CultureInfo.InvariantCulture));
+                break;
+            default:
+                var path = field.Split('.');
+                var owner = path.Length == 1 ? judgment : judgment[path[0]]!.AsObject();
+                if (replacement is null)
+                {
+                    owner.Remove(path[^1]);
+                }
+                else
+                {
+                    owner[path[^1]] = JsonNode.Parse(replacement);
+                }
+                break;
+        }
+
+        var result = await run.InvokeAsync(input.ToJsonString(), "preview", run.RunId);
+
+        if (valid)
+        {
+            var preview = AssertOk(result, "preview");
+            var reported = Assert.Single(preview.GetProperty("data").GetProperty("qualitativeJudgment").EnumerateArray());
+            Assert.Equal("model judgment", Text(reported, "source"));
+            Assert.Equal("Favorable", Text(reported, "candidateAssessment"));
+            Assert.Equal(1, run.State.GetChargedCost().Proposals);
+        }
+        else
+        {
+            AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+            Assert.Equal(0, run.State.GetChargedCost().Proposals);
+            Assert.Empty(run.State.GoalJudgments);
+        }
+    }
+
+    [Fact]
+    public async Task Finish_MeasuredInitialRevision_AlreadySatisfiedWithoutApply()
+    {
+        var producer = new AgentGoalEvidenceProducerFixture();
+        using var run = new Fixture(complete: true, goals: [AgentAnalyzeWorkflowFixture.RoleGoal(floor: 1)],
+            goalEvidenceProducer: producer);
+        await run.InitAsync();
+        AssertOk(await run.InvokeAsync(Change(run.InitialId, [Card(Land)], [Card(Cut)]),
+            "preview", run.RunId), "preview");
+
+        var finish = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
+
+        Assert.Equal(run.InitialId, finish.GetProperty("selectedRevisionId").GetGuid());
+        Assert.Equal("AlreadySatisfied", Text(finish, "stoppingReason"));
+        Assert.True(finish.GetProperty("strategicallyComplete").GetBoolean());
+        Assert.Equal(1, producer.Calls);
+        Assert.Equal(0, run.State.GetChargedCost().AcceptedRevisions);
+    }
+
     /// <summary>Reports partial exhaustion while deck advancement remains possible.</summary>
     [Fact]
     public async Task Status_ObservationsSpentProposalsLeft_ReportsActiveWithExhaustedCounters()

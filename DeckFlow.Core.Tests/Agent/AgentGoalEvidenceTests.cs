@@ -317,6 +317,167 @@ public sealed class AgentGoalEvidenceTests
         Assert.Contains(AgentGoalEvidenceProducerFixture.Omission, goal.Reason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Preview_StrategicAssessment_RecordedAsJudgment()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(Strategy()));
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var judgment = StrategicAssessment();
+        var preview = Value(await PreviewAsync(run, producer, strategicAssessments: [judgment]));
+        run.Reopen();
+
+        var baseline = preview.Baseline.Revision;
+        var candidate = preview.Candidate.Revision;
+        var state = run.State;
+        var storedBaseline = state.GoalJudgments[baseline.RevisionId][0];
+        var storedCandidate = state.GoalJudgments[candidate.RevisionId][0];
+        Assert.Equal(judgment.Baseline, storedBaseline.Judgment);
+        Assert.Equal(judgment.Candidate, storedCandidate.Judgment);
+        Assert.Equal(Now, storedCandidate.RecordedAt);
+        Assert.Empty(state.GoalMeasurements);
+        Assert.Equal(0, producer.Calls);
+        Assert.Equal(0, state.GetChargedCost().Observations);
+        Assert.Equal(1, state.GetChargedCost().Proposals);
+
+        var before = preview.Baseline.GoalEvidence[0];
+        var after = preview.Candidate.GoalEvidence[0];
+        Assert.Equal("goal-strategic", before.Tool);
+        Assert.Equal("goal-strategic", after.Tool);
+        Assert.Equal(storedCandidate.RecordedAt, after.ObservedAt);
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(EvaluationRequest(run, preview), baseline, before));
+        Assert.Empty(AgentEvaluationEvidence.CheckProblems(EvaluationRequest(run, preview), candidate, after));
+        Assert.Null(AgentEvaluationEvidence.Compare(before, after));
+        Assert.Equal(AgentQualitativeAssessment.Favorable, Assert.Single(preview.Evaluation.Goals).CandidateAssessment);
+    }
+
+    [Fact]
+    public async Task Preview_StrategicAssessment_NotInPreviewId()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(Strategy()), proposals: 1);
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var first = Value(await PreviewAsync(run, producer, strategicAssessments: [StrategicAssessment()]));
+        var updated = StrategicAssessment(candidate: AgentQualitativeAssessment.Unfavorable);
+
+        var replay = Value(await PreviewAsync(run, producer, strategicAssessments: [updated]));
+
+        Assert.Equal(first.Id, replay.Id);
+        Assert.Equal(first.Candidate.Revision.RevisionId, replay.Candidate.Revision.RevisionId);
+        Assert.Equal(updated.Candidate, run.State.GoalJudgments[replay.Candidate.Revision.RevisionId][0].Judgment);
+        Assert.Equal(updated.Candidate.Assessment, Assert.Single(replay.Evaluation.Goals).CandidateAssessment);
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
+    }
+
+    [Fact]
+    public async Task Preview_StrategicReplay_OmittedAddedChanged()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(Strategy(), Strategy() with { Priority = 2 }));
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var first = Value(await PreviewAsync(run, producer, strategicAssessments: [StrategicAssessment()]));
+        var candidateId = first.Candidate.Revision.RevisionId;
+        var recorded = run.State.GoalJudgments[candidateId][0];
+        var omitted = Value(await PreviewAsync(run, producer));
+        Assert.Equal(recorded.EvidenceId, omitted.Candidate.GoalEvidence[0].EvidenceId);
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, omitted.Evaluation.Goals[1].Status);
+
+        var added = StrategicAssessment(index: 1);
+        var withAdded = Value(await PreviewAsync(run, producer, strategicAssessments: [added]));
+        Assert.Equal(added.Candidate.Assessment, withAdded.Evaluation.Goals[1].CandidateAssessment);
+        Assert.Equal(recorded, run.State.GoalJudgments[candidateId][0]);
+
+        var changed = StrategicAssessment(candidate: AgentQualitativeAssessment.Neutral);
+        var withChanged = Value(await PreviewAsync(run, producer, strategicAssessments: [changed]));
+        Assert.Equal(changed.Candidate.Assessment, withChanged.Evaluation.Goals[0].CandidateAssessment);
+        Assert.Equal(added.Candidate, run.State.GoalJudgments[candidateId][1].Judgment);
+        Assert.Equal(first.Id, withChanged.Id);
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
+    }
+
+    [Fact]
+    public async Task Preview_ReplayAfterApply_RecordsJudgmentOnly()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount(), Strategy()), proposals: 2);
+        var producer = new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true };
+        var first = Value(await PreviewAsync(run, producer, strategicAssessments: [StrategicAssessment(index: 1)]));
+        var winner = Value(await PreviewAsync(run, producer, addition: Id(5),
+            strategicAssessments: [StrategicAssessment(index: 1)]));
+        Assert.Equal(winner.Candidate.Revision.RevisionId, run.Apply(winner).CurrentRevisionId);
+        var charged = run.State.GetChargedCost();
+
+        var changed = StrategicAssessment(index: 1, candidate: AgentQualitativeAssessment.Unfavorable);
+        var replay = Value(await PreviewAsync(run, producer, strategicAssessments: [changed]));
+
+        Assert.Equal(first.Id, replay.Id);
+        Assert.Equal(changed.Candidate, run.State.GoalJudgments[first.Candidate.Revision.RevisionId][1].Judgment);
+        Assert.Equal(changed.Candidate.Assessment, replay.Evaluation.Goals[1].CandidateAssessment);
+        Assert.Equal(AgentGoalEvidenceProducerFixture.Omission, replay.Candidate.GoalEvidenceOmissions?[0]);
+        Assert.Equal(charged, run.State.GetChargedCost());
+        Assert.Equal(2, producer.Calls);
+    }
+
+    [Fact]
+    public async Task Preview_SiblingJudgmentChange_SeenByApplyAndCompare()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(Strategy()));
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var favorable = StrategicAssessment(baseline: AgentQualitativeAssessment.Favorable);
+        var other = Value(await PreviewAsync(run, producer, strategicAssessments: [favorable]));
+        var sibling = Value(await PreviewAsync(run, producer, addition: Id(5), strategicAssessments: [favorable]));
+        Assert.Equal(AgentEvaluationDecision.ExplorationOnly, other.Evaluation.Decision);
+
+        Value(await PreviewAsync(run, producer, addition: Id(5),
+            strategicAssessments: [StrategicAssessment(candidate: AgentQualitativeAssessment.Unfavorable)]));
+
+        var compared = Value(run.Workflow.Compare(run.RunId, sibling.Id, other.Id));
+        var goal = Assert.Single(compared.Goals);
+        Assert.Equal(AgentQualitativeAssessment.Unfavorable, goal.BaselineAssessment);
+        Assert.Equal(AgentQualitativeAssessment.Favorable, goal.CandidateAssessment);
+        Assert.Equal(other.Candidate.Revision.RevisionId, run.Apply(other).CurrentRevisionId);
+    }
+
+    [Fact]
+    public async Task Preview_CallerStrategicEvidence_WinsOverJudgment()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(Strategy()));
+        var producer = new AgentGoalEvidenceProducerFixture();
+        var caller = AgentGoalEvidenceEnvelope.Create(run.Spec, run.Initial, AgentGoalKind.StrategicAssessment,
+            new AgentGoalObservation { Assessment = AgentQualitativeAssessment.Unfavorable, Reason = "Caller found a weak engine." },
+            "1", Now);
+        var judgment = StrategicAssessment();
+        var first = Value(await PreviewAsync(run, producer, CallerEvidence(caller), strategicAssessments: [judgment]));
+        var replay = Value(await PreviewAsync(run, producer, strategicAssessments: [judgment]));
+
+        Assert.Equal(caller.EvidenceId, first.Baseline.GoalEvidence[0].EvidenceId);
+        Assert.Equal(caller.EvidenceId, replay.Baseline.GoalEvidence[0].EvidenceId);
+        Assert.Equal(caller.Result!.Assessment, Assert.Single(replay.Evaluation.Goals).BaselineAssessment);
+        Assert.Equal(judgment.Baseline, run.State.GoalJudgments[run.Initial.RevisionId][0].Judgment);
+    }
+
+    [Fact]
+    public async Task Policy_MeasuredSatisfiedUnknownStrategic_SatisfiedButApplyRejected()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount() with { Floor = 1 }, Strategy()));
+        var preview = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
+
+        var current = AgentEvaluationPolicy.Evaluate(EvaluationRequest(run, preview) with { Candidate = null });
+
+        Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, current.StoppingReason);
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, current.Goals[1].Status);
+        Assert.Equal(AgentErrorCode.RevisionEvidenceMissing, run.Workflow.Apply(run.RunId, preview.Id).Error);
+        Assert.Equal(run.Initial.RevisionId, run.State.CurrentRevisionId);
+    }
+
+    private static AgentGoal Strategy() => new() { Kind = AgentGoalKind.StrategicAssessment, Priority = 1 };
+
+    private static AgentPreviewStrategicAssessment StrategicAssessment(
+        int index = 0, AgentQualitativeAssessment baseline = AgentQualitativeAssessment.Neutral,
+        AgentQualitativeAssessment candidate = AgentQualitativeAssessment.Favorable) =>
+        new()
+        {
+            GoalIndex = index,
+            Baseline = new AgentStrategicJudgment { Assessment = baseline, Reason = "Baseline engine assessment." },
+            Candidate = new AgentStrategicJudgment { Assessment = candidate, Reason = "Candidate engine assessment." }
+        };
+
     private static AgentRunInitRequest GoalRequest(params AgentGoal[] goals) =>
         Request(AgentMode.Tune, Deck(100)) with { Goals = goals };
 
@@ -325,13 +486,14 @@ public sealed class AgentGoalEvidenceTests
 
     private static Task<AgentRunStoreResult<AgentRevisionPreview>> PreviewAsync(
         AgentWorkflowFixture run, AgentGoalEvidenceProducerFixture producer, AgentRevisionEvidence? baselineEvidence = null,
-        Guid? addition = null, CancellationToken cancellationToken = default) =>
+        Guid? addition = null, CancellationToken cancellationToken = default,
+        IReadOnlyList<AgentPreviewStrategicAssessment>? strategicAssessments = null) =>
         run.WorkflowWithGoalEvidence(producer).PreviewAsync(run.RunId, new AgentRevisionChangeSet
         {
             BaseRevisionId = run.Initial.RevisionId,
             Adds = [Card(addition ?? Id(4))],
             Removes = [Card(Island)]
-        }, baselineEvidence, rationale: null, resolveCards: null, cancellationToken);
+        }, baselineEvidence, rationale: null, resolveCards: null, cancellationToken, strategicAssessments);
 
     private static AgentRevisionEvidence CallerEvidence(AgentEvidence<AgentGoalObservation> evidence) =>
         new() { Goals = new Dictionary<int, AgentEvidence<AgentGoalObservation>> { [0] = evidence } };
