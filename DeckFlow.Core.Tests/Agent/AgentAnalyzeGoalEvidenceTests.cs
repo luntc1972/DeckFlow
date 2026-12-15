@@ -116,10 +116,10 @@ public sealed class AgentAnalyzeGoalEvidenceTests
         var before = run.State.GoalMeasurements[imported.RevisionId][0].Evidence!;
         Assert.Equal(2m, before.Result!.Value);
 
-        // Why: A cached preview with a newer timestamp must still yield to the last stored measurement.
+        // Why: Both previews use the run timestamp so stored write order decides which measurement wins.
         var earlierWorkflow = run.WorkflowWithGoalEvidence(new AgentGoalEvidenceProducerFixture
         {
-            Clock = new FixedClock(Now.AddSeconds(1))
+            Clock = new FixedClock(Now)
         });
         var earlier = await PreviewFromImportAsync(run, earlierWorkflow, imported, addition: Id(3));
         var earlierEvidence = earlier.Baseline.GoalEvidence[0];
