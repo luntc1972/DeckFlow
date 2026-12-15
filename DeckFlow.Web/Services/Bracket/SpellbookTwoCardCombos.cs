@@ -10,8 +10,8 @@ internal static class SpellbookTwoCardCombos
     /// </summary>
     internal static IReadOnlyList<TwoCardCombo>? Select(CommanderSpellbookResult? result)
     {
-        return result?.IncludedCombos
-            .Where(combo => combo.CardNames.Count == 2 && combo.TemplateRequirementCount == 0)
+        var included = result?.AllIncludedCombos ?? result?.IncludedCombos;
+        return included?.Where(combo => combo.CardNames.Count == 2 && combo.TemplateRequirementCount == 0)
             .Select(combo => new TwoCardCombo(combo.CardNames, combo.Results))
             .ToList();
     }

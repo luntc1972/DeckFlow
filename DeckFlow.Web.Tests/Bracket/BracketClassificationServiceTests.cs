@@ -23,7 +23,8 @@ public sealed class BracketClassificationServiceTests
 
     private static BracketClassificationService BuildService(
         FakeSpellbookService spellbook,
-        IGameChangerCatalogService? catalog = null)
+        IGameChangerCatalogService? catalog = null,
+        List<DeckEntry>? entries = null)
     {
         var registry = new BracketPromptVariantRegistry(new IBracketPromptVariant[]
         {
@@ -33,7 +34,7 @@ public sealed class BracketClassificationServiceTests
         });
 
         return new BracketClassificationService(
-            new FakeDeckEntryLoader(FixtureDeck()),
+            new FakeDeckEntryLoader(entries ?? FixtureDeck()),
             spellbook,
             catalog ?? BuildFakeCatalogService(gcCards: []),
             registry,
@@ -140,6 +141,47 @@ public sealed class BracketClassificationServiceTests
             "ComboDetectionAvailable must be true when the spellbook returned a non-null result.");
         Assert.NotNull(result.Classification.TwoCardCombos);
         Assert.Single(result.Classification.TwoCardCombos!);
+    }
+
+    [Fact]
+    public async Task ClassifyAsync_TwoCardComboAtPosition21_GatesB4WithoutExpandingDisplay()
+    {
+        const string threeCardVariant = """
+            {
+              "uses": [{"card": {"name": "Isochron Scepter"}}, {"card": {"name": "Dramatic Reversal"}}, {"card": {"name": "Sol Ring"}}],
+              "produces": [{"feature": {"name": "Infinite untaps"}}]
+            }
+            """;
+        var json = $$$"""
+            {
+              "results": {
+                "included": [
+                  {{{string.Join(", ", Enumerable.Repeat(threeCardVariant, 20))}}},
+                  {
+                    "uses": [{"card": {"name": "Isochron Scepter"}}, {"card": {"name": "Dramatic Reversal"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}],
+                    "requires": []
+                  }
+                ]
+              }
+            }
+            """;
+        var entries = new List<DeckEntry>
+        {
+            Entry("Isochron Scepter"), Entry("Dramatic Reversal"), Entry("Sol Ring"), Entry("Island")
+        };
+        var comboResult = CommanderSpellbookService.ParseResponse(json, entries.Select(entry => entry.Name).ToArray());
+        Assert.NotNull(comboResult);
+        Assert.Equal(20, comboResult.IncludedCombos.Count);
+        Assert.All(comboResult.IncludedCombos, displayedCombo => Assert.Equal(3, displayedCombo.CardNames.Count));
+
+        var service = BuildService(new FakeSpellbookService(comboResult), entries: entries);
+        var result = await service.ClassifyAsync("paste", targetBracketNumber: null, "ChatGPT", null);
+
+        Assert.Equal(4, result.Classification.BracketNumber);
+        Assert.True(result.Classification.ComboDetectionAvailable);
+        var combo = Assert.Single(result.Classification.TwoCardCombos!);
+        Assert.Equal(new[] { "Isochron Scepter", "Dramatic Reversal" }, combo.CardNames);
     }
 
     [Fact]

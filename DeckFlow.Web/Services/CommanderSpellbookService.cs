@@ -49,7 +49,11 @@ public sealed record SpellbookAlmostCombo(
 /// </summary>
 public sealed record CommanderSpellbookResult(
     IReadOnlyList<SpellbookCombo> IncludedCombos,
-    IReadOnlyList<SpellbookAlmostCombo> AlmostIncludedCombos);
+    IReadOnlyList<SpellbookAlmostCombo> AlmostIncludedCombos)
+{
+    /// <summary>Full set for combo detection when the display list is capped.</summary>
+    internal IReadOnlyList<SpellbookCombo>? AllIncludedCombos { get; init; }
+}
 
 /// <summary>
 /// Looks up combos for a deck using the Commander Spellbook API.
@@ -274,14 +278,22 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         }
 
         var included = results.TryGetProperty("included", out var inc)
-            ? ParseVariants(inc).Take(MaxIncluded).ToList()
+            ? ParseVariants(inc).ToList()
             : [];
 
         var almostIncluded = results.TryGetProperty("almostIncluded", out var almost)
             ? ParseAlmostVariants(almost, deckCardKeys).Take(MaxAlmostIncluded).ToList()
             : [];
 
-        return new CommanderSpellbookResult(included, almostIncluded);
+        if (included.Count <= MaxIncluded)
+        {
+            return new CommanderSpellbookResult(included, almostIncluded);
+        }
+
+        return new CommanderSpellbookResult(included.Take(MaxIncluded).ToArray(), almostIncluded)
+        {
+            AllIncludedCombos = included
+        };
     }
 
     private static IEnumerable<SpellbookCombo> ParseVariants(JsonElement array)
