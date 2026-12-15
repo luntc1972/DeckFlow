@@ -89,23 +89,23 @@ public sealed class AgentRunContractTests
     [Fact]
     public void Init_TrimDefaultsToOriginalPool_SealsQuantities()
     {
-        var entries = new[] { Entry(Card, 2), Entry(Commander, 1, AgentZone.CommandZone) };
+        var entries = new[] { Entry(Card, 2), Entry(AgentRunContractTests.Commander, 1, AgentZone.CommandZone) };
         var spec = Assert.IsType<AgentRunSpec>(Init(Request() with { InitialDeck = entries }).Spec);
         entries[0] = Entry(Card, 99);
         Assert.Equal(AgentPoolMode.OriginalOnly, spec.Pool.Mode);
         Assert.True(spec.Pool.RemovalsOnly);
         Assert.Equal(2, spec.Pool.Entries.Single(e => e.CardId == Card).Quantity);
-        Assert.Equal(AgentZone.CommandZone, spec.Pool.Entries.Single(e => e.CardId == Commander).Zone);
+        Assert.Equal(AgentZone.CommandZone, spec.Pool.Entries.Single(e => e.CardId == AgentRunContractTests.Commander).Zone);
         var authorizedPool = spec.Authorization.Pool;
         Assert.Equal(AgentPoolMode.OriginalOnly, authorizedPool.Mode);
         Assert.True(authorizedPool.RemovalsOnly);
         Assert.False(authorizedPool.ExplicitUserApproval);
         Assert.Collection(authorizedPool.Entries,
             entry => Assert.Equal(Entry(Card, 2), entry),
-            entry => Assert.Equal(Entry(Commander, 1, AgentZone.CommandZone), entry));
+            entry => Assert.Equal(Entry(AgentRunContractTests.Commander, 1, AgentZone.CommandZone), entry));
         Assert.Collection(authorizedPool.OriginalEntries,
             entry => Assert.Equal(Entry(Card, 2), entry),
-            entry => Assert.Equal(Entry(Commander, 1, AgentZone.CommandZone), entry));
+            entry => Assert.Equal(Entry(AgentRunContractTests.Commander, 1, AgentZone.CommandZone), entry));
         Assert.Equal(AgentErrorCode.UnsupportedPool, Init(Request() with
         {
             PoolMode = AgentPoolMode.AllLegal,
@@ -123,7 +123,7 @@ public sealed class AgentRunContractTests
         {
             Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
             {
-                InitialDeck = [Entry(Card, quantity), Entry(Commander, 1, AgentZone.CommandZone)]
+                InitialDeck = [Entry(Card, quantity), Entry(AgentRunContractTests.Commander, 1, AgentZone.CommandZone)]
             }).Error);
             Assert.Equal(AgentErrorCode.InvalidRunInput, Init(approved with
             {
@@ -148,7 +148,7 @@ public sealed class AgentRunContractTests
 
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
         {
-            InitialDeck = [Entry(Card, 1), Entry(Card, 1), Entry(Commander, 1, AgentZone.CommandZone)]
+            InitialDeck = [Entry(Card, 1), Entry(Card, 1), Entry(AgentRunContractTests.Commander, 1, AgentZone.CommandZone)]
         }).Error);
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(approved with
         {
@@ -169,13 +169,13 @@ public sealed class AgentRunContractTests
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with { Commanders = [] }).Error);
         var twoCommanders = Request() with
         {
-            InitialDeck = [Entry(Commander, 1, AgentZone.CommandZone), Entry(Card, 1, AgentZone.CommandZone)]
+            InitialDeck = [Entry(AgentRunContractTests.Commander, 1, AgentZone.CommandZone), Entry(Card, 1, AgentZone.CommandZone)]
         };
         Assert.Equal(AgentErrorCode.InvalidRunInput, Init(twoCommanders with
         {
             Commanders =
             [
-                new AgentCommanderSlot { CardId = Commander, Slot = 1 },
+                new AgentCommanderSlot { CardId = AgentRunContractTests.Commander, Slot = 1 },
                 new AgentCommanderSlot { CardId = Card, Slot = 1 }
             ]
         }).Error);
@@ -183,15 +183,15 @@ public sealed class AgentRunContractTests
         {
             Commanders =
             [
-                new AgentCommanderSlot { CardId = Commander, Slot = 1 },
-                new AgentCommanderSlot { CardId = Commander, Slot = 2 }
+                new AgentCommanderSlot { CardId = AgentRunContractTests.Commander, Slot = 1 },
+                new AgentCommanderSlot { CardId = AgentRunContractTests.Commander, Slot = 2 }
             ]
         }).Error);
         foreach (var slot in new[] { 0, 3 })
         {
             Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
             {
-                Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = slot }]
+                Commanders = [new AgentCommanderSlot { CardId = AgentRunContractTests.Commander, Slot = slot }]
             }).Error);
         }
 
@@ -205,7 +205,7 @@ public sealed class AgentRunContractTests
             Assert.Equal(AgentErrorCode.InvalidRunInput, Init(Request() with
             {
                 Mode = mode,
-                InitialDeck = [Entry(Card, 2), Entry(Commander, 1)]
+                InitialDeck = [Entry(Card, 2), Entry(AgentRunContractTests.Commander, 1)]
             }).Error);
         }
     }
@@ -460,8 +460,8 @@ public sealed class AgentRunContractTests
         Initiator = AgentAuthority.User,
         Mode = AgentMode.Trim,
         InitialDeckHash = "initial-hash",
-        InitialDeck = [Entry(Card, 2), Entry(Commander, 1, AgentZone.CommandZone)],
-        Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
+        InitialDeck = [Entry(Card, 2), Entry(AgentRunContractTests.Commander, 1, AgentZone.CommandZone)],
+        Commanders = [new AgentCommanderSlot { CardId = AgentRunContractTests.Commander, Slot = 1 }],
         BudgetFilePath = "user-budget.json"
     };
 

@@ -23,7 +23,7 @@ public sealed class AgentCastabilityProducerTests
 
         AssertPairMeasured(pair);
         Assert.Equal<Guid>([Island], Assert.Single(source.Batches));
-        Assert.Equal<Guid>([Id(1), Id(4), Commander], Assert.Single(transport.IdBatches).Order());
+        Assert.Equal<Guid>([Id(1), Id(4), AgentWorkflowFixture.Commander], Assert.Single(transport.IdBatches).Order());
         Assert.Equal("/cards/collection", Assert.Single(transport.Requests).AbsolutePath);
     }
 
@@ -196,7 +196,7 @@ public sealed class AgentCastabilityProducerTests
 
     private static AgentCastabilityProducerFixture Facts(AgentWorkflowFixture run, Guid? missing = null) =>
         new(id => id == missing ? null
-            : AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == Commander));
+            : AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == AgentWorkflowFixture.Commander));
 
     private static AgentCompositeGoalEvidenceProducer Composite(AgentWorkflowFixture run,
         AgentRoleCountProducerFixture transport, IReadOnlyDictionary<Guid, string> names, IAgentCardFacts? fake = null) =>

@@ -37,7 +37,7 @@ public sealed class AgentAnalyzeTests
         Assert.Equal(Assert.IsType<AgentRunSpec>(Initialize(tune).Spec).Authorization.BatchLimits,
             spec.Authorization.BatchLimits);
 
-        var misplaced = new[] { Card(Commander), Card(Island, 99) };
+        var misplaced = new[] { Card(AgentWorkflowFixture.Commander), Card(Island, 99) };
         var tuneError = Initialize(tune with { InitialDeck = misplaced }).Error;
         Assert.Equal(AgentErrorCode.InvalidRunInput, tuneError);
         Assert.Equal(tuneError, Initialize(request with { InitialDeck = misplaced }).Error);

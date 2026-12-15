@@ -78,7 +78,7 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
         var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind,
             new Dictionary<Guid, AgentCommandCardCatalog.Card>
             {
-                [Commander] = CatalogCard(CommanderName) with
+                [AgentWorkflowFixture.Commander] = CatalogCard(CommanderName) with
                 {
                     CommanderFacts = new AgentCommanderFacts
                     {

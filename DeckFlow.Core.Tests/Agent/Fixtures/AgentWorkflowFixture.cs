@@ -34,7 +34,7 @@ internal sealed class AgentWorkflowFixture : IDisposable
             .Distinct().ToDictionary(id => id, id => new AgentCommandCardCatalog.Card
             {
                 Name = Name(id),
-                CommanderFacts = id == Commander ? new AgentCommanderFacts
+                CommanderFacts = id == AgentWorkflowFixture.Commander ? new AgentCommanderFacts
                 {
                     TypeLine = "Legendary Creature — Human",
                     OracleText = "",
@@ -66,7 +66,7 @@ internal sealed class AgentWorkflowFixture : IDisposable
         new() { CardId = id, Quantity = quantity, Zone = zone };
 
     internal static AgentCardQuantity[] Deck(int count, params AgentCardQuantity[] cards) =>
-        [Card(Commander, zone: AgentZone.CommandZone), Card(Island, count - 1 - cards.Sum(card => card.Quantity)), .. cards];
+        [Card(AgentWorkflowFixture.Commander, zone: AgentZone.CommandZone), Card(Island, count - 1 - cards.Sum(card => card.Quantity)), .. cards];
 
     internal static AgentRunInitRequest Request(AgentMode mode, IReadOnlyList<AgentCardQuantity> entries) => new()
     {
@@ -74,7 +74,7 @@ internal sealed class AgentWorkflowFixture : IDisposable
         Mode = mode,
         InitialDeckHash = "synthetic-deck-v1",
         InitialDeck = entries,
-        Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
+        Commanders = [new AgentCommanderSlot { CardId = AgentWorkflowFixture.Commander, Slot = 1 }],
         BudgetFilePath = "synthetic-budget.json",
         PoolMode = mode == AgentMode.Trim ? AgentPoolMode.OriginalOnly : AgentPoolMode.AllLegal,
         ApproveAllLegal = mode != AgentMode.Trim,

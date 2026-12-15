@@ -82,8 +82,8 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
             Mode = mode,
             PoolMode = mode == AgentMode.Tune ? AgentPoolMode.ApprovedList : AgentPoolMode.OriginalOnly,
             ApprovedPool = mode == AgentMode.Tune ? [Card(Land, 99), Card(AddedCard)] : [],
-            Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
-            InitialDeck = [Card(Commander, zone: AgentZone.CommandZone), Card(Land, mode == AgentMode.Tune ? 98 : 99)],
+            Commanders = [new AgentCommanderSlot { CardId = AgentPreviewResolutionFixture.Commander, Slot = 1 }],
+            InitialDeck = [Card(AgentPreviewResolutionFixture.Commander, zone: AgentZone.CommandZone), Card(Land, mode == AgentMode.Tune ? 98 : 99)],
             Goals = goals,
             KnowledgeSource = AgentProvider.Local,
             Providers = ScryfallAllowedData.Count == 0
@@ -91,7 +91,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
                 : [new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = ScryfallAllowedData }],
             CanonicalCards = new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
             {
-                [Commander] = new() { Name = "Fixture Commander" },
+                [AgentPreviewResolutionFixture.Commander] = new() { Name = "Fixture Commander" },
                 [Land] = new() { Name = "Island" }
             }
         };
@@ -175,7 +175,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
         internal bool ReturnMismatchedId { get; set; }
 
         /// <inheritdoc />
-        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == Commander
+        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == AgentPreviewResolutionFixture.Commander
             ? new AgentCommanderFacts { TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = [] }
             : null;
 
@@ -190,7 +190,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
                 }
             }
 
-            return ids.Select(id => id == Commander ? new AgentCardFacts { CardId = id, Name = "Fixture Commander" }
+            return ids.Select(id => id == AgentPreviewResolutionFixture.Commander ? new AgentCardFacts { CardId = id, Name = "Fixture Commander" }
                     : id == Land ? new AgentCardFacts { CardId = id, Name = "Island" }
                     : id == AddedCard && !ReturnMissingCard
                         ? new AgentCardFacts { CardId = ReturnMismatchedId ? OutsideCard : id, Name = ResolvedName, OracleText = "Do not persist" }

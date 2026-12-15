@@ -33,7 +33,7 @@ public sealed class AgentDeckValidationTests
         var result = Validate(pair);
         Assert.Equal(AgentDeckValidationStatus.Pass, result.Status);
         Assert.Equal(100L, result.TotalCardCount);
-        var wrongSlot = new[] { Entry(Commander, 2, AgentZone.CommandZone), Entry(Land, 98) };
+        var wrongSlot = new[] { Entry(AgentDeckValidationTests.Commander, 2, AgentZone.CommandZone), Entry(Land, 98) };
         Assert.Contains(Validate(wrongSlot, Spec(deck)).Failures,
             issue => issue.Reason == AgentDeckValidationReason.CommanderSlots);
         Assert.Contains(Validate(deck, Spec(deck) with
@@ -63,7 +63,7 @@ public sealed class AgentDeckValidationTests
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, catalog: catalog).Status);
 
         var facts = Commanders();
-        facts.Facts[Commander] = facts.Facts[Commander] with { Keywords = null };
+        facts.Facts[AgentDeckValidationTests.Commander] = facts.Facts[AgentDeckValidationTests.Commander] with { Keywords = null };
         Assert.Contains(Validate(deck, commanders: facts).Unknowns,
             issue => issue.Reason == AgentDeckValidationReason.CommanderEligibilityUnknown);
 
@@ -77,11 +77,11 @@ public sealed class AgentDeckValidationTests
     public void Validate_DuplicateAlias_Rejects()
     {
         // Two input aliases (including a face name) resolve to the same canonical ID.
-        var deck = new[] { Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, 98), Entry(Land, 1) };
+        var deck = new[] { Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone), Entry(Land, 98), Entry(Land, 1) };
         Assert.Contains(Validate(deck).Failures, issue => issue.Reason == AgentDeckValidationReason.DuplicateCard);
 
         // Different printings resolve to the same canonical full card name.
-        var printings = new[] { Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, 98), Entry(Other, 1) };
+        var printings = new[] { Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone), Entry(Land, 98), Entry(Other, 1) };
         var names = Names();
         names[Other] = "Island";
         Assert.Contains(new AgentDeckValidator(Commanders(), Catalog()).Validate(Spec(printings), printings, names).Failures,
@@ -91,14 +91,14 @@ public sealed class AgentDeckValidationTests
     [Fact]
     public void Validate_LegalCopyException_Allows()
     {
-        var deck = new[] { Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, 92), Entry(Other, 7) };
+        var deck = new[] { Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone), Entry(Land, 92), Entry(Other, 7) };
         var catalog = Catalog();
         catalog.Facts[CardNormalizer.Normalize("Other")] = ModularCardLegalityRules.CreateFacts(
             "Other", "Creature", ["A deck can have up to seven cards named Other."], ["U"],
             new Dictionary<string, string> { ["commander"] = "legal" });
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, catalog: catalog).Status);
 
-        var excess = new[] { Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, 91), Entry(Other, 8) };
+        var excess = new[] { Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone), Entry(Land, 91), Entry(Other, 8) };
         var requestedException = Spec(excess) with
         {
             Constraints = new AgentConstraints { LegalQuantityExceptions = [Entry(Other, 8)] }
@@ -117,26 +117,26 @@ public sealed class AgentDeckValidationTests
         facts.Facts[Partner] = Creature("Friends forever");
         Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
 
-        facts.Facts[Commander] = Creature("Partner with Someone Else");
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("Partner with Someone Else");
         facts.Facts[Partner] = Creature("Partner with First");
-        facts.Facts[Commander] = facts.Facts[Commander] with { Keywords = ["Partner"] };
+        facts.Facts[AgentDeckValidationTests.Commander] = facts.Facts[AgentDeckValidationTests.Commander] with { Keywords = ["Partner"] };
         facts.Facts[Partner] = facts.Facts[Partner] with { Keywords = ["Partner"] };
         Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
 
         facts.Facts[Partner] = Creature("Partner") with { FaceTexts = null };
         Assert.Equal(AgentDeckValidationStatus.BlockedUnknown, Validate(deck, commanders: facts).Status);
 
-        facts.Facts[Commander] = Creature("Partner—Alpha") with { Keywords = ["Partner"] };
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("Partner—Alpha") with { Keywords = ["Partner"] };
         facts.Facts[Partner] = Creature("Partner—Beta") with { Keywords = ["Partner"] };
         Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
 
         facts.Facts[Partner] = Creature("Partner");
         Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
 
-        facts.Facts[Commander] = Creature("") with { TypeLine = "Legendary Enchantment — Background" };
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("") with { TypeLine = "Legendary Enchantment — Background" };
         Assert.Contains(Validate(Deck(), commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderEligibility);
 
-        facts.Facts[Commander] = Creature("Doctor's companion");
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("Doctor's companion");
         facts.Facts[Partner] = Creature("") with { TypeLine = "Legendary Creature — Time Lord Doctor Wizard" };
         Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
     }
@@ -148,11 +148,11 @@ public sealed class AgentDeckValidationTests
         var facts = Commanders();
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, commanders: facts).Status);
 
-        facts.Facts[Commander] = Creature("Flying\nPartner—Alpha") with { Keywords = [] };
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("Flying\nPartner—Alpha") with { Keywords = [] };
         facts.Facts[Partner] = Creature("Partner - Alpha (Reminder text.)") with { Keywords = [] };
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, commanders: facts).Status);
 
-        facts.Facts[Commander] = Creature("") with
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("") with
         {
             Keywords = ["Partner with"],
             FaceTexts = ["Partner with Second (Reminder text.)"]
@@ -160,15 +160,15 @@ public sealed class AgentDeckValidationTests
         facts.Facts[Partner] = Creature("Partner with First");
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, commanders: facts).Status);
 
-        facts.Facts[Commander] = Creature("Friends forever");
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("Friends forever");
         facts.Facts[Partner] = Creature("Friends forever");
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, commanders: facts).Status);
 
-        facts.Facts[Commander] = Creature("Choose a Background");
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("Choose a Background");
         facts.Facts[Partner] = Creature("") with { TypeLine = "Legendary Enchantment — Background" };
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, commanders: facts).Status);
 
-        facts.Facts[Commander] = Creature("Doctor's companion");
+        facts.Facts[AgentDeckValidationTests.Commander] = Creature("Doctor's companion");
         facts.Facts[Partner] = Creature("") with { TypeLine = "Legendary Creature — Time Lord Doctor" };
         Assert.Equal(AgentDeckValidationStatus.Pass, Validate(deck, commanders: facts).Status);
     }
@@ -177,7 +177,7 @@ public sealed class AgentDeckValidationTests
     public void Validate_OutsideSealedPool_Rejects()
     {
         var original = Deck(100);
-        var deck = new[] { Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, 98), Entry(Other, 1) };
+        var deck = new[] { Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone), Entry(Land, 98), Entry(Other, 1) };
         Assert.Contains(Validate(deck, Spec(original)).Failures, issue => issue.Reason == AgentDeckValidationReason.Pool);
 
         var spec = Spec(original) with
@@ -234,7 +234,7 @@ public sealed class AgentDeckValidationTests
         var removalsOnly = approved with { Pool = approved.Pool with { RemovalsOnly = true } };
         Assert.Contains(Validate(deck, removalsOnly).Failures, issue => issue.Reason == AgentDeckValidationReason.Pool);
 
-        var excessive = new[] { Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, 99) };
+        var excessive = new[] { Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone), Entry(Land, 99) };
         Assert.Contains(Validate(excessive, approved).Failures, issue => issue.Reason == AgentDeckValidationReason.Pool);
     }
 
@@ -251,7 +251,7 @@ public sealed class AgentDeckValidationTests
         Assert.Equal(AgentDeckValidationStatus.Fail, Validate(oversized, Spec(oversized, AgentMode.Build), requireComplete: false).Status);
         Assert.Equal(AgentDeckValidationStatus.Fail, Validate(undersized, Spec(undersized, AgentMode.Tune), requireComplete: false).Status);
 
-        var commanderOnly = new[] { Entry(Commander, 1, AgentZone.CommandZone) };
+        var commanderOnly = new[] { Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone) };
         var build = Spec(commanderOnly, AgentMode.Build) with
         {
             Pool = new AgentPoolSeal { Mode = AgentPoolMode.AllLegal, ExplicitUserApproval = true, OriginalEntries = commanderOnly }
@@ -262,15 +262,15 @@ public sealed class AgentDeckValidationTests
     }
 
     private static AgentCardQuantity[] Deck(int lands = 99, bool pair = false) => pair
-        ? [Entry(Commander, 1, AgentZone.CommandZone), Entry(Partner, 1, AgentZone.CommandZone), Entry(Land, lands)]
-        : [Entry(Commander, 1, AgentZone.CommandZone), Entry(Land, lands)];
+        ? [Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone), Entry(Partner, 1, AgentZone.CommandZone), Entry(Land, lands)]
+        : [Entry(AgentDeckValidationTests.Commander, 1, AgentZone.CommandZone), Entry(Land, lands)];
 
     private static AgentCardQuantity Entry(Guid card, int quantity, AgentZone zone = AgentZone.MainDeck) =>
         new() { CardId = card, Quantity = quantity, Zone = zone };
 
     private static Dictionary<Guid, string> Names() => new()
     {
-        [Commander] = "First",
+        [AgentDeckValidationTests.Commander] = "First",
         [Partner] = "Second",
         [Land] = "Island",
         [Other] = "Other"
@@ -298,7 +298,7 @@ public sealed class AgentDeckValidationTests
 
     private static FakeCommanders Commanders() => new()
     {
-        Facts = { [Commander] = Creature("Partner"), [Partner] = Creature("Partner") }
+        Facts = { [AgentDeckValidationTests.Commander] = Creature("Partner"), [Partner] = Creature("Partner") }
     };
 
     private static ModularCardLegalityFacts Legal(IReadOnlyList<string> identity, bool exempt = false, int? maxCopies = null) =>

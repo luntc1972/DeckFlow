@@ -420,7 +420,7 @@ public sealed class AgentRevisionTests
         new() { CardId = id, Quantity = quantity, Zone = zone };
 
     private static AgentCardQuantity[] Deck(int count, params AgentCardQuantity[] others) =>
-        [Card(Commander, zone: AgentZone.CommandZone), Card(Land, count - 1 - others.Sum(card => card.Quantity)), .. others];
+        [Card(AgentRevisionTests.Commander, zone: AgentZone.CommandZone), Card(Land, count - 1 - others.Sum(card => card.Quantity)), .. others];
 
     private static AgentRevisionEvidence Evidence(AgentDeckRevision revision, decimal value, string fingerprint) => new()
     {
@@ -462,7 +462,7 @@ public sealed class AgentRevisionTests
                 RunId = runId,
                 InitialDeckHash = Initial.DeckHash,
                 Mode = mode,
-                Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
+                Commanders = [new AgentCommanderSlot { CardId = AgentRevisionTests.Commander, Slot = 1 }],
                 Pool = new AgentPoolSeal
                 {
                     Mode = mode == AgentMode.Trim ? AgentPoolMode.OriginalOnly : AgentPoolMode.AllLegal,
@@ -498,7 +498,7 @@ public sealed class AgentRevisionTests
             var facts = new Facts(thirdIllegal);
             Workflow = new AgentRevisionWorkflow(_store, new AgentDeckValidator(facts, facts, ReadLocalCatalog), new Dictionary<Guid, string>
             {
-                [Commander] = "Fixture Commander",
+                [AgentRevisionTests.Commander] = "Fixture Commander",
                 [Land] = "Island",
                 [First] = "Fixture First",
                 [Second] = "Fixture Second",
@@ -564,7 +564,7 @@ public sealed class AgentRevisionTests
 
     private sealed class Facts(bool thirdIllegal) : IAgentCommanderFacts, IModularCardLegalityCatalog
     {
-        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == Commander
+        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == AgentRevisionTests.Commander
             ? new AgentCommanderFacts { TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = [] }
             : null;
 

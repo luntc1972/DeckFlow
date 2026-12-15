@@ -71,7 +71,7 @@ public sealed class AgentWorkflowTests
     public async Task Trim_150CardComboPool_Exactly100PreservesRequiredPaths()
     {
         const string packageId = "required-combo";
-        var commander = Card(Commander, zone: AgentZone.CommandZone);
+        var commander = Card(AgentWorkflowFixture.Commander, zone: AgentZone.CommandZone);
         var pool = new[] { commander }.Concat(Enumerable.Range(1, 149).Select(i => Card(Id(i)))).ToArray();
         var packageCards = new[] { Card(Id(1)), Card(Id(2)) };
         var titan = Card(Id(99));

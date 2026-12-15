@@ -295,7 +295,7 @@ public sealed class AgentCommandTests
     {
         using var run = new Fixture();
         var spec = JsonSerializer.SerializeToNode(run.Spec, AgentCommandJson.Output)!;
-        var commander = spec["canonicalCards"]![Commander.ToString("D")]!.AsObject();
+        var commander = spec["canonicalCards"]![AgentCommandTests.Commander.ToString("D")]!.AsObject();
         foreach (var factField in new[] { "commanderFacts", "legality", "colorIdentity" })
         {
             commander[factField] = new JsonObject();
@@ -405,7 +405,7 @@ public sealed class AgentCommandTests
         var names = run.Spec.CanonicalCards.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
         names.Add(FullDeckReplacement, "Fixture Replacement");
         var source = new AgentCastabilityProducerFixture(id =>
-            AgentCastabilityProducerFixture.CardFacts(id, names[id], id == Land, id == Commander));
+            AgentCastabilityProducerFixture.CardFacts(id, names[id], id == Land, id == AgentCommandTests.Commander));
         var legality = new FixtureFacts(hasCommanderFacts: true, resolveReplacement: true);
         using var stdin = new StringReader(Change(run.InitialId, [Card(FullDeckReplacement)], [Card(Cut)]));
         using var stdout = new StringWriter();
@@ -967,7 +967,7 @@ public sealed class AgentCommandTests
             {
                 Name = card.Name
             });
-        cards.Add(Commander, new AgentCommandRunSpec.CardIdentity
+        cards.Add(AgentCommandTests.Commander, new AgentCommandRunSpec.CardIdentity
         {
             Name = "Aven Sky Marshal"
         });
@@ -1136,14 +1136,14 @@ public sealed class AgentCommandTests
                 [
                     new AgentCommanderSlot
                     {
-                        CardId = Commander,
+                        CardId = AgentCommandTests.Commander,
                         Slot = 1
                     }
                 ],
                 InitialDeck = fullDeck is null
-                    ? [Card(Commander, zone: AgentZone.CommandZone), Card(Land, complete ? 98 : 99), Card(Cut)]
+                    ? [Card(AgentCommandTests.Commander, zone: AgentZone.CommandZone), Card(Land, complete ? 98 : 99), Card(Cut)]
                     : fullDeck.Keys.Where(id => !complete || id != FullDeckReplacement)
-                        .Select(id => Card(id, zone: id == Commander ? AgentZone.CommandZone : AgentZone.MainDeck)).ToArray(),
+                        .Select(id => Card(id, zone: id == AgentCommandTests.Commander ? AgentZone.CommandZone : AgentZone.MainDeck)).ToArray(),
                 KnowledgeSource = knowledgeSource,
                 Providers = providers ?? (deckTools is null && requests is null ? [] :
                 [
@@ -1169,7 +1169,7 @@ public sealed class AgentCommandTests
                 Goals = goals ?? [],
                 CanonicalCards = fullDeck ?? new Dictionary<Guid, AgentCommandRunSpec.CardIdentity>
                 {
-                    [Commander] = new()
+                    [AgentCommandTests.Commander] = new()
                     {
                         Name = "Fixture Commander"
                     },
@@ -1451,7 +1451,7 @@ public sealed class AgentCommandTests
                 mana_cost = isLand ? "" : "{2}{U}",
                 cmc = isLand ? 0 : 3,
                 type_line = isLand ? isBasic ? "Basic Land — Island" : "Land"
-                    : card.Key == Commander ? "Legendary Creature — Human Wizard" : "Creature — Human Wizard",
+                    : card.Key == AgentCommandTests.Commander ? "Legendary Creature — Human Wizard" : "Creature — Human Wizard",
                 oracle_text = isLand ? "{T}: Add {U}." : keyword ?? "",
                 color_identity = new[] { "U" },
                 produced_mana = isLand ? new[] { "U" } : Array.Empty<string>(),
@@ -1621,7 +1621,7 @@ public sealed class AgentCommandTests
         {
             var cards = new Dictionary<Guid, string>
             {
-                [Commander] = "Fixture Commander",
+                [AgentCommandTests.Commander] = "Fixture Commander",
                 [Land] = "Island",
                 [Cut] = "Fixture Cut"
             };
@@ -1634,7 +1634,7 @@ public sealed class AgentCommandTests
         }
 
         /// <inheritdoc />
-        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == Commander && hasCommanderFacts
+        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == AgentCommandTests.Commander && hasCommanderFacts
             ? new AgentCommanderFacts
             {
                 TypeLine = "Legendary Creature — Human",

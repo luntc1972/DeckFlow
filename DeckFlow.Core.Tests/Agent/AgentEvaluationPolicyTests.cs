@@ -600,7 +600,7 @@ public sealed class AgentEvaluationPolicyTests
                 Limits = new AgentBudget { Observations = 10, Proposals = 5, AcceptedRevisions = 1, Duration = TimeSpan.FromMinutes(10) }
             }
         },
-        Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
+        Commanders = [new AgentCommanderSlot { CardId = AgentEvaluationPolicyTests.Commander, Slot = 1 }],
         Pool = new AgentPoolSeal
         {
             Mode = mode == AgentMode.Trim ? AgentPoolMode.OriginalOnly : AgentPoolMode.AllLegal,
@@ -705,14 +705,14 @@ public sealed class AgentEvaluationPolicyTests
         };
 
     private static AgentCardQuantity[] Deck(int lands, params Guid[] cards) =>
-        [Entry(Commander) with { Zone = AgentZone.CommandZone }, Entry(Land) with { Quantity = lands }, .. cards.Select(Entry)];
+        [Entry(AgentEvaluationPolicyTests.Commander) with { Zone = AgentZone.CommandZone }, Entry(Land) with { Quantity = lands }, .. cards.Select(Entry)];
 
     private static AgentCardQuantity Entry(Guid id) => new() { CardId = id, Zone = AgentZone.MainDeck, Quantity = 1 };
 
     private sealed class FixtureFacts : IAgentCommanderFacts, IModularCardLegalityCatalog
     {
         public AgentCommanderFacts? GetFacts(Guid cardId) =>
-            cardId == Commander ? new AgentCommanderFacts { TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = [] } : null;
+            cardId == AgentEvaluationPolicyTests.Commander ? new AgentCommanderFacts { TypeLine = "Legendary Creature — Human", OracleText = "", Keywords = [], FaceTexts = [] } : null;
 
         public ModularCardLegalityFacts? GetFacts(string normalizedCardName) =>
             new() { ColorIdentity = ["U"], IsBanned = false, IsSingletonExempt = normalizedCardName == "island" };

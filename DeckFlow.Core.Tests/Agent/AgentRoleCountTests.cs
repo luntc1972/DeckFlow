@@ -28,7 +28,7 @@ public sealed class AgentRoleCountTests
     [Fact]
     public void RoleCount_CommanderCounted()
     {
-        var result = Count(Card(Commander, zone: AgentZone.CommandZone), Resolved("draw"), "draw");
+        var result = Count(Card(AgentWorkflowFixture.Commander, zone: AgentZone.CommandZone), Resolved("draw"), "draw");
 
         Assert.Equal(1m, result.Value);
         Assert.Null(result.OmissionReason);

@@ -69,7 +69,7 @@ internal static class AgentAnalyzeWorkflowFixture
             };
             return new AgentGoldfishDeckCard(card.CardId, card.Quantity, facts, AgentGoldfishEffectParser.Parse(facts), false);
         }).ToArray();
-        return AgentGoldfishSimulator.Simulate(deck, [Commander], package, settings, revision.RevisionId.ToString("D"));
+        return AgentGoldfishSimulator.Simulate(deck, [AgentWorkflowFixture.Commander], package, settings, revision.RevisionId.ToString("D"));
     }
 
     internal static async Task<JsonElement> AssertOkAsync(Task<(int Code, JsonElement Output)> command)

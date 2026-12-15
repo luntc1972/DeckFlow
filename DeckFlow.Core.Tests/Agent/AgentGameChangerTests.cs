@@ -267,7 +267,7 @@ public sealed class AgentGameChangerTests
         {
             Initiator = AgentAuthority.User,
             Mode = AgentMode.Trim,
-            Commanders = [new AgentCommanderSlot { CardId = Commander, Slot = 1 }],
+            Commanders = [new AgentCommanderSlot { CardId = AgentGameChangerTests.Commander, Slot = 1 }],
             InitialDeck = deck,
             InitialDeckHash = Digest,
             Constraints = constraints,
@@ -294,7 +294,7 @@ public sealed class AgentGameChangerTests
 
     private static Dictionary<Guid, string> Names() => new()
     {
-        [Commander] = "Fixture Commander",
+        [AgentGameChangerTests.Commander] = "Fixture Commander",
         [First] = "Fixture First // Fixture Reverse",
         [Second] = "Fixture Second",
         [Land] = "Island",
@@ -305,7 +305,7 @@ public sealed class AgentGameChangerTests
         new() { CardId = id, Quantity = quantity, Zone = zone };
 
     private static IReadOnlyList<AgentCardQuantity> Deck(params AgentCardQuantity[] cards) =>
-        [.. cards, Card(Commander, zone: AgentZone.CommandZone), Card(Land, 99 - cards.Sum(card => card.Quantity))];
+        [.. cards, Card(AgentGameChangerTests.Commander, zone: AgentZone.CommandZone), Card(Land, 99 - cards.Sum(card => card.Quantity))];
 
     private static AgentRequiredPackage Package(string id, params AgentCardQuantity[] cards) =>
         new() { Id = id, Cards = cards };
@@ -342,7 +342,7 @@ public sealed class AgentGameChangerTests
 
     private sealed class CommanderFacts : IAgentCommanderFacts
     {
-        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == Commander
+        public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == AgentGameChangerTests.Commander
             ? new AgentCommanderFacts
             {
                 TypeLine = "Legendary Creature — Human",
@@ -458,7 +458,7 @@ public sealed class AgentGameChangerTests
         {
             Current = snapshot with
             {
-                Catalog = snapshot.Catalog with { GameChangers = [names[Commander]] }
+                Catalog = snapshot.Catalog with { GameChangers = [names[AgentGameChangerTests.Commander]] }
             }
         };
         var deck = Deck();
@@ -470,7 +470,7 @@ public sealed class AgentGameChangerTests
         Assert.Equal(AgentGameChangerCapStatus.Fail, cap.Status);
         Assert.Equal(1L, cap.GameChangerQuantity);
         var offender = Assert.Single(cap.Offenders);
-        Assert.Equal(Commander, offender.CardId);
+        Assert.Equal(AgentGameChangerTests.Commander, offender.CardId);
         Assert.Equal(1L, offender.Quantity);
     }
 
