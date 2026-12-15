@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Knowledge;
 /// <summary>Simulates guarded subtraction against archive rows that the purge will delete in bulk.</summary>
 internal sealed class ArchiveManifestSimulation
 {
-    private readonly Dictionary<string, TableState> _tables = new(StringComparer.Ordinal);
+    private readonly Dictionary<TableSubtraction, TableState> _tables = new();
 
     private ArchiveManifestSimulation()
     {
@@ -22,7 +22,7 @@ internal sealed class ArchiveManifestSimulation
         {
             var rows = await connection.QueryAsync<StoredArchiveRow>(new CommandDefinition(table.SelectForSimulation(isPostgres),
                 new { ids }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
-            simulation._tables.Add(table.Name, new TableState(rows.ToDictionary(
+            simulation._tables.Add(table, new TableState(rows.ToDictionary(
                 row => new ArchiveKey(row.CardId, row.Category, row.Board),
                 row => new ArchiveAmounts(row.PrimaryCount, row.FallbackCount, row.IncludedLabelRows))));
         }
@@ -35,25 +35,17 @@ internal sealed class ArchiveManifestSimulation
         foreach (var row in ReadRows(manifest, includeCard))
         {
             var table = row.Table;
-            if (row.Amounts.IsNegative)
+            var state = _tables[table];
+            var matched = state.Rows.TryGetValue(row.Key, out var current) && current.IsSufficientFor(row.Amounts);
+            row.ThrowIfDrift(deckQueueId, missingOrInsufficient: !matched);
+            if (!matched)
             {
-                throw ArchiveDrift(deckQueueId, row.Key.CardId, table.Name);
-            }
-
-            var state = _tables[table.Name];
-            if (!state.Rows.TryGetValue(row.Key, out var current) || !table.IsSufficient(current, row.Amounts))
-            {
-                if (row.Amounts.IsPositive)
-                {
-                    throw ArchiveDrift(deckQueueId, row.Key.CardId, table.Name);
-                }
-
                 continue;
             }
 
             state.Updated++;
             var remaining = current.Subtract(row.Amounts);
-            if (table.IsExhausted(remaining))
+            if (!remaining.IsPositive)
             {
                 state.Rows.Remove(row.Key);
                 state.Deleted++;
@@ -65,9 +57,16 @@ internal sealed class ArchiveManifestSimulation
         }
     }
 
-    internal (int Updated, int Deleted) GetCounts(string table) => (_tables[table].Updated, _tables[table].Deleted);
+    internal (int Updated, int Deleted) GetCounts(string table)
+    {
+        var state = GetState(table);
+        return (state.Updated, state.Deleted);
+    }
 
-    internal IReadOnlyDictionary<ArchiveKey, ArchiveAmounts> GetRows(string table) => _tables[table].Rows;
+    // Why: The guarded SQL parity test compares complete row state as well as counts.
+    internal IReadOnlyDictionary<ArchiveKey, ArchiveAmounts> GetRows(string table) => GetState(table).Rows;
+
+    private TableState GetState(string table) => _tables[Tables.Single(candidate => candidate.Name == table)];
 
     private sealed class TableState(Dictionary<ArchiveKey, ArchiveAmounts> rows)
     {

@@ -10,9 +10,9 @@ internal static class ArchiveManifestSubtraction
 
     private const int ObservationAmount = 1;
 
-    private static readonly TableSubtraction Totals = new(DeckTotalsArchive, null, ("deck_count", "@DeckCount"));
-    private static readonly TableSubtraction Observations = new(CategoryArchive, "category", ("raw_rows", ObservationAmount.ToString(CultureInfo.InvariantCulture)));
-    private static readonly TableSubtraction Contributions = new(CategoryDeckArchive, "canonical_category",
+    private static readonly TableSubtraction Totals = new(DeckTotalsArchive, null, null, ("deck_count", "@DeckCount"));
+    private static readonly TableSubtraction Observations = new(CategoryArchive, "category", "Category", ("raw_rows", ObservationAmount.ToString(CultureInfo.InvariantCulture)));
+    private static readonly TableSubtraction Contributions = new(CategoryDeckArchive, "canonical_category", "CanonicalCategory",
         ("included_deck_count", "@IncludedDeckCount"), ("fallback_deck_count", "@FallbackDeckCount"),
         ("included_label_rows", "@IncludedLabelRows"));
 
@@ -30,26 +30,19 @@ internal static class ArchiveManifestSubtraction
         foreach (var row in ReadRows(manifest, includeCard, afterTotals))
         {
             var table = row.Table;
-            var parameters = row.CreateParameters();
+            var parameters = row.Parameters;
             if (!guard)
             {
                 await executeAsync(table.BatchSql, parameters).ConfigureAwait(false);
                 continue;
             }
 
-            if (row.Amounts.IsNegative)
-            {
-                throw ArchiveDrift(deckQueueId, row.Key.CardId, table.Name);
-            }
-
+            // Why: Tests use guarded SQL as a parity oracle for the archive simulation.
+            row.ThrowIfDrift(deckQueueId);
             var changed = await executeAsync(table.GuardedUpdateSql, parameters).ConfigureAwait(false);
             if (changed == 0)
             {
-                if (row.Amounts.IsPositive)
-                {
-                    throw ArchiveDrift(deckQueueId, row.Key.CardId, table.Name);
-                }
-
+                row.ThrowIfDrift(deckQueueId, missingOrInsufficient: true);
                 continue;
             }
 
@@ -65,7 +58,8 @@ internal static class ArchiveManifestSubtraction
         foreach (var row in manifest.Totals.Where(row => Includes(row.CardId))
             .OrderBy(row => row.CardId).ThenBy(row => row.Board, StringComparer.Ordinal))
         {
-            yield return new SubtractionRow(Totals, new ArchiveKey(row.CardId, "", row.Board), new ArchiveAmounts(row.DeckCount));
+            yield return new SubtractionRow(Totals, new ArchiveKey(row.CardId, "", row.Board), new ArchiveAmounts(row.DeckCount),
+                new { row.CardId, row.Board, row.DeckCount });
         }
 
         afterTotals?.Invoke();
@@ -73,21 +67,20 @@ internal static class ArchiveManifestSubtraction
         foreach (var row in manifest.Observations.Where(row => Includes(row.CardId))
             .OrderBy(row => row.CardId).ThenBy(row => row.Category, StringComparer.Ordinal).ThenBy(row => row.Board, StringComparer.Ordinal))
         {
-            yield return new SubtractionRow(Observations, new ArchiveKey(row.CardId, row.Category, row.Board), new ArchiveAmounts(ObservationAmount));
+            yield return new SubtractionRow(Observations, new ArchiveKey(row.CardId, row.Category, row.Board), new ArchiveAmounts(ObservationAmount),
+                new { row.CardId, row.Category, row.Board });
         }
 
         foreach (var row in manifest.Contributions.Where(row => Includes(row.CardId))
             .OrderBy(row => row.CardId).ThenBy(row => row.CanonicalCategory, StringComparer.Ordinal).ThenBy(row => row.Board, StringComparer.Ordinal))
         {
             yield return new SubtractionRow(Contributions, new ArchiveKey(row.CardId, row.CanonicalCategory, row.Board),
-                new ArchiveAmounts(row.IncludedDeckCount, row.FallbackDeckCount, row.IncludedLabelRows));
+                new ArchiveAmounts(row.IncludedDeckCount, row.FallbackDeckCount, row.IncludedLabelRows),
+                new { row.CardId, row.CanonicalCategory, row.Board, row.IncludedDeckCount, row.FallbackDeckCount, row.IncludedLabelRows });
         }
 
         bool Includes(long cardId) => includeCard?.Invoke(cardId) ?? true;
     }
-
-    internal static InvalidOperationException ArchiveDrift(long deckQueueId, long cardId, string table) =>
-        new($"Archive aggregate drift in {table} for deck_queue_id {deckQueueId}, card_id {cardId}.");
 
     internal readonly record struct ArchiveKey(long CardId, string Category, string Board);
 
@@ -96,41 +89,38 @@ internal static class ArchiveManifestSubtraction
         internal bool IsNegative => Primary < 0 || Fallback < 0 || IncludedLabelRows < 0;
         internal bool IsPositive => Primary > 0 || Fallback > 0 || IncludedLabelRows > 0;
 
+        internal bool IsSufficientFor(ArchiveAmounts amount) =>
+            Primary >= amount.Primary && Fallback >= amount.Fallback && IncludedLabelRows >= amount.IncludedLabelRows;
+
         internal ArchiveAmounts Subtract(ArchiveAmounts amount) =>
             new(Primary - amount.Primary, Fallback - amount.Fallback, IncludedLabelRows - amount.IncludedLabelRows);
     }
 
-    internal readonly record struct SubtractionRow(TableSubtraction Table, ArchiveKey Key, ArchiveAmounts Amounts)
+    internal readonly record struct SubtractionRow(TableSubtraction Table, ArchiveKey Key, ArchiveAmounts Amounts, object Parameters)
     {
-        internal object CreateParameters() => Table.Name switch
+        internal void ThrowIfDrift(long deckQueueId, bool missingOrInsufficient = false)
         {
-            DeckTotalsArchive => new { Key.CardId, Key.Board, DeckCount = checked((int)Amounts.Primary) },
-            CategoryArchive => new { Key.CardId, Key.Category, Key.Board },
-            _ => new
+            if (Amounts.IsNegative || (missingOrInsufficient && Amounts.IsPositive))
             {
-                Key.CardId,
-                CanonicalCategory = Key.Category,
-                Key.Board,
-                IncludedDeckCount = checked((int)Amounts.Primary),
-                FallbackDeckCount = checked((int)Amounts.Fallback),
-                IncludedLabelRows = checked((int)Amounts.IncludedLabelRows),
-            },
-        };
+                throw new InvalidOperationException($"Archive aggregate drift in {Table.Name} for deck_queue_id {deckQueueId}, card_id {Key.CardId}.");
+            }
+        }
     }
 
-    // Why: The counters included in the SQL guard and exhaustion test also define the in-memory comparisons.
+    // Why: The same counter definitions drive the SQL guard and the simulation projection.
     internal sealed class TableSubtraction
     {
         private readonly string? _categoryColumn;
         private readonly (string Column, string Amount)[] _counters;
 
-        internal TableSubtraction(string table, string? categoryColumn, params (string Column, string Amount)[] counters)
+        internal TableSubtraction(string table, string? categoryColumn, string? categoryParameter,
+            params (string Column, string Amount)[] counters)
         {
             Name = table;
             _categoryColumn = categoryColumn;
             _counters = counters;
             var categoryKey = categoryColumn is null ? "" :
-                $" AND {categoryColumn} = @{(table == CategoryArchive ? "Category" : "CanonicalCategory")}";
+                $" AND {categoryColumn} = @{categoryParameter}";
             var key = $"card_id = @CardId{categoryKey} AND board = @Board";
             var subtraction = string.Join(", ", counters.Select(counter => $"{counter.Column} = {counter.Column} - {counter.Amount}"));
             var sufficient = string.Join(" AND ", counters.Select(counter => $"{counter.Column} >= {counter.Amount}"));
@@ -145,16 +135,6 @@ internal static class ArchiveManifestSubtraction
         internal string DeleteSql { get; }
         internal string GuardedUpdateSql { get; }
         internal string BatchSql { get; }
-
-        internal bool IsSufficient(ArchiveAmounts current, ArchiveAmounts amount) =>
-            current.Primary >= amount.Primary
-            && (_counters.Length < 2 || current.Fallback >= amount.Fallback)
-            && (_counters.Length < 3 || current.IncludedLabelRows >= amount.IncludedLabelRows);
-
-        internal bool IsExhausted(ArchiveAmounts remaining) =>
-            remaining.Primary <= 0
-            && (_counters.Length < 2 || remaining.Fallback <= 0)
-            && (_counters.Length < 3 || remaining.IncludedLabelRows <= 0);
 
         internal string SelectForSimulation(bool isPostgres)
         {

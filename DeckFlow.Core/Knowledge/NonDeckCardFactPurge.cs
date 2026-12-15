@@ -132,7 +132,6 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         Action<string>? progress)
     {
         private const int QueueBatchSize = 500;
-        // Why: Reporting after roughly four 256-manifest pages keeps remote scans visible without logging every page.
         private const int ManifestProgressInterval = 1000;
 
         public SortedDictionary<string, NonDeckCardPurgeTableCount> TableCounts { get; } =
@@ -254,51 +253,35 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
         {
             var eligible = ids.ToHashSet();
             var pending = new List<ManifestRewrite>();
-            ArchiveManifestSimulation? simulation = null;
+            var simulation = await ArchiveManifestSimulation.ReadAsync(connection, transaction, ids, isPostgres, cancellationToken)
+                .ConfigureAwait(false);
             var scanned = 0L;
-            var lastReported = 0L;
-            var lastDeckQueueId = long.MinValue;
-            while (true)
+            // Why: The streaming reader owns the connection until the scan completes, so writes are deferred.
+            await foreach (var stored in connection.QueryUnbufferedAsync<StoredManifest>($"""
+                SELECT {CardCategoryRepository.IntegerProjection("deck_queue_id", "DeckQueueId", isPostgres)}, format_version AS FormatVersion, payload AS Payload
+                FROM deck_category_archive_manifest WHERE deck_queue_id > @minimumDeckQueueId
+                ORDER BY deck_queue_id;
+                """, new { minimumDeckQueueId = long.MinValue }, transaction)
+                .WithCancellation(cancellationToken).ConfigureAwait(false))
             {
-                // Buffer one page so queries and updates can share the same connection without an open reader.
-                var page = (await connection.QueryAsync<StoredManifest>(Command($"""
-                    SELECT {CardCategoryRepository.IntegerProjection("deck_queue_id", "DeckQueueId", isPostgres)}, format_version AS FormatVersion, payload AS Payload
-                    FROM deck_category_archive_manifest WHERE deck_queue_id > @lastDeckQueueId
-                    ORDER BY deck_queue_id LIMIT 256;
-                    """, new { lastDeckQueueId })).ConfigureAwait(false)).AsList();
-                if (page.Count == 0)
+                scanned++;
+                var manifest = DeckCategoryArchiveManifest.Decode(stored.FormatVersion, stored.Payload);
+                if (manifest.Observations.Any(row => eligible.Contains(row.CardId))
+                    || manifest.Totals.Any(row => eligible.Contains(row.CardId))
+                    || manifest.Contributions.Any(row => eligible.Contains(row.CardId)))
                 {
-                    break;
-                }
-
-                foreach (var stored in page)
-                {
-                    var manifest = DeckCategoryArchiveManifest.Decode(stored.FormatVersion, stored.Payload);
                     var filtered = new DeckCategoryArchiveManifest(
                         manifest.Observations.Where(row => !eligible.Contains(row.CardId)).ToArray(),
                         manifest.Totals.Where(row => !eligible.Contains(row.CardId)).ToArray(),
                         manifest.Contributions.Where(row => !eligible.Contains(row.CardId)).ToArray());
-                    if (filtered.Observations.Count == manifest.Observations.Count
-                        && filtered.Totals.Count == manifest.Totals.Count
-                        && filtered.Contributions.Count == manifest.Contributions.Count)
-                    {
-                        continue;
-                    }
-
-                    // Why: Simulating in scan order preserves the first drift error across manifests and pages.
-                    simulation ??= await ArchiveManifestSimulation.ReadAsync(connection, transaction, ids, isPostgres, cancellationToken)
-                        .ConfigureAwait(false);
                     simulation.Subtract(manifest, stored.DeckQueueId, eligible.Contains);
                     pending.Add(new ManifestRewrite(stored.DeckQueueId, filtered.Encode(),
                         filtered.Observations.Count == 0 && filtered.Totals.Count == 0 && filtered.Contributions.Count == 0));
                 }
 
-                lastDeckQueueId = page[^1].DeckQueueId;
-                scanned += page.Count;
-                if (progress is not null && scanned - lastReported >= ManifestProgressInterval)
+                if (progress is not null && scanned % ManifestProgressInterval == 0)
                 {
                     progress($"[Archive scan: {scanned}/?] {pending.Count} affected");
-                    lastReported = scanned;
                 }
             }
 
@@ -319,9 +302,13 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             var leftovers = 0;
             foreach (var table in new[] { CategoryArchive, CategoryDeckArchive, DeckTotalsArchive })
             {
-                var (updated, deleted) = simulation?.GetCounts(table) ?? (0, 0);
+                var (updated, deleted) = simulation.GetCounts(table);
                 Record(table, updated: updated, deleted: deleted);
-                leftovers += await DeleteFactsAsync(table, ids, deleted).ConfigureAwait(false);
+                // Why: The bulk DELETE includes rows already counted as exhausted by the simulation.
+                var affected = await DeleteFactRowsAsync(table, ids).ConfigureAwait(false);
+                var unexpected = affected - deleted;
+                RecordFactDeletion(table, unexpected);
+                leftovers += unexpected;
             }
             return (rewritten, empty, leftovers);
         }
@@ -389,14 +376,19 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             await DeleteFactsAsync(Qualified, ids).ConfigureAwait(false);
         }
 
-        private async Task<int> DeleteFactsAsync(string table, long[] ids, int simulatedDeletes = 0)
+        private async Task DeleteFactsAsync(string table, long[] ids)
         {
-            var affected = await ExecuteAsync($"DELETE FROM {table} WHERE card_id {CardMembership};", new { ids }).ConfigureAwait(false);
-            // Why: The bulk DELETE includes rows already counted as exhausted by the simulation.
-            var deleted = affected - simulatedDeletes;
+            var affected = await DeleteFactRowsAsync(table, ids).ConfigureAwait(false);
+            RecordFactDeletion(table, affected);
+        }
+
+        private Task<int> DeleteFactRowsAsync(string table, long[] ids) =>
+            ExecuteAsync($"DELETE FROM {table} WHERE card_id {CardMembership};", new { ids });
+
+        private void RecordFactDeletion(string table, int deleted)
+        {
             Record(table, deleted: deleted);
             progress?.Invoke($"{table}: {deleted} deleted");
-            return deleted;
         }
 
         private void Record(string table, int deleted = 0, int updated = 0)
