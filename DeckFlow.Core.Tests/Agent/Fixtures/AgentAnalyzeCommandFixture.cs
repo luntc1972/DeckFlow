@@ -30,11 +30,14 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     private readonly AgentRunStore _store;
     private readonly bool _goldfish;
     private readonly RecordingSpellbook _spellbook = new();
+    private readonly IAgentGoalEvidenceProducer? _goalEvidenceProducer;
     private Guid _observingRevisionId;
 
-    internal AgentAnalyzeCommandFixture(bool goldfish = false, int proposals = 12, AgentGoal? goal = null)
+    internal AgentAnalyzeCommandFixture(bool goldfish = false, int proposals = 12, AgentGoal? goal = null,
+        IAgentGoalEvidenceProducer? goalEvidenceProducer = null)
     {
         _goldfish = goldfish;
+        _goalEvidenceProducer = goalEvidenceProducer;
         var entries = goldfish ? Deck(100, Card(PackageCardId)) : Deck(100);
         var request = Request(AgentMode.Analyze, entries);
         if (goldfish)
@@ -234,7 +237,8 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
         var root = new RootCommand
         {
             AgentCommands.Build(name => name == "MTG_DATA_DIR" ? _root : null, stdout, stderr, stdin,
-                _clock, _probe, CreateObservation)
+                _clock, _probe, CreateObservation, cardResolutionServices: null,
+                goalEvidenceProducerFactory: _goalEvidenceProducer is null ? null : () => _goalEvidenceProducer)
         };
         var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", .. args]);
         Assert.Equal("", stderr.ToString());
