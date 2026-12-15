@@ -8,12 +8,13 @@ namespace DeckFlow.Core.Agent;
 /// </summary>
 public static class AgentRunInitializer
 {
-    /// <summary>Checks initialization authority and contract consistency, then snapshots the user inputs.</summary>
+    /// <summary>Checks initialization authority, contract consistency, and any supplied role keys, then snapshots inputs.</summary>
     public static AgentRunInitResult Initialize(
         AgentRunInitRequest request,
         IAgentUserBudgetFiles budgetFiles,
         DateTimeOffset startedAt,
-        Func<GameChangerCatalogSnapshot?>? readGameChangerCatalog = null)
+        Func<GameChangerCatalogSnapshot?>? readGameChangerCatalog = null,
+        IReadOnlySet<string>? roleCountSubjects = null)
     {
         if (request.Initiator != AgentAuthority.User)
         {
@@ -100,6 +101,12 @@ public static class AgentRunInitializer
             if (!IsSupported(goal))
             {
                 return Reject(AgentErrorCode.UnsupportedGoal);
+            }
+
+            if (goal.Kind == AgentGoalKind.RoleCount && roleCountSubjects is not null
+                && (goal.Subject is null || !roleCountSubjects.Contains(goal.Subject)))
+            {
+                return Reject(AgentErrorCode.UnsupportedRoleCountSubject);
             }
         }
 

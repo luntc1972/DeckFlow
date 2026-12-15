@@ -175,6 +175,7 @@ internal sealed class AgentCommands : Command
             {
                 null => AgentCommandExitCodes.MalformedInput,
                 AgentErrorCode.BudgetExhausted or AgentErrorCode.DeadlineExpired => AgentCommandExitCodes.Exhausted,
+                AgentErrorCode.UnsupportedGoal or AgentErrorCode.UnsupportedRoleCountSubject => AgentCommandExitCodes.Rejected,
                 _ => AgentCommandExitCodes.Rejected
             };
         }

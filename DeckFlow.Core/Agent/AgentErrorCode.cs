@@ -150,5 +150,8 @@ public enum AgentErrorCode
     ImportNotAuthorized = 47,
 
     /// <summary>The imported commander set differs from the run's sealed commanders.</summary>
-    ImportCommanderMismatch = 48
+    ImportCommanderMismatch = 48,
+
+    /// <summary>A RoleCount goal names a subject outside the configured role keys.</summary>
+    UnsupportedRoleCountSubject = 49
 }

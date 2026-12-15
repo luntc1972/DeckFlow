@@ -35,10 +35,11 @@ internal static class AgentValidationComposition
             readGameChangerCatalog: () => ReadGameChangerCatalog(provider)));
     }
 
-    /// <summary>Initializes a run and seals the shipped Game Changer catalog when a cap is requested.</summary>
+    /// <summary>Initializes a run with the supported role keys and seals the Game Changer catalog when requested.</summary>
     public static AgentRunInitResult Initialize(
         IServiceProvider services, AgentRunInitRequest request, IAgentUserBudgetFiles budgetFiles, DateTimeOffset startedAt) =>
-        AgentRunInitializer.Initialize(request, budgetFiles, startedAt, () => ReadGameChangerCatalog(services));
+        AgentRunInitializer.Initialize(
+            request, budgetFiles, startedAt, () => ReadGameChangerCatalog(services), AgentRoleCountSubjects.Supported);
 
     /// <summary>Loads the commander facts into a fresh resolver and creates the run's validator.</summary>
     public static async Task<AgentDeckValidator> CreateValidatorAsync(
