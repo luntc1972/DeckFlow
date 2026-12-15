@@ -29,3 +29,15 @@ Compile and Export depend on Scryfall but fail soft: they return even if facts c
 Commander eligibility is not checked. Partner or Background pairing is not checked. Companion is not checked. Deck size beyond the existing 100-card count and printing or set legality are not checked.
 
 Cut Lab's static any-number card list remains a follow-up (research O11).
+
+## Amendment — 2026-12-14
+
+The embedded Core Commander ruleset is the source for official named bans, companion-only bans, and dated unban overrides. The resolver checks rules in this order.
+
+1. A companion-only card resolves as officially banned in the companion slot. In any other slot or when placement is unknown, it resolves legal if the upstream status is `banned` and defers otherwise.
+2. A named ban resolves as officially banned regardless of the upstream status, including when that status is missing.
+3. An unban override resolves legal if the upstream status is `banned` and defers otherwise.
+4. A remaining upstream `banned` status resolves as banned with upstream as its source. This preserves category bans and newly announced bans.
+5. The resolver defers every other case to the caller's existing status mapping.
+
+Remove an override in the first ruleset edit after Scryfall reports the card legal. If Wizards re-bans an overridden card before that edit, confirm the ban manually and update the snapshot by moving the card to the named list. The drift report flags overrides that Scryfall still reports as banned for this check.

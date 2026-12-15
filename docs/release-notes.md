@@ -8,6 +8,7 @@ Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags ar
 
 ### Unreleased
 
+- **Commander ruleset:** Griselbrand and Sylvan Primordial are legal through unban overrides following the 2026-12-14 announcement. Lutri, the Spellchaser is banned as companion only. The Game Changer list now has 59 cards, with 10 additions and 4 removals. The embedded ruleset replaces the Wizards banned-list scrape.
 - **Creator profiles:** Run Crawl + Measure retries automatically when a timed-out attempt saved card tags, up to four attempts, and reports how many were saved if the run still times out.
 - **Creator profiles:** Crawl + Measure caches non-empty Scryfall Tagger results for 30 days so a rerun after a timeout can resume from saved results.
 - **Creator profiles:** Decks with fewer than 90 cards are excluded from measurement by default, with an owner override. Removing an account clears the pending deck changes notice when the profile is re-measured.
