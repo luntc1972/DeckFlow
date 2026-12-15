@@ -33,8 +33,12 @@ internal static class AgentCastabilityManabase
         string oracleText = faceTexts.Length == 0 ? frontText : string.Join("\n", faceTexts);
         string[] types = Types(typeLine);
         bool frontIsLand = types.Contains("Land", StringComparer.OrdinalIgnoreCase);
-        AgentCardFaceFacts? backLand = frontIsLand ? null : facts.Faces?.Skip(1).FirstOrDefault(face =>
-            Types(face.TypeLine ?? "").Contains("Land", StringComparer.OrdinalIgnoreCase));
+        // Why: Only a modal double-faced card can be played as its land back face.
+        AgentCardFaceFacts? backLand = !frontIsLand
+            && string.Equals(facts.Layout, "modal_dfc", StringComparison.OrdinalIgnoreCase)
+            ? facts.Faces?.Skip(1).FirstOrDefault(face =>
+                Types(face.TypeLine ?? "").Contains("Land", StringComparer.OrdinalIgnoreCase))
+            : null;
         string? landText = frontIsLand ? frontText : backLand?.OracleText;
         string productionText = backLand is null ? frontText : backLand.OracleText ?? "";
         string[] productionTypes = backLand is null ? types : Types(backLand.TypeLine ?? "");
@@ -51,10 +55,12 @@ internal static class AgentCastabilityManabase
             FrontFaceOracleText = frontText,
             FaceOracleTexts = faceTexts,
             IsCommander = entry.Zone == AgentZone.CommandZone,
+            Layout = facts.Layout,
             HasLandFace = frontIsLand || backLand is not null,
             LandFaceOracleText = landText,
             ManaAmount = ManaProductionAmount.Parse(oracleText),
-            ProducedMana = AgentGoldfishManabase.ProducedMana(
+            // Why: An empty supplied list is authoritative, so infer only when the field is missing.
+            ProducedMana = facts.ProducedMana ?? AgentGoldfishManabase.ProducedMana(
                 OracleText.StripReminderText(productionText).Trim(),
                 productionTypes, frontIsLand || backLand is not null, commanderIdentity),
         };

@@ -237,6 +237,55 @@ public sealed class AgentCastabilityTests
         Assert.True(row.CastPercent > 0);
     }
 
+    [Theory]
+    [InlineData("transform", false)]
+    [InlineData("modal_dfc", true)]
+    public void Castability_LandBackFace_CountsAsLandOnlyForModalLayout(string layout, bool isLand)
+    {
+        const string name = "Search for Azcanta // Azcanta, the Sunken Ruin";
+        var facts = new AgentCardFacts
+        {
+            CardId = Guid.NewGuid(),
+            Name = name,
+            Layout = layout,
+            ProducedMana = ["U"],
+            Faces = [
+                new AgentCardFaceFacts { Name = "Search for Azcanta", ManaCost = "{1}{U}", TypeLine = "Legendary Enchantment" },
+                new AgentCardFaceFacts { Name = "Azcanta, the Sunken Ruin", TypeLine = "Legendary Land", OracleText = "{T}: Add {U}." },
+            ],
+        };
+        CardFact card = AgentCastabilityManabase.ToCardFact(
+            new AgentCardQuantity { CardId = facts.CardId, Quantity = 1, Zone = AgentZone.MainDeck }, facts, name, ["U"]);
+
+        ManabaseDeck deck = AgentCastabilityManabase.Classify([card]);
+
+        Assert.Equal(name, Assert.Single(deck.Spells).Name);
+        Assert.Equal(isLand, card.HasLandFace);
+        Assert.Equal(isLand, deck.Sources.Any(source => source.Name == name && source.IsLand));
+    }
+
+    [Fact]
+    public void Castability_ProducedManaSupplied_PrefersFactsOverTextInference()
+    {
+        var facts = new AgentCardFacts
+        {
+            CardId = Guid.NewGuid(),
+            Name = "Test Land",
+            TypeLine = "Land",
+            OracleText = "{T}: Add {U}.",
+            ProducedMana = ["B"],
+        };
+        var entry = new AgentCardQuantity { CardId = facts.CardId, Quantity = 1, Zone = AgentZone.MainDeck };
+
+        CardFact supplied = AgentCastabilityManabase.ToCardFact(entry, facts, facts.Name, ["U", "B"]);
+        CardFact empty = AgentCastabilityManabase.ToCardFact(entry, facts with { ProducedMana = [] }, facts.Name, ["U", "B"]);
+        CardFact absent = AgentCastabilityManabase.ToCardFact(entry, facts with { ProducedMana = null }, facts.Name, ["U", "B"]);
+
+        Assert.Equal("B", Assert.Single(supplied.ProducedMana));
+        Assert.Empty(empty.ProducedMana);
+        Assert.Equal("U", Assert.Single(absent.ProducedMana));
+    }
+
     private static CardCastability AssertMatchesAnalyzer(
         AgentCastabilityFixture fixture, ManabaseDeck reference, string cardName)
     {

@@ -31,6 +31,8 @@ internal sealed record AgentCastabilityFixture
                 CardId = id,
                 Name = card.Name,
                 ManaCost = card.ManaCost,
+                Layout = card.Layout,
+                ProducedMana = card.ProducedMana,
                 TypeLine = card.TypeLine,
                 OracleText = card.OracleText,
                 ColorIdentity = card.ColorIdentity,

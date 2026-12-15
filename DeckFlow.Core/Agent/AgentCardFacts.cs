@@ -12,6 +12,12 @@ public sealed record AgentCardFacts
     /// <summary>Printed mana symbols in Scryfall notation, including an empty string for no cost.</summary>
     public string? ManaCost { get; init; }
 
+    /// <summary>Scryfall layout, when supplied.</summary>
+    public string? Layout { get; init; }
+
+    /// <summary>Scryfall mana production symbols. Null indicates that the field was absent.</summary>
+    public IReadOnlyList<string>? ProducedMana { get; init; }
+
     /// <summary>Type line of the card.</summary>
     public string? TypeLine { get; init; }
 

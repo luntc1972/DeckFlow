@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Agent;
 public static class AgentCastabilityMeasure
 {
     /// <summary>Version of the castability calculation and its fixed options.</summary>
-    public const string ProducerVersion = "2";
+    public const string ProducerVersion = "3";
 
     private const int Trials = CastabilitySimulator.DefaultTrials;
     private const bool UseManaQuantity = false;

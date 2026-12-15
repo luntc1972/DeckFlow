@@ -180,6 +180,8 @@ public sealed class AgentCommanderFactsResolverTests
         var card = Card(OtherId) with
         {
             Name = "Test Spell // Test Land",
+            Layout = "modal_dfc",
+            ProducedMana = ["U"],
             ManaCost = "{U}",
             TypeLine = "Instant // Land",
             OracleText = null,
@@ -220,6 +222,8 @@ public sealed class AgentCommanderFactsResolverTests
         Assert.Equal(card.Name, facts.Name);
         Assert.Equal(card.TypeLine, facts.TypeLine);
         Assert.Equal("{U}", facts.ManaCost);
+        Assert.Equal("modal_dfc", facts.Layout);
+        Assert.Equal(new[] { "U" }, facts.ProducedMana);
         Assert.Equal(new[] { "U" }, facts.Colors);
         Assert.Equal(new[] { "U" }, facts.ColorIdentity);
         Assert.Equal(new[] { "Flashback" }, facts.Keywords);

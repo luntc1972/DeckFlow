@@ -170,6 +170,8 @@ public sealed class AgentCommanderFactsResolver(
             CardId = id,
             Name = card.Name,
             ManaCost = card.ManaCost,
+            Layout = card.Layout,
+            ProducedMana = card.ProducedMana?.ToArray(),
             TypeLine = card.TypeLine,
             OracleText = oracle,
             Keywords = card.Keywords?.ToArray(),
