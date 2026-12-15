@@ -97,7 +97,8 @@ public sealed partial class AgentRunStore
                     return;
                 }
 
-                foreach (var (index, observation) in assessment.GoalEvidence)
+                // Why: The eligibility merge supplies current measurements and judgments by revision ID.
+                foreach (var (index, observation) in assessment.CallerGoalEvidence ?? assessment.GoalEvidence)
                 {
                     if (MatchesRevision(observation, version))
                     {
