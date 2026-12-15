@@ -1359,11 +1359,10 @@ public sealed class CutLabPageServiceTests
     }
 
     [Fact]
-    public async Task ProcessAsync_BanListFetchHttpFailure_FailsOpenPreservesStateAndAddsWarning()
+    public async Task ProcessAsync_StartsBanCheckBeforeCardCollectionAndPreservesState()
     {
         var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
         var cards = BuildResolvedCards(entries);
-        var logger = new FakeLogger<CutLabPageService>();
         var priorState = new CutLabState
         {
             Commander = "Atraxa, Praetors' Voice",
@@ -1396,13 +1395,12 @@ public sealed class CutLabPageServiceTests
                 },
             ],
         };
-        var banList = new ThrowingBanListService(new HttpRequestException("banlist down"));
+        var banList = new FakeBanListService([]);
         var resolver = new FakeResolver(cards) { OnCollection = () => Assert.True(banList.Called) };
         var service = new CutLabPageService(
             new FakeLoader(entries),
             resolver,
-            banList,
-            logger: logger);
+            banList);
         var request = new CutLabRequest
         {
             DeckInputSource = DeckInputSource.PasteText,
@@ -1415,8 +1413,6 @@ public sealed class CutLabPageServiceTests
         Assert.True(result.HasResult);
         Assert.True(result.IsLegal);
         Assert.Empty(result.BannedCardsPresent);
-        Assert.Contains(result.Warnings, warning => warning.Contains("legality was not verified", StringComparison.Ordinal));
-        Assert.Contains(logger.Warnings, warning => warning.Contains("banlist fetch failed", StringComparison.Ordinal));
         var carriedCard = Assert.Single(result.State!.Pool, card => card.Name == "Card 010");
         Assert.True(carriedCard.IsLocked);
         Assert.Equal("ramp", carriedCard.PackageId);
@@ -4315,17 +4311,12 @@ public sealed class CutLabPageServiceTests
 
     private sealed class FakeBanListService(IReadOnlyList<string> bannedCards) : ICommanderBanListService
     {
-        public Task<IReadOnlyList<string>> GetBannedCardsAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult(bannedCards);
-    }
-
-    private sealed class ThrowingBanListService(Exception exception) : ICommanderBanListService
-    {
         public bool Called { get; private set; }
+
         public Task<IReadOnlyList<string>> GetBannedCardsAsync(CancellationToken cancellationToken = default)
         {
             Called = true;
-            return Task.FromException<IReadOnlyList<string>>(exception);
+            return Task.FromResult(bannedCards);
         }
     }
 

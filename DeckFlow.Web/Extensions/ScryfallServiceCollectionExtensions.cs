@@ -73,11 +73,7 @@ public static class ScryfallServiceCollectionExtensions
             sp.GetRequiredService<ScryfallCollectionCardCache>()));
         services.AddSingleton<ICanonicalCardNameResolver, ScryfallCanonicalCardNameResolver>();
         services.AddSingleton<IMechanicLookupService, WotcMechanicLookupService>();
-        services.AddSingleton<ICommanderBanListService>(sp =>
-            new CommanderBanListService(
-                sp.GetRequiredService<IHttpClientFactory>(),
-                sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
-                sp.GetRequiredService<IMemoryCache>()));
+        services.AddSingleton<ICommanderBanListService, CommanderBanListService>();
         services.AddSingleton<ICommanderSpellbookService>(sp =>
             new CommanderSpellbookService(
                 sp.GetRequiredService<IHttpClientFactory>(),

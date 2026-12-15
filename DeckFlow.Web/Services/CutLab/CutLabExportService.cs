@@ -4,8 +4,6 @@ using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.CutLab;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeckFlow.Web.Services.CutLab;
 
@@ -26,19 +24,16 @@ public sealed class CutLabExportService : ICutLabExportService
     private readonly ICutLabAnalysisContextBuilder _contextBuilder;
     private readonly CutLabResolvedCardCache _resolvedCardCache;
     private readonly ICommanderBanListService _banListService;
-    private readonly ILogger<CutLabExportService> _logger;
 
     /// <summary>Creates a new <see cref="CutLabExportService"/>.</summary>
     public CutLabExportService(
         ICutLabAnalysisContextBuilder contextBuilder,
         CutLabResolvedCardCache resolvedCardCache,
-        ICommanderBanListService banListService,
-        ILogger<CutLabExportService>? logger = null)
+        ICommanderBanListService banListService)
     {
         _contextBuilder = contextBuilder ?? throw new ArgumentNullException(nameof(contextBuilder));
         _resolvedCardCache = resolvedCardCache ?? throw new ArgumentNullException(nameof(resolvedCardCache));
         _banListService = banListService ?? throw new ArgumentNullException(nameof(banListService));
-        _logger = logger ?? NullLogger<CutLabExportService>.Instance;
     }
 
     /// <inheritdoc />
@@ -92,27 +87,12 @@ public sealed class CutLabExportService : ICutLabExportService
             cardIdentitiesByName.Clear();
         }
 
-        List<string> warnings = [];
-        IReadOnlySet<string> bannedCardNamesPresent;
-        try
-        {
-            IReadOnlyList<string> bannedCards = await _banListService.GetBannedCardsAsync(cancellationToken).ConfigureAwait(false);
-            HashSet<string> bannedSet = bannedCards.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            bannedCardNamesPresent = finalEntries
-                .Select(entry => entry.Name)
-                .Where(bannedSet.Contains)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (HttpRequestException exception)
-        {
-            _logger.LogWarning(exception, "Cut Lab export: banlist fetch failed; continuing without legality check.");
-            warnings.Add("Banned-card check unavailable right now - legality was not verified for this export.");
-            bannedCardNamesPresent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        }
+        IReadOnlyList<string> bannedCards = await _banListService.GetBannedCardsAsync(cancellationToken).ConfigureAwait(false);
+        HashSet<string> bannedSet = bannedCards.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        IReadOnlySet<string> bannedCardNamesPresent = finalEntries
+            .Select(entry => entry.Name)
+            .Where(bannedSet.Contains)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         CutLabExportResult result = CutLabExportComposer.Compose(
             finalEntries,
@@ -136,7 +116,6 @@ public sealed class CutLabExportService : ICutLabExportService
             UnverifiedColorIdentity = result.UnverifiedColorIdentity,
             BanlistOffenders = result.BanlistOffenders,
             ReconstructionWarnings = reconstructionWarnings,
-            Warnings = warnings,
         };
     }
 

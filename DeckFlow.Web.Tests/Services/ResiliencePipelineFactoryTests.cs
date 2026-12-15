@@ -34,7 +34,6 @@ public sealed class ResiliencePipelineFactoryTests
     }
 
     [Theory]
-    [InlineData("banlist")]
     [InlineData("spellbook")]
     [InlineData("tagger")]
     [InlineData("tagger-post")]
@@ -46,6 +45,32 @@ public sealed class ResiliencePipelineFactoryTests
     {
         var pipeline = Provider.GetPipeline<RestResponse>(name);
         Assert.NotNull(pipeline);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, 3)]
+    [InlineData(HttpStatusCode.NotFound, 1)]
+    public async Task RenderApiPipeline_RetriesTransientResponsesWithAttemptTimeout(
+        HttpStatusCode statusCode, int expectedAttempts)
+    {
+        var pipeline = Provider.GetPipeline<RestResponse>("render");
+        int attempts = 0;
+
+        var response = await pipeline.ExecuteAsync(cancellationToken =>
+        {
+            Assert.True(cancellationToken.CanBeCanceled);
+            attempts++;
+            return ValueTask.FromResult(new RestResponse { StatusCode = statusCode });
+        });
+
+        Assert.Equal(statusCode, response.StatusCode);
+        Assert.Equal(expectedAttempts, attempts);
+    }
+
+    [Fact]
+    public void RemovedBanListPipeline_DoesNotResolve()
+    {
+        Assert.Throws<KeyNotFoundException>(() => Provider.GetPipeline<RestResponse>("banlist"));
     }
 
     [Fact]

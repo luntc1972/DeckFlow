@@ -42,7 +42,7 @@ public sealed record CutLabProcessResult
     /// <summary>Per-board counts used for shared breakdown rendering and validation.</summary>
     public BoardCounts BoardCounts { get; init; } = new();
 
-    /// <summary>Commander-banlist card names present in the rendered pool.</summary>
+    /// <summary>Commander banned-card names present in the rendered pool.</summary>
     public IReadOnlyList<string> BannedCardsPresent { get; init; } = [];
 
     /// <summary>True when the current pool has no banned cards.</summary>
@@ -335,21 +335,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             return Error(exception.Message, warnings);
         }
 
-        IReadOnlyList<string> bannedCardsPresent;
-        try
-        {
-            bannedCardsPresent = await ResolveBannedCardsPresentAsync(resolvedEntries, banListTask).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (HttpRequestException exception)
-        {
-            _logger.LogWarning(exception, "Cut Lab: banlist fetch failed; continuing without legality check.");
-            bannedCardsPresent = [];
-            warnings.Add("Banned-card check unavailable right now - legality was not verified for this import.");
-        }
+        IReadOnlyList<string> bannedCardsPresent = await ResolveBannedCardsPresentAsync(resolvedEntries, banListTask).ConfigureAwait(false);
 
         var priorState = CutLabStateSerializer.Deserialize(request.CutLabStateJson, request.Bracket);
         EdhrecThemeResult planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);

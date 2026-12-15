@@ -33,10 +33,9 @@ namespace DeckFlow.Web.Services.Http
 
         internal const int ScryfallMaxRetryAttempts = 2;
 
-        /// <summary>Registers all five named pipelines into the supplied IServiceCollection.</summary>
+        /// <summary>Registers the named pipelines into the supplied IServiceCollection.</summary>
         public static IServiceCollection AddDeckFlowResiliencePipelines(this IServiceCollection services)
         {
-            DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "banlist", builder => BuildBanList(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "edhrec", builder => BuildEdhrec(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "spellbook", builder => BuildSpellbook(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "tagger", builder => BuildTagger(builder));
@@ -49,8 +48,8 @@ namespace DeckFlow.Web.Services.Http
             return services;
         }
 
-        /// <summary>BanList: Retry(2, 200ms constant), AttemptTimeout(5s), no CB.</summary>
-        private static void BuildBanList(ResiliencePipelineBuilder<RestResponse> builder) => builder
+        /// <summary>Render API: Retry(2, 200ms constant), AttemptTimeout(5s), no CB.</summary>
+        private static void BuildRenderApi(ResiliencePipelineBuilder<RestResponse> builder) => builder
             .AddRetry(new RetryStrategyOptions<RestResponse>
             {
                 MaxRetryAttempts = 2,
@@ -61,8 +60,6 @@ namespace DeckFlow.Web.Services.Http
                     .Handle<Exception>(static ex => IsTransientException(ex)),
             })
             .AddTimeout(TimeSpan.FromSeconds(5));
-
-        private static void BuildRenderApi(ResiliencePipelineBuilder<RestResponse> builder) => BuildBanList(builder);
 
         /// <summary>EDHREC static CDN: retry transient failures only, no shared circuit breaker.</summary>
         internal static void BuildEdhrec(

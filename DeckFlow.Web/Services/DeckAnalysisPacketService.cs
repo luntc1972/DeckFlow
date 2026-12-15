@@ -2218,7 +2218,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     }
 
     internal static string FormatBannedCardsLine(IReadOnlyList<string> bannedCards)
-        => bannedCards.Count == 0 ? "(unavailable)" : string.Join(", ", bannedCards);
+        => string.Join(", ", bannedCards);
 
     /// <summary>
     /// Parses a newline- or comma-separated list of card names into a deduplicated, trimmed list.
