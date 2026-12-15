@@ -35,7 +35,7 @@ public sealed class CommanderBanResolver
     public CommanderBanResult Resolve(string cardName, CommanderCardPlacement? placement = null,
         string? upstreamCommanderStatus = null)
     {
-        var upstreamBanned = string.Equals(upstreamCommanderStatus, "banned", StringComparison.OrdinalIgnoreCase);
+        var upstreamBanned = string.Equals(upstreamCommanderStatus, CommanderLegalityStatus.Banned, StringComparison.OrdinalIgnoreCase);
 
         return _ruleset.FindEntry(cardName) switch
         {

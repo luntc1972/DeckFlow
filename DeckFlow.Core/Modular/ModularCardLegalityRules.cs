@@ -16,9 +16,9 @@ public static partial class ModularCardLegalityRules
         {
             CommanderBanStatus.Banned => true,
             CommanderBanStatus.Legal => false,
-            _ when string.Equals(status, "banned", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(status, "not_legal", StringComparison.OrdinalIgnoreCase) => true,
-            _ when string.Equals(status, "legal", StringComparison.OrdinalIgnoreCase) => false,
+            _ when string.Equals(status, CommanderLegalityStatus.Banned, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(status, CommanderLegalityStatus.NotLegal, StringComparison.OrdinalIgnoreCase) => true,
+            _ when string.Equals(status, CommanderLegalityStatus.Legal, StringComparison.OrdinalIgnoreCase) => false,
             _ => null,
         };
 

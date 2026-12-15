@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using System.Collections.ObjectModel;
+using System.Text;
 using System.Text.Json;
 using DeckFlow.Core.Normalization;
 
@@ -13,6 +15,8 @@ public sealed class CommanderBanRuleset
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     private readonly Dictionary<string, (string Name, BanEntry Entry)> _entries = new(StringComparer.Ordinal);
+
+    private readonly FrozenDictionary<string, (string Name, BanEntry Entry)> _rawEntries;
 
     private CommanderBanRuleset(RulesetData data)
     {
@@ -53,6 +57,11 @@ public sealed class CommanderBanRuleset
             var name = Register(entry.Name, BanEntry.UnbanOverride);
             unbanOverrides.Add(name, entry.EffectiveDate);
         }
+
+        // Raw keys can collide even when their normalized keys are distinct.
+        _rawEntries = _entries.Values
+            .GroupBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+            .ToFrozenDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
         SchemaVersion = data.SchemaVersion;
         RulesetId = data.RulesetId;
@@ -118,8 +127,18 @@ public sealed class CommanderBanRuleset
         UnbanOverride,
     }
 
-    internal BanEntry FindEntry(string cardName) =>
-        _entries.TryGetValue(CardNormalizer.Normalize(cardName), out var entry) ? entry.Entry : BanEntry.Unlisted;
+    internal BanEntry FindEntry(string cardName)
+    {
+        // OrdinalIgnoreCase and ToLowerInvariant can disagree on non-ASCII case variants.
+        if (cardName is not null && _rawEntries.TryGetValue(cardName, out var rawEntry)
+            && (string.Equals(cardName, rawEntry.Name, StringComparison.Ordinal)
+                || (Ascii.IsValid(cardName) && Ascii.IsValid(rawEntry.Name))))
+        {
+            return rawEntry.Entry;
+        }
+
+        return _entries.TryGetValue(CardNormalizer.Normalize(cardName!), out var entry) ? entry.Entry : BanEntry.Unlisted;
+    }
 
     private static CommanderBanRuleset ReadEmbedded()
     {

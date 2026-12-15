@@ -167,6 +167,29 @@ public sealed class CommanderBanTests
         Assert.Contains("same normalized name", exception.Message);
     }
 
+    /// <summary>Verifies raw names, ASCII case variants, and split names resolve to the same entry.</summary>
+    [Theory]
+    [InlineData("Fire")]
+    [InlineData("fIRE")]
+    [InlineData("Fire // Ice")]
+    public void FindEntry_LooksUpRawAndNormalizedNames(string name)
+    {
+        var ruleset = LoadRuleset(["Fire"]);
+
+        Assert.Equal(CommanderBanRuleset.BanEntry.NamedBan, ruleset.FindEntry(name));
+    }
+
+    /// <summary>Verifies raw Unicode case collisions preserve distinct normalized entries.</summary>
+    [Fact]
+    public void FindEntry_UsesNormalizedNamesForUnicodeCaseCollisions()
+    {
+        var ruleset = LoadRuleset(["Σ"], companionOnly: ["ς"]);
+
+        Assert.Equal(CommanderBanRuleset.BanEntry.NamedBan, ruleset.FindEntry("Σ"));
+        Assert.Equal(CommanderBanRuleset.BanEntry.NamedBan, ruleset.FindEntry("σ"));
+        Assert.Equal(CommanderBanRuleset.BanEntry.CompanionOnly, ruleset.FindEntry("ς"));
+    }
+
     private static CommanderBanRuleset LoadRuleset(
         string[] namedBans, string[]? companionOnly = null, string[]? unbanOverrides = null)
     {
