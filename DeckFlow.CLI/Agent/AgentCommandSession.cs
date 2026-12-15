@@ -15,7 +15,8 @@ internal sealed class AgentCommandSession(
     TimeProvider clock,
     IAgentRunRootProbe? rootProbe,
     Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
-    Func<AgentObservationRequestBudget?, ServiceProvider>? cardResolutionServices)
+    Func<AgentObservationRequestBudget?, ServiceProvider>? cardResolutionServices,
+    Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null)
 {
     internal AgentCommandSession(
         Func<string, string?> getEnvironment,
@@ -23,9 +24,11 @@ internal sealed class AgentCommandSession(
         TimeProvider clock,
         IAgentRunRootProbe? rootProbe,
         Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
-        Func<ServiceProvider>? unbudgetedCardResolutionServices)
+        Func<ServiceProvider>? unbudgetedCardResolutionServices,
+        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory = null)
         : this(getEnvironment, stdin, clock, rootProbe, observationFactory,
-            unbudgetedCardResolutionServices is null ? null : _ => unbudgetedCardResolutionServices())
+            unbudgetedCardResolutionServices is null ? null : _ => unbudgetedCardResolutionServices(),
+            goalEvidenceProducerFactory)
     {
     }
 
@@ -122,7 +125,7 @@ internal sealed class AgentCommandSession(
                 AgentErrorCode.ImportNotAuthorized);
         }
 
-        CheckBudget(state);
+        CheckBudget(state, AgentCommandReport.BudgetGate.Import);
         using var services = BuildServices();
         var store = services.GetRequiredService<AgentRunStore>();
         var catalog = ReadCatalog(store, state);
@@ -208,7 +211,7 @@ internal sealed class AgentCommandSession(
         }
 
         request.BaseRevisionId = changes.BaseRevisionId;
-        CheckBudget(request.State!);
+        CheckBudget(request.State!, AgentCommandReport.BudgetGate.Preview);
         using var services = BuildServices();
         var store = services.GetRequiredService<AgentRunStore>();
         var catalog = ReadCatalog(store, request.State!);
@@ -314,7 +317,7 @@ internal sealed class AgentCommandSession(
         }
 
         SetPreviewId(request, previewId);
-        CheckBudget(request.State!);
+        CheckBudget(request.State!, AgentCommandReport.BudgetGate.Apply);
         using var services = BuildServices();
         var state = AgentCommandException.Require(CreateWorkflow(services, request).Apply(request.RunId!, previewId));
         request.State = state;
@@ -554,12 +557,13 @@ internal sealed class AgentCommandSession(
         return _dataDir;
     }
 
-    private static AgentRevisionWorkflow CreateWorkflow(IServiceProvider services, Request request, AgentCommandCardCatalog? catalog = null)
+    private AgentRevisionWorkflow CreateWorkflow(IServiceProvider services, Request request, AgentCommandCardCatalog? catalog = null)
     {
         var store = services.GetRequiredService<AgentRunStore>();
         catalog ??= ReadCatalog(store, request.State!);
         return new AgentRevisionWorkflow(store, new AgentDeckValidator(catalog, catalog,
-            () => AgentValidationComposition.ReadGameChangerCatalog(services)), catalog.Names);
+            () => AgentValidationComposition.ReadGameChangerCatalog(services)), catalog.Names,
+            goalEvidenceProducerFactory?.Invoke());
     }
 
     internal static AgentCommandCardCatalog ReadCatalog(AgentRunStore store, AgentRunState state)
@@ -607,9 +611,9 @@ internal sealed class AgentCommandSession(
         }
     }
 
-    private void CheckBudget(AgentRunState state)
+    private void CheckBudget(AgentRunState state, AgentCommandReport.BudgetGate gate = AgentCommandReport.BudgetGate.AnyCounter)
     {
-        var error = AgentCommandReport.BudgetError(state, clock.GetUtcNow());
+        var error = AgentCommandReport.BudgetError(state, clock.GetUtcNow(), gate);
         if (error is { } code)
         {
             throw new AgentCommandException(code.ToString(), code);

@@ -9,6 +9,7 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.AgentTools.Dto;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Tests.Agent.Fixtures;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
@@ -98,8 +99,29 @@ public sealed class AgentCommandTests
             new[] { "rollback", run.RunId, currentText, initialText }
         })
         {
+            if (!deadline && (command[0] is "preview" or "apply"))
+            {
+                continue;
+            }
+
             var result = await run.InvokeAsync(Change(current), command);
             AssertError(result, command[0], error, AgentCommandExitCodes.Exhausted);
+        }
+
+        if (!deadline)
+        {
+            var replay = AssertOk(await run.InvokeAsync(Change(current), "preview", run.RunId), "preview");
+            Assert.Equal(pendingId, Text(replay, "previewId"));
+            Assert.Equal(reservations, run.State.Reservations.Count);
+            var newPreview = await run.InvokeAsync(Change(current, removes: [Card(Land)]), "preview", run.RunId);
+            AssertError(newPreview, "preview", nameof(AgentErrorCode.BudgetExhausted), AgentCommandExitCodes.Exhausted);
+
+            using var applyRun = new Fixture(proposals: 1, acceptedRevisions: 1);
+            await applyRun.InitAsync();
+            var lastPreview = await applyRun.PreviewCutAsync();
+            AssertOk(await applyRun.InvokeAsync("", "apply", applyRun.RunId, lastPreview), "apply");
+            AssertError(await applyRun.InvokeAsync("", "apply", applyRun.RunId, lastPreview),
+                "apply", nameof(AgentErrorCode.BudgetExhausted), AgentCommandExitCodes.Exhausted);
         }
 
         AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
@@ -328,6 +350,102 @@ public sealed class AgentCommandTests
         Assert.Equal(run.InitialId, run.State.CurrentRevisionId);
         var used = result.Json.GetProperty("status").GetProperty("budget").GetProperty("used");
         Assert.Equal(1, used.GetProperty("proposals").GetInt32());
+    }
+
+    /// <summary>Measures a tune preview after resolving an addition outside the original catalog.</summary>
+    [Fact]
+    public async Task Preview_ProducerSurvivesResolutionRebuild()
+    {
+        var producer = new AgentGoalEvidenceProducerFixture();
+        using var run = new Fixture(complete: true, goals: [AgentAnalyzeWorkflowFixture.RoleGoal()],
+            providers:
+            [
+                new AgentProviderPermission
+                {
+                    Provider = AgentProvider.Scryfall,
+                    AllowedData = [AgentProviderData.CardId, AgentProviderData.CardName]
+                }
+            ],
+            goalEvidenceProducer: producer, resolveReplacement: true);
+        await run.InitAsync();
+        Assert.Empty(run.State.CatalogExtensionHashes);
+
+        var preview = AssertOk(await run.InvokeAsync(Change(run.InitialId, [Card(FullDeckReplacement)], [Card(Cut)]),
+            "preview", run.RunId), "preview");
+
+        Assert.Single(run.State.CatalogExtensionHashes);
+        Assert.Equal(1, producer.Calls);
+        Assert.Contains(preview.GetProperty("revisionId").GetGuid(), run.State.GoalMeasurements.Keys);
+    }
+
+    /// <summary>Applies a tune preview evaluated with evidence for a sealed role goal.</summary>
+    [Fact]
+    public async Task Apply_ProducedEvidence_AllowsTuneApply()
+    {
+        var producer = new AgentGoalEvidenceProducerFixture();
+        using var run = new Fixture(complete: true, goals: [AgentAnalyzeWorkflowFixture.RoleGoal()],
+            goalEvidenceProducer: producer);
+        await run.InitAsync();
+
+        var preview = AssertOk(await run.InvokeAsync(Change(run.InitialId, [Card(Land)], [Card(Cut)]),
+            "preview", run.RunId), "preview");
+        Assert.Equal(1, producer.Calls);
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, Text(preview, "previewId")), "apply");
+        Assert.Equal(preview.GetProperty("revisionId").GetGuid(), run.State.CurrentRevisionId);
+    }
+
+    /// <summary>Applies a stored preview with an exhausted Observation budget.</summary>
+    [Fact]
+    public async Task Apply_ObservationsExhausted_StillApplies()
+    {
+        using var run = new Fixture(observations: 1);
+        await run.InitAsync();
+        var preview = await run.PreviewCutAsync();
+        run.SpendObservation();
+
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, preview), "apply");
+        Assert.Equal(1, run.State.GetChargedCost().AcceptedRevisions);
+    }
+
+    /// <summary>Retries omitted measurement on a cached preview after spending the last Proposal.</summary>
+    [Fact]
+    public async Task Preview_ReplayAfterLastProposal_Remeasures()
+    {
+        var producer = new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true };
+        using var run = new Fixture(proposals: 1, complete: true, goals: [AgentAnalyzeWorkflowFixture.RoleGoal()],
+            goalEvidenceProducer: producer);
+        await run.InitAsync();
+        var change = Change(run.InitialId, [Card(Land)], [Card(Cut)]);
+        var first = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+        var firstGoal = Assert.Single(first.GetProperty("data").GetProperty("evaluation").GetProperty("goals").EnumerateArray());
+        Assert.Equal("Unknown", Text(firstGoal, "status"));
+        Assert.Equal(1, producer.Calls);
+        var proposals = run.State.GetChargedCost().Proposals;
+        Assert.Equal(1, proposals);
+
+        var replay = AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+
+        Assert.Equal(Text(first, "previewId"), Text(replay, "previewId"));
+        Assert.Equal(2, producer.Calls);
+        Assert.Equal(proposals, run.State.GetChargedCost().Proposals);
+        var replayGoal = Assert.Single(replay.GetProperty("data").GetProperty("evaluation").GetProperty("goals").EnumerateArray());
+        Assert.Equal("Improved", Text(replayGoal, "status"));
+    }
+
+    /// <summary>Reports partial exhaustion while deck advancement remains possible.</summary>
+    [Fact]
+    public async Task Status_ObservationsSpentProposalsLeft_ReportsActiveWithExhaustedCounters()
+    {
+        using var run = new Fixture(observations: 1);
+        await run.InitAsync();
+        run.SpendObservation();
+
+        var status = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("status");
+
+        Assert.Equal("Active", Text(status, "state"));
+        var budget = status.GetProperty("budget");
+        Assert.Equal("Observations", Assert.Single(budget.GetProperty("exhaustedCounters").EnumerateArray()).GetString());
+        Assert.True(budget.GetProperty("remaining").GetProperty("proposals").GetInt32() > 0);
     }
 
     [Fact]
@@ -777,14 +895,18 @@ public sealed class AgentCommandTests
         private readonly FixtureFacts _facts;
         private readonly DeckToolFakes? _deckTools;
         private readonly ConcurrentQueue<Uri>? _requests;
+        private readonly AgentGoalEvidenceProducerFixture? _goalEvidenceProducer;
 
         internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
             bool hasCommanderFacts = true, DeckToolFakes? deckTools = null,
             AgentProvider knowledgeSource = AgentProvider.Local, ConcurrentQueue<Uri>? requests = null,
             IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity>? fullDeck = null,
-            IReadOnlyList<AgentProviderPermission>? providers = null)
+            IReadOnlyList<AgentProviderPermission>? providers = null,
+            AgentGoalEvidenceProducerFixture? goalEvidenceProducer = null, bool resolveReplacement = false,
+            int observations = 10, int acceptedRevisions = 6)
         {
-            _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name));
+            _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name),
+                resolveReplacement);
             _deckTools = deckTools;
             _requests = requests;
             Spec = new AgentCommandRunSpec
@@ -846,7 +968,8 @@ public sealed class AgentCommandTests
             };
             SpecPath = WriteFile("spec.json", JsonSerializer.Serialize(Spec, AgentCommandJson.Output));
             BudgetPath = WriteFile("budget.json",
-                $$"""{"observations":10,"proposals":{{proposals}},"acceptedRevisions":6,"durationMinutes":20}""" + "\n");
+                $$"""{"observations":{{observations}},"proposals":{{proposals}},"acceptedRevisions":{{acceptedRevisions}},"durationMinutes":20}""" + "\n");
+            _goalEvidenceProducer = goalEvidenceProducer;
         }
 
         internal string Root { get; } = Directory.CreateTempSubdirectory("deckflow-agent-command-").FullName;
@@ -859,6 +982,13 @@ public sealed class AgentCommandTests
         internal int ProviderCalls { get; private set; }
         internal AgentRunStore Store => new(Root, new Probe(), Clock);
         internal AgentRunState State => Require(Store.Open(RunId));
+
+        internal void SpendObservation()
+        {
+            var store = Store;
+            var reservation = Require(store.Reserve(RunId, AgentOperation.Observe));
+            Require(store.Complete(RunId, reservation.ReservationId, AgentReservationStatus.Failed));
+        }
 
         internal AgentRevisionWorkflow Workflow
         {
@@ -888,7 +1018,7 @@ public sealed class AgentCommandTests
             var root = new RootCommand
             {
                 AgentCommands.Build(name => name == "MTG_DATA_DIR" ? Root : null, stdout, stderr, stdin,
-                    Clock, new Probe(), Observe, BuildCardResolutionServices)
+                    Clock, new Probe(), Observe, BuildCardResolutionServices, () => _goalEvidenceProducer)
             };
             var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", .. args]);
             Assert.Equal("", stderr.ToString());
@@ -1258,15 +1388,27 @@ public sealed class AgentCommandTests
         }
     }
 
-    private sealed class FixtureFacts(bool hasCommanderFacts, IReadOnlyDictionary<Guid, string>? names = null)
+    private sealed class FixtureFacts(bool hasCommanderFacts, IReadOnlyDictionary<Guid, string>? names = null,
+        bool resolveReplacement = false)
         : IAgentCommanderFacts, IAgentCardFacts, IModularCardLegalityResolver, IModularCardLegalityCatalog
     {
-        private readonly IReadOnlyDictionary<Guid, string> _names = names ?? new Dictionary<Guid, string>
+        private readonly IReadOnlyDictionary<Guid, string> _names = names ?? DefaultNames(resolveReplacement);
+
+        private static IReadOnlyDictionary<Guid, string> DefaultNames(bool resolveReplacement)
         {
-            [Commander] = "Fixture Commander",
-            [Land] = "Island",
-            [Cut] = "Fixture Cut"
-        };
+            var cards = new Dictionary<Guid, string>
+            {
+                [Commander] = "Fixture Commander",
+                [Land] = "Island",
+                [Cut] = "Fixture Cut"
+            };
+            if (resolveReplacement)
+            {
+                cards.Add(FullDeckReplacement, "Fixture Replacement");
+            }
+
+            return cards;
+        }
 
         /// <inheritdoc />
         public AgentCommanderFacts? GetFacts(Guid cardId) => cardId == Commander && hasCommanderFacts

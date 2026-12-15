@@ -13,10 +13,10 @@ internal static class AgentCommandReport
             : ReadDecision<AgentRevisionPreview>(store, state, AgentOperation.Apply, state.CurrentRevisionId)?.Evaluation;
         return new
         {
-            State = state.Finalization is not null ? "Finalized" : BudgetError(state, now)?.ToString() ?? "Active",
+            State = state.Finalization is not null ? "Finalized" : BudgetError(state, now, BudgetGate.Status)?.ToString() ?? "Active",
             state.CurrentRevisionId,
             SelectedRevisionId = state.Finalization?.SelectedRevisionId,
-            Budget = Cost(state, now),
+            Budget = Cost(state, now, includeExhaustedCounters: true),
             state.RunSpec.Authorization.Budget.Deadline,
             EnabledFlags = state.RunSpec.ToolSettings.FeatureFlags.Where(flag => flag.Value).Select(flag => flag.Key).Order().ToArray(),
             Evidence = new
@@ -88,7 +88,16 @@ internal static class AgentCommandReport
         };
     }
 
-    internal static AgentErrorCode? BudgetError(AgentRunState state, DateTimeOffset now)
+    internal enum BudgetGate
+    {
+        AnyCounter,
+        Preview,
+        Import,
+        Apply,
+        Status
+    }
+
+    internal static AgentErrorCode? BudgetError(AgentRunState state, DateTimeOffset now, BudgetGate gate)
     {
         var seal = state.RunSpec.Authorization.Budget;
         if (now >= seal.Deadline)
@@ -97,35 +106,67 @@ internal static class AgentCommandReport
         }
 
         var used = state.GetChargedCost();
-        return used.Observations >= seal.Limits.Observations || used.Proposals >= seal.Limits.Proposals
-            || used.AcceptedRevisions >= seal.Limits.AcceptedRevisions
-            ? AgentErrorCode.BudgetExhausted
-            : null;
+        var proposalsSpent = used.Proposals >= seal.Limits.Proposals;
+        var revisionsSpent = used.AcceptedRevisions >= seal.Limits.AcceptedRevisions;
+        var exhausted = gate switch
+        {
+            // Why: The store checks Proposal capacity only after a preview cache miss.
+            BudgetGate.Preview => false,
+            BudgetGate.Import => proposalsSpent,
+            BudgetGate.Apply => revisionsSpent,
+            BudgetGate.Status => proposalsSpent && revisionsSpent,
+            _ => proposalsSpent || revisionsSpent || used.Observations >= seal.Limits.Observations
+        };
+        return exhausted ? AgentErrorCode.BudgetExhausted : null;
     }
 
-    private static object Cost(AgentRunState state, DateTimeOffset now)
+    private static object Cost(AgentRunState state, DateTimeOffset now, bool includeExhaustedCounters = false)
     {
         var seal = state.RunSpec.Authorization.Budget;
         var elapsed = (state.Finalization?.FinalizedAt ?? now) - seal.StartedAt;
         elapsed = elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
         var used = state.GetChargedCost();
+        var usage = new
+        {
+            used.Observations,
+            used.Proposals,
+            used.AcceptedRevisions,
+            Duration = elapsed
+        };
+        var remaining = new
+        {
+            Observations = Math.Max(0, seal.Limits.Observations - used.Observations),
+            Proposals = Math.Max(0, seal.Limits.Proposals - used.Proposals),
+            AcceptedRevisions = Math.Max(0, seal.Limits.AcceptedRevisions - used.AcceptedRevisions),
+            Duration = seal.Limits.Duration > elapsed ? seal.Limits.Duration - elapsed : TimeSpan.Zero
+        };
+        if (!includeExhaustedCounters)
+        {
+            return new { seal.Limits, Used = usage, Remaining = remaining };
+        }
+
+        var exhaustedCounters = new List<string>();
+        if (remaining.Observations == 0)
+        {
+            exhaustedCounters.Add(nameof(used.Observations));
+        }
+
+        if (remaining.Proposals == 0)
+        {
+            exhaustedCounters.Add(nameof(used.Proposals));
+        }
+
+        if (remaining.AcceptedRevisions == 0)
+        {
+            exhaustedCounters.Add(nameof(used.AcceptedRevisions));
+        }
+
         return new
         {
-            Limits = seal.Limits,
-            Used = new
-            {
-                used.Observations,
-                used.Proposals,
-                used.AcceptedRevisions,
-                Duration = elapsed
-            },
-            Remaining = new
-            {
-                Observations = Math.Max(0, seal.Limits.Observations - used.Observations),
-                Proposals = Math.Max(0, seal.Limits.Proposals - used.Proposals),
-                AcceptedRevisions = Math.Max(0, seal.Limits.AcceptedRevisions - used.AcceptedRevisions),
-                Duration = seal.Limits.Duration > elapsed ? seal.Limits.Duration - elapsed : TimeSpan.Zero
-            }
+            seal.Limits,
+            Used = usage,
+            Remaining = remaining,
+            ExhaustedCounters = (IReadOnlyList<string>)exhaustedCounters
         };
     }
 

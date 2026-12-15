@@ -31,11 +31,23 @@ internal sealed class AgentCommands : Command
         TimeProvider? clock = null,
         IAgentRunRootProbe? rootProbe = null,
         Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory = null,
-        Func<ServiceProvider>? cardResolutionServices = null)
+        Func<ServiceProvider>? cardResolutionServices = null) =>
+        Build(getEnvironment, stdout, stderr, stdin, clock, rootProbe, observationFactory, cardResolutionServices, null);
+
+    internal static AgentCommands Build(
+        Func<string, string?> getEnvironment,
+        TextWriter stdout,
+        TextWriter stderr,
+        TextReader stdin,
+        TimeProvider? clock,
+        IAgentRunRootProbe? rootProbe,
+        Func<AgentRunStore, string, string, AgentObservationSession>? observationFactory,
+        Func<ServiceProvider>? cardResolutionServices,
+        Func<IAgentGoalEvidenceProducer?>? goalEvidenceProducerFactory)
     {
         var group = new AgentCommands(
             new AgentCommandSession(getEnvironment, stdin, clock ?? TimeProvider.System, rootProbe, observationFactory,
-                cardResolutionServices),
+                cardResolutionServices, goalEvidenceProducerFactory),
             stdout, stderr);
         group.Configure();
         return group;

@@ -106,6 +106,17 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
     internal static Guid ImportedCardId => Id(913);
     internal static Guid DerivedCardId => Id(914);
 
+    internal void ExhaustObservationBudget()
+    {
+        var runId = RunId.ToString("D");
+        var state = State;
+        for (var used = state.GetChargedCost().Observations; used < state.RunSpec.Authorization.Budget.Limits.Observations; used++)
+        {
+            var reservation = Value(_store.Reserve(runId, AgentOperation.Observe));
+            Value(_store.Complete(runId, reservation.ReservationId, AgentReservationStatus.Failed));
+        }
+    }
+
     internal Guid RecordGoal(Guid revision, decimal value, int? seed = null, string parameterHash = "role-count-v1")
     {
         var settings = State.RunSpec.ToolSettings;

@@ -581,7 +581,8 @@ public sealed class AgentAnalyzeTests
 
         var input = run.FullDeckJson();
         await AssertErrorAsync(run.ImportAsync(input, run.Authorize(input)), AgentErrorCode.BudgetExhausted);
-        await AssertErrorAsync(run.PreviewAsync(imported), AgentErrorCode.BudgetExhausted);
+        var replay = await AssertOkAsync(run.PreviewAsync(imported));
+        Assert.Equal(previewId, replay.GetProperty("previewId").GetString());
         await AssertErrorAsync(run.ObserveAsync(imported, "commander-categories"), AgentErrorCode.BudgetExhausted);
         await AssertErrorAsync(run.ObserveAsync(imported, "goldfish"), AgentErrorCode.BudgetExhausted);
         await AssertErrorAsync(run.CommandAsync("apply", previewId), AgentErrorCode.AnalyzeOperationUnavailable);
@@ -589,6 +590,19 @@ public sealed class AgentAnalyzeTests
         Assert.Equal(reservations, run.State.Reservations.Count);
         Assert.Equal(0, run.GoldfishExecutions);
         Assert.Equal(0, run.CategoryExecutions);
+    }
+
+    /// <summary>Imports a deck version with an exhausted Observation budget.</summary>
+    [Fact]
+    public async Task Import_ObservationsExhausted_Succeeds()
+    {
+        using var run = new AgentAnalyzeCommandFixture();
+        run.ExhaustObservationBudget();
+
+        var imported = await run.ImportFullVersionAsync();
+
+        Assert.Contains(imported, run.State.AnalyzeVersions.Keys);
+        Assert.Equal(1, run.State.GetChargedCost().Proposals);
     }
 
     /// <summary>Completes diagnosis and ranking without a sealed simulation configuration.</summary>
