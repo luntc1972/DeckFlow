@@ -1,11 +1,10 @@
-using System.Text.Json;
-using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
+using DeckFlow.Web.Tests.TestDoubles;
 using Xunit;
 
 namespace DeckFlow.Web.Tests;
@@ -223,17 +222,8 @@ public sealed class DeckAnalysisByteIdentityTests
     private static async Task<(string Analysis, string SetUpgrade)> BuildPromptsWithCompanionRulesetAsync(
         string platform, string[] companionOnly)
     {
-        using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            schemaVersion = 1,
-            rulesetId = "companion-prompt-test",
-            effectiveDate = "2026-12-14",
-            sourceLinks = new[] { "https://example.com/commander" },
-            namedBans = new[] { "Mana Crypt" },
-            companionOnly,
-            unbanOverrides = Array.Empty<object>(),
-        }));
-        var rulesetProvider = new CommanderBanRulesetProvider(CommanderBanRuleset.Load(stream));
+        var ruleset = TestCommanderRulesets.Load("companion-prompt-test", namedBans: ["Mana Crypt"], companionOnly: companionOnly);
+        var rulesetProvider = new CommanderBanRulesetProvider(ruleset);
         var service = PacketByteIdentityFixtures.CreateAnalysisService(
             moxfieldDeckImporter: new StaticMoxfieldDeckImporter(PacketByteIdentityFixtures.BaselineEntries()),
             flagCache: PacketByteIdentityFixtures.AllAnalysisFlagsOff(),

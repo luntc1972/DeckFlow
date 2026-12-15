@@ -1,5 +1,5 @@
-using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Web.Tests.TestDoubles;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Discovery;
@@ -71,39 +71,19 @@ public sealed class DiscoveryQueryBuilderTests
     [Fact]
     public void Build_UnbanOverrideWithQuoteAndBackslash_EscapesExactNameClause()
     {
-        using var stream = new MemoryStream("""
-            {
-                "schemaVersion": 1,
-                "rulesetId": "discovery-test",
-                "effectiveDate": "2026-12-14",
-                "sourceLinks": ["https://example.com/commander"],
-                "namedBans": [],
-                "companionOnly": [],
-                "unbanOverrides": [{ "name": "Test \"Quote\" \\ Card", "effectiveDate": "2026-12-14" }]
-            }
-            """u8.ToArray());
+        var ruleset = TestCommanderRulesets.Load("discovery-test", unbanOverrides: ["Test \"Quote\" \\ Card"]);
 
         Assert.StartsWith(
             """(legal:commander or !"Test \"Quote\" \\ Card") -is:extra game:paper""",
-            DiscoveryQueryBuilder.Build(Empty, CommanderBanRuleset.Load(stream)));
+            DiscoveryQueryBuilder.Build(Empty, ruleset));
     }
 
     [Fact]
     public void Build_NoUnbanOverrides_UsesPlainLegalCommanderClause()
     {
-        using var stream = new MemoryStream("""
-            {
-                "schemaVersion": 1,
-                "rulesetId": "discovery-test",
-                "effectiveDate": "2026-12-14",
-                "sourceLinks": ["https://example.com/commander"],
-                "namedBans": [],
-                "companionOnly": [],
-                "unbanOverrides": []
-            }
-            """u8.ToArray());
+        var ruleset = TestCommanderRulesets.Load("discovery-test");
 
-        Assert.StartsWith("legal:commander -is:extra game:paper", DiscoveryQueryBuilder.Build(Empty, CommanderBanRuleset.Load(stream)));
+        Assert.StartsWith("legal:commander -is:extra game:paper", DiscoveryQueryBuilder.Build(Empty, ruleset));
     }
 
     [Fact]
