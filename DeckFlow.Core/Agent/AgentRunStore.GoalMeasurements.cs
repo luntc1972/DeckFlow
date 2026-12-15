@@ -85,7 +85,8 @@ public sealed partial class AgentRunStore
             }
 
             return WithCompletedReservation(state, reservationId, AgentReservationStatus.Succeeded)
-                with { GoalMeasurements = stored };
+                with
+            { GoalMeasurements = stored };
         });
 
     private static void EnsureGoalMeasurementTarget(
