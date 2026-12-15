@@ -155,7 +155,7 @@ internal sealed class AgentCommandSession(
         var imported = AgentCommandException.Require(store.ImportAnalyzeVersion(request.RunId!, entries, catalog.Names));
         request.RevisionId = imported.RevisionId;
         request.BaseRevisionId = imported.BaseRevisionId;
-        return Require(await CreateWorkflow(services, request, catalog).MeasureImportAsync(
+        return AgentCommandException.Require(await CreateWorkflow(services, request, catalog).MeasureImportAsync(
             request.RunId!, imported.RevisionId, cancellationToken));
     }
 
