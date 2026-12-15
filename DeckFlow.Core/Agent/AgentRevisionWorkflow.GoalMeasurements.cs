@@ -45,7 +45,20 @@ public sealed partial class AgentRevisionWorkflow
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var measurements = await producer.MeasureAsync(state, baseline, candidate, indexes, cancellationToken);
+            IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> measurements;
+            try
+            {
+                measurements = await producer.MeasureAsync(state, baseline, candidate, indexes, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // Why: The preview is already stored and can be replayed to retry measurement.
+                var failed = _store.Complete(runId, reservationId, AgentReservationStatus.Failed);
+                return failed.Error is { } failure
+                    ? Fail<AgentRevisionPreview>(failure, failed.Diagnostic)
+                    : saved;
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             completed = measurements.Values.All(goals => goals.Count == indexes.Length && indexes.All(goals.ContainsKey))
                 ? _store.CompleteGoalMeasurement(runId, reservationId, measurements)

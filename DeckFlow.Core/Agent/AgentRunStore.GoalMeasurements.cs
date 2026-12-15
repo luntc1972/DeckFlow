@@ -78,7 +78,13 @@ public sealed partial class AgentRunStore
                         throw new StoreException(AgentErrorCode.InvalidRunInput);
                     }
 
-                    merged[goalIndex] = measurement;
+                    // Why: A shared baseline can already have evidence from another preview.
+                    if (measurement.Evidence is not null
+                        || !merged.TryGetValue(goalIndex, out var earlier)
+                        || earlier.Evidence is not { Status: AgentEvidenceStatus.Available })
+                    {
+                        merged[goalIndex] = measurement;
+                    }
                 }
 
                 stored[revisionId] = merged;

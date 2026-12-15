@@ -120,7 +120,7 @@ public sealed class AgentGoalEvidenceTests
             }
             else
             {
-                await Assert.ThrowsAsync<InvalidOperationException>(() => PreviewAsync(run, producer));
+                Assert.NotNull((await PreviewAsync(run, producer)).Value);
             }
 
             run.Reopen();
@@ -131,6 +131,43 @@ public sealed class AgentGoalEvidenceTests
             Assert.Equal(1, producer.Calls);
             Assert.Empty(state.GoalMeasurements);
         }
+    }
+
+    /// <summary>Preserves available evidence for a baseline shared by multiple previews.</summary>
+    [Fact]
+    public async Task GoalMeasurement_LaterOmission_KeepsEarlierEvidence()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var first = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
+        var baselineId = first.Baseline.Revision.RevisionId;
+        var baselineEvidence = run.State.GoalMeasurements[baselineId][0].Evidence;
+        Assert.NotNull(baselineEvidence);
+
+        var second = Value(await PreviewAsync(run,
+            new AgentGoalEvidenceProducerFixture { OmitFirstMeasurement = true }, addition: Id(5)));
+
+        run.Reopen();
+        Assert.Equal(baselineEvidence.EvidenceId, run.State.GoalMeasurements[baselineId][0].Evidence?.EvidenceId);
+        Assert.Equal(AgentGoalEvidenceProducerFixture.Omission,
+            run.State.GoalMeasurements[second.Candidate.Revision.RevisionId][0].OmissionReason);
+    }
+
+    /// <summary>Returns the stored preview when its producer fails after the Observation is charged.</summary>
+    [Fact]
+    public async Task Preview_ProducerThrows_PreviewStoredGoalsUnknown()
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
+        var producer = new AgentGoalEvidenceProducerFixture
+        {
+            OnMeasure = () => throw new InvalidOperationException("Producer failed.")
+        };
+
+        var preview = Value(await PreviewAsync(run, producer));
+
+        run.Reopen();
+        Assert.Contains(preview.Id, run.State.RevisionPreviews.Keys);
+        Assert.Equal(1, run.State.GetChargedCost().Observations);
+        Assert.Equal(AgentGoalEvaluationStatus.Unknown, Assert.Single(preview.Evaluation.Goals).Status);
     }
 
     [Fact]
