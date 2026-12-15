@@ -215,17 +215,13 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             {
                 var sources = await CardCategoryRepository.ReadRetentionLiveSourcesAsync(connection, transaction, batch,
                     isPostgres, cancellationToken).ConfigureAwait(false);
-                foreach (var deckQueueId in batch)
-                {
-                    var core = await CardCategoryRepository.ReadStoredRetentionCoreAsync(connection, transaction, deckQueueId,
-                        sources.GetValueOrDefault(deckQueueId) ?? [], isPostgres, cancellationToken).ConfigureAwait(false);
-                    filled += await ExecuteAsync(
-                        "UPDATE deck_queue SET retention_core_fingerprint = @fingerprint WHERE id = @deckQueueId AND retention_core_fingerprint IS NULL;",
-                        new { deckQueueId, fingerprint = core.ComputeFingerprint() }).ConfigureAwait(false);
-                }
+                var cores = await CardCategoryRepository.ReadStoredRetentionCoresAsync(connection, transaction, batch, sources,
+                    isPostgres, cancellationToken).ConfigureAwait(false);
+                var fingerprints = batch.Select(deckId => cores[deckId].ComputeFingerprint()).ToArray();
+                filled += await WriteFingerprintsAsync(batch, fingerprints).ConfigureAwait(false);
 
                 processed += batch.Length;
-                progress?.Invoke($"Fingerprints: {processed}/{affectedDecks.Count} decks");
+                progress?.Invoke($"[Fingerprints: {processed}/{affectedDecks.Count}]");
             }
 
             Record(Queue, updated: filled);
@@ -233,11 +229,32 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             return filled;
         }
 
+        private async Task<int> WriteFingerprintsAsync(long[] deckQueueIds, string[] fingerprints)
+        {
+            if (isPostgres)
+            {
+                return await ExecuteAsync("""
+                    UPDATE deck_queue AS q SET retention_core_fingerprint = batch.fingerprint
+                    FROM unnest(@deckQueueIds, @fingerprints) AS batch(deck_queue_id, fingerprint)
+                    WHERE q.id = batch.deck_queue_id AND q.retention_core_fingerprint IS NULL;
+                    """, new { deckQueueIds, fingerprints }).ConfigureAwait(false);
+            }
+
+            var updated = 0;
+            for (var i = 0; i < deckQueueIds.Length; i++)
+            {
+                updated += await ExecuteAsync(
+                    "UPDATE deck_queue SET retention_core_fingerprint = @fingerprint WHERE id = @deckQueueId AND retention_core_fingerprint IS NULL;",
+                    new { deckQueueId = deckQueueIds[i], fingerprint = fingerprints[i] }).ConfigureAwait(false);
+            }
+            return updated;
+        }
+
         public async Task<(int Rewritten, int Empty, int Leftovers)> RewriteArchiveAsync(long[] ids)
         {
             var eligible = ids.ToHashSet();
-            var rewritten = 0;
-            var empty = 0;
+            var pending = new List<ManifestRewrite>();
+            ArchiveManifestSimulation? simulation = null;
             var scanned = 0L;
             var lastReported = 0L;
             var lastDeckQueueId = long.MinValue;
@@ -268,33 +285,77 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
                         continue;
                     }
 
-                    await ArchiveManifestSubtraction.SubtractAsync(
-                        manifest, stored.DeckQueueId, ExecuteAsync, guard: true, includeCard: eligible.Contains,
-                        onCounts: (table, updated, deleted) => Record(table, updated: updated, deleted: deleted)).ConfigureAwait(false);
-                    var changed = await ExecuteAsync("UPDATE deck_category_archive_manifest SET payload = @payload WHERE deck_queue_id = @deckQueueId;",
-                        new { deckQueueId = stored.DeckQueueId, payload = filtered.Encode() }).ConfigureAwait(false);
-                    rewritten += changed;
-                    if (filtered.Observations.Count == 0 && filtered.Totals.Count == 0 && filtered.Contributions.Count == 0)
-                    {
-                        empty += changed;
-                    }
+                    // Why: Simulating in scan order preserves the first drift error across manifests and pages.
+                    simulation ??= await ArchiveManifestSimulation.ReadAsync(connection, transaction, ids, isPostgres, cancellationToken)
+                        .ConfigureAwait(false);
+                    simulation.Subtract(manifest, stored.DeckQueueId, eligible.Contains);
+                    pending.Add(new ManifestRewrite(stored.DeckQueueId, filtered.Encode(),
+                        filtered.Observations.Count == 0 && filtered.Totals.Count == 0 && filtered.Contributions.Count == 0));
                 }
 
                 lastDeckQueueId = page[^1].DeckQueueId;
                 scanned += page.Count;
                 if (progress is not null && scanned - lastReported >= ManifestProgressInterval)
                 {
-                    progress($"Archive manifests: {scanned} scanned, {rewritten} rewritten");
+                    progress($"[Archive scan: {scanned}/?] {pending.Count} affected");
                     lastReported = scanned;
                 }
             }
 
+            var rewritten = 0;
+            var empty = 0;
+            var processed = 0;
+            foreach (var batch in pending.Chunk(QueueBatchSize))
+            {
+                var (changed, changedToEmpty) = await WriteManifestBatchAsync(batch).ConfigureAwait(false);
+                rewritten += changed;
+                empty += changedToEmpty;
+                processed += batch.Length;
+                progress?.Invoke($"[Archive manifests: {processed}/{pending.Count}]");
+            }
+
             progress?.Invoke($"Archive manifests complete: {scanned} scanned, {rewritten} rewritten");
             Record(Manifests, updated: rewritten);
-            var leftovers = await DeleteFactsAsync(CategoryArchive, ids).ConfigureAwait(false)
-                + await DeleteFactsAsync(CategoryDeckArchive, ids).ConfigureAwait(false)
-                + await DeleteFactsAsync(DeckTotalsArchive, ids).ConfigureAwait(false);
+            var leftovers = 0;
+            foreach (var table in new[] { CategoryArchive, CategoryDeckArchive, DeckTotalsArchive })
+            {
+                var (updated, deleted) = simulation?.GetCounts(table) ?? (0, 0);
+                Record(table, updated: updated, deleted: deleted);
+                leftovers += await DeleteFactsAsync(table, ids, deleted).ConfigureAwait(false);
+            }
             return (rewritten, empty, leftovers);
+        }
+
+        private async Task<(int Rewritten, int Empty)> WriteManifestBatchAsync(IReadOnlyList<ManifestRewrite> batch)
+        {
+            if (isPostgres)
+            {
+                var deckQueueIds = batch.Select(row => row.DeckQueueId).ToArray();
+                var payloads = batch.Select(row => row.Payload).ToArray();
+                var emptyIds = batch.Where(row => row.IsEmpty).Select(row => row.DeckQueueId).ToHashSet();
+                var updatedIds = (await connection.QueryAsync<long>(Command("""
+                    UPDATE deck_category_archive_manifest AS m SET payload = batch.payload
+                    FROM unnest(@deckQueueIds, @payloads) AS batch(deck_queue_id, payload)
+                    WHERE m.deck_queue_id = batch.deck_queue_id
+                    RETURNING m.deck_queue_id;
+                    """, new { deckQueueIds, payloads })).ConfigureAwait(false)).AsList();
+                return (updatedIds.Count, updatedIds.Count(emptyIds.Contains));
+            }
+
+            var rewritten = 0;
+            var empty = 0;
+            foreach (var row in batch)
+            {
+                var changed = await ExecuteAsync(
+                    "UPDATE deck_category_archive_manifest SET payload = @payload WHERE deck_queue_id = @deckQueueId;",
+                    new { deckQueueId = row.DeckQueueId, payload = row.Payload }).ConfigureAwait(false);
+                rewritten += changed;
+                if (row.IsEmpty)
+                {
+                    empty += changed;
+                }
+            }
+            return (rewritten, empty);
         }
 
         public async Task PurgeLiveAsync(long[] ids)
@@ -328,9 +389,11 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             await DeleteFactsAsync(Qualified, ids).ConfigureAwait(false);
         }
 
-        private async Task<int> DeleteFactsAsync(string table, long[] ids)
+        private async Task<int> DeleteFactsAsync(string table, long[] ids, int simulatedDeletes = 0)
         {
-            var deleted = await ExecuteAsync($"DELETE FROM {table} WHERE card_id {CardMembership};", new { ids }).ConfigureAwait(false);
+            var affected = await ExecuteAsync($"DELETE FROM {table} WHERE card_id {CardMembership};", new { ids }).ConfigureAwait(false);
+            // Why: The bulk DELETE includes rows already counted as exhausted by the simulation.
+            var deleted = affected - simulatedDeletes;
             Record(table, deleted: deleted);
             progress?.Invoke($"{table}: {deleted} deleted");
             return deleted;
@@ -362,6 +425,8 @@ public sealed class NonDeckCardFactPurge(RelationalDatabaseConnection connection
             public long CategoryDeckArchiveRows { get; init; }
             public long DeckTotalsArchiveRows { get; init; }
         }
+
+        private sealed record ManifestRewrite(long DeckQueueId, byte[] Payload, bool IsEmpty);
 
         private sealed class StoredManifest
         {
