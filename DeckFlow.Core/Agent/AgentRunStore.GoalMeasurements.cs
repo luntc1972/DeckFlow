@@ -1,0 +1,103 @@
+namespace DeckFlow.Core.Agent;
+
+public sealed partial class AgentRunStore
+{
+    /// <summary>Reserves one observation for the revision pair of a preview or analyze import.</summary>
+    public AgentRunStoreResult<AgentReservation> ReserveGoalMeasurement(
+        string runId, AgentGoalMeasurementTarget target, AgentProvider knowledgeSource)
+    {
+        var result = Update(runId, (directory, state) =>
+        {
+            if (knowledgeSource != state.RunSpec.Authorization.KnowledgeSource)
+            {
+                throw new StoreException(AgentErrorCode.ObservationSourceMismatch);
+            }
+
+            EnsureGoalMeasurementTarget(directory, state, target);
+            var reservation = CreateReservation(state, AgentOperation.Observe, RevisionTime) with
+            {
+                GoalMeasurementTarget = target
+            };
+            return state with { Reservations = [.. state.Reservations, reservation] };
+        });
+
+        return result.Error is { } error
+            ? AgentRunStoreResult<AgentReservation>.Failure(error)
+            : AgentRunStoreResult<AgentReservation>.Success(result.Value!.Reservations[^1]);
+    }
+
+    /// <summary>Atomically completes the reservation and stores the measurements for both revisions.</summary>
+    public AgentRunStoreResult<AgentRunState> CompleteGoalMeasurement(
+        string runId, Guid reservationId,
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> measurements) =>
+        Update(runId, (directory, state) =>
+        {
+            var reservation = state.Reservations.FirstOrDefault(entry => entry.ReservationId == reservationId)
+                ?? throw new StoreException(AgentErrorCode.ReservationNotFound);
+            if (reservation is not { Status: AgentReservationStatus.Pending, GoalMeasurementTarget: { } target })
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            EnsureGoalMeasurementTarget(directory, state, target);
+            if (measurements.Count != 2
+                || !measurements.TryGetValue(target.BaselineRevisionId, out var baseline)
+                || !measurements.TryGetValue(target.CandidateRevisionId, out var candidate)
+                || baseline.Count == 0 || baseline.Count != candidate.Count
+                || !baseline.Keys.All(candidate.ContainsKey))
+            {
+                throw new StoreException(AgentErrorCode.InvalidRunInput);
+            }
+
+            var source = AgentGoalEvidenceEnvelope.SourceLabel(state.RunSpec);
+            var stored = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>(state.GoalMeasurements);
+            foreach (var (revisionId, goals) in measurements)
+            {
+                var merged = stored.TryGetValue(revisionId, out var previous)
+                    ? new Dictionary<int, AgentGoalMeasurement>(previous)
+                    : new Dictionary<int, AgentGoalMeasurement>();
+                foreach (var (goalIndex, measurement) in goals)
+                {
+                    if (goalIndex < 0 || goalIndex >= state.RunSpec.Goals.Count
+                        || state.RunSpec.Goals[goalIndex].Kind is not (AgentGoalKind.RoleCount or AgentGoalKind.Castability)
+                        || measurement is null
+                        || (measurement.Evidence is { } evidence
+                            ? measurement.OmissionReason is not null || evidence.DeckRevisionId != revisionId
+                                || evidence.Fingerprint.Source != source
+                            : string.IsNullOrWhiteSpace(measurement.OmissionReason)))
+                    {
+                        throw new StoreException(AgentErrorCode.InvalidRunInput);
+                    }
+
+                    merged[goalIndex] = measurement;
+                }
+
+                stored[revisionId] = merged;
+            }
+
+            return WithCompletedReservation(state, reservationId, AgentReservationStatus.Succeeded)
+                with { GoalMeasurements = stored };
+        });
+
+    private static void EnsureGoalMeasurementTarget(
+        string directory, AgentRunState state, AgentGoalMeasurementTarget target)
+    {
+        if (target.PreviewId is { } previewId)
+        {
+            var preview = LoadRevisionPreview(directory, state, previewId);
+            if (preview.Baseline.Revision.RevisionId == target.BaselineRevisionId
+                && preview.Candidate.Revision.RevisionId == target.CandidateRevisionId)
+            {
+                return;
+            }
+        }
+        else if (state.RunSpec.Mode == AgentMode.Analyze
+            && state.AnalyzeVersions.TryGetValue(target.CandidateRevisionId, out var import)
+            && import.Source == AgentAnalyzeVersionSource.Import && import.ParentVersionId == target.BaselineRevisionId)
+        {
+            return;
+        }
+
+        throw new StoreException(AgentErrorCode.InvalidRunInput);
+    }
+}

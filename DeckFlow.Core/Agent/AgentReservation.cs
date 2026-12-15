@@ -20,4 +20,7 @@ public sealed record AgentReservation
 
     /// <summary>Gets the change-set hash associated with a write-ahead revision preview.</summary>
     public string? PreviewKey { get; init; }
+
+    /// <summary>Gets the revision pair bound to a goal measurement reservation.</summary>
+    public AgentGoalMeasurementTarget? GoalMeasurementTarget { get; init; }
 }

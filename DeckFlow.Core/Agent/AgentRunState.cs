@@ -6,6 +6,10 @@ namespace DeckFlow.Core.Agent;
 /// <summary>Authoritative, versioned state for a single agent run.</summary>
 public sealed record AgentRunState
 {
+    /// <summary>Gets the latest goal measurements keyed by revision ID and sealed goal index.</summary>
+    public IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> GoalMeasurements { get; init; } =
+        new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>();
+
     /// <summary>Gets the write-ahead reservations, including charges with no recorded outcome.</summary>
     public IReadOnlyList<AgentReservation> Reservations { get; init; } = Array.Empty<AgentReservation>();
 
