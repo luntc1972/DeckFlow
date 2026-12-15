@@ -1,0 +1,144 @@
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Agent;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DeckFlow.CLI.Agent;
+
+internal sealed class AgentCastabilityGoalProducer(
+    AgentRunStore store,
+    IReadOnlyDictionary<Guid, string> cardNames,
+    TimeProvider clock,
+    Func<AgentRunSpec, AgentObservationRequestBudget, ServiceProvider> buildServices,
+    Func<HttpMessageHandler>? transportHandlerFactory = null) : IAgentGoalEvidenceProducer
+{
+    /// <inheritdoc />
+    public IReadOnlyList<AgentGoalKind> GoalKinds { get; init; } = [AgentGoalKind.Castability];
+
+    /// <inheritdoc />
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
+        AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken) =>
+        MeasureAsync(state, baseline, candidate, goalIndexes,
+            new AgentObservationRequestBudget(transportHandlerFactory, AgentCostTable.MaxDeckToolNestedRequests), cancellationToken);
+
+    internal async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
+        AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
+        IReadOnlyList<int> goalIndexes, AgentObservationRequestBudget budget, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var spec = state.RunSpec;
+        var indexes = goalIndexes.Where(index => spec.Goals[index].Kind == AgentGoalKind.Castability).ToArray();
+        var measurements = new Dictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>();
+        if (indexes.Length == 0)
+        {
+            return measurements;
+        }
+
+        // Why: The sealed permission covers cached and fallback facts as well as outgoing requests.
+        if (!spec.Authorization.Providers.Any(permission => permission.Provider == AgentProvider.Scryfall
+            && permission.AllowedData.Contains(AgentProviderData.CardId)))
+        {
+            return Omit("Sealed Scryfall CardId permission is required for castability.");
+        }
+
+        var failureReason = "Castability card facts lookup failed.";
+        try
+        {
+            var runId = state.RunId.ToString("D");
+            var facts = new Dictionary<Guid, AgentCardFacts>();
+            foreach (var revision in new[] { baseline, candidate })
+            {
+                foreach (var (id, row) in AgentObservationSession.ReadDeckCardFactsCache(store, runId, state, revision, clock))
+                {
+                    if (row.Facts is { Truncated: false } fact)
+                    {
+                        facts.TryAdd(id, fact);
+                    }
+                }
+            }
+
+            var ids = baseline.Entries.Concat(candidate.Entries).Select(entry => entry.CardId).Distinct().ToArray();
+            var misses = ids.Where(id => !facts.ContainsKey(id)).ToArray();
+            if (misses.Length > AgentCostTable.MaxDeckToolNestedRequests * AgentCostTable.MaxScryfallCollectionIds)
+            {
+                return Omit("Castability card facts request cap exceeded.");
+            }
+
+            if (misses.Length > 0)
+            {
+                await using var services = buildServices(spec, budget);
+                var source = AgentObservationSession.ResolveCardFactsSource(services);
+                foreach (var batch in misses.Chunk(AgentCostTable.MaxScryfallCollectionIds))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var fetched = await AgentObservationSession.FetchCardFactsAsync(
+                        source, batch, includeRulings: false, countRequest: null, cancellationToken: cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (BudgetOmission(budget) is { } budgetOmission)
+                    {
+                        return Omit(budgetOmission);
+                    }
+
+                    if (fetched is null)
+                    {
+                        return Omit("Scryfall collection unavailable.");
+                    }
+
+                    foreach (var row in fetched)
+                    {
+                        if (row.Facts is { Truncated: false } fact)
+                        {
+                            facts.Add(fact.CardId, fact);
+                        }
+                    }
+                }
+            }
+
+            if (ids.Any(id => !facts.ContainsKey(id)))
+            {
+                return Omit("Castability card facts incomplete.");
+            }
+
+            if (ids.Any(id => !cardNames.TryGetValue(id, out var name) || string.IsNullOrWhiteSpace(name)))
+            {
+                return Omit("Castability canonical card names incomplete.");
+            }
+
+            failureReason = "Castability measurement failed.";
+            var before = Measure(baseline);
+            var after = Measure(candidate);
+            var observedAt = clock.GetUtcNow();
+            measurements[baseline.RevisionId] = indexes.ToDictionary(index => index, _ =>
+                AgentCastabilityMeasure.CreateMeasurement(spec, baseline, before, observedAt));
+            measurements[candidate.RevisionId] = indexes.ToDictionary(index => index, _ =>
+                AgentCastabilityMeasure.CreateMeasurement(spec, candidate, after, observedAt));
+            return measurements;
+
+            AgentCastabilityResult Measure(AgentDeckRevision revision)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var result = AgentCastabilityMeasure.Measure(spec, revision, facts, cardNames);
+                cancellationToken.ThrowIfCancellationRequested();
+                return result;
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Omit(BudgetOmission(budget) ?? failureReason);
+        }
+
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Omit(string reason)
+        {
+            var omissions = indexes.ToDictionary(index => index, _ => new AgentGoalMeasurement { OmissionReason = reason });
+            measurements[baseline.RevisionId] = omissions;
+            measurements[candidate.RevisionId] = omissions;
+            return measurements;
+        }
+    }
+
+    private static string? BudgetOmission(AgentObservationRequestBudget budget) =>
+        budget.Exceeded ? "Observation request cap exceeded."
+        : budget.BlockedRequest ? AgentObservationRequestBudget.BlockedRequestReason
+        : null;
+}

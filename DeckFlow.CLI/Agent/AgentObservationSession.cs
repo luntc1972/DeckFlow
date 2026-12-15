@@ -598,9 +598,11 @@ public sealed partial class AgentObservationSession
         return await runner.RunStructuredAsync(invocation, invoke, cancellationToken);
     }
 
-    private AgentEvidence<T>? ReadCached<T>(string hash)
+    private AgentEvidence<T>? ReadCached<T>(string hash) => ReadCached<T>(_store, _runId, hash);
+
+    private static AgentEvidence<T>? ReadCached<T>(AgentRunStore store, string runId, string hash)
     {
-        var blob = _store.ReadBlob(_runId, hash);
+        var blob = store.ReadBlob(runId, hash);
         if (blob.Error is not null)
         {
             throw new InvalidDataException("Cached observation evidence could not be read.");

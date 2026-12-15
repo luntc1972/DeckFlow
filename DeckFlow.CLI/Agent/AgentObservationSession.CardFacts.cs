@@ -236,12 +236,25 @@ public sealed partial class AgentObservationSession
         return ids.ToDictionary(id => id, id => Hash(new { id, cacheScope }));
     }
 
+    internal static Dictionary<Guid, AgentCardFactEvidence> ReadDeckCardFactsCache(
+        AgentRunStore store, string runId, AgentRunState state, AgentDeckRevision revision, TimeProvider clock)
+    {
+        var settings = state.RunSpec.ToolSettings with { Parameters = new Dictionary<string, string>() };
+        var keys = CardFactsCacheKeys(revision.Entries.Select(entry => entry.CardId).Distinct(),
+            revision.RevisionId, revision.IntentRevisionId, settings, includeRulings: false);
+        return ReadCardFactsCache(state, keys, clock.GetUtcNow(), hash => ReadCached<IReadOnlyList<AgentCardFactEvidence>>(store, runId, hash));
+    }
+
     private Dictionary<Guid, AgentCardFactEvidence> ReadCardFactsCache(
-        AgentRunState state, IReadOnlyDictionary<Guid, string> keys)
+        AgentRunState state, IReadOnlyDictionary<Guid, string> keys) =>
+        ReadCardFactsCache(state, keys, _clock.GetUtcNow(), ReadCached<IReadOnlyList<AgentCardFactEvidence>>);
+
+    private static Dictionary<Guid, AgentCardFactEvidence> ReadCardFactsCache(
+        AgentRunState state, IReadOnlyDictionary<Guid, string> keys, DateTimeOffset now,
+        Func<string, AgentEvidence<IReadOnlyList<AgentCardFactEvidence>>?> readCached)
     {
         var evidenceByHash = new Dictionary<string, AgentEvidence<IReadOnlyList<AgentCardFactEvidence>>?>(StringComparer.Ordinal);
         var rows = new Dictionary<Guid, AgentCardFactEvidence>();
-        var now = _clock.GetUtcNow();
         foreach (var (id, key) in keys)
         {
             if (!state.ObservationCache.TryGetValue(key, out var hash))
@@ -251,7 +264,7 @@ public sealed partial class AgentObservationSession
 
             if (!evidenceByHash.TryGetValue(hash, out var cached))
             {
-                cached = ReadCached<IReadOnlyList<AgentCardFactEvidence>>(hash);
+                cached = readCached(hash);
                 evidenceByHash.Add(hash, cached);
             }
 
@@ -272,7 +285,10 @@ public sealed partial class AgentObservationSession
         return rows;
     }
 
-    private static async Task<IReadOnlyList<AgentCardFactEvidence>?> FetchCardFactsAsync(
+    internal static IAgentCardFacts ResolveCardFactsSource(IServiceProvider services) =>
+        services.GetService<IAgentCardFacts>() ?? services.GetRequiredService<AgentCommanderFactsResolver>();
+
+    internal static async Task<IReadOnlyList<AgentCardFactEvidence>?> FetchCardFactsAsync(
         IAgentCardFacts source, IReadOnlyList<Guid> ids, bool includeRulings, Action? countRequest, CancellationToken cancellationToken)
     {
         countRequest?.Invoke();

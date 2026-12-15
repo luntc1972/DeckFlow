@@ -1,7 +1,5 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
-using DeckFlow.Web.Services.Modular;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -25,11 +23,8 @@ public sealed partial class AgentObservationSession
 
         return ObserveAsync<AgentGoldfishResult, AgentGoldfishResult>(source, Goldfish, settings, [], async (services, token) =>
         {
-            var ids = revision.Entries.Select(entry => entry.CardId).Distinct();
-            var factSettings = state.RunSpec.ToolSettings with { Parameters = new Dictionary<string, string>() };
-            var keys = CardFactsCacheKeys(ids, revision.RevisionId, revision.IntentRevisionId, factSettings, includeRulings: false);
-            var rows = ReadCardFactsCache(state, keys);
-            var misses = keys.Keys.Where(id => !rows.ContainsKey(id)).ToArray();
+            var rows = ReadDeckCardFactsCache(_store, _runId, state, revision, _clock);
+            var misses = revision.Entries.Select(entry => entry.CardId).Distinct().Where(id => !rows.ContainsKey(id)).ToArray();
             if (misses.Length > AgentCostTable.MaxDeckToolNestedRequests * AgentCostTable.MaxScryfallCollectionIds)
             {
                 return new AgentToolOutcome(null, null, [], "Provider request cap exceeded.");
@@ -43,7 +38,7 @@ public sealed partial class AgentObservationSession
                     return new AgentToolOutcome(null, null, [], "Scryfall card facts are outside the sealed provider authorization.");
                 }
 
-                var factsSource = services.GetService<IAgentCardFacts>() ?? services.GetRequiredService<AgentCommanderFactsResolver>();
+                var factsSource = ResolveCardFactsSource(services);
                 foreach (var batch in misses.Chunk(AgentCostTable.MaxScryfallCollectionIds))
                 {
                     var fetched = await FetchCardFactsAsync(factsSource, batch, includeRulings: false, countRequest: null, cancellationToken: token);
