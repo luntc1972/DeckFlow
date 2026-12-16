@@ -222,17 +222,17 @@ mock_bin=$work_dir/mock-bin
 mkdir -p -- "$mock_bin"
 cat > "$mock_bin/claude" <<'BASH'
 #!/usr/bin/env bash
-printf '%s\n' "$CLAUDE_CONFIG_DIR" "${DECKFLOW_AGENT_RUN_ID:-}"
+printf '%s\n' "$CLAUDE_CONFIG_DIR" "${DECKFLOW_AGENT_RUN_ID:-}" "${DECKFLOW_AGENT_SUPERVISED:-}"
 BASH
 chmod +x "$mock_bin/claude"
 launcher_path=$(realpath -- "$skill_dir/launch.sh")
 if launched_config=$(
     cd -- "$work_dir"
     PATH="$mock_bin:$PATH" CLAUDE_CONFIG_DIR=custom-config bash "$launcher_path" "$run_id" --private-dir "$private_dir"
-) && [[ $launched_config == "$(realpath -- "$custom_config")"$'\n'"$run_id" ]]; then
-    pass 'launcher passes the effective CLAUDE_CONFIG_DIR and supplied run ID to Claude'
+) && [[ $launched_config == "$(realpath -- "$custom_config")"$'\n'"$run_id"$'\n1' ]]; then
+    pass 'launcher passes the effective CLAUDE_CONFIG_DIR, supplied run ID, and supervised flag to Claude'
 else
-    fail 'launcher passes the effective CLAUDE_CONFIG_DIR and supplied run ID to Claude'
+    fail 'launcher passes the effective CLAUDE_CONFIG_DIR, supplied run ID, and supervised flag to Claude'
 fi
 
 if $snapshot_ok && list_global_config > "$work_dir/after" && cmp -s "$work_dir/before" "$work_dir/after"; then

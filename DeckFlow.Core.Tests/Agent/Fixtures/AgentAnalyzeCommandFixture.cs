@@ -212,6 +212,8 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
         return path;
     }
 
+    internal bool Supervised { get; init; }
+
     internal Task<(int Code, JsonElement Output)> ImportAsync(string input, string? authorization = null) =>
         authorization is null
             ? InvokeAsync(input, "import", RunId.ToString("D"))
@@ -238,7 +240,12 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
         using var stderr = new StringWriter();
         var root = new RootCommand
         {
-            AgentCommands.Build(name => name == "MTG_DATA_DIR" ? _root : null, stdout, stderr, stdin,
+            AgentCommands.Build(name => name switch
+            {
+                "MTG_DATA_DIR" => _root,
+                "DECKFLOW_AGENT_SUPERVISED" when Supervised => "1",
+                _ => null
+            }, stdout, stderr, stdin,
                 _clock, _probe, CreateObservation, cardResolutionServices: null,
                 goalEvidenceProducerFactory: _goalEvidenceProducer is null ? null : () => _goalEvidenceProducer)
         };

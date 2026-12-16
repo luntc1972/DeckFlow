@@ -1225,6 +1225,24 @@ public sealed class AgentCommandTests
     private sealed record CommandResult(int Code, JsonElement Json);
 
     [Fact]
+    public async Task Rollback_SupervisedWithValidAuthorization_RejectsWithoutCharge()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, await run.PreviewCutAsync()), "apply");
+        var before = run.State;
+        var authorization = run.Authorization(before.RunId, run.InitialId);
+        run.EnvironmentOverrides["DECKFLOW_AGENT_SUPERVISED"] = "1";
+
+        var result = await run.InvokeAsync("", "rollback", run.RunId, before.CurrentRevisionId.ToString("D"),
+            run.InitialId.ToString("D"), "--authorization", authorization);
+
+        AssertError(result, "rollback", nameof(AgentErrorCode.UserAuthorizationRequired), AgentCommandExitCodes.Rejected);
+        Assert.Equal(before.GetChargedCost(), run.State.GetChargedCost());
+        Assert.Equal(before.CurrentRevisionId, run.State.CurrentRevisionId);
+    }
+
+    [Fact]
     public async Task Observe_DifferentLaunchedRunId_RejectsWithoutCharge()
     {
         using var run = new Fixture();

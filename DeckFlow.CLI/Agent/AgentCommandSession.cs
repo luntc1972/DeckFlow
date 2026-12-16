@@ -34,6 +34,7 @@ internal sealed class AgentCommandSession(
 
     private const int MaximumRationaleLength = 2048;
     private readonly string? _dataDir = getEnvironment("MTG_DATA_DIR");
+    private readonly bool _isSupervised = getEnvironment("DECKFLOW_AGENT_SUPERVISED") == "1";
 
     internal AgentRunState Open(string runId)
     {
@@ -105,6 +106,12 @@ internal sealed class AgentCommandSession(
 
     internal async Task<object?> ImportAsync(Request request, string? authorizationPath, CancellationToken cancellationToken)
     {
+        if (_isSupervised && authorizationPath is not null)
+        {
+            throw new AgentCommandException("The --authorization option for import is unavailable in a supervised session.",
+                AgentErrorCode.ImportNotAuthorized);
+        }
+
         var state = request.State!;
         if (state.RunSpec.Mode != AgentMode.Analyze)
         {
@@ -362,6 +369,12 @@ internal sealed class AgentCommandSession(
 
     internal object Rollback(Request request, Guid expected, Guid target, string? path)
     {
+        if (_isSupervised && path is not null)
+        {
+            throw new AgentCommandException("The --authorization option for rollback is unavailable in a supervised session.",
+                AgentErrorCode.UserAuthorizationRequired);
+        }
+
         request.BaseRevisionId = expected;
         request.RevisionId = target;
         var authorization = ReadRollbackAuthorization(request.State!.RunId, target, path);

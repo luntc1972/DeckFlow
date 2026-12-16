@@ -2,7 +2,7 @@
 
 ## User and model actions
 
-The user launches the supervised session through `launch.sh`, runs `agent init` beforehand, writes and holds the run spec, budget, and authorization files outside the repository, performs authorized imports outside the supervised session, and supplies authorization for authorized rollback. The model may use `status`, `compare`, `observe`, `discover` where permitted, `preview`, `apply`, `reject`, rollback without authorization, and `finish`. The generated prefixes auto-allow those verbs for the supplied run ID. The user reviews each call outside those prefixes and approves only permitted actions for that run.
+The user launches the supervised session through `launch.sh`, runs `agent init` beforehand, writes and holds the run spec, budget, and authorization files outside the repository, performs authorized imports and rollbacks outside the supervised session. The model may use `status`, `compare`, `observe`, `discover` where permitted, `preview`, `apply`, `reject`, rollback without authorization, and `finish`. The generated prefixes auto-allow those verbs for the supplied run ID. The user reviews each call outside those prefixes and approves only permitted actions for that run.
 
 ## Session configuration
 
@@ -20,7 +20,7 @@ Under WSL, forward `MTG_DATA_DIR` to Windows `dotnet.exe` through `WSLENV` (for 
 
 ## Supervised operation required
 
-The permission configuration alone cannot enforce this boundary. Skill frontmatter `allowed-tools` is not a restriction. Bash rules match command spelling and a prefix match does not validate the meaning of flags, arguments, or stdin. A wrapper such as `bash -c` itself matches none of the launcher’s allow prefixes and requires manual approval unless a loaded deny rule blocks it. The wildcard deny for `--authorization` is best-effort. A Read deny rule does not prevent Bash from reading a file. The user must keep manual permission mode and never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Review every call outside the approved prefixes and decline any call that invokes a user-only action or accesses private input files. [Claude Code Bash permissions](https://code.claude.com/docs/en/permissions#what-a-bash-rule-matches)
+The permission configuration alone cannot enforce this boundary. Skill frontmatter `allowed-tools` is not a restriction. Bash rules match command spelling and a prefix match does not validate the meaning of flags, arguments, or stdin. A wrapper such as `bash -c` itself matches none of the launcher’s allow prefixes and requires manual approval unless a loaded deny rule blocks it. The wildcard deny for `--authorization` blocks matching command spellings. The launcher also exports `DECKFLOW_AGENT_SUPERVISED=1` and forwards it to Windows child processes through `WSLENV`. With that flag set, the CLI rejects the parsed authorization option for rollback and import before reading authorization files or import input, charging budget, or changing run state. A Read deny rule does not prevent Bash from reading a file. The user must keep manual permission mode and never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Review every call outside the approved prefixes and decline any call that invokes a user-only action or accesses private input files. [Claude Code Bash permissions](https://code.claude.com/docs/en/permissions#what-a-bash-rule-matches)
 
 Choose “Yes” for one-time approval because “Yes, don't ask again” may add allow rules to the repository’s `.claude/settings.local.json`, and the launcher converts newly saved rules to denies only on the next launch.
 
@@ -41,4 +41,4 @@ The launcher does not scan macOS MDM profiles, Windows registry policy, server-m
 
 User hooks still load. A hook that automatically approves a tool call can bypass manual prompting, so manual mode alone cannot guarantee that the user reviews every otherwise unapproved call.
 
-The CLI cannot tell a user-written rollback authorization from a model-written one. The file contains only `runId` and `targetRevisionId`, which the model knows, and the CLI accepts any readable path, including `/dev/stdin`. The user-only status of rollback with `--authorization` and of `init` rests only on the Bash deny rules and user supervision. Withholding the private directory protects the user's files. The model can still supply its own authorization data to the CLI if it can bypass that boundary. CLI verification of authorization provenance remains open for the CLI owner.
+Run initialization is a user-only action enforced by the Bash deny rules and user supervision. Perform operations using authorization files in a separate user session and keep those files in the private directory.

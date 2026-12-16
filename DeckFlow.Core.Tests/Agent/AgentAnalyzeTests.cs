@@ -226,6 +226,22 @@ public sealed class AgentAnalyzeTests
         }
     }
 
+    [Fact]
+    public async Task Import_SupervisedWithValidAuthorization_RejectsWithoutCharge()
+    {
+        using var fixture = new AgentAnalyzeCommandFixture { Supervised = true };
+        var input = AgentAnalyzeCommandFixture.DeckJson();
+
+        var result = await fixture.ImportAsync(input, fixture.Authorize(input));
+
+        Assert.Equal(AgentCommandExitCodes.Rejected, result.Code);
+        Assert.Equal(nameof(AgentErrorCode.ImportNotAuthorized), result.Output.GetProperty("error").GetProperty("code").GetString());
+        var state = fixture.State;
+        Assert.Empty(state.Reservations);
+        Assert.Empty(state.AnalyzeVersions);
+        Assert.Single(state.RevisionHashes);
+    }
+
     /// <summary>Rejects import paths as untyped input even when the target contains authorized deck JSON.</summary>
     [Fact]
     public async Task Analyze_ImportArbitraryPath_Rejects()

@@ -208,5 +208,6 @@ if [[ -n ${CLAUDE_CONFIG_DIR:-} ]]; then
     export CLAUDE_CONFIG_DIR=$claude_config_dir
 fi
 export DECKFLOW_AGENT_RUN_ID=$run_id
-export WSLENV="${WSLENV:+$WSLENV:}DECKFLOW_AGENT_RUN_ID/w"
+export DECKFLOW_AGENT_SUPERVISED=1
+export WSLENV="${WSLENV:+$WSLENV:}DECKFLOW_AGENT_RUN_ID/w:DECKFLOW_AGENT_SUPERVISED/w"
 exec claude "${claude_args[@]}"
