@@ -115,6 +115,27 @@ public sealed class PacketBracketRestoreTests
         Assert.Contains("The stored bracket \"Unknown bracket\" could not be matched.", model.BracketRestoreNotice);
     }
 
+    /// <summary>Preserves both bracket notices when the archived comparison response is truncated.</summary>
+    [Fact]
+    public async Task DeckComparisonUpload_TruncatedResponse_ReturnsBothBracketNoticesWithError()
+    {
+        using var stream = new MemoryStream();
+        var upload = CreateUpload(stream, new Dictionary<string, string>
+        {
+            ["01-request-context.txt"] = "deck_a_bracket: Optimized\ndeck_b_bracket: cEDH\n",
+            ["40-deck-comparison-response.json"] = """{"deck_comparison":{"deck_a_name":"Atraxa Blink","deck_b_name":"Partn""",
+        });
+        var controller = CreatePacketController(new StubDeckAnalysisPacketService());
+        var result = Assert.IsType<ViewResult>(controller.DeckComparisonUpload(upload));
+        var model = Assert.IsType<DeckComparisonViewModel>(result.Model);
+
+        Assert.Equal("The uploaded zip contains an incomplete response payload. Re-export from the originating session or paste a fresh response.", model.ErrorMessage);
+        Assert.Null(model.ComparisonResponse);
+        Assert.Contains("old bracket name \"Optimized\"", model.BracketRestoreNotice);
+        Assert.Contains("old cEDH target is now Unlimited", model.BracketRestoreNotice);
+        Assert.Contains(model.BracketRestoreNotice!, WebUtility.HtmlDecode(await RenderAsync(result)));
+    }
+
     /// <summary>Restores the renamed tier with either Primer flag setting and rebuilds only with the flag off.</summary>
     [Theory]
     [InlineData(false)]

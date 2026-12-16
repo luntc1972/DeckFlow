@@ -656,14 +656,16 @@ public sealed class DeckPacketController : DeckToolControllerBase
         }
 
         var request = new DeckComparisonRequest();
+        string? deckANotice = null;
+        string? deckBNotice = null;
         try
         {
             using var stream = zipFile.OpenReadStream();
             var restored = PacketArtifactStore.LoadComparisonFromZip(stream, request);
+            deckANotice = restored.DeckABracketNotice;
+            deckBNotice = restored.DeckBBracketNotice;
             request.NormalizeDeckSources();
 
-            var deckANotice = restored.DeckABracketNotice;
-            var deckBNotice = restored.DeckBBracketNotice;
             var comparisonResponse = string.IsNullOrWhiteSpace(request.ComparisonResponseJson)
                 ? null
                 : DeckComparisonService.ParseComparisonResponse(request.ComparisonResponseJson);
@@ -688,15 +690,12 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 }
             }
 
-            var bracketNotice = deckANotice is null ? deckBNotice
-                : deckBNotice is null ? deckANotice
-                : $"{deckANotice} {deckBNotice}";
             return View("DeckComparison", new DeckComparisonViewModel
             {
                 ActiveTab = DeckPageTab.DeckComparison,
                 Request = request,
                 ComparisonResponse = comparisonResponse,
-                BracketRestoreNotice = bracketNotice,
+                BracketRestoreNotice = GetBracketRestoreNotice(),
                 InputSummary = restored.InputSummary,
                 DeckAListText = restored.DeckAListText,
                 DeckBListText = restored.DeckBListText,
@@ -716,6 +715,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
             {
                 ActiveTab = DeckPageTab.DeckComparison,
                 Request = new DeckComparisonRequest(),
+                BracketRestoreNotice = GetBracketRestoreNotice(),
                 ErrorMessage = errorMessage
             });
         }
@@ -728,6 +728,10 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 ErrorMessage = "The uploaded file is not a valid .zip archive."
             });
         }
+
+        string? GetBracketRestoreNotice() => deckANotice is null ? deckBNotice
+            : deckBNotice is null ? deckANotice
+            : $"{deckANotice} {deckBNotice}";
     }
 
     /// <summary>
