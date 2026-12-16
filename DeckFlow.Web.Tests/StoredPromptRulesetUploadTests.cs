@@ -150,6 +150,23 @@ public sealed class StoredPromptRulesetUploadTests
         Assert.DoesNotContain(BannerId, html);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(EarlierRulesetId)]
+    public async Task DeckComparisonUpload_StaleFollowUpOnly_ShowsBannerAndDisablesFollowUpCopy(string? storedId)
+    {
+        var result = UploadComparison(storedId, includeStoredPrompts: false, includeFollowUpOnly: true);
+        var model = Assert.IsType<DeckComparisonViewModel>(result.Model);
+        Assert.Null(model.ErrorMessage);
+        Assert.Equal("Archived follow-up prompt", model.FollowUpPromptText);
+        AssertRulesetState(model.StalePromptRuleset, storedId, isStale: true);
+
+        var html = await RenderAsync(model, result.ViewName!);
+
+        Assert.Contains(BannerId, html);
+        AssertCopyDisabled(html, "comparison-follow-up-prompt-output");
+    }
+
     [Fact]
     public async Task DeckPrimerUpload_WithoutStoredPrompt_OmitsStaleBanner()
     {
@@ -164,7 +181,10 @@ public sealed class StoredPromptRulesetUploadTests
         Assert.DoesNotContain(BannerId, html);
     }
 
-    private static ViewResult UploadComparison(string? storedId, bool includeStoredPrompts = true)
+    private static ViewResult UploadComparison(
+        string? storedId,
+        bool includeStoredPrompts = true,
+        bool includeFollowUpOnly = false)
     {
         var controller = new DeckPacketController(
             new StubDeckAnalysisPacketService(),
@@ -189,6 +209,10 @@ public sealed class StoredPromptRulesetUploadTests
             entries["20-comparison-context.txt"] = "Archived comparison context";
             entries["30-comparison-prompt.txt"] = "Archived comparison prompt";
             entries["31-comparison-schema.json"] = "{}";
+        }
+
+        if (includeStoredPrompts || includeFollowUpOnly)
+        {
             entries["32-comparison-follow-up-prompt.txt"] = "Archived follow-up prompt";
         }
 
