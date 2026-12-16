@@ -105,6 +105,8 @@ assert printed == json.loads(Path(settings_path).read_text(encoding="utf-8"))
 deny = printed["permissions"]["deny"]
 assert f"Read(/{private_dir}/**)" in deny
 assert f"Bash(*{private_dir}*)" in deny
+assert "Bash(*DECKFLOW_AGENT_API_KEY*)" in deny
+assert "Bash(*agent-api.key*)" in deny
 assert "ask" not in printed["permissions"]
 PY
 then
@@ -112,6 +114,40 @@ then
 else
     fail 'dry run prints manual Claude argv, no CLAUDE_CONFIG_DIR override, and private-directory denies'
 fi
+
+key_sentinel=boundary-api-key-sentinel
+DECKFLOW_AGENT_API_KEY=$key_sentinel test_rejection 'launcher rejects an exported API key' \
+    'Unset DECKFLOW_AGENT_API_KEY and put the key in <private-dir>/agent-api.key instead.' "$run_id" --private-dir "$private_dir"
+if grep -Fq -- "$key_sentinel" "$work_dir/launch.log"; then
+    fail 'exported API key rejection omits the key value'
+else
+    pass 'exported API key rejection omits the key value'
+fi
+DECKFLOW_AGENT_API_KEY= test_rejection 'launcher rejects an empty exported API key' \
+    'Unset DECKFLOW_AGENT_API_KEY and put the key in <private-dir>/agent-api.key instead.' "$run_id" --private-dir "$private_dir"
+
+key_file=$private_dir/agent-api.key
+printf '%s\n' "$key_sentinel" > "$key_file"
+chmod 0600 -- "$key_file"
+if DECKFLOW_AGENT_API_URL=https://example.invalid bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/key-dry-run" &&
+    grep -Fxq -- "DECKFLOW_AGENT_API_KEY_FILE=$key_file" "$work_dir/key-dry-run" &&
+    grep -Fxq -- 'WSLENV adds DECKFLOW_AGENT_API_KEY_FILE/p' "$work_dir/key-dry-run" &&
+    grep -Fxq -- 'WSLENV adds DECKFLOW_AGENT_API_URL/w' "$work_dir/key-dry-run" &&
+    ! grep -Fq -- "$key_sentinel" "$work_dir/key-dry-run"; then
+    pass 'dry run reports the private key file and WSLENV entries without exposing the key'
+else
+    fail 'dry run reports the private key file and WSLENV entries without exposing the key'
+fi
+chmod 0644 -- "$key_file"
+test_rejection 'launcher rejects group or other key file permissions' \
+    "$key_file must have no group or other permissions." "$run_id" --private-dir "$private_dir"
+mv -- "$key_file" "$private_dir/key-target"
+chmod 0600 -- "$private_dir/key-target"
+ln -s -- "$private_dir/key-target" "$key_file"
+test_rejection 'launcher rejects a symlink key file' \
+    "$key_file must not be a symlink." "$run_id" --private-dir "$private_dir"
+rm -- "$key_file" "$private_dir/key-target"
+
 fake_home=$work_dir/fake-home
 # Simulate a resolved Windows mount path without requiring a writable drive mount.
 mixed_private_dir=/mnt/c/DeckFlow-Private/MixedCase

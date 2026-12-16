@@ -81,6 +81,41 @@ public sealed class AgentToolRunnerTests : IDisposable
         Assert.DoesNotContain(Secret, _stdout.ToString() + _stderr);
     }
 
+    [Fact]
+    public async Task RunAsync_ProdKeyFile_UsesFileKeyAndRedactsIt()
+    {
+        _missingKey = true;
+        var path = Path.Combine(_directory, "agent-api.key");
+        await File.WriteAllTextAsync(path, $" {Secret}\n");
+        var runner = Runner(name => name == CategoryKnowledgeApiEnvironment.KeyFileEnvVar ? path : GetEnv(name));
+        var invocation = Invocation() with { KnowledgeSource = AgentKnowledgeSource.Prod };
+
+        var exit = await runner.RunAsync(invocation,
+            (_, _) => Task.FromResult(new AgentToolOutcome(new { Key = Secret }, null, [], null)));
+
+        Assert.Equal(0, exit);
+        Assert.Equal(Secret, _options?.Api?.ApiKey);
+        Assert.Contains("[redacted]", _stdout.ToString());
+        Assert.DoesNotContain(Secret, _stdout.ToString() + _stderr);
+    }
+
+    [Fact]
+    public async Task RunAsync_OversizedProdKeyFile_ReportsKnowledgeUnavailable()
+    {
+        _missingKey = true;
+        var path = Path.Combine(_directory, "agent-api.key");
+        await File.WriteAllTextAsync(path, Secret.PadRight(4097));
+        var runner = Runner(name => name == CategoryKnowledgeApiEnvironment.KeyFileEnvVar ? path : GetEnv(name));
+        var invocation = Invocation() with { KnowledgeSource = AgentKnowledgeSource.Prod };
+
+        var exit = await runner.RunAsync(invocation, Success);
+
+        Assert.Equal(3, exit);
+        AssertError("knowledge-unavailable", CategoryKnowledgeApiEnvironment.KeyFileEnvVar);
+        Assert.Null(_options);
+        Assert.DoesNotContain(Secret, _stdout.ToString() + _stderr);
+    }
+
     [Theory]
     [InlineData("diff")]
     [InlineData("compare")]

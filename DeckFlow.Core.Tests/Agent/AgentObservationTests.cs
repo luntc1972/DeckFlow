@@ -30,6 +30,24 @@ public sealed class AgentObservationTests : IDisposable
     private readonly string _runId = Guid.NewGuid().ToString("D");
 
     [Fact]
+    public async Task ObserveCommanderCategoriesAsync_OversizedProdKeyFile_ReportsKnowledgeUnavailable()
+    {
+        var store = CreateRun(AgentProvider.ProductionCategories);
+        var keyFile = Path.Combine(_root, "agent-api.key");
+        await File.WriteAllTextAsync(keyFile, FakeApiKey.PadRight(4097));
+        var session = new AgentObservationSession(store, _runId, _root, _root, _clock,
+            name => name == CategoryKnowledgeApiEnvironment.KeyFileEnvVar ? keyFile : null);
+
+        var result = await session.ObserveCommanderCategoriesAsync(AgentKnowledgeSource.Prod, "Atraxa");
+
+        Assert.Equal(AgentErrorCode.ObservationFailed, result.Error);
+        Assert.Equal(AgentEvidenceStatus.Unavailable, result.Value!.Status);
+        Assert.Contains(result.Value!.Warnings,
+            warning => warning.Contains(CategoryKnowledgeApiEnvironment.KeyFileEnvVar, StringComparison.Ordinal));
+        Assert.DoesNotContain(FakeApiKey, JsonSerializer.Serialize(result));
+    }
+
+    [Fact]
     public async Task Observe_ProdFailureInFirstProcess_HealthPersists()
     {
         var first = CreateRun(AgentProvider.ProductionCategories);
