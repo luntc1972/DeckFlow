@@ -104,7 +104,7 @@ public sealed class DeckAnalysisViewModel
         = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Gets a warning surfaced when the user's deck import succeeded but with caveats worth flagging.
+    /// Gets a warning about deck import or a notice about the restored Commander bracket.
     /// </summary>
     public string? ImportWarning { get; init; }
 

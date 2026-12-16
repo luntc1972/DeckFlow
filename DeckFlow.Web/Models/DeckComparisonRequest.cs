@@ -123,10 +123,13 @@ public sealed class DeckComparisonRequest
         set => _deckBBracket = value ?? string.Empty;
     }
 
+    /// <summary>Gets or sets the numeric target Commander bracket for deck A.</summary>
     public int? DeckABracketTier { get; set; }
 
+    /// <summary>Gets or sets the numeric target Commander bracket for deck B.</summary>
     public int? DeckBBracketTier { get; set; }
 
+    /// <summary>Gets or sets the Commander ruleset ID associated with the bracket fields.</summary>
     public string? CommanderRulesetId { get; set; }
 
     /// <summary>

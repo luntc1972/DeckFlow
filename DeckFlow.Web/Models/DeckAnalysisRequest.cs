@@ -172,8 +172,10 @@ public sealed class DeckAnalysisRequest
         set => _targetCommanderBracket = value ?? string.Empty;
     }
 
+    /// <summary>Gets or sets the numeric target Commander bracket.</summary>
     public int? TargetCommanderBracketTier { get; set; }
 
+    /// <summary>Gets or sets the Commander ruleset ID associated with the bracket fields.</summary>
     public string? CommanderRulesetId { get; set; }
 
     /// <summary>

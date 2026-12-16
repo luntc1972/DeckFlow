@@ -90,10 +90,13 @@ public sealed class DeckPrimerRequest
         set => _targetCommanderBracket = value ?? string.Empty;
     }
 
+    /// <summary>Gets or sets the numeric target Commander bracket.</summary>
     public int? TargetCommanderBracketTier { get; set; }
 
+    /// <summary>Gets or sets the Commander ruleset ID associated with the bracket fields.</summary>
     public string? CommanderRulesetId { get; set; }
 
+    /// <summary>Gets or sets whether the user specified cEDH intent.</summary>
     public bool CedhIntent { get; set; }
 
     /// <summary>

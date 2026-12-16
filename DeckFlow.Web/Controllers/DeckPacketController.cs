@@ -361,10 +361,11 @@ public sealed class DeckPacketController : DeckToolControllerBase
         }
 
         var request = new DeckAnalysisRequest();
+        string? bracketNotice = null;
         try
         {
             await using var stream = zipFile.OpenReadStream();
-            PacketArtifactStore.LoadFromZip(stream, request);
+            bracketNotice = PacketArtifactStore.LoadFromZip(stream, request);
             var result = await _deckAnalysisPacketService.BuildAsync(request, HttpContext.RequestAborted);
             if (result.Score is not null)
             {
@@ -396,7 +397,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 WinConMap = result.WinConMap,
                 SetUpgradeResponse = result.SetUpgradeResponse,
                 SetUpgradeCardText = result.SetUpgradeCardText ?? EmptySetUpgradeCardText,
-                ImportWarning = result.ImportWarning,
+                ImportWarning = bracketNotice is null ? result.ImportWarning : $"{bracketNotice} {result.ImportWarning}".TrimEnd(),
             });
         }
         catch (InvalidOperationException exception)
@@ -408,6 +409,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckAnalysis,
                 CommandZoneAwarenessEnabled = IsCommandZoneAwarenessEnabled(),
                 Request = new DeckAnalysisRequest(),
+                ImportWarning = bracketNotice,
                 ErrorMessage = errorMessage
             });
         }
@@ -660,38 +662,41 @@ public sealed class DeckPacketController : DeckToolControllerBase
             var restored = PacketArtifactStore.LoadComparisonFromZip(stream, request);
             request.NormalizeDeckSources();
 
-            // Partial-zip case: response JSON not yet present (user downloaded
-            // mid-workflow). Render the form on the WorkflowStep the loader
-            // resolved (1 = re-paste decks, 2 = decks restored, ready to
-            // regenerate). ComparisonResponse stays null so Step 3 doesn't render.
-            if (string.IsNullOrWhiteSpace(request.ComparisonResponseJson))
+            var deckANotice = restored.DeckABracketNotice;
+            var deckBNotice = restored.DeckBBracketNotice;
+            var comparisonResponse = string.IsNullOrWhiteSpace(request.ComparisonResponseJson)
+                ? null
+                : DeckComparisonService.ParseComparisonResponse(request.ComparisonResponseJson);
+            if (comparisonResponse is not null)
             {
-                return View("DeckComparison", new DeckComparisonViewModel
+                request.DeckAName = comparisonResponse.DeckAName;
+                request.DeckBName = comparisonResponse.DeckBName;
+                if (request.DeckABracketTier is null && deckANotice is null)
                 {
-                    ActiveTab = DeckPageTab.DeckComparison,
-                    Request = request,
-                    InputSummary = restored.InputSummary,
-                    DeckAListText = restored.DeckAListText,
-                    DeckBListText = restored.DeckBListText,
-                    DeckAComboText = restored.DeckAComboText,
-                    DeckBComboText = restored.DeckBComboText,
-                    ComparisonContextText = restored.ComparisonContextText,
-                    ComparisonPromptText = restored.ComparisonPromptText,
-                    ComparisonSchemaJson = restored.ComparisonSchemaJson,
-                    FollowUpPromptText = restored.FollowUpPromptText
-                });
+                    var (tier, notice) = PacketBracketResolver.ResolveComparisonLabel(comparisonResponse.DeckABracket);
+                    request.DeckABracket = tier?.Name ?? string.Empty;
+                    request.DeckABracketTier = tier?.Number;
+                    deckANotice = notice;
+                }
+
+                if (request.DeckBBracketTier is null && deckBNotice is null)
+                {
+                    var (tier, notice) = PacketBracketResolver.ResolveComparisonLabel(comparisonResponse.DeckBBracket);
+                    request.DeckBBracket = tier?.Name ?? string.Empty;
+                    request.DeckBBracketTier = tier?.Number;
+                    deckBNotice = notice;
+                }
             }
 
-            var comparisonResponse = DeckComparisonService.ParseComparisonResponse(request.ComparisonResponseJson);
-            request.DeckAName = comparisonResponse.DeckAName;
-            request.DeckBName = comparisonResponse.DeckBName;
-            request.DeckABracket = comparisonResponse.DeckABracket;
-            request.DeckBBracket = comparisonResponse.DeckBBracket;
+            var bracketNotice = deckANotice is null ? deckBNotice
+                : deckBNotice is null ? deckANotice
+                : $"{deckANotice} {deckBNotice}";
             return View("DeckComparison", new DeckComparisonViewModel
             {
                 ActiveTab = DeckPageTab.DeckComparison,
                 Request = request,
                 ComparisonResponse = comparisonResponse,
+                BracketRestoreNotice = bracketNotice,
                 InputSummary = restored.InputSummary,
                 DeckAListText = restored.DeckAListText,
                 DeckBListText = restored.DeckBListText,

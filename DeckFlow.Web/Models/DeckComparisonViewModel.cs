@@ -25,6 +25,9 @@ public sealed class DeckComparisonViewModel
     /// </summary>
     public string? ErrorMessage { get; init; }
 
+    /// <summary>Gets the notice explaining any legacy or unmatched bracket on upload.</summary>
+    public string? BracketRestoreNotice { get; init; }
+
     /// <summary>
     /// Gets a short human-readable summary of the two deck inputs shown after Step 1.
     /// </summary>

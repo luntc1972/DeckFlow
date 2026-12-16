@@ -162,6 +162,11 @@ Deck B ([DECK B NAME]):
     <div class="error-banner" role="alert">@Model.ErrorMessage</div>
 }
 
+@if (!string.IsNullOrWhiteSpace(Model.BracketRestoreNotice))
+{
+    <div class="warning-banner" role="status">@Model.BracketRestoreNotice</div>
+}
+
 <div class="info-banner">
     Follow the steps in order: enter both decks, generate the comparison packet, paste <code>30-comparison-prompt.txt</code> into your AI, then paste the returned <code>deck_comparison</code> JSON into Step 3.
 </div>

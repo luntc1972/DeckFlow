@@ -65,7 +65,7 @@ public sealed class DeckPrimerViewModel
     public string? TimingSummary { get; init; }
 
     /// <summary>
-    /// Gets a warning surfaced when the user's deck import succeeded with caveats.
+    /// Gets a warning about deck import or a notice about the restored Commander bracket.
     /// </summary>
     public string? ImportWarning { get; init; }
 }
