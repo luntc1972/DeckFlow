@@ -15,10 +15,10 @@ public sealed class AnalysisToolTests
         using var fixture = new AnalysisFixture();
         var question = AnalysisQuestionCatalog.AllQuestions[0].Id;
         var secondQuestion = AnalysisQuestionCatalog.AllQuestions[1].Id;
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket cedh --ai-platform {platform} --question {question} --question {secondQuestion} --card \"Sol Ring\" --card \"Mana Vault\" --budget 75 --export-format moxfield --strategy-notes \"Fast combo\" --meta-notes \"Blue pods\""));
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket Unlimited --ai-platform {platform} --question {question} --question {secondQuestion} --card \"Sol Ring\" --card \"Mana Vault\" --budget 75 --export-format moxfield --strategy-notes \"Fast combo\" --meta-notes \"Blue pods\""));
         var request = Assert.IsType<DeckAnalysisRequest>(fixture.Request);
         Assert.Equal(2, request.WorkflowStep);
-        Assert.Equal(CommanderBracketCatalog.Find("cedh")!.Value, request.TargetCommanderBracket);
+        Assert.Equal("Unlimited", request.TargetCommanderBracket);
         Assert.Equal(key, request.TargetAiPlatform);
         Assert.Equal(DeckInputSource.PasteText, request.DeckInputSource);
         Assert.Equal("1 Sol Ring", request.DeckText);
@@ -44,7 +44,7 @@ public sealed class AnalysisToolTests
     {
         using var fixture = new AnalysisFixture();
         var known = AnalysisQuestionCatalog.AllQuestions[0].Id;
-        Assert.Equal(4, await fixture.InvokeAsync($"--bracket cedh --question {known} --question bad-one --question bad-two"));
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket Unlimited --question {known} --question bad-one --question bad-two"));
         AssertError(fixture, "input", "bad-one");
         AssertError(fixture, "input", "bad-two");
         Assert.Null(fixture.Request);
@@ -55,19 +55,40 @@ public sealed class AnalysisToolTests
     {
         using var fixture = new AnalysisFixture();
         var question = AnalysisQuestionCatalog.AllQuestions[0].Id.ToUpperInvariant();
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket cedh --question \" {question} \" --question {question}"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket Unlimited --question \" {question} \" --question {question}"));
         Assert.Equal(AnalysisQuestionCatalog.NormalizeSelections([question]), fixture.Request!.SelectedAnalysisQuestions);
     }
 
-    [Fact]
-    public async Task Analysis_UnknownBracket_Exit4InputListsValidValues()
+    [Theory]
+    [InlineData("1", "Exhibition")]
+    [InlineData("2", "Battlecruiser")]
+    [InlineData("3", "Clash")]
+    [InlineData("4", "High-Power")]
+    [InlineData("5", "Unlimited")]
+    [InlineData("exhibition", "Exhibition")]
+    [InlineData("hIgH-pOwEr", "High-Power")]
+    [InlineData("unlimited", "Unlimited")]
+    public async Task Analysis_TierNumberOrCurrentName_MapsCanonicalBracket(string bracket, string expected)
     {
         using var fixture = new AnalysisFixture();
-        Assert.Equal(4, await fixture.InvokeAsync("--bracket invalid --question general"));
-        foreach (var bracket in CommanderBracketCatalog.Options)
-        {
-            AssertError(fixture, "input", bracket.Value);
-        }
+        var question = AnalysisQuestionCatalog.AllQuestions[0].Id;
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket {bracket} --question {question}"));
+        var request = Assert.IsType<DeckAnalysisRequest>(fixture.Request);
+        Assert.Equal(expected, request.TargetCommanderBracket);
+    }
+
+    [Theory]
+    [InlineData("Core")]
+    [InlineData("Upgraded")]
+    [InlineData("Optimized")]
+    [InlineData("cEDH")]
+    [InlineData("invalid")]
+    [InlineData("6")]
+    public async Task Analysis_InvalidBracket_Exit4InputListsValidValues(string bracket)
+    {
+        using var fixture = new AnalysisFixture();
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket {bracket} --question general"));
+        AssertError(fixture, "input", "Unknown bracket. Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).");
         Assert.Null(fixture.Request);
     }
 
@@ -79,7 +100,7 @@ public sealed class AnalysisToolTests
     {
         using var fixture = new AnalysisFixture();
         fixture.Result = fixture.Result with { DecklistText = decklist, ImportWarning = "private deck" };
-        Assert.Equal(4, await fixture.InvokeAsync($"--bracket cedh --question {AnalysisQuestionCatalog.AllQuestions[0].Id}"));
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket Unlimited --question {AnalysisQuestionCatalog.AllQuestions[0].Id}"));
         AssertError(fixture, "tool-error", "private deck");
     }
 
@@ -88,7 +109,7 @@ public sealed class AnalysisToolTests
     {
         using var fixture = new AnalysisFixture();
         fixture.Result = fixture.Result with { ImportWarning = "partial import" };
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket cedh --question {AnalysisQuestionCatalog.AllQuestions[0].Id}"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket Unlimited --question {AnalysisQuestionCatalog.AllQuestions[0].Id}"));
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());
         Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal("partial import", json.RootElement.GetProperty("warnings")[0].GetString());
@@ -99,7 +120,7 @@ public sealed class AnalysisToolTests
     public async Task Analysis_PublicUrl_RoutesDeckSource()
     {
         using var fixture = new AnalysisFixture();
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket cedh --question {AnalysisQuestionCatalog.AllQuestions[0].Id}", "https://moxfield.com/decks/example"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket Unlimited --question {AnalysisQuestionCatalog.AllQuestions[0].Id}", "https://moxfield.com/decks/example"));
         Assert.Equal(DeckInputSource.PublicUrl, fixture.Request!.DeckInputSource);
         Assert.Equal("https://moxfield.com/decks/example", fixture.Request.DeckUrl);
         Assert.Equal(string.Empty, fixture.Request.DeckText);

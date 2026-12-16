@@ -16,9 +16,13 @@ internal static class AgentToolOptions
     internal static string PlatformKey(string? value) =>
         value == "chatgpt" ? AiPlatform.ChatGpt.Key : AiPlatform.Claude.Key;
 
-    internal static CommanderBracketOption RequireBracket(string? value) =>
-        CommanderBracketCatalog.Find(value)
-        ?? throw new AgentToolInputException($"Unknown bracket. Valid values: {string.Join(", ", CommanderBracketCatalog.Options.Select(option => option.Value))}.");
+    internal static CommanderBracketOption RequireBracket(string? value)
+    {
+        var bracket = value is [>= '1' and <= '5']
+            ? CommanderBracketCatalog.FindByNumber(value[0] - '0')
+            : CommanderBracketCatalog.Find(value);
+        return bracket ?? throw new AgentToolInputException($"Unknown bracket. Valid values: {string.Join(", ", CommanderBracketCatalog.Options.Select(option => $"{option.Number} ({option.Value})"))}.");
+    }
 
     internal static (AgentDeckInput A, AgentDeckInput B) ParseDeckPair(
         string a, string b, TextReader stdin, string nameA = "--deck-a", string nameB = "--deck-b")

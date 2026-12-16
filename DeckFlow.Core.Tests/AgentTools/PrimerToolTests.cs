@@ -8,15 +8,15 @@ namespace DeckFlow.Core.Tests.AgentTools;
 public sealed class PrimerToolTests
 {
     [Theory]
-    [InlineData("chatgpt", "ChatGPT")]
-    [InlineData("claude", "Claude")]
-    public async Task Primer_BuildsRequestWithBracketValueAndPlatform(string option, string key)
+    [InlineData("chatgpt", "ChatGPT", "5")]
+    [InlineData("claude", "Claude", "uNLImITEd")]
+    public async Task Primer_BuildsRequestWithBracketValueAndPlatform(string option, string key, string bracket)
     {
         using var fixture = new PrimerFixture();
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket cedh --ai-platform {option} --format Commander --deck-name Test"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket {bracket} --ai-platform {option} --format Commander --deck-name Test"));
         var request = Assert.IsType<DeckPrimerRequest>(fixture.Request);
         Assert.Equal(1, request.WorkflowStep);
-        Assert.Equal(CommanderBracketCatalog.Find("cedh")!.Value, request.TargetCommanderBracket);
+        Assert.Equal("Unlimited", request.TargetCommanderBracket);
         Assert.Equal(key, request.TargetAiPlatform);
         Assert.Equal(DeckInputSource.PasteText, request.DeckInputSource);
         Assert.Equal("1 Sol Ring", request.DeckText);
@@ -37,7 +37,7 @@ public sealed class PrimerToolTests
     public async Task Primer_PacketFromSelectedPlatform(string option, string expected)
     {
         using var fixture = new PrimerFixture();
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket cEDH {option}"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket Unlimited {option}"));
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());
         Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal(expected, json.RootElement.GetProperty("packet").GetString());
@@ -48,19 +48,19 @@ public sealed class PrimerToolTests
     {
         using var fixture = new PrimerFixture();
         fixture.Result = fixture.Result with { PromptTextsByPlatform = new Dictionary<string, string>() };
-        Assert.Equal(4, await fixture.InvokeAsync("--bracket cEDH"));
+        Assert.Equal(4, await fixture.InvokeAsync("--bracket Unlimited"));
         AssertError(fixture, "tool-error", "platform not enabled");
     }
 
-    [Fact]
-    public async Task Primer_UnknownBracket_Exit4InputListsValidValues()
+    [Theory]
+    [InlineData("Optimized")]
+    [InlineData("cEDH")]
+    [InlineData("invalid")]
+    public async Task Primer_InvalidBracket_Exit4InputListsValidValues(string bracket)
     {
         using var fixture = new PrimerFixture();
-        Assert.Equal(4, await fixture.InvokeAsync("--bracket invalid"));
-        foreach (var bracket in CommanderBracketCatalog.Options)
-        {
-            AssertError(fixture, "input", bracket.Value);
-        }
+        Assert.Equal(4, await fixture.InvokeAsync($"--bracket {bracket}"));
+        AssertError(fixture, "input", "Unknown bracket. Valid values: 1 (Exhibition), 2 (Battlecruiser), 3 (Clash), 4 (High-Power), 5 (Unlimited).");
         Assert.Null(fixture.Request);
     }
 
@@ -72,7 +72,7 @@ public sealed class PrimerToolTests
     {
         using var fixture = new PrimerFixture();
         fixture.Result = fixture.Result with { ImportWarning = "import failed", DecklistText = decklist };
-        Assert.Equal(4, await fixture.InvokeAsync("--bracket cEDH"));
+        Assert.Equal(4, await fixture.InvokeAsync("--bracket Unlimited"));
         AssertError(fixture, "tool-error", "import failed");
     }
 
@@ -81,7 +81,7 @@ public sealed class PrimerToolTests
     {
         using var fixture = new PrimerFixture();
         fixture.Result = fixture.Result with { ImportWarning = "partial import" };
-        Assert.Equal(0, await fixture.InvokeAsync("--bracket cEDH"));
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket Unlimited"));
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());
         Assert.True(json.RootElement.GetProperty("ok").GetBoolean());
         Assert.Equal("partial import", json.RootElement.GetProperty("warnings")[0].GetString());
@@ -92,7 +92,7 @@ public sealed class PrimerToolTests
     public async Task Primer_PublicUrl_RoutesDeckSource()
     {
         using var fixture = new PrimerFixture();
-        Assert.Equal(0, await fixture.InvokeAsync("--bracket cEDH", "https://moxfield.com/decks/example"));
+        Assert.Equal(0, await fixture.InvokeAsync("--bracket Unlimited", "https://moxfield.com/decks/example"));
         Assert.Equal(DeckInputSource.PublicUrl, fixture.Request!.DeckInputSource);
         Assert.Equal("https://moxfield.com/decks/example", fixture.Request.DeckUrl);
         Assert.Equal(string.Empty, fixture.Request.DeckText);
