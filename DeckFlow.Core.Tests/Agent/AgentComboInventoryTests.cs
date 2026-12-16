@@ -529,6 +529,49 @@ public sealed class AgentComboInventoryTests : IDisposable
         Assert.Null(store.Finish(runId, revisionId).Error);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ObserveSpellbookAsync_IncludedVariantTemplates_PreservesDependenciesAndGatesPackageVerification(
+        bool requiresTemplates)
+    {
+        var requirementsProperty = requiresTemplates
+            ? """
+              , "requires": [
+                {"template": {"name": "Additional artifact"}, "quantity": 1},
+                {"template": {"name": "Creature outlet"}, "quantity": 1}
+              ]
+              """
+            : "";
+        var response = $$$"""
+            {
+              "results": {
+                "included": [
+                  {
+                    "id": "variant",
+                    "uses": [{"card": {"name": "Sol Ring"}, "quantity": 1}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}]{{{requirementsProperty}}}
+                  }
+                ]
+              }
+            }
+            """;
+        var combos = await ParseSpellbookResponseAsync(response);
+        var parsed = Assert.IsType<AgentComboPath>(Assert.Single(combos.IncludedCombos).InventoryDetails);
+        string[] expectedTemplates = requiresTemplates ? ["Additional artifact", "Creature outlet"] : [];
+        Assert.Equal(expectedTemplates, parsed.RequiredTemplates);
+        Assert.Equal(requiresTemplates, parsed.HasTemplateDependencies);
+
+        var card = Piece("Sol Ring");
+        var spec = SpecWithPackage("required", true, Quantity(card));
+        var (evidence, _, _, _) = await ObserveInventoryAsync(spec, [card], combos);
+
+        var inventory = Assert.IsType<AgentComboInventory>(evidence.ComboInventory);
+        Assert.Single(inventory.Included);
+        string[] expectedBlockers = requiresTemplates ? ["required"] : [];
+        Assert.Equal(expectedBlockers, inventory.RequiredPackageBlockers);
+    }
+
     private static AgentComboInventory Inventory(
         IReadOnlyList<AgentComboPath> included,
         IReadOnlyList<AgentComboPath>? almost = null,

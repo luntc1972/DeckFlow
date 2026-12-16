@@ -109,6 +109,53 @@ public sealed class CommanderSpellbookServiceTests
         Assert.Equal(expectedCount, combo.TemplateRequirementCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParseResponse_TwoCardComboPastDisplayCap_OnlyIncludesVariantWithoutTemplate(bool requiresTemplate)
+    {
+        const string fillerVariant = """
+            {
+              "uses": [{"card": {"name": "Sol Ring"}}, {"card": {"name": "Island"}}, {"card": {"name": "Forest"}}],
+              "produces": [{"feature": {"name": "Infinite untaps"}}]
+            }
+            """;
+        var requirementsProperty = requiresTemplate
+            ? """, "requires": [{"template": {"name": "Additional permanent"}, "quantity": 1}]"""
+            : "";
+        var json = $$$"""
+            {
+              "results": {
+                "included": [
+                  {{{string.Join(", ", Enumerable.Repeat(fillerVariant, 20))}}},
+                  {
+                    "uses": [{"card": {"name": "Isochron Scepter"}}, {"card": {"name": "Dramatic Reversal"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}]{{{requirementsProperty}}}
+                  }
+                ]
+              }
+            }
+            """;
+
+        var result = CommanderSpellbookService.ParseResponse(
+            json, ["Sol Ring", "Island", "Forest", "Isochron Scepter", "Dramatic Reversal"]);
+
+        Assert.NotNull(result);
+        Assert.Equal(20, result.IncludedCombos.Count);
+        Assert.NotNull(result.Truncation);
+        Assert.Equal(21, result.Truncation.IncludedTotal);
+        var twoCardCombos = result.TwoCardCombos;
+        Assert.NotNull(twoCardCombos);
+        if (requiresTemplate)
+        {
+            Assert.Empty(twoCardCombos);
+        }
+        else
+        {
+            Assert.Equal(["Isochron Scepter", "Dramatic Reversal"], Assert.Single(twoCardCombos).CardNames);
+        }
+    }
+
     [Fact]
     public async Task ParseVariants_PopularityAndManaValueNeeded_Parsed()
     {
