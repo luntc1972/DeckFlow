@@ -17,7 +17,7 @@ agent rollback <runId> <expectedCurrentRevisionId> <targetRevisionId> [--authori
 agent finish <runId>
 ```
 
-`init`, both of its file arguments, `import` and its authorization argument, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. Finish selects from stored evidence.
+`init`, both of its file arguments, `import` and its authorization argument, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. A supplied rollback authorization file must be readable JSON with matching `runId` and `targetRevisionId`. Failure returns `UserAuthorizationRequired` without charging budget or changing run state. Rollback without the option uses the ordinary budget and deadline checks. Finish selects from stored evidence.
 
 ## Observation tools
 

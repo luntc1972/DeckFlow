@@ -652,23 +652,30 @@ internal sealed class AgentCommandSession(
             return null;
         }
 
+        RollbackInput authorization;
         try
         {
-            var authorization = AgentCommandJson.Parse<RollbackInput>(AgentCommandJson.ReadFile(path));
-            return authorization.RunId == runId && authorization.TargetRevisionId == target
-                ? new AgentRollbackAuthorization
-                {
-                    RunId = runId,
-                    TargetRevisionId = target,
-                    AuthorizedBy = AgentAuthority.User
-                }
-                : null;
+            authorization = AgentCommandJson.Parse<RollbackInput>(AgentCommandJson.ReadFile(path));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException or JsonException or AgentCommandException)
+            or NotSupportedException or JsonException or AgentCommandException or System.Security.SecurityException)
         {
-            return null;
+            throw new AgentCommandException("The rollback authorization file could not be read or parsed.",
+                AgentErrorCode.UserAuthorizationRequired);
         }
+
+        if (authorization.RunId != runId || authorization.TargetRevisionId != target)
+        {
+            throw new AgentCommandException("Rollback authorization must identify this run and the exact target revision.",
+                AgentErrorCode.UserAuthorizationRequired);
+        }
+
+        return new AgentRollbackAuthorization
+        {
+            RunId = runId,
+            TargetRevisionId = target,
+            AuthorizedBy = AgentAuthority.User
+        };
     }
 
     private static bool IsInvalidChange(ChangeCard card) => card is null || card.CardId == Guid.Empty || card.Quantity <= 0;

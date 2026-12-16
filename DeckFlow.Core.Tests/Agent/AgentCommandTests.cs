@@ -783,8 +783,9 @@ public sealed class AgentCommandTests
     [InlineData("other run")]
     [InlineData("other target")]
     [InlineData("malformed")]
+    [InlineData("missing")]
     [InlineData("unreadable")]
-    public async Task Command_RollbackWithoutUserAuthorization_ExemptionDenied(string kind)
+    public async Task Rollback_AbsentOrInvalidAuthorization_ChargesOnlyWhenAbsent(string kind)
     {
         using var run = new Fixture();
         await run.InitAsync();
@@ -797,8 +798,9 @@ public sealed class AgentCommandTests
         {
             "other run" => run.Authorization(Land, run.InitialId),
             "other target" => run.Authorization(before.RunId, before.CurrentRevisionId),
-            "malformed" => run.WriteFile("rollback.json", "{}"),
-            "unreadable" => Path.Combine(run.Root, "missing-rollback.json"),
+            "malformed" => run.WriteFile("rollback.json", "{"),
+            "missing" => Path.Combine(run.Root, "missing-rollback.json"),
+            "unreadable" => run.Root,
             _ => null
         };
         var args = new List<string> { "rollback", run.RunId, current, target };
@@ -808,10 +810,19 @@ public sealed class AgentCommandTests
         }
 
         var denied = await run.InvokeAsync("", args.ToArray());
-        Assert.Equal(AgentCommandExitCodes.Rejected, denied.Code);
-        Assert.False(denied.Json.GetProperty("ok").GetBoolean());
+        if (path is null)
+        {
+            Assert.Equal(AgentCommandExitCodes.Rejected, denied.Code);
+            Assert.False(denied.Json.GetProperty("ok").GetBoolean());
+            Assert.Equal(before.GetChargedCost().Proposals + 1, run.State.GetChargedCost().Proposals);
+        }
+        else
+        {
+            AssertError(denied, "rollback", nameof(AgentErrorCode.UserAuthorizationRequired), AgentCommandExitCodes.Rejected);
+            Assert.Equal(before.GetChargedCost(), run.State.GetChargedCost());
+            Assert.Equal(before.Decisions.Count, run.State.Decisions.Count);
+        }
         Assert.Equal(before.CurrentRevisionId, run.State.CurrentRevisionId);
-        Assert.Equal(before.GetChargedCost().Proposals + 1, run.State.GetChargedCost().Proposals);
         var charged = run.State.GetChargedCost();
         var valid = run.Authorization(before.RunId, run.InitialId);
         AssertOk(await run.InvokeAsync("", "rollback", run.RunId, current, target, "--authorization", valid), "rollback");
