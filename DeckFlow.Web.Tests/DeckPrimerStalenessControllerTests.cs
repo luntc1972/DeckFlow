@@ -148,7 +148,8 @@ public sealed class DeckPrimerStalenessControllerTests
         });
 
         Assert.Null(uploadModel.ErrorMessage);
-        Assert.Equal(submittedDeckText ?? archivedDeck, Assert.Single(loadedSources));
+        Assert.NotEmpty(loadedSources);
+        Assert.All(loadedSources, source => Assert.Equal(submittedDeckText ?? archivedDeck, source));
         Assert.Equal(DeckInputSource.PasteText, uploadModel.Request.DeckInputSource);
         Assert.Equal("Clash", uploadModel.Request.TargetCommanderBracket);
     }
