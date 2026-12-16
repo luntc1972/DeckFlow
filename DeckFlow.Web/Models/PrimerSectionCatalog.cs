@@ -82,7 +82,7 @@ public static class PrimerSectionCatalog
                 new("threat-assessment-priorities", 23, "Threat Assessment Priorities", "Explain which permanents, commanders, or game states deserve the most respect so the primer sharpens table reads.", "Matchups"),
                 new("cedh-meta-macro-matchups", 24, "cEDH Meta Macro Matchups", "Map the deck into fast-combo, midrange, and stax-heavy cEDH pods with concrete expectations about speed and positioning.", "Matchups", "cedh-only"),
                 new("stack-wars-and-fast-mana", 25, "Stack Wars and Fast Mana", "Explain how to navigate free interaction, mulligan aggression, and fast-mana races that specifically matter in cEDH games.", "Matchups", "cedh-only"),
-                new("battlecruiser-politics-and-social-pacing", 26, "Battlecruiser Politics and Social Pacing", "Address threat signaling, pacing, and political considerations that matter more in slower casual pods than in cEDH.", "Matchups", "casual-only")
+                new("battlecruiser-politics-and-social-pacing", 26, "Battlecruiser Politics and Social Pacing", "Address threat signaling, pacing, and political considerations that matter more in slower casual pods than at faster, more competitive tables.", "Matchups", "casual-only")
             ]),
         new(
             "maintenance",

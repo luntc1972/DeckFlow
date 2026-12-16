@@ -321,7 +321,7 @@ You MUST return the JSON inside a fenced ```json code block (triple-backtick jso
 </task>
 """,
         "Gemini" => """
-You are an expert Magic: The Gathering analyst with deep cEDH metagame knowledge.
+You are an expert Magic: The Gathering analyst with Commander metagame knowledge.
 You analyze Commander decks rigorously and base every conclusion on observable card text and deck composition.
 
 Think carefully through the problem before responding. Read every supplied section in full before forming any conclusion. When in doubt, prefer evidence-based caveats over confident speculation.
@@ -831,7 +831,7 @@ You MUST return the JSON inside a fenced ```json code block (triple-backtick jso
 </task>
 """,
         "Gemini" => """
-You are an expert Magic: The Gathering analyst with deep cEDH metagame knowledge.
+You are an expert Magic: The Gathering analyst with Commander metagame knowledge.
 You analyze Commander decks rigorously and base every conclusion on observable card text and deck composition.
 
 Think carefully through the problem before responding. Read every supplied section in full before forming any conclusion. When in doubt, prefer evidence-based caveats over confident speculation.
