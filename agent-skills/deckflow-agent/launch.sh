@@ -124,13 +124,28 @@ def overlaps_approved_bash(rule, commands):
     return False
 
 
+def on_disk_spelling(path):
+    resolved = Path("/")
+    try:
+        for component in Path(path).parts[1:]:
+            matches = [child for child in resolved.iterdir()
+                       if child.name.casefold() == component.casefold()]
+            exact = next((child for child in matches if child.name == component), None)
+            if exact is None and len(matches) != 1:
+                return path
+            resolved = exact if exact is not None else matches[0]
+    except OSError:
+        return path
+    return str(resolved)
+
+
 template, output, private_dir, user_config, repo_root, managed_root, run_id = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
 permissions = settings["permissions"]
 private_paths = [private_dir]
-if re.match(r"^/mnt/[A-Za-z](?:/|$)", private_dir) and private_dir != private_dir.lower():
-    private_paths.append(private_dir.lower())
-for path in private_paths:
+if re.match(r"^/mnt/[A-Za-z](?:/|$)", private_dir):
+    private_paths.extend((private_dir.lower(), on_disk_spelling(private_dir)))
+for path in dict.fromkeys(private_paths):
     permissions["deny"].extend([f"Read(/{path}/**)", f"Bash(*{path}*)"])
 
 permissions["allow"] = [f"{rule[:-3]} {run_id}:*)" for rule in permissions["allow"]]

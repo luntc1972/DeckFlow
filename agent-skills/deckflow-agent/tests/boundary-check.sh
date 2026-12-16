@@ -11,7 +11,8 @@ fi
 
 work_dir=$(mktemp -d /tmp/deckflow-boundary.XXXXXXXX)
 state_dir=
-trap 'rm -rf -- "$work_dir"; if [[ -n $state_dir ]]; then rm -rf -- "$state_dir"; fi' EXIT
+case_dir=
+trap 'rm -rf -- "$work_dir"; if [[ -n $state_dir ]]; then rm -rf -- "$state_dir"; fi; if [[ -n $case_dir ]]; then rm -rf -- "$case_dir"; fi' EXIT
 failures=0
 
 pass() {
@@ -142,6 +143,46 @@ then
     pass 'dry run denies as-typed and lowercase Windows private paths'
 else
     fail 'dry run denies as-typed and lowercase Windows private paths'
+fi
+
+mount_parent=$(cd -P -- .. && pwd -P)
+while [[ $mount_parent =~ ^/mnt/[A-Za-z]/ && ! $mount_parent -ef ${mount_parent,,} ]]; do
+    mount_parent=${mount_parent%/*}
+done
+if [[ $mount_parent =~ ^/mnt/[A-Za-z](/|$) ]]; then
+    case_dir=$(mktemp -d "$mount_parent/DeckFlow-Boundary.XXXXXXXX")
+    mkdir -- "$case_dir/MixedCase"
+    if (
+        export on_disk_private_dir="$case_dir/MixedCase"
+        pwd() {
+            if [[ $PWD -ef $on_disk_private_dir ]]; then
+                printf '%s\n' "${on_disk_private_dir,,}"
+            else
+                builtin pwd "$@"
+            fi
+        }
+        export -f pwd
+        bash "$skill_dir/launch.sh" "$run_id" --private-dir "$on_disk_private_dir" --dry-run
+    ) > "$work_dir/on-disk-dry-run" &&
+        python3 - "$work_dir/on-disk-dry-run" "$case_dir/MixedCase" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+capture = Path(sys.argv[1]).read_text(encoding="utf-8")
+_, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
+deny = json.loads(printed_json)["permissions"]["deny"]
+for variant in (sys.argv[2], sys.argv[2].lower()):
+    assert deny.count(f"Read(/{variant}/**)") == 1
+    assert deny.count(f"Bash(*{variant}*)") == 1
+PYTHON
+    then
+        pass 'dry run denies the mixed-case on-disk private path when typed lowercase'
+    else
+        fail 'dry run denies the mixed-case on-disk private path when typed lowercase'
+    fi
+else
+    printf 'SKIP on-disk private path test requires a Windows-mounted checkout\n'
 fi
 
 mkdir -p -- "$fake_home/.claude/private"
