@@ -25,7 +25,6 @@
 
   const win = window as DeckFlowWindow;
   const PRIMER_SECTIONS_KEY_PREFIX = 'deckflow.primer.sections.';
-  const CEDH_BRACKET = 'cEDH';
 
   const parseJsonStringArray = (value: string | undefined): string[] => {
     if (!value) {
@@ -101,14 +100,15 @@
     }
   };
 
-  const isCedhBracket = (bracket: string): boolean =>
-    bracket.localeCompare(CEDH_BRACKET, undefined, { sensitivity: 'accent' }) === 0;
-
-  const presetForBracket = (bracketSelect: HTMLSelectElement, bracket: string): string[] => {
-    const option = Array.from(bracketSelect.options).find(candidate =>
+  const optionForBracket = (bracketSelect: HTMLSelectElement, bracket: string): HTMLOptionElement | undefined =>
+    Array.from(bracketSelect.options).find(candidate =>
       candidate.value.localeCompare(bracket, undefined, { sensitivity: 'accent' }) === 0);
-    return parseJsonStringArray(option?.dataset.presetIds);
-  };
+
+  const isCedhBracket = (bracketSelect: HTMLSelectElement, bracket: string): boolean =>
+    optionForBracket(bracketSelect, bracket)?.dataset.tierNumber === '5';
+
+  const presetForBracket = (bracketSelect: HTMLSelectElement, bracket: string): string[] =>
+    parseJsonStringArray(optionForBracket(bracketSelect, bracket)?.dataset.presetIds);
 
   const orderedSelectedIds = (elements: PrimerElements, selectedIds: Set<string>): string[] => {
     const ordered: string[] = [];
@@ -144,7 +144,7 @@
   const enforceBracketGating = (elements: PrimerElements, bracket: string, selectedIds: Set<string>): Set<string> => {
     const cedhOnlyIds = new Set(parseJsonStringArray(elements.bracketSelect.dataset.cedhOnlyIds).map(id => id.toLowerCase()));
     const casualOnlyIds = new Set(parseJsonStringArray(elements.bracketSelect.dataset.casualOnlyIds).map(id => id.toLowerCase()));
-    const cedh = isCedhBracket(bracket);
+    const cedh = isCedhBracket(elements.bracketSelect, bracket);
 
     elements.sectionCheckboxes.forEach(checkbox => {
       const row = checkbox.closest<HTMLElement>('[data-primer-section-row]');
@@ -179,7 +179,7 @@
   };
 
   const syncCedhStyleVisibility = (elements: PrimerElements, bracket: string): void => {
-    const cedh = isCedhBracket(bracket);
+    const cedh = isCedhBracket(elements.bracketSelect, bracket);
 
     elements.cedhStyleContainers.forEach(container => {
       container.hidden = !cedh;
