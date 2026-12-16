@@ -283,7 +283,7 @@ public sealed class DeckPrimerStalenessTests
 
                 1 Sol Ring
                 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedSectionIds =
             [
                 "verified-combos"

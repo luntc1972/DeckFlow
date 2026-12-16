@@ -53,7 +53,7 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var service = CreateService(comboResult: null);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Contains("No verified combos available — treat all synergies as speculative.", prompt);
@@ -63,7 +63,7 @@ public sealed class DeckPrimerPacketServiceTests
     public async Task BuildAsync_UsesDeckNameForSuggestedTitleAndSummaryTitleLine_WhenPresent()
     {
         var service = CreateService();
-        var request = CreateRequest("Upgraded");
+        var request = CreateRequest("Clash");
         request.DeckName = "  Primer Deck  ";
 
         var result = await service.BuildAsync(request);
@@ -98,7 +98,7 @@ public sealed class DeckPrimerPacketServiceTests
             ],
             []));
 
-        var result = await service.BuildAsync(CreateRequest("Optimized"));
+        var result = await service.BuildAsync(CreateRequest("High-Power"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Contains("## Known Combos (ground truth — do not speculate)", prompt);
@@ -129,7 +129,7 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var service = CreateService(categoryRows: []);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.DoesNotContain("CATEGORY_DISTRIBUTION:", prompt);
@@ -147,7 +147,7 @@ public sealed class DeckPrimerPacketServiceTests
             new CategoryKnowledgeRow("Interaction", "Force of Will", 1)
         ]);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Contains("CATEGORY_DISTRIBUTION: ramp=1, draw=1, tutor=1, interaction=2", prompt);
@@ -159,7 +159,7 @@ public sealed class DeckPrimerPacketServiceTests
         var service = CreateService(
             categoryRowsOverride: (_, _) => throw new InvalidOperationException("category store down"));
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         Assert.NotNull(result);
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
@@ -178,7 +178,7 @@ public sealed class DeckPrimerPacketServiceTests
             ],
             onTopArchetypesRequested: () => callCount++);
 
-        var result = await service.BuildAsync(CreateRequest("cEDH"));
+        var result = await service.BuildAsync(CreateRequest("Unlimited"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Equal(1, callCount);
@@ -191,7 +191,7 @@ public sealed class DeckPrimerPacketServiceTests
         var callCount = 0;
         var service = CreateService(onTopArchetypesRequested: () => callCount++);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
         Assert.Equal(0, callCount);
@@ -203,7 +203,7 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var service = CreateService(geminiEnabled: false, includeAllPlatforms: true);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         Assert.Equal(["ChatGPT", "Claude"], result.PromptTextsByPlatform.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
     }
@@ -213,7 +213,7 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var service = CreateService(geminiEnabled: true, includeAllPlatforms: true);
 
-        var result = await service.BuildAsync(CreateRequest("Upgraded"));
+        var result = await service.BuildAsync(CreateRequest("Clash"));
 
         Assert.Equal(["ChatGPT", "Claude", "Gemini"], result.PromptTextsByPlatform.Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray());
     }
@@ -222,14 +222,14 @@ public sealed class DeckPrimerPacketServiceTests
     public async Task FullCedhStyle_AtCedhBracket_ForcesCedhPresetSections_AndPreservesStyle()
     {
         var service = CreateService();
-        var request = CreateRequest("cEDH");
+        var request = CreateRequest("Unlimited");
         request.PrimerStyle = PrimerOutputStyle.FullCedh;
         request.SelectedSectionIds =
         [
             "commander-identity",
             "mulligan-principles"
         ];
-        var secondRequest = CreateRequest("cEDH");
+        var secondRequest = CreateRequest("Unlimited");
         secondRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
         secondRequest.SelectedSectionIds =
         [
@@ -241,7 +241,7 @@ public sealed class DeckPrimerPacketServiceTests
         var secondCacheKey = await service.TryComputeCacheKeyAsync(secondRequest, CancellationToken.None);
         var result = await service.BuildAsync(request);
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
-        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("cEDH");
+        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("Unlimited");
 
         Assert.NotNull(cacheKey);
         Assert.Equal(cacheKey, secondCacheKey);
@@ -258,14 +258,14 @@ public sealed class DeckPrimerPacketServiceTests
     public async Task FullCedhStyle_OutsideCedhBracket_FallsBackToMoxfieldRich_WithoutForcedSections()
     {
         var service = CreateService();
-        var request = CreateRequest("Optimized");
+        var request = CreateRequest("High-Power");
         request.PrimerStyle = PrimerOutputStyle.FullCedh;
         request.SelectedSectionIds =
         [
             "verified-combos",
             "budget-cut-ladder"
         ];
-        var secondRequest = CreateRequest("Optimized");
+        var secondRequest = CreateRequest("High-Power");
         secondRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
         secondRequest.SelectedSectionIds =
         [

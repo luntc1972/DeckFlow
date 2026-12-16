@@ -40,7 +40,7 @@ public sealed class AnalysisPromptVariantNoExpertContextTests
             new DeckAnalysisRequest
             {
                 Format = "Commander",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             "1 Sol Ring",
             "Reference text",

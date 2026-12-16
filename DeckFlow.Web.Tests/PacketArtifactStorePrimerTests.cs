@@ -50,7 +50,7 @@ public sealed class PacketArtifactStorePrimerTests
         using var memoryStream = new MemoryStream(bytes);
         PacketArtifactStore.LoadPrimerFromZip(memoryStream, loaded);
 
-        Assert.Equal("cEDH", loaded.TargetCommanderBracket);
+        Assert.Equal("Unlimited", loaded.TargetCommanderBracket);
         Assert.Equal("ChatGPT", loaded.TargetAiPlatform);
         Assert.Equal(PrimerOutputStyle.MoxfieldRich, loaded.PrimerStyle);
         Assert.Equal(["core-identity", "mulligan", "matchups"], loaded.SelectedSectionIds);
@@ -94,7 +94,7 @@ public sealed class PacketArtifactStorePrimerTests
         using var memoryStream = new MemoryStream(bytes);
         PacketArtifactStore.LoadPrimerFromZip(memoryStream, loaded);
 
-        Assert.Equal("cEDH", loaded.TargetCommanderBracket);
+        Assert.Equal("Unlimited", loaded.TargetCommanderBracket);
         Assert.Equal("Claude", loaded.TargetAiPlatform);
         Assert.Equal(["core-identity", "mulligan"], loaded.SelectedSectionIds);
     }

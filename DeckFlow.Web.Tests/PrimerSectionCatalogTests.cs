@@ -39,7 +39,7 @@ public sealed class PrimerSectionCatalogTests
     [Fact]
     public void GetPreset_Cedh_IncludesCedhOnly_ExcludesCasualOnly()
     {
-        var preset = PrimerSectionCatalog.GetPresetForBracket("cEDH");
+        var preset = PrimerSectionCatalog.GetPresetForBracket("Unlimited");
 
         Assert.All(PrimerSectionCatalog.CedhOnlySectionIds, id => Assert.Contains(id, preset));
         Assert.All(PrimerSectionCatalog.CasualOnlySectionIds, id => Assert.DoesNotContain(id, preset));
@@ -48,7 +48,7 @@ public sealed class PrimerSectionCatalogTests
     [Fact]
     public void GetPreset_Casual_ExcludesCedhOnly()
     {
-        var preset = PrimerSectionCatalog.GetPresetForBracket("Core");
+        var preset = PrimerSectionCatalog.GetPresetForBracket("Battlecruiser");
 
         Assert.All(PrimerSectionCatalog.CedhOnlySectionIds, id => Assert.DoesNotContain(id, preset));
     }
@@ -59,7 +59,7 @@ public sealed class PrimerSectionCatalogTests
         var cedhOnlyId = PrimerSectionCatalog.CedhOnlySectionIds.First();
         var commonId = PrimerSectionCatalog.AllSections.First(section => !PrimerSectionCatalog.CedhOnlySectionIds.Contains(section.Id) && !PrimerSectionCatalog.CasualOnlySectionIds.Contains(section.Id)).Id;
 
-        var normalized = PrimerSectionCatalog.NormalizeSelections([cedhOnlyId, commonId], "Core");
+        var normalized = PrimerSectionCatalog.NormalizeSelections([cedhOnlyId, commonId], "Battlecruiser");
 
         Assert.Equal([commonId], normalized);
     }
@@ -70,7 +70,7 @@ public sealed class PrimerSectionCatalogTests
         var casualOnlyId = PrimerSectionCatalog.CasualOnlySectionIds.First();
         var commonId = PrimerSectionCatalog.AllSections.First(section => !PrimerSectionCatalog.CedhOnlySectionIds.Contains(section.Id) && !PrimerSectionCatalog.CasualOnlySectionIds.Contains(section.Id)).Id;
 
-        var normalized = PrimerSectionCatalog.NormalizeSelections([casualOnlyId, commonId], "cEDH");
+        var normalized = PrimerSectionCatalog.NormalizeSelections([casualOnlyId, commonId], "Unlimited");
 
         Assert.Equal([commonId], normalized);
     }
@@ -81,7 +81,7 @@ public sealed class PrimerSectionCatalogTests
         var firstId = PrimerSectionCatalog.AllSections[0].Id;
         var secondId = PrimerSectionCatalog.AllSections[1].Id;
 
-        var normalized = PrimerSectionCatalog.NormalizeSelections([secondId, "unknown-id", firstId, secondId], "Core");
+        var normalized = PrimerSectionCatalog.NormalizeSelections([secondId, "unknown-id", firstId, secondId], "Battlecruiser");
 
         Assert.Equal([firstId, secondId], normalized);
     }

@@ -210,7 +210,7 @@ public sealed class DeckPrimerBannerRenderTests
                 DeckInputSource = DeckInputSource.PasteText,
                 DeckText = "1 Sol Ring",
                 TargetAiPlatform = "ChatGPT",
-                TargetCommanderBracket = "Optimized",
+                TargetCommanderBracket = "High-Power",
             },
             InputSummary = "Test deck · 99 cards + 1 commander",
             SuggestedChatTitle = "Test Commander Primer",

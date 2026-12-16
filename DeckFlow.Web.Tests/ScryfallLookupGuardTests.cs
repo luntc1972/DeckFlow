@@ -36,7 +36,7 @@ public sealed class ScryfallLookupGuardTests
             {
                 Format = "Commander",
                 DeckName = "Guard Fixture",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             DecklistText(),
             ReferenceText(),
@@ -95,7 +95,7 @@ public sealed class ScryfallLookupGuardTests
             {
                 Format = "Commander",
                 DeckName = "Guard Fixture",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             DecklistText(),
             "{}",
@@ -175,7 +175,7 @@ public sealed class ScryfallLookupGuardTests
         => new(
             Name: name,
             CommanderName: commander,
-            Bracket: CommanderBracketCatalog.Find("cEDH")!,
+            Bracket: CommanderBracketCatalog.Find("Unlimited")!,
             MainboardCount: 99,
             Lands: 30,
             Creatures: 12,

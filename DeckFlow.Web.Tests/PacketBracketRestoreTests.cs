@@ -18,7 +18,6 @@ namespace DeckFlow.Web.Tests;
 /// <summary>Covers bracket resolution and notices through the packet upload actions.</summary>
 public sealed class PacketBracketRestoreTests
 {
-    private const string CatalogDependency = "Deferred until the select options and Primer lookup use the current Commander ruleset.";
 
     /// <summary>Resolves stored analysis names before the build and surfaces the restore notice.</summary>
     [Theory]
@@ -147,7 +146,7 @@ public sealed class PacketBracketRestoreTests
     }
 
     /// <summary>Checks the selected option after restoring through each upload action.</summary>
-    [Fact(Skip = CatalogDependency)]
+    [Fact]
     public async Task PacketUploads_ResolvedBrackets_RenderCurrentSelectedOptions()
     {
         var analysis = await UploadAnalysis("Optimized", new FakeDeckAnalysisPacketService());
@@ -162,7 +161,7 @@ public sealed class PacketBracketRestoreTests
     }
 
     /// <summary>Checks the real flag-off Primer rebuild with a restored current bracket.</summary>
-    [Fact(Skip = CatalogDependency)]
+    [Fact]
     public async Task DeckPrimerUpload_LegacyBracketWithStaleFlagOff_RebuildsWithRealPrimerService()
     {
         var result = await UploadPrimer(PacketByteIdentityFixtures.CreatePrimerService(), staleFlag: false);

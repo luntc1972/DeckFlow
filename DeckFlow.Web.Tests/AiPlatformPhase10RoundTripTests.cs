@@ -594,8 +594,8 @@ public sealed class AiPlatformPhase10RoundTripTests
             WorkflowStep = 2,
             DeckAName = "My Atraxa",
             DeckBName = "Their Kraum",
-            DeckABracket = "Cedh",
-            DeckBBracket = "Optimized",
+            DeckABracket = "Unlimited",
+            DeckBBracket = "High-Power",
             TargetAiPlatform = "Claude"
         };
 
@@ -604,8 +604,8 @@ public sealed class AiPlatformPhase10RoundTripTests
         Assert.Contains("workflow_step: 2", text);
         Assert.Contains("deck_a_name: My Atraxa", text);
         Assert.Contains("deck_b_name: Their Kraum", text);
-        Assert.Contains("deck_a_bracket: Cedh", text);
-        Assert.Contains("deck_b_bracket: Optimized", text);
+        Assert.Contains("deck_a_bracket: Unlimited", text);
+        Assert.Contains("deck_b_bracket: High-Power", text);
         Assert.Contains("target_ai_platform: Claude", text);
     }
 

@@ -73,7 +73,7 @@ public sealed partial class DeckAnalysisPacketServiceTests
         DeckInputSource = DeckInputSource.PublicUrl,
         WorkflowStep = 2,
         DeckSource = "https://www.moxfield.com/decks/test-wincon-map-cache-bypass",
-        TargetCommanderBracket = "Upgraded",
+        TargetCommanderBracket = "Clash",
         TargetAiPlatform = "ChatGPT",
         SelectedAnalysisQuestions = ["strengths-weaknesses"],
     };

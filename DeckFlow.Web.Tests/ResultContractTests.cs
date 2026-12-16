@@ -78,7 +78,7 @@ public sealed class ResultContractTests
             TargetAiPlatform = platform,
             DeckName = "Test Deck",
             Format = "Commander",
-            TargetCommanderBracket = "Cedh"
+            TargetCommanderBracket = "Unlimited"
         };
 
         var registry = BuildAnalysisRegistry();
@@ -106,7 +106,7 @@ public sealed class ResultContractTests
             TargetAiPlatform = "Claude",
             DeckName = "Test Deck",
             Format = "Commander",
-            TargetCommanderBracket = "Cedh"
+            TargetCommanderBracket = "Unlimited"
         };
 
         var registry = BuildAnalysisRegistry();
@@ -133,7 +133,7 @@ public sealed class ResultContractTests
             TargetAiPlatform = "ChatGPT",
             DeckName = "Test Deck",
             Format = "Commander",
-            TargetCommanderBracket = "Cedh"
+            TargetCommanderBracket = "Unlimited"
         };
 
         var registry = BuildAnalysisRegistry();
@@ -474,7 +474,7 @@ public sealed class ResultContractTests
             TargetAiPlatform = "Gemini",
             DeckName = "Test Deck",
             Format = "Commander",
-            TargetCommanderBracket = "Cedh"
+            TargetCommanderBracket = "Unlimited"
         };
         var registry = BuildAnalysisRegistry();
         var prompt = registry.Build(

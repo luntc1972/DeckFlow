@@ -157,7 +157,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses", "consistency", "card-worth-it"],
             CardSpecificQuestionCardNames = ["Sol Ring"]
         });
@@ -170,7 +170,7 @@ Commander
         Assert.Contains("Do not recommend cards from the official Commander banned list", result.AnalysisPromptText);
         Assert.Contains("Commander bracket definitions:", result.AnalysisPromptText);
         Assert.Contains("Bracket 1: Exhibition", result.AnalysisPromptText);
-        Assert.Contains("Bracket 5: cEDH", result.AnalysisPromptText);
+        Assert.Contains("Bracket 5: Unlimited", result.AnalysisPromptText);
         Assert.Contains("Dockside Extortionist", result.AnalysisPromptText);
         Assert.Contains("Read all supplied card entries before beginning the analysis", result.AnalysisPromptText);
         Assert.Contains("1. What are the strengths and weaknesses of this deck?", result.AnalysisPromptText);
@@ -182,8 +182,8 @@ Commander
         Assert.Contains("Top Adds", result.AnalysisPromptText);
         Assert.Contains("Top Cuts", result.AnalysisPromptText);
         Assert.Contains("reasoning per card", result.AnalysisPromptText);
-        Assert.Contains("Bracket 3: Upgraded", result.AnalysisPromptText);
-        Assert.Contains("Expect to play at least six turns before you win or lose.", result.AnalysisPromptText);
+        Assert.Contains("Bracket 3: Clash", result.AnalysisPromptText);
+        Assert.Contains("Turn expectation: about 7", result.AnalysisPromptText);
         Assert.Contains("```json", result.AnalysisPromptText);
         Assert.Contains("\"question_answers\"", result.DeckProfileSchemaJson);
         Assert.Contains("\"question_number\"", result.DeckProfileSchemaJson);
@@ -205,7 +205,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["bracket-assessment"]
         });
 
@@ -213,10 +213,10 @@ Commander
         Assert.Contains("1. Based on the provided Commander bracket definitions, what bracket is this deck closest to and why?", result.AnalysisPromptText);
         Assert.Contains("Commander bracket definitions:", result.AnalysisPromptText);
         Assert.Contains("Bracket 1: Exhibition", result.AnalysisPromptText);
-        Assert.Contains("Bracket 2: Core", result.AnalysisPromptText);
-        Assert.Contains("Bracket 3: Upgraded", result.AnalysisPromptText);
-        Assert.Contains("Bracket 4: Optimized", result.AnalysisPromptText);
-        Assert.Contains("Bracket 5: cEDH", result.AnalysisPromptText);
+        Assert.Contains("Bracket 2: Battlecruiser", result.AnalysisPromptText);
+        Assert.Contains("Bracket 3: Clash", result.AnalysisPromptText);
+        Assert.Contains("Bracket 4: High-Power", result.AnalysisPromptText);
+        Assert.Contains("Bracket 5: Unlimited", result.AnalysisPromptText);
     }
 
     [Fact]
@@ -234,7 +234,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         });
 
@@ -267,7 +267,7 @@ Sideboard
 Maybeboard
 1 Smothering Tithe
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
             IncludeCandidateReferencesInAnalysis = true
         });
@@ -306,7 +306,7 @@ Sideboard
 Maybeboard
 1 Smothering Tithe
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         });
 
@@ -348,7 +348,7 @@ Maybeboard
         {
             WorkflowStep = 2,
             DeckSource = deckSource,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = platform,
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
             IncludeCandidateReferencesInAnalysis = true
@@ -358,7 +358,7 @@ Maybeboard
         {
             WorkflowStep = 2,
             DeckSource = deckSource,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = platform,
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         });
@@ -446,7 +446,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded"
+            TargetCommanderBracket = "Clash"
         }));
 
         Assert.Equal("Select at least one analysis question before generating the analysis packet.", exception.Message);
@@ -615,7 +615,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["card-worth-it"]
         }));
 
@@ -640,7 +640,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["budget-upgrades"]
         }));
 
@@ -662,7 +662,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["budget-upgrades"],
             BudgetUpgradeAmount = "50"
         });
@@ -686,7 +686,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["card-worth-it", "better-alternatives", "strengths-weaknesses"],
             CardSpecificQuestionCardNames = ["Sol Ring", "Arcane Signet", "Swords to Plowshares"]
         });
@@ -716,7 +716,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["bracket-3-version", "three-upgrade-paths"]
         });
 
@@ -746,7 +746,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["bracket-2-version"]
         });
 
@@ -770,7 +770,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["add-categories"]
         }));
 
@@ -792,7 +792,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["add-categories"],
             DecklistExportFormat = "moxfield"
         });
@@ -869,7 +869,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["bracket-3-version"],
             ProtectedCards = "Sol Ring\nArcane Signet"
         });
@@ -899,7 +899,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
             ProtectedCards = "Sol Ring"
         });
@@ -974,7 +974,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-companion",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         };
 
@@ -1009,7 +1009,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-companion-background",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         };
 
@@ -1032,7 +1032,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-clock",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         };
 
@@ -1077,7 +1077,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-command-zone-off",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = targetAiPlatform,
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         };
@@ -1110,7 +1110,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-command-zone-pair",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         };
 
@@ -1142,7 +1142,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-command-zone-solo",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         };
 
@@ -1191,7 +1191,7 @@ Commander
                 DeckInputSource = DeckInputSource.PublicUrl,
                 WorkflowStep = 2,
                 DeckSource = "https://www.moxfield.com/decks/test-command-zone-companion",
-                TargetCommanderBracket = "Upgraded",
+                TargetCommanderBracket = "Clash",
                 TargetAiPlatform = platform,
                 SelectedAnalysisQuestions = ["strengths-weaknesses"]
             };
@@ -1237,7 +1237,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-companion-injection",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = platform,
             CompanionName = maliciousCompanion,
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
@@ -1286,7 +1286,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-command-zone-cache-bypass",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = "ChatGPT",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         };
@@ -1334,7 +1334,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-companion-bare-cr",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = "ChatGPT",
             CompanionName = "Jegantha\rInjected",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
@@ -1405,7 +1405,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["consistency"]
         });
 
@@ -1482,7 +1482,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["consistency"]
         });
 
@@ -1549,7 +1549,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["consistency"]
         });
 
@@ -1939,7 +1939,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
             FreeformQuestion = "Would this deck benefit from a dedicated stax package?"
         });
@@ -1971,7 +1971,7 @@ Commander
             1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["strengths-weaknesses"],
             StrategyNotes = "Use the graveyard as a second hand.",
             MetaNotes = "Expect graveyard hate and fast combo."
@@ -1999,7 +1999,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             FreeformQuestion = "How does this deck compare to a typical Atraxa superfriends build?"
         });
 
@@ -2095,7 +2095,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-score-combo-once",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["combo-in-deck"]
         };
 
@@ -2119,7 +2119,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-bracket-facts",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = platform,
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         });
@@ -2152,7 +2152,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-bracket-boards",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = "ChatGPT",
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         });
@@ -2177,7 +2177,7 @@ Commander
             DeckInputSource = DeckInputSource.PublicUrl,
             WorkflowStep = 2,
             DeckSource = "https://www.moxfield.com/decks/test-bracket-facts",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = platform,
             SelectedAnalysisQuestions = ["strengths-weaknesses"]
         });
@@ -2236,7 +2236,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["consistency"]
         }));
 
@@ -2266,7 +2266,7 @@ Commander
 1 Sol Ring
 1 Arcane Signet
 """,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             SelectedAnalysisQuestions = ["consistency"]
         }));
 

@@ -203,7 +203,7 @@ public sealed partial class DeckAnalysisPacketServiceTests
             new DeckAnalysisRequest
             {
                 Format = "Commander",
-                TargetCommanderBracket = "cEDH",
+                TargetCommanderBracket = "Unlimited",
                 TargetAiPlatform = platformName
             },
             decklistText: "1 Sol Ring",

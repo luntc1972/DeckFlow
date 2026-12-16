@@ -19,7 +19,7 @@ internal static class AnalysisPromptParityHarness
         });
         return registry.Build(
             AiPlatform.Normalize(platformName),
-            new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "cEDH" },
+            new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "Unlimited" },
             "1 Sol Ring", "Reference text", "{}", commanderName: null,
             selectedQuestionIds: [], bannedCards: [], comboResult: null,
             includeCardVersions: false, enrichments: enrichments);

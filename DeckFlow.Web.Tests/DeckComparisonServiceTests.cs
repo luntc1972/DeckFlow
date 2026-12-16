@@ -25,7 +25,7 @@ public sealed class DeckComparisonServiceTests
         {
             WorkflowStep = 2,
             DeckAName = "Atraxa Blink",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -35,7 +35,7 @@ Deck
 1 Arcane Signet
 """,
             DeckBName = "Partner Midrange",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -64,7 +64,7 @@ Deck
         Assert.Contains("Do not omit required fields.", result.ComparisonPromptText);
         Assert.Contains("Name: Atraxa Blink", result.ComparisonPromptText);
         Assert.Contains("Commander: Atraxa, Praetors' Voice", result.ComparisonPromptText);
-        Assert.Contains("Bracket: Bracket 3: Upgraded", result.ComparisonPromptText);
+        Assert.Contains("Bracket: Bracket 3: Clash", result.ComparisonPromptText);
         Assert.Contains("Normalized decklist:", result.ComparisonPromptText);
         Assert.Contains("Combo summary:", result.ComparisonPromptText);
         Assert.Contains("\"deck_a_gameplan\": \"\"", result.ComparisonPromptText);
@@ -83,7 +83,7 @@ Deck
         {
             WorkflowStep = 2,
             DeckAName = "   ",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -93,7 +93,7 @@ Deck
 1 Arcane Signet
 """,
             DeckBName = "Deck B Label",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -145,7 +145,7 @@ Deck
             WorkflowStep = 2,
             DeckASource = "Commander\n1 Atraxa, Praetors' Voice",
             DeckBSource = "Commander\n1 Tymna the Weaver",
-            DeckBBracket = "Core"
+            DeckBBracket = "Battlecruiser"
         }));
 
         Assert.Equal("Choose a Commander bracket for Deck A before generating the comparison packet.", exception.Message);
@@ -159,7 +159,7 @@ Deck
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -167,7 +167,7 @@ Commander
 Deck
 1 Sol Ring
 """,
-            DeckBBracket = "Core",
+            DeckBBracket = "Battlecruiser",
             DeckBSource = "this is not a deck list"
         }));
 
@@ -182,8 +182,8 @@ Deck
         var result = await service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Core",
-            DeckBBracket = "Core",
+            DeckABracket = "Battlecruiser",
+            DeckBBracket = "Battlecruiser",
             DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
             DeckBSource = "Commander\n1 Thrasios, Triton Hero\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
         });
@@ -200,8 +200,8 @@ Deck
         var result = await service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Core",
-            DeckBBracket = "Core",
+            DeckABracket = "Battlecruiser",
+            DeckBBracket = "Battlecruiser",
             DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
             DeckBSource = "Commander\n1 Thrasios, Triton Hero\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
         });
@@ -219,8 +219,8 @@ Deck
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Core",
-            DeckBBracket = "Core",
+            DeckABracket = "Battlecruiser",
+            DeckBBracket = "Battlecruiser",
             DeckASource = "Commander\n1 Tymna the Weaver\n1 Thrasios, Triton Hero\n\nDeck\n1 Sol Ring",
             DeckBSource = "Commander\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
         }));
@@ -237,8 +237,8 @@ Deck
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Core",
-            DeckBBracket = "Core",
+            DeckABracket = "Battlecruiser",
+            DeckBBracket = "Battlecruiser",
             DeckASource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n1 Sol Ring",
             DeckBSource = "Commander\n1 Tymna the Weaver\n\nDeck\n1 Arcane Signet"
         }));
@@ -254,7 +254,7 @@ Deck
         var result = await service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 3,
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -263,7 +263,7 @@ Deck
 1 Sol Ring
 1 Arcane Signet
 """,
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -282,8 +282,8 @@ Deck
     "deck_b_commander": "Tymna the Weaver",
     "deck_a_gameplan": "Build a value-oriented battlefield and snowball through permanent-based advantage.",
     "deck_b_gameplan": "Trade resources efficiently and win through compact value engines.",
-    "deck_a_bracket": "Bracket 3: Upgraded",
-    "deck_b_bracket": "Bracket 4: Optimized",
+    "deck_a_bracket": "Bracket 3: Clash",
+    "deck_b_bracket": "Bracket 4: High-Power",
     "shared_themes": ["Value engines", "Cheap acceleration"],
     "major_differences": ["Deck A is more snowball-oriented", "Deck B is more reactive"],
     "deck_a_strengths": ["Board presence"],
@@ -315,7 +315,7 @@ Deck
         Assert.Equal("Atraxa Blink", result.ComparisonResponse!.DeckAName);
         Assert.Equal("Partner Midrange", result.ComparisonResponse.DeckBName);
         Assert.Contains("value-oriented battlefield", result.ComparisonResponse.DeckAGameplan, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("Bracket 3: Upgraded", result.ComparisonResponse.DeckABracket);
+        Assert.Equal("Bracket 3: Clash", result.ComparisonResponse.DeckABracket);
         Assert.Contains("Value engines", result.ComparisonResponse.SharedThemes);
         Assert.Contains("deterministic combo", result.ComparisonResponse.ComboComparison, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("smoother early mana", result.ComparisonResponse.ManaConsistencyComparison, StringComparison.OrdinalIgnoreCase);
@@ -349,7 +349,7 @@ Deck
         {
             WorkflowStep = 2,
             DeckAName = "Renamed Cards",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -360,7 +360,7 @@ Deck
 1 Sol Ring
 """,
             DeckBName = "Partners",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -389,7 +389,7 @@ Deck
         {
             WorkflowStep = 2,
             DeckAName = "Renamed Cards",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -400,7 +400,7 @@ Deck
 1 Sol Ring
 """,
             DeckBName = "Partners",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -451,7 +451,7 @@ Deck
         {
             WorkflowStep = 2,
             DeckAName = "Fallback Color",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Tymna the Weaver
@@ -461,7 +461,7 @@ Deck
 1 Sol Ring
 """,
             DeckBName = "Partners",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Tymna the Weaver
@@ -507,7 +507,7 @@ Deck
         {
             WorkflowStep = 2,
             DeckAName = "Sea Gate",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Tymna the Weaver
@@ -517,7 +517,7 @@ Deck
 1 Sol Ring
 """,
             DeckBName = "Partners",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Tymna the Weaver
@@ -550,9 +550,9 @@ Deck
         var result = await service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = deckText,
-            DeckBBracket = "Upgraded",
+            DeckBBracket = "Clash",
             DeckBSource = deckText
         });
 
@@ -577,9 +577,9 @@ Deck
         var first = await service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = original,
-            DeckBBracket = "Upgraded",
+            DeckBBracket = "Clash",
             DeckBSource = original
         });
 
@@ -588,9 +588,9 @@ Deck
         var second = await service.BuildAsync(new DeckComparisonRequest
         {
             WorkflowStep = 2,
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = first.DeckAListText,
-            DeckBBracket = "Upgraded",
+            DeckBBracket = "Clash",
             DeckBSource = first.DeckBListText
         });
 
@@ -618,7 +618,7 @@ Deck
         {
             WorkflowStep = 2,
             DeckAName = "Fallback Failure",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -628,7 +628,7 @@ Deck
 1 Sol Ring
 """,
             DeckBName = "Partners",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -660,7 +660,7 @@ Deck
         {
             WorkflowStep = 2,
             DeckAName = "Collection Failure",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -669,7 +669,7 @@ Deck
 1 Sol Ring
 """,
             DeckBName = "Partners",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -705,7 +705,7 @@ Deck
         {
             WorkflowStep = 2,
             DeckAName = "Duplicate Names",
-            DeckABracket = "Upgraded",
+            DeckABracket = "Clash",
             DeckASource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -714,7 +714,7 @@ Deck
 1 Sol Ring
 """,
             DeckBName = "Partners",
-            DeckBBracket = "Optimized",
+            DeckBBracket = "High-Power",
             DeckBSource = """
 Commander
 1 Atraxa, Praetors' Voice
@@ -786,8 +786,8 @@ Deck
         WorkflowStep = 2,
         DeckAName = "Baseline",
         DeckBName = "Comparison",
-        DeckABracket = "Upgraded",
-        DeckBBracket = "Upgraded",
+        DeckABracket = "Clash",
+        DeckBBracket = "Clash",
         DeckASource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n" + deckA,
         DeckBSource = "Commander\n1 Atraxa, Praetors' Voice\n\nDeck\n" + deckB
     };

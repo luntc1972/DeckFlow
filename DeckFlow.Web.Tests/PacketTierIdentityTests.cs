@@ -142,7 +142,7 @@ public sealed class PacketTierIdentityTests
         var request = new DeckPrimerRequest
         {
             DeckText = "Commander\n1 Kraum, Ludevic's Opus\n\n1 Sol Ring\n1 Arcane Signet\n1 Command Tower",
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetCommanderBracketTier = requestedTier,
             CommanderRulesetId = "stored-ruleset",
             CedhIntent = intent,

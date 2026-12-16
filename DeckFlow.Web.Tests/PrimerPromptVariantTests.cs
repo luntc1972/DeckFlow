@@ -14,7 +14,7 @@ public sealed class PrimerPromptVariantTests
     {
         Format = "Commander",
         DeckName = "Atraxa Primer",
-        TargetCommanderBracket = "cEDH",
+        TargetCommanderBracket = "Unlimited",
         SelectedSectionIds = PrimerSectionCatalog.AllSections.Select(section => section.Id).ToList()
     };
 

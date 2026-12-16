@@ -29,7 +29,7 @@ public sealed class ChatGptPromptHeaderInvariantTests
     [Fact]
     public void Analysis_prompt_starts_with_execute_now_header()
         => AssertStartsWithHeader(new ChatGptAnalysisPromptVariant().Build(
-            new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "cEDH" },
+            new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "Unlimited" },
             "1 Sol Ring",
             "Reference text",
             "{}",
@@ -89,7 +89,7 @@ public sealed class ChatGptPromptHeaderInvariantTests
     [Fact]
     public void SetUpgrade_prompt_starts_with_execute_now_header()
         => AssertStartsWithHeader(new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()).Build(
-            new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "cEDH" },
+            new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "Unlimited" },
             "1 Sol Ring",
             "{}",
             "Atraxa",
@@ -108,7 +108,7 @@ public sealed class ChatGptPromptHeaderInvariantTests
         => new(
             Name: name,
             CommanderName: "Atraxa",
-            Bracket: new CommanderBracketOption("cedh", "Bracket 5: cEDH", "Competitive.", "Games can end any turn"),
+            Bracket: CommanderBracketCatalog.FindByNumber(5)!,
             MainboardCount: 99,
             Lands: 30,
             Creatures: 25,

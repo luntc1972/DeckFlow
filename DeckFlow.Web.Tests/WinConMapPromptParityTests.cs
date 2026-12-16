@@ -29,7 +29,7 @@ public sealed class WinConMapPromptParityTests
         new()
         {
             Format = "Commander",
-            TargetCommanderBracket = "cEDH",
+            TargetCommanderBracket = "Unlimited",
         };
 
     private static string BuildDecklistText() => "1 Sol Ring";

@@ -58,7 +58,7 @@ public sealed class GeminiVariantSizeTests
             {
                 Format = "Commander",
                 DeckName = "Kraum / Tymna cEDH Primer",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             RepresentativeDecklistText(),
             RepresentativeReferenceText(),
@@ -87,7 +87,7 @@ public sealed class GeminiVariantSizeTests
             {
                 Format = "Commander",
                 DeckName = "Kraum / Tymna cEDH Primer",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             RepresentativeDecklistText(),
             RepresentativeReferenceText(),
@@ -138,7 +138,7 @@ public sealed class GeminiVariantSizeTests
             {
                 Format = "Commander",
                 DeckName = "Kraum / Tymna cEDH Primer",
-                TargetCommanderBracket = "cEDH"
+                TargetCommanderBracket = "Unlimited"
             },
             RepresentativeDecklistText(),
             RepresentativeReferenceText(),
@@ -215,7 +215,7 @@ public sealed class GeminiVariantSizeTests
         var result = await service.BuildAsync(new DeckPrimerRequest
         {
             DeckText = RepresentativeDecklistText(),
-            TargetCommanderBracket = "cEDH",
+            TargetCommanderBracket = "Unlimited",
             SelectedSectionIds =
             [
                 "verified-combos",
@@ -369,7 +369,7 @@ public sealed class GeminiVariantSizeTests
         => new(
             Name: name,
             CommanderName: commander,
-            Bracket: CommanderBracketCatalog.Find("cEDH")!,
+            Bracket: CommanderBracketCatalog.Find("Unlimited")!,
             MainboardCount: 99,
             Lands: 30,
             Creatures: 12,

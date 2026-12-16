@@ -240,7 +240,7 @@ public sealed class DeckPrimerStalenessControllerTests
         => new()
         {
             DeckText = deckText,
-            TargetCommanderBracket = "Upgraded",
+            TargetCommanderBracket = "Clash",
             TargetAiPlatform = AiPlatform.ChatGpt.Key,
             SelectedSectionIds = ["verified-combos"]
         };

@@ -34,7 +34,7 @@ public sealed class CommanderCategoryNormsPromptParityTests
         new(new IAnalysisPromptVariant[] { new ChatGptAnalysisPromptVariant(), new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()), new GeminiAnalysisPromptVariant() });
 
     private static string Build(string platformName, string? normsText, string? winConMapText = null, string? companionName = null) =>
-        BuildRegistry().Build(AiPlatform.Normalize(platformName), new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "cEDH" }, "1 Sol Ring", "Reference text", "{}", null, [], [], null, false, new AnalysisPromptEnrichments(CompanionName: companionName, WinConMapText: winConMapText, CommanderCategoryNormsText: normsText));
+        BuildRegistry().Build(AiPlatform.Normalize(platformName), new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "Unlimited" }, "1 Sol Ring", "Reference text", "{}", null, [], [], null, false, new AnalysisPromptEnrichments(CompanionName: companionName, WinConMapText: winConMapText, CommanderCategoryNormsText: normsText));
 
     [Theory]
     [InlineData("ChatGPT")]
