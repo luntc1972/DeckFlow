@@ -12,6 +12,10 @@ fail() {
     exit 2
 }
 
+if [[ ${DECKFLOW_AGENT_API_KEY+x} ]]; then
+    fail 'Unset DECKFLOW_AGENT_API_KEY and put the key in <private-dir>/agent-api.key instead.'
+fi
+
 contains_dir() {
     local parent=$1 candidate=$2
     while [[ $candidate != / ]]; do
@@ -73,6 +77,30 @@ case "$private_dir" in
         fail '--private-dir contains characters that cannot safely be embedded in permission rules.'
         ;;
 esac
+
+key_file=$private_dir/agent-api.key
+if [[ -L $key_file ]]; then
+    fail "$key_file must not be a symlink."
+elif [[ -e $key_file ]]; then
+    [[ -f $key_file ]] || fail "$key_file must be a regular file."
+    key_file_mode=$(stat -c %a -- "$key_file") || fail "Cannot check permissions on $key_file."
+    (( (8#$key_file_mode & 077) == 0 )) || fail "$key_file must have no group or other permissions."
+    export DECKFLOW_AGENT_API_KEY_FILE=$key_file
+else
+    unset DECKFLOW_AGENT_API_KEY_FILE
+    key_file=
+fi
+
+wsl_entries=()
+if [[ -n $key_file ]]; then
+    wsl_entries+=(DECKFLOW_AGENT_API_KEY_FILE/p)
+fi
+if [[ ${DECKFLOW_AGENT_API_URL+x} ]]; then
+    wsl_entries+=(DECKFLOW_AGENT_API_URL/w)
+fi
+for entry in "${wsl_entries[@]}"; do
+    export WSLENV="${WSLENV:+$WSLENV:}$entry"
+done
 
 temp_parent=$(cd -P -- "${TMPDIR:-/tmp}" && pwd -P)
 if contains_dir "$repo_root" "$temp_parent"; then
@@ -142,6 +170,7 @@ def on_disk_spelling(path):
 template, output, private_dir, user_config, repo_root, managed_root, run_id = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
 permissions = settings["permissions"]
+permissions["deny"].extend(["Bash(*DECKFLOW_AGENT_API_KEY*)", "Bash(*agent-api.key*)"])
 private_paths = [private_dir]
 if re.match(r"^/mnt/[A-Za-z](?:/|$)", private_dir):
     private_paths.extend((private_dir.lower(), on_disk_spelling(private_dir)))
@@ -215,6 +244,12 @@ claude_args=(
 if $dry_run; then
     printf 'Claude argv:'
     printf ' %q' claude "${claude_args[@]}"
+    if [[ -n $key_file ]]; then
+        printf '\nDECKFLOW_AGENT_API_KEY_FILE=%s' "$DECKFLOW_AGENT_API_KEY_FILE"
+    fi
+    if (( ${#wsl_entries[@]} )); then
+        printf '\nWSLENV adds %s' "${wsl_entries[@]}"
+    fi
     printf '\nSettings path: %s\n' "$settings_path"
     cat -- "$settings_path"
     exit 0

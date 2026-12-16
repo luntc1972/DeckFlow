@@ -31,6 +31,7 @@ public sealed partial class AgentObservationSession
     private readonly TimeProvider _clock;
     private readonly Uri? _categoryEndpoint;
     private readonly string? _apiKey;
+    private readonly string? _apiKeyError;
     private readonly string _categoryUrl;
     private readonly Func<AgentToolInvocation, Func<IServiceProvider, CancellationToken, Task<AgentToolOutcome>>,
         AgentObservationRequestBudget, CancellationToken, Task<AgentToolEnvelope>> _execute;
@@ -65,7 +66,15 @@ public sealed partial class AgentObservationSession
         _dataDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDir));
         _contentRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(contentRoot ?? AgentToolInvocation.DefaultContentRoot));
         _clock = timeProvider;
-        _apiKey = getEnvironment(CategoryKnowledgeApiClientOptions.KeyEnvVar)?.Trim();
+        try
+        {
+            _apiKey = new CategoryKnowledgeApiEnvironment(getEnvironment).GetVariable(CategoryKnowledgeApiClientOptions.KeyEnvVar);
+        }
+        catch (InvalidOperationException exception)
+        {
+            _apiKeyError = exception.Message;
+        }
+
         var configuredUrl = getEnvironment(CategoryKnowledgeApiClientOptions.UrlEnvVar)?.Trim();
         var categoryUrl = string.IsNullOrEmpty(configuredUrl) ? CategoryKnowledgeApiClientOptions.DefaultBaseUrl : configuredUrl;
         if (Uri.TryCreate(categoryUrl, UriKind.Absolute, out var endpoint)
@@ -434,6 +443,11 @@ public sealed partial class AgentObservationSession
                     var diagnostic = affectsKnowledgeSource
                         ? $"Category knowledge unavailable ({KnowledgeUnavailable}{(reason is null ? string.Empty : $": {reason}")})."
                         : error == AgentErrorCode.ObservationTimedOut ? "Provider timed out." : "Observation tool failed.";
+                    if (affectsKnowledgeSource && invocationSource == AgentKnowledgeSource.Prod && _apiKeyError is not null)
+                    {
+                        diagnostic += $" {_apiKeyError}.";
+                    }
+
                     evidence = Failed(evidence, AgentEvidenceStatus.Unavailable, diagnostic);
                 }
                 else
@@ -608,7 +622,12 @@ public sealed partial class AgentObservationSession
                     && (!IsDeckTool(invocation.Tool) || UsesDeckToolKnowledge(invocation.Tool))),
                 configureServices: invocation.ConfigureServices),
             _sealedFeatureFlags is null ? CliFeatureFlagServices.InitializeFeatureFlagsAsync : (_, _) => Task.CompletedTask,
-            name => name == CategoryKnowledgeApiClientOptions.KeyEnvVar ? _apiKey : _categoryUrl,
+            name => name switch
+            {
+                CategoryKnowledgeApiClientOptions.KeyEnvVar => _apiKey,
+                CategoryKnowledgeApiClientOptions.UrlEnvVar => _categoryUrl,
+                _ => null,
+            },
             TextWriter.Null, TextWriter.Null);
         return await runner.RunStructuredAsync(invocation, invoke, cancellationToken);
     }

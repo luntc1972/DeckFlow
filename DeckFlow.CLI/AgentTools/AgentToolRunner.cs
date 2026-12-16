@@ -122,15 +122,19 @@ internal sealed class AgentToolRunner(
             }
 
             var dataDir = AgentDataDirResolver.Resolve(invocation.DataDirOption, getEnv);
-            apiKey = getEnv("DECKFLOW_AGENT_API_KEY")?.Trim();
             CategoryKnowledgeApiClientOptions? api = null;
-            if (invocation.KnowledgeSource == AgentKnowledgeSource.Prod)
+            var prod = invocation.KnowledgeSource == AgentKnowledgeSource.Prod;
+            try
             {
-                try
+                apiKey = new CategoryKnowledgeApiEnvironment(getEnv).GetVariable(CategoryKnowledgeApiClientOptions.KeyEnvVar);
+                if (prod)
                 {
-                    api = CategoryKnowledgeApiClientOptions.FromEnvironment(getEnv);
+                    api = CategoryKnowledgeApiClientOptions.FromResolvedKey(getEnv, apiKey);
                 }
-                catch (InvalidOperationException exception)
+            }
+            catch (InvalidOperationException exception)
+            {
+                if (prod)
                 {
                     throw new CategoryKnowledgeUnavailableException(CategoryKnowledgeUnavailableReason.Unreachable, exception.Message);
                 }

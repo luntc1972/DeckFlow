@@ -26,13 +26,17 @@ public sealed class CategoryKnowledgeApiClientOptions
     /// Reads options from the environment. Messages name variables, never values.
     /// </summary>
     /// <param name="getEnv">Environment lookup, e.g. <see cref="Environment.GetEnvironmentVariable(string)"/>.</param>
-    /// <exception cref="InvalidOperationException">The key is unset or the URL is not an absolute http(s) URL.</exception>
+    /// <exception cref="InvalidOperationException">The key is unavailable or the URL is not an absolute http(s) URL.</exception>
     public static CategoryKnowledgeApiClientOptions FromEnvironment(Func<string, string?> getEnv)
     {
         ArgumentNullException.ThrowIfNull(getEnv);
 
-        // Why: trim so a pasted trailing newline cannot make the header invalid; the site compares exactly.
-        var key = getEnv(KeyEnvVar)?.Trim();
+        var key = new CategoryKnowledgeApiEnvironment(getEnv).GetVariable(KeyEnvVar);
+        return FromResolvedKey(getEnv, key);
+    }
+
+    internal static CategoryKnowledgeApiClientOptions FromResolvedKey(Func<string, string?> getEnv, string? key)
+    {
         if (string.IsNullOrEmpty(key))
         {
             throw new InvalidOperationException($"{KeyEnvVar} is not set");
