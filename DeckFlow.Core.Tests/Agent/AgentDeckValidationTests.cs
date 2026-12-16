@@ -159,6 +159,30 @@ public sealed class AgentDeckValidationTests
             issue => issue.Reason == AgentDeckValidationReason.CommanderEligibility);
     }
 
+    [Theory]
+    [InlineData("As long as Grist, the Hunger Tide isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.", true)]
+    [InlineData("As long as Test is on the battlefield, it's a 1/1 Insect creature in addition to its other types.", false)]
+    [InlineData("+1: Create a 1/1 Insect creature token.", false)]
+    public void Validate_PlaneswalkerWithCreatureAbility_RequiresOffBattlefieldCreatureStatus(string oracleText, bool eligible)
+    {
+        var facts = Commanders();
+        facts.Facts[Commander] = Creature(oracleText) with
+        {
+            TypeLine = "Legendary Planeswalker — Grist",
+            Keywords = []
+        };
+
+        var result = Validate(Deck(), commanders: facts);
+        if (eligible)
+        {
+            Assert.Equal(AgentDeckValidationStatus.Pass, result.Status);
+        }
+        else
+        {
+            Assert.Contains(result.Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderEligibility);
+        }
+    }
+
     [Fact]
     public void Validate_SupportedPairAndBackground_Allows()
     {

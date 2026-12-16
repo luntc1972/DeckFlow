@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 
@@ -21,8 +22,16 @@ internal static class AgentCommanderPairEligibility
         var typeLine = FrontTypeLine(facts);
         var oracleText = facts.FaceTexts!.Count >= 2 ? facts.FaceTexts[0]! : facts.OracleText!;
         return CommanderEligibility.IsEligible(typeLine, oracleText)
-            || oracleText.Contains("can be your commander", StringComparison.OrdinalIgnoreCase);
+            || oracleText.Contains("can be your commander", StringComparison.OrdinalIgnoreCase)
+            || IsCreatureOutsideBattlefield(typeLine, oracleText);
     }
+
+    private static bool IsCreatureOutsideBattlefield(string typeLine, string oracleText) =>
+        // Why: Grist's Oracle ability makes it a legendary creature in the command zone.
+        CommanderEligibility.IsLegendaryType(typeLine, "Planeswalker")
+        && Regex.IsMatch(oracleText,
+            @"^As long as [^\r\n]+? isn['’]t on the battlefield, it['’]s a [0-9]+/[0-9]+(?: [a-z-]+)* creature(?: in addition to its other types)?\.",
+            RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static bool IsBackground(AgentCommanderFacts facts) =>
         CommanderEligibility.IsLegendaryType(FrontTypeLine(facts), "Enchantment")
