@@ -72,7 +72,8 @@ internal static class AgentCommandReport
             finalization.DeckHash,
             InitialRevisionId = initial.RevisionId,
             RuleValid = evaluation.Gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed),
-            // Why: Stored evaluations may predate the requirement to satisfy every strategic goal.
+            // Why: The core policy stops once measured goals are satisfied. The report withholds
+            // StrategicallyComplete while any goal, including a strategic goal, remains unmet.
             StrategicallyComplete = unmetGoals.Length == 0 && evaluation.StoppingReason is
                 AgentEvaluationStoppingReason.AlreadySatisfied or AgentEvaluationStoppingReason.Satisfied,
             evaluation.StoppingReason,
