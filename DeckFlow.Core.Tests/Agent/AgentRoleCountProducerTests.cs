@@ -264,7 +264,7 @@ public sealed class AgentRoleCountProducerTests
 
     /// <summary>Uses builder resolution, so an unresolved card cannot contribute a zero count.</summary>
     [Fact]
-    public async Task RoleCount_UnresolvedCardViaBuilder_Omitted()
+    public async Task RoleCount_UnresolvedCardViaBuilder_OmittedThenRetriedAfterReopen()
     {
         using var run = new AgentWorkflowFixture(GoalRequest(RoleCount()));
         using var fixture = new AgentRoleCountProducerFixture { UnresolvedName = run.Catalog.Names[Id(4)] };
@@ -280,8 +280,10 @@ public sealed class AgentRoleCountProducerTests
         using var reopenedFixture = new AgentRoleCountProducerFixture();
         var reopened = await MeasurePairAsync(run, reopenedFixture);
 
-        Assert.Empty(reopenedFixture.Requests);
-        Assert.Equal(result.OmissionReason, reopened[Id(999)][0].OmissionReason);
+        Assert.Contains(run.Catalog.Names[Id(4)], Assert.Single(reopenedFixture.NameBatches));
+        var reopenedResult = reopened[Id(999)][0];
+        Assert.NotNull(reopenedResult.Evidence);
+        Assert.Null(reopenedResult.OmissionReason);
     }
 
     /// <summary>Omits legacy or invalid sealed goals that lack a role subject.</summary>
