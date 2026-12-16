@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Modular;
 using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Http;
@@ -269,7 +270,9 @@ public sealed class AgentCommanderFactsResolverTests
     [Theory]
     [InlineData("Mana Crypt", "legal", "banned")]
     [InlineData("Griselbrand", "banned", "legal")]
-    public async Task Resolve_CommanderBanRuleset_OverridesOnlyCommanderLegality(
+    [InlineData("Island", "not_legal", "banned")]
+    [InlineData("Island", "legal", "legal")]
+    public async Task ResolveAsync_UpstreamCommanderStatus_MatchesValidatorAndPreservesOtherFormats(
         string name, string upstreamStatus, string expectedStatus)
     {
         var card = Card(OtherId) with
@@ -286,6 +289,10 @@ public sealed class AgentCommanderFactsResolverTests
 
         var facts = Assert.Single((await resolver.ResolveAsync([OtherId]))!);
         var legalities = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(facts.Legalities);
+        var validatorFacts = ModularCardLegalityRules.CreateFacts(card.Name, card.TypeLine, [card.OracleText],
+            card.ColorIdentity ?? [], card.Legalities);
+        Assert.NotNull(validatorFacts);
+        Assert.Equal(expectedStatus, validatorFacts.IsBanned ? "banned" : "legal");
         Assert.Equal(expectedStatus, legalities["commander"]);
         Assert.Equal("legal", legalities["legacy"]);
         Assert.Equal("not_legal", legalities["modern"]);

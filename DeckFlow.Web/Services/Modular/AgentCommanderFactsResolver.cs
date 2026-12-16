@@ -1,6 +1,7 @@
 using System.Text.Json;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Commander;
+using DeckFlow.Core.Modular;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 
@@ -190,13 +191,14 @@ public sealed class AgentCommanderFactsResolver(
         const string commander = "commander";
         var legalities = card.Legalities?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
             ?? new Dictionary<string, string>(StringComparer.Ordinal);
-        string? upstream = legalities.GetValueOrDefault(commander);
-        // Why: Use the validator's placement-neutral ruleset decision for Commander card facts.
-        string? status = CommanderBanResolver.Default.Resolve(card.Name, upstreamCommanderStatus: upstream).Status switch
+        // Why: Use the validator's status mapping without making the result depend on color identity or copy limits.
+        var validatorFacts = ModularCardLegalityRules.CreateFacts(card.Name, typeLine: null, oracleTexts: [],
+            colorIdentity: [], legalities: legalities);
+        string? status = validatorFacts?.IsBanned switch
         {
-            CommanderBanStatus.Banned => CommanderLegalityStatus.Banned,
-            CommanderBanStatus.Legal => CommanderLegalityStatus.Legal,
-            _ => upstream,
+            true => CommanderLegalityStatus.Banned,
+            false => CommanderLegalityStatus.Legal,
+            null => legalities.GetValueOrDefault(commander),
         };
 
         if (status is not null)
