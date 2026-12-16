@@ -338,12 +338,14 @@ filter+='|FullyQualifiedName~AgentCommandTests.Command_UnknownTool_Rejects'
 filter+='|FullyQualifiedName~AgentCommandTests.Init_WithoutUserAuthorizationFile_Rejects'
 filter+='|FullyQualifiedName~AgentCommandTests.Budget_CumulativeAcrossProcesses_NoReset'
 filter+='|FullyQualifiedName~AgentCommandTests.Command_DiscoverUnderPoolOnlyTrim_RejectsNoProviderCall'
-filter+='|FullyQualifiedName~AgentCommandTests.Command_RollbackWithoutUserAuthorization_ExemptionDenied'
+filter+='|FullyQualifiedName~AgentCommandTests.Rollback_AbsentOrInvalidAuthorization_ChargesOnlyWhenAbsent'
+filter+='|FullyQualifiedName~AgentCommandTests.Rollback_SupervisedWithValidAuthorization_RejectsWithoutCharge'
+filter+='|FullyQualifiedName~AgentAnalyzeTests.Import_SupervisedWithValidAuthorization_RejectsWithoutCharge'
 if "$sdk" test DeckFlow.Core.Tests/DeckFlow.Core.Tests.csproj --no-restore --nologo -v:q --filter "$filter" > "$work_dir/dotnet-test.log" 2>&1 &&
-    grep -qE '^Passed![[:space:]]+-[[:space:]]+Failed:[[:space:]]*0,[[:space:]]+Passed:[[:space:]]*15,[[:space:]]+Skipped:[[:space:]]*0,[[:space:]]+Total:[[:space:]]*15([,[:space:]]|$)' "$work_dir/dotnet-test.log"; then
-    pass '15 offline command tests passed with zero failures and skips (malformed stdin, unknown tool, init files, cumulative budget, trim seal, rollback exemption)'
+    grep -qE '^Passed![[:space:]]+-[[:space:]]+Failed:[[:space:]]*0,[[:space:]]+Passed:[[:space:]]*18,[[:space:]]+Skipped:[[:space:]]*0,[[:space:]]+Total:[[:space:]]*18([,[:space:]]|$)' "$work_dir/dotnet-test.log"; then
+    pass '18 offline command tests passed with zero failures and skips (malformed stdin, unknown tool, init files, cumulative budget, trim seal, rollback authorization, supervised rollback and import)'
 else
-    fail 'expected exactly 15 offline command tests to pass with zero failures and skips'
+    fail 'expected exactly 18 offline command tests to pass with zero failures and skips'
     sed -n '/error\| failed\|Failed!\|No test/p' "$work_dir/dotnet-test.log" | head -c 2000 >&2 || true
 fi
 
