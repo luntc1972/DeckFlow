@@ -103,8 +103,9 @@ public sealed class AgentCastabilityProducerTests
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var slowSource = new AgentCastabilityProducerFixture(id =>
-            AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == Commander)
-                with { OracleText = "Slow projection." })
+            AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == AgentWorkflowFixture.Commander)
+                with
+            { OracleText = "Slow projection." })
         {
             BeforeResolveAsync = async token =>
             {
@@ -277,8 +278,9 @@ public sealed class AgentCastabilityProducerTests
         var target = Id(4);
         var firstSource = new AgentCastabilityProducerFixture(id => id == target && !truncated
             ? null
-            : AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == Commander)
-                with { Truncated = id == target });
+            : AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == AgentWorkflowFixture.Commander)
+                with
+            { Truncated = id == target });
         var retrySource = Facts(run);
         var pinnedSource = Facts(run);
         var candidate = Candidate(run);
