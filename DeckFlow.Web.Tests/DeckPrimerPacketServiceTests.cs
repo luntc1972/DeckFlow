@@ -1,4 +1,5 @@
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -392,6 +393,7 @@ public sealed class DeckPrimerPacketServiceTests
         return new DeckPrimerPacketService(
             new PrimerPromptVariantRegistry(variants),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: (_, _) => Task.FromResult<List<DeckEntry>>(
             [
                 CreateDeckEntry("Atraxa, Praetors' Voice", "commander"),

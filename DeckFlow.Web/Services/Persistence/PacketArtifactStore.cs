@@ -314,9 +314,12 @@ internal static class PacketArtifactStore
             request.DeckText = originalDeckText.TrimEnd();
         }
 
+        var parsed = RequestContextParser.Parse(requestContextText);
+        request.TargetCommanderBracketTier = parsed.TargetCommanderBracketTier;
+        request.CommanderRulesetId = parsed.CommanderRulesetId;
+
         if (!string.IsNullOrWhiteSpace(requestContextText))
         {
-            var parsed = RequestContextParser.Parse(requestContextText);
             if (!string.IsNullOrEmpty(parsed.Format))
             {
                 request.Format = parsed.Format;
@@ -450,9 +453,13 @@ internal static class PacketArtifactStore
                 ? 2
                 : 1;
 
+        var parsed = RequestContextParser.Parse(requestContextText);
+        request.DeckABracketTier = parsed.DeckABracketTier;
+        request.DeckBBracketTier = parsed.DeckBBracketTier;
+        request.CommanderRulesetId = parsed.CommanderRulesetId;
+
         if (!string.IsNullOrWhiteSpace(requestContextText))
         {
-            var parsed = RequestContextParser.Parse(requestContextText);
             if (parsed.TargetAiPlatform is not null)
             {
                 request.TargetAiPlatform = AiPlatform.Normalize(parsed.TargetAiPlatform).Key;
@@ -635,16 +642,14 @@ internal static class PacketArtifactStore
         var restore = BuildPrimerZipRestore(entries);
         entries.TryGetValue("01-primer-request-context.txt", out var requestContextText);
 
-        if (string.IsNullOrWhiteSpace(requestContextText))
-        {
-            return restore;
-        }
-
-        var normalized = requestContextText.Replace("\r\n", "\n", StringComparison.Ordinal)
+        var normalized = (requestContextText ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n');
         var lines = normalized.Split('\n');
         var selectedSectionIds = new List<string>();
         string? targetCommanderBracket = null;
+        int? targetCommanderBracketTier = null;
+        string? commanderRulesetId = null;
+        var cedhIntent = false;
         string? targetAiPlatform = null;
         PrimerOutputStyle? primerStyle = null;
 
@@ -654,6 +659,24 @@ internal static class PacketArtifactStore
             if (line.StartsWith("target_commander_bracket:", StringComparison.Ordinal))
             {
                 targetCommanderBracket = line["target_commander_bracket:".Length..].Trim();
+                continue;
+            }
+
+            if (line.StartsWith("target_commander_bracket_tier:", StringComparison.Ordinal))
+            {
+                targetCommanderBracketTier = RequestContextParser.ParseTierNumber(line["target_commander_bracket_tier:".Length..]);
+                continue;
+            }
+
+            if (line.StartsWith("commander_ruleset:", StringComparison.Ordinal))
+            {
+                commanderRulesetId = TrimNullIfBlank(line["commander_ruleset:".Length..]);
+                continue;
+            }
+
+            if (line.StartsWith("cedh_intent:", StringComparison.Ordinal))
+            {
+                cedhIntent = RequestContextParser.ParseBool(line["cedh_intent:".Length..]) ?? false;
                 continue;
             }
 
@@ -694,6 +717,10 @@ internal static class PacketArtifactStore
             i = nextIndex - 1;
         }
 
+        request.TargetCommanderBracketTier = targetCommanderBracketTier;
+        request.CommanderRulesetId = commanderRulesetId;
+        request.CedhIntent = cedhIntent;
+
         if (!string.IsNullOrWhiteSpace(targetCommanderBracket))
         {
             request.TargetCommanderBracket = targetCommanderBracket;
@@ -714,7 +741,7 @@ internal static class PacketArtifactStore
             request.SelectedSectionIds = selectedSectionIds;
         }
 
-        return restore;
+        return restore with { TargetCommanderBracketTier = targetCommanderBracketTier, CommanderRulesetId = commanderRulesetId, CedhIntent = cedhIntent };
     }
 
     private static IReadOnlyList<EdhTop16Entry> TryDeserializeFetchedEntries(string? json)
@@ -919,7 +946,14 @@ public sealed record PrimerZipRestore(
     string? GeneratedPrimerHash,
     string? GenerationDeckSnapshotText,
     IReadOnlyDictionary<string, string> PrimerPromptTextsByPlatform,
-    string? InputSummary);
+    string? InputSummary)
+{
+    public int? TargetCommanderBracketTier { get; init; }
+
+    public string? CommanderRulesetId { get; init; }
+
+    public bool CedhIntent { get; init; }
+}
 
 /// <summary>
 /// Display-side artifacts restored from a comparison zip on re-upload.

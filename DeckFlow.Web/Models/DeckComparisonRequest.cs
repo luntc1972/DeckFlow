@@ -123,6 +123,12 @@ public sealed class DeckComparisonRequest
         set => _deckBBracket = value ?? string.Empty;
     }
 
+    public int? DeckABracketTier { get; set; }
+
+    public int? DeckBBracketTier { get; set; }
+
+    public string? CommanderRulesetId { get; set; }
+
     /// <summary>
     /// Serialized comparison-response JSON round-tripped between workflow steps and through the comparison artifact zip.
     /// </summary>

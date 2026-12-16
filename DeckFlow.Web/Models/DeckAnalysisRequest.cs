@@ -172,6 +172,10 @@ public sealed class DeckAnalysisRequest
         set => _targetCommanderBracket = value ?? string.Empty;
     }
 
+    public int? TargetCommanderBracketTier { get; set; }
+
+    public string? CommanderRulesetId { get; set; }
+
     /// <summary>
     /// The AI platform the user intends to paste the generated artifact into.
     /// Defaults to "ChatGPT". Accepted values: "ChatGPT", "Claude", "Gemini".

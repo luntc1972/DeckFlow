@@ -90,6 +90,12 @@ public sealed class DeckPrimerRequest
         set => _targetCommanderBracket = value ?? string.Empty;
     }
 
+    public int? TargetCommanderBracketTier { get; set; }
+
+    public string? CommanderRulesetId { get; set; }
+
+    public bool CedhIntent { get; set; }
+
     /// <summary>
     /// The AI platform the user intends to paste the generated primer into.
     /// Unknown values are normalized to the default platform.

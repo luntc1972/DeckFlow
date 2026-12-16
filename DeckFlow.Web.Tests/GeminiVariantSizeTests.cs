@@ -255,6 +255,7 @@ public sealed class GeminiVariantSizeTests
         return new DeckPrimerPacketService(
             new PrimerPromptVariantRegistry(variants),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: (_, _) => Task.FromResult(RepresentativeDeckEntries().ToList()),
             findCombosAsyncOverride: (_, _) => Task.FromResult<CommanderSpellbookResult?>(RepresentativeComboResult()),
             getTopArchetypesAsyncOverride: (_, _) => Task.FromResult<IReadOnlyList<EdhTop16Entry>>(

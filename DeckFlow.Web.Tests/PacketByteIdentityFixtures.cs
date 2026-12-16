@@ -474,6 +474,7 @@ internal static class PacketByteIdentityFixtures
                 new GeminiPrimerPromptVariant(),
             }),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: (_, _) => Task.FromResult(fixtureEntries.Select(CloneEntry).ToList()),
             findCombosAsyncOverride: (_, _) => Task.FromResult(comboResult),
             getTopArchetypesAsyncOverride: (_, _) => Task.FromResult(topArchetypes ?? (IReadOnlyList<EdhTop16Entry>)Array.Empty<EdhTop16Entry>()),

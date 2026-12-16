@@ -668,7 +668,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         var decklistText = PacketTextAssembler.BuildSectionedDecklistText(deckEntries, possibleIncludeEntries);
         var requiresFullDecklists = AnalysisQuestionCatalog.RequiresFullDecklistOutput(request.SelectedAnalysisQuestions);
         var deckProfileSchemaJson = BuildDeckProfileSchemaJson(commanderName, request.Format, requiresFullDecklists);
-        var requestContextText = BuildRequestContextText(request, commanderName);
+        var requestContextText = BuildRequestContextText(request, commanderName, _rulesetProvider.Ruleset);
 
         string? referenceText = null;
         string? analysisPromptText = null;
@@ -2191,6 +2191,9 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     }
 
     internal static string BuildRequestContextText(DeckAnalysisRequest request, string? commanderName)
+        => BuildRequestContextText(request, commanderName, CommanderRuleset.LoadEmbedded());
+
+    private static string BuildRequestContextText(DeckAnalysisRequest request, string? commanderName, CommanderRuleset ruleset)
     {
         var builder = new StringBuilder();
         builder.AppendLine($"workflow_step: {request.WorkflowStep}");
@@ -2198,6 +2201,13 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_name", request.DeckName, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "commander", commanderName, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket", request.TargetCommanderBracket, string.Empty, NormalizeSingleLine);
+        var tierParser = new CommanderTierReferenceParser(ruleset);
+        if (tierParser.TryParse(request.TargetCommanderBracketTier?.ToString(CultureInfo.InvariantCulture) ?? request.TargetCommanderBracket, out var tier, out _))
+        {
+            PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket_tier", tier.Number.ToString(CultureInfo.InvariantCulture), string.Empty, NormalizeSingleLine);
+        }
+
+        PacketTextAssembler.AppendKeyValueLine(builder, "commander_ruleset", ruleset.RulesetId, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_ai_platform", request.TargetAiPlatform, "ChatGPT", NormalizeSingleLine);
         builder.AppendLine($"include_candidate_references_in_analysis: {request.IncludeCandidateReferencesInAnalysis}");
         builder.AppendLine("card_specific_question_card_names:");

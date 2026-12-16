@@ -151,6 +151,7 @@ internal static class TestServiceFactory
             BuildComparisonPromptRegistry(),
             BuildFollowUpPromptRegistry(),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             logger);
     }
 

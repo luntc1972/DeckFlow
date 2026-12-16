@@ -75,6 +75,7 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<ComparisonPromptVariantRegistry>(),
                 sp.GetRequiredService<FollowUpPromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetService<ILogger<DeckComparisonService>>()));
         services.AddScoped<IMetaGapService>(sp =>
             new MetaGapService(
@@ -93,6 +94,7 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<ICategoryKnowledgeReader>(),
                 sp.GetRequiredService<PrimerPromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetRequiredService<IOptions<AiPlatformOptions>>(),
                 sp.GetRequiredService<MoxfieldParser>(),
                 sp.GetRequiredService<ArchidektParser>(),

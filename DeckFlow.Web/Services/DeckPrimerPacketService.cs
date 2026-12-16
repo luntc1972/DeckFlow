@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Diffing;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
@@ -130,6 +132,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     private readonly ICategoryKnowledgeReader? _knowledgeStore;
     private readonly PrimerPromptVariantRegistry _primerPromptRegistry;
     private readonly PacketSessionCache _packetCache;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly ILogger<DeckPrimerPacketService> _logger;
     private readonly AiPlatformOptions _aiPlatformOptions;
     private readonly MoxfieldParser _moxfieldParser;
@@ -149,6 +152,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     /// <param name="knowledgeStore">Category knowledge store.</param>
     /// <param name="primerPromptRegistry">Primer prompt variant registry.</param>
     /// <param name="packetCache">Dedicated packet cache.</param>
+    /// <param name="rulesetProvider">Current Commander ruleset provider.</param>
     /// <param name="aiPlatformOptions">AI-platform options controlling Gemini enablement.</param>
     /// <param name="moxfieldParser">Local Moxfield text parser.</param>
     /// <param name="archidektParser">Local Archidekt text parser.</param>
@@ -160,6 +164,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         ICategoryKnowledgeReader knowledgeStore,
         PrimerPromptVariantRegistry primerPromptRegistry,
         PacketSessionCache packetCache,
+        ICommanderRulesetProvider rulesetProvider,
         IOptions<AiPlatformOptions> aiPlatformOptions,
         MoxfieldParser moxfieldParser,
         ArchidektParser archidektParser,
@@ -171,6 +176,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         ArgumentNullException.ThrowIfNull(knowledgeStore);
         ArgumentNullException.ThrowIfNull(primerPromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
         ArgumentNullException.ThrowIfNull(aiPlatformOptions);
         ArgumentNullException.ThrowIfNull(moxfieldParser);
         ArgumentNullException.ThrowIfNull(archidektParser);
@@ -181,6 +187,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         _knowledgeStore = knowledgeStore;
         _primerPromptRegistry = primerPromptRegistry;
         _packetCache = packetCache;
+        _rulesetProvider = rulesetProvider;
         _aiPlatformOptions = aiPlatformOptions.Value;
         _moxfieldParser = moxfieldParser;
         _archidektParser = archidektParser;
@@ -190,6 +197,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     internal DeckPrimerPacketService(
         PrimerPromptVariantRegistry primerPromptRegistry,
         PacketSessionCache packetCache,
+        ICommanderRulesetProvider rulesetProvider,
         Func<string, CancellationToken, Task<List<DeckEntry>>>? loadDeckEntriesAsyncOverride = null,
         Func<IReadOnlyList<DeckEntry>, CancellationToken, Task<CommanderSpellbookResult?>>? findCombosAsyncOverride = null,
         Func<int, CancellationToken, Task<IReadOnlyList<EdhTop16Entry>>>? getTopArchetypesAsyncOverride = null,
@@ -200,9 +208,11 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     {
         ArgumentNullException.ThrowIfNull(primerPromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
 
         _primerPromptRegistry = primerPromptRegistry;
         _packetCache = packetCache;
+        _rulesetProvider = rulesetProvider;
         _aiPlatformOptions = new AiPlatformOptions { GeminiEnabled = geminiEnabled };
         _logger = logger ?? NullLogger<DeckPrimerPacketService>.Instance;
         _loadDeckEntriesAsyncOverride = loadDeckEntriesAsyncOverride;
@@ -700,7 +710,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
                 ? commanderName.Trim()
                 : fallback;
 
-    private static string BuildRequestContextText(DeckPrimerRequest request, string commanderName, IReadOnlyList<string> selectedSectionIds)
+    private string BuildRequestContextText(DeckPrimerRequest request, string commanderName, IReadOnlyList<string> selectedSectionIds)
     {
         var builder = new StringBuilder();
         builder.AppendLine($"workflow_step: {request.WorkflowStep}");
@@ -708,6 +718,15 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_name", request.DeckName, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "commander", commanderName, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket", request.TargetCommanderBracket, string.Empty, NormalizeSingleLine);
+        var ruleset = _rulesetProvider.Ruleset;
+        var tierParser = new CommanderTierReferenceParser(ruleset);
+        if (tierParser.TryParse(request.TargetCommanderBracketTier?.ToString(CultureInfo.InvariantCulture) ?? request.TargetCommanderBracket, out var tier, out _))
+        {
+            PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket_tier", tier.Number.ToString(CultureInfo.InvariantCulture), string.Empty, NormalizeSingleLine);
+        }
+
+        PacketTextAssembler.AppendKeyValueLine(builder, "commander_ruleset", ruleset.RulesetId, string.Empty, NormalizeSingleLine);
+        PacketTextAssembler.AppendKeyValueLine(builder, "cedh_intent", request.CedhIntent ? "true" : "false", string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_ai_platform", request.TargetAiPlatform, AiPlatform.Default.Key, NormalizeSingleLine);
         builder.AppendLine($"primer_style: {request.PrimerStyle}");
         builder.AppendLine("selected_section_ids:");
