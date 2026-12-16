@@ -108,7 +108,10 @@ Environment variables:
   when unset or blank. Must be an absolute HTTP or HTTPS URL; surrounding whitespace is trimmed.
 - `DECKFLOW_AGENT_API_KEY_FILE`: path to a private UTF-8 file of at most 4096 bytes
   containing the site's configured key. For supervised runs, place it at
-  `<private-dir>/agent-api.key` with mode `0600` and use the launcher.
+  `<private-dir>/agent-api.key` with mode `0600` and use the launcher. On WSL, keep
+  this private directory on a WSL-native filesystem (e.g. under `$HOME`) or a DrvFs
+  mount with `metadata` enabled. Runs without a key file can still use
+  private directories under `/mnt/<drive>/`.
 - `DECKFLOW_AGENT_API_KEY`: direct CLI key override when nonblank. The supervised
   launcher refuses this variable even when empty. The CLI trims the effective key.
   Local mode does not require an API URL or key.
@@ -159,8 +162,8 @@ through a private, read-only JSON API instead of a local database. Nothing is wr
 - **Site:** set `DECKFLOW_AGENT_API_KEY` on the web service. While it is unset the API stays dark.
 - **CLI:** use the same key through `DECKFLOW_AGENT_API_KEY_FILE` or the direct CLI
   override above. `DECKFLOW_AGENT_API_URL` defaults to `https://www.deckflow.gg`.
-  Wiring: `AddRemoteCategoryKnowledge(CategoryKnowledgeApiClientOptions.FromEnvironment(...))`
-  in `DeckFlow.CLI/CategoryKnowledgeApi/`.
+  The CLI resolves the key through `CategoryKnowledgeApiEnvironment`, then passes it to
+  `CategoryKnowledgeApiClientOptions.FromResolvedKey` to configure `AddRemoteCategoryKnowledge`.
 - **404 means "not for you":** a wrong or missing key, an unset site key, or a rate-limited caller all get a
   plain 404, so the routes stay invisible. Unknown cards or commanders return 200 with empty results.
 - **Fail loud:** the `tool` runner runs `CategoryKnowledgePreflight` for prod knowledge tools (up to 90 s
