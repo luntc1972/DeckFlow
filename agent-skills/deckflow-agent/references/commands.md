@@ -21,7 +21,7 @@ agent finish <runId>
 
 ## Observation tools
 
-In analyze runs, `agent compare <runId>` returns diagnosis, ranking, validation failures, goldfish context, trade-offs, unknowns, notices, lineage, and exact deck lists. Reuse notices identify the version and goal, the original measurement timestamp, and the later omission reason. It uses stored evidence and remains available after budget exhaustion. Goldfish observations require valid sealed settings and an eligible version. Goldfish results provide context only.
+In analyze runs, `agent compare <runId>` returns diagnosis, ranking, validation failures, goldfish context, trade-offs, unknowns, notices, lineage, and exact deck lists. Each ranking group's `basis` is `ModelJudgment` when a model strategic judgment contributes to its order and `Measured` otherwise. Reuse notices identify the version and goal, the original measurement timestamp, and the later omission reason. It uses stored evidence and remains available after budget exhaustion. Goldfish observations require valid sealed settings and an eligible version. Goldfish results provide context only.
 
 In an analyze run, pass the initial revision or any indexed version as `<revisionId>`. Use either the positional revision ID or `--revision`. Evidence and cache entries are scoped to the selected revision. Other modes require the current revision. `--against` selects a second stored revision. `AgentCommandSession.cs`, `AgentObservationSession.cs`, and `AgentObservationSession.DeckTools.cs` define the tool names and validation rules.
 

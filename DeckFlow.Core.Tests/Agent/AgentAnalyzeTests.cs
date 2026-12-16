@@ -455,6 +455,38 @@ public sealed class AgentAnalyzeTests
         Assert.Equal(2, tied.VersionIds.Count);
     }
 
+    [Theory]
+    [InlineData(false, "Measured")]
+    [InlineData(true, "ModelJudgment")]
+    public async Task Compare_OrderedAnalyzeVersions_ReportsRankingBasisInJson(bool strategic, string basis)
+    {
+        using var run = new AgentAnalyzeCommandFixture(goal: strategic
+            ? new AgentGoal { Kind = AgentGoalKind.StrategicAssessment, Priority = 1 }
+            : RoleGoal());
+        var initial = run.Initial.RevisionId;
+        IReadOnlyList<AgentPreviewStrategicAssessment>? assessments = strategic
+            ? [new AgentPreviewStrategicAssessment
+            {
+                GoalIndex = 0,
+                Baseline = new AgentStrategicJudgment { Assessment = AgentQualitativeAssessment.Neutral, Reason = "Initial plan." },
+                Candidate = new AgentStrategicJudgment { Assessment = AgentQualitativeAssessment.Favorable, Reason = "Refined plan." }
+            }]
+            : null;
+        var preview = await AssertOkAsync(run.PreviewAsync(initial, assessments));
+        var candidate = preview.GetProperty("revisionId").GetGuid();
+        if (!strategic)
+        {
+            run.RecordGoal(initial, 1);
+            run.RecordGoal(candidate, 3);
+        }
+
+        var report = await AssertOkAsync(run.CommandAsync("compare"));
+        var ranking = report.GetProperty("data").GetProperty("ranking").EnumerateArray().ToArray();
+        Assert.Equal(new[] { candidate, initial }, ranking.Select(group =>
+            Assert.Single(group.GetProperty("versionIds").EnumerateArray()).GetGuid()).ToArray());
+        Assert.All(ranking, group => Assert.Equal(basis, group.GetProperty("basis").GetString()));
+    }
+
     /// <summary>Rejects ordering from mismatched evidence parameters or seed.</summary>
     [Fact]
     public async Task Analyze_CompareVersions_OnlyMatchedEvidence()

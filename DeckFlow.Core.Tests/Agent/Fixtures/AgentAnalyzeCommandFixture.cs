@@ -161,12 +161,14 @@ internal sealed class AgentAnalyzeCommandFixture : IDisposable
         return output.GetProperty("revisionId").GetGuid();
     }
 
-    internal Task<(int Code, JsonElement Output)> PreviewAsync(Guid parent) => InvokeAsync(
+    internal Task<(int Code, JsonElement Output)> PreviewAsync(Guid parent,
+        IReadOnlyList<AgentPreviewStrategicAssessment>? strategicAssessments = null) => InvokeAsync(
         JsonSerializer.Serialize(new
         {
             BaseRevisionId = parent,
             Adds = new[] { new { CardId = DerivedCardId, Quantity = 1, Zone = AgentZone.MainDeck } },
-            Removes = new[] { new { CardId = Island, Quantity = 1, Zone = AgentZone.MainDeck } }
+            Removes = new[] { new { CardId = Island, Quantity = 1, Zone = AgentZone.MainDeck } },
+            StrategicAssessments = strategicAssessments
         }, AgentCommandJson.Output), "preview", RunId.ToString("D"));
 
     internal Task<(int Code, JsonElement Output)> CommandAsync(string verb, params string[] arguments) =>

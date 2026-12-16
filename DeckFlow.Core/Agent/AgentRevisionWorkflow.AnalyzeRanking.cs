@@ -7,6 +7,7 @@ public sealed partial class AgentRevisionWorkflow
     {
         var pairs = new Dictionary<(Guid, Guid), int?>();
         var evidence = new Dictionary<Guid, HashSet<Guid>>();
+        var modelOrdered = new HashSet<Guid>();
         foreach (var version in passing)
         {
             evidence.Add(version.Revision.Revision.RevisionId, version.Evaluation.Goals
@@ -22,9 +23,15 @@ public sealed partial class AgentRevisionWorkflow
                 var before = baseline.Revision.RevisionId;
                 var after = candidate.Revision.RevisionId;
                 var goals = CompareAnalyzeGoals(state, baseline, candidate);
-                var order = CompareAnalyzePriority(goals);
+                var (order, usesModelJudgment) = CompareAnalyzePriority(goals);
                 pairs.Add((before, after), order);
                 pairs.Add((after, before), -order);
+                if (usesModelJudgment)
+                {
+                    modelOrdered.Add(before);
+                    modelOrdered.Add(after);
+                }
+
                 var ids = goals.SelectMany(goal => goal.EvidenceIds).Distinct().ToArray();
                 evidence[before].UnionWith(ids);
                 evidence[after].UnionWith(ids);
@@ -75,6 +82,8 @@ public sealed partial class AgentRevisionWorkflow
             ranking.Add(new AgentAnalyzeRankingGroup
             {
                 Relation = relation,
+                Basis = group.Any(modelOrdered.Contains)
+                    ? AgentAnalyzeRankingBasis.ModelJudgment : AgentAnalyzeRankingBasis.Measured,
                 VersionIds = group.ToArray(),
                 EvidenceIds = group.SelectMany(id => evidence[id]).Distinct().Order().ToArray()
             });
@@ -96,22 +105,29 @@ public sealed partial class AgentRevisionWorkflow
             .OrderBy(goal => goal.Goal.Priority).ToArray();
     }
 
-    private static int? CompareAnalyzePriority(IReadOnlyList<AgentGoalEvaluation> goals)
+    private static (int? Order, bool UsesModelJudgment) CompareAnalyzePriority(IReadOnlyList<AgentGoalEvaluation> goals)
     {
         if (goals.Count == 0 || goals.Any(goal => AnalyzeGoalChange(goal) is null))
         {
-            return null;
+            return (null, false);
         }
 
         foreach (var priority in goals.GroupBy(goal => goal.Goal.Priority))
         {
-            var directions = priority.Select(AnalyzeGoalChange).Where(change => change != 0).Distinct().ToArray();
-            if (directions.Length > 0)
+            var changes = priority.Select(goal => (goal.Goal.Kind, Direction: AnalyzeGoalChange(goal)))
+                .Where(change => change.Direction != 0).ToArray();
+            var directions = changes.Select(change => change.Direction).Distinct().ToArray();
+            if (directions.Length == 1)
             {
-                return directions.Length == 1 ? directions[0] : null;
+                return (directions[0], changes.Any(change => change.Kind == AgentGoalKind.StrategicAssessment));
+            }
+
+            if (directions.Length > 1)
+            {
+                return (null, false);
             }
         }
-        return 0;
+        return (0, false);
     }
 
     private static int? AnalyzeGoalChange(AgentGoalEvaluation goal)
