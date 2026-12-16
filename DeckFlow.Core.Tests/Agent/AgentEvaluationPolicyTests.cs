@@ -177,14 +177,21 @@ public sealed class AgentEvaluationPolicyTests
     }
 
     [Theory]
-    [InlineData(AgentQualitativeAssessment.Neutral)]
-    [InlineData(AgentQualitativeAssessment.Unfavorable)]
-    [InlineData(null)]
-    public void Evaluate_MeasuredGoalsMetWithUnmetStrategy_AlreadySatisfied(AgentQualitativeAssessment? assessment)
+    [InlineData(AgentQualitativeAssessment.Favorable, AgentEvaluationDecision.Accepted, AgentEvaluationStoppingReason.Satisfied)]
+    [InlineData(AgentQualitativeAssessment.Neutral, AgentEvaluationDecision.Accepted, AgentEvaluationStoppingReason.Satisfied)]
+    [InlineData(AgentQualitativeAssessment.Unfavorable, AgentEvaluationDecision.Accepted, AgentEvaluationStoppingReason.Satisfied)]
+    [InlineData(null, AgentEvaluationDecision.ExplorationOnly, AgentEvaluationStoppingReason.NoImprovementAmongEvaluated)]
+    public void Evaluate_MeasuredGoalsMetWithStrategicGoal_UsesMeasuredSatisfaction(
+        AgentQualitativeAssessment? assessment, AgentEvaluationDecision expectedDecision,
+        AgentEvaluationStoppingReason expectedStoppingReason)
     {
         var request = Tune(Castability() with { Direction = AgentGoalDirection.Increase, Floor = 30 }, Strategy());
         var strategy = new AgentGoalObservation { Assessment = assessment, Reason = "Test judgment for the deck." };
         request = Observe(Observe(request, 0, Measured(40), Measured(60)), 1, strategy, strategy);
+
+        var comparison = AgentEvaluationPolicy.Evaluate(request);
+        Assert.Equal(expectedDecision, comparison.Decision);
+        Assert.Equal(expectedStoppingReason, comparison.StoppingReason);
 
         var baseline = AgentEvaluationPolicy.Evaluate(request with { Candidate = null });
         Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, baseline.StoppingReason);
