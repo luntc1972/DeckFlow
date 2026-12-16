@@ -30,6 +30,8 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
     internal ConcurrentQueue<IReadOnlyCollection<string>> CategoryInputs { get; init; } = new();
     internal Action? OnCategoryRead { get; set; }
     internal string? UnresolvedName { get; set; }
+    internal Guid? UnresolvedId { get; init; }
+    internal ConcurrentQueue<IReadOnlyList<string>> NameBatches { get; init; } = new();
     internal string SpellOracleText { get; init; } = "Draw two cards.";
 
     internal ConcurrentQueue<IReadOnlyList<Guid>> IdBatches { get; init; } = new();
@@ -94,10 +96,16 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
             {
                 var ids = identifiers.EnumerateArray().Select(identifier => identifier.GetProperty("id").GetGuid()).ToArray();
                 fixture.IdBatches.Enqueue(ids);
-                return Json(HttpStatusCode.OK, new { @object = "list", data = ids.Select(id => CardData(names[id])).ToArray(), not_found = Array.Empty<object>() });
+                return Json(HttpStatusCode.OK, new
+                {
+                    @object = "list",
+                    data = ids.Where(id => id != fixture.UnresolvedId).Select(id => CardData(names[id])).ToArray(),
+                    not_found = ids.Where(id => id == fixture.UnresolvedId).Select(id => new { id }).ToArray()
+                });
             }
 
             var requested = identifiers.EnumerateArray().Select(identifier => identifier.GetProperty("name").GetString()!).ToArray();
+            fixture.NameBatches.Enqueue(requested);
             var data = requested.Where(name => !string.Equals(name, fixture.UnresolvedName, StringComparison.OrdinalIgnoreCase))
                 .Select(CardData).ToArray();
             var missing = requested.Where(name => string.Equals(name, fixture.UnresolvedName, StringComparison.OrdinalIgnoreCase))

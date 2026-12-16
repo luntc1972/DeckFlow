@@ -112,14 +112,19 @@ internal sealed class AgentCastabilityGoalProducer(
 
                         var complete = fetched.Where(row => row is
                         { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } })
-                            .ToDictionary(row => row.Facts!.CardId, row => row.Facts);
+                            .ToDictionary(row => row.Facts!.CardId, row => row.Facts!);
                         foreach (var id in batch)
                         {
-                            pinned.Castability.Add(id, complete.GetValueOrDefault(id));
-                            if (exact is not null && cardNames.TryGetValue(id, out var name))
+                            if (!complete.TryGetValue(id, out var fact))
                             {
-                                var card = exact.Cards.GetValueOrDefault(id);
-                                pinned.RoleCount.TryAdd(id, card is null ? null : card with { Name = name });
+                                continue;
+                            }
+
+                            pinned.Castability.TryAdd(id, fact);
+                            if (exact is not null && exact.Cards.TryGetValue(id, out var card)
+                                && cardNames.TryGetValue(id, out var name))
+                            {
+                                pinned.RoleCount.TryAdd(id, card with { Name = name });
                             }
                         }
                     }

@@ -59,10 +59,25 @@ public sealed partial class AgentRunStore
 
         return (result, merged);
 
-        AgentPinnedGoalFacts ReadFacts(bool exists) => exists
-            ? JsonSerializer.Deserialize<AgentPinnedGoalFacts>(File.ReadAllBytes(path), JsonOptions)
-                ?? throw new StoreException(AgentErrorCode.StateCorrupt)
-            : new AgentPinnedGoalFacts();
+        AgentPinnedGoalFacts ReadFacts(bool exists)
+        {
+            var loaded = exists
+                ? JsonSerializer.Deserialize<AgentPinnedGoalFacts>(File.ReadAllBytes(path), JsonOptions)
+                    ?? throw new StoreException(AgentErrorCode.StateCorrupt)
+                : new AgentPinnedGoalFacts();
+            // Why: Older snapshots recorded null lookup results that should be retried.
+            foreach (var id in loaded.Castability.Where(entry => entry.Value is null).Select(entry => entry.Key).ToArray())
+            {
+                loaded.Castability.Remove(id);
+            }
+
+            foreach (var id in loaded.RoleCount.Where(entry => entry.Value is null).Select(entry => entry.Key).ToArray())
+            {
+                loaded.RoleCount.Remove(id);
+            }
+
+            return loaded;
+        }
     }
 
     private async Task<TResult> WithGoalFactsLockAsync<TResult>(

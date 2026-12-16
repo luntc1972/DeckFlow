@@ -93,6 +93,7 @@ internal sealed class AgentRoleCountGoalProducer(
                 categoryKnowledge: services.GetRequiredService<ICategoryKnowledgeReader>(),
                 logger: services.GetService<ILogger<CutLabAnalysisContextBuilder>>(), commanderStapleProvider: null,
                 oracleTagRoles: oracleTagRoles, featureFlags: featureFlags, categoryOptions: categoryOptions);
+            var lookupMisses = new HashSet<Guid>();
             var (_, pinnedFacts) = await store.WithPinnedGoalFactsAsync(state.RunId.ToString("D"), async pinned =>
             {
                 await ResolveAsync(baselinePool, pinned);
@@ -117,7 +118,7 @@ internal sealed class AgentRoleCountGoalProducer(
                 var poolKey = CutLabResolvedCardCache.ComputePoolKey(cards);
                 var pinnedCards = pool.Keys.Select(id => pinned.RoleCount.GetValueOrDefault(id))
                     .OfType<ScryfallCardData>().ToArray();
-                var pinnedMisses = pool.Where(entry => pinned.RoleCount.TryGetValue(entry.Key, out var card) && card is null)
+                var pinnedMisses = pool.Where(entry => lookupMisses.Contains(entry.Key) && !pinned.RoleCount.ContainsKey(entry.Key))
                     .Select(entry => entry.Value.Name).ToArray();
                 cache.Set(poolKey, pinnedCards, pinnedMisses);
                 var resolved = await builder.ResolvePoolCardsAsync(cards, poolKey: poolKey, cancellationToken: cancellationToken);
@@ -133,7 +134,7 @@ internal sealed class AgentRoleCountGoalProducer(
                     }
                     else if (missingNames?.Contains(name) == true)
                     {
-                        pinned.RoleCount.TryAdd(id, null);
+                        lookupMisses.Add(id);
                     }
                 }
             }

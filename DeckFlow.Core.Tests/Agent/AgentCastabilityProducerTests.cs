@@ -266,6 +266,57 @@ public sealed class AgentCastabilityProducerTests
         Assert.Equal(1, run.State.GetChargedCost().Observations);
     }
 
+    /// <summary>Retries failed and incomplete lookups on a later revision, then reuses the complete facts.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Castability_IncompleteFirstLookup_RetriesAndPinsCompleteFacts(bool truncated)
+    {
+        using var run = NewRun();
+        using var transport = new AgentRoleCountProducerFixture();
+        var target = Id(4);
+        var firstSource = new AgentCastabilityProducerFixture(id => id == target && !truncated
+            ? null
+            : AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == Commander)
+                with { Truncated = id == target });
+        var retrySource = Facts(run);
+        var pinnedSource = Facts(run);
+        var candidate = Candidate(run);
+
+        var incomplete = await MeasureAsync(firstSource, candidate);
+        Assert.All(incomplete.Values, goals => Assert.Equal("Castability card facts incomplete.", goals[0].OmissionReason));
+
+        var recovered = await MeasureAsync(retrySource, candidate with { RevisionId = Id(998) });
+        AssertPairMeasured(recovered);
+        Assert.Equal<Guid>([target], Assert.Single(retrySource.Batches));
+
+        var pinned = await MeasureAsync(pinnedSource, candidate with { RevisionId = Id(997) });
+        AssertPairMeasured(pinned);
+        Assert.Empty(pinnedSource.Batches);
+
+        Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
+            IAgentCardFacts source, AgentDeckRevision revision) =>
+            AgentCastabilityProducerFixture.Create(run, transport, run.Catalog.Names, source)
+                .MeasureAsync(run.State, run.Initial, revision, [0], CancellationToken.None);
+    }
+
+    /// <summary>Uses Cut Lab name resolution when the castability collection misses a printing ID.</summary>
+    [Fact]
+    public async Task Composite_CastabilityIdMiss_RoleCountFallsBackToCardName()
+    {
+        using var run = NewRun(withRoleCount: true);
+        var target = Id(4);
+        using var transport = new AgentRoleCountProducerFixture { UnresolvedId = target };
+
+        var preview = await PreviewAsync(run, transport);
+        var measurements = run.State.GoalMeasurements[preview.Candidate.Revision.RevisionId];
+
+        Assert.Contains(target, Assert.Single(transport.IdBatches));
+        Assert.Contains(run.Catalog.Names[target], Assert.Single(transport.NameBatches));
+        Assert.Equal("Castability card facts incomplete.", measurements[0].OmissionReason);
+        Assert.NotNull(measurements[1].Evidence);
+    }
+
     /// <summary>Omits both goals when the role lookup exceeds the shared request budget.</summary>
     [Fact]
     public async Task Composite_SharedBudgetExceeded_BothOmitted()
