@@ -112,6 +112,38 @@ else
     fail 'dry run prints manual Claude argv, no CLAUDE_CONFIG_DIR override, and private-directory denies'
 fi
 fake_home=$work_dir/fake-home
+# Simulate a resolved Windows mount path without requiring a writable drive mount.
+mixed_private_dir=/mnt/c/DeckFlow-Private/MixedCase
+if (
+    export test_private_dir="$private_dir" mixed_private_dir
+    pwd() {
+        if [[ $PWD -ef $test_private_dir ]]; then
+            printf '%s\n' "$mixed_private_dir"
+        else
+            builtin pwd "$@"
+        fi
+    }
+    export -f pwd
+    bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run
+) > "$work_dir/mixed-case-dry-run" &&
+    python3 - "$work_dir/mixed-case-dry-run" "$mixed_private_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+capture = Path(sys.argv[1]).read_text(encoding="utf-8")
+_, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
+deny = json.loads(printed_json)["permissions"]["deny"]
+for variant in (sys.argv[2], sys.argv[2].lower()):
+    assert f"Read(/{variant}/**)" in deny
+    assert f"Bash(*{variant}*)" in deny
+PY
+then
+    pass 'dry run denies as-typed and lowercase Windows private paths'
+else
+    fail 'dry run denies as-typed and lowercase Windows private paths'
+fi
+
 mkdir -p -- "$fake_home/.claude/private"
 HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection 'launcher rejects ~/.claude as the private directory' \
     '--private-dir must be outside the Claude config directory.' "$run_id" --private-dir "$fake_home/.claude"
