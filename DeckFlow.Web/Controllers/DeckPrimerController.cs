@@ -243,6 +243,12 @@ public sealed class DeckPrimerController : DeckToolControllerBase
             using var stream = zipFile.OpenReadStream();
             var restore = PacketArtifactStore.LoadPrimerFromZip(stream, activeRequest);
             bracketNotice = restore.BracketNotice;
+            if ((!staleDetectionEnabled || !userSuppliedCurrentDeck) && !string.IsNullOrWhiteSpace(restore.GenerationDeckSnapshotText))
+            {
+                activeRequest.DeckText = restore.GenerationDeckSnapshotText.TrimEnd();
+                activeRequest.DeckInputSource = DeckInputSource.PasteText;
+            }
+
             if (!staleDetectionEnabled)
             {
                 if (activeRequest.TargetCommanderBracketTier is null && bracketNotice is not null)
@@ -282,12 +288,6 @@ public sealed class DeckPrimerController : DeckToolControllerBase
             }
             else
             {
-                if (!string.IsNullOrWhiteSpace(restore.GenerationDeckSnapshotText))
-                {
-                    request.DeckText = restore.GenerationDeckSnapshotText.TrimEnd();
-                    request.DeckInputSource = DeckInputSource.PasteText;
-                }
-
                 staleness = new PrimerStaleness(IsStale: false, ChangedCardCount: null, CurrentDeckHash: null);
             }
 
