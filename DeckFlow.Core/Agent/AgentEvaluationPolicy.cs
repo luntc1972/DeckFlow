@@ -69,11 +69,11 @@ public static class AgentEvaluationPolicy
             return Result(AgentEvaluationDecision.ExplorationOnly, unknownGate.Reason, AgentEvaluationStoppingReason.Blocked);
         }
 
-        var measuredGoals = goals.Where(goal => goal.Goal.Kind != AgentGoalKind.StrategicAssessment).ToArray();
-        var satisfied = (goals.Length == 0 || measuredGoals.Length > 0)
+        // Why: A measured success does not resolve an unmet strategic goal.
+        var satisfied = (goals.Length == 0 || goals.Any(goal => goal.Goal.Kind != AgentGoalKind.StrategicAssessment))
             && current.Validation.TotalCardCount == DeckLegality.CommanderDeckSize
             && gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed)
-            && measuredGoals.All(goal => IsSatisfied(goal, request.Candidate is not null));
+            && goals.All(goal => IsSatisfied(goal, request.Candidate is not null));
         var searchStop = request.SearchExhausted ? AgentEvaluationStoppingReason.Exhausted
             : AgentEvaluationStoppingReason.NoImprovementAmongEvaluated;
 
@@ -155,7 +155,7 @@ public static class AgentEvaluationPolicy
         return goal.Goal.Kind switch
         {
             AgentGoalKind.DeckCount or AgentGoalKind.RequiredPackage => true,
-            AgentGoalKind.StrategicAssessment => false,
+            AgentGoalKind.StrategicAssessment => goal.CandidateAssessment == AgentQualitativeAssessment.Favorable,
             _ => goal.Goal.Direction == AgentGoalDirection.Maintain || goal.Goal.Floor.HasValue || goal.Goal.Ceiling.HasValue
                 || (hasCandidate && goal.Status == AgentGoalEvaluationStatus.Improved)
         };

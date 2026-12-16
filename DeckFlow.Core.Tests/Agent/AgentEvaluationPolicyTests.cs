@@ -176,6 +176,25 @@ public sealed class AgentEvaluationPolicyTests
         Assert.False(blocked.TrimCountProgress);
     }
 
+    [Theory]
+    [InlineData(AgentQualitativeAssessment.Favorable, true)]
+    [InlineData(AgentQualitativeAssessment.Neutral, false)]
+    [InlineData(AgentQualitativeAssessment.Unfavorable, false)]
+    [InlineData(null, false)]
+    public void Evaluate_MeasuredAndStrategicGoals_StopsOnlyWhenBothSatisfied(
+        AgentQualitativeAssessment? assessment, bool satisfied)
+    {
+        var request = Tune(Castability() with { Direction = AgentGoalDirection.Increase, Floor = 30 }, Strategy());
+        var strategy = new AgentGoalObservation { Assessment = assessment, Reason = "Test judgment for the deck." };
+        request = Observe(Observe(request, 0, Measured(40), Measured(60)), 1, strategy, strategy);
+
+        var comparison = AgentEvaluationPolicy.Evaluate(request);
+        Assert.Equal(satisfied, comparison.StoppingReason == AgentEvaluationStoppingReason.Satisfied);
+
+        var baseline = AgentEvaluationPolicy.Evaluate(request with { Candidate = null });
+        Assert.Equal(satisfied, baseline.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied);
+    }
+
     /// <summary>Permits zero edits when the baseline already meets an absolute goal.</summary>
     [Fact]
     public void Evaluate_AlreadySatisfied_NoEdit()

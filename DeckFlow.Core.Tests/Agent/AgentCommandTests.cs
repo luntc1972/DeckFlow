@@ -178,6 +178,36 @@ public sealed class AgentCommandTests
     }
 
     [Fact]
+    public async Task Finish_AcceptedCastabilityIncrease_ReportsSatisfied()
+    {
+        using var run = new Fixture(complete: true, goals:
+        [
+            new AgentGoal
+            {
+                Kind = AgentGoalKind.Castability,
+                Unit = AgentGoalUnit.PercentagePoints,
+                Direction = AgentGoalDirection.Increase
+            }
+        ]);
+        await run.InitAsync();
+
+        var preview = AssertOk(await run.InvokeAsync(Change(run.InitialId, [Card(Land)], [Card(Cut)]),
+            "preview", run.RunId), "preview");
+        var previewId = Text(preview, "previewId");
+        var candidate = preview.GetProperty("revisionId").GetGuid();
+        var evaluated = Require(run.Workflow.Evaluate(run.RunId, previewId, run.Evidence(run.InitialId, 40),
+            run.Evidence(candidate, 60)));
+        Assert.Equal(AgentGoalEvaluationStatus.Improved, Assert.Single(evaluated.Evaluation.Goals).Status);
+        AssertOk(await run.InvokeAsync("", "apply", run.RunId, previewId), "apply");
+
+        var data = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
+        Assert.Equal(candidate, data.GetProperty("selectedRevisionId").GetGuid());
+        Assert.Equal(nameof(AgentEvaluationStoppingReason.Satisfied), Text(data, "stoppingReason"));
+        Assert.True(data.GetProperty("strategicallyComplete").GetBoolean());
+        Assert.Empty(data.GetProperty("unmetRequirements").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Finish_ValidButStrategicallyIncomplete_ReportsBoth()
     {
         using var run = new Fixture(complete: true, goals:

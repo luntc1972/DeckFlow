@@ -65,14 +65,16 @@ internal static class AgentCommandReport
         var outcome = AgentCommandException.Require(store.BuildOutcome(runId));
         var (adds, removes) = Diff(initial, selected);
         var entries = selected.Entries.Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToList();
+        var unmetGoals = UnmetGoals(state, evaluation);
         return new
         {
             finalization.SelectedRevisionId,
             finalization.DeckHash,
             InitialRevisionId = initial.RevisionId,
             RuleValid = evaluation.Gates.All(gate => gate.Status == AgentEvaluationGateStatus.Passed),
-            StrategicallyComplete = evaluation.StoppingReason is AgentEvaluationStoppingReason.AlreadySatisfied
-                or AgentEvaluationStoppingReason.Satisfied,
+            // Why: Stored evaluations may predate the requirement to satisfy every strategic goal.
+            StrategicallyComplete = unmetGoals.Length == 0 && evaluation.StoppingReason is
+                AgentEvaluationStoppingReason.AlreadySatisfied or AgentEvaluationStoppingReason.Satisfied,
             evaluation.StoppingReason,
             Outcome = outcome,
             Adds = adds,
@@ -91,7 +93,7 @@ internal static class AgentCommandReport
             },
             QualitativeJudgment = QualitativeJudgments(evaluation),
             Budget = Cost(state, now),
-            UnmetRequirements = UnmetGoals(state, evaluation),
+            UnmetRequirements = unmetGoals,
             Uncertainties = evaluation.Gates.Where(gate => gate.Status != AgentEvaluationGateStatus.Passed)
                 .Select(gate => gate.Reason).Concat(evaluation.Goals.Where(goal => goal.Status == AgentGoalEvaluationStatus.Unknown)
                     .Select(goal => goal.Reason)).ToArray(),
@@ -217,6 +219,7 @@ internal static class AgentCommandReport
             AgentGoalKind.DeckCount or AgentGoalKind.RequiredPackage => true,
             AgentGoalKind.StrategicAssessment => goal.CandidateAssessment == AgentQualitativeAssessment.Favorable,
             _ => goal.Goal.Direction == AgentGoalDirection.Maintain || goal.Goal.Floor.HasValue || goal.Goal.Ceiling.HasValue
+                || goal.Status == AgentGoalEvaluationStatus.Improved
         };
     }
 

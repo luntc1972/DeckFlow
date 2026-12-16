@@ -312,19 +312,21 @@ public sealed partial class AgentRevisionWorkflow(
 
                 var result = eligibility.Evaluation;
                 currentEvaluation ??= result;
-                if (result.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
-                {
-                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result);
-                }
-
-                if (recorded.Value?.Evaluation.Decision == AgentEvaluationDecision.Accepted
+                if (recorded.Value?.Evaluation is { Decision: AgentEvaluationDecision.Accepted } accepted
                     && eligibility.Status == AgentRevisionEligibilityStatus.Eligible
                     && result.Goals.All(goal => goal.Status != AgentGoalEvaluationStatus.Unknown))
                 {
-                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result with
+                    // Why: Final validation checks the selected deck, while relative goals need the recorded comparison.
+                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, accepted with
                     {
+                        Gates = result.Gates,
                         Reason = "The selected revision passed final validation and has an accepted comparative evaluation."
                     });
+                }
+
+                if (result.StoppingReason == AgentEvaluationStoppingReason.AlreadySatisfied)
+                {
+                    return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, result);
                 }
             }
             id = revision.BaseRevisionId;
