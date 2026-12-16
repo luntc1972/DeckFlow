@@ -166,6 +166,28 @@ public sealed class PacketBracketRestoreTests
         Assert.Contains(model.ImportWarning!, WebUtility.HtmlDecode(await RenderAsync(result)));
     }
 
+    [Fact]
+    public async Task DeckPrimerUpload_MissingStoredBracketWithStaleFlagOn_KeepsPostedBracket()
+    {
+        var service = new CapturingPrimerService();
+        var request = new DeckPrimerRequest
+        {
+            TargetCommanderBracket = "Clash",
+            TargetCommanderBracketTier = 3,
+        };
+
+        var result = await UploadPrimer(service, staleFlag: true, storedBracket: null, request: request);
+
+        var model = Assert.IsType<DeckPrimerViewModel>(result.Model);
+        Assert.Null(model.ErrorMessage);
+        Assert.Null(model.ImportWarning);
+        Assert.True(model.StaleDetectionEnabled);
+        Assert.Equal("Clash", model.Request.TargetCommanderBracket);
+        Assert.Equal(3, model.Request.TargetCommanderBracketTier);
+        Assert.Equal("Saved primer prompt", model.PrimerPromptText);
+        Assert.Null(service.BracketAtBuild);
+    }
+
     /// <summary>Checks the selected option after restoring through each upload action.</summary>
     [Fact]
     public async Task PacketUploads_ResolvedBrackets_RenderCurrentSelectedOptions()
@@ -243,12 +265,18 @@ public sealed class PacketBracketRestoreTests
         return Assert.IsType<ViewResult>(controller.DeckComparisonUpload(CreateUpload(stream, entries)));
     }
 
-    private static async Task<ViewResult> UploadPrimer(IDeckPrimerPacketService service, bool staleFlag, string storedBracket = "Optimized")
+    private static async Task<ViewResult> UploadPrimer(
+        IDeckPrimerPacketService service,
+        bool staleFlag,
+        string? storedBracket = "Optimized",
+        DeckPrimerRequest? request = null)
     {
         using var stream = new MemoryStream();
         var upload = CreateUpload(stream, new Dictionary<string, string>
         {
-            ["01-primer-request-context.txt"] = $"target_commander_bracket: {storedBracket}\n",
+            ["01-primer-request-context.txt"] = storedBracket is null
+                ? "target_ai_platform: ChatGPT\n"
+                : $"target_commander_bracket: {storedBracket}\n",
             ["10-primer-deck-list.txt"] = "Commander\n1 Kraum, Ludevic's Opus\n\n1 Sol Ring\n1 Arcane Signet\n1 Command Tower\n",
             ["30-primer-chatgpt-prompt.txt"] = "Saved primer prompt",
         });
@@ -261,7 +289,7 @@ public sealed class PacketBracketRestoreTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-        return Assert.IsType<ViewResult>(await controller.DeckPrimerUpload(upload, new DeckPrimerRequest()));
+        return Assert.IsType<ViewResult>(await controller.DeckPrimerUpload(upload, request ?? new DeckPrimerRequest()));
     }
 
     private static DeckPacketController CreatePacketController(IDeckAnalysisPacketService analysis)

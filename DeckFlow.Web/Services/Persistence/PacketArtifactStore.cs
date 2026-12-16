@@ -715,9 +715,15 @@ internal static class PacketArtifactStore
             i = nextIndex - 1;
         }
 
-        var (tier, notice) = PacketBracketResolver.Resolve(targetCommanderBracketTier, targetCommanderBracket);
-        request.TargetCommanderBracket = tier?.Name ?? string.Empty;
-        request.TargetCommanderBracketTier = tier?.Number;
+        string? notice = null;
+        if (targetCommanderBracketTier.HasValue || !string.IsNullOrWhiteSpace(targetCommanderBracket))
+        {
+            var (tier, bracketNotice) = PacketBracketResolver.Resolve(targetCommanderBracketTier, targetCommanderBracket);
+            request.TargetCommanderBracket = tier?.Name ?? string.Empty;
+            request.TargetCommanderBracketTier = tier?.Number;
+            notice = bracketNotice;
+        }
+
         request.CommanderRulesetId = commanderRulesetId;
         request.CedhIntent = cedhIntent;
 
