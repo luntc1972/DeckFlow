@@ -679,6 +679,51 @@ public sealed class AgentCommandTests
         Assert.Equal(0, run.State.GetChargedCost().AcceptedRevisions);
     }
 
+    [Fact]
+    public async Task Finish_MeasuredGoalsMetWithUnfavorableStrategy_ReportsIncomplete()
+    {
+        using var run = new Fixture(complete: true, goals:
+        [
+            AgentAnalyzeWorkflowFixture.RoleGoal(floor: 1),
+            new AgentGoal { Kind = AgentGoalKind.StrategicAssessment }
+        ], goalEvidenceProducer: new AgentGoalEvidenceProducerFixture());
+        await run.InitAsync();
+
+        var unfavorable = new AgentStrategicJudgment
+        {
+            Assessment = AgentQualitativeAssessment.Unfavorable,
+            Reason = "The deck lacks support for its commander."
+        };
+        var change = JsonSerializer.Serialize(new
+        {
+            BaseRevisionId = run.InitialId,
+            Adds = new[] { Card(Land) },
+            Removes = new[] { Card(Cut) },
+            StrategicAssessments = new[]
+            {
+                new AgentPreviewStrategicAssessment
+                {
+                    GoalIndex = 1,
+                    Baseline = unfavorable,
+                    Candidate = unfavorable
+                }
+            }
+        }, AgentCommandJson.Output);
+        // Why: Preview records the baseline evidence while leaving the initial deck unedited.
+        AssertOk(await run.InvokeAsync(change, "preview", run.RunId), "preview");
+
+        var finish = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
+
+        Assert.Equal(run.InitialId, finish.GetProperty("selectedRevisionId").GetGuid());
+        Assert.Equal(nameof(AgentEvaluationStoppingReason.AlreadySatisfied), Text(finish, "stoppingReason"));
+        Assert.False(finish.GetProperty("strategicallyComplete").GetBoolean());
+        var unmet = Assert.Single(finish.GetProperty("unmetRequirements").EnumerateArray());
+        Assert.Equal(nameof(AgentGoalKind.StrategicAssessment), Text(unmet, "kind"));
+        var judgment = Assert.Single(finish.GetProperty("qualitativeJudgment").EnumerateArray());
+        Assert.Equal(nameof(AgentQualitativeAssessment.Unfavorable), Text(judgment, "candidateAssessment"));
+        Assert.Equal(0, run.State.GetChargedCost().AcceptedRevisions);
+    }
+
     /// <summary>Reports partial exhaustion while deck advancement remains possible.</summary>
     [Fact]
     public async Task Status_ObservationsSpentProposalsLeft_ReportsActiveWithExhaustedCounters()
