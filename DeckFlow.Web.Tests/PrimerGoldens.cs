@@ -195,6 +195,9 @@ format: Commander
 deck_name: 
 commander: Kraum, Ludevic's Opus
 target_commander_bracket: Upgraded
+target_commander_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
+cedh_intent: false
 target_ai_platform: ChatGPT
 primer_style: Standard
 selected_section_ids:
@@ -227,6 +230,9 @@ format: Commander
 deck_name: Kraum Partner Deck
 commander: Kraum, Ludevic's Opus
 target_commander_bracket: Upgraded
+target_commander_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
+cedh_intent: false
 target_ai_platform: ChatGPT
 primer_style: Standard
 selected_section_ids:

@@ -831,7 +831,10 @@ workflow_step: 2
 deck_a_name: Kraum Value
 deck_b_name: Atraxa Superfriends
 deck_a_bracket: Upgraded
+deck_a_bracket_tier: 3
 deck_b_bracket: Upgraded
+deck_b_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: ChatGPT
 
 """,
@@ -840,7 +843,10 @@ workflow_step: 2
 deck_a_name: Kraum Value
 deck_b_name: Atraxa Superfriends
 deck_a_bracket: Upgraded
+deck_a_bracket_tier: 3
 deck_b_bracket: Upgraded
+deck_b_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: Claude
 
 """,
@@ -849,7 +855,10 @@ workflow_step: 2
 deck_a_name: Kraum Value
 deck_b_name: Atraxa Superfriends
 deck_a_bracket: Upgraded
+deck_a_bracket_tier: 3
 deck_b_bracket: Upgraded
+deck_b_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: Gemini
 
 """,

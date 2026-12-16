@@ -551,6 +551,8 @@ format: Commander
 deck_name: 
 commander: Kraum, Ludevic's Opus
 target_commander_bracket: Upgraded
+target_commander_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: ChatGPT
 include_candidate_references_in_analysis: False
 card_specific_question_card_names:
@@ -569,6 +571,8 @@ format: Commander
 deck_name: 
 commander: Kraum, Ludevic's Opus
 target_commander_bracket: Upgraded
+target_commander_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: Claude
 include_candidate_references_in_analysis: False
 card_specific_question_card_names:
@@ -587,6 +591,8 @@ format: Commander
 deck_name: 
 commander: Kraum, Ludevic's Opus
 target_commander_bracket: Upgraded
+target_commander_bracket_tier: 3
+commander_ruleset: commander-2026-12-14
 target_ai_platform: Gemini
 include_candidate_references_in_analysis: False
 card_specific_question_card_names:
@@ -2312,5 +2318,5 @@ Possible Includes
 1 Swords to Plowshares
 """;
 
-    public static readonly string WhitespaceRequestContextText = "workflow_step: 2\nformat: Commander\ndeck_name: Kraum\tPartner   Deck\ncommander: Kraum, Ludevic's Opus\ntarget_commander_bracket: Upgraded\ntarget_ai_platform: ChatGPT\ninclude_candidate_references_in_analysis: False\ncard_specific_question_card_names:\nbudget_upgrade_amount: \nselected_analysis_questions:\n- strengths-weaknesses\nselected_set_codes:\n\nstrategy_notes:\nLine one\nLine\ttwo\nLine  three   with   gaps\rTrailing bare CR\n\nmeta_notes:\nMeta:\tgrindy\n\nSlow   pods\r stax-lite\n\ndeck_source:\nhttps://www.moxfield.com/decks/byte-identity-baseline\n";
+    public static readonly string WhitespaceRequestContextText = "workflow_step: 2\nformat: Commander\ndeck_name: Kraum\tPartner   Deck\ncommander: Kraum, Ludevic's Opus\ntarget_commander_bracket: Upgraded\ntarget_commander_bracket_tier: 3\ncommander_ruleset: commander-2026-12-14\ntarget_ai_platform: ChatGPT\ninclude_candidate_references_in_analysis: False\ncard_specific_question_card_names:\nbudget_upgrade_amount: \nselected_analysis_questions:\n- strengths-weaknesses\nselected_set_codes:\n\nstrategy_notes:\nLine one\nLine\ttwo\nLine  three   with   gaps\rTrailing bare CR\n\nmeta_notes:\nMeta:\tgrindy\n\nSlow   pods\r stax-lite\n\ndeck_source:\nhttps://www.moxfield.com/decks/byte-identity-baseline\n";
 }
