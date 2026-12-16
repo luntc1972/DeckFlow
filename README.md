@@ -106,9 +106,12 @@ Environment variables:
 - `MTG_DATA_DIR`: fallback existing data directory when `--data-dir` is omitted.
 - `DECKFLOW_AGENT_API_URL`: prod API base URL; defaults to `https://www.deckflow.gg`
   when unset or blank. Must be an absolute HTTP or HTTPS URL; surrounding whitespace is trimmed.
-- `DECKFLOW_AGENT_API_KEY`: required in prod mode, matching the site's configured key;
-  surrounding whitespace is trimmed. Set it securely in the environment, never in a
-  command argument or a committed file. Local mode does not require an API URL or key.
+- `DECKFLOW_AGENT_API_KEY_FILE`: path to a private UTF-8 file of at most 4096 bytes
+  containing the site's configured key. For supervised runs, place it at
+  `<private-dir>/agent-api.key` with mode `0600` and use the launcher.
+- `DECKFLOW_AGENT_API_KEY`: direct CLI key override when nonblank. The supervised
+  launcher refuses this variable even when empty. The CLI trims the effective key.
+  Local mode does not require an API URL or key.
 
 For example, with `MTG_DATA_DIR` pointing to an existing directory containing local knowledge:
 
@@ -142,7 +145,7 @@ The shared tool runner returns these process exit codes:
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Tool completed successfully. |
-| `3` | Category knowledge unavailable, including prod preflight/health failures, a missing `DECKFLOW_AGENT_API_KEY` or invalid `DECKFLOW_AGENT_API_URL` in prod mode (even for `compare` and `diff`), or a missing local knowledge database. |
+| `3` | Category knowledge unavailable, including prod preflight/health failures, an unavailable API key or invalid `DECKFLOW_AGENT_API_URL` in prod mode (even for `compare` and `diff`), or a missing local knowledge database. |
 | `4` | Input, tool execution, or envelope serialization error. |
 
 These codes describe invocations handled by the runner; CLI argument parsing and
@@ -154,8 +157,9 @@ CLI tools can read the live site's category knowledge (category counts per card 
 through a private, read-only JSON API instead of a local database. Nothing is written back.
 
 - **Site:** set `DECKFLOW_AGENT_API_KEY` on the web service. While it is unset the API stays dark.
-- **CLI:** set the same `DECKFLOW_AGENT_API_KEY`; `DECKFLOW_AGENT_API_URL` defaults to
-  `https://www.deckflow.gg`. Wiring: `AddRemoteCategoryKnowledge(CategoryKnowledgeApiClientOptions.FromEnvironment(...))`
+- **CLI:** use the same key through `DECKFLOW_AGENT_API_KEY_FILE` or the direct CLI
+  override above. `DECKFLOW_AGENT_API_URL` defaults to `https://www.deckflow.gg`.
+  Wiring: `AddRemoteCategoryKnowledge(CategoryKnowledgeApiClientOptions.FromEnvironment(...))`
   in `DeckFlow.CLI/CategoryKnowledgeApi/`.
 - **404 means "not for you":** a wrong or missing key, an unset site key, or a rate-limited caller all get a
   plain 404, so the routes stay invisible. Unknown cards or commanders return 200 with empty results.

@@ -18,6 +18,12 @@ The launcher exports `DECKFLOW_AGENT_RUN_ID`. The CLI rejects a different run ID
 
 Under WSL, forward `MTG_DATA_DIR` to Windows `dotnet.exe` through `WSLENV` (for example, `WSLENV=MTG_DATA_DIR/p` for a WSL path). `boundary-check.sh` sets the forwarding itself and supplies an already converted Windows path.
 
+## Production API key file
+
+Store the production key in `<private-dir>/agent-api.key` as UTF-8 text, at most 4096 bytes. The launcher requires a regular file with no group or other permission bits. Use `chmod 600` on the file. The launcher rejects symlinks and refuses to start when `DECKFLOW_AGENT_API_KEY` is exported, even if it is empty. It gives the session the path via `DECKFLOW_AGENT_API_KEY_FILE` and uses `WSLENV` to translate the path for the Windows CLI. A dry run may display the path.
+
+The generated settings deny `Bash(*DECKFLOW_AGENT_API_KEY*)` and `Bash(*agent-api.key*)` alongside the private-directory rules. Bash rules match command spelling. An obfuscated command that matches no deny rule and is auto-approved could still read the file. Supervision remains required.
+
 ## Supervised operation required
 
 The permission configuration alone cannot enforce this boundary. Skill frontmatter `allowed-tools` is not a restriction. Bash rules match command spelling and a prefix match does not validate the meaning of flags, arguments, or stdin. A wrapper such as `bash -c` itself matches none of the launcher’s allow prefixes and requires manual approval unless a loaded deny rule blocks it. The wildcard deny for `--authorization` blocks matching command spellings. An environment-prefixed command can override `DECKFLOW_AGENT_SUPERVISED` or `DECKFLOW_AGENT_RUN_ID`, but it matches none of the allow prefixes and therefore falls to manual review. The launcher also exports `DECKFLOW_AGENT_SUPERVISED=1` and forwards it to Windows child processes through `WSLENV`. With that flag set, the CLI rejects the parsed authorization option for rollback and import before reading authorization files or import input, charging budget, or changing run state. A Read deny rule does not prevent Bash from reading a file. The user must keep manual permission mode and never use `bypassPermissions`, `acceptEdits`, `auto`, or `dontAsk`. Review every call outside the approved prefixes and decline any call that invokes a user-only action or accesses private input files. [Claude Code Bash permissions](https://code.claude.com/docs/en/permissions#what-a-bash-rule-matches)

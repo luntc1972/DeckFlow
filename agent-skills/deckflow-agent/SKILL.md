@@ -14,6 +14,7 @@ Use this skill only in the supervised session started by the user through `launc
 - Never run `agent init`. The user initializes the run before launch.
 - Never create, read, edit, or pass a run spec, budget file, or authorization file.
 - Never pass `--authorization`. The launcher denies `import` and `--authorization`. Request user intervention if an operation requires authority the supervised session lacks.
+- Never read or print `agent-api.key`, `DECKFLOW_AGENT_API_KEY`, or `DECKFLOW_AGENT_API_KEY_FILE`.
 - Never invoke `discover`, including through `observe`, under an original-pool-only trim seal. The CLI rejects discovery before reservation in that mode.
 - Never reset or work around the budget. The CLI enforces it cumulatively across processes.
 
