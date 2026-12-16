@@ -105,6 +105,38 @@ public sealed class StoredPromptRulesetUploadTests
         Assert.DoesNotContain("disabled", Button(html, "data-expand-target", "primer-output"));
     }
 
+    [Fact]
+    public async Task DeckComparisonView_CurrentStoredPrompt_EnablesStoredPromptCopies()
+    {
+        var result = UploadComparison(RulesetProvider.Ruleset.RulesetId);
+        var model = Assert.IsType<DeckComparisonViewModel>(result.Model);
+        Assert.Null(model.StalePromptRuleset);
+
+        var html = await RenderAsync(model, result.ViewName!);
+
+        Assert.DoesNotContain(BannerId, html);
+        AssertCopyEnabled(html, "comparison-context-output");
+        AssertCopyEnabled(html, "comparison-prompt-output");
+        AssertCopyEnabled(html, "comparison-schema-output");
+        AssertCopyEnabled(html, "comparison-follow-up-prompt-output");
+    }
+
+    [Fact]
+    public async Task DeckPrimerView_CurrentStoredPrompt_EnablesStoredPromptCopy()
+    {
+        var result = await UploadPrimerAsync(RulesetProvider.Ruleset.RulesetId, staleDetectionEnabled: true);
+        var model = Assert.IsType<DeckPrimerViewModel>(result.Model);
+        Assert.Null(model.StalePromptRuleset);
+
+        var html = await RenderAsync(model, result.ViewName!);
+
+        Assert.DoesNotContain(BannerId, html);
+        AssertCopyEnabled(html, "primer-output");
+    }
+
+    private static void AssertCopyEnabled(string html, string target)
+        => Assert.DoesNotMatch(@"(?i)\sdisabled(?=\s|=|>)", Button(html, "data-copy-target", target));
+
     private static ViewResult UploadComparison(string? storedId)
     {
         var controller = new DeckPacketController(
