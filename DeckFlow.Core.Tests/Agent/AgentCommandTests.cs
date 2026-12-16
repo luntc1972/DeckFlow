@@ -905,6 +905,8 @@ public sealed class AgentCommandTests
 
         Assert.Contains(requests, uri => DeckToolTransport.Provider(uri.Host) == AgentProvider.Spellbook);
         Assert.False(evidence.GetProperty("result").GetProperty("comboDataAvailable").GetBoolean());
+        Assert.Contains(evidence.GetProperty("warnings").EnumerateArray(),
+            warning => warning.GetString() == "Commander Spellbook combo data was unavailable.");
         Assert.Equal(nameof(AgentEvidenceStatus.Partial), Text(evidence, "status"));
         Assert.Equal(nameof(AgentEvidenceCompleteness.Partial), Text(evidence, "completeness"));
         var health = Assert.Single(run.State.ObservationHealth, entry => entry.Tool == "cutlab");
