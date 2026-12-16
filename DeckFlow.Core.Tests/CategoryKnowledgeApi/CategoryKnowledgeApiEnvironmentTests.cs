@@ -10,6 +10,25 @@ public sealed class CategoryKnowledgeApiEnvironmentTests
     private const string FileSentinel = "file-content-sentinel";
 
     [Fact]
+    public void Constructor_NullEnvironment_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => new CategoryKnowledgeApiEnvironment(null!));
+
+        Assert.Equal("getEnvironment", exception.ParamName);
+    }
+
+    [Fact]
+    public void GetVariable_OpenKeyFileReturnsNull_ThrowsNamingKeyFileVariable()
+    {
+        var environment = CreateEnvironment(null, _ => null);
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => environment.GetVariable(CategoryKnowledgeApiClientOptions.KeyEnvVar));
+
+        Assert.Equal($"{CategoryKnowledgeApiEnvironment.KeyFileEnvVar} could not provide an API key", exception.Message);
+    }
+
+    [Fact]
     public void FromEnvironment_EnvironmentKeyAndKeyFile_UsesEnvironmentKeyWithoutReadingFile()
     {
         var environment = CreateEnvironment(" env-key\n", _ => throw new Xunit.Sdk.XunitException("File was opened."));
@@ -60,7 +79,7 @@ public sealed class CategoryKnowledgeApiEnvironmentTests
         Assert.DoesNotContain("4097", exception.Message);
     }
 
-    private static CategoryKnowledgeApiEnvironment CreateEnvironment(string? key, Func<string, Stream> openKeyFile) =>
+    private static CategoryKnowledgeApiEnvironment CreateEnvironment(string? key, Func<string, Stream?> openKeyFile) =>
         new(name => name switch
         {
             CategoryKnowledgeApiClientOptions.KeyEnvVar => key,
