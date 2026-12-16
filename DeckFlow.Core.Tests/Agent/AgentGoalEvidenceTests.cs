@@ -579,14 +579,15 @@ public sealed class AgentGoalEvidenceTests
     }
 
     [Fact]
-    public async Task Policy_MeasuredSatisfiedUnknownStrategic_SatisfiedButApplyRejected()
+    public async Task Policy_MeasuredSatisfiedUnknownStrategic_NotSatisfiedAndApplyRejected()
     {
         using var run = new AgentWorkflowFixture(GoalRequest(RoleCount() with { Floor = 1 }, Strategy()));
         var preview = Value(await PreviewAsync(run, new AgentGoalEvidenceProducerFixture()));
 
         var current = AgentEvaluationPolicy.Evaluate(EvaluationRequest(run, preview) with { Candidate = null });
 
-        Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, current.StoppingReason);
+        // Why: A measured success does not resolve an unknown strategic goal.
+        Assert.Equal(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated, current.StoppingReason);
         Assert.Equal(AgentGoalEvaluationStatus.Unknown, current.Goals[1].Status);
         Assert.Equal(AgentErrorCode.RevisionEvidenceMissing, run.Workflow.Apply(run.RunId, preview.Id).Error);
         Assert.Equal(run.Initial.RevisionId, run.State.CurrentRevisionId);

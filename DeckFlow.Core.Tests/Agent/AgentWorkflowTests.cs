@@ -170,7 +170,8 @@ public sealed class AgentWorkflowTests
         var outcome = run.Outcome();
         Assert.Equal(finished.SelectedRevisionId, outcome.SelectedRevisionId);
         Assert.True(outcome.IsFinalized);
-        Assert.Equal(AgentEvaluationStoppingReason.AlreadySatisfied, outcome.StoppingReason);
+        // Why: Finish keeps the accepted trim's comparison; AlreadySatisfied is only for an unedited baseline.
+        Assert.Equal(AgentEvaluationStoppingReason.Satisfied, outcome.StoppingReason);
         Assert.Equal(100, outcome.Decklist.Sum(card => card.Quantity));
         Assert.Equal(commander, Assert.Single(outcome.Decklist, card => card.Zone == AgentZone.CommandZone));
         Assert.All(outcome.Decklist, card => Assert.Contains(card, pool.Take(100)));
