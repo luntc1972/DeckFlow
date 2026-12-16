@@ -125,6 +125,53 @@ public sealed class BracketViewRenderTests
         Assert.DoesNotMatch(new Regex(@"\bbelow\s+\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), html);
     }
 
+    [Fact]
+    public async Task RenderBracketViewAsync_FloorFiveWithMultipleCombos_NamesFloorReasonAndListsEachCut()
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Armageddon", "Ravages of War", "Heliod, Sun-Crowned", "Walking Ballista", "Sanguine Bond", "Exquisite Blood"],
+            CommanderComboEvidence.FromPairs(
+            [
+                new CommanderTwoCardCombo("Heliod, Sun-Crowned", "Walking Ballista"),
+                new CommanderTwoCardCombo("Sanguine Bond", "Exquisite Blood"),
+            ]),
+            targetTier: 2);
+        var model = new BracketViewModel
+        {
+            Assessment = assessment,
+            Tiers = Ruleset.Tiers,
+            RulesetEffectiveDate = Ruleset.EffectiveDate,
+            TargetBracketNumber = 2,
+        };
+
+        string html = await RenderBracketViewAsync(model);
+
+        Assert.Contains("<li>Tier 4 is ruled out by mass land denial.</li>", html, StringComparison.Ordinal);
+        Assert.Contains("<li>Cut Heliod, Sun-Crowned or Walking Ballista: breaks a two-card win combo.</li>", html, StringComparison.Ordinal);
+        Assert.Contains("<li>Cut Sanguine Bond or Exquisite Blood: breaks a two-card win combo.</li>", html, StringComparison.Ordinal);
+        Assert.Contains("<li>Remove mass land denial: Armageddon; Ravages of War.</li>", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, "Run no Game Changers.")]
+    [InlineData("Demonic Tutor", "Keep at most 3 Game Changers, none of them Permanent Fast Mana.")]
+    public async Task RenderBracketViewAsync_CurrentFloorWithZeroFastManaCap_UsesPlainLimits(string? gameChanger, string limits)
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            gameChanger is null ? [] : [gameChanger], CommanderComboEvidence.CheckedNone);
+        var model = new BracketViewModel
+        {
+            Assessment = assessment,
+            Tiers = Ruleset.Tiers,
+            RulesetEffectiveDate = Ruleset.EffectiveDate,
+        };
+
+        string html = await RenderBracketViewAsync(model);
+
+        Assert.Contains($"<li>{limits}</li>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("at most 0", html, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(2, "Run no Game Changers.")]
     [InlineData(3, "Keep at most 3 Game Changers, none of them Permanent Fast Mana.")]

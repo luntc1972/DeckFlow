@@ -141,6 +141,23 @@ public sealed class BracketPromptVariantParityTests
     [InlineData("ChatGPT")]
     [InlineData("Claude")]
     [InlineData("Gemini")]
+    public void Build_FloorFiveWithOnePermanentFastManaCard_ExplainsFloorAndUsesSingularViolations(string platformName)
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Armageddon", "Mana Vault"], CommanderComboEvidence.CheckedNone, targetTier: 2);
+
+        var result = Build(platformName, assessment);
+
+        Assert.Contains("- Tier 4 is ruled out by mass land denial.", result, StringComparison.Ordinal);
+        Assert.Contains("- 1 Game Changer: Mana Vault.", result, StringComparison.Ordinal);
+        Assert.Contains("- 1 Permanent Fast Mana Game Changer: Mana Vault.", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("B5: no cap", result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("ChatGPT")]
+    [InlineData("Claude")]
+    [InlineData("Gemini")]
     public void Build_TargetDisallowsTwoCardCombos_ListsEveryPairAndZeroGameChangerLimit(string platformName)
     {
         var assessment = new CommanderEvaluator(Ruleset).Evaluate(

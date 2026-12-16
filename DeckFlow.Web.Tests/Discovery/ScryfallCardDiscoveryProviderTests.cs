@@ -1,6 +1,8 @@
 using System.Net;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Discovery;
+using DeckFlow.Web.Tests.TestDoubles;
 using RestSharp;
 using Xunit;
 
@@ -98,12 +100,28 @@ public sealed class ScryfallCardDiscoveryProviderTests
             Assert.Contains(request.Parameters, p => p.Name == "unique" && Equals(p.Value, "cards"));
             Assert.Contains(request.Parameters, p => p.Name == "include_extras" && Equals(p.Value, "false"));
             Assert.Contains(request.Parameters, p => p.Name == "include_multilingual" && Equals(p.Value, "false"));
-            Assert.Contains(request.Parameters, p => p.Name == "q" && Equals(p.Value, DiscoveryQueryBuilder.Build(Query)));
+            Assert.Contains(request.Parameters, p => p.Name == "q" && Equals(p.Value, DiscoveryQueryBuilder.Build(Query, CommanderRuleset.LoadEmbedded().BanRuleset)));
             return Response(HttpStatusCode.OK, new([Card("First")]));
         }).SearchAsync(Query);
         Assert.Single(result.Cards);
         Assert.False(result.Truncated);
-        Assert.Equal(DiscoveryQueryBuilder.Build(Query), result.ScryfallQuery);
+        Assert.Equal(DiscoveryQueryBuilder.Build(Query, CommanderRuleset.LoadEmbedded().BanRuleset), result.ScryfallQuery);
+    }
+
+    [Fact]
+    public async Task SearchAsync_InjectedBanRuleset_UsesItsUnbanOverrides()
+    {
+        var banJson = TestCommanderRulesets.CreateBanJson("discovery-test", unbanOverrides: ["Test Upstream Ban"]);
+        var rulesetProvider = TestCommanderRulesetProvider.LoadWithBanJson(banJson);
+        var result = await Provider(request =>
+        {
+            var query = Assert.IsType<string>(Assert.Single(request.Parameters, p => p.Name == "q").Value);
+            Assert.Contains("""(legal:commander or !"Test Upstream Ban")""", query, StringComparison.Ordinal);
+            return Response(HttpStatusCode.OK, new([Card("First")]));
+        }, rulesetProvider).SearchAsync(Query);
+
+        Assert.Contains("""(legal:commander or !"Test Upstream Ban")""", result.ScryfallQuery, StringComparison.Ordinal);
+        Assert.DoesNotContain("Griselbrand", result.ScryfallQuery, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -137,10 +155,13 @@ public sealed class ScryfallCardDiscoveryProviderTests
         Assert.Equal("Scryfall search returned HTTP 404.", exception.Message);
     }
 
-    private static ScryfallCardDiscoveryProvider Provider(Func<RestRequest, RestResponse<ScryfallSearchResponse>> execute)
+    private static ScryfallCardDiscoveryProvider Provider(
+        Func<RestRequest, RestResponse<ScryfallSearchResponse>> execute,
+        ICommanderRulesetProvider? rulesetProvider = null)
         => new(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
+            rulesetProvider ?? new EmbeddedCommanderRulesetProvider(),
             executeAsyncOverride: (request, _) => Task.FromResult(execute(request)));
 
     private static RestResponse<ScryfallSearchResponse> Response(HttpStatusCode status, ScryfallSearchResponse? data = null)

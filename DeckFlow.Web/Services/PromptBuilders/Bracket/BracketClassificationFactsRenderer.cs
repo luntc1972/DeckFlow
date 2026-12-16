@@ -20,8 +20,14 @@ internal static class BracketClassificationFactsRenderer
         var facts = assessment.Facts;
         var tier = ruleset.GetTier(assessment.Floor);
         var gameChangers = facts.GameChangers;
-        var gameChangerLimit = tier.MaxGameChangers is int maxGameChangers ? $"at most {maxGameChangers}" : "no cap";
-        builder.AppendLine($"- {gameChangers.Count} Game Changer{(gameChangers.Count == 1 ? string.Empty : "s")} (B{tier.Number}: {gameChangerLimit}).");
+        if (tier.Number == 5)
+        {
+            builder.AppendLine($"- {DescribeTierFourExclusion(assessment)}");
+        }
+
+        var gameChangerLimit = tier.Number == 5 ? string.Empty
+            : $" (B{tier.Number}: {FormatCap(tier.MaxGameChangers)})";
+        builder.AppendLine($"- {gameChangers.Count} Game Changer{(gameChangers.Count == 1 ? string.Empty : "s")}{gameChangerLimit}.");
         foreach (var category in gameChangers.GroupBy(card => card.Category).OrderBy(group => group.Key))
         {
             var categoryName = category.Key switch
@@ -35,8 +41,9 @@ internal static class BracketClassificationFactsRenderer
         }
 
         var fastManaCount = gameChangers.Count(card => card.Category == CommanderGameChangerCategory.PermanentFastMana);
-        var fastManaLimit = tier.MaxPermanentFastManaGameChangers is int maxFastMana ? $"at most {maxFastMana}" : "no cap";
-        builder.AppendLine($"- {fastManaCount} Permanent Fast Mana Game Changer{(fastManaCount == 1 ? string.Empty : "s")} (B{tier.Number}: {fastManaLimit}).");
+        var fastManaLimit = tier.Number == 5 ? string.Empty
+            : $" (B{tier.Number}: {FormatCap(tier.MaxPermanentFastManaGameChangers)})";
+        builder.AppendLine($"- {fastManaCount} Permanent Fast Mana Game Changer{(fastManaCount == 1 ? string.Empty : "s")}{fastManaLimit}.");
 
         switch (facts.ComboEvidence.Status)
         {
@@ -90,4 +97,21 @@ internal static class BracketClassificationFactsRenderer
         return builder.ToString();
     }
 
+
+    internal static string DescribeTierFourExclusion(CommanderAssessment assessment)
+    {
+        var reasons = assessment.FloorReasons.Select(reason => reason.Code switch
+        {
+            CommanderConstraintCode.GameChangerTotal => "Game Changer count",
+            CommanderConstraintCode.GameChangerCategoryCap => "Permanent Fast Mana",
+            CommanderConstraintCode.TwoCardCombo => "two-card win combos",
+            CommanderConstraintCode.MassLandDenial => "mass land denial",
+            CommanderConstraintCode.DeclaredExtraTurns => "a declared multi-extra-turn plan",
+            _ => reason.Code.ToString()
+        }).Distinct();
+
+        return $"Tier 4 is ruled out by {string.Join("; ", reasons)}.";
+    }
+
+    private static string FormatCap(int? cap) => cap is int limit ? $"at most {limit}" : "no cap";
 }

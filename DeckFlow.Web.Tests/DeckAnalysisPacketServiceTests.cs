@@ -2,7 +2,6 @@ using System.Net;
 using System.IO;
 using System.Reflection;
 using System.Text;
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
@@ -2133,6 +2132,39 @@ Commander
     }
 
     [Theory]
+    [InlineData("mainboard", 5, "mass land denial")]
+    [InlineData("maybeboard", 3, "Game Changer count")]
+    [InlineData("sideboard", 3, "Game Changer count")]
+    [InlineData("tokens", 3, "Game Changer count")]
+    public async Task BuildAsync_ScoredDeckWithMixedBoards_UsesOnlyMainboardAndCommanderForAssessment(
+        string armageddonBoard, int expectedFloor, string expectedReason)
+    {
+        var entries = CreateCompanionFixtureEntries(includeBackgroundCommander: false);
+        entries[0] = CreateDeckEntry("Tergrid, God of Fright", 1, "commander", null, null);
+        entries.Add(CreateDeckEntry("Armageddon", 1, armageddonBoard, null, null));
+        entries.Add(CreateDeckEntry("The One Ring", 1, "tokens", null, null));
+        var service = CreateService(
+            moxfieldDeckImporter: new FakeMoxfieldDeckImporter(entries),
+            flagCache: new FakeFeatureFlagCache(new Dictionary<string, bool> { ["analysis.multi-axis-score"] = true }));
+
+        var result = await service.BuildAsync(new DeckAnalysisRequest
+        {
+            DeckInputSource = DeckInputSource.PublicUrl,
+            WorkflowStep = 2,
+            DeckSource = "https://www.moxfield.com/decks/test-bracket-boards",
+            TargetCommanderBracket = "Upgraded",
+            TargetAiPlatform = "ChatGPT",
+            SelectedAnalysisQuestions = ["strengths-weaknesses"]
+        });
+
+        Assert.NotNull(result.Score);
+        Assert.Equal(expectedFloor, result.Score.BracketNumber);
+        Assert.StartsWith("1 Game Changers,", result.Score.PowerRationale.SignalText, StringComparison.Ordinal);
+        Assert.Contains($"Floor reasons: {expectedReason}.", result.Score.BracketCrossCheckText, StringComparison.Ordinal);
+        Assert.Contains("- 1 Game Changer", result.AnalysisPromptText, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("ChatGPT")]
     [InlineData("Claude")]
     [InlineData("Gemini")]
@@ -2245,7 +2277,6 @@ Commander
     private static DeckAnalysisPacketService CreateService(
         IMoxfieldDeckImporter? moxfieldDeckImporter = null,
         IFeatureFlagCache? flagCache = null,
-        IGameChangerCatalogService? catalogService = null,
         ICommanderSpellbookService? spellbookService = null,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallCollectionResponse>>>? executeCollectionAsync = null,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeSearchAsync = null,
@@ -2273,7 +2304,6 @@ Commander
             new FakeCommanderBanListService(),
             new FakeScryfallSetService(),
             spellbookService ?? new FakeCommanderSpellbookService(),
-            catalogService ?? new FakeGameChangerCatalogService(EmptyGameChangerCatalog()),
             new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
             {
                 new ChatGptAnalysisPromptVariant(),
@@ -2291,25 +2321,6 @@ Commander
             flagCache: flagCache,
             logger: NullLogger<DeckAnalysisPacketService>.Instance,
             timeProvider: timeProvider ?? new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)));
-    }
-
-    /// <summary>An empty catalog: no Game Changers / MLD / extra-turn cards. Bracket classification still
-    /// runs (combo-driven gating), which is all the score wiring needs from the catalog here.</summary>
-    private static GameChangerCatalog EmptyGameChangerCatalog()
-        => new(
-            new DateOnly(2026, 2, 1),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            Array.Empty<BracketTier>());
-
-    private sealed class FakeGameChangerCatalogService : IGameChangerCatalogService
-    {
-        private readonly GameChangerCatalog _catalog;
-
-        public FakeGameChangerCatalogService(GameChangerCatalog catalog) => _catalog = catalog;
-
-        public GameChangerCatalog GetCatalog() => _catalog;
     }
 
     private static List<DeckEntry> CreateCompanionFixtureEntries(bool includeBackgroundCommander)

@@ -80,11 +80,12 @@ internal static class BracketPromptGoldens
             "\n" +
             "## WHY THIS BRACKET\n" +
             "\n" +
-            "- 4 Game Changers (B5: no cap).\n" +
+            "- Tier 4 is ruled out by mass land denial.\n" +
+            "- 4 Game Changers.\n" +
             "  - Disruption: Cyclonic Rift.\n" +
             "  - Resource Advantage: The One Ring.\n" +
             "  - Permanent Fast Mana: Mana Vault; Mox Diamond.\n" +
-            "- 2 Permanent Fast Mana Game Changers (B5: no cap).\n" +
+            "- 2 Permanent Fast Mana Game Changers.\n" +
             "- 2-card win combo: Thassa's Oracle + Demonic Consultation.\n" +
             "- 2-card win combo: Thassa's Oracle + Tainted Pact.\n" +
             "- Mass land denial (Bracket 5 floor reason): Armageddon; Ravages of War.\n" +
@@ -116,11 +117,12 @@ internal static class BracketPromptGoldens
             "<why_this_bracket>\n" +
             "WHY THIS BRACKET\n" +
             "\n" +
-            "- 4 Game Changers (B5: no cap).\n" +
+            "- Tier 4 is ruled out by mass land denial.\n" +
+            "- 4 Game Changers.\n" +
             "  - Disruption: Cyclonic Rift.\n" +
             "  - Resource Advantage: The One Ring.\n" +
             "  - Permanent Fast Mana: Mana Vault; Mox Diamond.\n" +
-            "- 2 Permanent Fast Mana Game Changers (B5: no cap).\n" +
+            "- 2 Permanent Fast Mana Game Changers.\n" +
             "- 2-card win combo: Thassa's Oracle + Demonic Consultation.\n" +
             "- 2-card win combo: Thassa's Oracle + Tainted Pact.\n" +
             "- Mass land denial (Bracket 5 floor reason): Armageddon; Ravages of War.\n" +
@@ -160,11 +162,12 @@ internal static class BracketPromptGoldens
             "\n" +
             "## WHY THIS BRACKET\n" +
             "\n" +
-            "- 4 Game Changers (B5: no cap).\n" +
+            "- Tier 4 is ruled out by mass land denial.\n" +
+            "- 4 Game Changers.\n" +
             "  - Disruption: Cyclonic Rift.\n" +
             "  - Resource Advantage: The One Ring.\n" +
             "  - Permanent Fast Mana: Mana Vault; Mox Diamond.\n" +
-            "- 2 Permanent Fast Mana Game Changers (B5: no cap).\n" +
+            "- 2 Permanent Fast Mana Game Changers.\n" +
             "- 2-card win combo: Thassa's Oracle + Demonic Consultation.\n" +
             "- 2-card win combo: Thassa's Oracle + Tainted Pact.\n" +
             "- Mass land denial (Bracket 5 floor reason): Armageddon; Ravages of War.\n" +

@@ -84,8 +84,8 @@ internal sealed class GeminiBracketPromptVariant : IBracketPromptVariant
             var cards = BracketCardNameList.Join(reason.AffectedCards);
             var text = reason.Code switch
             {
-                CommanderConstraintCode.GameChangerTotal => $"{reason.Count} Game Changers: {cards}.",
-                CommanderConstraintCode.GameChangerCategoryCap => $"{reason.Count} Permanent Fast Mana Game Changers: {cards}.",
+                CommanderConstraintCode.GameChangerTotal => $"{reason.Count} Game Changer{(reason.Count == 1 ? string.Empty : "s")}: {cards}.",
+                CommanderConstraintCode.GameChangerCategoryCap => $"{reason.Count} Permanent Fast Mana Game Changer{(reason.Count == 1 ? string.Empty : "s")}: {cards}.",
                 CommanderConstraintCode.TwoCardCombo => $"Two-card win combos: {cards}.",
                 CommanderConstraintCode.MassLandDenial => $"Mass land denial: {cards}.",
                 CommanderConstraintCode.DeclaredExtraTurns => "Declared multi-extra-turn plan.",

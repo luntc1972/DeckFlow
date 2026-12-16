@@ -675,9 +675,9 @@ You are an expert Magic: The Gathering deck analyst specializing in Commander.
 
 
 DECK SCORE (coarse 0-5 bands - magnitude, not quality)
-  Power:       0/5  None      (0 Game Changers, combo data unavailable, 0 fast-mana sources)
+  Power:       0/5  None      (0 Game Changers, combo data unavailable, DeckFlow fast-mana count: 0)
     rule: None of the higher-band rules matched.
-  Speed:       2/5  Modest    (avg MV 1.33, 0 fast-mana, 3 ramp/draw under 3 MV)
+  Speed:       2/5  Modest    (avg MV 1.33, DeckFlow fast-mana count: 0, 3 ramp/draw under 3 MV)
     rule: average mana value <= 3.5 and 3+ ramp/draw under 3 MV
   Control:     0/5  None      (0 interaction pieces, 0 board wipes, 0 counters)
     rule: None of the higher-band rules matched.
@@ -845,9 +845,9 @@ target_bracket: Bracket 3: Upgraded
 
 
 DECK SCORE (coarse 0-5 bands - magnitude, not quality)
-  Power:       0/5  None      (0 Game Changers, combo data unavailable, 0 fast-mana sources)
+  Power:       0/5  None      (0 Game Changers, combo data unavailable, DeckFlow fast-mana count: 0)
     rule: None of the higher-band rules matched.
-  Speed:       2/5  Modest    (avg MV 1.33, 0 fast-mana, 3 ramp/draw under 3 MV)
+  Speed:       2/5  Modest    (avg MV 1.33, DeckFlow fast-mana count: 0, 3 ramp/draw under 3 MV)
     rule: average mana value <= 3.5 and 3+ ramp/draw under 3 MV
   Control:     0/5  None      (0 interaction pieces, 0 board wipes, 0 counters)
     rule: None of the higher-band rules matched.
@@ -1163,9 +1163,9 @@ target_bracket: Bracket 3: Upgraded
 
 
 DECK SCORE (coarse 0-5 bands - magnitude, not quality)
-  Power:       0/5  None      (0 Game Changers, combo data unavailable, 0 fast-mana sources)
+  Power:       0/5  None      (0 Game Changers, combo data unavailable, DeckFlow fast-mana count: 0)
     rule: None of the higher-band rules matched.
-  Speed:       2/5  Modest    (avg MV 1.33, 0 fast-mana, 3 ramp/draw under 3 MV)
+  Speed:       2/5  Modest    (avg MV 1.33, DeckFlow fast-mana count: 0, 3 ramp/draw under 3 MV)
     rule: average mana value <= 3.5 and 3+ ramp/draw under 3 MV
   Control:     0/5  None      (0 interaction pieces, 0 board wipes, 0 counters)
     rule: None of the higher-band rules matched.
@@ -1959,9 +1959,9 @@ target_bracket: Bracket 3: Upgraded
 
 
 DECK SCORE (coarse 0-5 bands - magnitude, not quality)
-  Power:       0/5  None      (0 Game Changers, combo data unavailable, 0 fast-mana sources)
+  Power:       0/5  None      (0 Game Changers, combo data unavailable, DeckFlow fast-mana count: 0)
     rule: None of the higher-band rules matched.
-  Speed:       2/5  Modest    (avg MV 1.33, 0 fast-mana, 3 ramp/draw under 3 MV)
+  Speed:       2/5  Modest    (avg MV 1.33, DeckFlow fast-mana count: 0, 3 ramp/draw under 3 MV)
     rule: average mana value <= 3.5 and 3+ ramp/draw under 3 MV
   Control:     0/5  None      (0 interaction pieces, 0 board wipes, 0 counters)
     rule: None of the higher-band rules matched.

@@ -26,10 +26,6 @@ public static class DiscoveryQueryBuilder
             ? "scryfall-otag:" + tag.Replace("otag:", "", StringComparison.Ordinal)
             : null;
 
-    /// <summary>Builds the search query, rejecting invalid type and oracle clauses.</summary>
-    public static string Build(DiscoveryQuery query)
-        => Build(query, CommanderBanRuleset.LoadEmbedded());
-
     /// <summary>Builds the search query with the supplied Commander ban ruleset.</summary>
     public static string Build(DiscoveryQuery query, CommanderBanRuleset banRuleset)
     {

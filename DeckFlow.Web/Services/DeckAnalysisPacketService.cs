@@ -5,7 +5,6 @@ using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Globalization;
 using DeckFlow.Core.Analysis;
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
@@ -90,7 +89,6 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IScryfallSetService _scryfallSetService;
     private readonly ICommanderSpellbookService _commanderSpellbookService;
-    private readonly IGameChangerCatalogService _catalogService;
     private readonly IScryfallCardResolver _scryfallCardResolver;
     private readonly ScryfallReferenceResolver _scryfallReferenceResolver;
     private readonly IScryfallCollectionProtocol _collectionProtocol;
@@ -202,7 +200,6 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         ICommanderBanListService commanderBanListService,
         IScryfallSetService scryfallSetService,
         ICommanderSpellbookService commanderSpellbookService,
-        IGameChangerCatalogService catalogService,
         AnalysisPromptVariantRegistry analysisPromptRegistry,
         SetUpgradePromptVariantRegistry setUpgradePromptRegistry,
         PacketSessionCache packetCache,
@@ -220,7 +217,6 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         ArgumentNullException.ThrowIfNull(commanderBanListService);
         ArgumentNullException.ThrowIfNull(scryfallSetService);
         ArgumentNullException.ThrowIfNull(commanderSpellbookService);
-        ArgumentNullException.ThrowIfNull(catalogService);
         ArgumentNullException.ThrowIfNull(analysisPromptRegistry);
         ArgumentNullException.ThrowIfNull(setUpgradePromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
@@ -234,7 +230,6 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         _rulesetProvider = rulesetProvider;
         _scryfallSetService = scryfallSetService;
         _commanderSpellbookService = commanderSpellbookService;
-        _catalogService = catalogService;
         _analysisPromptRegistry = analysisPromptRegistry;
         _setUpgradePromptRegistry = setUpgradePromptRegistry;
         _packetCache = packetCache;
@@ -850,21 +845,19 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
 
                     var scoreTwoCardCombos = SpellbookTwoCardCombos.Select(comboResult);
 
-                    var catalog = _catalogService.GetCatalog();
-                    var bracketClassification = BracketClassifier.Classify(
-                        deckEntries, catalog, scoreTwoCardCombos);
                     var ruleset = _rulesetProvider.Ruleset;
                     var assessment = new CommanderEvaluator(ruleset).Evaluate(
-                        deckEntries.Select(entry => entry.Name).ToArray(),
+                        deckEntries.Where(entry => entry.Board is "mainboard" or "commander").Select(entry => entry.Name).ToArray(),
                         CommanderComboEvidence.FromCombos(scoreTwoCardCombos));
                     bracketFactsText = BracketClassificationFactsRenderer.Render(assessment, ruleset);
 
                     computedScore = MultiAxisScorer.Score(
                         scoreStats,
-                        bracketClassification.DetectedGameChangers.Count,
+                        assessment.Facts.GameChangers.Count,
                         scoreTwoCardCombos?.Count ?? 0,
                         comboDetectionAvailable,
-                        bracketClassification.BracketNumber);
+                        assessment.Floor,
+                        assessment.FloorReasons.Select(reason => reason.Code).ToArray());
                     scoreBlockText = BuildScoreBlockText(computedScore);
                 }
 

@@ -3,7 +3,6 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
@@ -59,7 +58,6 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<ICommanderBanListService>(),
                 sp.GetRequiredService<IScryfallSetService>(),
                 sp.GetRequiredService<ICommanderSpellbookService>(),
-                sp.GetRequiredService<IGameChangerCatalogService>(),
                 sp.GetRequiredService<AnalysisPromptVariantRegistry>(),
                 sp.GetRequiredService<SetUpgradePromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),

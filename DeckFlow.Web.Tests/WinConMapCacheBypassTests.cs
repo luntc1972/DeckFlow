@@ -49,7 +49,6 @@ public sealed partial class DeckAnalysisPacketServiceTests
             new FakeCommanderBanListService(),
             new FakeScryfallSetService(),
             new FakeCommanderSpellbookService(),
-            new FakeGameChangerCatalogService(EmptyGameChangerCatalog()),
             new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
             {
                 new ChatGptAnalysisPromptVariant(),

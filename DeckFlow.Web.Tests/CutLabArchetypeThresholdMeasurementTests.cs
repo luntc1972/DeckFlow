@@ -166,7 +166,7 @@ public sealed class CutLabArchetypeThresholdMeasurementTests
                 {
                     DeckMultiAxisScore score = MultiAxisScorer.Score(
                         stats, gameChangerCount: 0, twoCardComboCount: flavor.ComboCount,
-                        comboDetectionAvailable: flavor.ComboAvailable, bracketNumber: 3);
+                        comboDetectionAvailable: flavor.ComboAvailable, bracketNumber: 3, floorReasonCodes: []);
                     flavor.Bands[score.ConsistencyBand]++;
                     csv.WriteLine(FormattableString.Invariant(
                         $"{index},{CsvField(deck.CmdKey)},{flavor.Name},{stats.Tutors},{stats.AverageManaValue},{score.ConsistencyBand},{unresolved}"));

@@ -51,7 +51,8 @@ public static class ScryfallServiceCollectionExtensions
         services.AddSingleton<ICardDiscoveryProvider>(sp =>
             new ScryfallCardDiscoveryProvider(
                 sp.GetRequiredService<IScryfallRestClientFactory>(),
-                sp.GetRequiredService<ResiliencePipelineProvider<string>>()));
+                sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>()));
         services.AddSingleton<CardLookupCache>();
         services.AddSingleton<ICardLookupService>(sp =>
             new ScryfallCardLookupService(

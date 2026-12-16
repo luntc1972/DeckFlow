@@ -1,4 +1,5 @@
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Commander;
 
 namespace DeckFlow.Core.Tests;
 
@@ -103,7 +104,8 @@ public sealed class MultiAxisScorerTests
             gameChangerCount: 8,
             twoCardComboCount: 3,
             comboDetectionAvailable: true,
-            bracketNumber: 5);
+            bracketNumber: 5,
+            floorReasonCodes: []);
 
         Assert.True(score.PowerBand >= 4, $"Expected PowerBand >= 4, got {score.PowerBand}");
         Assert.True(score.SpeedBand >= 4, $"Expected SpeedBand >= 4, got {score.SpeedBand}");
@@ -117,7 +119,8 @@ public sealed class MultiAxisScorerTests
             gameChangerCount: 0,
             twoCardComboCount: 0,
             comboDetectionAvailable: true,
-            bracketNumber: 2);
+            bracketNumber: 2,
+            floorReasonCodes: []);
 
         Assert.True(score.PowerBand <= 2, $"Expected PowerBand <= 2, got {score.PowerBand}");
         Assert.True(score.SpeedBand <= 2, $"Expected SpeedBand <= 2, got {score.SpeedBand}");
@@ -126,8 +129,8 @@ public sealed class MultiAxisScorerTests
     [Fact]
     public void Score_CedhVsCasual_PowerAndSpeedSeparate()
     {
-        var cedh = MultiAxisScorer.Score(CedhStats(), 8, 3, true, 5);
-        var casual = MultiAxisScorer.Score(CasualStats(), 0, 0, true, 2);
+        var cedh = MultiAxisScorer.Score(CedhStats(), 8, 3, true, 5, []);
+        var casual = MultiAxisScorer.Score(CasualStats(), 0, 0, true, 2, []);
 
         Assert.True(cedh.PowerBand > casual.PowerBand, "cEDH Power should exceed casual Power");
         Assert.True(cedh.SpeedBand > casual.SpeedBand, "cEDH Speed should exceed casual Speed");
@@ -140,7 +143,7 @@ public sealed class MultiAxisScorerTests
     [Fact]
     public void Score_DenseInteraction_ScoresControlHigh()
     {
-        var score = MultiAxisScorer.Score(ControlStats(), 2, 1, true, 3);
+        var score = MultiAxisScorer.Score(ControlStats(), 2, 1, true, 3, []);
 
         Assert.True(score.ControlBand >= 4, $"Expected ControlBand >= 4, got {score.ControlBand}");
     }
@@ -148,7 +151,7 @@ public sealed class MultiAxisScorerTests
     [Fact]
     public void Score_ManyTutorsAndCombos_ScoresConsistencyHigh()
     {
-        var score = MultiAxisScorer.Score(ConsistencyStats(), 3, 2, true, 4);
+        var score = MultiAxisScorer.Score(ConsistencyStats(), 3, 2, true, 4, []);
 
         Assert.True(
             score.ConsistencyBand >= 4,
@@ -158,7 +161,7 @@ public sealed class MultiAxisScorerTests
     [Fact]
     public void Score_ConsistencyRationale_DoesNotClaimSmoothCurve()
     {
-        var score = MultiAxisScorer.Score(CasualStats(), 0, 0, true, 2);
+        var score = MultiAxisScorer.Score(CasualStats(), 0, 0, true, 2, []);
 
         Assert.Contains("3.8", score.ConsistencyRationale.SignalText, StringComparison.Ordinal);
         Assert.DoesNotContain("smooth", score.ConsistencyRationale.SignalText, StringComparison.OrdinalIgnoreCase);
@@ -167,7 +170,7 @@ public sealed class MultiAxisScorerTests
     [Fact]
     public void Score_AllBandsWithinZeroToFive()
     {
-        var score = MultiAxisScorer.Score(CedhStats(), 25, 9, true, 5);
+        var score = MultiAxisScorer.Score(CedhStats(), 25, 9, true, 5, []);
 
         Assert.InRange(score.PowerBand, 0, 5);
         Assert.InRange(score.SpeedBand, 0, 5);
@@ -187,7 +190,8 @@ public sealed class MultiAxisScorerTests
             gameChangerCount: 8,
             twoCardComboCount: 0,
             comboDetectionAvailable: false,
-            bracketNumber: 5);
+            bracketNumber: 5,
+            floorReasonCodes: []);
 
         Assert.Contains("combo data unavailable", score.PowerRationale.SignalText, StringComparison.Ordinal);
         Assert.DoesNotContain("0 two-card combos", score.PowerRationale.SignalText, StringComparison.Ordinal);
@@ -196,11 +200,11 @@ public sealed class MultiAxisScorerTests
     [Fact]
     public void Score_RationaleCarriesSignalValues()
     {
-        var score = MultiAxisScorer.Score(CedhStats(), 8, 3, true, 5);
+        var score = MultiAxisScorer.Score(CedhStats(), 8, 3, true, 5, []);
 
         Assert.Contains("8 Game Changers", score.PowerRationale.SignalText, StringComparison.Ordinal);
         Assert.Contains("3 two-card combos", score.PowerRationale.SignalText, StringComparison.Ordinal);
-        Assert.Contains("10 fast-mana", score.PowerRationale.SignalText, StringComparison.Ordinal);
+        Assert.Contains("DeckFlow fast-mana count: 10", score.PowerRationale.SignalText, StringComparison.Ordinal);
         Assert.Contains("18 interaction pieces", score.ControlRationale.SignalText, StringComparison.Ordinal);
         Assert.Contains("12 tutors", score.ConsistencyRationale.SignalText, StringComparison.Ordinal);
     }
@@ -212,28 +216,71 @@ public sealed class MultiAxisScorerTests
     [Fact]
     public void Score_BandsConsistentWithBracket_AlignsTrue()
     {
-        var score = MultiAxisScorer.Score(CedhStats(), 8, 3, true, 5);
+        var score = MultiAxisScorer.Score(CedhStats(), 8, 3, true, 5, [CommanderConstraintCode.MassLandDenial]);
 
         Assert.True(score.ScoreAlignsBracket);
         Assert.Contains("aligns with the Bracket 5", score.BracketCrossCheckText, StringComparison.Ordinal);
+        Assert.Contains("Floor reasons: mass land denial.", score.BracketCrossCheckText, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Score_HighPowerLowBracket_DivergesAndNamesContradiction()
     {
         // High-power signals but bracketNumber forced to 2 → divergence.
-        var score = MultiAxisScorer.Score(CedhStats(), 12, 3, true, 2);
+        var score = MultiAxisScorer.Score(CedhStats(), 12, 3, true, 2, []);
 
         Assert.False(score.ScoreAlignsBracket);
         Assert.Contains("disagree", score.BracketCrossCheckText, StringComparison.Ordinal);
         Assert.Contains("Bracket 2", score.BracketCrossCheckText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Floor reasons", score.BracketCrossCheckText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Game Changer", score.BracketCrossCheckText, StringComparison.Ordinal);
+        Assert.DoesNotContain("combo", score.BracketCrossCheckText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Score_MassLandDenialWithOneGameChanger_ExplainsOnlyMassLandDenial()
+    {
+        var assessment = new CommanderEvaluator(CommanderRuleset.LoadEmbedded()).Evaluate(
+            ["Armageddon", "Demonic Tutor"], CommanderComboEvidence.CheckedNone);
+        var score = MultiAxisScorer.Score(
+            CasualStats(),
+            assessment.Facts.GameChangers.Count,
+            twoCardComboCount: 0,
+            comboDetectionAvailable: true,
+            bracketNumber: assessment.Floor,
+            floorReasonCodes: assessment.FloorReasons.Select(reason => reason.Code).ToArray());
+
+        Assert.Single(assessment.Facts.GameChangers);
+        Assert.Equal(CommanderConstraintCode.MassLandDenial, Assert.Single(assessment.FloorReasons).Code);
+        Assert.Equal(5, score.BracketNumber);
+        Assert.Equal(2, score.PowerBand);
+        Assert.False(score.ScoreAlignsBracket);
+        Assert.Contains("Floor reasons: mass land denial.", score.BracketCrossCheckText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Game Changer", score.BracketCrossCheckText, StringComparison.Ordinal);
+        Assert.DoesNotContain("combo", score.BracketCrossCheckText, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(CommanderConstraintCode.GameChangerTotal, "Game Changer count", true, false)]
+    [InlineData(CommanderConstraintCode.GameChangerCategoryCap, "Permanent Fast Mana", true, false)]
+    [InlineData(CommanderConstraintCode.TwoCardCombo, "two-card win combos", false, true)]
+    [InlineData(CommanderConstraintCode.DeclaredExtraTurns, "declared multi-extra-turn plan", false, false)]
+    public void Score_DivergentFloorReason_OnlyOffersRelevantAdvice(
+        CommanderConstraintCode reason, string label, bool gameChangerAdvice, bool comboAdvice)
+    {
+        var score = MultiAxisScorer.Score(CasualStats(), 0, 0, true, 4, [reason]);
+
+        Assert.False(score.ScoreAlignsBracket);
+        Assert.Contains($"Floor reasons: {label}.", score.BracketCrossCheckText, StringComparison.Ordinal);
+        Assert.Equal(gameChangerAdvice, score.BracketCrossCheckText.Contains("Compare the Game Changer counts", StringComparison.Ordinal));
+        Assert.Equal(comboAdvice, score.BracketCrossCheckText.Contains("Review which two-card win combos", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Score_NullStats_Throws()
     {
         Assert.Throws<ArgumentNullException>(
-            () => MultiAxisScorer.Score(null!, 0, 0, true, 1));
+            () => MultiAxisScorer.Score(null!, 0, 0, true, 1, []));
     }
 
     /// <summary>Pins each threshold, precedence, fallback, and invariant rule description.</summary>
@@ -260,10 +307,10 @@ public sealed class MultiAxisScorerTests
             string[] powerRules =
             [
                 "None of the higher-band rules matched.",
-                "1+ fast mana",
-                "1+ Game Changers or 1+ two-card combos or 3+ fast mana",
-                "4+ Game Changers or (1+ Game Changers and (1+ two-card combos or 4+ fast mana))",
-                "4+ Game Changers and (1+ two-card combos or 6+ fast mana)",
+                "1+ DeckFlow fast-mana sources",
+                "1+ Game Changers or 1+ two-card combos or 3+ DeckFlow fast-mana sources",
+                "4+ Game Changers or (1+ Game Changers and (1+ two-card combos or 4+ DeckFlow fast-mana sources))",
+                "4+ Game Changers and (1+ two-card combos or 6+ DeckFlow fast-mana sources)",
                 "10+ Game Changers",
             ];
             int[] powerOuterValues = [0, 1, 3, 4, 9, 10];
@@ -284,7 +331,7 @@ public sealed class MultiAxisScorerTests
                             Counters = 0,
                             Tutors = 0,
                         };
-                        var score = MultiAxisScorer.Score(stats, powerOuterValues[row], middle, true, 3);
+                        var score = MultiAxisScorer.Score(stats, powerOuterValues[row], middle, true, 3, []);
                         var expectedBand = powerBands[row][column++] - '0';
                         Assert.Equal(expectedBand, score.PowerBand);
                         Assert.Equal(powerRules[expectedBand], score.PowerRationale.RuleText);
@@ -309,11 +356,11 @@ public sealed class MultiAxisScorerTests
             string[] speedRules =
             [
                 "None of the higher-band rules matched.",
-                "1+ fast mana or 1+ ramp/draw under 3 MV",
+                "1+ DeckFlow fast-mana sources or 1+ ramp/draw under 3 MV",
                 "average mana value <= 3.5 and 3+ ramp/draw under 3 MV",
-                "average mana value <= 3.0 and 3+ fast mana and 5+ ramp/draw under 3 MV",
-                "average mana value <= 2.5 and 5+ fast mana and 8+ ramp/draw under 3 MV",
-                "average mana value < 2.0 and 8+ fast mana and 12+ ramp/draw under 3 MV",
+                "average mana value <= 3.0 and 3+ DeckFlow fast-mana sources and 5+ ramp/draw under 3 MV",
+                "average mana value <= 2.5 and 5+ DeckFlow fast-mana sources and 8+ ramp/draw under 3 MV",
+                "average mana value < 2.0 and 8+ DeckFlow fast-mana sources and 12+ ramp/draw under 3 MV",
             ];
             decimal[] speedOuterValues = [1.9m, 2m, 2.4m, 2.5m, 2.9m, 3m, 3.4m, 3.5m, 4m];
             int[] speedMiddleValues = [0, 1, 2, 3, 4, 5, 7, 8];
@@ -333,7 +380,7 @@ public sealed class MultiAxisScorerTests
                             Counters = 0,
                             Tutors = 0,
                         };
-                        var score = MultiAxisScorer.Score(stats, 0, 0, true, 3);
+                        var score = MultiAxisScorer.Score(stats, 0, 0, true, 3, []);
                         var expectedBand = speedBands[row][column++] - '0';
                         Assert.Equal(expectedBand, score.SpeedBand);
                         Assert.Equal(speedRules[expectedBand], score.SpeedRationale.RuleText);
@@ -383,7 +430,7 @@ public sealed class MultiAxisScorerTests
                             Counters = inner,
                             Tutors = 0,
                         };
-                        var score = MultiAxisScorer.Score(stats, 0, 0, true, 3);
+                        var score = MultiAxisScorer.Score(stats, 0, 0, true, 3, []);
                         var expectedBand = controlBands[row][column++] - '0';
                         Assert.Equal(expectedBand, score.ControlBand);
                         Assert.Equal(controlRules[expectedBand], score.ControlRationale.RuleText);
@@ -432,7 +479,7 @@ public sealed class MultiAxisScorerTests
                             Counters = 0,
                             Tutors = consistencyOuterValues[row],
                         };
-                        var score = MultiAxisScorer.Score(stats, 0, middle, true, 3);
+                        var score = MultiAxisScorer.Score(stats, 0, middle, true, 3, []);
                         var expectedBand = consistencyBands[row][column++] - '0';
                         Assert.Equal(expectedBand, score.ConsistencyBand);
                         Assert.Equal(consistencyRules[expectedBand], score.ConsistencyRationale.RuleText);
@@ -477,7 +524,7 @@ public sealed class MultiAxisScorerTests
             Counters = scenario.Counters,
             Tutors = scenario.Tutors,
         };
-        var score = MultiAxisScorer.Score(stats, scenario.GameChangers, scenario.Combos, true, 3);
+        var score = MultiAxisScorer.Score(stats, scenario.GameChangers, scenario.Combos, true, 3, []);
         Assert.Equal(new[] { scenario.Band, scenario.Band, scenario.Band, scenario.Band },
             new[] { score.PowerBand, score.SpeedBand, score.ControlBand, score.ConsistencyBand });
         foreach (var rationale in new[] { score.PowerRationale, score.SpeedRationale,
@@ -501,7 +548,7 @@ public sealed class MultiAxisScorerTests
                 Counters = 6,
                 Tutors = 0,
             };
-            return MultiAxisScorer.Score(stats, value, 3, true, 3);
+            return MultiAxisScorer.Score(stats, value, 3, true, 3, []);
         }
         var exact = At(10);
         Assert.Equal(5, exact.PowerBand);
@@ -522,7 +569,7 @@ public sealed class MultiAxisScorerTests
                 Counters = 6,
                 Tutors = 0,
             };
-            return MultiAxisScorer.Score(stats, 0, 3, true, 3);
+            return MultiAxisScorer.Score(stats, 0, 3, true, 3, []);
         }
         var exact = At(8);
         Assert.Equal(5, exact.SpeedBand);
@@ -543,7 +590,7 @@ public sealed class MultiAxisScorerTests
                 Counters = 6,
                 Tutors = 0,
             };
-            return MultiAxisScorer.Score(stats, 0, 3, true, 3);
+            return MultiAxisScorer.Score(stats, 0, 3, true, 3, []);
         }
         var exact = At(19);
         Assert.Equal(5, exact.ControlBand);
@@ -564,7 +611,7 @@ public sealed class MultiAxisScorerTests
                 Counters = 6,
                 Tutors = value,
             };
-            return MultiAxisScorer.Score(stats, 0, 3, true, 3);
+            return MultiAxisScorer.Score(stats, 0, 3, true, 3, []);
         }
         var exact = At(12);
         Assert.Equal(5, exact.ConsistencyBand);

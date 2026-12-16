@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Http;
 using Polly;
 using Polly.Registry;
@@ -8,16 +9,20 @@ namespace DeckFlow.Web.Services.Discovery;
 /// <summary>Fetches EDHREC-ordered card candidates from Scryfall within a fixed page budget.</summary>
 public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
 {
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>> _executeAsync;
 
     internal ScryfallCardDiscoveryProvider(
         IScryfallRestClientFactory scryfallRestClientFactory,
         ResiliencePipelineProvider<string> pipelineProvider,
+        ICommanderRulesetProvider rulesetProvider,
         RestClient? restClientOverride = null,
         Func<RestRequest, CancellationToken, Task<RestResponse<ScryfallSearchResponse>>>? executeAsyncOverride = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallRestClientFactory);
         ArgumentNullException.ThrowIfNull(pipelineProvider);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
+        _rulesetProvider = rulesetProvider;
         var pipeline = pipelineProvider.GetPipeline<RestResponse>("scryfall") ?? ResiliencePipeline<RestResponse>.Empty;
         var client = restClientOverride ?? scryfallRestClientFactory.Create();
         _executeAsync = executeAsyncOverride ?? ((request, cancellationToken) =>
@@ -32,7 +37,7 @@ public sealed class ScryfallCardDiscoveryProvider : ICardDiscoveryProvider
     /// <inheritdoc />
     public async Task<DiscoverySearchPage> SearchAsync(DiscoveryQuery query, CancellationToken cancellationToken = default)
     {
-        string scryfallQuery = DiscoveryQueryBuilder.Build(query);
+        string scryfallQuery = DiscoveryQueryBuilder.Build(query, _rulesetProvider.Ruleset.BanRuleset);
         var request = new RestRequest("cards/search", Method.Get);
         request.AddQueryParameter("q", scryfallQuery);
         request.AddQueryParameter("order", "edhrec");

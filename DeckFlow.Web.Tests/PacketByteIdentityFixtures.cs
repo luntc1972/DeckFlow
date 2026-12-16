@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.RegularExpressions;
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
@@ -9,7 +8,6 @@ using DeckFlow.Core.Parsing;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
@@ -328,7 +326,6 @@ internal static class PacketByteIdentityFixtures
             new FixtureCommanderBanListService(),
             new FixtureScryfallSetService(),
             spellbookService ?? new FixtureCommanderSpellbookService(),
-            new FixtureGameChangerCatalogService(),
             new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
             {
                 new ChatGptAnalysisPromptVariant(),
@@ -567,17 +564,5 @@ internal static class PacketByteIdentityFixtures
             IReadOnlyList<DeckEntry> entries,
             CancellationToken cancellationToken = default)
             => Task.FromResult<CommanderSpellbookResult?>(null);
-    }
-
-    private sealed class FixtureGameChangerCatalogService : IGameChangerCatalogService
-    {
-        private static readonly GameChangerCatalog Catalog = new(
-            new DateOnly(2026, 2, 1),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            Array.Empty<string>(),
-            Array.Empty<BracketTier>());
-
-        public GameChangerCatalog GetCatalog() => Catalog;
     }
 }

@@ -139,14 +139,28 @@
                         CommanderGameChangerCategory.ComboPieces => "Combo Pieces",
                         _ => category.Key.ToString(),
                     };
-                    <li>@categoryName: @string.Join(", ", category.Select(card => card.Name))</li>
+                    <li>@categoryName: @BracketCardNameList.Join(category.Select(card => card.Name))</li>
                 }
                 @{
                     var fastManaCount = cl.Facts.GameChangers.Count(card => card.Category == CommanderGameChangerCategory.PermanentFastMana);
-                    var gcLimit = currentTier?.MaxGameChangers is int maxGc ? $"at most {maxGc}" : "no cap";
-                    var fastManaLimit = currentTier?.MaxPermanentFastManaGameChangers is int maxFastMana ? $"at most {maxFastMana}" : "no cap";
                 }
-                <li>B@(cl.Floor) limits: @gcLimit Game Changers, @fastManaLimit for Permanent Fast Mana.</li>
+                @if (cl.Floor == 5)
+                {
+                    <li>@BracketClassificationFactsRenderer.DescribeTierFourExclusion(cl)</li>
+                }
+                else if (currentTier is not null)
+                {
+                    var limits = (currentTier.MaxGameChangers, currentTier.MaxPermanentFastManaGameChangers) switch
+                    {
+                        (0, _) => "Run no Game Changers.",
+                        (int maxGc, 0) => $"Keep at most {maxGc} Game Changers, none of them Permanent Fast Mana.",
+                        (int maxGc, int maxFastMana) => $"Keep at most {maxGc} Game Changers, at most {maxFastMana} of them Permanent Fast Mana.",
+                        (int maxGc, null) => $"Keep at most {maxGc} Game Changers.",
+                        (null, int maxFastMana) => $"Keep at most {maxFastMana} Permanent Fast Mana Game Changers.",
+                        _ => "No cap on Game Changers."
+                    };
+                    <li>@limits</li>
+                }
                 <li>@fastManaCount Permanent Fast Mana Game Changer@(fastManaCount == 1 ? "" : "s")</li>
                 @if (cl.Facts.ComboEvidence.Status == CommanderComboEvidenceStatus.CheckedNone)
                 {
@@ -162,7 +176,7 @@
                 }
                 @if (cl.Facts.MassLandDenialCards.Count > 0)
                 {
-                    <li>Mass land denial (Bracket 5 floor reason): @string.Join(", ", cl.Facts.MassLandDenialCards)</li>
+                    <li>Mass land denial (Bracket 5 floor reason): @BracketCardNameList.Join(cl.Facts.MassLandDenialCards)</li>
                 }
                 @if (cl.Facts.ExtraTurnIntent == CommanderExtraTurnIntent.Declared)
                 {
@@ -170,7 +184,7 @@
                 }
                 @if (cl.ReviewExtraTurnCards.Count > 0)
                 {
-                    <li>Extra-turn cards for review: @string.Join(", ", cl.ReviewExtraTurnCards)</li>
+                    <li>Extra-turn cards for review: @BracketCardNameList.Join(cl.ReviewExtraTurnCards)</li>
                 }
                 @foreach (var finding in cl.BanFindings)
                 {
@@ -232,10 +246,13 @@
                                 <li>@cut</li>
                                 break;
                             case CommanderConstraintCode.TwoCardCombo:
-                                <li>Break every identified two-card win combo.</li>
+                                foreach (var pair in cl.Facts.ComboEvidence.Pairs)
+                                {
+                                    <li>Cut @pair.FirstCard or @pair.SecondCard: breaks a two-card win combo.</li>
+                                }
                                 break;
                             case CommanderConstraintCode.MassLandDenial:
-                                <li>Remove mass land denial: @string.Join(", ", reason.AffectedCards).</li>
+                                <li>Remove mass land denial: @BracketCardNameList.Join(reason.AffectedCards).</li>
                                 break;
                             case CommanderConstraintCode.DeclaredExtraTurns:
                                 <li>Remove the multi-extra-turn plan.</li>

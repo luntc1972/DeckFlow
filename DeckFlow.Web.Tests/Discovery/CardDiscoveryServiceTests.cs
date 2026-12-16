@@ -1,4 +1,5 @@
 using System.Net;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
@@ -54,6 +55,7 @@ public sealed class CardDiscoveryServiceTests
         var provider = new ScryfallCardDiscoveryProvider(
             new FakeScryfallRestClientFactory(client),
             new FakeResiliencePipelineProvider(),
+            new EmbeddedCommanderRulesetProvider(),
             executeAsyncOverride: (request, _) =>
             {
                 var query = Assert.IsType<string>(Assert.Single(request.Parameters, parameter => parameter.Name == "q").Value);
@@ -565,7 +567,7 @@ public sealed class CardDiscoveryServiceTests
         public Task<DiscoverySearchPage> SearchAsync(DiscoveryQuery query, CancellationToken cancellationToken = default)
         {
             Query = query;
-            return Task.FromResult(new DiscoverySearchPage(hits, Truncated, ExecutedQuery ?? DiscoveryQueryBuilder.Build(query)));
+            return Task.FromResult(new DiscoverySearchPage(hits, Truncated, ExecutedQuery ?? DiscoveryQueryBuilder.Build(query, CommanderRuleset.LoadEmbedded().BanRuleset)));
         }
     }
 
