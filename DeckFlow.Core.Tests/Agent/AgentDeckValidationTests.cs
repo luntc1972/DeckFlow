@@ -141,6 +141,24 @@ public sealed class AgentDeckValidationTests
         Assert.Contains(Validate(deck, commanders: facts).Failures, issue => issue.Reason == AgentDeckValidationReason.CommanderPair);
     }
 
+    [Theory]
+    [InlineData("Land // Legendary Creature — Demon", "Flying, lifelink, indestructible, haste")]
+    [InlineData("Legendary Planeswalker — Test // Legendary Planeswalker — Test", "Test can be your commander.")]
+    public void Validate_OnlyBackFaceIsEligible_RejectsCommander(string typeLine, string backText)
+    {
+        var facts = Commanders();
+        facts.Facts[Commander] = Creature("") with
+        {
+            TypeLine = typeLine,
+            OracleText = $"Front-face rules text.\n//\n{backText}",
+            Keywords = [],
+            FaceTexts = ["Front-face rules text.", backText]
+        };
+
+        Assert.Contains(Validate(Deck(), commanders: facts).Failures,
+            issue => issue.Reason == AgentDeckValidationReason.CommanderEligibility);
+    }
+
     [Fact]
     public void Validate_SupportedPairAndBackground_Allows()
     {

@@ -15,11 +15,17 @@ internal static class AgentCommanderPairEligibility
         && facts.Keywords.All(keyword => keyword is not null)
         && facts.FaceTexts.All(text => text is not null);
 
-    internal static bool IsEligible(AgentCommanderFacts facts) =>
-        CommanderEligibility.IsEligible(facts.TypeLine!, string.Join("\n", facts.FaceTexts!.Prepend(facts.OracleText)));
+    internal static bool IsEligible(AgentCommanderFacts facts)
+    {
+        // Why: Only the front face supplies a card's commander characteristics.
+        var typeLine = FrontTypeLine(facts);
+        var oracleText = facts.FaceTexts!.Count >= 2 ? facts.FaceTexts[0]! : facts.OracleText!;
+        return CommanderEligibility.IsEligible(typeLine, oracleText)
+            || oracleText.Contains("can be your commander", StringComparison.OrdinalIgnoreCase);
+    }
 
     internal static bool IsBackground(AgentCommanderFacts facts) =>
-        CommanderEligibility.IsLegendaryType(facts.TypeLine!, "Enchantment")
+        CommanderEligibility.IsLegendaryType(FrontTypeLine(facts), "Enchantment")
         && TypeTokens(facts).Contains("Background", StringComparer.OrdinalIgnoreCase);
 
     internal static bool IsCompatible(AgentCommanderFacts first, string firstName, AgentCommanderFacts second, string secondName)
@@ -40,14 +46,17 @@ internal static class AgentCommanderPairEligibility
     private static bool IsDoctor(AgentCommanderFacts facts)
     {
         var types = TypeTokens(facts);
-        return CommanderEligibility.IsLegendaryType(facts.TypeLine!, "Creature")
+        return CommanderEligibility.IsLegendaryType(FrontTypeLine(facts), "Creature")
             && types.Length == 3
             && new[] { "Time", "Lord", "Doctor" }.All(type => types.Contains(type, StringComparer.OrdinalIgnoreCase));
     }
 
+    private static string FrontTypeLine(AgentCommanderFacts facts) =>
+        facts.TypeLine!.Split(" // ", StringSplitOptions.None)[0];
+
     private static string[] TypeTokens(AgentCommanderFacts facts)
     {
-        var typeLine = facts.TypeLine!.Split(" // ", StringSplitOptions.None)[0];
+        var typeLine = FrontTypeLine(facts);
         var separator = typeLine.IndexOf('—');
         return separator < 0
             ? []
