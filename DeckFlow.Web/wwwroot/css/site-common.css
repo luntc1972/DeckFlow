@@ -405,10 +405,6 @@ summary:focus-visible,
   cursor: not-allowed;
 }
 
-.copy-button:disabled[aria-describedby="stale-prompt-ruleset"]:hover {
-  background: var(--accent);
-}
-
 .run-button:disabled,
 .run-button[aria-disabled="true"],
 .clear-cache-button:disabled,
