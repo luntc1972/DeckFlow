@@ -55,7 +55,7 @@ Observe the current revision in tune and trim. Analyze can observe the initial r
 
 Preview reads a JSON object on standard input with `baseRevisionId`, `adds`, and `removes`. Use the current revision as the base in tune and trim. Each add or removal identifies a `cardId`, positive `quantity`, and `zone`. Use an empty array when there are no entries on one side. For a trim run, preview a cut and review the validation, measured goals, and impact on the strategy before applying. For a tune run, compare alternative swaps and use a new preview after the base revision changes. Successful command execution can still yield an ineligible candidate. Read its evaluation before applying.
 
-Rollback takes the expected current revision and an ancestor to restore. A user can supply `--authorization "$AUTH_FILE"` for authorized local rollback. The file is JSON with `runId` and `targetRevisionId`, which must match the run and the ancestor revision. Finish selects from stored evaluations and returns the selected deck and applied revision history.
+Rollback takes the expected current revision and an ancestor to restore. A user can supply `--authorization "$AUTH_FILE"` for authorized local rollback. The file is JSON with `runId` and `targetRevisionId`, which must match the run and the ancestor revision. A missing, unreadable, or mismatched file is ignored without an error, and the command runs as an ordinary rollback subject to the normal budget and deadline checks. Finish selects from stored evaluations and returns the selected deck and applied revision history.
 
 Only the user may import. Run import outside the supervised session. Supply a JSON deck on standard input with `schemaVersion: 1`, `commanders`, and `cards`. Each commander or card entry has an exact canonical `name` and a `quantity`. Include all sealed commanders. The authorization file contains `schemaVersion: 1`, the target `runId`, and `contentHash`, the lowercase SHA-256 of the exact bytes sent on standard input. The [import reference](../agent-skills/deckflow-agent/references/commands.md#import-standard-input-and-authorization) shows the format.
 
@@ -98,7 +98,7 @@ Check each counter. Preview and import can still run when Observations are exhau
 
 After an interruption, use `status` with the same run ID and data directory. Reopening discards incomplete temporary writes and checks the committed state. Earlier reservations stay charged. Read the current revision and counters before retrying a command. A corrupt committed state is reported as `StateCorrupt`.
 
-After deadline expiry, use only `status`, `compare` in analyze mode, and `finish` in tune or trim mode in the supervised session. These read stored results and remain available after counter exhaustion. Outside that workflow, the CLI supports separately user-authorized local rollback after expiry. Tune and trim finish work from stored evidence and can still return a stored or eligible result.
+After deadline expiry, use only `status`, `compare` in analyze mode, and `finish` in tune or trim mode in the supervised session. `status` and `compare` read stored results, and `finish` records the finalization from stored evidence. All three remain available after counter exhaustion. Outside that workflow, the CLI supports separately user-authorized local rollback after expiry. Tune and trim finish work from stored evidence and can still return a stored or eligible result.
 
 ## Evidence and comparison
 
