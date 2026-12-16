@@ -1,6 +1,7 @@
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeckFlow.Core.Tests.Agent.Fixtures;
@@ -44,12 +45,22 @@ internal sealed class AgentCastabilityProducerFixture(Func<Guid, AgentCardFacts?
     };
 
     internal static AgentCastabilityGoalProducer Create(AgentWorkflowFixture run, AgentRoleCountProducerFixture transport,
-        IReadOnlyDictionary<Guid, string> names, IAgentCardFacts? fake = null) =>
+        IReadOnlyDictionary<Guid, string> names, IAgentCardFacts? fake = null, bool reuseRoleFacts = true) =>
         new(run.Store, names, new FixedClock(),
             (spec, budget) => AgentToolHost.Build(
                 new AgentToolHostOptions(AgentKnowledgeSource.Local, transport.DataDir, AppContext.BaseDirectory, null),
                 budget, sealedFlags: spec.ToolSettings.FeatureFlags, needsLocalKnowledge: false,
-                configureServices: fake is null ? null : services => services.AddSingleton(fake)),
+                configureServices: services =>
+                {
+                    if (fake is not null)
+                    {
+                        services.AddSingleton(fake);
+                    }
+                    else if (!reuseRoleFacts)
+                    {
+                        services.AddSingleton<IAgentCardFacts>(provider => provider.GetRequiredService<AgentCommanderFactsResolver>());
+                    }
+                }),
             () => transport.CreateTransport(names));
 
     internal async Task CacheAsync(AgentWorkflowFixture run, string dataDir, Guid id)

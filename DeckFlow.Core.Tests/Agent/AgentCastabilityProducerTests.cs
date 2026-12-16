@@ -317,19 +317,37 @@ public sealed class AgentCastabilityProducerTests
         Assert.NotNull(measurements[1].Evidence);
     }
 
-    /// <summary>Omits both goals when the role lookup exceeds the shared request budget.</summary>
+    /// <summary>Each producer fits on its own, but their combined requests exceed the shared cap.</summary>
     [Fact]
     public async Task Composite_SharedBudgetExceeded_BothOmitted()
     {
-        using var run = NewRun(withRoleCount: true);
-        using var transport = new AgentRoleCountProducerFixture();
-        var extraCards = Enumerable.Range(0, AgentCostTable.MaxDeckToolNestedRequests * AgentCostTable.MaxScryfallCollectionIds + 1)
+        const int idRequests = 4;
+        const int nameRequests = 5;
+        using var castRun = NewRun(withRoleCount: true);
+        using var roleRun = NewRun(withRoleCount: true);
+        using var combinedRun = NewRun(withRoleCount: true);
+        using var castTransport = new AgentRoleCountProducerFixture();
+        using var roleTransport = new AgentRoleCountProducerFixture();
+        using var combinedTransport = new AgentRoleCountProducerFixture();
+        var extraCards = Enumerable.Range(0, (idRequests - 1) * AgentCostTable.MaxScryfallCollectionIds + 1)
             .ToDictionary(index => Id(2000 + index), index => $"Fixture Role Card {index}");
-        var names = run.Catalog.Names.Concat(extraCards).ToDictionary(pair => pair.Key, pair => pair.Value);
-        var candidate = run.Initial with { RevisionId = Id(999), Entries = extraCards.Keys.Select(id => Card(id)).ToArray() };
-        var producer = Composite(run, transport, names);
+        var names = combinedRun.Catalog.Names.Concat(extraCards).ToDictionary(pair => pair.Key, pair => pair.Value);
+        var casts = await CreateCastability(castRun, castTransport)
+            .MeasureAsync(castRun.State, castRun.Initial, CandidateWithExtraCards(castRun), [0], CancellationToken.None);
+        AssertPairMeasured(casts);
+        Assert.Equal(idRequests, castTransport.Requests.Count);
 
-        var pair = await producer.MeasureAsync(run.State, run.Initial, candidate, [0, 1], CancellationToken.None);
+        var roles = await roleTransport.Create(roleRun.Store, names)
+            .MeasureAsync(roleRun.State, roleRun.Initial, CandidateWithExtraCards(roleRun), [1], CancellationToken.None);
+        Assert.Equal(2, roles.Count);
+        Assert.All(roles.Values, goals => Assert.NotNull(goals[1].Evidence));
+        Assert.Equal(nameRequests, roleTransport.Requests.Count);
+
+        var producer = new AgentCompositeGoalEvidenceProducer(
+            combinedTransport.Create(combinedRun.Store, names), CreateCastability(combinedRun, combinedTransport),
+            () => combinedTransport.CreateTransport(names));
+        var pair = await producer.MeasureAsync(combinedRun.State, combinedRun.Initial,
+            CandidateWithExtraCards(combinedRun), [0, 1], CancellationToken.None);
 
         Assert.Equal(2, pair.Count);
         Assert.All(pair.Values, goals =>
@@ -341,8 +359,19 @@ public sealed class AgentCastabilityProducerTests
                 Assert.Equal("Observation request cap exceeded.", goal.OmissionReason);
             });
         });
-        Assert.Equal(AgentCostTable.MaxDeckToolNestedRequests, transport.Requests.Count);
-        Assert.Empty(transport.IdBatches);
+        Assert.Equal(AgentCostTable.MaxDeckToolNestedRequests, combinedTransport.Requests.Count);
+        Assert.Equal(idRequests, combinedTransport.IdBatches.Count);
+        Assert.Equal(AgentCostTable.MaxDeckToolNestedRequests - idRequests, combinedTransport.NameBatches.Count);
+
+        AgentCastabilityGoalProducer CreateCastability(AgentWorkflowFixture run, AgentRoleCountProducerFixture transport) =>
+            AgentCastabilityProducerFixture.Create(run, transport, names, reuseRoleFacts: false);
+
+        AgentDeckRevision CandidateWithExtraCards(AgentWorkflowFixture run) =>
+            run.Initial with
+            {
+                RevisionId = Id(999),
+                Entries = run.Initial.Entries.Concat(extraCards.Keys.Select(id => Card(id))).ToArray()
+            };
     }
 
     private static AgentWorkflowFixture NewRun(bool withRoleCount = false, AgentProvider knowledgeSource = AgentProvider.Local)
