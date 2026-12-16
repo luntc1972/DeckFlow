@@ -94,7 +94,7 @@ public sealed class BracketClassificationService : IBracketClassificationService
         var comboEvidence = CommanderComboEvidence.FromCombos(SpellbookTwoCardCombos.Select(comboResult));
         var ruleset = _rulesetProvider.Ruleset;
         var assessment = new CommanderEvaluator(ruleset).Evaluate(
-            load.Entries.Select(entry => entry.Name).ToArray(),
+            load.Entries.Where(entry => entry.Board is "mainboard" or "commander").Select(entry => entry.Name).ToArray(),
             comboEvidence,
             declaredExtraTurnPlan,
             targetBracketNumber,

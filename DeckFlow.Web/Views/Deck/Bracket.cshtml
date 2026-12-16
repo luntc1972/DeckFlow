@@ -129,7 +129,7 @@
         <div class="manabase-verdict">
             <p class="manabase-verdict-heading">WHY THIS BRACKET</p>
             <ul class="manabase-verdict-list">
-                <li>@cl.Facts.GameChangers.Count Game Changers</li>
+                <li>@cl.Facts.GameChangers.Count Game Changer@(cl.Facts.GameChangers.Count == 1 ? "" : "s")</li>
                 @foreach (var category in cl.Facts.GameChangers.GroupBy(card => card.Category).OrderBy(group => group.Key))
                 {
                     var categoryName = category.Key switch
@@ -147,7 +147,7 @@
                     var fastManaLimit = currentTier?.MaxPermanentFastManaGameChangers is int maxFastMana ? $"at most {maxFastMana}" : "no cap";
                 }
                 <li>B@(cl.Floor) limits: @gcLimit Game Changers, @fastManaLimit for Permanent Fast Mana.</li>
-                <li>@fastManaCount Permanent Fast Mana Game Changers</li>
+                <li>@fastManaCount Permanent Fast Mana Game Changer@(fastManaCount == 1 ? "" : "s")</li>
                 @if (cl.Facts.ComboEvidence.Status == CommanderComboEvidenceStatus.CheckedNone)
                 {
                     <li>No two-card win combos detected.</li>
@@ -192,8 +192,8 @@
                     {
                         var (label, modifier) = reason.Code switch
                         {
-                            CommanderConstraintCode.GameChangerTotal => ($"{reason.Count} Game Changers", "gc"),
-                            CommanderConstraintCode.GameChangerCategoryCap => ($"{reason.Count} Permanent Fast Mana Game Changers", "gc"),
+                            CommanderConstraintCode.GameChangerTotal => ($"{reason.Count} Game Changer{(reason.Count == 1 ? "" : "s")}", "gc"),
+                            CommanderConstraintCode.GameChangerCategoryCap => ($"{reason.Count} Permanent Fast Mana Game Changer{(reason.Count == 1 ? "" : "s")}", "gc"),
                             CommanderConstraintCode.TwoCardCombo => ("Two-card win combo", "combo"),
                             CommanderConstraintCode.MassLandDenial => ("Mass land denial", "mld"),
                             CommanderConstraintCode.DeclaredExtraTurns => ("Declared multi-extra-turn plan", "combo"),
@@ -210,7 +210,13 @@
                 <ul class="manabase-verdict-list">
                     @if (targetTier.MaxGameChangers is int gameChangers && targetTier.MaxPermanentFastManaGameChangers is int fastMana)
                     {
-                        <li>Keep at most @gameChangers Game Changers, at most @fastMana of them Permanent Fast Mana.</li>
+                        var limits = fastMana switch
+                        {
+                            0 when gameChangers == 0 => "Run no Game Changers.",
+                            0 => $"Keep at most {gameChangers} Game Changers, none of them Permanent Fast Mana.",
+                            _ => $"Keep at most {gameChangers} Game Changers, at most {fastMana} of them Permanent Fast Mana.",
+                        };
+                        <li>@limits</li>
                     }
                     @foreach (var reason in cl.TargetReasons)
                     {
@@ -254,7 +260,7 @@
         {
             <details class="result-panel nested-panel">
                 <summary>Want fair swaps? Copy this prompt for @platformSlashList</summary>
-                <p class="manabase-help">The cuts above are a starting point. Paste this to have an AI replace each over-bracket card with a power-equivalent legal swap and re-confirm the bracket.</p>
+                <p class="manabase-help">The cuts above are a starting point. Paste this to have an AI replace each over-bracket card with a power-equivalent legal swap and check the result against the bracket.</p>
                 <button type="button" class="copy-button" data-copy-target="bracket-prompt">Copy</button>
                 <textarea id="bracket-prompt" readonly spellcheck="false">@Model.PromptArtifact</textarea>
             </details>

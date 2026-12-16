@@ -83,12 +83,12 @@ internal static class BracketPromptGoldens
             "- 4 Game Changers (B5: no cap).\n" +
             "  - Disruption: Cyclonic Rift.\n" +
             "  - Resource Advantage: The One Ring.\n" +
-            "  - Permanent Fast Mana: Mana Vault, Mox Diamond.\n" +
+            "  - Permanent Fast Mana: Mana Vault; Mox Diamond.\n" +
             "- 2 Permanent Fast Mana Game Changers (B5: no cap).\n" +
             "- 2-card win combo: Thassa's Oracle + Demonic Consultation.\n" +
             "- 2-card win combo: Thassa's Oracle + Tainted Pact.\n" +
-            "- Mass land denial (Bracket 5 floor reason): Armageddon, Ravages of War.\n" +
-            "- Extra-turn cards for review: Time Warp, Temporal Manipulation.\n" +
+            "- Mass land denial (Bracket 5 floor reason): Armageddon; Ravages of War.\n" +
+            "- Extra-turn cards for review: Time Warp; Temporal Manipulation.\n" +
             "- Commander ruleset effective 2026-12-14.\n" +
             "\n" +
             "Recommend only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.\n" +
@@ -102,8 +102,9 @@ internal static class BracketPromptGoldens
             "\n" +
             "## STARTER CUTS to reach B2 Battlecruiser\n" +
             "\n" +
-            "- Keep at most 0 Game Changers, at most 0 of them Permanent Fast Mana.\n" +
-            "- Break every identified two-card win combo.\n" +
+            "- Run no Game Changers.\n" +
+            "- Cut Thassa's Oracle or Demonic Consultation: breaks a two-card win combo.\n" +
+            "- Cut Thassa's Oracle or Tainted Pact: breaks a two-card win combo.\n" +
             "- Remove mass land denial: Armageddon; Ravages of War.\n" +
             "\n" +
             "A starting point, not a verdict — use an AI to turn these into power-equivalent swaps.\n",
@@ -118,12 +119,12 @@ internal static class BracketPromptGoldens
             "- 4 Game Changers (B5: no cap).\n" +
             "  - Disruption: Cyclonic Rift.\n" +
             "  - Resource Advantage: The One Ring.\n" +
-            "  - Permanent Fast Mana: Mana Vault, Mox Diamond.\n" +
+            "  - Permanent Fast Mana: Mana Vault; Mox Diamond.\n" +
             "- 2 Permanent Fast Mana Game Changers (B5: no cap).\n" +
             "- 2-card win combo: Thassa's Oracle + Demonic Consultation.\n" +
             "- 2-card win combo: Thassa's Oracle + Tainted Pact.\n" +
-            "- Mass land denial (Bracket 5 floor reason): Armageddon, Ravages of War.\n" +
-            "- Extra-turn cards for review: Time Warp, Temporal Manipulation.\n" +
+            "- Mass land denial (Bracket 5 floor reason): Armageddon; Ravages of War.\n" +
+            "- Extra-turn cards for review: Time Warp; Temporal Manipulation.\n" +
             "- Commander ruleset effective 2026-12-14.\n" +
             "</why_this_bracket>\n" +
             "\n" +
@@ -140,8 +141,9 @@ internal static class BracketPromptGoldens
             "</floor_violations>\n" +
             "\n" +
             "<starter_cuts heading=\"STARTER CUTS to reach B2 Battlecruiser\">\n" +
-            "- Keep at most 0 Game Changers, at most 0 of them Permanent Fast Mana.\n" +
-            "- Break every identified two-card win combo.\n" +
+            "- Run no Game Changers.\n" +
+            "- Cut Thassa's Oracle or Demonic Consultation: breaks a two-card win combo.\n" +
+            "- Cut Thassa's Oracle or Tainted Pact: breaks a two-card win combo.\n" +
             "- Remove mass land denial: Armageddon; Ravages of War.\n" +
             "A starting point, not a verdict — use an AI to turn these into power-equivalent swaps.\n" +
             "</starter_cuts>\n" +
@@ -161,12 +163,12 @@ internal static class BracketPromptGoldens
             "- 4 Game Changers (B5: no cap).\n" +
             "  - Disruption: Cyclonic Rift.\n" +
             "  - Resource Advantage: The One Ring.\n" +
-            "  - Permanent Fast Mana: Mana Vault, Mox Diamond.\n" +
+            "  - Permanent Fast Mana: Mana Vault; Mox Diamond.\n" +
             "- 2 Permanent Fast Mana Game Changers (B5: no cap).\n" +
             "- 2-card win combo: Thassa's Oracle + Demonic Consultation.\n" +
             "- 2-card win combo: Thassa's Oracle + Tainted Pact.\n" +
-            "- Mass land denial (Bracket 5 floor reason): Armageddon, Ravages of War.\n" +
-            "- Extra-turn cards for review: Time Warp, Temporal Manipulation.\n" +
+            "- Mass land denial (Bracket 5 floor reason): Armageddon; Ravages of War.\n" +
+            "- Extra-turn cards for review: Time Warp; Temporal Manipulation.\n" +
             "- Commander ruleset effective 2026-12-14.\n" +
             "\n" +
             "Suggest only real, Commander-legal cards you are sure exist. If unsure of a card's name or text, say so plainly; do not guess.\n" +
@@ -180,8 +182,9 @@ internal static class BracketPromptGoldens
             "\n" +
             "## STARTER CUTS to reach B2 Battlecruiser\n" +
             "\n" +
-            "- Keep at most 0 Game Changers, at most 0 of them Permanent Fast Mana.\n" +
-            "- Break every identified two-card win combo.\n" +
+            "- Run no Game Changers.\n" +
+            "- Cut Thassa's Oracle or Demonic Consultation: breaks a two-card win combo.\n" +
+            "- Cut Thassa's Oracle or Tainted Pact: breaks a two-card win combo.\n" +
             "- Remove mass land denial: Armageddon; Ravages of War.\n" +
             "\n" +
             "A starting point, not a verdict — use an AI to turn these into power-equivalent swaps.\n",

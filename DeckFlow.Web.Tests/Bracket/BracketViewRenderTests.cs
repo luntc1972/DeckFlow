@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using DeckFlow.Core.Commander;
 using DeckFlow.Web.Controllers;
@@ -100,6 +101,52 @@ public sealed class BracketViewRenderTests
     public void BracketRequest_DefaultInputSource_IsPublicUrl()
     {
         Assert.Equal(DeckInputSource.PublicUrl, new BracketRequest().DeckInputSource);
+    }
+
+    [Fact]
+    public async Task RenderBracketViewAsync_BalancerPrompt_ShowsCurrentGuidance()
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Armageddon"], CommanderComboEvidence.CheckedNone, targetTier: 4);
+        var model = new BracketViewModel
+        {
+            Assessment = assessment,
+            Tiers = Ruleset.Tiers,
+            RulesetEffectiveDate = Ruleset.EffectiveDate,
+            TargetBracketNumber = 4,
+            PromptArtifact = "Suggest legal swaps.",
+        };
+
+        string html = await RenderBracketViewAsync(model);
+
+        Assert.Contains("check the result against the bracket", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("re-confirm", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("October 2025", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotMatch(new Regex(@"\bbelow\s+\d", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), html);
+    }
+
+    [Theory]
+    [InlineData(2, "Run no Game Changers.")]
+    [InlineData(3, "Keep at most 3 Game Changers, none of them Permanent Fast Mana.")]
+    public async Task RenderBracketViewAsync_ZeroFastManaCap_ShowsLimitsAndSingularCounts(int targetTier, string limits)
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Mana Vault"], CommanderComboEvidence.CheckedNone, targetTier: targetTier);
+        var model = new BracketViewModel
+        {
+            Assessment = assessment,
+            Tiers = Ruleset.Tiers,
+            RulesetEffectiveDate = Ruleset.EffectiveDate,
+            TargetBracketNumber = targetTier,
+        };
+
+        string html = await RenderBracketViewAsync(model);
+
+        Assert.Contains($"<li>{limits}</li>", html, StringComparison.Ordinal);
+        Assert.Contains("<li>1 Game Changer</li>", html, StringComparison.Ordinal);
+        Assert.Contains("<li>1 Permanent Fast Mana Game Changer</li>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 Game Changers", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("1 Permanent Fast Mana Game Changers", html, StringComparison.Ordinal);
     }
 
     private static CommanderRuleset Ruleset { get; } = new EmbeddedCommanderRulesetProvider().Ruleset;

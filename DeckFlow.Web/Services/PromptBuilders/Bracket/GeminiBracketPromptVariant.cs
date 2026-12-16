@@ -69,7 +69,7 @@ internal sealed class GeminiBracketPromptVariant : IBracketPromptVariant
 
             builder.AppendLine($"## STARTER CUTS to reach B{target} {targetTierName}");
             builder.AppendLine();
-            AppendStarterCuts(builder, targetTier, reasons);
+            AppendStarterCuts(builder, targetTier, reasons, assessment.Facts.ComboEvidence.Pairs);
             builder.AppendLine();
             builder.AppendLine("A starting point, not a verdict — use an AI to turn these into power-equivalent swaps.");
         }
@@ -98,11 +98,18 @@ internal sealed class GeminiBracketPromptVariant : IBracketPromptVariant
     private static void AppendStarterCuts(
         StringBuilder builder,
         CommanderTier tier,
-        IReadOnlyList<CommanderConstraintReason> reasons)
+        IReadOnlyList<CommanderConstraintReason> reasons,
+        IReadOnlyList<CommanderTwoCardCombo> comboPairs)
     {
         if (tier.MaxGameChangers is int gameChangers && tier.MaxPermanentFastManaGameChangers is int fastMana)
         {
-            builder.AppendLine($"- Keep at most {gameChangers} Game Changers, at most {fastMana} of them Permanent Fast Mana.");
+            var limits = fastMana switch
+            {
+                0 when gameChangers == 0 => "Run no Game Changers.",
+                0 => $"Keep at most {gameChangers} Game Changers, none of them Permanent Fast Mana.",
+                _ => $"Keep at most {gameChangers} Game Changers, at most {fastMana} of them Permanent Fast Mana.",
+            };
+            builder.AppendLine($"- {limits}");
         }
 
         foreach (var reason in reasons)
@@ -110,7 +117,10 @@ internal sealed class GeminiBracketPromptVariant : IBracketPromptVariant
             switch (reason.Code)
             {
                 case CommanderConstraintCode.TwoCardCombo:
-                    builder.AppendLine("- Break every identified two-card win combo.");
+                    foreach (var pair in comboPairs)
+                    {
+                        builder.AppendLine($"- Cut {pair.FirstCard} or {pair.SecondCard}: breaks a two-card win combo.");
+                    }
                     break;
                 case CommanderConstraintCode.MassLandDenial:
                     builder.AppendLine($"- Remove mass land denial: {BracketCardNameList.Join(reason.AffectedCards)}.");

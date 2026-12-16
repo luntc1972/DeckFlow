@@ -31,7 +31,7 @@ internal static class BracketClassificationFactsRenderer
                 CommanderGameChangerCategory.ComboPieces => "Combo Pieces",
                 _ => category.Key.ToString(),
             };
-            builder.AppendLine($"  - {categoryName}: {string.Join(", ", category.Select(card => card.Name))}.");
+            builder.AppendLine($"  - {categoryName}: {BracketCardNameList.Join(category.Select(card => card.Name))}.");
         }
 
         var fastManaCount = gameChangers.Count(card => card.Category == CommanderGameChangerCategory.PermanentFastMana);
@@ -62,7 +62,7 @@ internal static class BracketClassificationFactsRenderer
         {
             var reason = assessment.FloorReasons.Any(item => item.Code == CommanderConstraintCode.MassLandDenial)
                 ? " (Bracket 5 floor reason)" : string.Empty;
-            builder.AppendLine($"- Mass land denial{reason}: {string.Join(", ", facts.MassLandDenialCards)}.");
+            builder.AppendLine($"- Mass land denial{reason}: {BracketCardNameList.Join(facts.MassLandDenialCards)}.");
         }
 
         if (facts.ExtraTurnIntent == CommanderExtraTurnIntent.Declared)
@@ -73,7 +73,7 @@ internal static class BracketClassificationFactsRenderer
         }
         else if (assessment.ReviewExtraTurnCards.Count > 0)
         {
-            builder.AppendLine($"- Extra-turn cards for review: {string.Join(", ", assessment.ReviewExtraTurnCards)}.");
+            builder.AppendLine($"- Extra-turn cards for review: {BracketCardNameList.Join(assessment.ReviewExtraTurnCards)}.");
         }
 
         foreach (var finding in assessment.BanFindings)

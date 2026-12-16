@@ -303,6 +303,25 @@ public sealed class BracketClassificationServiceTests
         Assert.Contains("Mass land denial (Bracket 5 floor reason): Armageddon", result.PromptArtifact, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Armageddon", "maybeboard")]
+    [InlineData("Rhystic Study", "sideboard")]
+    public async Task ClassifyAsync_OffBoardCard_MatchesAssessmentWithoutCard(string cardName, string board)
+    {
+        var spellbook = new FakeSpellbookService(comboResult: null);
+        var baselineService = BuildService(spellbook, entries: [Entry("Island")]);
+        var service = BuildService(spellbook, entries: [Entry("Island"), Entry(cardName) with { Board = board }]);
+
+        var baseline = await baselineService.ClassifyAsync("paste", 2, "ChatGPT", null, declaredExtraTurnPlan: false);
+        var result = await service.ClassifyAsync("paste", 2, "ChatGPT", null, declaredExtraTurnPlan: false);
+
+        Assert.Equal(baseline.Assessment.Floor, result.Assessment.Floor);
+        Assert.Empty(result.Assessment.Facts.GameChangers);
+        Assert.Empty(result.Assessment.Facts.MassLandDenialCards);
+        Assert.Empty(result.Assessment.TargetReasons);
+        Assert.Equal(baseline.PromptArtifact, result.PromptArtifact);
+    }
+
     // ── Test doubles ───────────────────────────────────────────────────────
 
     private sealed class FakeDeckEntryLoader(List<DeckEntry> entries, string? detectedCompanionName) : IDeckEntryLoader

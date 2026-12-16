@@ -134,7 +134,30 @@ public sealed class BracketPromptVariantParityTests
 
         Assert.Contains("FLOOR VIOLATIONS", result, StringComparison.Ordinal);
         Assert.Contains("4 Game Changers: Cyclonic Rift; Demonic Tutor; Rhystic Study; The One Ring", result, StringComparison.Ordinal);
-        Assert.Contains("at most 3 Game Changers, at most 0 of them Permanent Fast Mana", result, StringComparison.Ordinal);
+        Assert.Contains("Keep at most 3 Game Changers, none of them Permanent Fast Mana.", result, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("ChatGPT")]
+    [InlineData("Claude")]
+    [InlineData("Gemini")]
+    public void Build_TargetDisallowsTwoCardCombos_ListsEveryPairAndZeroGameChangerLimit(string platformName)
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Thassa's Oracle", "Demonic Consultation", "Tainted Pact"],
+            CommanderComboEvidence.FromPairs(
+            [
+                new CommanderTwoCardCombo("Thassa's Oracle", "Demonic Consultation"),
+                new CommanderTwoCardCombo("Thassa's Oracle", "Tainted Pact"),
+            ]),
+            targetTier: 2);
+
+        var result = Build(platformName, assessment);
+
+        Assert.Contains("- Run no Game Changers.", result, StringComparison.Ordinal);
+        Assert.Contains("- Cut Thassa's Oracle or Demonic Consultation: breaks a two-card win combo.", result, StringComparison.Ordinal);
+        Assert.Contains("- Cut Thassa's Oracle or Tainted Pact: breaks a two-card win combo.", result, StringComparison.Ordinal);
+        Assert.DoesNotContain("Break every identified two-card win combo.", result, StringComparison.Ordinal);
     }
 
     [Theory]
