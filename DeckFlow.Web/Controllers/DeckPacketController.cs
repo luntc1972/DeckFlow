@@ -179,6 +179,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
 
         try
         {
+            request.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket, _rulesetProvider.Ruleset);
             var result = await _deckAnalysisPacketService.BuildAsync(request, HttpContext.RequestAborted);
             // Carry the computed score forward through the hidden ScoreJson form field so the Step-3
             // early-return (no live Scryfall data to recompute from) can restore it. Omitting this write
@@ -248,6 +249,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
 
         try
         {
+            request.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket, _rulesetProvider.Ruleset);
             // Audit F-02: intentional asymmetry - DeckAnalysis has no response-JSON short-circuit tier (deck-analysis lacks a paste-response-only re-download path; Comparison + CedhMetaGap implement the full 3-tier order per Phase 999.3 D-10).
             // Phase 999.3 D-10: service-owned cache-key parity before BuildAsync; misses fall through silently.
             // Misses intentionally pay one extra deck load here before BuildAsync (D-11 accepted trade-off).
@@ -440,18 +442,21 @@ public sealed class DeckPacketController : DeckToolControllerBase
     {
         request ??= new DeckComparisonRequest();
         request.NormalizeDeckSources();
-        if (!ModelState.IsValid)
-        {
-            return View("DeckComparison", new DeckComparisonViewModel
-            {
-                ActiveTab = DeckPageTab.DeckComparison,
-                Request = request,
-                ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
-            });
-        }
 
         try
         {
+            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
+            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
+            if (!ModelState.IsValid)
+            {
+                return View("DeckComparison", new DeckComparisonViewModel
+                {
+                    ActiveTab = DeckPageTab.DeckComparison,
+                    Request = request,
+                    ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
+                });
+            }
+
             var result = await _deckComparisonService.BuildAsync(request, HttpContext.RequestAborted);
             return View("DeckComparison", new DeckComparisonViewModel
             {
@@ -508,18 +513,21 @@ public sealed class DeckPacketController : DeckToolControllerBase
     public async Task<IActionResult> DeckComparisonDownload(DeckComparisonRequest request)
     {
         request ??= new DeckComparisonRequest();
-        if (!ModelState.IsValid)
-        {
-            return View("DeckComparison", new DeckComparisonViewModel
-            {
-                ActiveTab = DeckPageTab.DeckComparison,
-                Request = request,
-                ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
-            });
-        }
 
         try
         {
+            request.DeckABracket = LiveBracketValidator.Normalize(request.DeckABracket, _rulesetProvider.Ruleset);
+            request.DeckBBracket = LiveBracketValidator.Normalize(request.DeckBBracket, _rulesetProvider.Ruleset);
+            if (!ModelState.IsValid)
+            {
+                return View("DeckComparison", new DeckComparisonViewModel
+                {
+                    ActiveTab = DeckPageTab.DeckComparison,
+                    Request = request,
+                    ErrorMessage = "The comparison form contains invalid values. Review the highlighted fields and try again."
+                });
+            }
+
             if (string.IsNullOrWhiteSpace(request.DeckASource)
                 && string.IsNullOrWhiteSpace(request.DeckBSource)
                 && !string.IsNullOrWhiteSpace(request.ComparisonResponseJson))

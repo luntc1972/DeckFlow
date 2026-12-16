@@ -240,6 +240,39 @@ public sealed class DeckPrimerStalenessControllerTests
         Assert.Equal(generatedModel.PrimerPromptText, uploadModel.PrimerPromptText);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeckPrimer_LegacyBracket_ShowsValidationError(bool download)
+    {
+        var controller = new DeckPrimerController(
+            new StubDeckPrimerPacketService(),
+            new PacketSessionCache(),
+            NullLogger<DeckPrimerController>.Instance);
+        var request = CreateRequest(DeckV1Text);
+        request.TargetCommanderBracket = "Upgraded";
+
+        var result = download ? await controller.DeckPrimerDownload(request) : await controller.DeckPrimer(request);
+
+        Assert.Equal(LiveBracketValidationTests.ValidBracketError, ViewModel(result).ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("Clash")]
+    [InlineData("3")]
+    public async Task DeckPrimer_CurrentBracket_BuildsPrimerWithCanonicalName(string bracket)
+    {
+        var controller = CreateController(CreateService(EntriesForSource), staleFlagEnabled: true);
+        var request = CreateRequest(DeckV1Text);
+        request.TargetCommanderBracket = bracket;
+
+        var model = await PostModel(controller, request);
+
+        Assert.Null(model.ErrorMessage);
+        Assert.False(string.IsNullOrWhiteSpace(model.PrimerPromptText));
+        Assert.Equal("Clash", model.Request.TargetCommanderBracket);
+    }
+
     private static async Task<DeckPrimerViewModel> PostModel(DeckPrimerController controller, DeckPrimerRequest request)
     {
         var result = await controller.DeckPrimer(request);

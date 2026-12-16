@@ -78,6 +78,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
 
         try
         {
+            request.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket, _rulesetProvider.Ruleset);
             var result = await _deckPrimerPacketService.BuildAsync(request, HttpContext.RequestAborted);
             var selectedPlatformKey = AiPlatform.Normalize(request.TargetAiPlatform).Key;
             var staleDetectionEnabled = IsStaleDetectionEnabled();
@@ -141,6 +142,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
 
         try
         {
+            request.TargetCommanderBracket = LiveBracketValidator.Normalize(request.TargetCommanderBracket, _rulesetProvider.Ruleset);
             var cacheKey = await _deckPrimerPacketService.TryComputeCacheKeyAsync(request, HttpContext.RequestAborted);
             DeckPrimerPacketResult? result = null;
             if (cacheKey is not null
