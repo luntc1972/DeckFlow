@@ -15,7 +15,7 @@ Build mode, which starts a deck from scratch, is deferred and outside MVP A.
 Set `MTG_DATA_DIR` to an existing private data directory on a local fixed NTFS volume outside any Git worktree. The store keeps runs in its `agent-runs` subdirectory. Use the same data directory when you reopen the run. The `agent` group reads this environment variable. The options documented under [Agent CLI](../README.md#agent-cli) for the separate `tool` group do not configure an agent run.
 
 - For local knowledge, set the run spec's `knowledgeSource` to `Local` and put `category-knowledge.db` in the data directory.
-- For production knowledge, set `knowledgeSource` to `ProductionCategories` and authorize that provider in the run spec. Set `DECKFLOW_AGENT_API_KEY` in the environment. `DECKFLOW_AGENT_API_URL` defaults to `https://www.deckflow.gg` and accepts an absolute HTTP or HTTPS URL. Keep the key out of command arguments and committed files.
+- For production knowledge, set `knowledgeSource` to `ProductionCategories` and authorize that provider in the run spec. Set `DECKFLOW_AGENT_API_KEY` in the environment. `DECKFLOW_AGENT_API_URL` defaults to `https://www.deckflow.gg` and accepts an absolute HTTP or HTTPS URL whose path is `/`, with no user info, query, or fragment. Keep the key out of command arguments and committed files.
 
 Prepare a user-owned run spec and a separate budget JSON file. The run spec uses `schemaVersion: 1`. It identifies the `mode`, `commanders`, `initialDeck`, `canonicalCards`, and `knowledgeSource`. Seal any goals, constraints, card intents, tool settings, and provider permissions needed for the run. See the [run spec fields](../DeckFlow.CLI/Agent/AgentCommandRunSpec.cs). Keep the spec, budget, and authorization files in the private directory.
 
@@ -55,7 +55,7 @@ Observe the current revision in tune and trim. Analyze can observe the initial r
 
 Preview reads a JSON object on standard input with `baseRevisionId`, `adds`, and `removes`. Use the current revision as the base in tune and trim. Each add or removal identifies a `cardId`, positive `quantity`, and `zone`. Use an empty array when there are no entries on one side. For a trim run, preview a cut and review the validation, measured goals, and impact on the strategy before applying. For a tune run, compare alternative swaps and use a new preview after the base revision changes. Successful command execution can still yield an ineligible candidate. Read its evaluation before applying.
 
-Rollback takes the expected current revision and an ancestor to restore. A user can supply `--authorization "$AUTH_FILE"` for authorized local rollback. Finish selects from stored evaluations and returns the selected deck and applied revision history.
+Rollback takes the expected current revision and an ancestor to restore. A user can supply `--authorization "$AUTH_FILE"` for authorized local rollback. The file is JSON with `runId` and `targetRevisionId`, which must match the run and the ancestor revision. Finish selects from stored evaluations and returns the selected deck and applied revision history.
 
 Only the user may import. Run import outside the supervised session. Supply a JSON deck on standard input with `schemaVersion: 1`, `commanders`, and `cards`. Each commander or card entry has an exact canonical `name` and a `quantity`. Include all sealed commanders. The authorization file contains `schemaVersion: 1`, the target `runId`, and `contentHash`, the lowercase SHA-256 of the exact bytes sent on standard input. The [import reference](../agent-skills/deckflow-agent/references/commands.md#import-standard-input-and-authorization) shows the format.
 
@@ -66,7 +66,7 @@ The run seals the allowed providers and data types. Local knowledge reads catego
 | Provider | What can leave the machine |
 | --- | --- |
 | Scryfall | Authorized discovery sends card queries. Card resolution and fact lookups can send card IDs or names. |
-| Commander Spellbook | Authorized combo observations can send deck card names. Spellbook observations also require Scryfall card-name permission. |
+| Commander Spellbook | Authorized combo observations and the `cutlab`, `manabase`, `analysis`, and `compare` deck tools can send deck card names. These observations also require Scryfall card-name permission. |
 | DeckFlow production API | Production knowledge calls can send commander names or card names, depending on the tool, along with the API credential. |
 | EDHREC, EDHTop16, Scryfall Tagger | Sealed deck tools suppress these lookups locally and can report the resulting evidence gaps. |
 
@@ -98,7 +98,7 @@ Check each counter. Preview and import can still run when Observations are exhau
 
 After an interruption, use `status` with the same run ID and data directory. Reopening discards incomplete temporary writes and checks the committed state. Earlier reservations stay charged. Read the current revision and counters before retrying a command. A corrupt committed state is reported as `StateCorrupt`.
 
-After deadline expiry, use only `status` and, in analyze mode, `compare` in the supervised session. Both read stored results and remain available after counter exhaustion. Outside that workflow, the CLI supports separately user-authorized local rollback after expiry. Tune and trim finish work from stored evidence and can still return a stored or eligible result.
+After deadline expiry, use only `status`, `compare` in analyze mode, and `finish` in tune or trim mode in the supervised session. These read stored results and remain available after counter exhaustion. Outside that workflow, the CLI supports separately user-authorized local rollback after expiry. Tune and trim finish work from stored evidence and can still return a stored or eligible result.
 
 ## Evidence and comparison
 
