@@ -1,3 +1,5 @@
+using DeckFlow.Core.Bracket;
+
 namespace DeckFlow.Core.Commander;
 
 /// <summary>The caller's evidence about two-card combos in the deck.</summary>
@@ -29,6 +31,38 @@ public sealed class CommanderComboEvidence
 
     /// <summary>Gets the confirmed two-card combos.</summary>
     public IReadOnlyList<CommanderTwoCardCombo> Pairs { get; }
+
+    /// <summary>Builds evidence from the results of a two-card combo check.</summary>
+    /// <param name="combos">The selected combos, or null if the check result was unavailable.</param>
+    /// <returns>The evidence for the supplied combo result.</returns>
+    /// <exception cref="ArgumentException">An entry does not contain exactly two card names.</exception>
+    public static CommanderComboEvidence FromCombos(IReadOnlyList<TwoCardCombo>? combos)
+    {
+        if (combos is null)
+        {
+            return Unavailable;
+        }
+
+        if (combos.Count == 0)
+        {
+            return CheckedNone;
+        }
+
+        var pairs = new CommanderTwoCardCombo[combos.Count];
+        for (var index = 0; index < pairs.Length; index++)
+        {
+            var names = combos[index].CardNames;
+            if (names.Count != 2)
+            {
+                throw new ArgumentException(
+                    $"Combo at index {index} has {names.Count} card names. Expected exactly two.", nameof(combos));
+            }
+
+            pairs[index] = new CommanderTwoCardCombo(names[0], names[1]);
+        }
+
+        return new CommanderComboEvidence(CommanderComboEvidenceStatus.Found, Array.AsReadOnly(pairs));
+    }
 
     /// <summary>Builds evidence from the selected pairs returned by the caller's combo check.</summary>
     /// <param name="pairs">Selected pairs, or null if the combo result was unavailable.</param>

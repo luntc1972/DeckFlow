@@ -11,6 +11,7 @@ namespace DeckFlow.Core.Commander;
 /// <param name="BanFindings">The banned cards found in the deck and its companion slot.</param>
 /// <param name="ReviewExtraTurnCards">The extra-turn cards that led to inferred intent.</param>
 /// <param name="CompetitiveIntent">The caller's competitive intent, if supplied.</param>
+/// <param name="Facts">The detected deck facts used to evaluate the constraints.</param>
 public sealed record CommanderAssessment(
     string RulesetId,
     DateOnly EffectiveDate,
@@ -21,4 +22,5 @@ public sealed record CommanderAssessment(
     IReadOnlyList<CommanderConstraintReason> TargetReasons,
     IReadOnlyList<CommanderBanFinding> BanFindings,
     IReadOnlyList<string> ReviewExtraTurnCards,
-    bool? CompetitiveIntent);
+    bool? CompetitiveIntent,
+    CommanderDeckFacts Facts);

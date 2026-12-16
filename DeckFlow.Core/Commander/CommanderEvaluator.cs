@@ -4,7 +4,6 @@ namespace DeckFlow.Core.Commander;
 public sealed class CommanderEvaluator
 {
     private const int MinimumFloor = 2;
-    private const int TwoCardComboFloor = 4;
 
     private readonly CommanderRuleset _ruleset;
     private readonly CommanderBanResolver _banResolver;
@@ -41,8 +40,7 @@ public sealed class CommanderEvaluator
         IReadOnlyList<CommanderConstraintReason> targetReasons = [];
         if (targetTier is int number)
         {
-            var target = _ruleset.Tiers.FirstOrDefault(tier => tier.Number == number)
-                ?? throw new ArgumentOutOfRangeException(nameof(targetTier), number, "Choose a tier from 1 through 5.");
+            var target = _ruleset.GetTier(number);
             targetReasons = CommanderConstraintChecks.Check(facts, target);
         }
 
@@ -61,13 +59,14 @@ public sealed class CommanderEvaluator
                     _ruleset.RulesetId,
                     _ruleset.EffectiveDate,
                     tier.Number,
-                    facts.ComboEvidence.Status == CommanderComboEvidenceStatus.Unavailable && tier.Number < TwoCardComboFloor,
+                    facts.ComboEvidence.Status == CommanderComboEvidenceStatus.Unavailable && !tier.TwoCardCombosAllowed,
                     floorReasons,
                     targetTier,
                     targetReasons,
                     FindBans(cards, companionName),
                     facts.ExtraTurnIntent == CommanderExtraTurnIntent.Inferred ? facts.ExtraTurnCards : [],
-                    competitiveIntent);
+                    competitiveIntent,
+                    facts);
             }
 
             floorReasons = reasons;
@@ -79,6 +78,7 @@ public sealed class CommanderEvaluator
     private IReadOnlyList<CommanderBanFinding> FindBans(IReadOnlyList<string> cardNames, string? companionName)
     {
         var findings = new List<CommanderBanFinding>();
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var cardName in cardNames)
         {
             AddBanFinding(cardName, CommanderCardPlacement.MainDeck);
@@ -94,9 +94,10 @@ public sealed class CommanderEvaluator
         void AddBanFinding(string cardName, CommanderCardPlacement placement)
         {
             var result = _banResolver.Resolve(cardName, placement);
-            if (result is { Status: CommanderBanStatus.Banned, Source: { } source })
+            if (result is { Status: CommanderBanStatus.Banned, Source: { } source }
+                && seenNames.Add(_ruleset.NormalizeCardName(cardName)))
             {
-                findings.Add(new CommanderBanFinding(cardName, source));
+                findings.Add(new CommanderBanFinding(cardName, source, placement));
             }
         }
     }

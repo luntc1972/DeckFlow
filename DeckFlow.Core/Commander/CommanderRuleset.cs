@@ -77,6 +77,25 @@ public sealed class CommanderRuleset
     /// <summary>Gets the named bans, companion-only entries, and unban overrides.</summary>
     public CommanderBanRuleset BanRuleset { get; }
 
+    /// <summary>Gets the tier with the supplied number.</summary>
+    /// <param name="number">The tier number, from 1 through 5.</param>
+    /// <returns>The matching tier.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The number is outside the valid tier range.</exception>
+    public CommanderTier GetTier(int number)
+        => TryGetTier(number, out var tier)
+            ? tier
+            : throw new ArgumentOutOfRangeException(nameof(number), number, $"Choose a tier from 1 through {Tiers.Count}.");
+
+    /// <summary>Looks up the tier with the supplied number.</summary>
+    /// <param name="number">The tier number to look up.</param>
+    /// <param name="tier">The matching tier, or null if the number is outside the valid range.</param>
+    /// <returns>Whether the number identifies a tier.</returns>
+    public bool TryGetTier(int number, [NotNullWhen(true)] out CommanderTier? tier)
+    {
+        tier = number >= 1 && number <= Tiers.Count ? Tiers[number - 1] : null;
+        return tier is not null;
+    }
+
     /// <summary>Loads and caches the embedded Commander ruleset for this process.</summary>
     /// <returns>The validated embedded snapshot.</returns>
     /// <exception cref="InvalidDataException">The embedded snapshot is missing or invalid.</exception>
@@ -278,6 +297,16 @@ public sealed class CommanderRuleset
                 || DeclaredMultiExtraTurnPlanAllowed is not { } extraTurns || MassLandDenialAllowed is not { } denial)
             {
                 throw new InvalidDataException($"Tier '{Number}' is missing a name, setup-turns text, or required constraint.");
+            }
+
+            if (MaxGameChangers is < 0)
+            {
+                throw new InvalidDataException($"Tier {number}: {nameof(MaxGameChangers)} must be nonnegative.");
+            }
+
+            if (MaxPermanentFastManaGameChangers is < 0)
+            {
+                throw new InvalidDataException($"Tier {number}: {nameof(MaxPermanentFastManaGameChangers)} must be nonnegative.");
             }
 
             return new CommanderTier(number, Name, LegacyName, SetupTurns, MaxGameChangers,

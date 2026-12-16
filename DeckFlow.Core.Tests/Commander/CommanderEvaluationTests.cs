@@ -97,7 +97,8 @@ public sealed class CommanderEvaluationTests
         }
         else
         {
-            Assert.Equal(new CommanderBanFinding(scenario.BannedCard, CommanderBanSource.Official),
+            var placement = scenario.Companion is null ? CommanderCardPlacement.MainDeck : CommanderCardPlacement.Companion;
+            Assert.Equal(new CommanderBanFinding(scenario.BannedCard, CommanderBanSource.Official, placement),
                 Assert.Single(assessment.BanFindings));
         }
     }
@@ -175,6 +176,81 @@ public sealed class CommanderEvaluationTests
         var evidence = CommanderComboEvidence.FromPairs([pair]);
         Assert.Equal(CommanderComboEvidenceStatus.Found, evidence.Status);
         Assert.Equal(pair, Assert.Single(evidence.Pairs));
+    }
+
+    [Fact]
+    public void FromCombos_NullResult_ReturnsUnavailable()
+    {
+        Assert.Same(CommanderComboEvidence.Unavailable, CommanderComboEvidence.FromCombos(null));
+    }
+
+    [Fact]
+    public void FromCombos_EmptyResult_ReturnsCheckedNone()
+    {
+        Assert.Same(CommanderComboEvidence.CheckedNone, CommanderComboEvidence.FromCombos([]));
+    }
+
+    [Fact]
+    public void FromCombos_OneResult_ReturnsFoundWithCardPair()
+    {
+        var evidence = CommanderComboEvidence.FromCombos([new(["Exquisite Blood", "Sanguine Bond"], ["Win the game"])]);
+
+        Assert.Equal(CommanderComboEvidenceStatus.Found, evidence.Status);
+        Assert.Equal(new CommanderTwoCardCombo("Exquisite Blood", "Sanguine Bond"), Assert.Single(evidence.Pairs));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void FromCombos_WrongCardCount_ThrowsNamingEntry(int cardCount)
+    {
+        var invalidNames = Enumerable.Repeat("Sol Ring", cardCount).ToArray();
+
+        var exception = Assert.Throws<ArgumentException>(() => CommanderComboEvidence.FromCombos(
+            [new(["Exquisite Blood", "Sanguine Bond"], []), new(invalidNames, [])]));
+
+        Assert.Equal("combos", exception.ParamName);
+        Assert.Contains($"Combo at index 1 has {cardCount} card names.", exception.Message);
+    }
+
+    [Fact]
+    public void Evaluate_UnavailableCombosAtTierFourThatDisallowsCombos_ReturnsProvisionalFloor()
+    {
+        using var resource = typeof(CommanderRuleset).Assembly
+            .GetManifestResourceStream("DeckFlow.Core.Commander.Ruleset.json")!;
+        var snapshot = JsonNode.Parse(resource)!.AsObject();
+        var tier = snapshot["tiers"]!.AsArray().Single(entry => entry!["number"]!.GetValue<int>() == 4)!;
+        tier["twoCardCombosAllowed"] = false;
+        using var modified = new MemoryStream(Encoding.UTF8.GetBytes(snapshot.ToJsonString()));
+
+        var assessment = Evaluate(Scenarios["Unavailable combos at floor 4"], ruleset: CommanderRuleset.Load(modified));
+
+        Assert.Equal(4, assessment.Floor);
+        Assert.True(assessment.IsProvisional);
+    }
+
+    [Fact]
+    public void Evaluate_DeckWithGameChangerMassLandDenialAndCombo_ReturnsFactsUsedForFloor()
+    {
+        var evidence = CommanderComboEvidence.FromPairs([new("Exquisite Blood", "Sanguine Bond")]);
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Mana Drain", "Armageddon", "Exquisite Blood", "Sanguine Bond"], evidence);
+
+        Assert.Equal(5, assessment.Floor);
+        Assert.Equal(MassLandDenial, Assert.Single(assessment.FloorReasons).Code);
+        Assert.Equal("Mana Drain", Assert.Single(assessment.Facts.GameChangers).Name);
+        Assert.Equal("Armageddon", Assert.Single(assessment.Facts.MassLandDenialCards));
+        Assert.Same(evidence, assessment.Facts.ComboEvidence);
+    }
+
+    [Fact]
+    public void Evaluate_RepeatedBannedCard_ReturnsOneFindingForNormalizedName()
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Mana Crypt", "Mana Crypt", "mana crypt"], CommanderComboEvidence.CheckedNone);
+
+        Assert.Equal(new CommanderBanFinding("Mana Crypt", CommanderBanSource.Official, CommanderCardPlacement.MainDeck),
+            Assert.Single(assessment.BanFindings));
     }
 
     [Theory]

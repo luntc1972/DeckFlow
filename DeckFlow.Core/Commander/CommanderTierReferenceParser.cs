@@ -26,9 +26,9 @@ public sealed class CommanderTierReferenceParser
         out CommanderTierReferenceForm form)
     {
         var value = reference?.Trim();
-        if (value is { Length: 1 } && value[0] is >= '1' and <= '5')
+        if (value is { Length: 1 } && value[0] is >= '0' and <= '9'
+            && _ruleset.TryGetTier(value[0] - '0', out tier))
         {
-            tier = _ruleset.Tiers[value[0] - '1'];
             form = CommanderTierReferenceForm.Number;
             return true;
         }

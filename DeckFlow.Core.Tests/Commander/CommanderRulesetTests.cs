@@ -282,6 +282,47 @@ public sealed class CommanderRulesetTests
         AssertInvalid(data, "both a named ban and an unban override", "Griselbrand");
     }
 
+    [Theory]
+    [InlineData("maxGameChangers", nameof(CommanderTier.MaxGameChangers))]
+    [InlineData("maxPermanentFastManaGameChangers", nameof(CommanderTier.MaxPermanentFastManaGameChangers))]
+    public void Load_NegativeTierCap_RejectsTierAndNamesField(string jsonField, string tierField)
+    {
+        var data = ReadEmbeddedJson();
+        var tier = data["tiers"]!.AsArray().Single(entry => entry!["number"]!.GetValue<int>() == 4)!;
+        tier[jsonField] = -1;
+
+        AssertInvalid(data, "Tier 4", tierField, "must be nonnegative");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void GetTier_ValidNumber_ReturnsMatchingTier(int number)
+    {
+        var ruleset = CommanderRuleset.LoadEmbedded();
+
+        Assert.Equal(number, ruleset.GetTier(number).Number);
+        Assert.True(ruleset.TryGetTier(number, out var tier));
+        Assert.Same(ruleset.GetTier(number), tier);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    public void GetTier_InvalidNumber_ThrowsNamingValidRange(int number)
+    {
+        var ruleset = CommanderRuleset.LoadEmbedded();
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => ruleset.GetTier(number));
+
+        Assert.Equal("number", exception.ParamName);
+        Assert.Equal(number, exception.ActualValue);
+        Assert.Contains("1 through 5", exception.Message);
+        Assert.False(ruleset.TryGetTier(number, out var tier));
+        Assert.Null(tier);
+    }
+
     private static JsonObject ReadEmbeddedJson()
     {
         using var stream = typeof(CommanderRuleset).Assembly.GetManifestResourceStream("DeckFlow.Core.Commander.Ruleset.json")!;
