@@ -255,8 +255,9 @@ public sealed class AgentCommandTests
         Assert.Equal(0, run.ProviderCalls);
 
         var decision = Assert.Single(run.State.Decisions, decision => decision.Operation == AgentOperation.Finish);
-        var stored = Require(run.Store.ReadBlob(run.RunId, Assert.Single(decision.EvidenceHashes)))
-            .Deserialize<AgentEvaluationResult>(AgentCommandJson.Stored);
+        var blob = run.Store.ReadBlob(run.RunId, Assert.Single(decision.EvidenceHashes));
+        Assert.Null(blob.Error);
+        var stored = blob.Value.Deserialize<AgentEvaluationResult>(AgentCommandJson.Stored);
         Assert.NotNull(stored);
         Assert.Equal(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated, stored.StoppingReason);
     }
