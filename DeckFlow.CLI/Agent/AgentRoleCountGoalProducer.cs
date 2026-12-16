@@ -83,27 +83,73 @@ internal sealed class AgentRoleCountGoalProducer(
                 }).ToArray())
                 : null;
 
-            var (before, after) = await store.WithPinnedGoalFactsAsync(state.RunId.ToString("D"), async pinned =>
+            var baselinePool = CreatePool(baseline);
+            var candidatePool = CreatePool(candidate);
+            // Why: Combo data has no snapshot identity. Staples are also outside the sealed local snapshot.
+            var cache = new CutLabResolvedCardCache();
+            var builder = new CutLabAnalysisContextBuilder(
+                services.GetRequiredService<IScryfallCardResolver>(), cache,
+                services.GetRequiredService<ScryfallReferenceResolver>(), spellbook: null,
+                categoryKnowledge: services.GetRequiredService<ICategoryKnowledgeReader>(),
+                logger: services.GetService<ILogger<CutLabAnalysisContextBuilder>>(), commanderStapleProvider: null,
+                oracleTagRoles: oracleTagRoles, featureFlags: featureFlags, categoryOptions: categoryOptions);
+            var (_, pinnedFacts) = await store.WithPinnedGoalFactsAsync(state.RunId.ToString("D"), async pinned =>
             {
-                var baselineContext = await AssignAsync(
-                    services, baseline, categoryOptions, oracleTagRoles, featureFlags, pinned, cancellationToken);
-                if (BudgetOmission(budget) is not null)
+                await ResolveAsync(baselinePool, pinned);
+                if (BudgetOmission(budget) is null)
                 {
-                    return (baselineContext, (CutLabAnalysisContext?)null);
+                    await ResolveAsync(candidatePool, pinned);
                 }
 
-                var candidateContext = await AssignAsync(
-                    services, candidate, categoryOptions, oracleTagRoles, featureFlags, pinned, cancellationToken);
-                return (baselineContext, (CutLabAnalysisContext?)candidateContext);
-            });
+                return true;
+            }, cancellationToken);
             if (BudgetOmission(budget) is { } omission)
             {
                 return Omit(omission);
             }
 
-            if (after is null)
+            var before = await AssignAsync(baselinePool, pinnedFacts);
+            var after = await AssignAsync(candidatePool, pinnedFacts);
+
+            async Task ResolveAsync(Dictionary<Guid, CutLabPoolCard> pool, AgentPinnedGoalFacts pinned)
             {
-                return Omit("Role assignment failed.");
+                var cards = pool.Values.ToArray();
+                var poolKey = CutLabResolvedCardCache.ComputePoolKey(cards);
+                var pinnedCards = pool.Keys.Select(id => pinned.RoleCount.GetValueOrDefault(id))
+                    .OfType<ScryfallCardData>().ToArray();
+                var pinnedMisses = pool.Where(entry => pinned.RoleCount.TryGetValue(entry.Key, out var card) && card is null)
+                    .Select(entry => entry.Value.Name).ToArray();
+                cache.Set(poolKey, pinnedCards, pinnedMisses);
+                var resolved = await builder.ResolvePoolCardsAsync(cards, poolKey: poolKey, cancellationToken: cancellationToken);
+                cache.TryGetKnownMissingNames(poolKey, out var missingNames);
+                var resolvedByName = resolved.ToDictionary(
+                    card => CutLabCardNames.Normalize(card.Name), CutLabCardNames.Comparer);
+                foreach (var (id, poolCard) in pool)
+                {
+                    var name = CutLabCardNames.Normalize(poolCard.Name);
+                    if (resolvedByName.TryGetValue(name, out var card))
+                    {
+                        pinned.RoleCount.TryAdd(id, card);
+                    }
+                    else if (missingNames?.Contains(name) == true)
+                    {
+                        pinned.RoleCount.TryAdd(id, null);
+                    }
+                }
+            }
+
+            Task<CutLabAnalysisContext> AssignAsync(Dictionary<Guid, CutLabPoolCard> pool, AgentPinnedGoalFacts pinned)
+            {
+                var cards = pool.Values.ToArray();
+                var poolKey = CutLabResolvedCardCache.ComputePoolKey(cards);
+                var resolved = pool.Keys.Select(id => pinned.RoleCount.GetValueOrDefault(id))
+                    .OfType<ScryfallCardData>().ToArray();
+                var unresolved = pool.Where(entry => pinned.RoleCount.GetValueOrDefault(entry.Key) is null)
+                    .Select(entry => entry.Value.Name).ToArray();
+                // Why: Use the winning facts; unresolved names have already had their lookup opportunity.
+                cache.Set(poolKey, resolved, unresolved);
+                var commanders = cards.Where(card => card.IsCommander).Select(card => card.Name).ToArray();
+                return builder.BuildAsync(cards, string.Empty, commanders, poolKey: poolKey, cancellationToken: cancellationToken);
             }
 
             if (snapshot != await ReadSnapshotAsync(cancellationToken))
@@ -177,57 +223,13 @@ internal sealed class AgentRoleCountGoalProducer(
         return AgentLocalFingerprint.Hash(new { Categories = categories, Feedback = feedback });
     }
 
-    private async Task<CutLabAnalysisContext> AssignAsync(
-        IServiceProvider services, AgentDeckRevision revision, IOptions<CutLabCategoryOptions> categoryOptions,
-        IOracleTagRoleIndexProvider? oracleTagRoles, IFeatureFlagCache? featureFlags, AgentPinnedGoalFacts pinned,
-        CancellationToken cancellationToken)
-    {
-        var pool = revision.Entries.GroupBy(entry => entry.CardId).Select(entries => new CutLabPoolCard
+    private Dictionary<Guid, CutLabPoolCard> CreatePool(AgentDeckRevision revision) =>
+        revision.Entries.GroupBy(entry => entry.CardId).ToDictionary(entries => entries.Key, entries => new CutLabPoolCard
         {
             Name = cardNames[entries.Key],
             Quantity = entries.Sum(entry => entry.Quantity),
             IsCommander = entries.Any(entry => entry.Zone == AgentZone.CommandZone)
-        }).ToArray();
-        var commanders = pool.Where(card => card.IsCommander).Select(card => card.Name).ToArray();
-        // Why: Combo data has no snapshot identity. Staples are also outside the sealed local snapshot.
-        var cache = new CutLabResolvedCardCache();
-        var builder = new CutLabAnalysisContextBuilder(
-            services.GetRequiredService<IScryfallCardResolver>(), cache,
-            services.GetRequiredService<ScryfallReferenceResolver>(), spellbook: null,
-            categoryKnowledge: services.GetRequiredService<ICategoryKnowledgeReader>(),
-            logger: services.GetService<ILogger<CutLabAnalysisContextBuilder>>(), commanderStapleProvider: null,
-            oracleTagRoles: oracleTagRoles, featureFlags: featureFlags, categoryOptions: categoryOptions);
-        // Why: Observe leaves PlayExperience at the Cut Lab request default.
-        var ids = revision.Entries.Select(entry => entry.CardId).Distinct().ToArray();
-        var pinnedCards = ids.Select(id => pinned.RoleCount.GetValueOrDefault(id)).OfType<ScryfallCardData>().ToArray();
-        var pinnedMisses = ids.Where(id => pinned.RoleCount.TryGetValue(id, out var card) && card is null)
-            .Select(id => cardNames[id]).ToArray();
-        var poolKey = CutLabResolvedCardCache.ComputePoolKey(pool);
-        if (pinnedCards.Length > 0 || pinnedMisses.Length > 0)
-        {
-            cache.Set(poolKey, pinnedCards, pinnedMisses);
-        }
-
-        var context = await builder.BuildAsync(pool, string.Empty, commanders,
-            poolKey: poolKey, cancellationToken: cancellationToken);
-        cache.TryGetKnownMissingNames(poolKey, out var missingNames);
-        var resolvedByName = context.ResolvedCards.ToDictionary(
-            card => CutLabCardNames.Normalize(card.Name), CutLabCardNames.Comparer);
-        foreach (var id in ids)
-        {
-            var name = CutLabCardNames.Normalize(cardNames[id]);
-            if (resolvedByName.TryGetValue(name, out var card))
-            {
-                pinned.RoleCount.TryAdd(id, card);
-            }
-            else if (missingNames?.Contains(name) == true)
-            {
-                pinned.RoleCount.TryAdd(id, null);
-            }
-        }
-
-        return context;
-    }
+        });
 
     private static string? BudgetOmission(AgentObservationRequestBudget budget) =>
         budget.BlockedRequest ? AgentObservationRequestBudget.BlockedRequestReason

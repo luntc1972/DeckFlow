@@ -93,6 +93,60 @@ public sealed class AgentCastabilityProducerTests
         Assert.All(comparison.Goals, goal => Assert.NotNull(goal.Measurement));
     }
 
+    /// <summary>Concurrent producers measure using the first committed projection for each card.</summary>
+    [Fact]
+    public async Task Castability_ConcurrentFetches_BothMeasureWithFirstPinnedFacts()
+    {
+        using var run = NewRun();
+        using var transport = new AgentRoleCountProducerFixture();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slowSource = new AgentCastabilityProducerFixture(id =>
+            AgentCastabilityProducerFixture.CardFacts(id, run.Catalog.Names[id], id == Island, id == Commander)
+                with { OracleText = "Slow projection." })
+        {
+            BeforeResolveAsync = async token =>
+            {
+                started.SetResult();
+                await release.Task.WaitAsync(token);
+            }
+        };
+        var fastSource = Facts(run);
+        var subsequentSource = Facts(run);
+        var state = run.State;
+        var candidate = Candidate(run);
+        var slow = AgentCastabilityProducerFixture.Create(run, transport, run.Catalog.Names, slowSource)
+            .MeasureAsync(state, run.Initial, candidate, [0], deadline.Token);
+        try
+        {
+            await started.Task.WaitAsync(deadline.Token);
+            var fast = await AgentCastabilityProducerFixture.Create(run, transport, run.Catalog.Names, fastSource)
+                .MeasureAsync(state, run.Initial, candidate, [0], deadline.Token);
+            AssertPairMeasured(fast);
+            release.SetResult();
+            var slowPair = await slow;
+            AssertPairMeasured(slowPair);
+
+            var pinned = await AgentCastabilityProducerFixture.Create(run, transport, run.Catalog.Names, subsequentSource)
+                .MeasureAsync(state, run.Initial, candidate, [0], deadline.Token);
+            AssertPairMeasured(pinned);
+            Assert.Equal(Assert.Single(fastSource.Batches).ToArray(), Assert.Single(slowSource.Batches).ToArray());
+            Assert.Empty(subsequentSource.Batches);
+            foreach (var id in fast.Keys)
+            {
+                var winner = Assert.IsType<AgentEvidence<AgentGoalObservation>>(fast[id][0].Evidence);
+                Assert.Equal(winner.Diagnostic, Assert.IsType<AgentEvidence<AgentGoalObservation>>(slowPair[id][0].Evidence).Diagnostic);
+                Assert.Equal(winner.Diagnostic, Assert.IsType<AgentEvidence<AgentGoalObservation>>(pinned[id][0].Evidence).Diagnostic);
+            }
+        }
+        finally
+        {
+            release.TrySetResult();
+            await slow;
+        }
+    }
+
     [Fact]
     public async Task Castability_RunReopened_OnlyFetchesUnpinnedCardFacts()
     {

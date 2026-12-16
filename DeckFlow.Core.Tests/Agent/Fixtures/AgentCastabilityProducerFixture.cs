@@ -11,13 +11,20 @@ internal sealed class AgentCastabilityProducerFixture(Func<Guid, AgentCardFacts?
 
     internal IReadOnlyList<IReadOnlyList<Guid>> Batches => _batches;
 
+    internal Func<CancellationToken, Task>? BeforeResolveAsync { get; init; }
+
     /// <inheritdoc />
-    public Task<IReadOnlyList<AgentCardFacts>?> ResolveAsync(IReadOnlyList<Guid> canonicalIds,
+    public async Task<IReadOnlyList<AgentCardFacts>?> ResolveAsync(IReadOnlyList<Guid> canonicalIds,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         _batches.Add(canonicalIds.ToArray());
-        return Task.FromResult<IReadOnlyList<AgentCardFacts>?>(canonicalIds.Select(lookup).OfType<AgentCardFacts>().ToArray());
+        if (BeforeResolveAsync is { } beforeResolve)
+        {
+            await beforeResolve(cancellationToken);
+        }
+
+        return canonicalIds.Select(lookup).OfType<AgentCardFacts>().ToArray();
     }
 
     /// <inheritdoc />

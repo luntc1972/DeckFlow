@@ -11,10 +11,11 @@ public sealed partial class AgentRunStore
     public static string GoalFactsSnapshotId(Guid runId) =>
         Hash(CanonicalBytes(new { runId, schema = GoalFactsSnapshotSchema }));
 
-    /// <summary>Reads and extends the run's pinned goal facts under a cross-process lock.</summary>
-    public async Task<TResult> WithPinnedGoalFactsAsync<TResult>(
-        string runId, Func<AgentPinnedGoalFacts, Task<TResult>> measure)
+    /// <summary>Loads pinned facts, fetches extensions, and returns the merged snapshot.</summary>
+    public async Task<(TResult Result, AgentPinnedGoalFacts Facts)> WithPinnedGoalFactsAsync<TResult>(
+        string runId, Func<AgentPinnedGoalFacts, Task<TResult>> fetch, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var opened = WithRun(runId, (runDirectory, _) =>
         {
             if (!Directory.Exists(runDirectory))
@@ -26,27 +27,70 @@ public sealed partial class AgentRunStore
         });
         var directory = opened.Value ?? throw new StoreException(opened.Error ?? AgentErrorCode.StateMissing);
 
-        // Why: Serialize cache misses without holding the run state lock during HTTP requests.
         var lockPath = ChildPath(directory, GoalFactsSnapshotSchema + ".lock");
-        using var snapshotLock = RetryIo(
-            () => new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None),
-            sharingOnly: false);
         var path = ChildPath(directory, GoalFactsSnapshotSchema + ".json");
-        var exists = GetAttributes(path) is not null;
-        var facts = exists
+        var facts = await WithGoalFactsLockAsync(lockPath, () => ReadFacts(GetAttributes(path) is not null),
+            cancellationToken).ConfigureAwait(false);
+        var result = await fetch(facts).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var merged = await WithGoalFactsLockAsync(lockPath, () =>
+        {
+            var exists = GetAttributes(path) is not null;
+            var latest = ReadFacts(exists);
+            var changed = false;
+            foreach (var (id, fact) in facts.Castability)
+            {
+                changed |= latest.Castability.TryAdd(id, fact);
+            }
+
+            foreach (var (id, fact) in facts.RoleCount)
+            {
+                changed |= latest.RoleCount.TryAdd(id, fact);
+            }
+
+            if (changed)
+            {
+                WriteAtomically(path, CanonicalBytes(latest), replace: exists);
+            }
+
+            return latest;
+        }, cancellationToken).ConfigureAwait(false);
+
+        return (result, merged);
+
+        AgentPinnedGoalFacts ReadFacts(bool exists) => exists
             ? JsonSerializer.Deserialize<AgentPinnedGoalFacts>(File.ReadAllBytes(path), JsonOptions)
                 ?? throw new StoreException(AgentErrorCode.StateCorrupt)
             : new AgentPinnedGoalFacts();
-        var count = facts.Castability.Count + facts.RoleCount.Count;
-        try
+    }
+
+    private async Task<TResult> WithGoalFactsLockAsync<TResult>(
+        string lockPath, Func<TResult> action, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
         {
-            return await measure(facts).ConfigureAwait(false);
-        }
-        finally
-        {
-            if (facts.Castability.Count + facts.RoleCount.Count != count)
+            cancellationToken.ThrowIfCancellationRequested();
+            FileStream snapshotLock;
+            try
             {
-                WriteAtomically(path, CanonicalBytes(facts), replace: exists);
+                snapshotLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException exception) when (IsSharingViolation(exception) || !OperatingSystem.IsWindows())
+            {
+                if (attempt == _retryCount)
+                {
+                    throw new StoreException(AgentErrorCode.RunLocked);
+                }
+
+                await Task.Delay(_retryDelay, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            using (snapshotLock)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return action();
             }
         }
     }

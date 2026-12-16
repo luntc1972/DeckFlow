@@ -53,9 +53,8 @@ internal sealed class AgentCastabilityGoalProducer(
         try
         {
             var runId = state.RunId.ToString("D");
-            var facts = new Dictionary<Guid, AgentCardFacts>();
             var ids = baseline.Entries.Concat(candidate.Entries).Select(entry => entry.CardId).Distinct().ToArray();
-            var lookupOmission = await store.WithPinnedGoalFactsAsync<string?>(runId, async pinned =>
+            var (lookupOmission, pinnedFacts) = await store.WithPinnedGoalFactsAsync<string?>(runId, async pinned =>
             {
                 foreach (var revision in new[] { baseline, candidate })
                 {
@@ -126,21 +125,15 @@ internal sealed class AgentCastabilityGoalProducer(
                     }
                 }
 
-                foreach (var id in ids)
-                {
-                    if (pinned.Castability.GetValueOrDefault(id) is { } fact)
-                    {
-                        facts.Add(id, fact);
-                    }
-                }
-
                 return null;
-            });
+            }, cancellationToken);
             if (lookupOmission is not null)
             {
                 return Omit(lookupOmission);
             }
 
+            var facts = ids.Where(id => pinnedFacts.Castability.GetValueOrDefault(id) is not null)
+                .ToDictionary(id => id, id => pinnedFacts.Castability[id]!);
             if (ids.Any(id => !facts.ContainsKey(id)))
             {
                 return Omit("Castability card facts incomplete.");
