@@ -20,7 +20,9 @@ public sealed class ContentKbOrchestratorDistillTests
     private const string NaturalKey = YoutubeVideoId;
 
     private static ContentKbOrchestrator CreateOrchestrator(
-        DistillTestVideoStore videoStore)
+        IContentVideoStore videoStore,
+        ILlmDistillationService? distiller = null,
+        string? artifactRoot = null)
     {
         var sourceStore = new FakeContentSourceStore(
         [
@@ -44,15 +46,65 @@ public sealed class ContentKbOrchestratorDistillTests
             new FakeContentHarvestRunStore(),
             new FakeLlmSpendLedger(),
             new ThrowingWhisperSpendLedger(),
-            new FakeLlmDistillationService(),
+            distiller ?? new FakeLlmDistillationService(),
             new ThrowingYouTubeChannelVideoLister(),
             new ThrowingTranscriptSource(),
             new ThrowingFfmpegAudioChunker(),
             () => DateTimeOffset.Parse("2026-06-15T00:00:00Z"),
             new ContentKbOrchestratorOptions
             {
-                ArtifactRoot = Path.Combine(Path.GetTempPath(), "deckflow-redistill-tests"),
+                ArtifactRoot = artifactRoot ?? Path.Combine(Path.GetTempPath(), "deckflow-redistill-tests"),
             });
+    }
+
+    [Theory]
+    [InlineData(false, new[] { "cEDH" }, new[] { "cEDH", "Unlimited" })]
+    [InlineData(true, new[] { "cEDH" }, new[] { "cEDH", "Unlimited" })]
+    [InlineData(false, new[] { "High-Power" }, new[] { "High-Power" })]
+    [InlineData(false, new[] { "cEDH", "Unlimited" }, new[] { "cEDH", "Unlimited" })]
+    [InlineData(false, new[] { "CEDH" }, new[] { "CEDH", "Unlimited" })]
+    [InlineData(false, new[] { "cEDH", "unlimited" }, new[] { "cEDH", "unlimited" })]
+    public async Task DistillAsync_ExtractedBracketTags_StoresUnlimitedExactlyWhenImplied(
+        bool targeted, string[] extractedTags, string[] expectedTags)
+    {
+        var videoStore = new FakeContentVideoStore();
+        videoStore.AddPending(SourceId, new ContentVideo
+        {
+            Id = VideoId,
+            SourceId = SourceId,
+            YoutubeVideoId = YoutubeVideoId,
+            Title = "Bracket tag test video",
+            VideoUrl = $"https://www.youtube.com/watch?v={YoutubeVideoId}",
+            TranscriptStatus = TranscriptStatus.Captions,
+            CreatedUtc = DateTimeOffset.Parse("2026-06-15T00:00:00Z"),
+        }, Transcript);
+        var distiller = new FakeLlmDistillationService
+        {
+            BracketTags = extractedTags,
+            ClipsResult = new ClipsResult(
+                [new ClipItem(10, "first"), new ClipItem(20, "second"), new ClipItem(30, "third")],
+                new TokenUsage(200, 20)),
+        };
+        var artifactRoot = Directory.CreateTempSubdirectory("deckflow-bracket-tags-");
+        try
+        {
+            var result = await CreateOrchestrator(videoStore, distiller, artifactRoot.FullName).DistillAsync(
+                limit: 1,
+                dryRun: false,
+                isSubscriptionProvider: true,
+                videoIds: targeted ? [NaturalKey] : null,
+                cancellationToken: CancellationToken.None);
+
+            Assert.True(result.Success);
+            Assert.Equal(NaturalKey, Assert.Single(result.DistilledVideos).NaturalKeyValue);
+            Assert.Equal(expectedTags, videoStore.Tags
+                .Where(tag => tag.VideoId == VideoId && tag.Dimension == ContentTagDimension.Bracket)
+                .Select(tag => tag.Value));
+        }
+        finally
+        {
+            artifactRoot.Delete(recursive: true);
+        }
     }
 
     [Fact]

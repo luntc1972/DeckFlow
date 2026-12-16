@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Content;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
@@ -1171,6 +1172,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             DistillationValidation.ValidateClips(clips.Clips);
             var archetypeTags = FilterTags(ContentTagDimension.Archetype, combined.Archetype);
             var bracketTags = FilterTags(ContentTagDimension.Bracket, combined.Bracket);
+            bracketTags = AddUnlimitedForCedh(bracketTags);
             var cardCategoryTags = FilterTags(ContentTagDimension.CardCategory, combined.CardCategory);
 
             await _videoStore.InsertSummaryAsync(video.Id, combined.Summary, cancellationToken).ConfigureAwait(false);
@@ -1293,6 +1295,19 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         _logger.LogWarning("distill skipped_over_cap {VideoId} reason={AbortedReason}", naturalKey, abortedReason);
         progress?.Report($"distill skipped_over_cap {naturalKey} reason={abortedReason}");
         return DistillVideoOutcome.SkippedOverCap(llmCalls, llmSpend, abortedReason);
+    }
+
+    private static IReadOnlyList<string> AddUnlimitedForCedh(IReadOnlyList<string> bracketTags)
+    {
+        if (!bracketTags.Contains(ContentTagVocabulary.Cedh, StringComparer.OrdinalIgnoreCase))
+        {
+            return bracketTags;
+        }
+
+        var unlimited = CommanderRuleset.LoadEmbedded().GetTier(5).Name;
+        return bracketTags.Contains(unlimited, StringComparer.OrdinalIgnoreCase)
+            ? bracketTags
+            : [.. bracketTags, unlimited];
     }
 
     private IReadOnlyList<string> FilterTags(string dimension, IReadOnlyList<string> tags)

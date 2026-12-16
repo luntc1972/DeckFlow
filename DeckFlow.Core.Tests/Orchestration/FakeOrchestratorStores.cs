@@ -41,6 +41,8 @@ internal sealed class FakeContentVideoStore : IContentVideoStore
 
     public List<ClipWrite> Clips { get; } = [];
 
+    public List<TagWrite> Tags { get; } = [];
+
     public void AddPending(long sourceId, ContentVideo video, string transcript)
     {
         if (!_pendingBySource.TryGetValue(sourceId, out var videos))
@@ -104,7 +106,10 @@ internal sealed class FakeContentVideoStore : IContentVideoStore
     }
 
     public Task<long> InsertTagAsync(long videoId, string dimension, string tagValue, CancellationToken cancellationToken = default)
-        => Task.FromResult(1L);
+    {
+        Tags.Add(new TagWrite(videoId, dimension, tagValue));
+        return Task.FromResult(1L);
+    }
 
     public Task DeleteVideoAsync(long videoId, CancellationToken cancellationToken = default)
         => throw new NotImplementedException();
@@ -227,6 +232,8 @@ internal sealed class FakeLlmSpendLedger : ILlmSpendLedger
 
 internal sealed class FakeLlmDistillationService : ILlmDistillationService
 {
+    public IReadOnlyList<string> BracketTags { get; init; } = ["cEDH"];
+
     public ClipsResult ClipsResult { get; init; } = new(
     [
         new ClipItem(0, "first"),
@@ -249,7 +256,7 @@ internal sealed class FakeLlmDistillationService : ILlmDistillationService
             "summary",
             ClipsResult.Clips,
             ["combo"],
-            ["cEDH"],
+            BracketTags,
             ["win-cons"],
             new TokenUsage(330, 33)));
 
@@ -260,5 +267,7 @@ internal sealed class FakeLlmDistillationService : ILlmDistillationService
 internal sealed record SummaryWrite(long VideoId, string Body);
 
 internal sealed record ClipWrite(long VideoId, int TimestampSeconds, string Excerpt, int SortOrder);
+
+internal sealed record TagWrite(long VideoId, string Dimension, string Value);
 
 internal sealed record StatusUpdate(long VideoId, string Status);
