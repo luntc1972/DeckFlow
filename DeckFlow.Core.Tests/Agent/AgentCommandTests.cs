@@ -208,7 +208,7 @@ public sealed class AgentCommandTests
     }
 
     [Fact]
-    public async Task Finish_ValidButStrategicallyIncomplete_ReportsBoth()
+    public async Task Finish_AcceptedEditWithUnmetGoal_ReportsNoImprovementAmongEvaluated()
     {
         using var run = new Fixture(complete: true, goals:
         [
@@ -240,10 +240,12 @@ public sealed class AgentCommandTests
         var evaluated = Require(run.Workflow.Evaluate(run.RunId, previewId, run.Evidence(run.InitialId, 40),
             run.Evidence(candidate, 60)));
         Assert.Equal(AgentEvaluationDecision.Accepted, evaluated.Evaluation.Decision);
+        Assert.Null(evaluated.Evaluation.StoppingReason);
         AssertOk(await run.InvokeAsync("", "apply", run.RunId, previewId), "apply");
 
         var data = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
         Assert.True(data.GetProperty("ruleValid").GetBoolean());
+        Assert.Equal(nameof(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated), Text(data, "stoppingReason"));
         Assert.False(data.GetProperty("strategicallyComplete").GetBoolean());
         Assert.Equal(candidate, data.GetProperty("selectedRevisionId").GetGuid());
         var unmet = Assert.Single(data.GetProperty("unmetRequirements").EnumerateArray());
@@ -251,6 +253,12 @@ public sealed class AgentCommandTests
         Assert.False(unmet.GetProperty("meetsBounds").GetBoolean());
         Assert.False(string.IsNullOrWhiteSpace(Text(unmet, "reason")));
         Assert.Equal(0, run.ProviderCalls);
+
+        var decision = Assert.Single(run.State.Decisions, decision => decision.Operation == AgentOperation.Finish);
+        var stored = Require(run.Store.ReadBlob(run.RunId, Assert.Single(decision.EvidenceHashes)))
+            .Deserialize<AgentEvaluationResult>(AgentCommandJson.Stored);
+        Assert.NotNull(stored);
+        Assert.Equal(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated, stored.StoppingReason);
     }
 
     [Fact]

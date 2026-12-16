@@ -320,6 +320,8 @@ public sealed partial class AgentRevisionWorkflow(
                     return _store.FinishRevision(runId, revisionId, state.CurrentRevisionId, accepted with
                     {
                         Gates = result.Gates,
+                        // Why: Finish closes the search with no further improvement identified beyond the accepted edit.
+                        StoppingReason = accepted.StoppingReason ?? AgentEvaluationStoppingReason.NoImprovementAmongEvaluated,
                         Reason = "The selected revision passed final validation and has an accepted comparative evaluation."
                     });
                 }
