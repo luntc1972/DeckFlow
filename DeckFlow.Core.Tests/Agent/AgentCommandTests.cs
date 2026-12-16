@@ -915,6 +915,23 @@ public sealed class AgentCommandTests
         Assert.Empty(run.State.ObservationCache);
     }
 
+    [Fact]
+    public async Task Observe_CutLabSpellbookErrorAndEdhrecSuppression_RecordsBothReasons()
+    {
+        using var run = new Fixture(knowledgeSource: AgentProvider.ProductionCategories,
+            requests: new ConcurrentQueue<Uri>(), fullDeck: FullDeckCards(oversized: true),
+            spellbookStatusCode: HttpStatusCode.InternalServerError);
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab"));
+        var evidence = AssertOk(response, "observe").GetProperty("data");
+        var health = Assert.Single(run.State.ObservationHealth, entry => entry.Tool == "cutlab");
+
+        const string expected = "Commander Spellbook combo data was unavailable. EDHREC commander themes were suppressed.";
+        Assert.Equal(expected, Text(evidence, "diagnostic"));
+        Assert.Equal(expected, health.Reason);
+    }
+
     [Theory]
     [InlineData("cutlab", AgentProvider.ProductionCategories, "EDHREC commander themes were suppressed.")]
     [InlineData("category-suggest", AgentProvider.ProductionCategories, "EDHREC card categories were suppressed.")]

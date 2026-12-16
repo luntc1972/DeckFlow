@@ -451,6 +451,11 @@ public sealed partial class AgentObservationSession
                     var suppression = suppressedInput?.Invoke();
                     var missingData = partialReason?.Invoke(payload);
                     var diagnostic = truncated ? "Provider evidence was truncated." : missingData ?? suppression;
+                    if (missingData is not null && suppression is not null)
+                    {
+                        var combined = $"{missingData} {suppression}";
+                        diagnostic = truncated ? $"{diagnostic} {combined}" : combined;
+                    }
                     if (missingData is not null)
                     {
                         completeness = AgentEvidenceCompleteness.Partial;
