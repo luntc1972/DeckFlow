@@ -7,6 +7,17 @@ namespace DeckFlow.Web.Tests;
 
 public sealed class PacketTierIdentityTests
 {
+    [Fact]
+    public void Resolve_UnmatchedTierNumberWithCurrentName_RestoresByNameWithNotice()
+    {
+        var (tier, notice) = PacketBracketResolver.Resolve(9, "High-Power");
+
+        Assert.NotNull(tier);
+        Assert.Equal(4, tier.Number);
+        Assert.Equal("High-Power", tier.Name);
+        Assert.Equal("The stored bracket number 9 could not be matched and the bracket was restored by name.", notice);
+    }
+
     private const string CurrentRulesetId = "commander-2026-12-14";
     private const string RequestContextEntry = "01-request-context.txt";
     private const string PrimerRequestContextEntry = "01-primer-request-context.txt";

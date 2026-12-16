@@ -21,15 +21,18 @@ internal static class PacketBracketResolver
 
         if (Parser.TryParse(storedName, out tier, out var form))
         {
+            var unmatchedNumberNotice = tierNumber.HasValue
+                ? $"The stored bracket number {tierNumber.Value} could not be matched and the bracket was restored by name."
+                : null;
             if (form != CommanderTierReferenceForm.LegacyName)
             {
-                return (tier, null);
+                return (tier, unmatchedNumberNotice);
             }
 
-            var notice = CommanderBracketCatalog.TierFiveMeansCedh(tier.Name)
+            var legacyNotice = CommanderBracketCatalog.TierFiveMeansCedh(tier.Name)
                 ? $"This packet's old cEDH target is now {tier.Name} (Bracket {tier.Number})."
                 : $"This packet used the old bracket name \"{storedName?.Trim()}\". It now restores as Bracket {tier.Number} \"{tier.Name}\".";
-            return (tier, notice);
+            return (tier, unmatchedNumberNotice is null ? legacyNotice : $"{unmatchedNumberNotice} {legacyNotice}");
         }
 
         if (!string.IsNullOrWhiteSpace(storedName))
