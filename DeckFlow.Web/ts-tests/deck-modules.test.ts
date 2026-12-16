@@ -3079,6 +3079,38 @@ describe('DeckFlowDeckModules', () => {
         expect(restored.comparisonAnalyses[alternativeId]).toBeUndefined();
     });
 
+    it('initialize_CurrentSignalSnapshot_RestoresCachedAnalysis', async () => {
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
+        const key = 'deckflow.deck-modules.v1';
+        const stored = JSON.parse(window.sessionStorage.getItem(key)!);
+        const alternativeId = stored.selectedAlternativeId;
+        const currentAnalysis = {
+            ...analysis,
+            signals: {
+                bracketNumber: 4, gameChangers: ['Mana Vault'], gameChangerCount: 1,
+                permanentFastManaGameChangerCount: 1, massLandDenialCards: [], extraTurnCards: [],
+                comboEvidenceStatus: 'CheckedNone', isProvisional: false, floorReasonCodes: [],
+                rulesetId: 'commander-2026-12-14', rulesetEffectiveDate: '2026-12-14',
+                interactionAttributionAvailable: false, interactionsByModule: [], declared: null,
+            },
+        };
+        const comparisonSnapshot = { analysis: currentAnalysis, analysisKey: 'current-comparison-key' };
+        stored.analysis = currentAnalysis;
+        stored.analysisKey = 'current-analysis-key';
+        stored.comparisonAnalyses = { [alternativeId]: comparisonSnapshot };
+        window.sessionStorage.setItem(key, JSON.stringify(stored));
+
+        deckModulesApi().initialize();
+
+        expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis]')?.hidden).toBe(false);
+        expect(document.querySelector('[data-deck-modules-bracket]')?.textContent).toBe('Bracket 4');
+        expect(document.querySelector('[data-deck-modules-gamechanger-count]')?.textContent).toBe('1');
+        const restored = JSON.parse(window.sessionStorage.getItem(key)!);
+        expect(restored.analysis).toEqual(currentAnalysis);
+        expect(restored.analysisKey).toBe('current-analysis-key');
+        expect(restored.comparisonAnalyses[alternativeId]).toEqual(comparisonSnapshot);
+    });
+
     it('initialize_DeclaredPlayPlan_RendersAngleBracketsAsText', async () => {
         const playPlan = 'Win with <b>combat</b>.';
         const declaredAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], gameChangerCount: 0, permanentFastManaGameChangerCount: 0, massLandDenialCards: [], extraTurnCards: [], comboEvidenceStatus: 'Unavailable', isProvisional: false, floorReasonCodes: [], rulesetId: 'commander-2026-12-14', rulesetEffectiveDate: '2026-12-14', interactionAttributionAvailable: false, interactionsByModule: [], declared: { profile: 'Bracket 4 High Power', playPlan, isDeclared: true, profileDisagreementNote: null } } };
