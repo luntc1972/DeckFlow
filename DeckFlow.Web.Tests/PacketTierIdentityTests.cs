@@ -12,11 +12,11 @@ public sealed class PacketTierIdentityTests
     private const string PrimerRequestContextEntry = "01-primer-request-context.txt";
 
     [Theory]
-    [InlineData("Clash", null, 3)]
-    [InlineData("Clash", 4, 4)]
-    [InlineData("Unknown bracket", null, null)]
+    [InlineData("Clash", null, 3, "Clash")]
+    [InlineData("Clash", 4, 4, "High-Power")]
+    [InlineData("Unknown bracket", null, null, "")]
     public void BuildRequestContextText_AnalysisRequest_RoundTripsResolvedTier(
-        string displayName, int? requestedTier, int? expectedTier)
+        string displayName, int? requestedTier, int? expectedTier, string restoredName)
     {
         var request = new DeckAnalysisRequest
         {
@@ -39,7 +39,7 @@ public sealed class PacketTierIdentityTests
         using var zip = CreateContextZip(RequestContextEntry, text);
         var restored = new DeckAnalysisRequest();
         PacketArtifactStore.LoadFromZip(zip, restored);
-        Assert.Equal(displayName, restored.TargetCommanderBracket);
+        Assert.Equal(restoredName, restored.TargetCommanderBracket);
         Assert.Equal(expectedTier, restored.TargetCommanderBracketTier);
         Assert.Equal(CurrentRulesetId, restored.CommanderRulesetId);
     }
@@ -48,7 +48,7 @@ public sealed class PacketTierIdentityTests
     [InlineData(null)]
     [InlineData("6")]
     [InlineData("not-an-integer")]
-    public void LoadFromZip_MissingOrInvalidAnalysisTier_RestoresNullTier(string? rawTier)
+    public void LoadFromZip_MissingOrInvalidAnalysisTier_ResolvesLegacyName(string? rawTier)
     {
         var text = "target_commander_bracket: Upgraded\n";
         var expectedRuleset = rawTier is null ? null : CurrentRulesetId;
@@ -63,9 +63,10 @@ public sealed class PacketTierIdentityTests
 
         using var zip = CreateContextZip(RequestContextEntry, text);
         var restored = new DeckAnalysisRequest();
-        PacketArtifactStore.LoadFromZip(zip, restored);
-        Assert.Equal("Upgraded", restored.TargetCommanderBracket);
-        Assert.Null(restored.TargetCommanderBracketTier);
+        var notice = PacketArtifactStore.LoadFromZip(zip, restored);
+        Assert.Equal("Clash", restored.TargetCommanderBracket);
+        Assert.Equal(3, restored.TargetCommanderBracketTier);
+        Assert.Contains("Upgraded", notice);
         Assert.Equal(expectedRuleset, restored.CommanderRulesetId);
     }
 
@@ -97,8 +98,8 @@ public sealed class PacketTierIdentityTests
         using var zip = CreateContextZip(RequestContextEntry, text);
         var restored = new DeckComparisonRequest();
         PacketArtifactStore.LoadComparisonFromZip(zip, restored);
-        Assert.Equal("Clash", restored.DeckABracket);
-        Assert.Equal(deckBBracket, restored.DeckBBracket);
+        Assert.Equal("Battlecruiser", restored.DeckABracket);
+        Assert.Equal(deckBTier.HasValue ? deckBBracket : string.Empty, restored.DeckBBracket);
         Assert.Equal(2, restored.DeckABracketTier);
         Assert.Equal(deckBTier, restored.DeckBBracketTier);
         Assert.Equal(CurrentRulesetId, restored.CommanderRulesetId);
@@ -107,7 +108,7 @@ public sealed class PacketTierIdentityTests
     [Theory]
     [InlineData(null, null)]
     [InlineData("0", "2147483648")]
-    public void LoadComparisonFromZip_MissingOrInvalidComparisonTiers_RestoresNullTiers(string? rawDeckATier, string? rawDeckBTier)
+    public void LoadComparisonFromZip_MissingOrInvalidComparisonTiers_ResolvesBothLegacyNames(string? rawDeckATier, string? rawDeckBTier)
     {
         var text = "deck_a_bracket: Core\ndeck_b_bracket: Optimized\n";
         var expectedRuleset = rawDeckATier is null ? null : CurrentRulesetId;
@@ -123,18 +124,20 @@ public sealed class PacketTierIdentityTests
 
         using var zip = CreateContextZip(RequestContextEntry, text);
         var restored = new DeckComparisonRequest();
-        PacketArtifactStore.LoadComparisonFromZip(zip, restored);
-        Assert.Equal("Core", restored.DeckABracket);
-        Assert.Equal("Optimized", restored.DeckBBracket);
-        Assert.Null(restored.DeckABracketTier);
-        Assert.Null(restored.DeckBBracketTier);
+        var artifacts = PacketArtifactStore.LoadComparisonFromZip(zip, restored);
+        Assert.Equal("Battlecruiser", restored.DeckABracket);
+        Assert.Equal("High-Power", restored.DeckBBracket);
+        Assert.Equal(2, restored.DeckABracketTier);
+        Assert.Equal(4, restored.DeckBBracketTier);
+        Assert.Contains("Core", artifacts.DeckABracketNotice);
+        Assert.Contains("Optimized", artifacts.DeckBBracketNotice);
         Assert.Equal(expectedRuleset, restored.CommanderRulesetId);
     }
 
     [Theory]
-    [InlineData(true, 5, 5)]
-    [InlineData(false, null, 3)]
-    public async Task BuildAsync_PrimerRequest_RoundTripsTierRulesetAndIntent(bool intent, int? requestedTier, int expectedTier)
+    [InlineData(true, 5, 5, "Unlimited")]
+    [InlineData(false, null, 3, "Clash")]
+    public async Task BuildAsync_PrimerRequest_RoundTripsTierRulesetAndIntent(bool intent, int? requestedTier, int expectedTier, string restoredName)
     {
         var request = new DeckPrimerRequest
         {
@@ -158,7 +161,7 @@ public sealed class PacketTierIdentityTests
         using var zip = CreateContextZip(PrimerRequestContextEntry, text);
         var restored = new DeckPrimerRequest();
         var restore = PacketArtifactStore.LoadPrimerFromZip(zip, restored);
-        Assert.Equal("Upgraded", restored.TargetCommanderBracket);
+        Assert.Equal(restoredName, restored.TargetCommanderBracket);
         Assert.Equal(expectedTier, restored.TargetCommanderBracketTier);
         Assert.Equal(CurrentRulesetId, restored.CommanderRulesetId);
         Assert.Equal(intent, restored.CedhIntent);
@@ -171,7 +174,7 @@ public sealed class PacketTierIdentityTests
     [InlineData(null)]
     [InlineData("-1")]
     [InlineData("not-an-integer")]
-    public void LoadPrimerFromZip_MissingOrInvalidPrimerTier_RestoresNullTier(string? rawTier)
+    public void LoadPrimerFromZip_MissingOrInvalidPrimerTier_ResolvesLegacyName(string? rawTier)
     {
         var text = "target_commander_bracket: Upgraded\n";
         var expectedRuleset = rawTier is null ? null : CurrentRulesetId;
@@ -188,11 +191,12 @@ public sealed class PacketTierIdentityTests
         using var zip = CreateContextZip(PrimerRequestContextEntry, text);
         var restored = new DeckPrimerRequest();
         var restore = PacketArtifactStore.LoadPrimerFromZip(zip, restored);
-        Assert.Equal("Upgraded", restored.TargetCommanderBracket);
-        Assert.Null(restored.TargetCommanderBracketTier);
+        Assert.Equal("Clash", restored.TargetCommanderBracket);
+        Assert.Equal(3, restored.TargetCommanderBracketTier);
+        Assert.Contains("Upgraded", restore.BracketNotice);
         Assert.Equal(expectedRuleset, restored.CommanderRulesetId);
         Assert.False(restored.CedhIntent);
-        Assert.Null(restore.TargetCommanderBracketTier);
+        Assert.Equal(3, restore.TargetCommanderBracketTier);
         Assert.Equal(expectedRuleset, restore.CommanderRulesetId);
         Assert.False(restore.CedhIntent);
     }

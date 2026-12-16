@@ -185,8 +185,8 @@ public sealed class AiPlatformPhase10RoundTripTests
 
         Assert.Equal("My Atraxa", loaded.DeckAName);
         Assert.Equal("Their Kraum", loaded.DeckBName);
-        Assert.Equal("Cedh", loaded.DeckABracket);
-        Assert.Equal("Optimized", loaded.DeckBBracket);
+        Assert.Equal("Unlimited", loaded.DeckABracket);
+        Assert.Equal("High-Power", loaded.DeckBBracket);
         Assert.Equal("Claude", loaded.TargetAiPlatform);
     }
 

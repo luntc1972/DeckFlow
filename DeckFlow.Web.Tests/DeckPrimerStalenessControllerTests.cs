@@ -30,6 +30,7 @@ public sealed class DeckPrimerStalenessControllerTests
         });
         var controller = CreateController(service, staleFlagEnabled: false);
         var request = CreateRequest(DeckV1Text);
+        request.TargetCommanderBracket = "Exhibition";
 
         var postModel = await PostModel(controller, request);
         var download = Assert.IsType<FileContentResult>(await controller.DeckPrimerDownload(request));
@@ -42,6 +43,7 @@ public sealed class DeckPrimerStalenessControllerTests
         Assert.Null(postModel.GeneratedPrimerHash);
         Assert.False(postModel.IsStale);
         Assert.Null(postModel.ChangedCardCount);
+        Assert.Null(uploadModel.ErrorMessage);
         Assert.False(uploadModel.StaleDetectionEnabled);
         Assert.Null(uploadModel.GeneratedPrimerHash);
         Assert.False(uploadModel.IsStale);
