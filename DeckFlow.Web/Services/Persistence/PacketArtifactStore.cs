@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Web.Models;
 
@@ -715,13 +716,13 @@ internal static class PacketArtifactStore
             i = nextIndex - 1;
         }
 
+        CommanderTier? tier = null;
         string? notice = null;
         if (targetCommanderBracketTier.HasValue || !string.IsNullOrWhiteSpace(targetCommanderBracket))
         {
-            var (tier, bracketNotice) = PacketBracketResolver.Resolve(targetCommanderBracketTier, targetCommanderBracket);
+            (tier, notice) = PacketBracketResolver.Resolve(targetCommanderBracketTier, targetCommanderBracket);
             request.TargetCommanderBracket = tier?.Name ?? string.Empty;
             request.TargetCommanderBracketTier = tier?.Number;
-            notice = bracketNotice;
         }
 
         request.CommanderRulesetId = commanderRulesetId;
