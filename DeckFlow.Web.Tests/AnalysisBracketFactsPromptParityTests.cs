@@ -86,7 +86,7 @@ public sealed class AnalysisBracketFactsPromptParityTests
     [InlineData("ChatGPT")]
     [InlineData("Claude")]
     [InlineData("Gemini")]
-    public void BracketFacts_FramedAsInputNotFloor_AllVariants(string platformName)
+    public void BracketFacts_AllVariants_AreFramedAsInputAndFloor(string platformName)
     {
         const string sentinel = "BRACKET_FACTS_SENTINEL";
         var result = Build(platformName, sentinel);

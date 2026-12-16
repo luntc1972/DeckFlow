@@ -130,7 +130,7 @@ internal sealed class ClaudeAnalysisPromptVariant(ICommanderRulesetProvider rule
             {
                 builder.AppendLine($"- {bracketOption.Label}: {bracketOption.Summary} {bracketOption.TurnsExpectation}");
             }
-            builder.AppendLine("Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.");
+            builder.AppendLine("Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. When a computed floor is supplied, never assess the deck below it.");
             builder.AppendLine("Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.");
             builder.AppendLine("Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.");
             builder.AppendLine("</bracket>");
