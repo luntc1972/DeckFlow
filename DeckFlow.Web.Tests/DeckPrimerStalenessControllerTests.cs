@@ -121,6 +121,38 @@ public sealed class DeckPrimerStalenessControllerTests
         Assert.Equal(callsBeforeUpload, loadCallCount);
     }
 
+    [Theory]
+    [InlineData(DeckV2Text)]
+    [InlineData(null)]
+    public async Task FlagOff_UploadBuildsWithSubmittedDeckOrArchivedSnapshot(string? submittedDeckText)
+    {
+        var loadedSources = new List<string>();
+        var service = CreateService(source =>
+        {
+            loadedSources.Add(source);
+            return EntriesForSource(source);
+        });
+        var controller = CreateController(service, staleFlagEnabled: false);
+        var download = Assert.IsType<FileContentResult>(await controller.DeckPrimerDownload(CreateRequest(DeckV1Text)));
+        Assert.Contains(DeckV1Text, loadedSources);
+        loadedSources.Clear();
+
+        using var stream = new MemoryStream(download.FileContents);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var reader = new StreamReader(archive.GetEntry("10-primer-deck-list.txt")!.Open());
+        var archivedDeck = (await reader.ReadToEndAsync()).TrimEnd();
+        var uploadModel = await UploadModel(controller, download.FileContents, new DeckPrimerRequest
+        {
+            DeckText = submittedDeckText ?? string.Empty,
+            DeckInputSource = DeckInputSource.PasteText,
+        });
+
+        Assert.Null(uploadModel.ErrorMessage);
+        Assert.Equal(submittedDeckText ?? archivedDeck, Assert.Single(loadedSources));
+        Assert.Equal(DeckInputSource.PasteText, uploadModel.Request.DeckInputSource);
+        Assert.Equal("Clash", uploadModel.Request.TargetCommanderBracket);
+    }
+
     [Fact]
     public async Task FlagOn_UploadWithoutCurrentDeck_RestoresSnapshotAndSuppressesStaleBanner()
     {

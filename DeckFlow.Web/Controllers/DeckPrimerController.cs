@@ -243,7 +243,12 @@ public sealed class DeckPrimerController : DeckToolControllerBase
             using var stream = zipFile.OpenReadStream();
             var restore = PacketArtifactStore.LoadPrimerFromZip(stream, activeRequest);
             bracketNotice = restore.BracketNotice;
-            if ((!staleDetectionEnabled || !userSuppliedCurrentDeck) && !string.IsNullOrWhiteSpace(restore.GenerationDeckSnapshotText))
+            if (!staleDetectionEnabled && userSuppliedCurrentDeck)
+            {
+                activeRequest.DeckText = submittedDeckText;
+                activeRequest.DeckInputSource = request.DeckInputSource;
+            }
+            else if (!userSuppliedCurrentDeck && !string.IsNullOrWhiteSpace(restore.GenerationDeckSnapshotText))
             {
                 activeRequest.DeckText = restore.GenerationDeckSnapshotText.TrimEnd();
                 activeRequest.DeckInputSource = DeckInputSource.PasteText;
