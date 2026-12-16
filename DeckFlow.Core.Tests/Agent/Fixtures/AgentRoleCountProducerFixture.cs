@@ -9,6 +9,7 @@ using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace DeckFlow.Core.Tests.Agent.Fixtures;
@@ -35,12 +36,18 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
 
     internal AgentRoleCountGoalProducer Create(
         IReadOnlyDictionary<Guid, string> names, CutLabCategoryLookupMode? categoryLookupMode = null,
-        IOracleTagRoleIndexProvider? oracleTagRoles = null) =>
+        IOracleTagRoleIndexProvider? oracleTagRoles = null, bool removeBundledOracleTagRoleIndexProvider = false) =>
         new(_dataDir, names, new FixedClock(),
             () => CreateTransport(names),
             services =>
             {
                 services.AddSingleton<ICategoryKnowledgeReader>(_categories);
+                // Why: The tool host registers a bundled provider before the fixture configures services.
+                if (removeBundledOracleTagRoleIndexProvider)
+                {
+                    services.RemoveAll<IOracleTagRoleIndexProvider>();
+                }
+
                 if (oracleTagRoles is not null)
                 {
                     services.AddSingleton(oracleTagRoles);

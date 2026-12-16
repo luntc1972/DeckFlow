@@ -192,6 +192,42 @@ public sealed class AgentRoleCountProducerTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MeasureAsync_UnavailableOracleTagRoleIndex_MatchesUnappliedParameterHash(bool emptyIndex)
+    {
+        using var run = new AgentWorkflowFixture(GoalRequest(RoleCount("protection")));
+        using var fixture = new AgentRoleCountProducerFixture();
+        var settings = run.Spec.ToolSettings with
+        {
+            FeatureFlags = new Dictionary<string, bool> { [CutLabTagRoleMerger.OracleTagRolesFlagKey] = true },
+        };
+        var state = run.State with { RunSpec = run.Spec with { ToolSettings = settings } };
+        var index = emptyIndex
+            ? new OracleTagRoleIndex(OracleTagRoleIndex.CurrentFormatVersion, "", "", 0,
+                new Dictionary<Guid, IReadOnlyList<string>>())
+            : null;
+        const CutLabCategoryLookupMode mode = CutLabCategoryLookupMode.Legacy;
+        var withProvider = await MeasureAsync(new OracleTagProvider(index));
+        var withoutProvider = await MeasureAsync(null);
+        var value = Assert.IsType<decimal>(withProvider.Result?.Value);
+        var unapplied = AgentRoleCountMeasure.CreateMeasurement(state.RunSpec, run.Initial, 0,
+            new AgentRoleCountResult(value), withProvider.Fingerprint.LocalContentHash!,
+            withProvider.ObservedAt, mode.ToString(), oracleTagRolesEnabled: true, oracleTagRolesApplied: false);
+
+        Assert.Equal(unapplied.Evidence!.ParameterHash, withProvider.ParameterHash);
+        Assert.Equal(withoutProvider.ParameterHash, withProvider.ParameterHash);
+
+        async Task<AgentEvidence<AgentGoalObservation>> MeasureAsync(IOracleTagRoleIndexProvider? provider)
+        {
+            var candidate = run.Initial with { RevisionId = Id(999), Entries = Deck(100, Card(Id(4))) };
+            var producer = fixture.Create(run.Catalog.Names, mode, provider, removeBundledOracleTagRoleIndexProvider: true);
+            var pair = await producer.MeasureAsync(state, run.Initial, candidate, [0], CancellationToken.None);
+            return Assert.IsType<AgentEvidence<AgentGoalObservation>>(pair[run.Initial.RevisionId][0].Evidence);
+        }
+    }
+
     private sealed class OracleTagProvider(OracleTagRoleIndex? index) : IOracleTagRoleIndexProvider
     {
         public OracleTagRoleIndex? Index => index;

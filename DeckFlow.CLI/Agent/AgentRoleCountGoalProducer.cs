@@ -67,9 +67,13 @@ internal sealed class AgentRoleCountGoalProducer(
             var oracleTagRoles = services.GetService<IOracleTagRoleIndexProvider>();
             var featureFlags = services.GetService<IFeatureFlagCache>();
             bool oracleTagRolesEnabled = featureFlags.IsExplicitlyEnabled(CutLabTagRoleMerger.OracleTagRolesFlagKey);
-            bool oracleTagRolesApplied = oracleTagRolesEnabled && oracleTagRoles is not null;
+            // Why: A missing or empty index contributes no roles, even when a provider is registered.
+            var index = oracleTagRolesEnabled && oracleTagRoles?.Index is { Roles.Count: > 0 } loadedIndex
+                ? loadedIndex
+                : null;
+            bool oracleTagRolesApplied = index is not null;
             // Why: The bundled index is loaded once. Hash its mappings so a data refresh changes the evidence identity.
-            string? oracleTagRoleIndexHash = oracleTagRolesApplied && oracleTagRoles?.Index is { } index
+            string? oracleTagRoleIndexHash = index is not null
                 ? AgentLocalFingerprint.Hash(index.Roles.OrderBy(entry => entry.Key).Select(entry => new
                 {
                     OracleId = entry.Key,
