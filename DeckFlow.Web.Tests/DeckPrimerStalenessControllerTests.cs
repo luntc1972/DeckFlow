@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Controllers;
@@ -205,6 +206,7 @@ public sealed class DeckPrimerStalenessControllerTests
         => new(
             new PrimerPromptVariantRegistry([new TestPrimerPromptVariant(AiPlatform.ChatGpt)]),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             loadDeckEntriesAsyncOverride: (source, _) => Task.FromResult(loadEntries(source).ToList()),
             findCombosAsyncOverride: (_, _) => Task.FromResult<CommanderSpellbookResult?>(null),
             getTopArchetypesAsyncOverride: (_, _) => Task.FromResult<IReadOnlyList<EdhTop16Entry>>([]),
