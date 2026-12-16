@@ -74,8 +74,12 @@ public sealed class PacketSizeEstimatorTests
         Signals = new ConfigurationSignalSummary
         {
             BracketNumber = 3,
-            ComboDetectionAvailable = true,
-            CatalogEffectiveDate = "2026-01-01",
+            GameChangerCount = 0,
+            PermanentFastManaGameChangerCount = 0,
+            ComboEvidenceStatus = "CheckedNone",
+            IsProvisional = false,
+            RulesetId = "commander-2026-12-14",
+            RulesetEffectiveDate = "2026-12-14",
             Declared = declared,
         },
     };

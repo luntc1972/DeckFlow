@@ -1,9 +1,8 @@
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Models.DeckModules;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,28 +13,38 @@ namespace DeckFlow.Web.Tests;
 public sealed class ConfigurationSignalSummaryTests
 {
     [Theory]
-    [InlineData("Commander Changer", true)]
-    [InlineData("Mainboard Changer", false)]
-    public async Task AnalyzeAsync_CataloguedGameChangerOnActiveBoard_ProjectsSignals(string cardName, bool commandZone)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AnalyzeAsync_GameChangerOnActiveBoard_ProjectsRulesetSignals(bool commandZone)
     {
+        const string cardName = "Cyclonic Rift";
         var manabase = new FakeManabaseAnalysisService();
-        var service = CreateService(manabase, commandZone ? [Entry(cardName)] : [], commandZone ? [] : [Entry(cardName)]);
+        var compilation = Compilation(commandZone ? [Entry(cardName)] : [], commandZone ? [] : [Entry(cardName)]);
+        compilation = compilation with { Entries = [.. compilation.Entries, Entry("Mana Vault") with { Board = "sideboard" }] };
+        var service = new ConfigurationAnalysisService(
+            new StubDeckModulesPageService(compilation), manabase, NullLogger<ConfigurationAnalysisService>.Instance,
+            new EmbeddedCommanderRulesetProvider());
 
         var result = await service.AnalyzeAsync(Request());
 
         var analysis = Assert.IsType<ConfigurationAnalysisResult>(result.Value);
         var signals = Assert.IsType<ConfigurationSignalSummary>(analysis.Signals);
         Assert.Equal(3, signals.BracketNumber);
-        Assert.Contains(cardName, signals.GameChangers);
+        Assert.Equal(cardName, Assert.Single(signals.GameChangers));
+        Assert.Equal(1, signals.GameChangerCount);
+        Assert.Equal(0, signals.PermanentFastManaGameChangerCount);
         Assert.Empty(signals.MassLandDenialCards);
         Assert.Empty(signals.ExtraTurnCards);
-        Assert.False(signals.ComboDetectionAvailable);
-        Assert.Equal("2026-09-01", signals.CatalogEffectiveDate);
+        Assert.Equal(nameof(CommanderComboEvidenceStatus.Unavailable), signals.ComboEvidenceStatus);
+        Assert.True(signals.IsProvisional);
+        Assert.Equal(nameof(CommanderConstraintCode.GameChangerTotal), Assert.Single(signals.FloorReasonCodes));
+        Assert.Equal("commander-2026-12-14", signals.RulesetId);
+        Assert.Equal("2026-12-14", signals.RulesetEffectiveDate);
         Assert.Equal(1, manabase.CallCount);
     }
 
     [Fact]
-    public async Task AnalyzeAsync_NoCataloguedSignals_ClassifiesAtZeroSignalBracket_AndCallsManabaseOncePerInvocation()
+    public async Task AnalyzeAsync_NoRulesetSignals_ProjectsProvisionalBracketTwoAndCallsManabaseOncePerInvocation()
     {
         var manabase = new FakeManabaseAnalysisService();
         var service = CreateService(manabase, [Entry("Commander")], [Entry("Ordinary Card")]);
@@ -45,21 +54,41 @@ public sealed class ConfigurationSignalSummaryTests
         var second = await service.AnalyzeAsync(request);
 
         Assert.Equal(2, Assert.IsType<ConfigurationSignalSummary>(first.Value!.Signals).BracketNumber);
-        Assert.False(Assert.IsType<ConfigurationSignalSummary>(second.Value!.Signals).ComboDetectionAvailable);
+        var signals = Assert.IsType<ConfigurationSignalSummary>(second.Value!.Signals);
+        Assert.Equal(nameof(CommanderComboEvidenceStatus.Unavailable), signals.ComboEvidenceStatus);
+        Assert.True(signals.IsProvisional);
+        Assert.Empty(signals.FloorReasonCodes);
         Assert.Equal(2, manabase.CallCount);
     }
 
     [Fact]
-    public async Task AnalyzeAsync_CataloguedMassLandDenialAndExtraTurn_ProjectsBothSignals()
+    public async Task AnalyzeAsync_PermanentFastManaGameChanger_ProjectsCategoryCountAndBracketFourFloor()
     {
-        var service = CreateService(new FakeManabaseAnalysisService(), [Entry("Commander")], [Entry("Land Denial"), Entry("Extra Turn")]);
+        var service = CreateService(new FakeManabaseAnalysisService(), [Entry("Commander")], [Entry("Mana Vault"), Entry("Cyclonic Rift")]);
 
         var result = await service.AnalyzeAsync(Request());
 
         var signals = Assert.IsType<ConfigurationSignalSummary>(result.Value!.Signals);
         Assert.Equal(4, signals.BracketNumber);
-        Assert.Contains("Land Denial", signals.MassLandDenialCards);
-        Assert.Contains("Extra Turn", signals.ExtraTurnCards);
+        Assert.Equal(2, signals.GameChangerCount);
+        Assert.Equal(1, signals.PermanentFastManaGameChangerCount);
+        Assert.Equal(nameof(CommanderComboEvidenceStatus.Unavailable), signals.ComboEvidenceStatus);
+        Assert.False(signals.IsProvisional);
+        Assert.Equal(nameof(CommanderConstraintCode.GameChangerCategoryCap), Assert.Single(signals.FloorReasonCodes));
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_RulesetMassLandDenialAndExtraTurn_ProjectsBothSignals()
+    {
+        var service = CreateService(new FakeManabaseAnalysisService(), [Entry("Commander")], [Entry("Armageddon"), Entry("Time Warp")]);
+
+        var result = await service.AnalyzeAsync(Request());
+
+        var signals = Assert.IsType<ConfigurationSignalSummary>(result.Value!.Signals);
+        Assert.Equal(5, signals.BracketNumber);
+        Assert.Contains("Armageddon", signals.MassLandDenialCards);
+        Assert.Contains("Time Warp", signals.ExtraTurnCards);
+        Assert.Equal(nameof(CommanderConstraintCode.MassLandDenial), Assert.Single(signals.FloorReasonCodes));
     }
 
     [Theory]
@@ -68,12 +97,12 @@ public sealed class ConfigurationSignalSummaryTests
     [InlineData(DeckModulesProfile.Bracket4HighPower, "Plan", 4, false)]
     [InlineData(DeckModulesProfile.Cedh, "Plan", 5, false)]
     [InlineData(DeckModulesProfile.Cedh, "Plan", 2, true)]
-    public async Task AnalyzeAsync_DeclaredProfile_ReportsOnlyBracketDisagreements(DeckModulesProfile profile, string playPlan, int expectedBracket, bool expectsNote)
+    public async Task AnalyzeAsync_DeclaredProfile_ReportsDisagreementsWithBracketMinimum(DeckModulesProfile profile, string playPlan, int expectedBracket, bool expectsNote)
     {
         var mainboard = expectedBracket switch
         {
-            4 => new[] { Entry("Land Denial"), Entry("Extra Turn") },
-            5 => [Entry("Mainboard Changer"), Entry("Changer 1"), Entry("Changer 2"), Entry("Changer 3"), Entry("Changer 4"), Entry("Changer 5"), Entry("Changer 6"), Entry("Changer 7"), Entry("Changer 8"), Entry("Changer 9")],
+            4 => new[] { Entry("Mana Vault") },
+            5 => [Entry("Armageddon")],
             _ => new[] { Entry("Ordinary Card") },
         };
         var service = CreateService(new FakeManabaseAnalysisService(), [Entry("Commander")], mainboard);
@@ -86,7 +115,7 @@ public sealed class ConfigurationSignalSummaryTests
         if (expectsNote)
         {
             Assert.Contains(profile == DeckModulesProfile.Bracket4HighPower ? "Bracket 4 High Power" : profile == DeckModulesProfile.Cedh ? "cEDH" : "Casual", declared.ProfileDisagreementNote);
-            Assert.Contains(expectedBracket.ToString(), declared.ProfileDisagreementNote);
+            Assert.Contains($"the Commander ruleset reads this list as bracket {expectedBracket} at minimum", declared.ProfileDisagreementNote);
         }
     }
 
@@ -205,7 +234,7 @@ public sealed class ConfigurationSignalSummaryTests
             new StubDeckModulesPageService(Compilation([Entry("Commander")], [Entry("Ordinary Card")], isStructurallyValid: false)),
             manabase,
             NullLogger<ConfigurationAnalysisService>.Instance,
-            new StubGameChangerCatalogService());
+            new EmbeddedCommanderRulesetProvider());
 
         var result = await service.AnalyzeAsync(Request());
 
@@ -246,7 +275,7 @@ public sealed class ConfigurationSignalSummaryTests
     }
 
     private static ConfigurationAnalysisService CreateService(FakeManabaseAnalysisService manabase, IReadOnlyList<DeckEntry> commandZone, IReadOnlyList<DeckEntry> mainboard)
-        => new(new StubDeckModulesPageService(Compilation(commandZone, mainboard)), manabase, NullLogger<ConfigurationAnalysisService>.Instance, new StubGameChangerCatalogService());
+        => new(new StubDeckModulesPageService(Compilation(commandZone, mainboard)), manabase, NullLogger<ConfigurationAnalysisService>.Instance, new EmbeddedCommanderRulesetProvider());
 
     private static DeckModulesCompilationViewModel Compilation(IReadOnlyList<DeckEntry> commandZone, IReadOnlyList<DeckEntry> mainboard, bool isStructurallyValid = true) => new()
     {
@@ -319,11 +348,6 @@ public sealed class ConfigurationSignalSummaryTests
         // Why: This stub serves a fixed compilation; legality lookup is not under test here.
         public Task<DeckModulesServiceResult<DeckModulesCompilationViewModel>> CompileAsync(DeckModulesCompilationRequest request, CancellationToken cancellationToken = default) => Task.FromResult(Compile(request));
         public Task<DeckModulesServiceResult<DeckModulesViewModel>> ImportAsync(DeckModulesImportRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    }
-
-    private sealed class StubGameChangerCatalogService : IGameChangerCatalogService
-    {
-        public GameChangerCatalog GetCatalog() => new(new DateOnly(2026, 9, 1), ["Commander Changer", "Mainboard Changer", "Changer 1", "Changer 2", "Changer 3", "Changer 4", "Changer 5", "Changer 6", "Changer 7", "Changer 8", "Changer 9"], ["Land Denial"], ["Extra Turn"], []);
     }
 
     private sealed class FakeManabaseAnalysisService(IReadOnlyList<SpellRequirement>? analyzedSpells = null, bool nullReport = false, bool commanderSelectionRequired = false, IReadOnlyList<string>? commanderChoices = null) : IManabaseAnalysisService

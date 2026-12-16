@@ -32,7 +32,7 @@ const markup = () => `
   ${['unassigned', 'core', 'strategy', 'mana'].map(panel => `<section data-deck-modules-panel="${panel}"><span data-deck-modules-selected-count="${panel}"></span><span data-deck-modules-count="${panel}"></span>${panel === 'strategy' ? '<span data-deck-modules-active-name></span>' : ''}<input data-deck-modules-filter="${panel}"><table><thead><tr><th><input type="checkbox" data-deck-modules-select-all="${panel}"></th></tr></thead><tbody data-deck-modules-entries="${panel}"></tbody></table>${panel === 'unassigned' || panel === 'core' ? `<p id="deck-modules-${panel}-no-alternative-hint" data-deck-modules-no-alternative-hint hidden>${noAlternativeMessage}</p>` : ''}<button data-deck-modules-move="${panel}:unassigned">Move</button><button data-deck-modules-move="${panel}:core">Move</button><button data-deck-modules-move="${panel}:strategy">Move</button><button data-deck-modules-move="${panel}:mana">Move</button>${feedbackMarkup(panel)}</section>`).join('')}
   <p data-deck-modules-balance></p><p data-deck-modules-blocked-summary></p>${feedbackMarkup('actions')}<p id="deck-modules-compile-blocked" data-deck-modules-blocked="compile">Import a deck before compiling.</p><p id="deck-modules-analyze-blocked" data-deck-modules-blocked="analyze">Import a deck before analyzing.</p><p id="deck-modules-export-blocked" data-deck-modules-blocked="export">Import a deck before downloading compiled text.</p><p id="deck-modules-copy-blocked" data-deck-modules-blocked="copy">Import a deck before copying compiled text.</p><section data-deck-modules-empty></section><button data-deck-modules-compile aria-describedby="deck-modules-compile-blocked">Compile</button><button data-deck-modules-analyze aria-describedby="deck-modules-analyze-blocked">Analyze mana base</button><button data-deck-modules-export aria-describedby="deck-modules-export-blocked">Export</button><button data-deck-modules-copy aria-describedby="deck-modules-copy-blocked">Copy</button><button data-deck-modules-download>Download</button><button data-deck-modules-restart>Restart</button>
   <section class="deck-modules__report" data-deck-modules-report><span data-deck-modules-report-total></span><span data-deck-modules-report-strategy></span><span data-deck-modules-report-mana></span><div data-deck-modules-diagnostics></div><p class="deck-modules__verified" data-deck-modules-verified hidden></p><ul data-deck-modules-compiled></ul><ul data-deck-modules-swap="add"></ul><ul data-deck-modules-swap="remove"></ul><ul data-deck-modules-swap="reset"></ul></section>
-  <section data-deck-modules-analysis hidden><p data-deck-modules-analysis-stale hidden>Cards changed since this analysis.</p><p data-deck-modules-core-only hidden></p><a data-deck-modules-manabase-handoff hidden></a><p data-deck-modules-handoff-note></p><span data-deck-modules-analysis-health></span><span data-deck-modules-analysis-lands></span><span data-deck-modules-analysis-target></span><span data-deck-modules-analysis-land-delta></span><span data-deck-modules-analysis-ramp></span><span data-deck-modules-analysis-hardtocast></span><table><tbody data-deck-modules-analysis-colors></tbody></table><div data-deck-modules-signals hidden><span data-deck-modules-bracket></span><ul data-deck-modules-gamechangers></ul><p data-deck-modules-combo-availability></p><table data-deck-modules-interactions-table><tbody data-deck-modules-interactions></tbody></table><p data-deck-modules-interactions-unavailable hidden></p></div><div data-deck-modules-disclosure hidden><span data-deck-modules-declared-profile></span><p data-deck-modules-declared-plan></p><p data-deck-modules-profile-note hidden></p></div></section>
+  <section data-deck-modules-analysis hidden><p data-deck-modules-analysis-stale hidden>Cards changed since this analysis.</p><p data-deck-modules-core-only hidden></p><a data-deck-modules-manabase-handoff hidden></a><p data-deck-modules-handoff-note></p><span data-deck-modules-analysis-health></span><span data-deck-modules-analysis-lands></span><span data-deck-modules-analysis-target></span><span data-deck-modules-analysis-land-delta></span><span data-deck-modules-analysis-ramp></span><span data-deck-modules-analysis-hardtocast></span><table><tbody data-deck-modules-analysis-colors></tbody></table><div data-deck-modules-signals hidden><span data-deck-modules-bracket></span><span data-deck-modules-gamechanger-count></span><span data-deck-modules-permanent-fast-mana-count></span><ul data-deck-modules-gamechangers></ul><span data-deck-modules-combo-evidence></span><p data-deck-modules-provisional role="status" hidden>Combo evidence unavailable; bracket may be higher.</p><table data-deck-modules-interactions-table><tbody data-deck-modules-interactions></tbody></table><p data-deck-modules-interactions-unavailable hidden></p></div><div data-deck-modules-disclosure hidden><span data-deck-modules-declared-profile></span><p data-deck-modules-declared-plan></p><p data-deck-modules-profile-note hidden></p></div></section>
   <section data-deck-modules-comparison hidden><select data-deck-modules-compare-reference></select><select data-deck-modules-compare-other></select><button data-deck-modules-compare disabled>Compare</button><p data-deck-modules-comparison-message></p><table data-deck-modules-comparison-table><thead data-deck-modules-comparison-head></thead><tbody data-deck-modules-comparison-body></tbody></table></section>
 </main>`;
 
@@ -3029,9 +3029,59 @@ describe('DeckFlowDeckModules', () => {
         expect(() => deckModulesApi().initialize()).not.toThrow(); expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis]')!.hidden).toBe(true);
     });
 
+    it.each([
+        { status: 'Unavailable', label: 'Unavailable', provisional: true, bracket: 3, fastManaCount: 0 },
+        { status: 'Unavailable', label: 'Unavailable', provisional: false, bracket: 4, fastManaCount: 1 },
+        { status: 'CheckedNone', label: 'Checked, none found', provisional: false, bracket: 4, fastManaCount: 1 },
+        { status: 'Found', label: 'Found', provisional: false, bracket: 4, fastManaCount: 1 },
+    ])('initialize_CommanderSignals_RendersCountsAndEvidence ($status, provisional=$provisional)', async ({ status, label, provisional, bracket, fastManaCount }) => {
+        const gameChangers = fastManaCount ? ['Cyclonic Rift', 'Mana Vault'] : ['Cyclonic Rift'];
+        const signals = {
+            bracketNumber: bracket, gameChangers, gameChangerCount: gameChangers.length,
+            permanentFastManaGameChangerCount: fastManaCount, massLandDenialCards: [], extraTurnCards: [],
+            comboEvidenceStatus: status, isProvisional: provisional, floorReasonCodes: [],
+            rulesetId: 'commander-2026-12-14', rulesetEffectiveDate: '2026-12-14',
+            interactionAttributionAvailable: false, interactionsByModule: [], declared: null,
+        };
+        vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({
+            ok: true,
+            json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: { ...analysis, signals } } : imported,
+        })));
+
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
+
+        expect(document.querySelector('[data-deck-modules-bracket]')?.textContent).toBe(`Bracket ${bracket}`);
+        expect(document.querySelector('[data-deck-modules-gamechanger-count]')?.textContent).toBe(String(gameChangers.length));
+        expect(document.querySelector('[data-deck-modules-permanent-fast-mana-count]')?.textContent).toBe(String(fastManaCount));
+        expect(document.querySelector('[data-deck-modules-combo-evidence]')?.textContent).toBe(label);
+        const note = document.querySelector<HTMLElement>('[data-deck-modules-provisional]')!;
+        expect(note.hidden).toBe(!provisional);
+        expect(note.textContent).toBe('Combo evidence unavailable; bracket may be higher.');
+    });
+
+    it('initialize_LegacySignalSnapshot_DiscardsCachedAnalysisAndKeepsDraft', async () => {
+        deckModulesApi().initialize(); await importDraft(); addTwoAlternatives();
+        const key = 'deckflow.deck-modules.v1';
+        const stored = JSON.parse(window.sessionStorage.getItem(key)!);
+        const alternativeId = stored.selectedAlternativeId;
+        const legacyAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: ['Mana Vault'] } };
+        stored.analysis = legacyAnalysis;
+        stored.analysisKey = 'legacy-analysis-key';
+        stored.comparisonAnalyses = { [alternativeId]: { analysis: legacyAnalysis, analysisKey: 'legacy-analysis-key' } };
+        window.sessionStorage.setItem(key, JSON.stringify(stored));
+
+        deckModulesApi().initialize();
+
+        expect(document.querySelector<HTMLElement>('[data-deck-modules-analysis]')?.hidden).toBe(true);
+        const restored = JSON.parse(window.sessionStorage.getItem(key)!);
+        expect(restored.alternatives.some((alternative: { id: string }) => alternative.id === alternativeId)).toBe(true);
+        expect(restored.analysisKey).toBeUndefined();
+        expect(restored.comparisonAnalyses[alternativeId]).toBeUndefined();
+    });
+
     it('initialize_DeclaredPlayPlan_RendersAngleBracketsAsText', async () => {
         const playPlan = 'Win with <b>combat</b>.';
-        const declaredAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], massLandDenialCards: [], extraTurnCards: [], comboDetectionAvailable: false, catalogEffectiveDate: '2026-09-01', interactionAttributionAvailable: false, interactionsByModule: [], declared: { profile: 'Bracket 4 High Power', playPlan, isDeclared: true, profileDisagreementNote: null } } };
+        const declaredAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], gameChangerCount: 0, permanentFastManaGameChangerCount: 0, massLandDenialCards: [], extraTurnCards: [], comboEvidenceStatus: 'Unavailable', isProvisional: false, floorReasonCodes: [], rulesetId: 'commander-2026-12-14', rulesetEffectiveDate: '2026-12-14', interactionAttributionAvailable: false, interactionsByModule: [], declared: { profile: 'Bracket 4 High Power', playPlan, isDeclared: true, profileDisagreementNote: null } } };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: declaredAnalysis } : imported })));
 
         deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
@@ -3041,7 +3091,7 @@ describe('DeckFlowDeckModules', () => {
     });
 
     it('initialize_InteractionAttributionUnavailable_ShowsUnavailableLineAndHidesTable', async () => {
-        const unavailableAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], massLandDenialCards: [], extraTurnCards: [], comboDetectionAvailable: false, catalogEffectiveDate: '2026-09-01', interactionAttributionAvailable: false, interactionsByModule: [], declared: null } };
+        const unavailableAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], gameChangerCount: 0, permanentFastManaGameChangerCount: 0, massLandDenialCards: [], extraTurnCards: [], comboEvidenceStatus: 'Unavailable', isProvisional: false, floorReasonCodes: [], rulesetId: 'commander-2026-12-14', rulesetEffectiveDate: '2026-12-14', interactionAttributionAvailable: false, interactionsByModule: [], declared: null } };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: unavailableAnalysis } : imported })));
 
         deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();
@@ -3057,7 +3107,7 @@ describe('DeckFlowDeckModules', () => {
         // children instead. The outer hook is now data-deck-modules-interactions-table, so the
         // attribute identifies exactly one element and the rows must land inside a surviving
         // <tbody>.
-        const availableAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], massLandDenialCards: [], extraTurnCards: [], comboDetectionAvailable: false, catalogEffectiveDate: '2026-09-01', interactionAttributionAvailable: true, interactionsByModule: [{ moduleName: 'Strategy', interactionCount: 2 }], declared: null } };
+        const availableAnalysis = { ...analysis, signals: { bracketNumber: 4, gameChangers: [], gameChangerCount: 0, permanentFastManaGameChangerCount: 0, massLandDenialCards: [], extraTurnCards: [], comboEvidenceStatus: 'Unavailable', isProvisional: false, floorReasonCodes: [], rulesetId: 'commander-2026-12-14', rulesetEffectiveDate: '2026-12-14', interactionAttributionAvailable: true, interactionsByModule: [{ moduleName: 'Strategy', interactionCount: 2 }], declared: null } };
         vi.stubGlobal('fetch', vi.fn().mockImplementation((url: string) => Promise.resolve({ ok: true, json: async () => url === '/deck-modules/analyze' ? { analysisKey: 'analysis-key', analysis: availableAnalysis } : imported })));
 
         deckModulesApi().initialize(); await importDraft(); addTwoAlternatives(); await analyzeDeck();

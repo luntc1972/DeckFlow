@@ -18,11 +18,17 @@ public sealed record ConfigurationModuleInteractionCount
 /// <summary>Bracket and Game Changer signals detected for one compiled configuration.</summary>
 public sealed record ConfigurationSignalSummary
 {
-    /// <summary>Gets the detected Commander bracket number.</summary>
+    /// <summary>Gets the minimum Commander bracket supported by the available evidence.</summary>
     public required int BracketNumber { get; init; }
 
     /// <summary>Gets catalogued Game Changers detected in the active deck.</summary>
     public IReadOnlyList<string> GameChangers { get; init; } = Array.Empty<string>();
+
+    /// <summary>Gets the total number of detected Game Changers.</summary>
+    public required int GameChangerCount { get; init; }
+
+    /// <summary>Gets the number of detected Permanent Fast Mana Game Changers.</summary>
+    public required int PermanentFastManaGameChangerCount { get; init; }
 
     /// <summary>Gets catalogued mass-land-denial cards detected in the active deck.</summary>
     public IReadOnlyList<string> MassLandDenialCards { get; init; } = Array.Empty<string>();
@@ -30,11 +36,20 @@ public sealed record ConfigurationSignalSummary
     /// <summary>Gets catalogued extra-turn cards detected in the active deck.</summary>
     public IReadOnlyList<string> ExtraTurnCards { get; init; } = Array.Empty<string>();
 
-    /// <summary>Gets whether two-card combo detection ran; false means detection did not run and must never render as no combos found.</summary>
-    public required bool ComboDetectionAvailable { get; init; }
+    /// <summary>Gets the Commander combo evidence status name.</summary>
+    public required string ComboEvidenceStatus { get; init; }
 
-    /// <summary>Gets the effective date of the catalog used for classification.</summary>
-    public required string CatalogEffectiveDate { get; init; }
+    /// <summary>Gets whether missing evidence could raise the bracket floor.</summary>
+    public required bool IsProvisional { get; init; }
+
+    /// <summary>Gets the constraint codes that set the bracket floor.</summary>
+    public IReadOnlyList<string> FloorReasonCodes { get; init; } = Array.Empty<string>();
+
+    /// <summary>Gets the identifier of the Commander ruleset used for assessment.</summary>
+    public required string RulesetId { get; init; }
+
+    /// <summary>Gets the ISO effective date of the Commander ruleset used for assessment.</summary>
+    public required string RulesetEffectiveDate { get; init; }
 
     /// <summary>Gets interaction counts for each module when analyzed spells were available.</summary>
     public IReadOnlyList<ConfigurationModuleInteractionCount> InteractionsByModule { get; init; } = Array.Empty<ConfigurationModuleInteractionCount>();

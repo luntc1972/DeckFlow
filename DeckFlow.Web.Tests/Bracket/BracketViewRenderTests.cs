@@ -215,6 +215,25 @@ public sealed class BracketViewRenderTests
         Assert.DoesNotContain("B2 allows up to 0 Game Changers", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RenderBracketViewAsync_NonzeroGameChangerCap_ShowsAllowanceInCut()
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Cyclonic Rift", "Rhystic Study", "Smothering Tithe", "The One Ring"],
+            CommanderComboEvidence.CheckedNone, targetTier: 3);
+        var model = new BracketViewModel
+        {
+            Assessment = assessment,
+            Tiers = Ruleset.Tiers,
+            RulesetEffectiveDate = Ruleset.EffectiveDate,
+            TargetBracketNumber = 3,
+        };
+
+        string html = await RenderBracketViewAsync(model);
+
+        Assert.Contains("B3 allows up to 3 Game Changers; you run 4.</li>", html, StringComparison.Ordinal);
+    }
+
     private static CommanderRuleset Ruleset { get; } = new EmbeddedCommanderRulesetProvider().Ruleset;
 
     private static async Task<string> RenderBracketViewAsync(BracketViewModel model)

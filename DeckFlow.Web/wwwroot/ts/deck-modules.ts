@@ -16,7 +16,7 @@ interface Window {
     // still type-checked; the no-AnalysisKey-on-this-record invariant is already enforced
     // server-side (see the record's remarks and the advisory tests), so it is simply omitted here
     // rather than declared and forbidden.
-    type ConfigurationAnalysisSnapshot = { manabaseHandoffKey?: string; configurationId?: string; configurationName?: string; analyzedCardCount?: number; landCount: number; targetLandCount: number; landDelta: number; health: string; rampSourceCount: number; hardToCastCount: number; isCoreOnly: boolean; attributedFindings: { displayColor: string; actualSources: number; requiredSources: number; deficit: number; drivingSpell: string; strength: 'None' | 'ModuleMembership' | 'NamedCard'; attributedCard?: string | null; attributedModule?: string | null; swapDirection?: 'added' | 'removed' | null }[]; unresolvedCardNames?: string[]; analysisNotice?: string | null; signals?: { bracketNumber: number; gameChangers: string[]; massLandDenialCards: string[]; extraTurnCards: string[]; comboDetectionAvailable: boolean; catalogEffectiveDate: string; interactionAttributionAvailable: boolean; interactionsByModule: { moduleName: string; interactionCount: number }[]; declared: { profile: string; playPlan: string; isDeclared: boolean; profileDisagreementNote: string | null } | null } | null };
+    type ConfigurationAnalysisSnapshot = { manabaseHandoffKey?: string; configurationId?: string; configurationName?: string; analyzedCardCount?: number; landCount: number; targetLandCount: number; landDelta: number; health: string; rampSourceCount: number; hardToCastCount: number; isCoreOnly: boolean; attributedFindings: { displayColor: string; actualSources: number; requiredSources: number; deficit: number; drivingSpell: string; strength: 'None' | 'ModuleMembership' | 'NamedCard'; attributedCard?: string | null; attributedModule?: string | null; swapDirection?: 'added' | 'removed' | null }[]; unresolvedCardNames?: string[]; analysisNotice?: string | null; signals?: { bracketNumber: number; gameChangers: string[]; gameChangerCount: number; permanentFastManaGameChangerCount: number; massLandDenialCards: string[]; extraTurnCards: string[]; comboEvidenceStatus: 'Unavailable' | 'CheckedNone' | 'Found'; isProvisional: boolean; floorReasonCodes: string[]; rulesetId: string; rulesetEffectiveDate: string; interactionAttributionAvailable: boolean; interactionsByModule: { moduleName: string; interactionCount: number }[]; declared: { profile: string; playPlan: string; isDeclared: boolean; profileDisagreementNote: string | null } | null } | null };
     type Draft = { version: number; baselineToken: string; commandZone: Entry[]; baselineMainboardEntries: Entry[]; unassignedEntries: Entry[]; coreEntries: Entry[]; alternatives: Alternative[]; selectedAlternativeId: string; analysis?: ConfigurationAnalysisSnapshot; analysisKey?: string; analysisStale?: boolean; comparisonAnalyses?: Record<string, { analysis: ConfigurationAnalysisSnapshot; analysisKey: string }> };
     type ComparisonSide = { configurationId: string; analysisKey: string; analysis?: ConfigurationAnalysisSnapshot };
     type Panel = 'unassigned' | 'core' | 'strategy' | 'mana';
@@ -74,7 +74,28 @@ interface Window {
     };
     const save = () => { try { if (draft) sessionStorage.setItem(storageKey, JSON.stringify(draft)); } catch { /* Browser storage is optional. */ } };
     const clear = () => { try { sessionStorage.removeItem(storageKey); } catch { /* Browser storage is optional. */ } };
-    const restore = () => { try { const raw = sessionStorage.getItem(storageKey); if (!raw) return; const stored = JSON.parse(raw) as Draft; if (stored.version === version) draft = stored; } catch { /* Invalid session drafts are ignored. */ } };
+    const restore = () => {
+        try {
+            const raw = sessionStorage.getItem(storageKey);
+            if (!raw) return;
+            const stored = JSON.parse(raw) as Draft;
+            if (stored.version !== version) return;
+
+            const usesLegacySignals = (analysis?: ConfigurationAnalysisSnapshot) => analysis?.signals && !analysis.signals.rulesetId;
+            if (usesLegacySignals(stored.analysis)) {
+                delete stored.analysis;
+                delete stored.analysisKey;
+                delete stored.analysisStale;
+            }
+            const comparisons = stored.comparisonAnalyses;
+            if (comparisons) {
+                for (const [id, snapshot] of Object.entries(comparisons)) {
+                    if (usesLegacySignals(snapshot.analysis)) delete comparisons[id];
+                }
+            }
+            draft = stored;
+        } catch { /* Invalid session drafts are ignored. */ }
+    };
     const panelEntries = (panel: Panel): Entry[] => {
         const alternative = active();
         if (!draft || (panel === 'strategy' || panel === 'mana') && !alternative) return [];
@@ -831,7 +852,41 @@ interface Window {
     const copy = async () => {
         clearZone('actions');
         if (!compilation) return; try { await navigator.clipboard.writeText(buildExportText(compilation)); announce('Compilation copied.', 'actions'); } catch { announce('Copy failed; select the compiled list and copy it manually.', 'actions'); } };
-    const renderAnalysis = () => { const analysis = draft?.analysis; const panel = query<HTMLElement>('[data-deck-modules-analysis]'); if (panel) panel.hidden = !analysis; renderHandoff(); if (!analysis) return; const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-analysis-health]', analysis.health); set('[data-deck-modules-analysis-lands]', analysis.landCount); set('[data-deck-modules-analysis-target]', analysis.targetLandCount); set('[data-deck-modules-analysis-land-delta]', analysis.landDelta); set('[data-deck-modules-analysis-ramp]', analysis.rampSourceCount); set('[data-deck-modules-analysis-hardtocast]', analysis.hardToCastCount); const coreOnly = query<HTMLElement>('[data-deck-modules-core-only]'); if (coreOnly) { coreOnly.textContent = String(analysis.analysisNotice ?? ''); coreOnly.hidden = !analysis.analysisNotice; } const colors = query<HTMLTableSectionElement>('[data-deck-modules-analysis-colors]'); if (colors) { colors.replaceChildren(); analysis.attributedFindings.forEach(row => { const entry = document.createElement('tr'); addText(entry, 'th', row.displayColor); addText(entry, 'td', `${row.actualSources} / ${row.requiredSources}`); addText(entry, 'td', String(row.deficit)); const spell = addText(entry, 'td', row.drivingSpell); if (row.strength === 'NamedCard' && row.attributedCard && row.swapDirection) { const cause = addText(spell, 'span', `${row.swapDirection} ${row.attributedCard}`); cause.className = 'deck-modules__cause--named'; cause.dataset.deckModulesCause = 'named'; } else if (row.strength === 'ModuleMembership' && row.attributedModule) { const cause = addText(spell, 'span', `likely from ${row.attributedModule}`); cause.className = 'deck-modules__cause--inferred'; cause.dataset.deckModulesCause = 'inferred'; } colors.append(entry); }); } const signals = query<HTMLElement>('[data-deck-modules-signals]'); if (signals) { signals.hidden = !analysis.signals; if (analysis.signals) { set('[data-deck-modules-bracket]', `Bracket ${analysis.signals.bracketNumber}`); const gameChangers = query<HTMLUListElement>('[data-deck-modules-gamechangers]'); if (gameChangers) { gameChangers.replaceChildren(); analysis.signals.gameChangers.forEach(card => addText(gameChangers, 'li', card)); } set('[data-deck-modules-combo-availability]', analysis.signals.comboDetectionAvailable ? 'Two-card combo detection ran for this configuration.' : 'Two-card combo detection did not run for this configuration.'); const interactions = query<HTMLTableSectionElement>('[data-deck-modules-interactions]'); const interactionTable = interactions?.closest('table'); const unavailable = query<HTMLElement>('[data-deck-modules-interactions-unavailable]'); const available = analysis.signals.interactionAttributionAvailable; if (interactions) { interactions.replaceChildren(); if (available) analysis.signals.interactionsByModule.forEach(row => { const entry = document.createElement('tr'); addText(entry, 'th', row.moduleName); addText(entry, 'td', String(row.interactionCount)); interactions.append(entry); }); } if (interactionTable) interactionTable.hidden = !available; if (unavailable) unavailable.hidden = available; } } const disclosure = query<HTMLElement>('[data-deck-modules-disclosure]'); const declared = analysis.signals?.declared; if (disclosure) { disclosure.hidden = !declared; if (declared) { set('[data-deck-modules-declared-profile]', declared.profile); set('[data-deck-modules-declared-plan]', declared.playPlan); const profileNote = query<HTMLElement>('[data-deck-modules-profile-note]'); if (profileNote) { profileNote.textContent = declared.profileDisagreementNote ?? ''; profileNote.hidden = !declared.profileDisagreementNote; } } } const stale = query<HTMLElement>('[data-deck-modules-analysis-stale]'); if (stale) stale.hidden = !draft?.analysisStale; };
+    const renderAnalysis = () => { const analysis = draft?.analysis; const panel = query<HTMLElement>('[data-deck-modules-analysis]'); if (panel) panel.hidden = !analysis; renderHandoff(); if (!analysis) return; const set = (selector: string, value: unknown) => { const target = query<HTMLElement>(selector); if (target) target.textContent = String(value ?? ''); }; set('[data-deck-modules-analysis-health]', analysis.health); set('[data-deck-modules-analysis-lands]', analysis.landCount); set('[data-deck-modules-analysis-target]', analysis.targetLandCount); set('[data-deck-modules-analysis-land-delta]', analysis.landDelta); set('[data-deck-modules-analysis-ramp]', analysis.rampSourceCount); set('[data-deck-modules-analysis-hardtocast]', analysis.hardToCastCount); const coreOnly = query<HTMLElement>('[data-deck-modules-core-only]'); if (coreOnly) { coreOnly.textContent = String(analysis.analysisNotice ?? ''); coreOnly.hidden = !analysis.analysisNotice; } const colors = query<HTMLTableSectionElement>('[data-deck-modules-analysis-colors]'); if (colors) { colors.replaceChildren(); analysis.attributedFindings.forEach(row => { const entry = document.createElement('tr'); addText(entry, 'th', row.displayColor); addText(entry, 'td', `${row.actualSources} / ${row.requiredSources}`); addText(entry, 'td', String(row.deficit)); const spell = addText(entry, 'td', row.drivingSpell); if (row.strength === 'NamedCard' && row.attributedCard && row.swapDirection) { const cause = addText(spell, 'span', `${row.swapDirection} ${row.attributedCard}`); cause.className = 'deck-modules__cause--named'; cause.dataset.deckModulesCause = 'named'; } else if (row.strength === 'ModuleMembership' && row.attributedModule) { const cause = addText(spell, 'span', `likely from ${row.attributedModule}`); cause.className = 'deck-modules__cause--inferred'; cause.dataset.deckModulesCause = 'inferred'; } colors.append(entry); }); }
+        const signals = query<HTMLElement>('[data-deck-modules-signals]');
+        if (signals) signals.hidden = !analysis.signals;
+        if (signals && analysis.signals) {
+            const summary = analysis.signals;
+            set('[data-deck-modules-bracket]', `Bracket ${summary.bracketNumber}`);
+            set('[data-deck-modules-gamechanger-count]', summary.gameChangerCount);
+            set('[data-deck-modules-permanent-fast-mana-count]', summary.permanentFastManaGameChangerCount);
+            const gameChangers = query<HTMLUListElement>('[data-deck-modules-gamechangers]');
+            if (gameChangers) {
+                gameChangers.replaceChildren();
+                summary.gameChangers.forEach(card => addText(gameChangers, 'li', card));
+            }
+            const evidenceLabels = { Unavailable: 'Unavailable', CheckedNone: 'Checked, none found', Found: 'Found' };
+            set('[data-deck-modules-combo-evidence]', evidenceLabels[summary.comboEvidenceStatus]);
+            const provisional = query<HTMLElement>('[data-deck-modules-provisional]');
+            if (provisional) provisional.hidden = !summary.isProvisional;
+
+            const interactions = query<HTMLTableSectionElement>('[data-deck-modules-interactions]');
+            const interactionTable = interactions?.closest('table');
+            const unavailable = query<HTMLElement>('[data-deck-modules-interactions-unavailable]');
+            const available = summary.interactionAttributionAvailable;
+            if (interactions) {
+                interactions.replaceChildren();
+                if (available) summary.interactionsByModule.forEach(row => {
+                    const entry = document.createElement('tr');
+                    addText(entry, 'th', row.moduleName);
+                    addText(entry, 'td', String(row.interactionCount));
+                    interactions.append(entry);
+                });
+            }
+            if (interactionTable) interactionTable.hidden = !available;
+            if (unavailable) unavailable.hidden = available;
+        }
+        const disclosure = query<HTMLElement>('[data-deck-modules-disclosure]'); const declared = analysis.signals?.declared; if (disclosure) { disclosure.hidden = !declared; if (declared) { set('[data-deck-modules-declared-profile]', declared.profile); set('[data-deck-modules-declared-plan]', declared.playPlan); const profileNote = query<HTMLElement>('[data-deck-modules-profile-note]'); if (profileNote) { profileNote.textContent = declared.profileDisagreementNote ?? ''; profileNote.hidden = !declared.profileDisagreementNote; } } } const stale = query<HTMLElement>('[data-deck-modules-analysis-stale]'); if (stale) stale.hidden = !draft?.analysisStale; };
     const analyze = async () => {
         clearZone('actions');
         if (!draft || !balanced() || analyzing) return;
