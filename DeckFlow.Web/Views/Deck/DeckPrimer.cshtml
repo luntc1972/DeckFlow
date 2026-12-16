@@ -12,7 +12,7 @@
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
     var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
     var selectedBracket = DeckFlow.Web.Models.CommanderBracketCatalog.Find(Model.Request.TargetCommanderBracket)
-        ?? DeckFlow.Web.Models.CommanderBracketCatalog.Find("Optimized")
+        ?? DeckFlow.Web.Models.CommanderBracketCatalog.FindByNumber(4)
         ?? commanderBrackets.First();
     var selectedSectionIds = Model.Request.SelectedSectionIds.Count > 0
         ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value)
