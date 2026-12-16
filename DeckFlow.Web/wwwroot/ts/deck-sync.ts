@@ -866,11 +866,20 @@ const restoreFormFields = (form: HTMLFormElement, data: Record<string, string[]>
       return;
     }
 
-    if (element instanceof HTMLSelectElement && element.multiple) {
-      Array.from(element.options).forEach(option => {
-        option.selected = values.includes(option.value);
-      });
-      return;
+    if (element instanceof HTMLSelectElement) {
+      const options = Array.from(element.options);
+      if (element.multiple) {
+        if (options.some(option => values.includes(option.value))) {
+          options.forEach(option => {
+            option.selected = values.includes(option.value);
+          });
+        }
+        return;
+      }
+
+      if (!options.some(option => option.value === values[0])) {
+        return;
+      }
     }
 
     element.value = values[0];
