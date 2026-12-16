@@ -8,6 +8,10 @@
 @{
     ViewData["Title"] = "Generate an MTG Commander Deck Primer";
     ViewData["Description"] = "Build a primer for your Commander deck — strategy, lines, and key combos — as a one-paste ChatGPT prompt.";
+    var stalePromptRuleset = Model.StalePromptRuleset;
+    var promptCopyDisabled = stalePromptRuleset is not null;
+    var promptCopyDisabledTitle = promptCopyDisabled ? "Regenerate before copying the prompt." : null;
+    var promptCopyDescription = promptCopyDisabled ? "stale-prompt-ruleset" : null;
     var aiPlatform = AiPlatform.Normalize(Model.Request.TargetAiPlatform);
     var platformList = AiPlatformCopy.PlatformList(AiPlatformOptionsAccessor.Value.GeminiEnabled);
     var commanderBrackets = DeckFlow.Web.Models.CommanderBracketCatalog.Options;
@@ -54,6 +58,11 @@
 @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
 {
     <div class="error-banner" role="alert">@Model.ErrorMessage</div>
+}
+
+@if (stalePromptRuleset is not null)
+{
+    <div id="stale-prompt-ruleset" class="warning-banner" role="status">@stalePromptRuleset.Message</div>
 }
 
 <div class="info-banner">
@@ -359,7 +368,9 @@
                         }
                     </div>
                     <div class="panel-heading__actions">
-                        <button type="button" class="copy-button" data-copy-target="primer-output">Copy</button>
+                        <button type="button" class="copy-button" data-copy-target="primer-output"
+                                disabled="@promptCopyDisabled" title="@promptCopyDisabledTitle"
+                                aria-describedby="@promptCopyDescription">Copy</button>
                         <button type="button" class="copy-button" data-expand-target="primer-output" aria-expanded="false">Expand</button>
                     </div>
                 </div>

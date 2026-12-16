@@ -6,6 +6,11 @@ namespace DeckFlow.Web.Models;
 public sealed class DeckComparisonViewModel
 {
     /// <summary>
+    /// Gets the ruleset mismatch for restored prompt text that must be regenerated before copying.
+    /// </summary>
+    public StalePromptRuleset? StalePromptRuleset { get; init; }
+
+    /// <summary>
     /// Gets the display-ready statistical comparison table.
     /// </summary>
     public DeckComparisonStatTable? StatTable { get; init; }

@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using System.Threading.Tasks;
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Reporting;
 using DeckFlow.Web.Infrastructure;
@@ -25,6 +26,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
     private readonly IMetaGapService _metaGapService;
     private readonly PacketSessionCache _packetCache;
     private readonly ILogger<DeckPacketController> _logger;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IFeatureFlagCache? _flagCache;
     private readonly ICardSearchService? _cardSearchService;
 
@@ -38,7 +40,8 @@ public sealed class DeckPacketController : DeckToolControllerBase
         PacketSessionCache packetCache,
         ILogger<DeckPacketController> logger,
         IFeatureFlagCache? flagCache = null,
-        ICardSearchService? cardSearchService = null)
+        ICardSearchService? cardSearchService = null,
+        ICommanderRulesetProvider? rulesetProvider = null)
     {
         ArgumentNullException.ThrowIfNull(deckAnalysisPacketService);
         ArgumentNullException.ThrowIfNull(deckComparisonService);
@@ -51,6 +54,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
         _metaGapService = metaGapService;
         _packetCache = packetCache;
         _logger = logger;
+        _rulesetProvider = rulesetProvider ?? new EmbeddedCommanderRulesetProvider();
         _flagCache = flagCache;
         _cardSearchService = cardSearchService;
     }
@@ -701,6 +705,7 @@ public sealed class DeckPacketController : DeckToolControllerBase
                 DeckBListText = restored.DeckBListText,
                 DeckAComboText = restored.DeckAComboText,
                 DeckBComboText = restored.DeckBComboText,
+                StalePromptRuleset = StalePromptRuleset.Detect(request.CommanderRulesetId, _rulesetProvider.Ruleset.RulesetId),
                 ComparisonContextText = restored.ComparisonContextText,
                 ComparisonPromptText = restored.ComparisonPromptText,
                 ComparisonSchemaJson = restored.ComparisonSchemaJson,

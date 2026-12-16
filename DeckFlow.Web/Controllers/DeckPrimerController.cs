@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Net;
 using System.Threading.Tasks;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -17,6 +18,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
     private readonly IDeckPrimerPacketService _deckPrimerPacketService;
     private readonly PacketSessionCache _packetCache;
     private readonly ILogger<DeckPrimerController> _logger;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IFeatureFlagCache? _flagCache;
 
     /// <summary>
@@ -26,7 +28,8 @@ public sealed class DeckPrimerController : DeckToolControllerBase
         IDeckPrimerPacketService deckPrimerPacketService,
         PacketSessionCache packetCache,
         ILogger<DeckPrimerController> logger,
-        IFeatureFlagCache? flagCache = null)
+        IFeatureFlagCache? flagCache = null,
+        ICommanderRulesetProvider? rulesetProvider = null)
     {
         ArgumentNullException.ThrowIfNull(deckPrimerPacketService);
         ArgumentNullException.ThrowIfNull(packetCache);
@@ -35,6 +38,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
         _deckPrimerPacketService = deckPrimerPacketService;
         _packetCache = packetCache;
         _logger = logger;
+        _rulesetProvider = rulesetProvider ?? new EmbeddedCommanderRulesetProvider();
         _flagCache = flagCache;
     }
 
@@ -306,6 +310,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 Request = request,
                 InputSummary = restore.InputSummary,
                 ImportWarning = bracketNotice,
+                StalePromptRuleset = StalePromptRuleset.Detect(restore.CommanderRulesetId, _rulesetProvider.Ruleset.RulesetId),
                 PrimerPromptText = restoredPrimerPromptText,
                 StaleDetectionEnabled = true,
                 GeneratedPrimerHash = restore.GeneratedPrimerHash,

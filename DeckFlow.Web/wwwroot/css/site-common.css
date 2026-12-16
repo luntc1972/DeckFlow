@@ -400,6 +400,15 @@ summary:focus-visible,
   flex-shrink: 0;
 }
 
+.copy-button:disabled[aria-describedby="stale-prompt-ruleset"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.copy-button:disabled[aria-describedby="stale-prompt-ruleset"]:hover {
+  background: var(--accent);
+}
+
 .run-button:disabled,
 .run-button[aria-disabled="true"],
 .clear-cache-button:disabled,

@@ -6,6 +6,11 @@ namespace DeckFlow.Web.Models;
 public sealed class DeckPrimerViewModel
 {
     /// <summary>
+    /// Gets the ruleset mismatch for restored prompt text that must be regenerated before copying.
+    /// </summary>
+    public StalePromptRuleset? StalePromptRuleset { get; init; }
+
+    /// <summary>
     /// Gets the active tab for the shared deck tool navigation.
     /// </summary>
     public DeckPageTab ActiveTab { get; init; } = DeckPageTab.DeckPrimer;
