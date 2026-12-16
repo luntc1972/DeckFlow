@@ -23,7 +23,7 @@ internal sealed class AgentCastabilityGoalProducer(
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
         AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
-        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken) =>
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken = default) =>
         MeasureAsync(state, baseline, candidate, goalIndexes,
             new AgentObservationRequestBudget(transportHandlerFactory, AgentCostTable.MaxDeckToolNestedRequests), cancellationToken);
 
@@ -62,7 +62,7 @@ internal sealed class AgentCastabilityGoalProducer(
                     {
                         if (row is { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } fact })
                         {
-                            pinned.Castability.TryAdd(id, fact);
+                            pinned.TryPinCastability(id, fact);
                         }
                     }
                 }
@@ -120,11 +120,11 @@ internal sealed class AgentCastabilityGoalProducer(
                                 continue;
                             }
 
-                            pinned.Castability.TryAdd(id, fact);
+                            pinned.TryPinCastability(id, fact);
                             if (exact is not null && exact.Cards.TryGetValue(id, out var card)
                                 && cardNames.TryGetValue(id, out var name))
                             {
-                                pinned.RoleCount.TryAdd(id, card with { Name = name });
+                                pinned.TryPinRoleCount(id, card with { Name = name });
                             }
                         }
                     }
@@ -137,8 +137,7 @@ internal sealed class AgentCastabilityGoalProducer(
                 return Omit(lookupOmission);
             }
 
-            var facts = ids.Where(id => pinnedFacts.Castability.GetValueOrDefault(id) is not null)
-                .ToDictionary(id => id, id => pinnedFacts.Castability[id]!);
+            var facts = ids.Where(pinnedFacts.Castability.ContainsKey).ToDictionary(id => id, id => pinnedFacts.Castability[id]);
             if (ids.Any(id => !facts.ContainsKey(id)))
             {
                 return Omit("Castability card facts incomplete.");

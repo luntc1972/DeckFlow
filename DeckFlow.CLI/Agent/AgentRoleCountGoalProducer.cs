@@ -27,7 +27,7 @@ internal sealed class AgentRoleCountGoalProducer(
     /// <inheritdoc />
     public Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
         AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
-        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken) =>
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken = default) =>
         MeasureAsync(state, baseline, candidate, goalIndexes,
             new AgentObservationRequestBudget(transportHandlerFactory, AgentCostTable.MaxDeckToolNestedRequests), cancellationToken);
 
@@ -130,7 +130,7 @@ internal sealed class AgentRoleCountGoalProducer(
                     var name = CutLabCardNames.Normalize(poolCard.Name);
                     if (resolvedByName.TryGetValue(name, out var card))
                     {
-                        pinned.RoleCount.TryAdd(id, card);
+                        pinned.TryPinRoleCount(id, card);
                     }
                     else if (missingNames?.Contains(name) == true)
                     {
@@ -145,7 +145,7 @@ internal sealed class AgentRoleCountGoalProducer(
                 var poolKey = CutLabResolvedCardCache.ComputePoolKey(cards);
                 var resolved = pool.Keys.Select(id => pinned.RoleCount.GetValueOrDefault(id))
                     .OfType<ScryfallCardData>().ToArray();
-                var unresolved = pool.Where(entry => pinned.RoleCount.GetValueOrDefault(entry.Key) is null)
+                var unresolved = pool.Where(entry => !pinned.RoleCount.ContainsKey(entry.Key))
                     .Select(entry => entry.Value.Name).ToArray();
                 // Why: Use the winning facts; unresolved names have already had their lookup opportunity.
                 cache.Set(poolKey, resolved, unresolved);

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using DeckFlow.Core.Manabase;
 
 namespace DeckFlow.Core.Agent;
 
@@ -41,12 +40,12 @@ public sealed partial class AgentRunStore
             var changed = false;
             foreach (var (id, fact) in facts.Castability)
             {
-                changed |= latest.Castability.TryAdd(id, fact);
+                changed |= latest.TryPinCastability(id, fact);
             }
 
             foreach (var (id, fact) in facts.RoleCount)
             {
-                changed |= latest.RoleCount.TryAdd(id, fact);
+                changed |= latest.TryPinRoleCount(id, fact);
             }
 
             if (changed)
@@ -59,25 +58,10 @@ public sealed partial class AgentRunStore
 
         return (result, merged);
 
-        AgentPinnedGoalFacts ReadFacts(bool exists)
-        {
-            var loaded = exists
-                ? JsonSerializer.Deserialize<AgentPinnedGoalFacts>(File.ReadAllBytes(path), JsonOptions)
-                    ?? throw new StoreException(AgentErrorCode.StateCorrupt)
-                : new AgentPinnedGoalFacts();
-            // Why: Older snapshots recorded null lookup results that should be retried.
-            foreach (var id in loaded.Castability.Where(entry => entry.Value is null).Select(entry => entry.Key).ToArray())
-            {
-                loaded.Castability.Remove(id);
-            }
-
-            foreach (var id in loaded.RoleCount.Where(entry => entry.Value is null).Select(entry => entry.Key).ToArray())
-            {
-                loaded.RoleCount.Remove(id);
-            }
-
-            return loaded;
-        }
+        AgentPinnedGoalFacts ReadFacts(bool exists) => exists
+            ? JsonSerializer.Deserialize<AgentPinnedGoalFacts>(File.ReadAllBytes(path), JsonOptions)
+                ?? throw new StoreException(AgentErrorCode.StateCorrupt)
+            : new AgentPinnedGoalFacts();
     }
 
     private async Task<TResult> WithGoalFactsLockAsync<TResult>(
@@ -109,14 +93,4 @@ public sealed partial class AgentRunStore
             }
         }
     }
-}
-
-/// <summary>Card fact projections pinned for goal measurement in a single agent run.</summary>
-public sealed record AgentPinnedGoalFacts
-{
-    /// <summary>Facts for exact canonical printing IDs, including confirmed incomplete results.</summary>
-    public Dictionary<Guid, AgentCardFacts?> Castability { get; init; } = new();
-
-    /// <summary>Role-assignment facts keyed by canonical card ID, including confirmed misses.</summary>
-    public Dictionary<Guid, ScryfallCardData?> RoleCount { get; init; } = new();
 }

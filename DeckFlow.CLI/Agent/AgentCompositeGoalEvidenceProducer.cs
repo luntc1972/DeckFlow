@@ -14,7 +14,7 @@ internal sealed class AgentCompositeGoalEvidenceProducer(
     /// <inheritdoc />
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>>> MeasureAsync(
         AgentRunState state, AgentDeckRevision baseline, AgentDeckRevision candidate,
-        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken)
+        IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken = default)
     {
         var budget = new AgentObservationRequestBudget(transportHandlerFactory, AgentCostTable.MaxDeckToolNestedRequests);
         var casts = await castability.MeasureAsync(state, baseline, candidate, goalIndexes, budget, cancellationToken);
