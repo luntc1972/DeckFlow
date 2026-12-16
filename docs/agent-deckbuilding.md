@@ -1,0 +1,124 @@
+# Deckbuilding agent
+
+The DeckFlow `agent` command group works with an existing Commander deck. The user supplies the starting deck, goals, constraints, candidate pool, and budget. The agent gathers evidence and evaluates changes within that authorization. DeckFlow stores revisions and reports locally. The agent never publishes a deck.
+
+| Mode | Use it to |
+| --- | --- |
+| `Tune` | Refine a deck through small changes, such as swapping a high-cost spell for ramp from an approved pool. |
+| `Trim` | Cut an oversized list using removals from the original pool. Discovery is rejected before charging. |
+| `Analyze` | Diagnose and compare versions. Preview from the original or any stored analyze version, or compare against a version the user imported. Each preview or import creates a stored version without moving the current revision. Use `compare` for the report. Apply, rollback, and finish are unavailable in this mode. |
+
+Build mode, which starts a deck from scratch, is deferred and outside MVP A.
+
+## Set up a run
+
+Set `MTG_DATA_DIR` to an existing private data directory on a local fixed NTFS volume outside any Git worktree. The store keeps runs in its `agent-runs` subdirectory. Use the same data directory when you reopen the run. The `agent` group reads this environment variable. The options documented under [Agent CLI](../README.md#agent-cli) for the separate `tool` group do not configure an agent run.
+
+- For local knowledge, set the run spec's `knowledgeSource` to `Local` and put `category-knowledge.db` in the data directory.
+- For production knowledge, set `knowledgeSource` to `ProductionCategories` and authorize that provider in the run spec. Set `DECKFLOW_AGENT_API_KEY` in the environment. `DECKFLOW_AGENT_API_URL` defaults to `https://www.deckflow.gg` and accepts an absolute HTTP or HTTPS URL. Keep the key out of command arguments and committed files.
+
+Prepare a user-owned run spec and a separate budget JSON file. The run spec uses `schemaVersion: 1`. It identifies the `mode`, `commanders`, `initialDeck`, `canonicalCards`, and `knowledgeSource`. Seal any goals, constraints, card intents, tool settings, and provider permissions needed for the run. See the [run spec fields](../DeckFlow.CLI/Agent/AgentCommandRunSpec.cs). Keep the spec, budget, and authorization files in the private directory.
+
+Use `initialStrategy` to describe how the deck plans to play. For example, a ramp deck might aim to cast its commander early and preserve a named payoff package. Set measurable goals for the changes you want, and use constraints or required packages to protect cards that the strategy depends on. Preview also accepts `strategicAssessments` for qualitative judgments about the baseline and candidate. These are free and never count as measured success.
+
+- `OriginalOnly` is the default pool and the only pool for trim. It uses the initial deck as the pool.
+- `ApprovedList` uses the user-supplied `approvedPool` and requires a nonempty list.
+- `AllLegal` requires explicit user approval through `approveAllLegal`. Legality, constraints, and batch limits still apply.
+
+Initialize from the repository root as the user. Save the returned run ID and initial revision ID.
+
+```bash
+dotnet run --project DeckFlow.CLI -- agent init "$SPEC" "$BUDGET"
+dotnet run --project DeckFlow.CLI -- agent status "$RUN_ID"
+```
+
+## Run commands
+
+Run these commands from the repository root. Set shell variables to the IDs returned by the CLI, and to local paths for the inputs. Use nonempty GUIDs in hyphenated form for run and revision IDs. Apply and reject use the preview ID returned by preview.
+
+```bash
+dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" cutlab
+dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" goldfish
+dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" commander-categories --revision "$REVISION_ID"
+dotnet run --project DeckFlow.CLI -- agent discover "$RUN_ID" "$REVISION_ID" --role ramp
+dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" diff --against "$OTHER_REVISION_ID"
+dotnet run --project DeckFlow.CLI -- agent preview "$RUN_ID" < "$CHANGE_FILE"
+dotnet run --project DeckFlow.CLI -- agent apply "$RUN_ID" "$PREVIEW_ID"
+dotnet run --project DeckFlow.CLI -- agent reject "$RUN_ID" "$PREVIEW_ID" "Preserve the current ramp package."
+dotnet run --project DeckFlow.CLI -- agent rollback "$RUN_ID" "$CURRENT_REVISION_ID" "$ANCESTOR_REVISION_ID"
+dotnet run --project DeckFlow.CLI -- agent finish "$RUN_ID"
+dotnet run --project DeckFlow.CLI -- agent import "$RUN_ID" --authorization "$AUTH_FILE" < "$DECK_FILE"
+dotnet run --project DeckFlow.CLI -- agent compare "$RUN_ID"
+```
+
+Observe the current revision in tune and trim. Analyze can observe the initial revision or any indexed version. Use `--role` only for discovery and `--against` only for the `compare` and `diff` observation tools. The standalone analyze `agent compare` reads stored evidence. It is separate from the charged `agent observe … compare` tool. See the [command reference](../agent-skills/deckflow-agent/references/commands.md) for all tools and options.
+
+Preview reads a JSON object on standard input with `baseRevisionId`, `adds`, and `removes`. Use the current revision as the base in tune and trim. Each add or removal identifies a `cardId`, positive `quantity`, and `zone`. Use an empty array when there are no entries on one side. For a trim run, preview a cut and review the validation, measured goals, and impact on the strategy before applying. For a tune run, compare alternative swaps and use a new preview after the base revision changes. Successful command execution can still yield an ineligible candidate. Read its evaluation before applying.
+
+Rollback takes the expected current revision and an ancestor to restore. A user can supply `--authorization "$AUTH_FILE"` for authorized local rollback. Finish selects from stored evaluations and returns the selected deck and applied revision history.
+
+Only the user may import. Run import outside the supervised session. Supply a JSON deck on standard input with `schemaVersion: 1`, `commanders`, and `cards`. Each commander or card entry has an exact canonical `name` and a `quantity`. Include all sealed commanders. The authorization file contains `schemaVersion: 1`, the target `runId`, and `contentHash`, the lowercase SHA-256 of the exact bytes sent on standard input. The [import reference](../agent-skills/deckflow-agent/references/commands.md#import-standard-input-and-authorization) shows the format.
+
+## Privacy and provider access
+
+The run seals the allowed providers and data types. Local knowledge reads category data from disk. Local knowledge can still be used alongside authorized network calls.
+
+| Provider | What can leave the machine |
+| --- | --- |
+| Scryfall | Authorized discovery sends card queries. Card resolution and fact lookups can send card IDs or names. |
+| Commander Spellbook | Authorized combo observations can send deck card names. Spellbook observations also require Scryfall card-name permission. |
+| DeckFlow production API | Production knowledge calls can send commander names or card names, depending on the tool, along with the API credential. |
+| EDHREC, EDHTop16, Scryfall Tagger | Sealed deck tools suppress these lookups locally and can report the resulting evidence gaps. |
+
+Run authorization files and budget files are user inputs. Observe only the deck and tools needed for the run. Observations consume budget even on cache hits and can stay charged after a provider failure.
+
+## Budget, status, and recovery
+
+The user supplies the budget at init. For example, a budget file can contain the following limits.
+
+```json
+{
+  "observations": 8,
+  "proposals": 4,
+  "acceptedRevisions": 2,
+  "durationMinutes": 30
+}
+```
+
+The run seals the limits and deadline. `status` reports usage, remaining capacity, exhausted counters, the current revision, and observation health.
+
+| Counter | How it is used |
+| --- | --- |
+| `Observations` | An observation costs one. Automatic goal measurement spends one total for the baseline and candidate when capacity and a producer are available. When measurement cannot run, affected goals can remain Unknown. |
+| `Proposals` | Each new preview or authorized import costs one. An identical stored preview can be replayed without another proposal. |
+| `AcceptedRevisions` | Apply needs capacity on this counter. Rollback does not refund it. |
+| `Duration` | Elapsed run time against the limit set by `durationMinutes`. |
+
+Check each counter. Preview and import can still run when Observations are exhausted if their other requirements hold. Apply can use an eligible stored preview with AcceptedRevisions capacity. The observation gate blocks new calls when any of the three count limits is exhausted.
+
+After an interruption, use `status` with the same run ID and data directory. Reopening discards incomplete temporary writes and checks the committed state. Earlier reservations stay charged. Read the current revision and counters before retrying a command. A corrupt committed state is reported as `StateCorrupt`.
+
+After deadline expiry, use only `status` and, in analyze mode, `compare` in the supervised session. Both read stored results and remain available after counter exhaustion. Outside that workflow, the CLI supports separately user-authorized local rollback after expiry. Tune and trim finish work from stored evidence and can still return a stored or eligible result.
+
+## Evidence and comparison
+
+Preview and user-authorized import attempt to measure sealed goals. DeckCount and RequiredPackage use built-in evaluation. RoleCount uses local category knowledge and Cut Lab's scorable roles, with the bundled Oracle-tag role index when the sealed flag enables it. With production category knowledge, RoleCount can be omitted because the producer cannot identify the knowledge snapshot. Castability uses card facts and `CastabilitySimulator` to estimate mean on-curve cast percentage for scorable spells. Deck validation uses card facts to check Commander legality, including the Commander ban ruleset.
+
+- A production knowledge 404 means the API or key is unavailable for that request. Leave affected evidence Unknown.
+- A complete empty HTTP 200 response is known empty. For a truncated response, the visible results are partial and required-goal evidence stays Unknown.
+- Cache hits are charged and provide no additional independent evidence. When a later measurement is omitted, the store reuses earlier available evidence only for an identical `DeckHash`. The analyze compare notice identifies the version, goal, original measurement time, and later omission reason.
+- Analyze compare reports the stored deck lists, lineage, validation failures, evidence gaps, and trade-offs. Report only the ordering the CLI supports. Unknown required goals can prevent ordering.
+
+Use `goldfish` only with valid sealed goldfish settings and an eligible analyze version. Use goldfish numbers only as context. Never use them to name a winner, claim a version is better, or give a significance verdict.
+
+## Supervised Claude Code session
+
+After init, launch from the repository root with the same data-directory environment.
+
+```bash
+bash agent-skills/deckflow-agent/launch.sh "$RUN_ID" --private-dir "$PRIVATE_DIR"
+```
+
+The launcher sets manual permission mode and loads the skill and run ID for that session. The generated rules allow the documented agent command prefixes. They deny init, import, authorization arguments, edits, writes, web search, web fetch, and direct access through the generated private-directory patterns. The user holds the private files and reviews commands outside the allowed prefixes. Keep approvals confined to permitted actions for the supplied run ID.
+
+These rules provide supervised permission controls. They do not provide an OS-level sandbox or enforce the run ID on an allowed prefix. Use `--dry-run` to inspect the generated settings without starting Claude. See the [runtime boundary](../agent-skills/deckflow-agent/references/runtime-boundary.md) for inherited settings, path restrictions, and WSL setup.

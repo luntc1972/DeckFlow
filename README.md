@@ -16,6 +16,7 @@ End-user documentation is served by the running web app at `/help` (feature guid
 - [Features](docs/features.md) — product highlights.
 - [Getting started](docs/getting-started.md) — setup, development, and deployment guidance.
 - [Deck analysis](docs/deck-analysis.md) — analysis workflows, question buckets, comparisons, and cEDH meta guidance.
+- [Deckbuilding agent](docs/agent-deckbuilding.md) — supervised Commander tuning, trimming, and analysis.
 - [Studio setup](DeckFlow.Studio/STUDIO-SETUP.md) — local-only content knowledge base and creator tools.
 - [Integrations](docs/integrations.md) — integrations, APIs, command-line, and browser extension guidance.
 - [Release notes](docs/release-notes.md) — release history.
@@ -52,6 +53,9 @@ These rules exist because breaking them produced silent, hard-to-report bugs. Th
 ---
 
 ## Agent CLI
+
+The [deckbuilding agent guide](docs/agent-deckbuilding.md) documents the
+`agent` command group for supervised Commander deck work.
 
 Run `dotnet run --project DeckFlow.CLI -- tool <name> [options]` to call a site
 service and print one JSON envelope. Run one tool command at a time.
