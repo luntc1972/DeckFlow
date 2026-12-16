@@ -208,7 +208,7 @@ public sealed class AgentCommandTests
     }
 
     [Fact]
-    public async Task Finish_AcceptedEditWithUnmetGoal_ReportsNoImprovementAmongEvaluated()
+    public async Task Finish_AcceptedEditWithUnmetGoal_RecordsNoStoppingReason()
     {
         using var run = new Fixture(complete: true, goals:
         [
@@ -245,7 +245,7 @@ public sealed class AgentCommandTests
 
         var data = AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish").GetProperty("data");
         Assert.True(data.GetProperty("ruleValid").GetBoolean());
-        Assert.Equal(nameof(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated), Text(data, "stoppingReason"));
+        Assert.Equal(JsonValueKind.Null, data.GetProperty("stoppingReason").ValueKind);
         Assert.False(data.GetProperty("strategicallyComplete").GetBoolean());
         Assert.Equal(candidate, data.GetProperty("selectedRevisionId").GetGuid());
         var unmet = Assert.Single(data.GetProperty("unmetRequirements").EnumerateArray());
@@ -259,7 +259,8 @@ public sealed class AgentCommandTests
         Assert.Null(blob.Error);
         var stored = blob.Value.Deserialize<AgentEvaluationResult>(AgentCommandJson.Stored);
         Assert.NotNull(stored);
-        Assert.Equal(AgentEvaluationStoppingReason.NoImprovementAmongEvaluated, stored.StoppingReason);
+        Assert.Null(stored.StoppingReason);
+        Assert.Null(Require(run.Store.BuildOutcome(run.RunId)).StoppingReason);
     }
 
     [Fact]
