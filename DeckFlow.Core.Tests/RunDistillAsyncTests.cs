@@ -53,12 +53,13 @@ public sealed class RunDistillAsyncTests : IDisposable
             [
                 new TagWrite(1, ContentTagDimension.Archetype, "combo"),
                 new TagWrite(1, ContentTagDimension.Bracket, "cEDH"),
+                new TagWrite(1, ContentTagDimension.Bracket, "Unlimited"),
                 new TagWrite(1, ContentTagDimension.CardCategory, "win-cons"),
             ],
             videoStore.Tags);
         var row = Assert.Single(LastRunIndexStore!.Rows);
         Assert.Equal(["combo"], row.ArchetypeTags);
-        Assert.Equal(["cEDH"], row.BracketTags);
+        Assert.Equal(["cEDH", "Unlimited"], row.BracketTags);
         Assert.Equal(["win-cons"], row.CardCategoryTags);
         Assert.Equal(3, LastLogger!.Entries.Count(logEntry => logEntry.Level == LogLevel.Warning
             && logEntry.Message.Contains("dropped out-of-vocab tag", StringComparison.Ordinal)));

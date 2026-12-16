@@ -62,7 +62,7 @@ public sealed class ContentTagVocabularyTests
             .Select(tier => tier.Name)
             .Append("cEDH");
 
-        Assert.Equal(expected, ContentTagVocabulary.Brackets);
+        Assert.True(ContentTagVocabulary.Brackets.SetEquals(expected));
     }
 
     [Theory]
