@@ -54,6 +54,12 @@ public static class AgentRunInitializer
             return Reject(AgentErrorCode.InvalidRunInput);
         }
 
+        // Why: Build is deferred until the pre.build gate is approved.
+        if (request.Mode == AgentMode.Build)
+        {
+            return Reject(AgentErrorCode.UnsupportedMode);
+        }
+
         if (HasInvalidQuantities(request.InitialDeck) || HasInvalidQuantities(request.ApprovedPool)
             || request.Constraints.LockedCards.Any(entry => entry.Quantity <= 0)
             || request.Constraints.LockedCards.GroupBy(entry => (entry.CardId, entry.Zone))
@@ -138,7 +144,6 @@ public static class AgentRunInitializer
         {
             AgentMode.Trim => new AgentBatchLimits { Removes = 15 },
             AgentMode.Tune or AgentMode.Analyze => new AgentBatchLimits { Adds = 5, Removes = 5 },
-            AgentMode.Build => new AgentBatchLimits { Adds = 25 },
             _ => throw new ArgumentOutOfRangeException(nameof(request))
         });
         if (limits.Adds < 0 || limits.Removes < 0 || (request.Mode == AgentMode.Trim && limits.Adds != 0))

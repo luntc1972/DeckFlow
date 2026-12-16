@@ -153,5 +153,8 @@ public enum AgentErrorCode
     ImportCommanderMismatch = 48,
 
     /// <summary>A RoleCount goal names a subject outside the configured role keys.</summary>
-    UnsupportedRoleCountSubject = 49
+    UnsupportedRoleCountSubject = 49,
+
+    /// <summary>The requested run mode is unavailable.</summary>
+    UnsupportedMode = 50
 }

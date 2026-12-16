@@ -350,6 +350,15 @@ public sealed class AgentRunContractTests
     }
 
     [Fact]
+    public void Initialize_BuildMode_RejectsUnsupportedMode()
+    {
+        var result = Init(Request() with { Mode = AgentMode.Build });
+
+        Assert.Null(result.Spec);
+        Assert.Equal("UnsupportedMode", result.Error?.ToString());
+    }
+
+    [Fact]
     public void CostTable_NestedRequestCap_FailsCharged()
     {
         var allowed = AgentCostTable.Observation(4);
