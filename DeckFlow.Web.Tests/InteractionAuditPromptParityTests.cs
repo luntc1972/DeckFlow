@@ -2,6 +2,7 @@
 // each concrete variant directly without a shared helper and proves Gemini is covered too.
 // INTERACT-03: the interaction audit block must appear in all three paste artifacts, and the
 // flag-OFF (null interactionAuditText) path must stay byte-identical.
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
 using Xunit;
@@ -20,7 +21,7 @@ public sealed class InteractionAuditPromptParityTests
         new(new IAnalysisPromptVariant[]
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant(),
         });
 

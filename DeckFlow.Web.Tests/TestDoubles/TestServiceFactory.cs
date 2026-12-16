@@ -1,6 +1,7 @@
 using System.Net.Http;
 using System;
 using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
@@ -129,6 +130,7 @@ internal static class TestServiceFactory
             BuildAnalysisPromptRegistry(),
             BuildSetUpgradePromptRegistry(),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             flagCache: null,
             logger: logger);
     }
@@ -194,16 +196,16 @@ internal static class TestServiceFactory
         => new(new IAnalysisPromptVariant[]
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant(),
         });
 
     private static SetUpgradePromptVariantRegistry BuildSetUpgradePromptRegistry()
         => new(new ISetUpgradePromptVariant[]
         {
-            new ChatGptSetUpgradePromptVariant(),
-            new ClaudeSetUpgradePromptVariant(),
-            new GeminiSetUpgradePromptVariant(),
+            new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
         });
 
     private static ComparisonPromptVariantRegistry BuildComparisonPromptRegistry()

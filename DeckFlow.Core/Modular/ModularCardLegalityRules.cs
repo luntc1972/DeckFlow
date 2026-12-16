@@ -9,10 +9,10 @@ public static partial class ModularCardLegalityRules
 {
     /// <summary>Creates known Commander legality facts, or returns null for incomplete data or an unreadable copy cap.</summary>
     public static ModularCardLegalityFacts? CreateFacts(string cardName, string? typeLine, IReadOnlyList<string?> oracleTexts,
-        IReadOnlyList<string>? colorIdentity, IReadOnlyDictionary<string, string>? legalities, CommanderBanResolver? banResolver = null)
+        IReadOnlyList<string>? colorIdentity, IReadOnlyDictionary<string, string>? legalities)
     {
         var status = legalities?.GetValueOrDefault("commander");
-        bool? banned = (banResolver ?? CommanderBanResolver.Default).Resolve(cardName, upstreamCommanderStatus: status).Status switch
+        bool? banned = CommanderBanResolver.Default.Resolve(cardName, upstreamCommanderStatus: status).Status switch
         {
             CommanderBanStatus.Banned => true,
             CommanderBanStatus.Legal => false,

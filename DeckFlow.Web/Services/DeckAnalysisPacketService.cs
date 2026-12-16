@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using DeckFlow.Core.Analysis;
 using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Knowledge;
 using DeckFlow.Core.Loading;
@@ -86,7 +87,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly IMechanicLookupService _mechanicLookupService;
     private readonly ICommanderBanListService _commanderBanListService;
-    private readonly CommanderBanRulesetProvider _rulesetProvider;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IScryfallSetService _scryfallSetService;
     private readonly ICommanderSpellbookService _commanderSpellbookService;
     private readonly IGameChangerCatalogService _catalogService;
@@ -205,12 +206,12 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         AnalysisPromptVariantRegistry analysisPromptRegistry,
         SetUpgradePromptVariantRegistry setUpgradePromptRegistry,
         PacketSessionCache packetCache,
+        ICommanderRulesetProvider rulesetProvider,
         IFeatureFlagCache? flagCache = null,
         ILogger<DeckAnalysisPacketService>? logger = null,
         IScryfallCollectionProtocol? collectionProtocol = null,
         TimeProvider? timeProvider = null,
-        ICommanderCategoryNormsProvider? normsProvider = null,
-        CommanderBanRulesetProvider? rulesetProvider = null)
+        ICommanderCategoryNormsProvider? normsProvider = null)
     {
         ArgumentNullException.ThrowIfNull(scryfallCardResolver);
         ArgumentNullException.ThrowIfNull(scryfallReferenceResolver);
@@ -223,13 +224,14 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         ArgumentNullException.ThrowIfNull(analysisPromptRegistry);
         ArgumentNullException.ThrowIfNull(setUpgradePromptRegistry);
         ArgumentNullException.ThrowIfNull(packetCache);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
         _scryfallCardResolver = scryfallCardResolver;
         _scryfallReferenceResolver = scryfallReferenceResolver;
         _collectionProtocol = collectionProtocol ?? new ScryfallCollectionProtocol(scryfallCardResolver);
         _deckEntryLoader = deckEntryLoader;
         _mechanicLookupService = mechanicLookupService;
         _commanderBanListService = commanderBanListService;
-        _rulesetProvider = rulesetProvider ?? CommanderBanRulesetProvider.Default;
+        _rulesetProvider = rulesetProvider;
         _scryfallSetService = scryfallSetService;
         _commanderSpellbookService = commanderSpellbookService;
         _catalogService = catalogService;
@@ -1227,7 +1229,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         }
 
         builder.AppendLine($"official_commander_banned_cards: {FormatBannedCardsLine(bannedCards)}");
-        if (FormatCompanionOnlyBanSentence(_rulesetProvider.CompanionOnly) is { } companionOnlyBanSentence)
+        if (FormatCompanionOnlyBanSentence(_rulesetProvider.Ruleset.BanRuleset.CompanionOnly) is { } companionOnlyBanSentence)
         {
             builder.AppendLine(companionOnlyBanSentence);
         }

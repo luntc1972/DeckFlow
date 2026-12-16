@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
@@ -30,16 +31,16 @@ public sealed class ResultContractTests
         new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
         {
             new ChatGptAnalysisPromptVariant(),
-            new ClaudeAnalysisPromptVariant(),
+            new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
             new GeminiAnalysisPromptVariant(),
         });
 
     private static SetUpgradePromptVariantRegistry BuildSetUpgradeRegistry() =>
         new SetUpgradePromptVariantRegistry(new ISetUpgradePromptVariant[]
         {
-            new ChatGptSetUpgradePromptVariant(),
-            new ClaudeSetUpgradePromptVariant(),
-            new GeminiSetUpgradePromptVariant(),
+            new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+            new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
         });
 
     private static ComparisonPromptVariantRegistry BuildComparisonRegistry() =>

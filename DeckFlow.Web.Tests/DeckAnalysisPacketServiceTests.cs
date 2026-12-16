@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
@@ -2276,16 +2277,17 @@ Commander
             new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
             {
                 new ChatGptAnalysisPromptVariant(),
-                new ClaudeAnalysisPromptVariant(),
+                new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
                 new GeminiAnalysisPromptVariant(),
             }),
             new SetUpgradePromptVariantRegistry(new ISetUpgradePromptVariant[]
             {
-                new ChatGptSetUpgradePromptVariant(),
-                new ClaudeSetUpgradePromptVariant(),
-                new GeminiSetUpgradePromptVariant(),
+                new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+                new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+                new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
             }),
             new PacketSessionCache(),
+            new EmbeddedCommanderRulesetProvider(),
             flagCache: flagCache,
             logger: NullLogger<DeckAnalysisPacketService>.Instance,
             timeProvider: timeProvider ?? new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)));

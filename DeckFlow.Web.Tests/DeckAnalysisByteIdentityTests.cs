@@ -222,8 +222,8 @@ public sealed class DeckAnalysisByteIdentityTests
     private static async Task<(string Analysis, string SetUpgrade)> BuildPromptsWithCompanionRulesetAsync(
         string platform, string[] companionOnly)
     {
-        var ruleset = TestCommanderRulesets.Load("companion-prompt-test", namedBans: ["Mana Crypt"], companionOnly: companionOnly);
-        var rulesetProvider = new CommanderBanRulesetProvider(ruleset);
+        var banJson = TestCommanderRulesets.CreateBanJson("companion-prompt-test", namedBans: ["Mana Crypt"], companionOnly: companionOnly);
+        var rulesetProvider = TestCommanderRulesetProvider.LoadWithBanJson(banJson);
         var service = PacketByteIdentityFixtures.CreateAnalysisService(
             moxfieldDeckImporter: new StaticMoxfieldDeckImporter(PacketByteIdentityFixtures.BaselineEntries()),
             flagCache: PacketByteIdentityFixtures.AllAnalysisFlagsOff(),

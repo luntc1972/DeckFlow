@@ -1,4 +1,5 @@
 using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Models;
@@ -104,7 +105,7 @@ public sealed class ChatGptPromptHeaderInvariantTests
 
     [Fact]
     public void SetUpgrade_prompt_starts_with_execute_now_header()
-        => AssertStartsWithHeader(new ChatGptSetUpgradePromptVariant().Build(
+        => AssertStartsWithHeader(new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()).Build(
             new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "cEDH" },
             "1 Sol Ring",
             "{}",

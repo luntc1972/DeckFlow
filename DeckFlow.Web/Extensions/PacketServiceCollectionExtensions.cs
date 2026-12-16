@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Configuration;
@@ -62,11 +63,11 @@ public static class PacketServiceCollectionExtensions
                 sp.GetRequiredService<AnalysisPromptVariantRegistry>(),
                 sp.GetRequiredService<SetUpgradePromptVariantRegistry>(),
                 sp.GetRequiredService<PacketSessionCache>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetService<IFeatureFlagCache>(),
                 sp.GetService<ILogger<DeckAnalysisPacketService>>(),
                 sp.GetRequiredService<IScryfallCollectionProtocol>(),
-                normsProvider: sp.GetRequiredService<ICommanderCategoryNormsProvider>(),
-                rulesetProvider: sp.GetService<CommanderBanRulesetProvider>()));
+                normsProvider: sp.GetRequiredService<ICommanderCategoryNormsProvider>()));
         services.AddScoped<IDeckComparisonService>(sp =>
             new DeckComparisonService(
                 sp.GetRequiredService<IScryfallCardResolver>(),

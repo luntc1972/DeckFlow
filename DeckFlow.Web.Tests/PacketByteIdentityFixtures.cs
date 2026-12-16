@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
@@ -306,8 +307,9 @@ internal static class PacketByteIdentityFixtures
         IFeatureFlagCache? flagCache = null,
         ICommanderSpellbookService? spellbookService = null,
         ICommanderCategoryNormsProvider? normsProvider = null,
-        CommanderBanRulesetProvider? rulesetProvider = null)
+        ICommanderRulesetProvider? rulesetProvider = null)
     {
+        rulesetProvider ??= new EmbeddedCommanderRulesetProvider();
         var cardResolver = new ScryfallCardResolver(
             new FakeScryfallRestClientFactory(new HttpClient { BaseAddress = new Uri("https://api.scryfall.com/") }),
             new FakeResiliencePipelineProvider(),
@@ -340,10 +342,10 @@ internal static class PacketByteIdentityFixtures
                 new GeminiSetUpgradePromptVariant(rulesetProvider),
             }),
             new PacketSessionCache(),
+            rulesetProvider,
             flagCache,
             NullLogger<DeckAnalysisPacketService>.Instance,
-            normsProvider: normsProvider,
-            rulesetProvider: rulesetProvider);
+            normsProvider: normsProvider);
     }
 
     /// <summary>All 6 flag keys that can mutate an Analysis artifact (4 PromptMutatingAnalysisFlags

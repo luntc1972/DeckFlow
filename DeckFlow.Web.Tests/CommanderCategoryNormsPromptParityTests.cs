@@ -1,5 +1,6 @@
 // Why: ADR-0001 keeps analysis prompt variants intentionally decoupled; D-11 requires each
 // concrete paste artifact to carry commander-category norms without changing its null path.
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.CommanderCategoryNorms;
 using DeckFlow.Web.Services.PromptBuilders.Analysis;
@@ -30,7 +31,7 @@ public sealed class CommanderCategoryNormsPromptParityTests
     ];
 
     private static AnalysisPromptVariantRegistry BuildRegistry() =>
-        new(new IAnalysisPromptVariant[] { new ChatGptAnalysisPromptVariant(), new ClaudeAnalysisPromptVariant(), new GeminiAnalysisPromptVariant() });
+        new(new IAnalysisPromptVariant[] { new ChatGptAnalysisPromptVariant(), new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()), new GeminiAnalysisPromptVariant() });
 
     private static string Build(string platformName, string? normsText, string? winConMapText = null, string? companionName = null) =>
         BuildRegistry().Build(AiPlatform.Normalize(platformName), new DeckAnalysisRequest { Format = "Commander", TargetCommanderBracket = "cEDH" }, "1 Sol Ring", "Reference text", "{}", null, [], [], null, false, new AnalysisPromptEnrichments(CompanionName: companionName, WinConMapText: winConMapText, CommanderCategoryNormsText: normsText));

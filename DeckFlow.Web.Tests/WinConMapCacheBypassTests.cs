@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Parsing;
@@ -52,16 +53,17 @@ public sealed partial class DeckAnalysisPacketServiceTests
             new AnalysisPromptVariantRegistry(new IAnalysisPromptVariant[]
             {
                 new ChatGptAnalysisPromptVariant(),
-                new ClaudeAnalysisPromptVariant(),
+                new ClaudeAnalysisPromptVariant(new EmbeddedCommanderRulesetProvider()),
                 new GeminiAnalysisPromptVariant(),
             }),
             new SetUpgradePromptVariantRegistry(new ISetUpgradePromptVariant[]
             {
-                new ChatGptSetUpgradePromptVariant(),
-                new ClaudeSetUpgradePromptVariant(),
-                new GeminiSetUpgradePromptVariant(),
+                new ChatGptSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+                new ClaudeSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
+                new GeminiSetUpgradePromptVariant(new EmbeddedCommanderRulesetProvider()),
             }),
             packetCache,
+            new EmbeddedCommanderRulesetProvider(),
             flagCache,
             NullLogger<DeckAnalysisPacketService>.Instance,
             normsProvider: normsProvider);
