@@ -154,6 +154,43 @@ public sealed class DeckPrimerStalenessControllerTests
         Assert.Equal("Clash", uploadModel.Request.TargetCommanderBracket);
     }
 
+    [Theory]
+    [InlineData("https://moxfield.com/decks/test-deck", DeckV2Text, DeckInputSource.PublicUrl)]
+    [InlineData("https://moxfield.com/decks/test-deck", "", DeckInputSource.PublicUrl)]
+    [InlineData(" ", DeckV2Text, DeckInputSource.PasteText)]
+    public async Task FlagOff_UploadBuildsWithSubmittedUrlOrArchivedSnapshot(
+        string deckUrl, string deckText, DeckInputSource expectedInputSource)
+    {
+        var loadedSources = new List<string>();
+        var service = CreateService(source =>
+        {
+            loadedSources.Add(source);
+            return EntriesForSource(source);
+        });
+        var controller = CreateController(service, staleFlagEnabled: false);
+        var download = Assert.IsType<FileContentResult>(await controller.DeckPrimerDownload(CreateRequest(DeckV1Text)));
+        loadedSources.Clear();
+
+        using var stream = new MemoryStream(download.FileContents);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        using var reader = new StreamReader(archive.GetEntry("10-primer-deck-list.txt")!.Open());
+        var archivedDeck = (await reader.ReadToEndAsync()).TrimEnd();
+        var uploadModel = await UploadModel(controller, download.FileContents, new DeckPrimerRequest
+        {
+            DeckInputSource = DeckInputSource.PublicUrl,
+            DeckUrl = deckUrl,
+            DeckText = deckText,
+        });
+
+        var usesSubmittedUrl = expectedInputSource == DeckInputSource.PublicUrl;
+        Assert.Null(uploadModel.ErrorMessage);
+        Assert.NotEmpty(loadedSources);
+        Assert.All(loadedSources, source => Assert.Equal(usesSubmittedUrl ? deckUrl : archivedDeck, source));
+        Assert.Equal(expectedInputSource, uploadModel.Request.DeckInputSource);
+        Assert.Equal(usesSubmittedUrl ? deckUrl : string.Empty, uploadModel.Request.DeckUrl);
+        Assert.Equal(usesSubmittedUrl ? deckText : archivedDeck, uploadModel.Request.DeckText);
+    }
+
     [Fact]
     public async Task FlagOn_UploadWithoutCurrentDeck_RestoresSnapshotAndSuppressesStaleBanner()
     {

@@ -235,6 +235,9 @@ public sealed class DeckPrimerController : DeckToolControllerBase
 
         var staleDetectionEnabled = IsStaleDetectionEnabled();
         var userSuppliedCurrentDeck = !string.IsNullOrWhiteSpace(request.DeckText);
+        var userSuppliedUploadDeck = staleDetectionEnabled
+            ? userSuppliedCurrentDeck
+            : !string.IsNullOrWhiteSpace(request.DeckSource);
         var submittedDeckText = request.DeckText;
         var activeRequest = staleDetectionEnabled ? request : new DeckPrimerRequest();
         string? bracketNotice = null;
@@ -243,12 +246,13 @@ public sealed class DeckPrimerController : DeckToolControllerBase
             using var stream = zipFile.OpenReadStream();
             var restore = PacketArtifactStore.LoadPrimerFromZip(stream, activeRequest);
             bracketNotice = restore.BracketNotice;
-            if (!staleDetectionEnabled && userSuppliedCurrentDeck)
+            if (!staleDetectionEnabled && userSuppliedUploadDeck)
             {
                 activeRequest.DeckText = submittedDeckText;
+                activeRequest.DeckUrl = request.DeckUrl;
                 activeRequest.DeckInputSource = request.DeckInputSource;
             }
-            else if (!userSuppliedCurrentDeck && !string.IsNullOrWhiteSpace(restore.GenerationDeckSnapshotText))
+            else if (!userSuppliedUploadDeck && !string.IsNullOrWhiteSpace(restore.GenerationDeckSnapshotText))
             {
                 activeRequest.DeckText = restore.GenerationDeckSnapshotText.TrimEnd();
                 activeRequest.DeckInputSource = DeckInputSource.PasteText;
