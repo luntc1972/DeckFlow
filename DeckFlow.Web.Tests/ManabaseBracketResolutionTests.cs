@@ -789,8 +789,7 @@ internal sealed class FakeBracketClassificationService : IBracketClassificationS
     public static BracketClassificationResult CreateResult(int bracketNumber)
     {
         var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
-        var assessment = new CommanderEvaluator(ruleset).Evaluate([], CommanderComboEvidence.CheckedNone)
-            with { Floor = bracketNumber };
+        var assessment = new CommanderEvaluator(ruleset).Evaluate([], CommanderComboEvidence.CheckedNone) with { Floor = bracketNumber };
         return new BracketClassificationResult(assessment, ruleset.Tiers, string.Empty, null, null);
     }
 

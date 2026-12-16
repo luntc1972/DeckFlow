@@ -8,6 +8,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using DeckFlow.CLI;
+using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -596,8 +597,7 @@ public sealed class ManabaseCommandRunnerTests
                 throw Failure;
             }
             var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
-            var assessment = new CommanderEvaluator(ruleset).Evaluate([], CommanderComboEvidence.CheckedNone)
-                with { Floor = bracket };
+            var assessment = new CommanderEvaluator(ruleset).Evaluate([], CommanderComboEvidence.CheckedNone) with { Floor = bracket };
             return Task.FromResult(new BracketClassificationResult(assessment, ruleset.Tiers, string.Empty, null, null));
         }
     }
