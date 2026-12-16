@@ -293,12 +293,23 @@
         <ul>
             @foreach (var tier in tiers)
             {
-                var gcLimit = tier.MaxGameChangers is int maxGc ? $"at most {maxGc}" : "no cap on";
-                var fastManaLimit = tier.MaxPermanentFastManaGameChangers is int maxFastMana ? $"at most {maxFastMana}" : "no cap on";
+                var gcLimit = tier.MaxGameChangers switch
+                {
+                    0 => "no Game Changers",
+                    int maxGc => $"at most {maxGc} Game Changers",
+                    null => "no cap on Game Changers"
+                };
+                var fastManaLimit = (tier.MaxGameChangers, tier.MaxPermanentFastManaGameChangers) switch
+                {
+                    (0, _) => "",
+                    (_, 0) => ", none of them Permanent Fast Mana",
+                    (_, int maxFastMana) => $", at most {maxFastMana} Permanent Fast Mana Game Changers",
+                    _ => ", no cap on Permanent Fast Mana Game Changers"
+                };
                 var combos = tier.TwoCardCombosAllowed ? "allowed" : "prohibited";
                 var extraTurns = tier.DeclaredMultiExtraTurnPlanAllowed ? "allowed" : "prohibited";
                 var massLandDenial = tier.MassLandDenialAllowed ? "allowed" : "prohibited";
-                <li><strong>B@(tier.Number) @tier.Name</strong> — @gcLimit Game Changers, @fastManaLimit Permanent Fast Mana Game Changers. Two-card combos @combos, declared multi-extra-turn plans @extraTurns, mass land denial @massLandDenial.</li>
+                <li><strong>B@(tier.Number) @tier.Name</strong> — @(gcLimit + fastManaLimit). Two-card combos @combos, declared multi-extra-turn plans @extraTurns, mass land denial @massLandDenial.</li>
             }
         </ul>
         <p class="manabase-help">The classification is computed directly in DeckFlow — no AI needed for the bracket number itself. The AI prompt is only for the optional balancer step (fair swaps to reach a target bracket).</p>
