@@ -1,9 +1,15 @@
+using DeckFlow.Core.Commander;
+using DeckFlow.Core.Knowledge;
+
 namespace DeckFlow.Studio.Services;
 
 /// <summary>Builds ordered tag counts from the current filtered artifact result.</summary>
 public static class PublishedArtifactFacets
 {
-    private static readonly string[] BracketOrder = ["Exhibition", "Core", "Upgraded", "Optimized", "cEDH"];
+    private static readonly string[] BracketOrder = CommanderRuleset.LoadEmbedded().Tiers
+        .Select(tier => tier.Name)
+        .Append(ContentTagVocabulary.Cedh)
+        .ToArray();
 
     /// <summary>Returns all catalog tags, including tags absent from the current result, with live artifact counts.</summary>
     /// <param name="catalog">Complete catalog supplying the available tag vocabulary.</param>

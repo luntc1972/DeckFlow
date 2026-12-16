@@ -55,9 +55,12 @@ public sealed class PublishedArtifactFilterTests
     [Fact]
     public void GetCounts_OrdersBracketsThenUnknownValuesAlphabetically()
     {
-        var items = new[] { Items[0] with { Bracket = ["Zulu", "cEDH", "Optimized", "Upgraded", "Core", "Exhibition", "alpha"] } };
+        var items = new[]
+        {
+            Items[0] with { Bracket = ["Zulu", "cEDH", "Optimized", "Clash", "Unlimited", "Exhibition", "alpha", "High-Power", "Battlecruiser"] },
+        };
 
-        Assert.Equal(new[] { "Exhibition", "Core", "Upgraded", "Optimized", "cEDH", "alpha", "Zulu" },
+        Assert.Equal(new[] { "Exhibition", "Battlecruiser", "Clash", "High-Power", "Unlimited", "cEDH", "alpha", "Optimized", "Zulu" },
             PublishedArtifactFacets.GetCounts(items, items, "BRACKET").Select(tag => tag.Value));
     }
 
