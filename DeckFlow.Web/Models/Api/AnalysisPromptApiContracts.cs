@@ -20,7 +20,10 @@ public sealed class AnalysisPromptApiRequest
     /// <summary>Optional deck name; derived when blank.</summary>
     public string? DeckName { get; init; }
 
-    /// <summary>Optional target Commander bracket label the AI should grade against.</summary>
+    /// <summary>
+    /// Optional target Commander bracket label the AI should grade against.
+    /// Legacy bracket names (Core, Upgraded, Optimized, and cEDH) are rejected.
+    /// </summary>
     public string? TargetCommanderBracket { get; init; }
 
     /// <summary>Target AI platform variant: "ChatGPT" (default), "Claude", or "Gemini".</summary>

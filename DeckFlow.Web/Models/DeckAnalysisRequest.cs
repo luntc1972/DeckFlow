@@ -164,7 +164,7 @@ public sealed class DeckAnalysisRequest
     }
 
     /// <summary>
-    /// Target Commander bracket the user wants the AI to grade the deck against (e.g., casual / focused / cEDH).
+    /// Target Commander bracket the user wants the AI to grade the deck against (for example, Unlimited for tier 5).
     /// </summary>
     public string TargetCommanderBracket
     {

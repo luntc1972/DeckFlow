@@ -106,7 +106,7 @@ public sealed class DeckComparisonRequest
     }
 
     /// <summary>
-    /// Target Commander bracket for deck A (e.g., casual / focused / cEDH).
+    /// Target Commander bracket for deck A (for example, Unlimited for tier 5).
     /// </summary>
     public string DeckABracket
     {
@@ -115,7 +115,7 @@ public sealed class DeckComparisonRequest
     }
 
     /// <summary>
-    /// Target Commander bracket for deck B (e.g., casual / focused / cEDH).
+    /// Target Commander bracket for deck B (for example, Unlimited for tier 5).
     /// </summary>
     public string DeckBBracket
     {
