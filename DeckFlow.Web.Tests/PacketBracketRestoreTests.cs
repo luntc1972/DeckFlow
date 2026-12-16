@@ -172,6 +172,21 @@ public sealed class PacketBracketRestoreTests
         AssertSelected(await RenderAsync(result), "TargetCommanderBracket", "High-Power");
     }
 
+    /// <summary>Returns the bracket notice without rebuilding when the archived bracket cannot be resolved.</summary>
+    [Fact]
+    public async Task DeckPrimerUpload_UnknownBracketWithStaleFlagOff_ReturnsNoticeWithoutRebuild()
+    {
+        var service = new CapturingPrimerService();
+        var result = await UploadPrimer(service, staleFlag: false, storedBracket: "Unknown bracket");
+        var model = Assert.IsType<DeckPrimerViewModel>(result.Model);
+
+        Assert.Equal("DeckPrimer", result.ViewName);
+        Assert.Null(model.ErrorMessage);
+        Assert.Null(model.Request.TargetCommanderBracketTier);
+        Assert.Contains("The stored bracket \"Unknown bracket\" could not be matched.", model.ImportWarning);
+        Assert.Equal(0, service.BuildCallCount);
+    }
+
     private static async Task<ViewResult> UploadAnalysis(string storedName, FakeDeckAnalysisPacketService service)
     {
         using var stream = new MemoryStream();
@@ -207,12 +222,12 @@ public sealed class PacketBracketRestoreTests
         return Assert.IsType<ViewResult>(controller.DeckComparisonUpload(CreateUpload(stream, entries)));
     }
 
-    private static async Task<ViewResult> UploadPrimer(IDeckPrimerPacketService service, bool staleFlag)
+    private static async Task<ViewResult> UploadPrimer(IDeckPrimerPacketService service, bool staleFlag, string storedBracket = "Optimized")
     {
         using var stream = new MemoryStream();
         var upload = CreateUpload(stream, new Dictionary<string, string>
         {
-            ["01-primer-request-context.txt"] = "target_commander_bracket: Optimized\n",
+            ["01-primer-request-context.txt"] = $"target_commander_bracket: {storedBracket}\n",
             ["10-primer-deck-list.txt"] = "Commander\n1 Kraum, Ludevic's Opus\n\n1 Sol Ring\n1 Arcane Signet\n1 Command Tower\n",
             ["30-primer-chatgpt-prompt.txt"] = "Saved primer prompt",
         });
@@ -281,9 +296,13 @@ public sealed class PacketBracketRestoreTests
         /// <summary>Gets the bracket the rebuild received.</summary>
         public string? BracketAtBuild { get; private set; }
 
+        /// <summary>Gets the number of rebuild attempts.</summary>
+        public int BuildCallCount { get; private set; }
+
         /// <summary>Captures the resolved request and returns a fake rebuilt prompt.</summary>
         public Task<DeckPrimerPacketResult> BuildAsync(DeckPrimerRequest request, CancellationToken cancellationToken = default)
         {
+            BuildCallCount++;
             BracketAtBuild = request.TargetCommanderBracket;
             return Task.FromResult(new DeckPrimerPacketResult(
                 "Primer summary", "Primer title", "",
