@@ -19,7 +19,7 @@ internal static class BracketPromptGoldens
             "\n" +
             "- 1 Game Changer (B3: at most 3).\n" +
             "  - Disruption: Cyclonic Rift.\n" +
-            "- 0 Permanent Fast Mana Game Changers (B3: at most 0).\n" +
+            "- 0 Permanent Fast Mana Game Changers (B3: none).\n" +
             "- No two-card win combos detected.\n" +
             "- No mass land denial detected.\n" +
             "- Commander ruleset effective 2026-12-14.\n" +
@@ -36,7 +36,7 @@ internal static class BracketPromptGoldens
             "\n" +
             "- 1 Game Changer (B3: at most 3).\n" +
             "  - Disruption: Cyclonic Rift.\n" +
-            "- 0 Permanent Fast Mana Game Changers (B3: at most 0).\n" +
+            "- 0 Permanent Fast Mana Game Changers (B3: none).\n" +
             "- No two-card win combos detected.\n" +
             "- No mass land denial detected.\n" +
             "- Commander ruleset effective 2026-12-14.\n" +
@@ -59,7 +59,7 @@ internal static class BracketPromptGoldens
             "\n" +
             "- 1 Game Changer (B3: at most 3).\n" +
             "  - Disruption: Cyclonic Rift.\n" +
-            "- 0 Permanent Fast Mana Game Changers (B3: at most 0).\n" +
+            "- 0 Permanent Fast Mana Game Changers (B3: none).\n" +
             "- No two-card win combos detected.\n" +
             "- No mass land denial detected.\n" +
             "- Commander ruleset effective 2026-12-14.\n" +
@@ -205,8 +205,8 @@ internal static class BracketPromptGoldens
             "\n" +
             "## WHY THIS BRACKET\n" +
             "\n" +
-            "- 0 Game Changers (B2: at most 0).\n" +
-            "- 0 Permanent Fast Mana Game Changers (B2: at most 0).\n" +
+            "- 0 Game Changers (B2: none).\n" +
+            "- 0 Permanent Fast Mana Game Changers (B2: none).\n" +
             "- Two-card combo detection unavailable.\n" +
             "- No mass land denial detected.\n" +
             "- Provisional floor: a complete two-card combo could raise this floor.\n" +
@@ -222,8 +222,8 @@ internal static class BracketPromptGoldens
             "<why_this_bracket>\n" +
             "WHY THIS BRACKET\n" +
             "\n" +
-            "- 0 Game Changers (B2: at most 0).\n" +
-            "- 0 Permanent Fast Mana Game Changers (B2: at most 0).\n" +
+            "- 0 Game Changers (B2: none).\n" +
+            "- 0 Permanent Fast Mana Game Changers (B2: none).\n" +
             "- Two-card combo detection unavailable.\n" +
             "- No mass land denial detected.\n" +
             "- Provisional floor: a complete two-card combo could raise this floor.\n" +
@@ -245,8 +245,8 @@ internal static class BracketPromptGoldens
             "\n" +
             "## WHY THIS BRACKET\n" +
             "\n" +
-            "- 0 Game Changers (B2: at most 0).\n" +
-            "- 0 Permanent Fast Mana Game Changers (B2: at most 0).\n" +
+            "- 0 Game Changers (B2: none).\n" +
+            "- 0 Permanent Fast Mana Game Changers (B2: none).\n" +
             "- Two-card combo detection unavailable.\n" +
             "- No mass land denial detected.\n" +
             "- Provisional floor: a complete two-card combo could raise this floor.\n" +

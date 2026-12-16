@@ -689,8 +689,8 @@ Check the Power, Speed, Control, and Consistency scores against the actual deck.
 
 <bracket_facts>
 Use these supplied computed bracket facts as input to your own bracket judgment. Treat the computed bracket as evidence, not a minimum or floor.
-- 0 Game Changers (B2: at most 0).
-- 0 Permanent Fast Mana Game Changers (B2: at most 0).
+- 0 Game Changers (B2: none).
+- 0 Permanent Fast Mana Game Changers (B2: none).
 - Two-card combo detection unavailable.
 - No mass land denial detected.
 - Provisional floor: a complete two-card combo could raise this floor.
@@ -859,8 +859,8 @@ Review the Power, Speed, Control, and Consistency scores against the actual deck
 
 ## Computed bracket facts
 Consider these computed bracket facts as input when making your own bracket judgment. The computed bracket is not a minimum or floor for that judgment.
-- 0 Game Changers (B2: at most 0).
-- 0 Permanent Fast Mana Game Changers (B2: at most 0).
+- 0 Game Changers (B2: none).
+- 0 Permanent Fast Mana Game Changers (B2: none).
 - Two-card combo detection unavailable.
 - No mass land denial detected.
 - Provisional floor: a complete two-card combo could raise this floor.
@@ -1176,8 +1176,8 @@ Cross-check: Score aligns with the Bracket 2 classification.
 
 ## Computed bracket facts
 These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is not a minimum or floor.
-- 0 Game Changers (B2: at most 0).
-- 0 Permanent Fast Mana Game Changers (B2: at most 0).
+- 0 Game Changers (B2: none).
+- 0 Permanent Fast Mana Game Changers (B2: none).
 - Two-card combo detection unavailable.
 - No mass land denial detected.
 - Provisional floor: a complete two-card combo could raise this floor.
@@ -1972,8 +1972,8 @@ Cross-check: Score aligns with the Bracket 2 classification.
 
 ## Computed bracket facts
 These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is not a minimum or floor.
-- 0 Game Changers (B2: at most 0).
-- 0 Permanent Fast Mana Game Changers (B2: at most 0).
+- 0 Game Changers (B2: none).
+- 0 Permanent Fast Mana Game Changers (B2: none).
 - Two-card combo detection unavailable.
 - No mass land denial detected.
 - Provisional floor: a complete two-card combo could raise this floor.

@@ -2159,7 +2159,7 @@ Commander
 
         Assert.NotNull(result.Score);
         Assert.Equal(expectedFloor, result.Score.BracketNumber);
-        Assert.StartsWith("1 Game Changers,", result.Score.PowerRationale.SignalText, StringComparison.Ordinal);
+        Assert.StartsWith("1 Game Changer,", result.Score.PowerRationale.SignalText, StringComparison.Ordinal);
         Assert.Contains($"Floor reasons: {expectedReason}.", result.Score.BracketCrossCheckText, StringComparison.Ordinal);
         Assert.Contains("- 1 Game Changer", result.AnalysisPromptText, StringComparison.Ordinal);
     }

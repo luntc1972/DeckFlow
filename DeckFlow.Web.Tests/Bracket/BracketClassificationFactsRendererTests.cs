@@ -92,7 +92,7 @@ public sealed class BracketClassificationFactsRendererTests
         [
             "- 2 Game Changers (B3: at most 3).",
             "  - Disruption: Braids, Cabal Minion; Cyclonic Rift.",
-            "- 0 Permanent Fast Mana Game Changers (B3: at most 0).",
+            "- 0 Permanent Fast Mana Game Changers (B3: none).",
             "- Two-card combo detection unavailable.",
             "- No mass land denial detected.",
             "- Extra-turn cards for review: Time Warp; Temporal Manipulation.",

@@ -239,9 +239,14 @@
                             case CommanderConstraintCode.GameChangerTotal:
                                 var excessCount = reason.Count - reason.Limit;
                                 var gcListStr = BracketCardNameList.Join(reason.AffectedCards);
+                                var allowedGameChangers = reason.Limit switch
+                                {
+                                    0 => "no Game Changers",
+                                    1 => "up to 1 Game Changer",
+                                    _ => $"up to {reason.Limit} Game Changers",
+                                };
                                 var cut = "Trim " + excessCount.ToString() + " of: " + gcListStr
-                                    + " — B" + targetTier.Number.ToString() + " allows up to " + reason.Limit.ToString()
-                                    + " Game Changer" + (reason.Limit != 1 ? "s" : string.Empty)
+                                    + " — B" + targetTier.Number.ToString() + " allows " + allowedGameChangers
                                     + "; you run " + reason.Count.ToString() + ".";
                                 <li>@cut</li>
                                 break;

@@ -196,6 +196,25 @@ public sealed class BracketViewRenderTests
         Assert.DoesNotContain("1 Permanent Fast Mana Game Changers", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RenderBracketViewAsync_ZeroGameChangerCap_ShowsNoGameChangersInCut()
+    {
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Mana Vault"], CommanderComboEvidence.CheckedNone, targetTier: 2);
+        var model = new BracketViewModel
+        {
+            Assessment = assessment,
+            Tiers = Ruleset.Tiers,
+            RulesetEffectiveDate = Ruleset.EffectiveDate,
+            TargetBracketNumber = 2,
+        };
+
+        string html = await RenderBracketViewAsync(model);
+
+        Assert.Contains("B2 allows no Game Changers; you run 1.</li>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("B2 allows up to 0 Game Changers", html, StringComparison.Ordinal);
+    }
+
     private static CommanderRuleset Ruleset { get; } = new EmbeddedCommanderRulesetProvider().Ruleset;
 
     private static async Task<string> RenderBracketViewAsync(BracketViewModel model)

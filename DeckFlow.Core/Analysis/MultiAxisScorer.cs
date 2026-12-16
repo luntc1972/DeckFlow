@@ -179,8 +179,9 @@ public static class MultiAxisScorer
         controlBand = Math.Clamp(controlBand, 0, 5);
         consistencyBand = Math.Clamp(consistencyBand, 0, 5);
 
+        var gameChangerLabel = gameChangerCount == 1 ? "Game Changer" : "Game Changers";
         var powerRationale = new DeckScoreRationale(
-            $"{gameChangerCount} Game Changers, {comboText}, DeckFlow fast-mana count: {stats.FastMana}", powerRule);
+            $"{gameChangerCount} {gameChangerLabel}, {comboText}, DeckFlow fast-mana count: {stats.FastMana}", powerRule);
         var speedRationale = new DeckScoreRationale(
             $"avg MV {avgMvText}, DeckFlow fast-mana count: {stats.FastMana}, {stats.RampDrawUnderThreeMv} ramp/draw under 3 MV", speedRule);
         var controlRationale = new DeckScoreRationale(

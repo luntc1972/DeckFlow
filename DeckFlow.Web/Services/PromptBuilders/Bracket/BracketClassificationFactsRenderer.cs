@@ -97,7 +97,6 @@ internal static class BracketClassificationFactsRenderer
         return builder.ToString();
     }
 
-
     internal static string DescribeTierFourExclusion(CommanderAssessment assessment)
     {
         var reasons = assessment.FloorReasons.Select(reason => reason.Code switch
@@ -113,5 +112,10 @@ internal static class BracketClassificationFactsRenderer
         return $"Tier 4 is ruled out by {string.Join("; ", reasons)}.";
     }
 
-    private static string FormatCap(int? cap) => cap is int limit ? $"at most {limit}" : "no cap";
+    private static string FormatCap(int? cap) => cap switch
+    {
+        null => "no cap",
+        0 => "none",
+        _ => $"at most {cap}",
+    };
 }
