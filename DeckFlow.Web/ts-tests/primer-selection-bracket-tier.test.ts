@@ -12,6 +12,7 @@ beforeEach(() => {
         <option value="High-Power" data-tier-number="4" data-preset-ids='["casual"]'>High-Power</option>
         <option value="Unlimited" data-tier-number="5" data-preset-ids='["cedh"]'>Unlimited</option>
         <option value="Unknown" data-preset-ids='["casual"]'>Unknown</option>
+        <option value="Renamed" data-tier-number="5" data-preset-ids='["cedh"]'>Renamed</option>
       </select>
       <div data-primer-cedh-style></div>
       <input type="checkbox" value="casual" data-primer-section-checkbox>
@@ -32,6 +33,7 @@ describe('Primer bracket tier identity', () => {
     { bracket: 'Unlimited', isCedh: true },
     { bracket: 'High-Power', isCedh: false },
     { bracket: 'Unknown', isCedh: false },
+    { bracket: 'Renamed', isCedh: true },
   ])('sets cEDH visibility for $bracket to $isCedh', ({ bracket, isCedh }) => {
     initPrimer(bracket);
 
