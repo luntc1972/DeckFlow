@@ -4,7 +4,7 @@ namespace DeckFlow.Web.Services.Bracket;
 
 /// <summary>
 /// Orchestrates the end-to-end bracket classification pipeline: load a deck, detect
-/// two-card combos, classify via <see cref="BracketClassifier"/>, and build the paste
+/// two-card combos, evaluate the deck with the Core <see cref="DeckFlow.Core.Commander.CommanderEvaluator"/>, and build the paste
 /// artifact via <see cref="DeckFlow.Web.Services.PromptBuilders.Bracket.BracketPromptVariantRegistry"/>.
 /// </summary>
 public interface IBracketClassificationService

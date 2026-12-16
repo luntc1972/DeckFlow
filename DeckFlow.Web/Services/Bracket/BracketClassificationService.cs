@@ -12,7 +12,7 @@ namespace DeckFlow.Web.Services.Bracket;
 /// <summary>
 /// Orchestrates the bracket classification pipeline: load a deck from a URL or pasted
 /// text, detect two-card combos via Commander Spellbook (null result = unavailable, not
-/// zero combos — BRACKET-03), classify via <see cref="BracketClassifier"/>, and build
+/// zero combos — BRACKET-03), evaluate the deck with the Core <see cref="DeckFlow.Core.Commander.CommanderEvaluator"/>, and build
 /// the paste artifact via <see cref="BracketPromptVariantRegistry"/>.
 /// </summary>
 public sealed class BracketClassificationService : IBracketClassificationService

@@ -132,9 +132,9 @@ public static class PrimerSectionCatalog
             return [];
         }
 
-        return bracket.Value switch
+        return bracket.Number switch
         {
-            "Exhibition" or "Core" => BuildPreset(
+            1 or 2 => BuildPreset(
                 bracket.Value,
                 "commander-identity",
                 "color-pie-constraints",
@@ -146,7 +146,7 @@ public static class PrimerSectionCatalog
                 "game-plan-by-phase",
                 "mulligan-principles",
                 "budget-cut-ladder"),
-            "Upgraded" => BuildPreset(
+            3 => BuildPreset(
                 bracket.Value,
                 "commander-identity",
                 "color-pie-constraints",
@@ -160,7 +160,7 @@ public static class PrimerSectionCatalog
                 "mulligan-principles",
                 "matchup-archetype-plan",
                 "threat-assessment-priorities"),
-            "Optimized" => BuildPreset(
+            4 => BuildPreset(
                 bracket.Value,
                 "commander-identity",
                 "color-pie-constraints",
@@ -182,7 +182,7 @@ public static class PrimerSectionCatalog
                 "matchup-archetype-plan",
                 "threat-assessment-priorities",
                 "battlecruiser-politics-and-social-pacing"),
-            "cEDH" => AllSections
+            _ when CommanderBracketCatalog.TierFiveMeansCedh(bracket.Value) => AllSections
                 .Where(section => !CasualOnlySectionIds.Contains(section.Id))
                 .Select(section => section.Id)
                 .ToList(),
@@ -217,10 +217,7 @@ public static class PrimerSectionCatalog
 
     private static bool IsSectionAvailableForBracket(PrimerSectionEntry section, string bracketValue)
     {
-        var isCedh = string.Equals(
-            CommanderBracketCatalog.Find(bracketValue)?.Value,
-            "cEDH",
-            StringComparison.OrdinalIgnoreCase);
+        var isCedh = CommanderBracketCatalog.TierFiveMeansCedh(bracketValue);
 
         if (CedhOnlySectionIds.Contains(section.Id))
         {

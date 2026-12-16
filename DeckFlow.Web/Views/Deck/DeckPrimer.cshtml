@@ -18,7 +18,7 @@
         ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value)
         : DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value);
     var selectedSectionSet = new HashSet<string>(selectedSectionIds, StringComparer.OrdinalIgnoreCase);
-    var isCedhBracket = DeckFlow.Web.Models.CommanderBracketCatalog.IsCedh(selectedBracket.Value);
+    var isCedhBracket = DeckFlow.Web.Models.CommanderBracketCatalog.TierFiveMeansCedh(selectedBracket.Value);
     var selectedPrimerStyle = Model.Request.PrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh && !isCedhBracket
         ? DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich
         : Model.Request.PrimerStyle;
@@ -224,7 +224,7 @@
             </div>
             <p class="manabase-help"
                data-primer-noncedh-help
-               @(DeckFlow.Web.Models.CommanderBracketCatalog.IsCedh(selectedBracket.Value) ? "hidden" : null)>Moxfield-style adds a clickable table of contents, callout boxes, collapsible combo lines, matchup tables, and ASCII or markdown visuals.</p>
+               @(isCedhBracket ? "hidden" : null)>Moxfield-style adds a clickable table of contents, callout boxes, collapsible combo lines, matchup tables, and ASCII or markdown visuals.</p>
             <p class="manabase-help" data-primer-cedh-style @(isCedhBracket ? null : "hidden")>Full cEDH primer builds the most complete cEDH primer: all cEDH sections plus fast-mana, stax, free-interaction, and meta-matchup depth.</p>
         </fieldset>
 
@@ -233,8 +233,8 @@
             var visibleSections = group.Sections
                 .Where(entry =>
                     string.IsNullOrWhiteSpace(entry.BracketGate)
-                    || (string.Equals(entry.BracketGate, "cedh-only", StringComparison.OrdinalIgnoreCase) && string.Equals(selectedBracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase))
-                    || (string.Equals(entry.BracketGate, "casual-only", StringComparison.OrdinalIgnoreCase) && !string.Equals(selectedBracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase)))
+                    || (string.Equals(entry.BracketGate, "cedh-only", StringComparison.OrdinalIgnoreCase) && isCedhBracket)
+                    || (string.Equals(entry.BracketGate, "casual-only", StringComparison.OrdinalIgnoreCase) && !isCedhBracket))
                 .ToList();
             var visibleSelectedCount = visibleSections.Count(entry => selectedSectionSet.Contains(entry.Id));
             <details class="result-panel nested-panel primer-group" data-primer-group="@group.Id" open>
@@ -248,8 +248,8 @@
                         var isCedhOnly = string.Equals(entry.BracketGate, "cedh-only", StringComparison.OrdinalIgnoreCase);
                         var isCasualOnly = string.Equals(entry.BracketGate, "casual-only", StringComparison.OrdinalIgnoreCase);
                         var isAvailable = !isCedhOnly && !isCasualOnly
-                            || (isCedhOnly && string.Equals(selectedBracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase))
-                            || (isCasualOnly && !string.Equals(selectedBracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase));
+                            || (isCedhOnly && isCedhBracket)
+                            || (isCasualOnly && !isCedhBracket);
                         <div class="primer-section"
                              data-primer-section-row
                              data-primer-group-id="@group.Id"

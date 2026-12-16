@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Commander;
+using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services;
 
@@ -25,7 +26,7 @@ internal static class PacketBracketResolver
                 return (tier, null);
             }
 
-            var notice = string.Equals(tier.LegacyName, "cEDH", StringComparison.OrdinalIgnoreCase)
+            var notice = CommanderBracketCatalog.TierFiveMeansCedh(tier.Name)
                 ? $"This packet's old cEDH target is now {tier.Name} (Bracket {tier.Number})."
                 : $"This packet used the old bracket name \"{storedName?.Trim()}\". It now restores as Bracket {tier.Number} \"{tier.Name}\".";
             return (tier, notice);

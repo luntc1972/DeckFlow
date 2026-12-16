@@ -390,7 +390,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         timings.Add(("Category knowledge", categoryStopwatch.ElapsedMilliseconds, categoryDistribution is null ? "0 rows" : "grounded counts"));
 
         IReadOnlyList<EdhTop16Entry>? top16Entries = null;
-        if (string.Equals(bracket.Value, "cEDH", StringComparison.OrdinalIgnoreCase)
+        if (CommanderBracketCatalog.TierFiveMeansCedh(bracket.Value)
             && string.Equals(CedhArchetypeVerdict, "meta-query-available", StringComparison.Ordinal))
         {
             var top16Stopwatch = Stopwatch.StartNew();
@@ -745,7 +745,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         ArgumentNullException.ThrowIfNull(request);
 
         var bracket = CommanderBracketCatalog.Find(request.TargetCommanderBracket);
-        var isCedh = CommanderBracketCatalog.IsCedh(request.TargetCommanderBracket);
+        var isCedh = CommanderBracketCatalog.TierFiveMeansCedh(request.TargetCommanderBracket);
         var effectiveStyle = request.PrimerStyle == PrimerOutputStyle.FullCedh && !isCedh
             ? PrimerOutputStyle.MoxfieldRich
             : request.PrimerStyle;
