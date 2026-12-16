@@ -1224,6 +1224,23 @@ public sealed class AgentCommandTests
 
     private sealed record CommandResult(int Code, JsonElement Json);
 
+    [Fact]
+    public async Task Observe_DifferentLaunchedRunId_RejectsWithoutCharge()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        var before = run.State;
+        run.EnvironmentOverrides["DECKFLOW_AGENT_RUN_ID"] = Guid.NewGuid().ToString("D");
+
+        AssertError(await run.InvokeAsync("", "observe", run.RunId, run.InitialId.ToString("D"), "commander-categories"),
+            "observe", nameof(AgentErrorCode.InvalidRunInput), AgentCommandExitCodes.Rejected);
+        Assert.Equal(before.GetChargedCost(), run.State.GetChargedCost());
+        Assert.Equal(before.CurrentRevisionId, run.State.CurrentRevisionId);
+
+        run.EnvironmentOverrides["DECKFLOW_AGENT_RUN_ID"] = run.RunId.ToUpperInvariant();
+        AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly FixtureFacts _facts;
@@ -1320,6 +1337,7 @@ public sealed class AgentCommandTests
         internal int ProviderCalls { get; private set; }
         internal AgentRunStore Store => new(Root, new Probe(), Clock);
         internal AgentRunState State => Require(Store.Open(RunId));
+        internal Dictionary<string, string> EnvironmentOverrides { get; } = new();
 
         internal void SpendObservation()
         {
@@ -1359,7 +1377,7 @@ public sealed class AgentCommandTests
             using var stderr = new StringWriter();
             var root = new RootCommand
             {
-                AgentCommands.Build(name => name == "MTG_DATA_DIR" ? Root : null, stdout, stderr, stdin,
+                AgentCommands.Build(name => name == "MTG_DATA_DIR" ? Root : EnvironmentOverrides.GetValueOrDefault(name), stdout, stderr, stdin,
                     Clock, new Probe(), Observe, BuildCardResolutionServices, goalEvidenceProducerFactory)
             };
             var code = await AgentToolCommandLine.InvokeAsync(root, ["agent", .. args]);

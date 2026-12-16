@@ -37,6 +37,15 @@ internal sealed class AgentCommandSession(
 
     internal AgentRunState Open(string runId)
     {
+        var launchedRunId = getEnvironment("DECKFLOW_AGENT_RUN_ID");
+        if (launchedRunId is not null
+            && (!Guid.TryParseExact(launchedRunId, "D", out var allowedRunId)
+                || !string.Equals(runId, allowedRunId.ToString("D"), StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new AgentCommandException("The requested run ID does not match DECKFLOW_AGENT_RUN_ID for this session.",
+                AgentErrorCode.InvalidRunInput);
+        }
+
         using var services = BuildServices();
         return AgentCommandException.Require(services.GetRequiredService<AgentRunStore>().Open(runId));
     }

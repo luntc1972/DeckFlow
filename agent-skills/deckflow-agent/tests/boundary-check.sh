@@ -131,7 +131,7 @@ cp -- "$skill_dir/references/commands.md" "$fixture_skill/references/"
 printf '%s\n' '{"permissions":{"allow":["Read(./repo-shared)"]}}' > "$fixture_repo/.claude/settings.json"
 printf '%s\n' '{"permissions":{"allow":["Read(./repo-local)"]}}' > "$fixture_repo/.claude/settings.local.json"
 if env -u CLAUDE_CONFIG_DIR HOME="$fake_home" bash "$fixture_skill/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/inherited-dry-run" &&
-    python3 - "$work_dir/inherited-dry-run" "$skill_dir/claude-settings.json" <<'PYTHON'
+    python3 - "$work_dir/inherited-dry-run" "$skill_dir/claude-settings.json" "$run_id" <<'PYTHON'
 import json
 import sys
 from pathlib import Path
@@ -140,7 +140,8 @@ capture = Path(sys.argv[1]).read_text(encoding="utf-8")
 _, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
 permissions = json.loads(printed_json)["permissions"]
 template = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-assert permissions["allow"] == template["permissions"]["allow"]
+run_id = sys.argv[3]
+assert permissions["allow"] == [f"{rule[:-3]} {run_id}:*)" for rule in template["permissions"]["allow"]]
 assert {"Bash(npx gsd-core *)", "mcp__x__y", "Read(./repo-shared)", "Read(./repo-local)"}.issubset(permissions["deny"])
 PYTHON
 then
@@ -149,7 +150,7 @@ else
     fail 'user and both repository allow lists are denied while the approved allow list is preserved'
 fi
 
-for rule in 'Bash(dotnet run:*)' 'Bash(dotnet:*)' 'Bash(*)' 'Bash' 'Bash(dotnet run * status *)'; do
+for rule in 'Bash(dotnet run --project DeckFlow.CLI -- agent status:*)' 'Bash(dotnet run:*)' 'Bash(dotnet:*)' 'Bash(*)' 'Bash' 'Bash(dotnet run * status *)'; do
     printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
     HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection "launcher rejects inherited $rule that overlaps approved commands" \
         "Cannot deny inherited Bash rule '$rule'" "$run_id" --private-dir "$private_dir"
@@ -221,17 +222,17 @@ mock_bin=$work_dir/mock-bin
 mkdir -p -- "$mock_bin"
 cat > "$mock_bin/claude" <<'BASH'
 #!/usr/bin/env bash
-printf '%s\n' "$CLAUDE_CONFIG_DIR"
+printf '%s\n' "$CLAUDE_CONFIG_DIR" "${DECKFLOW_AGENT_RUN_ID:-}"
 BASH
 chmod +x "$mock_bin/claude"
 launcher_path=$(realpath -- "$skill_dir/launch.sh")
 if launched_config=$(
     cd -- "$work_dir"
     PATH="$mock_bin:$PATH" CLAUDE_CONFIG_DIR=custom-config bash "$launcher_path" "$run_id" --private-dir "$private_dir"
-) && [[ $launched_config == "$(realpath -- "$custom_config")" ]]; then
-    pass 'launcher passes the effective CLAUDE_CONFIG_DIR to Claude'
+) && [[ $launched_config == "$(realpath -- "$custom_config")"$'\n'"$run_id" ]]; then
+    pass 'launcher passes the effective CLAUDE_CONFIG_DIR and supplied run ID to Claude'
 else
-    fail 'launcher passes the effective CLAUDE_CONFIG_DIR to Claude'
+    fail 'launcher passes the effective CLAUDE_CONFIG_DIR and supplied run ID to Claude'
 fi
 
 if $snapshot_ok && list_global_config > "$work_dir/after" && cmp -s "$work_dir/before" "$work_dir/after"; then

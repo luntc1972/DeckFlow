@@ -95,7 +95,7 @@ session_dir=$(mktemp -d "$temp_parent/deckflow-agent.XXXXXXXX")
 settings_path=$session_dir/settings.json
 prompt_path=$session_dir/system-prompt.md
 
-python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$claude_config_dir" "$repo_root" "$managed_root" <<'PY'
+python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$claude_config_dir" "$repo_root" "$managed_root" "$run_id" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -123,7 +123,7 @@ def overlaps_approved_bash(rule, commands):
     return False
 
 
-template, output, private_dir, user_config, repo_root, managed_root = sys.argv[1:]
+template, output, private_dir, user_config, repo_root, managed_root, run_id = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
 permissions = settings["permissions"]
 permissions["deny"].extend([
@@ -131,6 +131,7 @@ permissions["deny"].extend([
     f"Bash(*{private_dir}*)",
 ])
 
+permissions["allow"] = [f"{rule[:-3]} {run_id}:*)" for rule in permissions["allow"]]
 approved = set(permissions["allow"])
 approved_commands = [rule[5:-3] for rule in approved]
 denied = set(permissions["deny"])
@@ -206,4 +207,6 @@ cd -- "$repo_root"
 if [[ -n ${CLAUDE_CONFIG_DIR:-} ]]; then
     export CLAUDE_CONFIG_DIR=$claude_config_dir
 fi
+export DECKFLOW_AGENT_RUN_ID=$run_id
+export WSLENV="${WSLENV:+$WSLENV:}DECKFLOW_AGENT_RUN_ID/w"
 exec claude "${claude_args[@]}"
