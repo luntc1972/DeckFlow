@@ -36,9 +36,9 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
     internal string DataDir => _dataDir;
 
     internal AgentRoleCountGoalProducer Create(
-        IReadOnlyDictionary<Guid, string> names, CutLabCategoryLookupMode? categoryLookupMode = null,
+        AgentRunStore store, IReadOnlyDictionary<Guid, string> names, CutLabCategoryLookupMode? categoryLookupMode = null,
         IOracleTagRoleIndexProvider? oracleTagRoles = null, bool removeBundledOracleTagRoleIndexProvider = false) =>
-        new(_dataDir, names, new FixedClock(),
+        new(store, _dataDir, names, new FixedClock(),
             () => CreateTransport(names),
             services =>
             {

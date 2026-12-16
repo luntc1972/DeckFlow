@@ -1,6 +1,12 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Manabase;
+using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Manabase;
+using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
+using RestSharp;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -41,59 +47,98 @@ internal sealed class AgentCastabilityGoalProducer(
             return Omit("Sealed Scryfall CardId permission is required for castability.");
         }
 
-        // Why: A RoleCount rejection must not discard a successful Castability lookup on the same budget.
+        // Why: A pre-existing rejection on a shared budget does not invalidate a successful lookup.
         var blockedBeforeMeasurement = budget.BlockedRequest;
         var failureReason = "Castability card facts lookup failed.";
         try
         {
             var runId = state.RunId.ToString("D");
             var facts = new Dictionary<Guid, AgentCardFacts>();
-            foreach (var revision in new[] { baseline, candidate })
-            {
-                foreach (var (id, row) in AgentObservationSession.ReadDeckCardFactsCache(store, runId, state, revision, clock))
-                {
-                    if (row is { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } fact })
-                    {
-                        facts.TryAdd(id, fact);
-                    }
-                }
-            }
-
             var ids = baseline.Entries.Concat(candidate.Entries).Select(entry => entry.CardId).Distinct().ToArray();
-            var misses = ids.Where(id => !facts.ContainsKey(id)).ToArray();
-            if (misses.Length > AgentCostTable.MaxDeckToolNestedRequests * AgentCostTable.MaxScryfallCollectionIds)
+            var lookupOmission = await store.WithPinnedGoalFactsAsync<string?>(runId, async pinned =>
             {
-                return Omit("Castability card facts request cap exceeded.");
-            }
-
-            if (misses.Length > 0)
-            {
-                await using var services = buildServices(spec, budget);
-                var source = AgentObservationSession.ResolveCardFactsSource(services);
-                foreach (var batch in misses.Chunk(AgentCostTable.MaxScryfallCollectionIds))
+                foreach (var revision in new[] { baseline, candidate })
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var fetched = await AgentObservationSession.FetchCardFactsAsync(
-                        source, batch, includeRulings: false, countRequest: null, cancellationToken: cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (BudgetOmission(budget, blockedBeforeMeasurement) is { } budgetOmission)
-                    {
-                        return Omit(budgetOmission);
-                    }
-
-                    if (fetched is null)
-                    {
-                        return Omit("Scryfall collection unavailable.");
-                    }
-
-                    foreach (var row in fetched)
+                    foreach (var (id, row) in AgentObservationSession.ReadDeckCardFactsCache(store, runId, state, revision, clock))
                     {
                         if (row is { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } fact })
                         {
-                            facts.Add(fact.CardId, fact);
+                            pinned.Castability.TryAdd(id, fact);
                         }
                     }
                 }
+
+                var misses = ids.Where(id => !pinned.Castability.ContainsKey(id)).ToArray();
+                if (misses.Length > AgentCostTable.MaxDeckToolNestedRequests * AgentCostTable.MaxScryfallCollectionIds)
+                {
+                    return "Castability card facts request cap exceeded.";
+                }
+
+                if (misses.Length > 0)
+                {
+                    await using var services = buildServices(spec, budget);
+                    var source = services.GetService<IAgentCardFacts>();
+                    ExactGoalFactsResolver? exact = null;
+                    if (source is null)
+                    {
+                        if (spec.Authorization.KnowledgeSource == AgentProvider.Local
+                            && spec.Goals.Any(goal => goal.Kind == AgentGoalKind.RoleCount)
+                            && spec.Authorization.Providers.Any(permission => permission.Provider == AgentProvider.Scryfall
+                                && permission.AllowedData.Contains(AgentProviderData.CardName)))
+                        {
+                            // Why: The exact collection response contains both projections. Reuse it for role assignment.
+                            exact = new ExactGoalFactsResolver(services.GetRequiredService<IScryfallCardResolver>());
+                            source = new AgentCommanderFactsResolver(exact);
+                        }
+                        else
+                        {
+                            source = AgentObservationSession.ResolveCardFactsSource(services);
+                        }
+                    }
+                    foreach (var batch in misses.Chunk(AgentCostTable.MaxScryfallCollectionIds))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var fetched = await AgentObservationSession.FetchCardFactsAsync(
+                            source, batch, includeRulings: false, countRequest: null, cancellationToken: cancellationToken);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (BudgetOmission(budget, blockedBeforeMeasurement) is { } budgetOmission)
+                        {
+                            return budgetOmission;
+                        }
+
+                        if (fetched is null)
+                        {
+                            return "Scryfall collection unavailable.";
+                        }
+
+                        var complete = fetched.Where(row => row is
+                            { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } })
+                            .ToDictionary(row => row.Facts!.CardId, row => row.Facts);
+                        foreach (var id in batch)
+                        {
+                            pinned.Castability.Add(id, complete.GetValueOrDefault(id));
+                            if (exact is not null && cardNames.TryGetValue(id, out var name))
+                            {
+                                var card = exact.Cards.GetValueOrDefault(id);
+                                pinned.RoleCount.TryAdd(id, card is null ? null : card with { Name = name });
+                            }
+                        }
+                    }
+                }
+
+                foreach (var id in ids)
+                {
+                    if (pinned.Castability.GetValueOrDefault(id) is { } fact)
+                    {
+                        facts.Add(id, fact);
+                    }
+                }
+
+                return null;
+            });
+            if (lookupOmission is not null)
+            {
+                return Omit(lookupOmission);
             }
 
             if (ids.Any(id => !facts.ContainsKey(id)))
@@ -109,8 +154,8 @@ internal sealed class AgentCastabilityGoalProducer(
             failureReason = "Castability measurement failed.";
             var before = Measure(baseline);
             var after = Measure(candidate);
-            // Both revisions use the same resolved facts snapshot, including cards unique to either deck.
-            var cardFactsDigest = AgentLocalFingerprint.Hash(ids.Order().Select(id => facts[id]).ToArray());
+            // Why: Evidence is compared across revisions. Keep each deck's facts digest in its diagnostic.
+            var snapshotId = AgentRunStore.GoalFactsSnapshotId(state.RunId);
             var observedAt = clock.GetUtcNow();
             AddMeasurements(baseline, before, observedAt);
             AddMeasurements(candidate, after, observedAt);
@@ -122,7 +167,7 @@ internal sealed class AgentCastabilityGoalProducer(
                     revision.Entries.Select(entry => entry.CardId).Distinct().Order().Select(id => facts[id]).ToArray());
                 measurements[revision.RevisionId] = indexes.ToDictionary(index => index, _ =>
                 {
-                    var measurement = AgentCastabilityMeasure.CreateMeasurement(spec, revision, result, observed, cardFactsDigest);
+                    var measurement = AgentCastabilityMeasure.CreateMeasurement(spec, revision, result, observed, snapshotId);
                     return measurement.Evidence is { } evidence
                         ? measurement with { Evidence = evidence with { Diagnostic = diagnostic } }
                         : measurement;
@@ -150,6 +195,42 @@ internal sealed class AgentCastabilityGoalProducer(
             measurements[candidate.RevisionId] = omissions;
             return measurements;
         }
+    }
+
+    private sealed class ExactGoalFactsResolver(IScryfallCardResolver inner) : IScryfallCardResolver
+    {
+        internal Dictionary<Guid, ScryfallCardData> Cards { get; } = new();
+
+        /// <inheritdoc />
+        public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
+            RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
+        {
+            var response = await inner.ExecuteCollectionAsync(request, cancellationToken, onRequestAdmitted);
+            if (response.Data?.Data is { } cards)
+            {
+                foreach (var card in cards)
+                {
+                    if (Guid.TryParse(card.Id, out var id))
+                    {
+                        Cards.TryAdd(id, ScryfallCardDataMapper.ToCardData(card));
+                    }
+                }
+            }
+
+            return response;
+        }
+
+        /// <inheritdoc />
+        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
+            inner.SearchFallbackCardAsync(cardName, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
+            inner.SearchPrintingFallbackCardAsync(cardName, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken) =>
+            inner.ResolveSingleAsync(cardName, cancellationToken);
     }
 
     private static string? BudgetOmission(AgentObservationRequestBudget budget, bool blockedBeforeMeasurement) =>

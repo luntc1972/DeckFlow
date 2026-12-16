@@ -76,18 +76,56 @@ public sealed class AgentCastabilityProducerTests
         }
 
         Assert.Single(transport.IdBatches);
-        Assert.Equal(3, transport.Requests.Count);
+        Assert.Single(transport.Requests);
+    }
+
+    [Fact]
+    public async Task Compare_SiblingPreviewsSameFacts_RemainComparable()
+    {
+        using var run = NewRun(withRoleCount: true);
+        using var transport = new AgentRoleCountProducerFixture();
+
+        var first = await PreviewAsync(run, transport);
+        var second = await PreviewAsync(run, transport, addedCard: Id(5));
+
+        var comparison = Value(run.Workflow.Compare(run.RunId, first.Id, second.Id));
+        Assert.Equal(2, comparison.Goals.Count);
+        Assert.All(comparison.Goals, goal => Assert.NotNull(goal.Measurement));
+    }
+
+    [Fact]
+    public async Task Castability_RunReopened_OnlyFetchesUnpinnedCardFacts()
+    {
+        using var run = NewRun();
+        using var transport = new AgentRoleCountProducerFixture();
+        var facts = Facts(run);
+
+        await PreviewAsync(run, transport, facts);
+        await PreviewAsync(run, transport, facts, addedCard: Id(5));
+
+        Assert.Equal(2, facts.Batches.Count);
+        Assert.Equal(Id(5), Assert.Single(facts.Batches[1]));
+
+        run.Reopen();
+        var reopenedFacts = Facts(run);
+        var reopened = await PreviewAsync(run, transport, reopenedFacts, addedCard: Id(5));
+
+        Assert.Empty(reopenedFacts.Batches);
+        Assert.NotNull(run.State.GoalMeasurements[reopened.Candidate.Revision.RevisionId][0].Evidence);
     }
 
     [Fact]
     public async Task GoalEvidence_ChangedCardFacts_DistinguishesSnapshotsForBothMeasures()
     {
         using var originalRun = NewRun(withRoleCount: true);
+        using var identicalRun = NewRun(withRoleCount: true);
         using var refreshedRun = NewRun(withRoleCount: true);
         using var originalTransport = new AgentRoleCountProducerFixture();
+        using var identicalTransport = new AgentRoleCountProducerFixture();
         using var refreshedTransport = new AgentRoleCountProducerFixture { SpellOracleText = "Draw three cards." };
 
         var original = await PreviewAsync(originalRun, originalTransport);
+        var identical = await PreviewAsync(identicalRun, identicalTransport);
         var refreshed = await PreviewAsync(refreshedRun, refreshedTransport);
 
         foreach (var index in new[] { 0, 1 })
@@ -96,12 +134,20 @@ public sealed class AgentCastabilityProducerTests
                 originalRun.State.GoalMeasurements[original.Baseline.Revision.RevisionId][index].Evidence);
             var originalAfter = Assert.IsType<AgentEvidence<AgentGoalObservation>>(
                 originalRun.State.GoalMeasurements[original.Candidate.Revision.RevisionId][index].Evidence);
+            var identicalAfter = Assert.IsType<AgentEvidence<AgentGoalObservation>>(
+                identicalRun.State.GoalMeasurements[identical.Candidate.Revision.RevisionId][index].Evidence);
             var refreshedAfter = Assert.IsType<AgentEvidence<AgentGoalObservation>>(
                 refreshedRun.State.GoalMeasurements[refreshed.Candidate.Revision.RevisionId][index].Evidence);
 
             Assert.Null(AgentEvaluationEvidence.Compare(originalBefore, originalAfter));
-            Assert.NotEqual(originalBefore.Fingerprint.LocalContentHash, refreshedAfter.Fingerprint.LocalContentHash);
-            Assert.NotNull(AgentEvaluationEvidence.Compare(originalBefore, refreshedAfter));
+            foreach (var other in new[] { identicalAfter, refreshedAfter })
+            {
+                Assert.NotEqual(originalAfter.Fingerprint.LocalContentHash, other.Fingerprint.LocalContentHash);
+                Assert.Equal("Baseline and candidate have incompatible source fingerprints.",
+                    AgentEvaluationEvidence.Compare(originalAfter, other));
+            }
+            Assert.Equal(originalAfter.Diagnostic, identicalAfter.Diagnostic);
+            Assert.NotEqual(originalAfter.Diagnostic, refreshedAfter.Diagnostic);
         }
     }
 
@@ -166,13 +212,13 @@ public sealed class AgentCastabilityProducerTests
         Assert.Equal(1, run.State.GetChargedCost().Observations);
     }
 
-    /// <summary>Uses up the budget with valid RoleCount requests before attempting Castability.</summary>
+    /// <summary>Omits both goals when the role lookup exceeds the shared request budget.</summary>
     [Fact]
     public async Task Composite_SharedBudgetExceeded_BothOmitted()
     {
         using var run = NewRun(withRoleCount: true);
         using var transport = new AgentRoleCountProducerFixture();
-        var extraCards = Enumerable.Range(0, (AgentCostTable.MaxDeckToolNestedRequests - 2) * AgentCostTable.MaxScryfallCollectionIds + 1)
+        var extraCards = Enumerable.Range(0, AgentCostTable.MaxDeckToolNestedRequests * AgentCostTable.MaxScryfallCollectionIds + 1)
             .ToDictionary(index => Id(2000 + index), index => $"Fixture Role Card {index}");
         var names = run.Catalog.Names.Concat(extraCards).ToDictionary(pair => pair.Key, pair => pair.Value);
         var candidate = run.Initial with { RevisionId = Id(999), Entries = extraCards.Keys.Select(id => Card(id)).ToArray() };
@@ -226,16 +272,16 @@ public sealed class AgentCastabilityProducerTests
 
     private static AgentCompositeGoalEvidenceProducer Composite(AgentWorkflowFixture run,
         AgentRoleCountProducerFixture transport, IReadOnlyDictionary<Guid, string> names, IAgentCardFacts? fake = null) =>
-        new(transport.Create(names), AgentCastabilityProducerFixture.Create(run, transport, names, fake),
+        new(transport.Create(run.Store, names), AgentCastabilityProducerFixture.Create(run, transport, names, fake),
             () => transport.CreateTransport(names));
 
     private static async Task<AgentRevisionPreview> PreviewAsync(AgentWorkflowFixture run,
-        AgentRoleCountProducerFixture transport, IAgentCardFacts? fake = null) =>
+        AgentRoleCountProducerFixture transport, IAgentCardFacts? fake = null, Guid? addedCard = null) =>
         Value(await run.WorkflowWithGoalEvidence(Composite(run, transport, run.Catalog.Names, fake))
             .PreviewAsync(run.RunId, new AgentRevisionChangeSet
             {
                 BaseRevisionId = run.Initial.RevisionId,
-                Adds = [Card(Id(4))],
+                Adds = [Card(addedCard ?? Id(4))],
                 Removes = [Card(Island)]
             }, baselineEvidence: null, rationale: null, resolveCards: null, CancellationToken.None));
 

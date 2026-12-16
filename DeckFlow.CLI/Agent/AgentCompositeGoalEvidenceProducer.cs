@@ -17,13 +17,13 @@ internal sealed class AgentCompositeGoalEvidenceProducer(
         IReadOnlyList<int> goalIndexes, CancellationToken cancellationToken)
     {
         var budget = new AgentObservationRequestBudget(transportHandlerFactory, AgentCostTable.MaxDeckToolNestedRequests);
-        var roles = await roleCount.MeasureAsync(state, baseline, candidate, goalIndexes, budget, cancellationToken);
+        var casts = await castability.MeasureAsync(state, baseline, candidate, goalIndexes, budget, cancellationToken);
         if (budget.Exceeded)
         {
             return OmitForRequestCap();
         }
 
-        var casts = await castability.MeasureAsync(state, baseline, candidate, goalIndexes, budget, cancellationToken);
+        var roles = await roleCount.MeasureAsync(state, baseline, candidate, goalIndexes, budget, cancellationToken);
         if (budget.Exceeded)
         {
             return OmitForRequestCap();

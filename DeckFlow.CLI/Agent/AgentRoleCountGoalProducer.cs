@@ -1,5 +1,6 @@
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Models.CutLab;
 using DeckFlow.Web.Services;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.Options;
 namespace DeckFlow.CLI.Agent;
 
 internal sealed class AgentRoleCountGoalProducer(
+    AgentRunStore store,
     string dataDir,
     IReadOnlyDictionary<Guid, string> cardNames,
     TimeProvider clock,
@@ -81,16 +83,27 @@ internal sealed class AgentRoleCountGoalProducer(
                 }).ToArray())
                 : null;
 
-            var before = await AssignAsync(services, baseline, categoryOptions, oracleTagRoles, featureFlags, cancellationToken);
-            if (BudgetOmission(budget) is { } baselineOmission)
+            var (before, after) = await store.WithPinnedGoalFactsAsync(state.RunId.ToString("D"), async pinned =>
             {
-                return Omit(baselineOmission);
+                var baselineContext = await AssignAsync(
+                    services, baseline, categoryOptions, oracleTagRoles, featureFlags, pinned, cancellationToken);
+                if (BudgetOmission(budget) is not null)
+                {
+                    return (baselineContext, (CutLabAnalysisContext?)null);
+                }
+
+                var candidateContext = await AssignAsync(
+                    services, candidate, categoryOptions, oracleTagRoles, featureFlags, pinned, cancellationToken);
+                return (baselineContext, (CutLabAnalysisContext?)candidateContext);
+            });
+            if (BudgetOmission(budget) is { } omission)
+            {
+                return Omit(omission);
             }
 
-            var after = await AssignAsync(services, candidate, categoryOptions, oracleTagRoles, featureFlags, cancellationToken);
-            if (BudgetOmission(budget) is { } candidateOmission)
+            if (after is null)
             {
-                return Omit(candidateOmission);
+                return Omit("Role assignment failed.");
             }
 
             if (snapshot != await ReadSnapshotAsync(cancellationToken))
@@ -98,20 +111,10 @@ internal sealed class AgentRoleCountGoalProducer(
                 return Omit("local knowledge changed during measurement");
             }
 
-            var cardFactHashes = before.ResolvedCards.Concat(after.ResolvedCards)
-                .GroupBy(card => CutLabCardNames.Normalize(card.Name), CutLabCardNames.Comparer)
-                .Select(cards => cards.Select(card => AgentLocalFingerprint.Hash(card)).Distinct(StringComparer.Ordinal).ToArray())
-                .ToArray();
-            if (cardFactHashes.Any(hashes => hashes.Length > 1))
-            {
-                return Omit("Scryfall card facts changed during role measurement.");
-            }
-
-            // Use the same facts and knowledge identity for both members of this comparison.
             var evidenceHash = AgentLocalFingerprint.Hash(new
             {
                 Knowledge = snapshot,
-                CardFacts = cardFactHashes.SelectMany(hashes => hashes).Order(StringComparer.Ordinal).ToArray()
+                CardFactsSnapshot = AgentRunStore.GoalFactsSnapshotId(state.RunId)
             });
             cancellationToken.ThrowIfCancellationRequested();
             var observedAt = clock.GetUtcNow();
@@ -137,11 +140,19 @@ internal sealed class AgentRoleCountGoalProducer(
                     }
                 }
 
+                // Why: The source identity is shared by the run, while this digest describes only this deck.
+                var diagnostic = "Card facts SHA-256: " + AgentLocalFingerprint.Hash(
+                    context.ResolvedCards.OrderBy(card => card.Name, StringComparer.Ordinal).ToArray());
                 measurements[revision.RevisionId] = indexes.ToDictionary(index => index, index =>
-                    AgentRoleCountMeasure.CreateMeasurement(spec, revision, index,
+                {
+                    var measurement = AgentRoleCountMeasure.CreateMeasurement(spec, revision, index,
                         AgentRoleCountMeasure.Measure(revision, assignments, context.Classification.CategoryDataAvailable,
                             assignmentSucceeded: true, subject: spec.Goals[index].Subject), evidenceHash, observedAt, categoryLookupMode,
-                        oracleTagRolesEnabled, oracleTagRolesApplied, oracleTagRoleIndexHash));
+                        oracleTagRolesEnabled, oracleTagRolesApplied, oracleTagRoleIndexHash);
+                    return measurement.Evidence is { } evidence
+                        ? measurement with { Evidence = evidence with { Diagnostic = diagnostic } }
+                        : measurement;
+                });
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -168,7 +179,8 @@ internal sealed class AgentRoleCountGoalProducer(
 
     private async Task<CutLabAnalysisContext> AssignAsync(
         IServiceProvider services, AgentDeckRevision revision, IOptions<CutLabCategoryOptions> categoryOptions,
-        IOracleTagRoleIndexProvider? oracleTagRoles, IFeatureFlagCache? featureFlags, CancellationToken cancellationToken)
+        IOracleTagRoleIndexProvider? oracleTagRoles, IFeatureFlagCache? featureFlags, AgentPinnedGoalFacts pinned,
+        CancellationToken cancellationToken)
     {
         var pool = revision.Entries.GroupBy(entry => entry.CardId).Select(entries => new CutLabPoolCard
         {
@@ -178,14 +190,43 @@ internal sealed class AgentRoleCountGoalProducer(
         }).ToArray();
         var commanders = pool.Where(card => card.IsCommander).Select(card => card.Name).ToArray();
         // Why: Combo data has no snapshot identity. Staples are also outside the sealed local snapshot.
+        var cache = new CutLabResolvedCardCache();
         var builder = new CutLabAnalysisContextBuilder(
-            services.GetRequiredService<IScryfallCardResolver>(), new CutLabResolvedCardCache(),
+            services.GetRequiredService<IScryfallCardResolver>(), cache,
             services.GetRequiredService<ScryfallReferenceResolver>(), spellbook: null,
             categoryKnowledge: services.GetRequiredService<ICategoryKnowledgeReader>(),
             logger: services.GetService<ILogger<CutLabAnalysisContextBuilder>>(), commanderStapleProvider: null,
             oracleTagRoles: oracleTagRoles, featureFlags: featureFlags, categoryOptions: categoryOptions);
         // Why: Observe leaves PlayExperience at the Cut Lab request default.
-        return await builder.BuildAsync(pool, string.Empty, commanders, cancellationToken: cancellationToken);
+        var ids = revision.Entries.Select(entry => entry.CardId).Distinct().ToArray();
+        var pinnedCards = ids.Select(id => pinned.RoleCount.GetValueOrDefault(id)).OfType<ScryfallCardData>().ToArray();
+        var pinnedMisses = ids.Where(id => pinned.RoleCount.TryGetValue(id, out var card) && card is null)
+            .Select(id => cardNames[id]).ToArray();
+        var poolKey = CutLabResolvedCardCache.ComputePoolKey(pool);
+        if (pinnedCards.Length > 0 || pinnedMisses.Length > 0)
+        {
+            cache.Set(poolKey, pinnedCards, pinnedMisses);
+        }
+
+        var context = await builder.BuildAsync(pool, string.Empty, commanders,
+            poolKey: poolKey, cancellationToken: cancellationToken);
+        cache.TryGetKnownMissingNames(poolKey, out var missingNames);
+        var resolvedByName = context.ResolvedCards.ToDictionary(
+            card => CutLabCardNames.Normalize(card.Name), CutLabCardNames.Comparer);
+        foreach (var id in ids)
+        {
+            var name = CutLabCardNames.Normalize(cardNames[id]);
+            if (resolvedByName.TryGetValue(name, out var card))
+            {
+                pinned.RoleCount.TryAdd(id, card);
+            }
+            else if (missingNames?.Contains(name) == true)
+            {
+                pinned.RoleCount.TryAdd(id, null);
+            }
+        }
+
+        return context;
     }
 
     private static string? BudgetOmission(AgentObservationRequestBudget budget) =>

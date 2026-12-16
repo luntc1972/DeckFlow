@@ -95,7 +95,7 @@ public sealed class AgentRoleCountProducerTests
             Entries = uniqueCandidateNames.Keys.Select(id => Card(id)).ToArray()
         };
 
-        var pair = await fixture.Create(names).MeasureAsync(run.State, run.Initial, candidate, [0], CancellationToken.None);
+        var pair = await fixture.Create(run.Store, names).MeasureAsync(run.State, run.Initial, candidate, [0], CancellationToken.None);
 
         AssertOmitted(pair, "Observation request cap exceeded.");
         Assert.Equal(AgentCostTable.MaxDeckToolNestedRequests, fixture.Requests.Count);
@@ -186,7 +186,7 @@ public sealed class AgentRoleCountProducerTests
             };
             var state = run.State with { RunSpec = run.Spec with { ToolSettings = settings } };
             var candidate = run.Initial with { RevisionId = Id(999), Entries = Deck(100, Card(Id(4))) };
-            var producer = fixture.Create(run.Catalog.Names, oracleTagRoles: new OracleTagProvider(roleIndex));
+            var producer = fixture.Create(run.Store, run.Catalog.Names, oracleTagRoles: new OracleTagProvider(roleIndex));
             var pair = await producer.MeasureAsync(state, run.Initial, candidate, [0], CancellationToken.None);
             return Assert.IsType<AgentEvidence<AgentGoalObservation>>(pair[candidate.RevisionId][0].Evidence);
         }
@@ -222,7 +222,7 @@ public sealed class AgentRoleCountProducerTests
         async Task<AgentEvidence<AgentGoalObservation>> MeasureAsync(IOracleTagRoleIndexProvider? provider)
         {
             var candidate = run.Initial with { RevisionId = Id(999), Entries = Deck(100, Card(Id(4))) };
-            var producer = fixture.Create(run.Catalog.Names, mode, provider, removeBundledOracleTagRoleIndexProvider: true);
+            var producer = fixture.Create(run.Store, run.Catalog.Names, mode, provider, removeBundledOracleTagRoleIndexProvider: true);
             var pair = await producer.MeasureAsync(state, run.Initial, candidate, [0], CancellationToken.None);
             return Assert.IsType<AgentEvidence<AgentGoalObservation>>(pair[run.Initial.RevisionId][0].Evidence);
         }
@@ -275,6 +275,13 @@ public sealed class AgentRoleCountProducerTests
         var result = pair[Id(999)][0];
         Assert.Null(result.Evidence);
         Assert.Equal($"Deck card {Id(4)} could not be resolved for role assignment.", result.OmissionReason);
+
+        run.Reopen();
+        using var reopenedFixture = new AgentRoleCountProducerFixture();
+        var reopened = await MeasurePairAsync(run, reopenedFixture);
+
+        Assert.Empty(reopenedFixture.Requests);
+        Assert.Equal(result.OmissionReason, reopened[Id(999)][0].OmissionReason);
     }
 
     /// <summary>Omits legacy or invalid sealed goals that lack a role subject.</summary>
@@ -304,7 +311,7 @@ public sealed class AgentRoleCountProducerTests
     }
 
     private static async Task<AgentRevisionPreview> PreviewAsync(AgentWorkflowFixture run, AgentRoleCountProducerFixture fixture) =>
-        Value(await run.WorkflowWithGoalEvidence(fixture.Create(run.Catalog.Names))
+        Value(await run.WorkflowWithGoalEvidence(fixture.Create(run.Store, run.Catalog.Names))
             .PreviewAsync(run.RunId, new AgentRevisionChangeSet
             {
                 BaseRevisionId = run.Initial.RevisionId,
@@ -317,7 +324,7 @@ public sealed class AgentRoleCountProducerTests
         CutLabCategoryLookupMode? categoryLookupMode = null)
     {
         var candidate = run.Initial with { RevisionId = Id(999), Entries = Deck(100, Card(Id(4))) };
-        return fixture.Create(run.Catalog.Names, categoryLookupMode).MeasureAsync(
+        return fixture.Create(run.Store, run.Catalog.Names, categoryLookupMode).MeasureAsync(
             state ?? run.State, run.Initial, candidate, [0], CancellationToken.None);
     }
 

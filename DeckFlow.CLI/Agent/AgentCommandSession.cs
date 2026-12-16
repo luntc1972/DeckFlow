@@ -598,7 +598,7 @@ internal sealed class AgentCommandSession(
             () => AgentValidationComposition.ReadGameChangerCatalog(services)), catalog.Names,
             goalEvidenceProducerFactory is null
                 ? new AgentCompositeGoalEvidenceProducer(
-                    new AgentRoleCountGoalProducer(PrivateDataDir()!, catalog.Names, clock),
+                    new AgentRoleCountGoalProducer(store, PrivateDataDir()!, catalog.Names, clock),
                     new AgentCastabilityGoalProducer(store, catalog.Names, clock, BuildCardResolutionServices))
                 : goalEvidenceProducerFactory());
     }
