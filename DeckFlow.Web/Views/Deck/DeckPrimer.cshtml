@@ -191,7 +191,7 @@
                         data-casual-only-ids='@casualOnlySectionIdsJson'>
                     @foreach (var bracket in commanderBrackets)
                     {
-                        <option value="@bracket.Value"
+                        <option value="@bracket.Value" data-tier-number="@bracket.Number"
                                 selected="@(string.Equals(selectedBracket.Value, bracket.Value, StringComparison.OrdinalIgnoreCase))"
                                 data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value))">@bracket.Label</option>
                     }

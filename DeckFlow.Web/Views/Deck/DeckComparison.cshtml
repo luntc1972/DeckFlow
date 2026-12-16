@@ -283,7 +283,7 @@ Deck B ([DECK B NAME]):
                         <option value="">Select Deck A bracket</option>
                         @foreach (var bracket in commanderBrackets)
                         {
-                            <option value="@bracket.Value" selected="@(string.Equals(Model.Request.DeckABracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
+                            <option value="@bracket.Value" data-tier-number="@bracket.Number" selected="@(string.Equals(Model.Request.DeckABracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
                         }
                     </select>
                     <small class="sync-column__hint">Required. This sets the expected power band and pacing for Deck A.</small>
@@ -330,7 +330,7 @@ Deck B ([DECK B NAME]):
                         <option value="">Select Deck B bracket</option>
                         @foreach (var bracket in commanderBrackets)
                         {
-                            <option value="@bracket.Value" selected="@(string.Equals(Model.Request.DeckBBracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
+                            <option value="@bracket.Value" data-tier-number="@bracket.Number" selected="@(string.Equals(Model.Request.DeckBBracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
                         }
                     </select>
                     <small class="sync-column__hint">Required. This sets the expected power band and pacing for Deck B.</small>

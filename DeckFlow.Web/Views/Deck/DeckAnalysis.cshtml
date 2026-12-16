@@ -229,7 +229,7 @@ Do not omit any fields from the schema.
                     <option value="">Select a target bracket (required)</option>
                     @foreach (var bracket in commanderBrackets)
                     {
-                        <option value="@bracket.Value" selected="@(string.Equals(Model.Request.TargetCommanderBracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
+                        <option value="@bracket.Value" data-tier-number="@bracket.Number" selected="@(string.Equals(Model.Request.TargetCommanderBracket, bracket.Value, StringComparison.OrdinalIgnoreCase))">@bracket.Label</option>
                     }
                 </select>
                 <small class="sync-column__hint">Required. The analysis prompt will include the official Commander bracket expectation and turn pacing for the bracket you select.</small>

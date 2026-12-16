@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using AngleSharp.Html.Parser;
 using DeckFlow.Web.Configuration;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
@@ -196,6 +197,32 @@ public sealed class DeckPrimerBannerRenderTests
         Assert.Contains("data-prompt-download-submit", html, StringComparison.Ordinal);
         // coverage note: Card Lookup shares the same markup-only submit-button marker change, but
         // lacks an existing equivalent render harness in this test project.
+    }
+
+    [Fact]
+    public async Task BracketOptions_RenderCurrentNamesWithStableTierNumbers()
+    {
+        string html = await RenderDeckPrimerViewAsync(BuildModel(
+            staleDetectionEnabled: false,
+            generatedPrimerHash: null,
+            isStale: false,
+            changedCardCount: null,
+            primerPromptText: string.Empty));
+        var document = new HtmlParser().ParseDocument(html);
+        var options = document.QuerySelectorAll("select[data-primer-bracket] option");
+
+        Assert.Collection(options,
+            option => AssertBracketOption(option, "Exhibition", "1"),
+            option => AssertBracketOption(option, "Battlecruiser", "2"),
+            option => AssertBracketOption(option, "Clash", "3"),
+            option => AssertBracketOption(option, "High-Power", "4"),
+            option => AssertBracketOption(option, "Unlimited", "5"));
+
+        static void AssertBracketOption(AngleSharp.Dom.IElement option, string value, string tierNumber)
+        {
+            Assert.Equal(value, option.GetAttribute("value"));
+            Assert.Equal(tierNumber, option.GetAttribute("data-tier-number"));
+        }
     }
 
     private static DeckPrimerViewModel BuildModel(
