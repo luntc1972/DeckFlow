@@ -33,4 +33,12 @@ public sealed class StalePromptRulesetTests
     [Fact]
     public void Detect_StoredRulesetMatches_ReturnsNull()
         => Assert.Null(StalePromptRuleset.Detect("current", "current"));
+
+    [Fact]
+    public void DetectForStoredPrompts_OnlyBlankOutputs_ReturnsNull()
+        => Assert.Null(StalePromptRuleset.DetectForStoredPrompts(null, "current", null, "", " \t"));
+
+    [Fact]
+    public void DetectForStoredPrompts_LaterOutputContainsText_ReturnsMismatch()
+        => Assert.NotNull(StalePromptRuleset.DetectForStoredPrompts(null, "current", null, " ", "Prompt"));
 }

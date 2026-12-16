@@ -16,6 +16,17 @@ public sealed record StalePromptRuleset(string? StoredRulesetId, string CurrentR
         + $" The current ruleset is {CurrentRulesetId}. Regenerate before copying the prompt.";
 
     /// <summary>
+    /// Returns a ruleset mismatch only when at least one restored prompt output contains text.
+    /// </summary>
+    public static StalePromptRuleset? DetectForStoredPrompts(
+        string? storedRulesetId,
+        string currentRulesetId,
+        params string?[] promptOutputs)
+        => promptOutputs.Any(output => !string.IsNullOrWhiteSpace(output))
+            ? Detect(storedRulesetId, currentRulesetId)
+            : null;
+
+    /// <summary>
     /// Returns a mismatch for an absent or different stored ruleset ID.
     /// </summary>
     public static StalePromptRuleset? Detect(string? storedRulesetId, string currentRulesetId)

@@ -310,7 +310,10 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 Request = request,
                 InputSummary = restore.InputSummary,
                 ImportWarning = bracketNotice,
-                StalePromptRuleset = StalePromptRuleset.Detect(restore.CommanderRulesetId, _rulesetProvider.Ruleset.RulesetId),
+                StalePromptRuleset = StalePromptRuleset.DetectForStoredPrompts(
+                    restore.CommanderRulesetId,
+                    _rulesetProvider.Ruleset.RulesetId,
+                    restoredPrimerPromptText),
                 PrimerPromptText = restoredPrimerPromptText,
                 StaleDetectionEnabled = true,
                 GeneratedPrimerHash = restore.GeneratedPrimerHash,

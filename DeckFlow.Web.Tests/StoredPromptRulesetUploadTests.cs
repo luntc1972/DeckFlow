@@ -137,7 +137,34 @@ public sealed class StoredPromptRulesetUploadTests
     private static void AssertCopyEnabled(string html, string target)
         => Assert.DoesNotMatch(@"(?i)\sdisabled(?=\s|=|>)", Button(html, "data-copy-target", target));
 
-    private static ViewResult UploadComparison(string? storedId)
+    [Fact]
+    public async Task DeckComparisonUpload_WithoutStoredPrompts_OmitsStaleBanner()
+    {
+        var result = UploadComparison(storedId: null, includeStoredPrompts: false);
+        var model = Assert.IsType<DeckComparisonViewModel>(result.Model);
+        Assert.Null(model.ErrorMessage);
+        Assert.Null(model.StalePromptRuleset);
+
+        var html = await RenderAsync(model, result.ViewName!);
+
+        Assert.DoesNotContain(BannerId, html);
+    }
+
+    [Fact]
+    public async Task DeckPrimerUpload_WithoutStoredPrompt_OmitsStaleBanner()
+    {
+        var result = await UploadPrimerAsync(storedId: null, staleDetectionEnabled: true, includeStoredPrompt: false);
+        var model = Assert.IsType<DeckPrimerViewModel>(result.Model);
+        Assert.Null(model.ErrorMessage);
+        Assert.True(model.StaleDetectionEnabled);
+        Assert.Null(model.StalePromptRuleset);
+
+        var html = await RenderAsync(model, result.ViewName!);
+
+        Assert.DoesNotContain(BannerId, html);
+    }
+
+    private static ViewResult UploadComparison(string? storedId, bool includeStoredPrompts = true)
     {
         var controller = new DeckPacketController(
             new StubDeckAnalysisPacketService(),
@@ -150,22 +177,30 @@ public sealed class StoredPromptRulesetUploadTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
         using var stream = new MemoryStream();
-        var upload = CreateUpload(stream, new Dictionary<string, string>
+        var entries = new Dictionary<string, string>
         {
             ["01-request-context.txt"] = RulesetContextLine(storedId),
             ["10-deck-a-list.txt"] = "1 Sol Ring",
             ["11-deck-b-list.txt"] = "1 Arcane Signet",
             ["12-deck-a-combos.txt"] = "Archived combo report",
-            ["20-comparison-context.txt"] = "Archived comparison context",
-            ["30-comparison-prompt.txt"] = "Archived comparison prompt",
-            ["31-comparison-schema.json"] = "{}",
-            ["32-comparison-follow-up-prompt.txt"] = "Archived follow-up prompt",
-        });
+        };
+        if (includeStoredPrompts)
+        {
+            entries["20-comparison-context.txt"] = "Archived comparison context";
+            entries["30-comparison-prompt.txt"] = "Archived comparison prompt";
+            entries["31-comparison-schema.json"] = "{}";
+            entries["32-comparison-follow-up-prompt.txt"] = "Archived follow-up prompt";
+        }
+
+        var upload = CreateUpload(stream, entries);
 
         return Assert.IsType<ViewResult>(controller.DeckComparisonUpload(upload));
     }
 
-    private static async Task<ViewResult> UploadPrimerAsync(string? storedId, bool staleDetectionEnabled)
+    private static async Task<ViewResult> UploadPrimerAsync(
+        string? storedId,
+        bool staleDetectionEnabled,
+        bool includeStoredPrompt = true)
     {
         var controller = new DeckPrimerController(
             PacketByteIdentityFixtures.CreatePrimerService(),
@@ -180,12 +215,17 @@ public sealed class StoredPromptRulesetUploadTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
         using var stream = new MemoryStream();
-        var upload = CreateUpload(stream, new Dictionary<string, string>
+        var entries = new Dictionary<string, string>
         {
             ["01-primer-request-context.txt"] = $"target_commander_bracket: Optimized\n{RulesetContextLine(storedId)}",
             ["10-primer-deck-list.txt"] = "Commander\n1 Kraum, Ludevic's Opus\n\n1 Sol Ring\n1 Arcane Signet\n1 Command Tower\n",
-            ["30-primer-chatgpt-prompt.txt"] = StoredPrimerPrompt,
-        });
+        };
+        if (includeStoredPrompt)
+        {
+            entries["30-primer-chatgpt-prompt.txt"] = StoredPrimerPrompt;
+        }
+
+        var upload = CreateUpload(stream, entries);
 
         return Assert.IsType<ViewResult>(await controller.DeckPrimerUpload(upload, new DeckPrimerRequest()));
     }
