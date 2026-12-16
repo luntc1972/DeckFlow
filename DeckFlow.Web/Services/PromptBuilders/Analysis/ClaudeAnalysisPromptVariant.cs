@@ -83,7 +83,7 @@ internal sealed class ClaudeAnalysisPromptVariant(ICommanderRulesetProvider rule
         {
             builder.AppendLine();
             builder.AppendLine("<bracket_facts>");
-            builder.AppendLine("Use these supplied computed bracket facts as input to your own bracket judgment. Treat the computed bracket as evidence, not a minimum or floor.");
+            builder.AppendLine("Use these supplied computed bracket facts as input to your own bracket judgment. Treat the computed bracket as a floor, a lower bound set by the deck's cards under the Commander ruleset. Never assess the deck below it. A higher assessment is allowed.");
             builder.AppendLine(bracketFactsText.TrimEnd());
             builder.AppendLine("</bracket_facts>");
         }
@@ -130,9 +130,8 @@ internal sealed class ClaudeAnalysisPromptVariant(ICommanderRulesetProvider rule
             {
                 builder.AppendLine($"- {bracketOption.Label}: {bracketOption.Summary} {bracketOption.TurnsExpectation}");
             }
-            builder.AppendLine("The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.");
-            builder.AppendLine("Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.");
-            builder.AppendLine("Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.");
+            builder.AppendLine("Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.");
+            builder.AppendLine("Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.");
             builder.AppendLine("Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.");
             builder.AppendLine("</bracket>");
             builder.AppendLine();
@@ -305,10 +304,10 @@ internal sealed class ClaudeAnalysisPromptVariant(ICommanderRulesetProvider rule
         builder.AppendLine("Field-level detail requirements for the deck_profile JSON:");
         builder.AppendLine("- game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.");
         builder.AppendLine("- speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.");
-        builder.AppendLine("- estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.");
+        builder.AppendLine("- estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.");
         builder.AppendLine("- can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.");
-        builder.AppendLine("- assessed_bracket: your bracket verdict for this deck (e.g. \"Bracket 3: Upgraded\"), driven primarily by estimated_win_turn and can_answer_win_turn.");
-        builder.AppendLine("- bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.");
+        builder.AppendLine("- assessed_bracket: your bracket verdict for this deck (e.g. \"Bracket 3: Clash\"), never below the computed floor when computed bracket facts are supplied.");
+        builder.AppendLine("- bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.");
         builder.AppendLine("- strengths: each item should be 1-2 sentences with a specific card or interaction reference.");
         builder.AppendLine("- weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.");
         builder.AppendLine("- deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.");

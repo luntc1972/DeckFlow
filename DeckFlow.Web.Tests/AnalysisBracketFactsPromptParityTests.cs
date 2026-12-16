@@ -96,7 +96,7 @@ public sealed class AnalysisBracketFactsPromptParityTests
         var framing = result[start..result.IndexOf(sentinel, start, StringComparison.Ordinal)];
         Assert.Contains("input", framing, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("your own bracket judgment", framing, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("not a minimum", framing, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("lower bound", framing, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("floor", framing, StringComparison.OrdinalIgnoreCase);
     }
 }

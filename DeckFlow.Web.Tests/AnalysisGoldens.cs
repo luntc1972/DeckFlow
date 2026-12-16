@@ -17,20 +17,20 @@ internal static class AnalysisGoldens
     {
         "ChatGPT" => """
 ## Computed bracket facts
-These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is not a minimum or floor.
+These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is a floor: a lower bound set by the deck's cards under the Commander ruleset. Assess the deck at that floor or higher.
 BRACKET_FACTS_SENTINEL
 
 """,
         "Claude" => """
 <bracket_facts>
-Use these supplied computed bracket facts as input to your own bracket judgment. Treat the computed bracket as evidence, not a minimum or floor.
+Use these supplied computed bracket facts as input to your own bracket judgment. Treat the computed bracket as a floor, a lower bound set by the deck's cards under the Commander ruleset. Never assess the deck below it. A higher assessment is allowed.
 BRACKET_FACTS_SENTINEL
 </bracket_facts>
 
 """,
         "Gemini" => """
 ## Computed bracket facts
-Consider these computed bracket facts as input when making your own bracket judgment. The computed bracket is not a minimum or floor for that judgment.
+Consider these computed bracket facts as input when making your own bracket judgment. Use the computed bracket as a floor, the lower bound set by the deck's cards under the Commander ruleset. You may assess the deck at that floor or higher.
 BRACKET_FACTS_SENTINEL
 
 """,
@@ -68,9 +68,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -113,10 +112,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -200,9 +199,8 @@ All bracket options:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 </bracket>
 
@@ -310,10 +308,10 @@ Before returning the JSON, count the numbered questions above and verify that qu
 Field-level detail requirements for the deck_profile JSON:
 - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
 - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-- estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+- estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
 - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-- assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-- bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+- assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+- bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
 - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
 - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
 - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -354,9 +352,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -400,10 +397,10 @@ Wrap the entire JSON response in <result>...</result> tags so DeckFlow's parser 
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -694,7 +691,7 @@ Cross-check: Score aligns with the Bracket 2 classification.
 Check the Power, Speed, Control, and Consistency scores against the actual deck.
 
 <bracket_facts>
-Use these supplied computed bracket facts as input to your own bracket judgment. Treat the computed bracket as evidence, not a minimum or floor.
+Use these supplied computed bracket facts as input to your own bracket judgment. Treat the computed bracket as a floor, a lower bound set by the deck's cards under the Commander ruleset. Never assess the deck below it. A higher assessment is allowed.
 - 0 Game Changers (B2: none).
 - 0 Permanent Fast Mana Game Changers (B2: none).
 - Two-card combo detection unavailable.
@@ -712,9 +709,8 @@ All bracket options:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 </bracket>
 
@@ -822,10 +818,10 @@ Before returning the JSON, count the numbered questions above and verify that qu
 Field-level detail requirements for the deck_profile JSON:
 - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
 - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-- estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+- estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
 - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-- assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-- bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+- assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+- bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
 - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
 - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
 - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -864,7 +860,7 @@ Cross-check: Score aligns with the Bracket 2 classification.
 Review the Power, Speed, Control, and Consistency scores against the actual deck.
 
 ## Computed bracket facts
-Consider these computed bracket facts as input when making your own bracket judgment. The computed bracket is not a minimum or floor for that judgment.
+Consider these computed bracket facts as input when making your own bracket judgment. Use the computed bracket as a floor, the lower bound set by the deck's cards under the Commander ruleset. You may assess the deck at that floor or higher.
 - 0 Game Changers (B2: none).
 - 0 Permanent Fast Mana Game Changers (B2: none).
 - Two-card combo detection unavailable.
@@ -888,9 +884,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -934,10 +929,10 @@ Wrap the entire JSON response in <result>...</result> tags so DeckFlow's parser 
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -1040,9 +1035,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -1085,10 +1079,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -1181,7 +1175,7 @@ Cross-check: Score aligns with the Bracket 2 classification.
 (These bands are DeckFlow heuristic estimates from decklist signals - re-check and refine.)
 
 ## Computed bracket facts
-These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is not a minimum or floor.
+These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is a floor: a lower bound set by the deck's cards under the Commander ruleset. Assess the deck at that floor or higher.
 - 0 Game Changers (B2: none).
 - 0 Permanent Fast Mana Game Changers (B2: none).
 - Two-card combo detection unavailable.
@@ -1215,9 +1209,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -1260,10 +1253,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -1378,9 +1371,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -1423,10 +1415,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -1537,9 +1529,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -1582,10 +1573,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -1681,9 +1672,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -1726,10 +1716,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -1825,9 +1815,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -1870,10 +1859,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -1977,7 +1966,7 @@ Cross-check: Score aligns with the Bracket 2 classification.
 (These bands are DeckFlow heuristic estimates from decklist signals - re-check and refine.)
 
 ## Computed bracket facts
-These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is not a minimum or floor.
+These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is a floor: a lower bound set by the deck's cards under the Commander ruleset. Assess the deck at that floor or higher.
 - 0 Game Changers (B2: none).
 - 0 Permanent Fast Mana Game Changers (B2: none).
 - Two-card combo detection unavailable.
@@ -2025,9 +2014,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -2070,10 +2058,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
@@ -2174,9 +2162,8 @@ Commander bracket definitions:
 - Bracket 3: Clash: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans. about 7
 - Bracket 4: High-Power: This tier allows at most 6 Game Changers (at most 3 of them Permanent Fast Mana), allows two-card combos, prohibits mass land denial, and allows declared multi-extra-turn plans. about 5
 - Bracket 5: Unlimited: This tier allows unlimited Game Changers (no separate Permanent Fast Mana cap), allows two-card combos, allows mass land denial, and allows declared multi-extra-turn plans. not stated
-The turn on which the deck can realistically START winning — deploy a lethal or game-ending line — is the single most important factor in bracket placement. Weight it above card quality, interaction density, mana base, or any other factor.
-Pay special attention to the Bracket 3 / Bracket 4 boundary: a deck that can consistently begin its winning line by about turn 4 belongs in Bracket 4 (Optimized) or higher even if other elements look casual, while a deck that cannot reliably threaten a win until around turn 6 belongs in Bracket 3 (Upgraded) or lower.
-Weight just as heavily the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
+Bracket placement starts with the tier limits above and the computed floor when supplied. Speed — the turn on which the deck can realistically START a lethal or game-ending line — and each tier's expected setup turns can support a higher placement. Never assess the deck below the computed floor.
+Also weigh the deck's ability to STOP an opponent from winning on that same turn — its density of interaction (counterspells, instant-speed removal, free interaction, protection) able to answer a lethal line. A deck that can both threaten its own win and disrupt opponents' wins around the same turn sits higher in its bracket.
 Weight the win turn by reliability, not raw speed: a fragile, unprotected line that opponents can easily answer, or one the deck cannot reassemble, should not push the deck up a bracket on speed alone. A consistently protected or redundant win line counts for more than a faster but flimsy one.
 Target the Commander experience of Bracket 3: Clash.
 Bracket summary: This tier allows at most 3 Game Changers (none of them Permanent Fast Mana), prohibits two-card combos, prohibits mass land denial, and prohibits declared multi-extra-turn plans.
@@ -2238,10 +2225,10 @@ D. After the full analysis, return a JSON object named deck_profile matching the
    Field-level detail requirements for the deck_profile JSON:
    - game_plan: 2-4 sentences describing the deck's primary win condition, game plan, and how it closes games.
    - speed: 2-3 sentences characterizing the deck's speed, threat deployment, and typical turn progression.
-   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer. This is the single most important driver of bracket placement.
+   - estimated_win_turn: the earliest turn the deck can realistically START a lethal or game-ending line, as an integer.
    - can_answer_win_turn: true if the deck has interaction (counterspells, instant-speed removal, free interaction, protection) able to stop an opponent from winning on or around that same turn; otherwise false.
-   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Upgraded"), driven primarily by estimated_win_turn and can_answer_win_turn.
-   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the win turn and interaction density above any other factor.
+   - assessed_bracket: your bracket verdict for this deck (e.g. "Bracket 3: Clash"), never below the computed floor when computed bracket facts are supplied.
+   - bracket_justification: 2-3 sentences justifying the assessed bracket, citing the applicable tier limits and, when you place the deck above the computed floor, the speed or interaction evidence that justifies the higher tier.
    - strengths: each item should be 1-2 sentences with a specific card or interaction reference.
    - weaknesses: each item should be 1-2 sentences with a specific card or interaction reference.
    - deck_needs: each item should be 1-2 sentences identifying a gap and what kind of card fills it.
