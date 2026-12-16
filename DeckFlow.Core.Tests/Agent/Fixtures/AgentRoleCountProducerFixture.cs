@@ -30,6 +30,7 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
     internal ConcurrentQueue<IReadOnlyCollection<string>> CategoryInputs { get; init; } = new();
     internal Action? OnCategoryRead { get; set; }
     internal string? UnresolvedName { get; set; }
+    internal string SpellOracleText { get; init; } = "Draw two cards.";
 
     internal ConcurrentQueue<IReadOnlyList<Guid>> IdBatches { get; init; } = new();
     internal string DataDir => _dataDir;
@@ -118,7 +119,7 @@ internal sealed class AgentRoleCountProducerFixture : IDisposable
                 mana_cost = land ? "" : "{2}{U}",
                 cmc = land ? 0 : 3,
                 type_line = land ? "Basic Land — Island" : commander ? "Legendary Creature — Human Wizard" : "Sorcery",
-                oracle_text = land ? "{T}: Add {U}." : commander ? "" : "Draw two cards.",
+                oracle_text = land ? "{T}: Add {U}." : commander ? "" : fixture.SpellOracleText,
                 color_identity = new[] { "U" },
                 produced_mana = land ? new[] { "U" } : Array.Empty<string>(),
                 keywords = Array.Empty<string>(),

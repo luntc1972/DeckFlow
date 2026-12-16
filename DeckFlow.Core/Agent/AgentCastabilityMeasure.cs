@@ -125,7 +125,8 @@ public static class AgentCastabilityMeasure
         AgentRunSpec spec,
         AgentDeckRevision revision,
         AgentCastabilityResult result,
-        DateTimeOffset observedAt)
+        DateTimeOffset observedAt,
+        string? cardFactsDigest = null)
     {
         if (result.Value is not decimal value)
         {
@@ -136,7 +137,7 @@ public static class AgentCastabilityMeasure
         {
             Evidence = AgentGoalEvidenceEnvelope.Create(
                 spec, revision, AgentGoalKind.Castability, new AgentGoalObservation { Value = value },
-                ProducerVersion, observedAt, FixedOptions, localContentHash: null)
+                ProducerVersion, observedAt, FixedOptions, localContentHash: cardFactsDigest)
         };
     }
 

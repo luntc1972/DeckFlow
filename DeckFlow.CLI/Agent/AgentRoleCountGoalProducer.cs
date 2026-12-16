@@ -98,6 +98,21 @@ internal sealed class AgentRoleCountGoalProducer(
                 return Omit("local knowledge changed during measurement");
             }
 
+            var cardFactHashes = before.ResolvedCards.Concat(after.ResolvedCards)
+                .GroupBy(card => CutLabCardNames.Normalize(card.Name), CutLabCardNames.Comparer)
+                .Select(cards => cards.Select(card => AgentLocalFingerprint.Hash(card)).Distinct(StringComparer.Ordinal).ToArray())
+                .ToArray();
+            if (cardFactHashes.Any(hashes => hashes.Length > 1))
+            {
+                return Omit("Scryfall card facts changed during role measurement.");
+            }
+
+            // Use the same facts and knowledge identity for both members of this comparison.
+            var evidenceHash = AgentLocalFingerprint.Hash(new
+            {
+                Knowledge = snapshot,
+                CardFacts = cardFactHashes.SelectMany(hashes => hashes).Order(StringComparer.Ordinal).ToArray()
+            });
             cancellationToken.ThrowIfCancellationRequested();
             var observedAt = clock.GetUtcNow();
             AddMeasurements(baseline, before);
@@ -125,7 +140,7 @@ internal sealed class AgentRoleCountGoalProducer(
                 measurements[revision.RevisionId] = indexes.ToDictionary(index => index, index =>
                     AgentRoleCountMeasure.CreateMeasurement(spec, revision, index,
                         AgentRoleCountMeasure.Measure(revision, assignments, context.Classification.CategoryDataAvailable,
-                            assignmentSucceeded: true, subject: spec.Goals[index].Subject), snapshot, observedAt, categoryLookupMode,
+                            assignmentSucceeded: true, subject: spec.Goals[index].Subject), evidenceHash, observedAt, categoryLookupMode,
                         oracleTagRolesEnabled, oracleTagRolesApplied, oracleTagRoleIndexHash));
             }
         }

@@ -79,7 +79,33 @@ public sealed class AgentCastabilityProducerTests
         Assert.Equal(3, transport.Requests.Count);
     }
 
-    /// <summary>Seals the CLI envelope with the selected knowledge source and no category snapshot hash.</summary>
+    [Fact]
+    public async Task GoalEvidence_ChangedCardFacts_DistinguishesSnapshotsForBothMeasures()
+    {
+        using var originalRun = NewRun(withRoleCount: true);
+        using var refreshedRun = NewRun(withRoleCount: true);
+        using var originalTransport = new AgentRoleCountProducerFixture();
+        using var refreshedTransport = new AgentRoleCountProducerFixture { SpellOracleText = "Draw three cards." };
+
+        var original = await PreviewAsync(originalRun, originalTransport);
+        var refreshed = await PreviewAsync(refreshedRun, refreshedTransport);
+
+        foreach (var index in new[] { 0, 1 })
+        {
+            var originalBefore = Assert.IsType<AgentEvidence<AgentGoalObservation>>(
+                originalRun.State.GoalMeasurements[original.Baseline.Revision.RevisionId][index].Evidence);
+            var originalAfter = Assert.IsType<AgentEvidence<AgentGoalObservation>>(
+                originalRun.State.GoalMeasurements[original.Candidate.Revision.RevisionId][index].Evidence);
+            var refreshedAfter = Assert.IsType<AgentEvidence<AgentGoalObservation>>(
+                refreshedRun.State.GoalMeasurements[refreshed.Candidate.Revision.RevisionId][index].Evidence);
+
+            Assert.Null(AgentEvaluationEvidence.Compare(originalBefore, originalAfter));
+            Assert.NotEqual(originalBefore.Fingerprint.LocalContentHash, refreshedAfter.Fingerprint.LocalContentHash);
+            Assert.NotNull(AgentEvaluationEvidence.Compare(originalBefore, refreshedAfter));
+        }
+    }
+
+    /// <summary>Seals the CLI envelope with the selected knowledge source and card-facts snapshot hash.</summary>
     [Theory]
     [InlineData(AgentProvider.Local, "local")]
     [InlineData(AgentProvider.ProductionCategories, "prod")]
@@ -94,7 +120,7 @@ public sealed class AgentCastabilityProducerTests
         Assert.All(new[] { before, after }, evidence =>
         {
             Assert.Equal(label, evidence.Fingerprint.Source);
-            Assert.Null(evidence.Fingerprint.LocalContentHash);
+            Assert.False(string.IsNullOrWhiteSpace(evidence.Fingerprint.LocalContentHash));
             Assert.Equal(Now, evidence.ObservedAt);
         });
     }

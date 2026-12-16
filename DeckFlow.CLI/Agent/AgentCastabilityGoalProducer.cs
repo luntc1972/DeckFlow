@@ -109,6 +109,8 @@ internal sealed class AgentCastabilityGoalProducer(
             failureReason = "Castability measurement failed.";
             var before = Measure(baseline);
             var after = Measure(candidate);
+            // Both revisions use the same resolved facts snapshot, including cards unique to either deck.
+            var cardFactsDigest = AgentLocalFingerprint.Hash(ids.Order().Select(id => facts[id]).ToArray());
             var observedAt = clock.GetUtcNow();
             AddMeasurements(baseline, before, observedAt);
             AddMeasurements(candidate, after, observedAt);
@@ -116,12 +118,11 @@ internal sealed class AgentCastabilityGoalProducer(
 
             void AddMeasurements(AgentDeckRevision revision, AgentCastabilityResult result, DateTimeOffset observed)
             {
-                // Why: ResponseHash is compared across revisions, so the per-deck digest belongs in the diagnostic.
                 var diagnostic = result.Value is null ? null : "Card facts SHA-256: " + AgentLocalFingerprint.Hash(
                     revision.Entries.Select(entry => entry.CardId).Distinct().Order().Select(id => facts[id]).ToArray());
                 measurements[revision.RevisionId] = indexes.ToDictionary(index => index, _ =>
                 {
-                    var measurement = AgentCastabilityMeasure.CreateMeasurement(spec, revision, result, observed);
+                    var measurement = AgentCastabilityMeasure.CreateMeasurement(spec, revision, result, observed, cardFactsDigest);
                     return measurement.Evidence is { } evidence
                         ? measurement with { Evidence = evidence with { Diagnostic = diagnostic } }
                         : measurement;
