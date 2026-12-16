@@ -171,7 +171,7 @@ public sealed class BracketPromptVariantParityTests
 
         var result = Build(platformName, assessment);
 
-        Assert.Contains("Extra-turn cards for review: Time Warp, Walk the Aeons", result, StringComparison.Ordinal);
+        Assert.Contains("Extra-turn cards for review: Time Warp; Walk the Aeons", result, StringComparison.Ordinal);
         Assert.DoesNotContain("Declared multi-extra-turn plan", result, StringComparison.Ordinal);
         Assert.DoesNotContain("Remove the multi-extra-turn plan", result, StringComparison.Ordinal);
         Assert.Single(assessment.TargetReasons);
