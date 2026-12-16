@@ -172,7 +172,20 @@ from pathlib import Path
 capture = Path(sys.argv[1]).read_text(encoding="utf-8")
 _, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
 deny = json.loads(printed_json)["permissions"]["deny"]
-for variant in (sys.argv[2], sys.argv[2].lower()):
+private_path = Path(sys.argv[2])
+on_disk = Path(private_path.anchor)
+for component in private_path.parts[1:]:
+    entries = [entry.name for entry in on_disk.iterdir()]
+    if component in entries:
+        on_disk /= component
+        continue
+    matches = [entry for entry in entries if entry.casefold() == component.casefold()]
+    assert len(matches) == 1, f"Cannot resolve on-disk spelling of {on_disk / component}: {matches}"
+    on_disk /= matches[0]
+
+lowercase = str(private_path).lower()
+assert str(on_disk) != lowercase, "Expected distinct on-disk and lowercase private paths"
+for variant in (str(on_disk), lowercase):
     assert deny.count(f"Read(/{variant}/**)") == 1
     assert deny.count(f"Bash(*{variant}*)") == 1
 PYTHON

@@ -112,7 +112,7 @@ internal sealed class AgentCastabilityGoalProducer(
                         }
 
                         var complete = fetched.Where(row => row is
-                            { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } })
+                        { Completeness: AgentEvidenceCompleteness.Complete, Facts: { Truncated: false } })
                             .ToDictionary(row => row.Facts!.CardId, row => row.Facts);
                         foreach (var id in batch)
                         {

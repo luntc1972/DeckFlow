@@ -409,8 +409,9 @@ public sealed class AgentCommandTests
         await run.InitAsync();
         var change = Change(run.InitialId, [Card(Land)], [Card(Cut)]);
         var preview = AssertOk(await run.InvokeWithGoalEvidenceFactoryAsync(change,
-            useDefaultProducer ? null : () => fixture.Create(run.Spec.CanonicalCards.ToDictionary(
-                pair => pair.Key, pair => pair.Value.Name)),
+            useDefaultProducer ? (Func<IAgentGoalEvidenceProducer?>?)null :
+                () => fixture.Create(run.Store, run.Spec.CanonicalCards.ToDictionary(
+                    pair => pair.Key, pair => pair.Value.Name)),
             "preview", run.RunId), "preview");
 
         var goal = Assert.Single(preview.GetProperty("data").GetProperty("evaluation").GetProperty("goals").EnumerateArray());
@@ -523,7 +524,7 @@ public sealed class AgentCommandTests
 
         var preview = AssertOk(await run.InvokeWithGoalEvidenceFactoryAsync(
             Change(run.InitialId, [Card(FullDeckReplacement)], [Card(Cut)]),
-            () => roleCount.Create(AgentCommandSession.ReadCatalog(run.Store, run.State).Names),
+            () => roleCount.Create(run.Store, AgentCommandSession.ReadCatalog(run.Store, run.State).Names),
             "preview", run.RunId), "preview");
 
         var candidate = preview.GetProperty("revisionId").GetGuid();
