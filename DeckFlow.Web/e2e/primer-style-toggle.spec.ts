@@ -52,13 +52,13 @@ test('full cedh primer radio is bracket-gated and falls back when leaving cedh',
   await expect(richRadio).toBeVisible();
   await expect(fullCedhRadio).toBeHidden();
 
-  await bracketSelect.selectOption('cEDH');
+  await bracketSelect.selectOption('Unlimited');
   await expect(fullCedhRadio).toBeVisible();
 
   await clickManabasePillRadio(page, 'PrimerStyle', 'FullCedh');
   await expect(fullCedhRadio).toBeChecked();
 
-  await bracketSelect.selectOption('Optimized');
+  await bracketSelect.selectOption('High-Power');
   await expect(fullCedhRadio).toBeHidden();
   await expect(fullCedhInput).not.toBeChecked();
   await expect(richRadio).toBeChecked();

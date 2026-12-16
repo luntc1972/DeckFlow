@@ -28,7 +28,7 @@ async function generatePrimer(page: Page): Promise<boolean> {
 
   await page.locator('select[name="DeckInputSource"]').selectOption('PasteText');
   await page.locator('textarea[name="DeckText"]').fill(winotaDeck);
-  await page.locator('select[name="TargetCommanderBracket"]').selectOption('cEDH');
+  await page.locator('select[name="TargetCommanderBracket"]').selectOption('Unlimited');
   await page.getByRole('button', { name: 'Generate Primer' }).click();
 
   const primerOutput = page.locator('#primer-output');
@@ -52,8 +52,8 @@ async function generateComparison(page: Page): Promise<boolean> {
   await page.locator('textarea[name="DeckAText"]').fill(winotaDeck);
   await page.locator('select[name="DeckBInputSource"]').selectOption('PasteText');
   await page.locator('textarea[name="DeckBText"]').fill(winotaDeckVariant);
-  await page.locator('select[name="DeckABracket"]').selectOption('cEDH');
-  await page.locator('select[name="DeckBBracket"]').selectOption('cEDH');
+  await page.locator('select[name="DeckABracket"]').selectOption('Unlimited');
+  await page.locator('select[name="DeckBBracket"]').selectOption('Unlimited');
   await page.getByRole('button', { name: 'Next: Generate Packet' }).click();
   await page.getByRole('button', { name: 'Generate Comparison Packet' }).click();
 
