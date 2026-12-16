@@ -892,6 +892,27 @@ public sealed class AgentCommandTests
         Assert.Null(services.GetService<ScryfallTaggerHttpClient>());
     }
 
+    [Fact]
+    public async Task Observe_CutLabSpellbookServerError_RecordsPartialHealthWithoutCaching()
+    {
+        var requests = new ConcurrentQueue<Uri>();
+        using var run = new Fixture(knowledgeSource: AgentProvider.ProductionCategories, requests: requests,
+            fullDeck: FullDeckCards(oversized: true), spellbookStatusCode: HttpStatusCode.InternalServerError);
+        await run.InitAsync();
+
+        var response = await run.InvokeAsync("", await DeckToolArgsAsync(run, "cutlab"));
+        var evidence = AssertOk(response, "observe").GetProperty("data");
+
+        Assert.Contains(requests, uri => DeckToolTransport.Provider(uri.Host) == AgentProvider.Spellbook);
+        Assert.False(evidence.GetProperty("result").GetProperty("comboDataAvailable").GetBoolean());
+        Assert.Equal(nameof(AgentEvidenceStatus.Partial), Text(evidence, "status"));
+        Assert.Equal(nameof(AgentEvidenceCompleteness.Partial), Text(evidence, "completeness"));
+        var health = Assert.Single(run.State.ObservationHealth, entry => entry.Tool == "cutlab");
+        Assert.Equal(AgentEvidenceStatus.Partial, health.Status);
+        Assert.Contains("Commander Spellbook", health.Reason, StringComparison.Ordinal);
+        Assert.Empty(run.State.ObservationCache);
+    }
+
     [Theory]
     [InlineData("cutlab", AgentProvider.ProductionCategories, "EDHREC commander themes were suppressed.")]
     [InlineData("category-suggest", AgentProvider.ProductionCategories, "EDHREC card categories were suppressed.")]
@@ -1209,6 +1230,7 @@ public sealed class AgentCommandTests
         private readonly DeckToolFakes? _deckTools;
         private readonly ConcurrentQueue<Uri>? _requests;
         private readonly AgentGoalEvidenceProducerFixture? _goalEvidenceProducer;
+        private readonly HttpStatusCode _spellbookStatusCode;
 
         internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
             bool hasCommanderFacts = true, DeckToolFakes? deckTools = null,
@@ -1216,11 +1238,12 @@ public sealed class AgentCommandTests
             IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity>? fullDeck = null,
             IReadOnlyList<AgentProviderPermission>? providers = null,
             AgentGoalEvidenceProducerFixture? goalEvidenceProducer = null, bool resolveReplacement = false,
-            int observations = 10, int acceptedRevisions = 6)
+            int observations = 10, int acceptedRevisions = 6, HttpStatusCode spellbookStatusCode = HttpStatusCode.OK)
         {
             _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name),
                 resolveReplacement);
             _deckTools = deckTools;
+            _spellbookStatusCode = spellbookStatusCode;
             _requests = requests;
             Spec = new AgentCommandRunSpec
             {
@@ -1412,7 +1435,8 @@ public sealed class AgentCommandTests
                     CategoryKnowledgeApiClientOptions.UrlEnvVar => $"https://{DeckToolTransport.CategoryHost}",
                     CategoryKnowledgeApiClientOptions.KeyEnvVar => "fixture-key",
                     _ => null,
-                }, transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards),
+                }, transportHandlerFactory: () => new DeckToolTransport(requests, Spec.CanonicalCards,
+                    spellbookStatusCode: _spellbookStatusCode),
                     sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags);
             }
 
@@ -1444,7 +1468,8 @@ public sealed class AgentCommandTests
     }
 
     private sealed class DeckToolTransport(ConcurrentQueue<Uri> requests,
-        IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> cards, Task? rulesLandingPage = null) : HttpMessageHandler
+        IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity> cards, Task? rulesLandingPage = null,
+        HttpStatusCode spellbookStatusCode = HttpStatusCode.OK) : HttpMessageHandler
     {
         internal const string CategoryHost = "observe-categories.example";
         private const string RulesText = """
@@ -1489,7 +1514,9 @@ public sealed class AgentCommandTests
                         Content = new StringContent("<details><summary>Black Lotus</summary></details>")
                     };
                 case ("backend.commanderspellbook.com", "find-my-combos"):
-                    return Json("""{"results":{"included":[],"almostIncluded":[]}}""");
+                    return spellbookStatusCode == HttpStatusCode.OK
+                        ? Json("""{"results":{"included":[],"almostIncluded":[]}}""")
+                        : new HttpResponseMessage(spellbookStatusCode);
                 case ("magic.wizards.com", "rules"):
                     if (rulesLandingPage is not null)
                     {
@@ -1633,6 +1660,7 @@ public sealed class AgentCommandTests
             return Task.FromResult(new CutLabProcessResult
             {
                 HasResult = true,
+                ComboDataAvailable = true,
                 CardCount = 101,
                 DeckName = Sentinel,
                 SerializedStateJson = Sentinel,

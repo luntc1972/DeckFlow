@@ -126,7 +126,10 @@ public sealed partial class AgentObservationSession
                             RequireCatalogName(pair.Key), pair.Value.Where(CutLabRoleKeys.Scorable.Contains).ToArray())).ToArray(),
                     result.ComboDataAvailable, result.CategoryDataAvailable, result.Findings.Findings.Count,
                     result.CurrentActualLands, result.CurrentTargetLands),
-                result => !string.IsNullOrWhiteSpace(result.ErrorMessage)),
+                result => !string.IsNullOrWhiteSpace(result.ErrorMessage),
+                partialReason: result => result is { HasResult: true, ComboDataAvailable: false }
+                    ? "Commander Spellbook combo data was unavailable."
+                    : null),
             "manabase" => await Run<ManabaseRunResult, ObservedManabase>(
                 (services, token) => services.GetRequiredService<IManabaseRunService>().RunAsync(new ManabaseRequest
                 {
@@ -204,7 +207,8 @@ public sealed partial class AgentObservationSession
             Func<IServiceProvider, CancellationToken, Task<TRaw>> invoke,
             Func<TRaw, T> project,
             Func<TRaw, bool>? failed = null,
-            Func<TRaw, bool>? empty = null)
+            Func<TRaw, bool>? empty = null,
+            Func<TRaw, string?>? partialReason = null)
             where TRaw : class where T : class =>
             AgentCommandException.Require(await ObserveAsync<TRaw, T>(source, tool, parameters, dependencies,
                 async (services, token) =>
@@ -219,7 +223,8 @@ public sealed partial class AgentObservationSession
                 settingsFingerprint: settingsFingerprint,
                 suppressedInput: () => suppressionReasons.IsEmpty
                     ? null
-                    : string.Join(" ", suppressionReasons.Keys.Order(StringComparer.Ordinal))));
+                    : string.Join(" ", suppressionReasons.Keys.Order(StringComparer.Ordinal)),
+                partialReason: partialReason));
 
         DeckEntry[] ToEntries(AgentDeckRevision deck) => deck.Entries
             .Select(card => AgentCommandCardCatalog.ToEntry(card, catalog.Names[card.CardId])).ToArray();

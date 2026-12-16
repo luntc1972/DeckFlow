@@ -236,7 +236,8 @@ public sealed partial class AgentObservationSession
         Func<TRaw, T>? project = null,
         Action<IServiceCollection>? configureServices = null,
         string? settingsFingerprint = null,
-        Func<string?>? suppressedInput = null)
+        Func<string?>? suppressedInput = null,
+        Func<TRaw, string?>? partialReason = null)
         where TRaw : class where T : class
     {
         if (tool is not (CommanderCategories or Discover or Spellbook or Goldfish) && !IsDeckTool(tool))
@@ -381,6 +382,8 @@ public sealed partial class AgentObservationSession
             }
             else if (current.ObservationCache.TryGetValue(key, out var hash)
                 && ReadCached<T>(hash) is { SchemaVersion: EvidenceSchemaVersion } cached
+                // Older Cut Lab observations could cache results with missing combo data as complete.
+                && cached.Result is not ObservedCutLab { ComboDataAvailable: false }
                 && (!remote || (_clock.GetUtcNow() >= cached.ObservedAt && _clock.GetUtcNow() - cached.ObservedAt < RemoteReuseWindow)))
             {
                 evidence = cached with
@@ -446,7 +449,14 @@ public sealed partial class AgentObservationSession
 
                     var truncated = completeness == AgentEvidenceCompleteness.Partial;
                     var suppression = suppressedInput?.Invoke();
-                    var diagnostic = truncated ? "Provider evidence was truncated." : suppression;
+                    var missingData = partialReason?.Invoke(payload);
+                    var diagnostic = truncated ? "Provider evidence was truncated." : missingData ?? suppression;
+                    if (missingData is not null)
+                    {
+                        completeness = AgentEvidenceCompleteness.Partial;
+                        warnings = [.. warnings, missingData];
+                    }
+
                     if (suppression is not null)
                     {
                         completeness = AgentEvidenceCompleteness.Partial;
