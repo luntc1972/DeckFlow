@@ -41,7 +41,7 @@ public sealed class DistillationPromptRegressionTests
             + "Use at most 3 archetype tags, at most 2 bracket tags, and at most 5 card-category tags. "
             + "If no dominant theme is clear, still output at least 1 tag per dimension. "
             + "Archetype: voltron, aristocrats, stax, combo, control, tokens, spellslinger, reanimator, blink, tribal, lands, ramp, aggro, midrange, value-engine. "
-            + "Bracket: Exhibition, Core, Upgraded, Optimized, cEDH. "
+            + "Bracket: Exhibition, Battlecruiser, Clash, High-Power, Unlimited, cEDH. "
             + "Card category: ramp, removal, draw, finishers, win-cons, counter, protection, board-wipe, tutor, recursion, utility.";
         var expectedCombinedPrompt =
             """

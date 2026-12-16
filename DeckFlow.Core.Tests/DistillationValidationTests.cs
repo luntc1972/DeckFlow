@@ -10,13 +10,13 @@ public sealed class DistillationValidationTests
     {
         var payload = new TagsPayload(
             ["tempo", "Aristocrats", "  ", "ARISTOCRATS", "mill", "tokens"],
-            ["", "Optimized", "optimized", "battlecruiser"],
+            ["", "High-Power", "high-power", "Optimized"],
             ["artifacts", "draw", "DRAW", "ramp"]);
 
         var sanitized = DistillationValidation.SanitizeTags(payload);
 
         Assert.Equal(["aristocrats", "tokens"], sanitized.Archetype);
-        Assert.Equal(["Optimized"], sanitized.Bracket);
+        Assert.Equal(["High-Power"], sanitized.Bracket);
         Assert.Equal(["draw", "ramp"], sanitized.CardCategory);
     }
 

@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Knowledge;
 
 namespace DeckFlow.Core.Tests;
@@ -53,6 +54,26 @@ public sealed class ContentTagVocabularyTests
     /// <summary>
     /// Verifies every declared allowlist value is accepted for its dimension.
     /// </summary>
+    [Fact]
+    public void Brackets_EmbeddedRuleset_ContainsTierNamesFollowedByCedh()
+    {
+        var expected = CommanderRuleset.LoadEmbedded().Tiers
+            .OrderBy(tier => tier.Number)
+            .Select(tier => tier.Name)
+            .Append("cEDH");
+
+        Assert.Equal(expected, ContentTagVocabulary.Brackets);
+    }
+
+    [Theory]
+    [InlineData("Core")]
+    [InlineData("Upgraded")]
+    [InlineData("Optimized")]
+    public void IsValid_LegacyBracketName_RejectsValue(string legacyName)
+    {
+        Assert.False(ContentTagVocabulary.IsValid(ContentTagDimension.Bracket, legacyName));
+    }
+
     [Fact]
     public void IsValid_AcceptsEveryDeclaredValueAcrossAllDimensions()
     {
