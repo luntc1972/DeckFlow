@@ -853,7 +853,11 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
                     var catalog = _catalogService.GetCatalog();
                     var bracketClassification = BracketClassifier.Classify(
                         deckEntries, catalog, scoreTwoCardCombos);
-                    bracketFactsText = BracketClassificationFactsRenderer.Render(bracketClassification, catalog.Tiers);
+                    var ruleset = _rulesetProvider.Ruleset;
+                    var assessment = new CommanderEvaluator(ruleset).Evaluate(
+                        deckEntries.Select(entry => entry.Name).ToArray(),
+                        CommanderComboEvidence.FromCombos(scoreTwoCardCombos));
+                    bracketFactsText = BracketClassificationFactsRenderer.Render(assessment, ruleset);
 
                     computedScore = MultiAxisScorer.Score(
                         scoreStats,

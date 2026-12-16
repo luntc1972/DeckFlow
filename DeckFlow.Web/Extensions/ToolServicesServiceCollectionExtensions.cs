@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Integration;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
@@ -84,7 +85,7 @@ public static class ToolServicesServiceCollectionExtensions
 
     /// <summary>
     /// Registers bracket classification; requires IDeckEntryLoader, ICommanderSpellbookService,
-    /// IGameChangerCatalogService and BracketPromptVariantRegistry.
+    /// ICommanderRulesetProvider and BracketPromptVariantRegistry.
     /// </summary>
     public static IServiceCollection AddDeckFlowBracketClassification(this IServiceCollection services)
     {
@@ -93,7 +94,7 @@ public static class ToolServicesServiceCollectionExtensions
             new BracketClassificationService(
                 sp.GetRequiredService<MemoizingDeckEntryLoader>(),
                 sp.GetRequiredService<ICommanderSpellbookService>(),
-                sp.GetRequiredService<IGameChangerCatalogService>(),
+                sp.GetRequiredService<ICommanderRulesetProvider>(),
                 sp.GetRequiredService<BracketPromptVariantRegistry>(),
                 sp.GetService<ILogger<BracketClassificationService>>()));
         return services;

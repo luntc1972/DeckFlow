@@ -1,4 +1,3 @@
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
@@ -81,27 +80,11 @@ public sealed class ChatGptPromptHeaderInvariantTests
 
     [Fact]
     public void Bracket_prompt_starts_with_execute_now_header()
-        => AssertStartsWithHeader(new ChatGptBracketPromptVariant().Build(
-            new BracketClassification(
-                BracketNumber: 3,
-                DetectedGameChangers: Array.Empty<string>(),
-                DetectedMassLandDenial: Array.Empty<string>(),
-                DetectedExtraTurnCards: Array.Empty<string>(),
-                TwoCardCombos: null,
-                ComboDetectionAvailable: false,
-                EffectiveDate: "2026-02-09"),
-            targetBracketNumber: null,
-            deckName: null,
-            new BracketTier[]
-            {
-                new(3, "Upgraded", "Bracket 3: Upgraded", "Strong synergy.", "Expect 6+ turns", MaxGameChangers: 3),
-            },
-            new GameChangerCatalog(
-                EffectiveDate: new DateOnly(2026, 2, 9),
-                GameChangers: Array.Empty<string>(),
-                MassLandDenialCards: Array.Empty<string>(),
-                ExtraTurnCards: Array.Empty<string>(),
-                Tiers: Array.Empty<BracketTier>())));
+    {
+        var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
+        var assessment = new CommanderEvaluator(ruleset).Evaluate(["Cyclonic Rift"], CommanderComboEvidence.CheckedNone);
+        AssertStartsWithHeader(new ChatGptBracketPromptVariant().Build(assessment, "Fixture deck", ruleset));
+    }
 
     [Fact]
     public void SetUpgrade_prompt_starts_with_execute_now_header()

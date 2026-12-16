@@ -1,3 +1,4 @@
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Infrastructure;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
@@ -13,18 +14,22 @@ namespace DeckFlow.Web.Controllers;
 /// </summary>
 public sealed class BracketController : DeckToolControllerBase
 {
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IBracketClassificationService _bracketService;
     private readonly ILogger<BracketController> _logger;
 
     /// <summary>Creates the bracket controller.</summary>
     public BracketController(
         IBracketClassificationService bracketService,
+        ICommanderRulesetProvider rulesetProvider,
         ILogger<BracketController> logger)
     {
         ArgumentNullException.ThrowIfNull(bracketService);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
         _bracketService = bracketService;
+        _rulesetProvider = rulesetProvider;
         _logger = logger;
     }
 
@@ -33,15 +38,20 @@ public sealed class BracketController : DeckToolControllerBase
     [FeatureFlagGate("tool.bracket.enabled")]
     public IActionResult Bracket()
     {
-        return View("Bracket", new BracketViewModel());
+        return View("Bracket", new BracketViewModel
+        {
+            Tiers = _rulesetProvider.Ruleset.Tiers,
+            RulesetEffectiveDate = _rulesetProvider.Ruleset.EffectiveDate,
+        });
     }
 
     /// <summary>Classifies the submitted deck and renders the bracket result.</summary>
     /// <param name="request">The form-bound deck input and optional target bracket.</param>
+    /// <param name="declaredExtraTurnPlan">Whether the deck has a declared multi-extra-turn plan.</param>
     [HttpPost("/bracket")]
     [ValidateAntiForgeryToken]
     [FeatureFlagGate("tool.bracket.enabled")]
-    public async Task<IActionResult> Bracket(BracketRequest request)
+    public async Task<IActionResult> Bracket(BracketRequest request, [FromForm] bool declaredExtraTurnPlan = false)
     {
         request ??= new BracketRequest();
 
@@ -52,11 +62,14 @@ public sealed class BracketController : DeckToolControllerBase
             return View("Bracket", new BracketViewModel
             {
                 Request = request,
+                DeclaredExtraTurnPlan = declaredExtraTurnPlan,
+                Tiers = _rulesetProvider.Ruleset.Tiers,
+                RulesetEffectiveDate = _rulesetProvider.Ruleset.EffectiveDate,
                 ErrorMessage = "Target bracket must be between 1 and 5.",
             });
         }
 
-        return await RunGuardedAsync(request, "classify",
+        return await RunGuardedAsync(request, declaredExtraTurnPlan, "classify",
             "Something went wrong classifying that deck. Please try again.",
             async token =>
             {
@@ -65,12 +78,15 @@ public sealed class BracketController : DeckToolControllerBase
                     request.TargetBracketNumber,
                     request.TargetAiPlatform,
                     request.DeckName,
+                    declaredExtraTurnPlan,
                     token);
 
                 return View("Bracket", new BracketViewModel
                 {
                     Request = request,
-                    Classification = result.Classification,
+                    Assessment = result.Assessment,
+                    DeclaredExtraTurnPlan = declaredExtraTurnPlan,
+                    RulesetEffectiveDate = result.Assessment.EffectiveDate,
                     Tiers = result.Tiers,
                     TargetBracketNumber = result.TargetBracketNumber,
                     PromptArtifact = result.PromptArtifact,
@@ -87,6 +103,7 @@ public sealed class BracketController : DeckToolControllerBase
     /// </summary>
     private async Task<IActionResult> RunGuardedAsync(
         BracketRequest request,
+        bool declaredExtraTurnPlan,
         string operation,
         string unexpectedMessage,
         Func<CancellationToken, Task<IActionResult>> body)
@@ -103,6 +120,9 @@ public sealed class BracketController : DeckToolControllerBase
             return View("Bracket", new BracketViewModel
             {
                 Request = request,
+                DeclaredExtraTurnPlan = declaredExtraTurnPlan,
+                Tiers = _rulesetProvider.Ruleset.Tiers,
+                RulesetEffectiveDate = _rulesetProvider.Ruleset.EffectiveDate,
                 ErrorMessage = "The deck took too long to load. Try again in a moment.",
             });
         }
@@ -112,6 +132,9 @@ public sealed class BracketController : DeckToolControllerBase
             return View("Bracket", new BracketViewModel
             {
                 Request = request,
+                DeclaredExtraTurnPlan = declaredExtraTurnPlan,
+                Tiers = _rulesetProvider.Ruleset.Tiers,
+                RulesetEffectiveDate = _rulesetProvider.Ruleset.EffectiveDate,
                 ErrorMessage = exception.Message,
             });
         }
@@ -121,6 +144,9 @@ public sealed class BracketController : DeckToolControllerBase
             return View("Bracket", new BracketViewModel
             {
                 Request = request,
+                DeclaredExtraTurnPlan = declaredExtraTurnPlan,
+                Tiers = _rulesetProvider.Ruleset.Tiers,
+                RulesetEffectiveDate = _rulesetProvider.Ruleset.EffectiveDate,
                 ErrorMessage = UpstreamErrorMessageBuilder.BuildScryfallMessage(exception),
             });
         }
@@ -132,6 +158,9 @@ public sealed class BracketController : DeckToolControllerBase
             return View("Bracket", new BracketViewModel
             {
                 Request = request,
+                DeclaredExtraTurnPlan = declaredExtraTurnPlan,
+                Tiers = _rulesetProvider.Ruleset.Tiers,
+                RulesetEffectiveDate = _rulesetProvider.Ruleset.EffectiveDate,
                 ErrorMessage = unexpectedMessage,
             });
         }

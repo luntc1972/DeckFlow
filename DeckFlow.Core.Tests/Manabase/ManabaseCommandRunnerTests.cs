@@ -8,7 +8,7 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using DeckFlow.CLI;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.Logging.Abstractions;
 using DeckFlow.Core.Manabase;
@@ -579,7 +579,13 @@ public sealed class ManabaseCommandRunnerTests
         public string? Platform { get; private set; }
         public Exception? Failure { get; set; }
 
-        public Task<BracketClassificationResult> ClassifyAsync(string deckSource, int? targetBracketNumber, string platform, string? deckName, CancellationToken cancellationToken = default)
+        public Task<BracketClassificationResult> ClassifyAsync(
+            string deckSource,
+            int? targetBracketNumber,
+            string platform,
+            string? deckName,
+            bool declaredExtraTurnPlan,
+            CancellationToken cancellationToken = default)
         {
             Calls++;
             DeckSource = deckSource;
@@ -589,7 +595,10 @@ public sealed class ManabaseCommandRunnerTests
             {
                 throw Failure;
             }
-            return Task.FromResult(new BracketClassificationResult(new BracketClassification(bracket, [], [], [], null, false, ""), [], "", null, null));
+            var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
+            var assessment = new CommanderEvaluator(ruleset).Evaluate([], CommanderComboEvidence.CheckedNone)
+                with { Floor = bracket };
+            return Task.FromResult(new BracketClassificationResult(assessment, ruleset.Tiers, string.Empty, null, null));
         }
     }
 

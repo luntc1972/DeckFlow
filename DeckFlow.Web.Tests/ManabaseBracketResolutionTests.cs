@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using DeckFlow.Core.Loading;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
 using DeckFlow.Web.Controllers;
@@ -428,7 +428,7 @@ public sealed class ManabaseBracketResolutionTests
             [ManabaseAnalysisService.BaselineFlagKey] = true,
         });
         var spellbook = new EmptySpellbook();
-        var classifier = new BracketClassificationService(memo, spellbook, new EmptyCatalog(),
+        var classifier = new BracketClassificationService(memo, spellbook, new EmbeddedCommanderRulesetProvider(),
             new BracketPromptVariantRegistry([new ChatGptBracketPromptVariant(), new ClaudeBracketPromptVariant(), new GeminiBracketPromptVariant()]),
             NullLogger<BracketClassificationService>.Instance);
         var analyzer = new ManabaseAnalysisService(memo, new FakeResolver(cards), flags,
@@ -453,16 +453,6 @@ public sealed class ManabaseBracketResolutionTests
     {
         public Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
             => Task.FromResult<CommanderSpellbookResult?>(null);
-    }
-
-    private sealed class EmptyCatalog : IGameChangerCatalogService
-    {
-        public GameChangerCatalog GetCatalog() => new(new System.DateOnly(2026, 2, 9), [], [], [],
-            [new(1, "Exhibition", "Bracket 1", "Exhibition", "9+ turns", 0),
-             new(2, "Core", "Bracket 2", "Core", "8+ turns", 0),
-             new(3, "Upgraded", "Bracket 3", "Upgraded", "6+ turns", 3),
-             new(4, "Optimized", "Bracket 4", "Optimized", "4+ turns", -1),
-             new(5, "cEDH", "Bracket 5", "cEDH", "Any turn", -1)]);
     }
 
     private static ManabaseController BuildController(
@@ -781,6 +771,7 @@ internal sealed class FakeBracketClassificationService : IBracketClassificationS
         int? targetBracketNumber,
         string platform,
         string? deckName,
+        bool declaredExtraTurnPlan,
         CancellationToken cancellationToken = default)
     {
         CallCount++;
@@ -796,17 +787,11 @@ internal sealed class FakeBracketClassificationService : IBracketClassificationS
     }
 
     public static BracketClassificationResult CreateResult(int bracketNumber)
-        => new(
-            new BracketClassification(
-                bracketNumber,
-                [],
-                [],
-                [],
-                [],
-                true,
-                "2026-07-17"),
-            [],
-            string.Empty,
-            null,
-            null);
+    {
+        var ruleset = new EmbeddedCommanderRulesetProvider().Ruleset;
+        var assessment = new CommanderEvaluator(ruleset).Evaluate([], CommanderComboEvidence.CheckedNone)
+            with { Floor = bracketNumber };
+        return new BracketClassificationResult(assessment, ruleset.Tiers, string.Empty, null, null);
+    }
+
 }

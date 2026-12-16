@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Controllers;
 using DeckFlow.Web.Models;
 using Microsoft.AspNetCore.Hosting;
@@ -32,10 +32,10 @@ namespace DeckFlow.Web.Tests;
 public sealed class BracketViewRenderTests
 {
     [Fact]
-    public async Task OffState_ClassificationNull_RendersNoBracketBadge()
+    public async Task OffState_AssessmentNull_RendersNoBracketBadge()
     {
         // No Classification → HasResult = false → result section must not render.
-        var model = new BracketViewModel();
+        var model = new BracketViewModel { Tiers = Ruleset.Tiers, RulesetEffectiveDate = Ruleset.EffectiveDate };
 
         string html = await RenderBracketViewAsync(model);
 
@@ -46,7 +46,7 @@ public sealed class BracketViewRenderTests
     [Fact]
     public async Task EmptyState_RendersExpandedIntakeWithDefaultPublicUrlImportControl()
     {
-        string html = await RenderBracketViewAsync(new BracketViewModel());
+        string html = await RenderBracketViewAsync(new BracketViewModel { Tiers = Ruleset.Tiers, RulesetEffectiveDate = Ruleset.EffectiveDate });
 
         Assert.Contains("<div class=\"cutlab-intake cutlab-intake--empty\">", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<div class=\"cutlab-intake cutlab-intake--empty\">\n    <summary", html, StringComparison.Ordinal);
@@ -63,18 +63,15 @@ public sealed class BracketViewRenderTests
     [Fact]
     public async Task OnState_B4Classification_RendersBracketBadgeWithB4Modifier()
     {
-        var classification = new BracketClassification(
-            BracketNumber: 4,
-            DetectedGameChangers: ["Sol Ring", "Demonic Tutor", "Rhystic Study", "Smothering Tithe"],
-            DetectedMassLandDenial: [],
-            DetectedExtraTurnCards: [],
-            TwoCardCombos: null,
-            ComboDetectionAvailable: false,
-            EffectiveDate: "2025-10-01");
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            ["Sol Ring"], CommanderComboEvidence.Unavailable, declaredExtraTurnPlan: true);
 
         var model = new BracketViewModel
         {
-            Classification = classification,
+            Assessment = assessment,
+            Tiers = Ruleset.Tiers,
+            RulesetEffectiveDate = Ruleset.EffectiveDate,
+            DeclaredExtraTurnPlan = true,
             Request = new BracketRequest
             {
                 DeckInputSource = DeckInputSource.PasteText,
@@ -86,6 +83,9 @@ public sealed class BracketViewRenderTests
 
         Assert.Contains("bracket-badge", html, StringComparison.Ordinal);
         Assert.Contains("bracket-badge--b4", html, StringComparison.Ordinal);
+        Assert.Contains("High-Power", html, StringComparison.Ordinal);
+        Assert.Contains("Declared multi-extra-turn plan", html, StringComparison.Ordinal);
+        Assert.Contains("name=\"declaredExtraTurnPlan\"", html, StringComparison.Ordinal);
         Assert.Contains("THIS DECK CLASSIFIES AS", html, StringComparison.Ordinal);
         Assert.Contains("<details class=\"cutlab-intake\" data-cut-lab-intake-summary>", html, StringComparison.Ordinal);
         Assert.DoesNotContain("data-cut-lab-intake-summary open", html, StringComparison.Ordinal);
@@ -101,6 +101,8 @@ public sealed class BracketViewRenderTests
     {
         Assert.Equal(DeckInputSource.PublicUrl, new BracketRequest().DeckInputSource);
     }
+
+    private static CommanderRuleset Ruleset { get; } = new EmbeddedCommanderRulesetProvider().Ruleset;
 
     private static async Task<string> RenderBracketViewAsync(BracketViewModel model)
     {

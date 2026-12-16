@@ -2,7 +2,6 @@ using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services.Bracket;
-using DeckFlow.Web.Services.PromptBuilders.Bracket;
 using Microsoft.Extensions.Caching.Memory;
 using Xunit;
 
@@ -138,17 +137,15 @@ public sealed class GameChangerCatalogServiceTests
     }
 
     [Fact]
-    public void BuildPrompt_FromShippedCatalog_UsesEffectiveDateAndDetectsAllAddedGameChangers()
+    public void Classify_FromShippedCatalog_UsesEffectiveDateAndDetectsAllAddedGameChangers()
     {
         var catalog = LoadShippedCatalog();
         var entries = AddedGameChangers.Select(name => Entry(name)).ToArray();
         var classification = BracketClassifier.Classify(entries, catalog, []);
-        var prompt = new ChatGptBracketPromptVariant().Build(classification, null, null, catalog.Tiers, catalog);
 
         Assert.Equal(AddedGameChangers.OrderBy(name => name, StringComparer.Ordinal),
             classification.DetectedGameChangers.OrderBy(name => name, StringComparer.Ordinal));
-        Assert.Contains("- 10 Game Changers (", prompt, StringComparison.Ordinal);
-        Assert.Contains("Game Changers list effective 2026-12-14.", prompt, StringComparison.Ordinal);
+        Assert.Equal("2026-12-14", classification.EffectiveDate);
     }
 
     [Fact]

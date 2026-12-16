@@ -1,4 +1,4 @@
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Parsing;
@@ -22,7 +22,7 @@ public sealed class BracketClassificationService : IBracketClassificationService
 
     private readonly IDeckEntryLoader _deckEntryLoader;
     private readonly ICommanderSpellbookService _spellbookService;
-    private readonly IGameChangerCatalogService _catalogService;
+    private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly BracketPromptVariantRegistry _registry;
     private readonly ILogger<BracketClassificationService> _logger;
 
@@ -30,18 +30,18 @@ public sealed class BracketClassificationService : IBracketClassificationService
     internal BracketClassificationService(
         IDeckEntryLoader deckEntryLoader,
         ICommanderSpellbookService spellbookService,
-        IGameChangerCatalogService catalogService,
+        ICommanderRulesetProvider rulesetProvider,
         BracketPromptVariantRegistry registry,
         ILogger<BracketClassificationService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(deckEntryLoader);
         ArgumentNullException.ThrowIfNull(spellbookService);
-        ArgumentNullException.ThrowIfNull(catalogService);
+        ArgumentNullException.ThrowIfNull(rulesetProvider);
         ArgumentNullException.ThrowIfNull(registry);
 
         _deckEntryLoader = deckEntryLoader;
         _spellbookService = spellbookService;
-        _catalogService = catalogService;
+        _rulesetProvider = rulesetProvider;
         _registry = registry;
         _logger = logger ?? NullLogger<BracketClassificationService>.Instance;
     }
@@ -52,6 +52,7 @@ public sealed class BracketClassificationService : IBracketClassificationService
         int? targetBracketNumber,
         string platform,
         string? deckName,
+        bool declaredExtraTurnPlan,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(deckSource))
@@ -85,40 +86,37 @@ public sealed class BracketClassificationService : IBracketClassificationService
         _logger.LogInformation(
             "BracketClassify: loaded {CardCount} entries from source.", load.Entries.Count);
 
-        // Null from FindCombosAsync means the API was unavailable — NEVER treat as zero combos.
-        // A null twoCardCombos passed to BracketClassifier sets ComboDetectionAvailable=false and
-        // suppresses the two-card combo B4 gate (BRACKET-03 / Pitfall 1).
+        // Null means unavailable. Select uses the full set of complete Spellbook pairs.
         CommanderSpellbookResult? comboResult = await _spellbookService
             .FindCombosAsync(load.Entries, cancellationToken)
             .ConfigureAwait(false);
 
-        var twoCardCombos = SpellbookTwoCardCombos.Select(comboResult);
-
-        GameChangerCatalog catalog = _catalogService.GetCatalog();
-
-        BracketClassification classification = BracketClassifier.Classify(
-            load.Entries, catalog, twoCardCombos);
+        var comboEvidence = CommanderComboEvidence.FromCombos(SpellbookTwoCardCombos.Select(comboResult));
+        var ruleset = _rulesetProvider.Ruleset;
+        var assessment = new CommanderEvaluator(ruleset).Evaluate(
+            load.Entries.Select(entry => entry.Name).ToArray(),
+            comboEvidence,
+            declaredExtraTurnPlan,
+            targetBracketNumber,
+            load.DetectedCompanionName);
 
         _logger.LogInformation(
-            "BracketClassify: deck classified as B{BracketNumber}; " +
-            "ComboDetectionAvailable={ComboAvailable}; " +
+            "BracketClassify: deck classified as B{BracketNumber}; ComboEvidence={ComboEvidence}; " +
             "TwoCardCombos={TwoCardComboCount}.",
-            classification.BracketNumber,
-            classification.ComboDetectionAvailable,
-            classification.TwoCardCombos?.Count);
+            assessment.Floor,
+            comboEvidence.Status,
+            comboEvidence.Pairs.Count);
 
         string artifact = _registry.Build(
             AiPlatform.Normalize(platform),
-            classification,
-            targetBracketNumber,
+            assessment,
             deckName,
-            catalog.Tiers,
-            catalog,
+            ruleset,
             cancellationToken);
 
         return new BracketClassificationResult(
-            classification,
-            catalog.Tiers,
+            assessment,
+            ruleset.Tiers,
             artifact,
             targetBracketNumber,
             load.FallbackNotice);

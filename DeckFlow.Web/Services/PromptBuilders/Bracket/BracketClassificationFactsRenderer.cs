@@ -1,5 +1,5 @@
 using System.Text;
-using DeckFlow.Core.Bracket;
+using DeckFlow.Core.Commander;
 
 namespace DeckFlow.Web.Services.PromptBuilders.Bracket;
 
@@ -11,43 +11,83 @@ internal static class BracketClassificationFactsRenderer
     /// <summary>
     /// Renders computed facts only; ADR-0001 permits sharing these data-derived lines.
     /// </summary>
-    public static string Render(BracketClassification classification, IReadOnlyList<BracketTier> tiers)
+    public static string Render(CommanderAssessment assessment, CommanderRuleset ruleset)
     {
-        ArgumentNullException.ThrowIfNull(classification);
-        ArgumentNullException.ThrowIfNull(tiers);
+        ArgumentNullException.ThrowIfNull(assessment);
+        ArgumentNullException.ThrowIfNull(ruleset);
 
         var builder = new StringBuilder();
-        var gcCount = classification.DetectedGameChangers.Count;
-        var classifiedTier = tiers.FirstOrDefault(t => t.Number == classification.BracketNumber);
-        var gcCap = classifiedTier is { MaxGameChangers: >= 0 } ct ? $"B{ct.Number} allows up to {ct.MaxGameChangers}" : $"B{classification.BracketNumber} has no cap";
-
-        builder.AppendLine($"- {gcCount} Game Changer{(gcCount != 1 ? "s" : "")} ({gcCap}).");
-
-        if (classification.TwoCardCombos is { Count: > 0 } combos)
+        var facts = assessment.Facts;
+        var tier = ruleset.GetTier(assessment.Floor);
+        var gameChangers = facts.GameChangers;
+        var gameChangerLimit = tier.MaxGameChangers is int maxGameChangers ? $"at most {maxGameChangers}" : "no cap";
+        builder.AppendLine($"- {gameChangers.Count} Game Changer{(gameChangers.Count == 1 ? string.Empty : "s")} (B{tier.Number}: {gameChangerLimit}).");
+        foreach (var category in gameChangers.GroupBy(card => card.Category).OrderBy(group => group.Key))
         {
-            foreach (var combo in combos)
+            var categoryName = category.Key switch
             {
-                builder.AppendLine($"- {combo.CardNames.Count}-card win combo: {string.Join(" + ", combo.CardNames)}.");
-            }
+                CommanderGameChangerCategory.PermanentFastMana => "Permanent Fast Mana",
+                CommanderGameChangerCategory.ResourceAdvantage => "Resource Advantage",
+                CommanderGameChangerCategory.ComboPieces => "Combo Pieces",
+                _ => category.Key.ToString(),
+            };
+            builder.AppendLine($"  - {categoryName}: {string.Join(", ", category.Select(card => card.Name))}.");
         }
-        else if (classification.ComboDetectionAvailable)
+
+        var fastManaCount = gameChangers.Count(card => card.Category == CommanderGameChangerCategory.PermanentFastMana);
+        var fastManaLimit = tier.MaxPermanentFastManaGameChangers is int maxFastMana ? $"at most {maxFastMana}" : "no cap";
+        builder.AppendLine($"- {fastManaCount} Permanent Fast Mana Game Changer{(fastManaCount == 1 ? string.Empty : "s")} (B{tier.Number}: {fastManaLimit}).");
+
+        switch (facts.ComboEvidence.Status)
         {
-            builder.AppendLine("- No two-card win combos detected.");
+            case CommanderComboEvidenceStatus.Unavailable:
+                builder.AppendLine("- Two-card combo detection unavailable.");
+                break;
+            case CommanderComboEvidenceStatus.CheckedNone:
+                builder.AppendLine("- No two-card win combos detected.");
+                break;
+            case CommanderComboEvidenceStatus.Found:
+                foreach (var pair in facts.ComboEvidence.Pairs)
+                {
+                    builder.AppendLine($"- 2-card win combo: {pair.FirstCard} + {pair.SecondCard}.");
+                }
+                break;
         }
 
-        if (classification.DetectedMassLandDenial.Count == 0)
+        if (facts.MassLandDenialCards.Count == 0)
         {
-            builder.AppendLine("- 0 mass land denial.");
+            builder.AppendLine("- No mass land denial detected.");
         }
-
-        foreach (var mld in classification.DetectedMassLandDenial)
+        else
         {
-            builder.AppendLine($"- 1 mass land denial: {mld}.");
+            var reason = assessment.FloorReasons.Any(item => item.Code == CommanderConstraintCode.MassLandDenial)
+                ? " (Bracket 5 floor reason)" : string.Empty;
+            builder.AppendLine($"- Mass land denial{reason}: {string.Join(", ", facts.MassLandDenialCards)}.");
         }
 
-        var extraTurnCount = classification.DetectedExtraTurnCards.Count;
-        builder.AppendLine($"- {extraTurnCount} extra-turn card{(extraTurnCount != 1 ? "s" : "")} (informational only; does not affect bracket number).");
+        if (facts.ExtraTurnIntent == CommanderExtraTurnIntent.Declared)
+        {
+            var reason = assessment.FloorReasons.Any(item => item.Code == CommanderConstraintCode.DeclaredExtraTurns)
+                ? " (Bracket 4 floor reason)" : " (requires at least Bracket 4)";
+            builder.AppendLine($"- Declared multi-extra-turn plan{reason}.");
+        }
+        else if (assessment.ReviewExtraTurnCards.Count > 0)
+        {
+            builder.AppendLine($"- Extra-turn cards for review: {string.Join(", ", assessment.ReviewExtraTurnCards)}.");
+        }
 
+        foreach (var finding in assessment.BanFindings)
+        {
+            builder.AppendLine($"- Commander ban finding: {finding.CardName} ({finding.Placement}).");
+        }
+
+        if (assessment.IsProvisional)
+        {
+            builder.AppendLine("- Provisional floor: a complete two-card combo could raise this floor.");
+        }
+
+        builder.AppendLine($"- Commander ruleset effective {ruleset.EffectiveDate:yyyy-MM-dd}.");
         return builder.ToString();
     }
+
 }

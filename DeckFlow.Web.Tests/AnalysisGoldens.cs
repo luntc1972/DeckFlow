@@ -689,9 +689,12 @@ Check the Power, Speed, Control, and Consistency scores against the actual deck.
 
 <bracket_facts>
 Use these supplied computed bracket facts as input to your own bracket judgment. Treat the computed bracket as evidence, not a minimum or floor.
-- 0 Game Changers (B2 has no cap).
-- 0 mass land denial.
-- 0 extra-turn cards (informational only; does not affect bracket number).
+- 0 Game Changers (B2: at most 0).
+- 0 Permanent Fast Mana Game Changers (B2: at most 0).
+- Two-card combo detection unavailable.
+- No mass land denial detected.
+- Provisional floor: a complete two-card combo could raise this floor.
+- Commander ruleset effective 2026-12-14.
 </bracket_facts>
 <bracket>
 target_bracket: Bracket 3: Upgraded
@@ -856,9 +859,12 @@ Review the Power, Speed, Control, and Consistency scores against the actual deck
 
 ## Computed bracket facts
 Consider these computed bracket facts as input when making your own bracket judgment. The computed bracket is not a minimum or floor for that judgment.
-- 0 Game Changers (B2 has no cap).
-- 0 mass land denial.
-- 0 extra-turn cards (informational only; does not affect bracket number).
+- 0 Game Changers (B2: at most 0).
+- 0 Permanent Fast Mana Game Changers (B2: at most 0).
+- Two-card combo detection unavailable.
+- No mass land denial detected.
+- Provisional floor: a complete two-card combo could raise this floor.
+- Commander ruleset effective 2026-12-14.
 ## EVIDENCE RULES
 - Use the mechanic definitions and card reference supplied below as authoritative. Read all supplied card entries before beginning the analysis.
 - Do not invent card text or rules.
@@ -1170,9 +1176,12 @@ Cross-check: Score aligns with the Bracket 2 classification.
 
 ## Computed bracket facts
 These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is not a minimum or floor.
-- 0 Game Changers (B2 has no cap).
-- 0 mass land denial.
-- 0 extra-turn cards (informational only; does not affect bracket number).
+- 0 Game Changers (B2: at most 0).
+- 0 Permanent Fast Mana Game Changers (B2: at most 0).
+- Two-card combo detection unavailable.
+- No mass land denial detected.
+- Provisional floor: a complete two-card combo could raise this floor.
+- Commander ruleset effective 2026-12-14.
 ## EVIDENCE RULES
 - Use the mechanic definitions and card reference supplied below as authoritative. Read all supplied card entries before beginning the analysis.
 - Do not invent card text or rules.
@@ -1963,9 +1972,12 @@ Cross-check: Score aligns with the Bracket 2 classification.
 
 ## Computed bracket facts
 These computed bracket facts are supplied as input for your own bracket judgment. The computed bracket is not a minimum or floor.
-- 0 Game Changers (B2 has no cap).
-- 0 mass land denial.
-- 0 extra-turn cards (informational only; does not affect bracket number).
+- 0 Game Changers (B2: at most 0).
+- 0 Permanent Fast Mana Game Changers (B2: at most 0).
+- Two-card combo detection unavailable.
+- No mass land denial detected.
+- Provisional floor: a complete two-card combo could raise this floor.
+- Commander ruleset effective 2026-12-14.
 
 INTERACTION AUDIT (DeckFlow heuristic first pass - verify against the cards)
   Targeted removal: approximately 0 confident - none found
