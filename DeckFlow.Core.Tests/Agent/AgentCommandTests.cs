@@ -87,6 +87,65 @@ public sealed class AgentCommandTests
         AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
     }
 
+    /// <summary>Verifies that preview rejects a file name missing from the session input directory.</summary>
+    [Fact]
+    public async Task Preview_InputMissingFile_RejectsInvalidInput()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        const string sentinel = "preview-missing-file-sentinel";
+        run.EnvironmentOverrides["DECKFLOW_AGENT_INPUT_DIR"] = run.Root;
+        File.WriteAllText(Path.Combine(run.Root, "other.json"), Change(run.InitialId, removes: [Card(Cut)], rationale: sentinel));
+
+        var result = await run.InvokeAsync("", "preview", run.RunId, "--input", "missing.json");
+
+        AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        Assert.DoesNotContain(sentinel, result.Json.GetRawText());
+    }
+
+    /// <summary>Verifies that preview rejects a directory selected as an input file.</summary>
+    [Fact]
+    public async Task Preview_InputNameIsDirectory_RejectsInvalidInput()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        const string sentinel = "preview-directory-file-sentinel";
+        run.EnvironmentOverrides["DECKFLOW_AGENT_INPUT_DIR"] = run.Root;
+        var directory = Directory.CreateDirectory(Path.Combine(run.Root, "changes.json"));
+        File.WriteAllText(Path.Combine(directory.FullName, "nested.json"), Change(run.InitialId, removes: [Card(Cut)], rationale: sentinel));
+
+        var result = await run.InvokeAsync("", "preview", run.RunId, "--input", "changes.json");
+
+        AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        Assert.DoesNotContain(sentinel, result.Json.GetRawText());
+    }
+
+    /// <summary>Verifies that preview rejects a symbolic link to a file outside the session input directory.</summary>
+    [Fact]
+    public async Task Preview_InputSymlinkInInputDir_RejectsInvalidInput()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        const string sentinel = "preview-symlink-target-sentinel";
+        var inputDir = Directory.CreateDirectory(Path.Combine(run.Root, "input")).FullName;
+        run.EnvironmentOverrides["DECKFLOW_AGENT_INPUT_DIR"] = inputDir;
+        var targetPath = Path.Combine(run.Root, "outside.json");
+        File.WriteAllText(targetPath, Change(run.InitialId, removes: [Card(Cut)], rationale: sentinel));
+        try
+        {
+            File.CreateSymbolicLink(Path.Combine(inputDir, "changes.json"), targetPath);
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+        {
+            throw Xunit.Sdk.SkipException.ForSkip($"Cannot create a file symbolic link for the preview input test: {exception.Message}");
+        }
+
+        var result = await run.InvokeAsync("", "preview", run.RunId, "--input", "changes.json");
+
+        AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        Assert.DoesNotContain(sentinel, result.Json.GetRawText());
+    }
+
     /// <summary>Verifies that preview file input uses the same byte limit as stdin.</summary>
     [Fact]
     public async Task Preview_InputFileOverCap_RejectsInvalidInput()
