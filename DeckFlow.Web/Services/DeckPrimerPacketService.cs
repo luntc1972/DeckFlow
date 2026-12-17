@@ -233,15 +233,15 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var bracket = ResolveTargetBracket(request);
-        return bracket is null
-            ? null
-            : await TryComputeCacheKeyAsync(request, bracket, cancellationToken).ConfigureAwait(false);
+        return ResolveTargetBracket(request) is { } target
+            ? await TryComputeCacheKeyAsync(request, target.Bracket, target.CedhIntent, cancellationToken).ConfigureAwait(false)
+            : null;
     }
 
     private async Task<string?> TryComputeCacheKeyAsync(
         DeckPrimerRequest request,
         CommanderBracketOption bracket,
+        bool cedhIntent,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.DeckSource))
@@ -291,7 +291,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return null;
         }
 
-        var primerOptions = NormalizePrimerOptions(request, bracket);
+        var primerOptions = NormalizePrimerOptions(request, bracket, cedhIntent);
         request.PrimerStyle = primerOptions.EffectiveStyle;
 
         var selectedSectionIds = primerOptions.SelectedSectionIds;
@@ -300,7 +300,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             Commander: commanderName,
             NormalizedDeckSource: BuildCanonicalDeckSourceText(entries),
             TargetBracket: bracket.Value,
-            CedhIntent: request.CedhIntent,
+            CedhIntent: cedhIntent,
             PrimerStyle: request.PrimerStyle,
             SelectedSectionIds: selectedSectionIds,
             GeminiEnabled: _aiPlatformOptions.GeminiEnabled);
@@ -321,9 +321,9 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         var overallStopwatch = Stopwatch.StartNew();
         var timings = new List<(string Label, long Ms, string? Detail)>();
 
-        var bracket = ResolveTargetBracket(request)
+        var (bracket, cedhIntent) = ResolveTargetBracket(request)
             ?? throw new InvalidOperationException("Choose a target Commander bracket before generating the primer packet.");
-        var cacheKey = await TryComputeCacheKeyAsync(request, bracket, cancellationToken).ConfigureAwait(false);
+        var cacheKey = await TryComputeCacheKeyAsync(request, bracket, cedhIntent, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(cacheKey)
             && _packetCache.TryGet<DeckPrimerPacketResult>(cacheKey, out var cached)
             && cached is not null)
@@ -331,7 +331,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return cached;
         }
 
-        var primerOptions = NormalizePrimerOptions(request, bracket);
+        var primerOptions = NormalizePrimerOptions(request, bracket, cedhIntent);
         request.PrimerStyle = primerOptions.EffectiveStyle;
 
         var selectedSectionIds = primerOptions.SelectedSectionIds;
@@ -397,7 +397,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         timings.Add(("Category knowledge", categoryStopwatch.ElapsedMilliseconds, categoryDistribution is null ? "0 rows" : "grounded counts"));
 
         IReadOnlyList<EdhTop16Entry>? top16Entries = null;
-        if (request.CedhIntent
+        if (cedhIntent
             && string.Equals(CedhArchetypeVerdict, "meta-query-available", StringComparison.Ordinal))
         {
             var top16Stopwatch = Stopwatch.StartNew();
@@ -415,12 +415,19 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         }
 
         var enabledPlatforms = GetEnabledPlatforms();
+        var promptRequest = new DeckPrimerRequest
+        {
+            Format = request.Format,
+            DeckName = request.DeckName,
+            CedhIntent = cedhIntent,
+            PrimerStyle = primerOptions.EffectiveStyle,
+        };
         var promptTextsByPlatform = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var platform in enabledPlatforms)
         {
             promptTextsByPlatform[platform.Key] = _primerPromptRegistry.Build(
                 platform,
-                request,
+                promptRequest,
                 decklistText,
                 selectedSections,
                 comboResult,
@@ -433,7 +440,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         var result = new DeckPrimerPacketResult(
             InputSummary: BuildInputSummary(request, playableEntries, possibleIncludeEntries, commanderName, bracket, enabledPlatforms),
             SuggestedChatTitle: BuildSuggestedChatTitle(request, commanderName),
-            RequestContextText: BuildRequestContextText(request, commanderName, bracket, selectedSectionIds),
+            RequestContextText: BuildRequestContextText(request, commanderName, bracket, cedhIntent, selectedSectionIds),
             PromptTextsByPlatform: promptTextsByPlatform,
             TimingSummary: BuildTimingSummary(timings, overallStopwatch.ElapsedMilliseconds),
             ImportWarning: _lastImportNotice,
@@ -721,6 +728,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         DeckPrimerRequest request,
         string commanderName,
         CommanderBracketOption bracket,
+        bool cedhIntent,
         IReadOnlyList<string> selectedSectionIds)
     {
         var builder = new StringBuilder();
@@ -731,7 +739,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket", bracket.Value, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket_tier", bracket.Number.ToString(CultureInfo.InvariantCulture), string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "commander_ruleset", _rulesetProvider.Ruleset.RulesetId, string.Empty, NormalizeSingleLine);
-        PacketTextAssembler.AppendKeyValueLine(builder, "cedh_intent", request.CedhIntent ? "true" : "false", string.Empty, NormalizeSingleLine);
+        PacketTextAssembler.AppendKeyValueLine(builder, "cedh_intent", cedhIntent ? "true" : "false", string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_ai_platform", request.TargetAiPlatform, AiPlatform.Default.Key, NormalizeSingleLine);
         builder.AppendLine($"primer_style: {request.PrimerStyle}");
         builder.AppendLine("selected_section_ids:");
@@ -745,7 +753,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         return builder.ToString().TrimEnd();
     }
 
-    private CommanderBracketOption? ResolveTargetBracket(DeckPrimerRequest request)
+    private (CommanderBracketOption Bracket, bool CedhIntent)? ResolveTargetBracket(DeckPrimerRequest request)
     {
         var bracketReference = request.TargetCommanderBracketTier?.ToString(CultureInfo.InvariantCulture)
             ?? request.TargetCommanderBracket;
@@ -755,21 +763,21 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return null;
         }
 
-        request.CedhIntent = tier.Number == 5
+        var cedhIntent = tier.Number == 5
             && (request.CedhIntent || PacketBracketResolver.IsLegacyCedhName(request.TargetCommanderBracket));
 
-        return CommanderBracketCatalog.FindByNumber(tier.Number);
+        var bracket = CommanderBracketCatalog.FindByNumber(tier.Number);
+        return bracket is null ? null : (bracket, cedhIntent);
     }
 
-    private static PrimerPromptOptions NormalizePrimerOptions(DeckPrimerRequest request, CommanderBracketOption bracket)
+    private static PrimerPromptOptions NormalizePrimerOptions(DeckPrimerRequest request, CommanderBracketOption bracket, bool cedhIntent)
     {
-        var isCedh = request.CedhIntent;
-        var effectiveStyle = request.PrimerStyle == PrimerOutputStyle.FullCedh && !isCedh
+        var effectiveStyle = request.PrimerStyle == PrimerOutputStyle.FullCedh && !cedhIntent
             ? PrimerOutputStyle.MoxfieldRich
             : request.PrimerStyle;
-        var selectedSectionIds = effectiveStyle == PrimerOutputStyle.FullCedh && isCedh
-            ? PrimerSectionCatalog.GetPresetForBracket(bracket.Value, isCedh)
-            : PrimerSectionCatalog.NormalizeSelections(request.SelectedSectionIds, bracket.Value, isCedh);
+        var selectedSectionIds = effectiveStyle == PrimerOutputStyle.FullCedh && cedhIntent
+            ? PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent)
+            : PrimerSectionCatalog.NormalizeSelections(request.SelectedSectionIds, bracket.Value, cedhIntent);
 
         return new PrimerPromptOptions(effectiveStyle, selectedSectionIds);
     }
