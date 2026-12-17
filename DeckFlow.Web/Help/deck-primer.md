@@ -29,19 +29,19 @@ Configure the primer:
 | Setting | Purpose |
 |---|---|
 | **AI platform** | ChatGPT or Claude. This selects which prompt variant Step 3 shows — the wording is tuned per platform. |
-| **Target Commander Bracket** | Exhibition, Core, Upgraded, Optimized (default), or cEDH. The bracket controls which sections are available and which matchup/meta context is pulled in. |
-| **Primer style** | **Standard** (clean, paste-anywhere markdown) or **Moxfield-style rich** (adds a clickable table of contents, callout boxes, collapsible combo lines, matchup tables, and ASCII/markdown visuals for pasting into a Moxfield description). At the **cEDH** bracket a third option, **Full cEDH primer**, appears: it uses the rich formatting, forces full cEDH section coverage, and asks for extra competitive depth (fast-mana lines, operating under stax, free-interaction counts, win-by-turn windows, and named-archetype matchups). |
+| **Target Commander Bracket** | Exhibition, Battlecruiser, Clash, High-Power (default), or Unlimited. The bracket controls which sections are available and which matchup/meta context is pulled in. |
+| **Primer style** | **Standard** (clean, paste-anywhere markdown) or **Moxfield-style rich** (adds a clickable table of contents, callout boxes, collapsible combo lines, matchup tables, and ASCII/markdown visuals for pasting into a Moxfield description). At the **Unlimited** bracket (tier 5), a third option, **Full cEDH primer**, appears: it uses the rich formatting, forces full cEDH section coverage, and asks for extra competitive depth (fast-mana lines, operating under stax, free-interaction counts, win-by-turn windows, and named-archetype matchups). |
 | **Primer sections** | The parts of the primer you want the AI to write. |
 
 Sections are grouped into five collapsible groups — **Identity**, **Combos**, **Gameplay**, **Matchups**, and **Maintenance** — with checkboxes for each section and a running "selected" count per group. Each section has a short "What this adds" note describing what good AI output for that part looks like.
 
-The available sections depend on the bracket. Some are **cEDH only** (for example a cEDH-metagame matchup section), and some are **Brackets 1–4 only** (for example battlecruiser-politics guidance). The list updates as you change the bracket. If you leave the section choices alone, a sensible preset for the selected bracket is used.
+The available sections depend on the bracket. Some are **Unlimited only** (for example a cEDH-metagame matchup section), and some are **Brackets 1–4 only** (for example battlecruiser-politics guidance). The list updates as you change the bracket. If you leave the section choices alone, a sensible preset for the selected bracket is used.
 
 Click **Generate Primer** to build the prompt. When building, DeckFlow:
 
 - Loads and parses the deck and resolves the commander.
 - Queries the **Commander Spellbook** API for verified combos and near-combos in the list.
-- For cEDH, pulls current archetype names from **EDH Top 16** for the matchup targets.
+- For the Unlimited bracket (tier 5), pulls current archetype names from **EDH Top 16** for the matchup targets.
 - Counts functional roles (ramp, draw, tutors, interaction) from category knowledge to ground the deck summary.
 
 ## Step 3 — Generate and copy the prompt

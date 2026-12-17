@@ -28,18 +28,18 @@ Leave the target unset to get a pure classification. Pick a target (B1–B5) to 
 
 ## How Brackets Are Determined
 
-The official Commander bracket system (WotC Brackets Beta, effective October 2025) classifies decks by what they *do*, not by raw card power:
+The Commander Brackets Beta ruleset effective December 14, 2026 determines the lowest bracket whose limits the deck meets.
 
 | Signal | Effect |
 |--------|--------|
-| **Game Changers** | 0 = B2; 1–3 = B3; 4+ = B4; 10+ (product heuristic) = B5 territory |
-| **Two-card win combo** | Hard-floors the deck at B4 regardless of Game Changer count |
-| **Mass land denial** | Hard-floors the deck at B4 (e.g. Armageddon, Ravages of War) |
-| **Extra turns** | Informational — does not change the bracket number per the current rubric |
+| **Game Changers** | Brackets 1–2 allow none. Bracket 3 (Clash) allows up to 3, with no permanent fast mana Game Changers. Bracket 4 (High-Power) allows up to 6 total, including up to 3 permanent fast mana Game Changers. Bracket 5 (Unlimited) has no cap. |
+| **Two-card win combo** | Allowed in brackets 4–5. |
+| **Mass land denial** | Allowed only in bracket 5 (e.g. Armageddon, Ravages of War). |
+| **Extra turns** | A declared multi-extra-turn plan is allowed in brackets 4–5. Inferred extra-turn signals are informational. |
 
-Tutors are **not** counted — removed from the official rubric in October 2025.
+Tutors on the Game Changers list count toward the Game Changer cap.
 
-Bracket 1 (Exhibition) is self-declared; zero signals defaults to Bracket 2 (Core).
+Bracket 1 (Exhibition) is self-declared. Zero signals defaults to Bracket 2 (Battlecruiser).
 
 ## Combo Detection
 
