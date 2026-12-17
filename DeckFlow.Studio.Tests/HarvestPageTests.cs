@@ -769,9 +769,10 @@ namespace DeckFlow.Studio.Tests
         }
 
         [Theory]
-        [InlineData(false, "pending-skip")]
-        [InlineData(true, "pending-block")]
-        public async Task PendingDistill_RowActionRemovesRowThroughReload(bool block, string videoId)
+        [InlineData(false, "pending-skip", false)]
+        [InlineData(true, "pending-block", false)]
+        [InlineData(false, "pending-slow-reload", true)]
+        public async Task PendingDistill_RowActionRemovesRowThroughReload(bool block, string videoId, bool slowReload)
         {
             var skipped = new FakeSkippedVideoStore();
             var blocked = new MapBlockedStore();
@@ -812,6 +813,15 @@ namespace DeckFlow.Studio.Tests
             }
 
             distill.Pending = new[] { Pending(videoId), Pending("another-video") };
+            if (slowReload)
+            {
+                distill.PendingLoader = async ct =>
+                {
+                    await Task.Delay(1200, ct);
+                    return distill.Pending;
+                };
+            }
+
             await ReloadPendingDistillAsync(cut);
 
             cut.WaitForAssertion(() =>
