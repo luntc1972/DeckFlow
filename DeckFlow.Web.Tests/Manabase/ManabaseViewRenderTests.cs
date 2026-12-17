@@ -151,8 +151,8 @@ public sealed class ManabaseViewRenderTests
     }
 
     [Theory]
-    [InlineData(3, ManabaseBracketSource.Fallback, "B3 Upgraded (")]
-    [InlineData(4, ManabaseBracketSource.Auto, "B4 Optimized (auto-detected)")]
+    [InlineData(3, ManabaseBracketSource.Fallback, "B3 Clash (")]
+    [InlineData(4, ManabaseBracketSource.Auto, "B4 High-Power (auto-detected)")]
     public async Task CommunityBaseline_GlobalSource_RendersBracketCopy_WithoutAttribution(int bracket, ManabaseBracketSource source, string label)
     {
         string html = await RenderManabaseViewAsync(

@@ -633,7 +633,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
     }
 
     // Decide the baseline bracket AND how it was chosen in one place, so the value and its
-    // provenance label can never disagree. Casual -> Core(2), Focused -> Upgraded(3), Cedh -> cEDH(5)
+    // provenance label can never disagree. Casual defaults to tier 2, Focused to tier 3, and Cedh to tier 5
     // when no explicit bracket is given (Fallback); an explicit options.Bracket is an Override
     // (the controller sets it from classification / the selector in Increment 1b).
     private static (int Bracket, ManabaseBracketSource Source) ResolveBaseline(ManabaseAnalysisOptions options)

@@ -71,10 +71,10 @@ test('community baseline selector and line render when the flag is on', async ({
   const selector = page.locator(
     'fieldset.manabase-segmented:has(legend:has-text("Community baseline bracket"))');
   await expect(selector).toBeVisible();
-  // No Exhibition/B1 pill; the four supported brackets + Auto are present.
-  await expect(selector).toContainText('B2 Core');
-  await expect(selector).toContainText('B5 cEDH');
-  await expect(selector).not.toContainText('Exhibition');
+  // The selector offers Auto and tiers 2 through 5.
+  await expect(selector).toContainText('B2 Battlecruiser');
+  await expect(selector).toContainText('B5 Unlimited');
+  await expect(selector.locator('input[type="radio"][name="Bracket"][value="1"]')).toHaveCount(0);
   await selector.screenshot({ path: await screenshotPath(testInfo, 'selector.png', 'baseline-selector') });
 
   // Full analysis -> the community-baseline line renders beside the Karsten line.

@@ -95,7 +95,7 @@ public sealed class ManabaseCommandRunnerTests
         Assert.Same(options, fake.Options);
         Assert.Null(fake.Name);
         Assert.Equal(1, fake.Calls);
-        Assert.Contains("Community baseline · B4 Optimized, from --bracket (72,399 decks): ~34.5 lands.", output);
+        Assert.Contains("Community baseline · B4 High-Power, from --bracket (72,399 decks): ~34.5 lands.", output);
         Assert.DoesNotContain("Data from EDHREC", output);
     }
 
@@ -107,7 +107,7 @@ public sealed class ManabaseCommandRunnerTests
         var result = Result() with { CommunityBaseline = Baseline() with { Bracket = 2, AvgLands = 37.2, DeckCount = 1500, BracketSource = ManabaseBracketSource.Fallback, ValueSource = source, CommanderDisplayName = "The Ur-Dragon" } };
         var (code, output, _) = await Execute(result);
         Assert.Equal(0, code);
-        Assert.Contains("Community baseline · B2 Core, from --mode: EDHREC decks for The Ur-Dragon average ~37.2 lands (1,500 decks).", output);
+        Assert.Contains("Community baseline · B2 Battlecruiser, from --mode: EDHREC decks for The Ur-Dragon average ~37.2 lands (1,500 decks).", output);
         Assert.Contains("  Data from EDHREC (https://edhrec.com).", output);
     }
 
@@ -191,7 +191,7 @@ public sealed class ManabaseCommandRunnerTests
                 Report = Report() with { TargetLandsRangeLow = 27.6, TargetLandsRangeHigh = 31.4, BaselineDeckCount = 120, BaselineLandsMean = 29.5, BaselineLandsSd = 1.9 },
             };
             var (_, output, _) = await Execute(result);
-            Assert.Contains("Community baseline · B4 Optimized, from --mode (72,399 decks): ~34.5 lands.", output);
+            Assert.Contains("Community baseline · B4 High-Power, from --mode (72,399 decks): ~34.5 lands.", output);
             Assert.Contains("cEDH meta range ~28–31 lands (120 cEDH tournament decks; mean 29.5 ±1.9).", output);
         }
         finally
@@ -265,8 +265,8 @@ public sealed class ManabaseCommandRunnerTests
     }
 
     [Theory]
-    [InlineData(ManabaseBaselineSource.Global, "Community baseline · B3 Upgraded, auto-detected (72,399 decks): ~34.5 lands.")]
-    [InlineData(ManabaseBaselineSource.Commander, "Community baseline · B3 Upgraded, auto-detected: EDHREC decks for The Ur-Dragon average ~34.5 lands (72,399 decks).")]
+    [InlineData(ManabaseBaselineSource.Global, "Community baseline · B3 Clash, auto-detected (72,399 decks): ~34.5 lands.")]
+    [InlineData(ManabaseBaselineSource.Commander, "Community baseline · B3 Clash, auto-detected: EDHREC decks for The Ur-Dragon average ~34.5 lands (72,399 decks).")]
     public async Task ExecuteAsync_AutoBaseline_PrintsSource(ManabaseBaselineSource source, string expected)
     {
         var result = Result() with
