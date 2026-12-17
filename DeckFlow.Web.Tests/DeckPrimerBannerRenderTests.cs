@@ -225,19 +225,53 @@ public sealed class DeckPrimerBannerRenderTests
         }
     }
 
+    [Theory]
+    [InlineData("High-Power", true, true, false)]
+    [InlineData("Unlimited", false, false, false)]
+    [InlineData("Unlimited", true, false, true)]
+    public async Task DeckPrimerView_WithCedhIntent_RendersToggleAndStyleGates(
+        string bracket, bool cedhIntent, bool toggleDisabled, bool effectiveCedh)
+    {
+        string html = await RenderDeckPrimerViewAsync(BuildModel(
+            staleDetectionEnabled: false,
+            generatedPrimerHash: null,
+            isStale: false,
+            changedCardCount: null,
+            primerPromptText: string.Empty,
+            bracket: bracket,
+            cedhIntent: cedhIntent));
+        var document = new HtmlParser().ParseDocument(html);
+
+        var toggle = Assert.Single(document.QuerySelectorAll("input[data-primer-cedh-intent]"));
+        Assert.Equal("CedhIntent", toggle.GetAttribute("name"));
+        Assert.Equal(cedhIntent, toggle.HasAttribute("checked"));
+        Assert.Equal(toggleDisabled, toggle.HasAttribute("disabled"));
+        var fallback = Assert.Single(document.QuerySelectorAll("input[type=hidden][name=CedhIntent]"));
+        Assert.Equal("false", fallback.GetAttribute("value"));
+
+        var tierFive = Assert.Single(document.QuerySelectorAll("option[data-tier-number='5']"));
+        Assert.DoesNotContain("cedh-meta-macro-matchups", tierFive.GetAttribute("data-preset-ids"));
+        Assert.Contains("cedh-meta-macro-matchups", tierFive.GetAttribute("data-cedh-preset-ids"));
+        var style = Assert.Single(document.QuerySelectorAll("input[name=PrimerStyle][value=FullCedh]"));
+        Assert.Equal(!effectiveCedh, style.HasAttribute("disabled"));
+    }
+
     private static DeckPrimerViewModel BuildModel(
         bool staleDetectionEnabled,
         string? generatedPrimerHash,
         bool isStale,
         int? changedCardCount,
-        string primerPromptText) => new()
+        string primerPromptText,
+        string bracket = "High-Power",
+        bool cedhIntent = false) => new()
         {
             Request = new DeckPrimerRequest
             {
                 DeckInputSource = DeckInputSource.PasteText,
                 DeckText = "1 Sol Ring",
                 TargetAiPlatform = "ChatGPT",
-                TargetCommanderBracket = "High-Power",
+                TargetCommanderBracket = bracket,
+                CedhIntent = cedhIntent,
             },
             InputSummary = "Test deck · 99 cards + 1 commander",
             SuggestedChatTitle = "Test Commander Primer",

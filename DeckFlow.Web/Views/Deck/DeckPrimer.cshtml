@@ -193,11 +193,18 @@
                     {
                         <option value="@bracket.Value" data-tier-number="@bracket.Number"
                                 selected="@(string.Equals(selectedBracket.Value, bracket.Value, StringComparison.OrdinalIgnoreCase))"
-                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false))">@bracket.Label</option>
+                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false))"
+                                data-cedh-preset-ids="@(bracket.Number == 5 ? JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: true)) : null)">@bracket.Label</option>
                     }
                 </select>
                 <small class="sync-column__hint">The bracket preset controls the default primer emphasis and gates cEDH-only versus casual-only sections.</small>
             </label>
+            <label class="prompt-question-option">
+                <input type="checkbox" name="CedhIntent" value="true" checked="@Model.Request.CedhIntent"
+                       disabled="@(selectedBracket.Number != 5)" data-primer-cedh-intent />
+                <span>cEDH intent</span>
+            </label>
+            <input type="hidden" name="CedhIntent" value="false" />
         </div>
 
         <div class="info-banner">
@@ -227,6 +234,7 @@
                     <input type="radio"
                            name="PrimerStyle"
                            value="@DeckFlow.Web.Models.PrimerOutputStyle.FullCedh"
+                           disabled="@(!isCedhBracket)"
                            checked="@(selectedPrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh ? "checked" : null)" />
                     <span>Full cEDH primer</span>
                 </label>
