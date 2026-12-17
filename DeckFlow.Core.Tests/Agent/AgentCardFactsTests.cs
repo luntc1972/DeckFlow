@@ -1,8 +1,11 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Modular;
+using DeckFlow.Web.Extensions;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services.Scryfall;
@@ -385,6 +388,70 @@ public sealed class AgentCardFactsTests : IDisposable
         else
         {
             Assert.Empty(snapshot.Cards);
+        }
+    }
+
+    [Theory]
+    [InlineData("Armed // Dangerous", 2, true)]
+    [InlineData("Armed", 2, false)]
+    [InlineData("Armed // Dangerous", 1, false)]
+    public async Task ResolveCardCatalog_IncompleteIdFacts_FallbackCountsAgainstRequestBudget(
+        string fallbackName, int requestLimit, bool accepted)
+    {
+        var transport = new LegalityFallbackTransport(fallbackName);
+        var budget = new AgentObservationRequestBudget(() => transport, maxNestedRequests: requestLimit);
+        var options = new AgentToolHostOptions(AgentKnowledgeSource.Local, _root, AppContext.BaseDirectory, Api: null);
+        using var services = AgentToolHost.Build(options, budget, new Dictionary<string, bool>(), needsLocalKnowledge: false,
+            configureServices: services => services.AddDeckFlowDeckModulesLegalityServices(lookupEnabled: true));
+
+        var snapshot = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
+
+        Assert.False(budget.BlockedRequest);
+        Assert.Equal(requestLimit == 1, budget.Exceeded);
+        Assert.Equal(requestLimit == 1 ? new[] { CardId.ToString() } : new[] { CardId.ToString(), "Armed" },
+            transport.Identifiers);
+        if (accepted)
+        {
+            var legality = Assert.IsType<ModularCardLegalityFacts>(snapshot.Cards[CardId].Legality);
+            Assert.False(legality.IsBanned);
+            Assert.Equal(new[] { "R", "G" }, legality.ColorIdentity);
+        }
+        else
+        {
+            Assert.Empty(snapshot.Cards);
+        }
+    }
+
+    private sealed class LegalityFallbackTransport(string fallbackName) : HttpMessageHandler
+    {
+        public List<string> Identifiers { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var identifier = body.RootElement.GetProperty("identifiers")[0];
+            var byId = identifier.TryGetProperty("id", out var id);
+            Identifiers.Add(byId ? id.GetString()! : identifier.GetProperty("name").GetString()!);
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    data = new[]
+                    {
+                        new
+                        {
+                            id = CardId,
+                            name = byId ? "Armed // Dangerous" : fallbackName,
+                            type_line = "Sorcery // Sorcery",
+                            color_identity = byId ? null : new[] { "R", "G" },
+                            legalities = byId ? null : new Dictionary<string, string> { ["commander"] = "legal" }
+                        }
+                    },
+                    not_found = Array.Empty<object>()
+                })
+            };
         }
     }
 
