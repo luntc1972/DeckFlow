@@ -1472,7 +1472,7 @@ public sealed class CutLabPageServiceTests
             DeckInputSource = DeckInputSource.PasteText,
             DeckText = "pool",
             Bracket = 5,
-            CutLabStateJson = priorJson,
+            CutLabStateJson = priorJson ?? string.Empty,
         };
 
         var result = await service.ProcessAsync(request);
