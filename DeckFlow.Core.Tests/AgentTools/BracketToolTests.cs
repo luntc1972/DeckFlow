@@ -25,7 +25,7 @@ public sealed class BracketToolTests
         var declaredPlan = deck.DeclaredExtraTurnPlan ? " --declared-extra-turn-plan" : "";
 
         Assert.Equal(0, await fixture.InvokeAsync(
-            $"--deck {input} --deck-name "Fixture Deck" --ai-platform chatgpt{declaredPlan}",
+            $"--deck {input} --deck-name \"Fixture Deck\" --ai-platform chatgpt{declaredPlan}",
             FormatDeck(deck.Cards)));
 
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());
@@ -59,8 +59,7 @@ public sealed class BracketToolTests
             _ => throw new ArgumentOutOfRangeException(nameof(status)),
         };
         using var fixture = new BracketFixture(spellbook);
-        Assert.Equal(0, await fixture.InvokeAsync("--deck - --target 2", "1 Exquisite Blood
-1 Sanguine Bond"));
+        Assert.Equal(0, await fixture.InvokeAsync("--deck - --target 2", "1 Exquisite Blood\n1 Sanguine Bond"));
 
         using var json = JsonDocument.Parse(fixture.Stdout.ToString());
         var data = json.RootElement.GetProperty("data");
@@ -119,7 +118,7 @@ public sealed class BracketToolTests
             var deckPath = Path.Combine(tempDirectory.FullName, "deck.txt");
             File.WriteAllText(deckPath, deckText);
             Directory.SetCurrentDirectory(tempDirectory.FullName);
-            Assert.Equal(0, await relocated.InvokeAsync($"--deck "{deckPath}""));
+            Assert.Equal(0, await relocated.InvokeAsync($"--deck \"{deckPath}\""));
         }
         finally
         {
@@ -138,8 +137,7 @@ public sealed class BracketToolTests
     }
 
     private static string FormatDeck(IEnumerable<string> cards) =>
-        string.Join("
-", cards.Select(card => $"1 {card}"));
+        string.Join("\n", cards.Select(card => $"1 {card}"));
 
     private sealed class BracketFixture(
         FakeSpellbookService? spellbook = null, SharedBracketFixture? deck = null) : IDisposable
