@@ -48,6 +48,26 @@ public interface IContentVideoStore
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Lists items with legacy bracket tags, ordered by natural-key type and key using ordinal comparison.
+    /// </summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Matching items and all their current bracket tags.</returns>
+    Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Loads an item by its upstream identifier regardless of distill status or source enablement.
+    /// </summary>
+    /// <param name="keyType">Either <see cref="ContentSourceType.Youtube"/> or <see cref="ContentSourceType.Podcast"/>.</param>
+    /// <param name="key">YouTube video identifier or podcast RSS GUID.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The content video, or <see langword="null"/> when absent.</returns>
+    Task<ContentVideo?> GetVideoByNaturalKeyAsync(
+        string keyType,
+        string key,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Lists videos for one source that have a successful transcript ready for distillation.
     /// </summary>
     /// <param name="sourceId">Identifier of the owning content source.</param>

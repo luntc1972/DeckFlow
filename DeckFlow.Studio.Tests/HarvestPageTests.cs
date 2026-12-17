@@ -3006,6 +3006,15 @@ namespace DeckFlow.Studio.Tests
                 throw new NotSupportedException();
             }
 
+            public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
+            public Task<ContentVideo?> GetVideoByNaturalKeyAsync(
+                string keyType,
+                string key,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
             public Task<ContentVideo?> GetVideoByYoutubeIdAsync(
                 long sourceId,
                 string youtubeVideoId,
