@@ -576,6 +576,7 @@ internal sealed class AgentCommandSession(
             state.RunSpec.Constraints.RequiredPackages, out _, out var goldfishRejection);
         return new
         {
+            Mode = state.RunSpec.Mode,
             DecklistRevisionId = revision.RevisionId,
             Decklist = decklist,
             Goldfish = new { IsValid = isGoldfishValid, Rejection = goldfishRejection }
