@@ -105,22 +105,30 @@ def main() -> int:
     gate = RequestGate(args.throttle)
     served_scale = None
     ambiguous_cells: list[dict[str, object]] = []
-    if args.bracket_scale != "old":
-        cells.sort(key=lambda cell: cell["bracket"] in SHARED_BRACKET_SLUGS)
+    cells.sort(key=lambda cell: cell["bracket"] in SHARED_BRACKET_SLUGS)
 
     for cell in cells:
         cell_path = cell_output_path(Path(args.outdir), cell["slug"], cell["bracket"])
         shared_slug = cell["bracket"] in SHARED_BRACKET_SLUGS
-        # A cache written before the shared-slug guard cannot establish its scale.
-        if (
-            args.bracket_scale == "old" or not shared_slug or served_scale == args.bracket_scale
-        ) and is_cached_cell_for_scale(cell_path, args.bracket_scale):
-            if args.bracket_scale != "old" and not shared_slug:
+        if (not shared_slug or served_scale == args.bracket_scale) and is_cached_cell_for_scale(
+            cell_path, args.bracket_scale, require_provenance=shared_slug
+        ):
+            if not shared_slug:
                 served_scale = args.bracket_scale
             stats["cells_skipped_existing"] += 1
             commander_statuses[cell["slug"]].append("present")
             print(f"skip existing {cell['slug']} [{cell['bracket']}]", file=sys.stderr)
             continue
+
+        ambiguous_path = None
+        if shared_slug and cell_path.is_file():
+            ambiguous_path = cell_path.with_suffix(".json.ambiguous")
+            if ambiguous_path.exists():
+                previous_index = 1
+                while (previous_path := ambiguous_path.with_suffix(f".ambiguous.{previous_index}")).exists():
+                    previous_index += 1
+                ambiguous_path.rename(previous_path)
+            cell_path.rename(ambiguous_path)
 
         stats["cells_attempted"] += 1
         fetch_result = fetch_cell(cell, cell_path, args.user_agent, gate, served_scale)
@@ -142,14 +150,7 @@ def main() -> int:
         if fetch_result["status"] == "ambiguous":
             commander_statuses[cell["slug"]].append("ambiguous")
             audit = cell_audit_record(cell, fetch_result["detail"])
-            if cell_path.is_file():
-                ambiguous_path = cell_path.with_suffix(".json.ambiguous")
-                if ambiguous_path.exists():
-                    previous_index = 1
-                    while (previous_path := ambiguous_path.with_suffix(f".ambiguous.{previous_index}")).exists():
-                        previous_index += 1
-                    ambiguous_path.rename(previous_path)
-                cell_path.rename(ambiguous_path)
+            if ambiguous_path is not None:
                 audit["path"] = str(ambiguous_path)
             ambiguous_cells.append(audit)
             continue
@@ -467,6 +468,8 @@ def fetch_cell(
             return {"status": "failed", "detail": detail, "request_attempts": attempts}
 
         record = trim_payload(cell, payload, served_scale)
+        if cell["bracket"] in SHARED_BRACKET_SLUGS:
+            record["scale_confirmed_by_unique_slug"] = True
         write_json(cell_path, record)
         print(f"wrote {cell_path}", file=sys.stderr)
         return {"status": "written", "detail": None, "request_attempts": attempts}
@@ -485,7 +488,7 @@ def match_served_scale(
         _, separator, suffix = header.rpartition(" - ")
         expected = BRACKET_DISPLAY_NAMES[requested_scale][bracket]
         if separator and suffix.strip().casefold() == expected.casefold():
-            if requested_scale != "old" and bracket in SHARED_BRACKET_SLUGS and established_scale != requested_scale:
+            if bracket in SHARED_BRACKET_SLUGS and established_scale != requested_scale:
                 return "ambiguous"
             return requested_scale
     return None
@@ -589,13 +592,17 @@ def cell_output_path(outdir: Path, slug: object, bracket: object) -> Path:
     return outdir / "cells" / f"{slug}__{bracket}.json"
 
 
-def is_cached_cell_for_scale(path: Path, scale: str) -> bool:
+def is_cached_cell_for_scale(path: Path, scale: str, *, require_provenance: bool) -> bool:
     if not path.is_file():
         return False
     try:
         with path.open("r", encoding="utf-8") as handle:
             cached = json.load(handle)
-        return isinstance(cached, dict) and cached.get("bracket_scale", "old") == scale
+        return (
+            isinstance(cached, dict)
+            and cached.get("bracket_scale", "old") == scale
+            and (not require_provenance or cached.get("scale_confirmed_by_unique_slug") is True)
+        )
     except (OSError, json.JSONDecodeError):
         return False
 
