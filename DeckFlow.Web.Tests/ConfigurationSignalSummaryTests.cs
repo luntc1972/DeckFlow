@@ -139,6 +139,22 @@ public sealed class ConfigurationSignalSummaryTests
         }
     }
 
+    [Theory]
+    [InlineData(DeckModulesProfile.Cedh, true)]
+    [InlineData(DeckModulesProfile.Casual, false)]
+    public async Task AnalyzeAsync_SelectedProfileWithDefaultMode_PassesCedhIntentToManabase(
+        DeckModulesProfile profile, bool cedhIntent)
+    {
+        var manabase = new FakeManabaseAnalysisService();
+        var service = CreateService(manabase, [Entry("Commander")], [Entry("Ordinary Card")]);
+
+        await service.AnalyzeAsync(Request(profile));
+
+        Assert.NotNull(manabase.LastOptions);
+        Assert.Equal(ManabaseMode.Casual, manabase.LastOptions.Mode);
+        Assert.Equal(cedhIntent, manabase.LastOptions.CedhIntent);
+    }
+
     [Fact]
     public async Task AnalyzeAsync_ProfileWithoutADeclaredRange_SkipsDisclosureInsteadOfThrowing()
     {

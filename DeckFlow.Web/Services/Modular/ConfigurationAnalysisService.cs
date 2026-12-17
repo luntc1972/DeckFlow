@@ -138,6 +138,7 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
             new ManabaseAnalysisOptions
             {
                 Mode = request.Mode,
+                CedhIntent = selectedAlternative?.Profile == DeckModulesProfile.Cedh,
                 // ANL-01: this explicit, user-triggered analysis runs once per Analyze press, never on a keystroke, so plan-role lookups are safe here.
                 ClassifyPlanRoles = true,
             },
