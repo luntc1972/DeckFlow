@@ -43,7 +43,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Assert.Contains("T", cut.Markup);
                 Assert.DoesNotContain(">Blocked<", cut.Markup);
-            });
+            }, UiTimeout);
 
             await cut.InvokeAsync(() => cut.Find("button[aria-label='Block T']").Click());
 
@@ -53,12 +53,12 @@ namespace DeckFlow.Studio.Tests
 
             await cut.InvokeAsync(() => cut.Find("button[aria-label='Confirm block T']").Click());
 
-            cut.WaitForAssertion(() => Assert.Contains("vidA", maint.BlockCalls));
+            cut.WaitForAssertion(() => Assert.Contains("vidA", maint.BlockCalls), UiTimeout);
 
             // HSEL-01: once blocked, the row leaves the unharvested-only default view; show all to assert the badge.
             await cut.InvokeAsync(() => cut.Find("#showAllVideos").Change(true));
 
-            cut.WaitForAssertion(() => Assert.Contains(">Blocked<", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains(">Blocked<", cut.Markup), UiTimeout);
         }
 
         [Fact]
@@ -91,7 +91,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.Contains("Block Video", cut.Markup);
                 Assert.DoesNotContain("Confirm Block", cut.Markup);
                 Assert.DoesNotContain(">Blocked<", cut.Markup);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -178,7 +178,7 @@ namespace DeckFlow.Studio.Tests
 
             await BrowseChannelAsync(cut);
 
-            cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("tbody tr").Count));
+            cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("tbody tr").Count), UiTimeout);
 
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
@@ -198,7 +198,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.Contains("v2", allIds);
                 Assert.DoesNotContain("v3", allIds);
                 Assert.Equal(2, allIds.Count);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -252,7 +252,7 @@ namespace DeckFlow.Studio.Tests
 
             release.TrySetResult(true);
 
-            reconnected.WaitForAssertion(() => Assert.False(runner.IsRunning));
+            reconnected.WaitForAssertion(() => Assert.False(runner.IsRunning), UiTimeout);
         }
 
         [Fact]
@@ -332,7 +332,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.True(distill.LiveDistillCalled);
                 var ids = distill.DistillCalls.SelectMany(c => c ?? Array.Empty<string>()).ToList();
                 Assert.Equal(new[] { "v1" }, ids);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -367,7 +367,7 @@ namespace DeckFlow.Studio.Tests
                 var ids = distill.DistillCalls.SelectMany(c => c ?? Array.Empty<string>()).ToList();
                 // v2 (not pending) and v3 (already-distilled, not pending) and v4 (not selected) excluded.
                 Assert.Equal(new[] { "v1" }, ids);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -399,7 +399,7 @@ namespace DeckFlow.Studio.Tests
                 var (keys, status) = index.ApprovalBatchCalls[0];
                 Assert.Equal("approved", status);
                 Assert.Contains(keys, k => k.Value == "v1");
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -426,7 +426,7 @@ namespace DeckFlow.Studio.Tests
             await ClickOneClickAsync(cut);
 
             // No video qualifies → no batch approval call at all (empty list is skipped).
-            cut.WaitForAssertion(() => Assert.Contains("review", cut.Markup, StringComparison.OrdinalIgnoreCase));
+            cut.WaitForAssertion(() => Assert.Contains("review", cut.Markup, StringComparison.OrdinalIgnoreCase), UiTimeout);
             Assert.Empty(index.ApprovalBatchCalls);
         }
 
@@ -455,7 +455,7 @@ namespace DeckFlow.Studio.Tests
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
             await ClickOneClickAsync(cut);
 
-            cut.WaitForAssertion(() => Assert.True(distill.LiveDistillCalled));
+            cut.WaitForAssertion(() => Assert.True(distill.LiveDistillCalled), UiTimeout);
             Assert.Empty(index.ApprovalBatchCalls);
         }
 
@@ -546,7 +546,7 @@ namespace DeckFlow.Studio.Tests
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 2']").Change(true));
             await ClickOneClickAsync(cut);
 
-            cut.WaitForAssertion(() => Assert.Contains("v2", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains("v2", cut.Markup), UiTimeout);
         }
 
         [Fact]
@@ -586,7 +586,7 @@ namespace DeckFlow.Studio.Tests
                 // One approval batch for the single qualifying key.
                 Assert.Single(index.ApprovalBatchCalls);
                 Assert.Single(index.ApprovalBatchCalls[0].Keys);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -617,7 +617,7 @@ namespace DeckFlow.Studio.Tests
             await cut.InvokeAsync(() => cut.FindAll("button")
                 .First(b => b.TextContent.Contains("Load harvested", StringComparison.Ordinal))
                 .Click());
-            cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup), UiTimeout);
 
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select v1']").Change(true));
 
@@ -637,7 +637,7 @@ namespace DeckFlow.Studio.Tests
                 var (keys, status) = index.ApprovalBatchCalls[0];
                 Assert.Equal("approved", status);
                 Assert.Contains(keys, k => k.Value == "v1");
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -658,7 +658,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Assert.Contains("Select vf1", cut.Markup);
                 Assert.Contains("Filtered", cut.Markup);
-            });
+            }, UiTimeout);
 
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select vf1']").Change(true));
 
@@ -678,7 +678,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.True(distill.LiveDistillCalled);
                 var ids = distill.DistillCalls.SelectMany(c => c ?? Array.Empty<string>()).ToList();
                 Assert.Contains("vf1", ids);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -700,7 +700,7 @@ namespace DeckFlow.Studio.Tests
                 var row = cut.Find("input[aria-label='Select failed-video']").Closest("tr")!;
                 Assert.Equal("Failed", row.QuerySelector(".badge")?.TextContent);
                 Assert.Contains("bg-danger", row.QuerySelector(".badge")!.ClassList);
-            });
+            }, UiTimeout);
 
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select failed-video']").Change(true));
 
@@ -730,7 +730,7 @@ namespace DeckFlow.Studio.Tests
                 var title = cut.Find("input[aria-label='Select reason-video']").Closest("tr")!.QuerySelector("td a")!;
                 Assert.Equal(reason, title.NextElementSibling?.TextContent);
                 Assert.Contains("text-muted", title.NextElementSibling!.ClassList);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -745,7 +745,7 @@ namespace DeckFlow.Studio.Tests
 
             var (cut, _) = RenderPending(distill);
 
-            cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup), UiTimeout);
         }
 
         [Fact]
@@ -804,7 +804,7 @@ namespace DeckFlow.Studio.Tests
 
                 Assert.Equal(initialVersion + 1, sessionState.Version);
                 Assert.Empty(cut.FindAll($"input[aria-label='Select {videoId}']"));
-            });
+            }, UiTimeout);
 
             if (block)
             {
@@ -828,7 +828,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Assert.Single(cut.FindAll("input[aria-label='Select another-video']"));
                 Assert.Empty(cut.FindAll($"input[aria-label='Select {videoId}']"));
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -847,7 +847,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.Single(cut.FindAll("input[aria-label='Select pending-failure']"));
                 Assert.Single(cut.FindAll("button[aria-label='Block pending-failure']"));
                 Assert.Contains(failure.Message!, cut.Markup);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -1490,7 +1490,7 @@ namespace DeckFlow.Studio.Tests
             var (cut, _, _, _) = RenderHarvest(new[] { Vid("v1", "Vid 1") }, new MapBlockedStore(), new MapSiteIndexStore(), distill: distill);
 
             // Auto-load on init shows v1 in the pending-distill list.
-            cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains("Select v1", cut.Markup), UiTimeout);
 
             await BrowseChannelAsync(cut);
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Vid 1']").Change(true));
@@ -1502,7 +1502,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.DoesNotContain("Select v1", cut.Markup);
                 // In-flight state cleared: the Cancel button (shown only while _operationInFlight) is gone.
                 Assert.DoesNotContain("Cancel Harvest", cut.Markup);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -1520,7 +1520,7 @@ namespace DeckFlow.Studio.Tests
             await BrowseChannelAsync(cut);
 
             // Default: skipped video is hidden entirely.
-            cut.WaitForAssertion(() => Assert.DoesNotContain("Skipped One", cut.Markup));
+            cut.WaitForAssertion(() => Assert.DoesNotContain("Skipped One", cut.Markup), UiTimeout);
 
             // Toggle Show hidden → it appears in the hidden panel with an Un-skip action.
             await cut.InvokeAsync(() => cut.Find("#showHiddenVideos").Change(true));
@@ -1612,7 +1612,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.Contains("New", cut.Markup);
                 Assert.DoesNotContain("Distilled", cut.Markup);
                 Assert.DoesNotContain("Skipped", cut.Markup);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -1652,7 +1652,7 @@ namespace DeckFlow.Studio.Tests
                 skipped: skipped);
 
             await BrowseChannelAsync(cut);
-            cut.WaitForAssertion(() => Assert.Contains("Alpha", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains("Alpha", cut.Markup), UiTimeout);
 
             await cut.InvokeAsync(() => cut.Find("button[aria-label='Skip Alpha']").Click());
 
@@ -1693,7 +1693,7 @@ namespace DeckFlow.Studio.Tests
                 var allIds = harv.HarvestCalls.SelectMany(c => c ?? Array.Empty<string>()).ToList();
                 Assert.Contains("vNew", allIds);
                 Assert.DoesNotContain("vDist", allIds);
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -2250,12 +2250,12 @@ namespace DeckFlow.Studio.Tests
                 skipped: skipped);
 
             await BrowseChannelAsync(cut);
-            cut.WaitForAssertion(() => Assert.DoesNotContain("Alpha", cut.Markup));
+            cut.WaitForAssertion(() => Assert.DoesNotContain("Alpha", cut.Markup), UiTimeout);
 
             await skipped.RemoveSkipAsync("vA");
 
             await BrowseChannelAsync(cut);
-            cut.WaitForAssertion(() => Assert.Contains("Alpha", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains("Alpha", cut.Markup), UiTimeout);
         }
 
         [Fact]
@@ -2443,7 +2443,7 @@ namespace DeckFlow.Studio.Tests
                 Assert.Contains("Alice-NotHarvested", cut.Markup);
                 Assert.DoesNotContain("Alice-Distilled", cut.Markup);
                 Assert.Contains("Bob-NotHarvested", cut.Markup);
-            });
+            }, UiTimeout);
 
             // Apply creator filter "Alice" — only Alice-NotHarvested remains.
             await cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Alice"));
@@ -2478,7 +2478,7 @@ namespace DeckFlow.Studio.Tests
             await BrowseChannelAsync(cut);
 
             // The filter dropdown is rendered because Alice+Bob = 2 distinct creators.
-            cut.WaitForAssertion(() => cut.Find("#browseCreatorFilter"));
+            cut.WaitForAssertion(() => cut.Find("#browseCreatorFilter"), UiTimeout);
 
             await cut.InvokeAsync(() => cut.Find("#browseCreatorFilter").Change("Alice"));
 
@@ -2507,7 +2507,7 @@ namespace DeckFlow.Studio.Tests
                 new MapSiteIndexStore());
 
             await BrowseChannelAsync(cut);
-            cut.WaitForAssertion(() => Assert.Contains("Alice-Video", cut.Markup));
+            cut.WaitForAssertion(() => Assert.Contains("Alice-Video", cut.Markup), UiTimeout);
 
             // Select Alice's video (both creators visible, no filter yet).
             await cut.InvokeAsync(() => cut.Find("input[aria-label='Select Alice-Video']").Change(true));
@@ -2556,7 +2556,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Assert.Contains("Alpha", cut.Markup);
                 Assert.Empty(cut.FindAll("#browseCreatorFilter"));
-            });
+            }, UiTimeout);
         }
 
         // ── F-03: thumbnails carry a meaningful alternative text ──
@@ -2575,7 +2575,7 @@ namespace DeckFlow.Studio.Tests
             {
                 var thumb = cut.Find("img[src*='img.youtube.com']");
                 Assert.Equal("Sultai Cavern Deep Dive thumbnail", thumb.GetAttribute("alt"));
-            });
+            }, UiTimeout);
         }
 
         [Fact]
@@ -2592,7 +2592,7 @@ namespace DeckFlow.Studio.Tests
             {
                 Assert.NotEmpty(cut.FindAll("img[src*='img.youtube.com']"));
                 Assert.Empty(cut.FindAll("img[alt='']"));
-            });
+            }, UiTimeout);
         }
 
         // ── F-08: in-page section navigation ──
@@ -2667,7 +2667,7 @@ namespace DeckFlow.Studio.Tests
                 var tableButtons = cut.FindAll("td button");
                 Assert.NotEmpty(tableButtons);
                 Assert.All(tableButtons, b => Assert.Contains("btn-table-action", b.ClassList));
-            });
+            }, UiTimeout);
         }
 
         private (IRenderedComponent<Harvest> Cut, FakeContentKbOrchestrator Maint, RecordingHarvestOrchestrator Harv, StubLister Lister) RenderHarvest(
