@@ -28,7 +28,8 @@ test_rejection() {
     local description=$1 expected_message=$2 status=0
     shift 2
     bash "$skill_dir/launch.sh" "$@" --dry-run >"$work_dir/launch.log" 2>&1 || status=$?
-    if [[ $status == 2 ]] && grep -Fq -- "$expected_message" "$work_dir/launch.log"; then
+    if [[ $status == 2 ]] && grep -Fq -- "$expected_message" "$work_dir/launch.log" &&
+        ! grep -Fq -- "Traceback (most recent call last):" "$work_dir/launch.log"; then
         pass "$description"
     else
         fail "$description (expected exit 2 and: $expected_message; got exit $status)"
@@ -123,9 +124,12 @@ assert [rule for rule in allow if rule.startswith("Edit(")] == [f"Edit(/{input_d
 assert "Write" not in deny
 assert "Edit" in deny
 assert "NotebookEdit" in deny
-for rule in (f"Edit(/{input_dir}/.claude/**)", f"Edit(/{input_dir}/**/.claude/**)"):
-    assert rule in deny
+config_segment = ".[cC][lL][aA][uU][dD][eE]"
+for prefix in (f"Edit(/{input_dir}/", f"Edit(/{input_dir}/**/"):
+    rule = f"{prefix}{config_segment}/**)"
+    assert deny.count(rule) == 1
     assert rule not in allow
+assert not any(rule.startswith(f"Edit(/{input_dir}/") and "/.claude/" in rule for rule in deny)
 assert not any(input_dir.iterdir())
 assert "WSLENV adds DECKFLOW_AGENT_INPUT_DIR/p" in output.splitlines()
 assert any(str(input_dir) in line for line in prompt_lines)
@@ -277,7 +281,8 @@ git init -q "$fixture_repo"
 cp -- "$skill_dir"/{launch.sh,SKILL.md,claude-settings.json} "$fixture_skill/"
 cp -- "$skill_dir/references/commands.md" "$fixture_skill/references/"
 printf '%s\n' '{"permissions":{"allow":["Read(./repo-shared)"]}}' > "$fixture_repo/.claude/settings.json"
-printf '%s\n' '{"permissions":{"allow":["Read(./repo-local)"]}}' > "$fixture_repo/.claude/settings.local.json"
+printf '%s\n' '{"permissions":{"allow":["Read(./repo-local)","Edit(**/*.md)","Edit(docs/)",' \
+    '"Edit(**/docs/**)","Edit(*.json/)","Edit(**/*.json/)"]}}' > "$fixture_repo/.claude/settings.local.json"
 if env -u CLAUDE_CONFIG_DIR HOME="$fake_home" bash "$fixture_skill/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/inherited-dry-run" &&
     python3 - "$work_dir/inherited-dry-run" "$skill_dir/claude-settings.json" "$run_id" <<'PYTHON'
 import json
@@ -295,6 +300,7 @@ assert permissions["allow"] == [*expected_bash, f"Edit(/{input_dir}/**)"]
 expected_denies = {
     "Bash(npx gsd-core *)", "mcp__x__y", "Write(./repo-only/**)",
     "Edit(//etc/**)", "Edit(*.md)", "Edit(README)", "Read(./repo-shared)", "Read(./repo-local)",
+    "Edit(**/*.md)", "Edit(docs/)", "Edit(**/docs/**)", "Edit(*.json/)", "Edit(**/*.json/)",
 }
 assert expected_denies.issubset(permissions["deny"])
 PYTHON
@@ -307,7 +313,7 @@ fi
 for rule in 'Write' 'Write(//tmp/**)' 'Edit(//tmp/**)' 'Edit(*)' \
     'Edit(//tmp/**/input/*)' 'Edit(//tmp/**/*.json)' 'Edit(//**/*.json)' \
     "Edit(/${work_dir}/../${work_dir##*/}/**)" "Write(//tmp/{a,${work_dir##*/}}/**)" \
-    'Edit(*.json)'; do
+    'Edit(*.json)' 'Edit(**/*.json)' 'Edit(input/)' 'Edit(*/)' 'Write(**/input/**)'; do
     printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
     HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection "launcher rejects inherited $rule that overlaps input" \
         "Cannot deny inherited write rule '$rule' from $fake_home/.claude/settings.local.json: it overlaps the DeckFlow agent session input directory." \
