@@ -499,6 +499,14 @@ public sealed class CommandRunnerHarvestTests
             return Task.FromResult(id);
         }
 
+        public Task ReplaceDistillOutputAsync(
+            long videoId,
+            string body,
+            IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
+            IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
+            CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
+
         public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 

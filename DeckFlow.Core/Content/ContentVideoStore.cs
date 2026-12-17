@@ -355,6 +355,50 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     /// <inheritdoc />
+    public async Task ReplaceDistillOutputAsync(
+        long videoId,
+        string body,
+        IReadOnlyList<(int TimestampS, string Excerpt, int SortOrder)> clips,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> tagsByDimension,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(body);
+        ArgumentNullException.ThrowIfNull(clips);
+        ArgumentNullException.ThrowIfNull(tagsByDimension);
+        await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await connection.ExecuteAsync(new CommandDefinition(
+            ClearDistillOutputSql, new { videoId }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+        await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+            InsertSummarySql, new { videoId, body }, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+        foreach (var (timestampS, excerpt, sortOrder) in clips)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(excerpt);
+            await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+                InsertClipSql, new { videoId, timestampS, excerpt, sortOrder }, transaction,
+                cancellationToken: cancellationToken)).ConfigureAwait(false);
+        }
+
+        foreach (var (dimension, tags) in tagsByDimension)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(dimension);
+            foreach (var tagValue in tags)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(tagValue);
+                await connection.ExecuteScalarAsync<long>(new CommandDefinition(
+                    InsertTagSql, new { videoId, dimension, tagValue }, transaction,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
     public async Task<string?> GetDistillStatusAsync(long videoId, CancellationToken cancellationToken = default)
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
