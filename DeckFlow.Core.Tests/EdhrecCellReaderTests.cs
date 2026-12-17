@@ -156,7 +156,7 @@ public sealed class EdhrecCellReaderTests
         string? scaleMarker, string bracket, int bracketIndex, string expectedScale)
     {
         using var tempRoot = new TempDirectory();
-        WriteManifest(tempRoot.Path, CreateManifestJson(["alpha"], [bracket]));
+        WriteManifest(tempRoot.Path, WithBracketScale(CreateManifestJson(["alpha"], [bracket]), scaleMarker));
         string cellJson = CreateValidCellJson("alpha", "Alpha", bracket, bracketIndex, 1055, 20, 10, 10, ["100 Island"]);
         WriteCell(tempRoot.Path, $"alpha__{bracket}.json", WithBracketScale(cellJson, scaleMarker));
 
@@ -179,7 +179,7 @@ public sealed class EdhrecCellReaderTests
         string? scaleMarker, string bracket, int bracketIndex, string expectedError)
     {
         using var tempRoot = new TempDirectory();
-        WriteManifest(tempRoot.Path, CreateManifestJson(["alpha"], [bracket]));
+        WriteManifest(tempRoot.Path, WithBracketScale(CreateManifestJson(["alpha"], [bracket]), scaleMarker));
         string cellJson = CreateValidCellJson("alpha", "Alpha", bracket, bracketIndex, 1055, 20, 10, 10, ["100 Island"]);
         WriteCell(tempRoot.Path, $"alpha__{bracket}.json", WithBracketScale(cellJson, scaleMarker));
 
@@ -189,19 +189,24 @@ public sealed class EdhrecCellReaderTests
         Assert.Contains(expectedError, Assert.Single(result.InvalidCells));
     }
 
-    [Fact]
-    public void Read_SharedSlugWithStaleScale_RejectsCell()
+    [Theory]
+    [InlineData("december-2026", null, "december-2026", "old")]
+    [InlineData(null, "december-2026", "old", "december-2026")]
+    [InlineData("old", "december-2026", "old", "december-2026")]
+    public void Read_SharedSlugWithStaleScale_RejectsCell(
+        string? manifestScale, string? cellScale, string expectedManifestScale, string expectedCellScale)
     {
         using var tempRoot = new TempDirectory();
         string manifestJson = CreateManifestJson(["alpha"], ["exhibition"]);
-        WriteManifest(tempRoot.Path, WithBracketScale(manifestJson, "december-2026"));
-        WriteCell(tempRoot.Path, "alpha__exhibition.json",
-            CreateValidCellJson("alpha", "Alpha", "exhibition", 1, 1055, 20, 10, 10, ["100 Island"]));
+        WriteManifest(tempRoot.Path, WithBracketScale(manifestJson, manifestScale));
+        string cellJson = CreateValidCellJson("alpha", "Alpha", "exhibition", 1, 1055, 20, 10, 10, ["100 Island"]);
+        WriteCell(tempRoot.Path, "alpha__exhibition.json", WithBracketScale(cellJson, cellScale));
 
         EdhrecReadResult result = EdhrecCellReader.Read(tempRoot.Path, 400);
 
         Assert.Empty(result.Cells);
-        Assert.Contains("Bracket scale 'old' does not match manifest scale 'december-2026'", Assert.Single(result.InvalidCells));
+        Assert.Contains($"Bracket scale '{expectedCellScale}' does not match manifest scale '{expectedManifestScale}'",
+            Assert.Single(result.InvalidCells));
     }
 
     [Fact]

@@ -199,6 +199,19 @@ internal static class RoleFloorResearchCommandRunner
 
         try
         {
+            EdhrecReadResult? edhrecReadResult = null;
+            if (!string.IsNullOrWhiteSpace(edhrecDataPath))
+            {
+                edhrecReadResult = EdhrecCellReader.Read(edhrecDataPath, EdhrecMinCellDeckCount);
+                string? edhrecError = edhrecReadResult.Failure
+                    ?? ValidateEdhrecScale(edhrecReadResult.Cells.Select(cell => cell.BracketScale));
+                if (edhrecError is not null)
+                {
+                    Console.Error.WriteLine(edhrecError);
+                    return 1;
+                }
+            }
+
             int? activeCommanderLimit = commanderLimit is > 0 ? commanderLimit : null;
             string runTimestampUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
             string normalizedConnectionString = PostgresConnectionStringNormalizer.Normalize(resolvedConnectionString);
@@ -217,17 +230,6 @@ internal static class RoleFloorResearchCommandRunner
             {
                 Console.Error.WriteLine(taxonomyError);
                 return 1;
-            }
-
-            EdhrecReadResult? edhrecReadResult = null;
-            if (!string.IsNullOrWhiteSpace(edhrecDataPath))
-            {
-                edhrecReadResult = EdhrecCellReader.Read(edhrecDataPath, EdhrecMinCellDeckCount);
-                if (edhrecReadResult.Failure is not null)
-                {
-                    Console.Error.WriteLine(edhrecReadResult.Failure);
-                    return 1;
-                }
             }
 
             if (activeCommanderLimit.HasValue)
@@ -894,6 +896,11 @@ internal static class RoleFloorResearchCommandRunner
             ? new Dictionary<string, ScryfallCardData>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, ScryfallCardData>(persisted, StringComparer.OrdinalIgnoreCase);
     }
+
+    internal static string? ValidateEdhrecScale(IEnumerable<string> bracketScales) =>
+        bracketScales.Any(scale => scale != "old")
+            ? "EDHREC cells must use the old bracket scale because the research baselines are old-scale."
+            : null;
 
     // Why: this seam is internal so DeckFlow.Core.Tests can exercise the real CLI guard through the
     // existing InternalsVisibleTo, matching the project rule that CLI additions carry Core test coverage.

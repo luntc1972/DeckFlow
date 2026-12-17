@@ -253,7 +253,7 @@ public static class EdhrecCellReader
                     continue;
                 }
 
-                if (TryReadCell(resolvedPath, minCellDeckCount, manifest.BracketScale, out EdhrecCell? cell, out string? invalidReason))
+                if (TryReadCell(resolvedPath, minCellDeckCount, manifest.BracketScale ?? "old", out EdhrecCell? cell, out string? invalidReason))
                 {
                     cells.Add(cell!);
 
@@ -301,7 +301,7 @@ public static class EdhrecCellReader
     private static bool TryReadCell(
         string cellPath,
         int minCellDeckCount,
-        string? expectedBracketScale,
+        string expectedBracketScale,
         out EdhrecCell? cell,
         out string? invalidReason)
     {
@@ -367,7 +367,7 @@ public static class EdhrecCellReader
             return false;
         }
 
-        if (expectedBracketScale is not null && document.BracketScale != expectedBracketScale)
+        if (document.BracketScale != expectedBracketScale)
         {
             invalidReason = $"Bracket scale '{document.BracketScale}' does not match manifest scale '{expectedBracketScale}'.";
             return false;

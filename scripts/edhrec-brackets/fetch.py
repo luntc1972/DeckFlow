@@ -20,10 +20,9 @@ from pathlib import Path
 
 AVERAGES_DEFAULT = "artifacts/edhrec/averages-jul26-m5o50xfj/averages.csv"
 OUTDIR_DEFAULT = "_edhrec-brackets"
-DEFAULT_BRACKET_SCALE = "december-2026"
-# December names follow DeckFlow.Core/Commander/commander-ruleset.json. Verify slugs
-# against the EDHREC bracket picker and a known commander's average-decks JSON URLs.
-# Keep cedh on the old scale until EDHREC confirms a December-scale route and meaning.
+DEFAULT_BRACKET_SCALE = "old"
+# The December slug table is unverified. On 2026-12-17, Atraxa's battlecruiser,
+# clash, high-power, highpower, and unlimited routes returned HTTP 403 AccessDenied.
 BRACKET_INDEXES = {
     "old": {
         "exhibition": 1,
@@ -38,6 +37,23 @@ BRACKET_INDEXES = {
         "clash": 3,
         "high-power": 4,
         "unlimited": 5,
+    },
+}
+BRACKET_DISPLAY_NAMES = {
+    "old": {
+        "exhibition": "Exhibition",
+        "core": "Core",
+        "upgraded": "Upgraded",
+        "optimized": "Optimized",
+        "cedh": "cEDH",
+    },
+    # Unverified EDHREC headers. Names follow the December 2026 Commander ruleset.
+    "december-2026": {
+        "exhibition": "Exhibition",
+        "battlecruiser": "Battlecruiser",
+        "clash": "Clash",
+        "high-power": "High-Power",
+        "unlimited": "Unlimited",
     },
 }
 USER_AGENT = "DeckFlow-EDHREC-brackets/1.0 (+https://github.com/luntc1972/DeckFlow/issues)"
@@ -193,6 +209,11 @@ def parse_args() -> argparse.Namespace:
         help=f"EDHREC bracket scale to request (default: {DEFAULT_BRACKET_SCALE}).",
     )
     parser.add_argument(
+        "--allow-unverified-scale",
+        action="store_true",
+        help="Allow requests for the unverified december-2026 scale.",
+    )
+    parser.add_argument(
         "--brackets",
         help="Comma-separated bracket slugs to fetch (default: all slugs on the selected scale).",
     )
@@ -218,6 +239,8 @@ def parse_args() -> argparse.Namespace:
         help=f"Override the default HTTP User-Agent string (default: {USER_AGENT}).",
     )
     args = parser.parse_args()
+    if args.bracket_scale == "december-2026" and not args.allow_unverified_scale:
+        parser.error("--bracket-scale december-2026 is unverified; pass --allow-unverified-scale to request it.")
     if args.min_decks < 0:
         raise SystemExit("--min-decks must be >= 0.")
     if args.throttle < 0:
@@ -375,6 +398,8 @@ def fetch_cell(
                 continue
 
             detail = http_error_detail(exc)
+            if exc.code == 403 and exc.fp is not None and b"<Code>AccessDenied</Code>" in exc.read(4096):
+                detail = "HTTP 403 AccessDenied: slug not served"
             print(f"failed {cell['slug']} [{cell['bracket']}] {detail}", file=sys.stderr)
             return {"status": "failed", "detail": detail, "request_attempts": attempts}
         except urllib.error.URLError as exc:
@@ -390,17 +415,18 @@ def fetch_cell(
             time.sleep(wait_seconds)
             continue
 
-        response_bracket = payload.get("bracket_slug", payload.get("bracket", cell["bracket"]))
-        response_scale = payload.get("bracket_scale", cell["bracket_scale"])
-        if response_bracket != cell["bracket"] or response_scale != cell["bracket_scale"]:
+        header = payload.get("header")
+        served_scale = match_served_scale(header, cell["bracket"], cell["bracket_scale"])
+        if served_scale is None:
+            expected = BRACKET_DISPLAY_NAMES[cell["bracket_scale"]][cell["bracket"]]
             detail = (
-                f"Unexpected response bracket {response_bracket!r} on scale {response_scale!r}; "
-                f"requested {cell['bracket']!r} on scale {cell['bracket_scale']!r}."
+                f"Unexpected response header {header!r}; expected bracket suffix "
+                f"{expected!r} for {cell['bracket']!r} on scale {cell['bracket_scale']!r}."
             )
             print(f"failed {cell['slug']} [{cell['bracket']}] {detail}", file=sys.stderr)
             return {"status": "failed", "detail": detail, "request_attempts": attempts}
 
-        record = trim_payload(cell, payload)
+        record = trim_payload(cell, payload, served_scale)
         write_json(cell_path, record)
         print(f"wrote {cell_path}", file=sys.stderr)
         return {"status": "written", "detail": None, "request_attempts": attempts}
@@ -410,6 +436,15 @@ def fetch_cell(
         "detail": "Retry loop exhausted unexpectedly.",
         "request_attempts": attempts,
     }
+
+
+def match_served_scale(header: object, bracket: str, requested_scale: str) -> str | None:
+    if isinstance(header, str):
+        _, separator, suffix = header.rpartition(" - ")
+        expected = BRACKET_DISPLAY_NAMES[requested_scale][bracket]
+        if separator and suffix.strip().casefold() == expected.casefold():
+            return requested_scale
+    return None
 
 
 def read_json_url(url: str, user_agent: str) -> dict[str, object]:
@@ -425,7 +460,9 @@ def read_json_url(url: str, user_agent: str) -> dict[str, object]:
         return json.loads(response.read().decode("utf-8"))
 
 
-def trim_payload(cell: dict[str, object], payload: dict[str, object]) -> dict[str, object]:
+def trim_payload(
+    cell: dict[str, object], payload: dict[str, object], served_scale: str
+) -> dict[str, object]:
     bracket_index = str(cell["bracket_index"])
     bracket_counts = payload.get("bracket_counts")
     card = dig(payload, "container", "json_dict", "card")
@@ -438,7 +475,7 @@ def trim_payload(cell: dict[str, object], payload: dict[str, object]) -> dict[st
         "slug": cell["slug"],
         "bracket": cell["bracket"],
         "bracket_index": cell["bracket_index"],
-        "bracket_scale": cell["bracket_scale"],
+        "bracket_scale": served_scale,
         "n_decks": bracket_counts.get(bracket_index) if isinstance(bracket_counts, dict) else None,
         "deck": payload.get("deck") if isinstance(payload.get("deck"), list) else [],
         "land": payload.get("land"),
