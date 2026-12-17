@@ -286,6 +286,41 @@ public sealed class DeckPrimerPacketServiceTests
         Assert.DoesNotContain("stack-wars-and-fast-mana", prompt);
     }
 
+    [Theory]
+    [InlineData("Optimized", "High-Power", 4, PrimerOutputStyle.MoxfieldRich, "SECTIONS: verified-combos, budget-cut-ladder")]
+    [InlineData("cEDH", "Unlimited", 5, PrimerOutputStyle.FullCedh, "cedh-meta-macro-matchups")]
+    public async Task LegacyBracketName_MatchesCurrentTierSelectionsAndIntent(
+        string legacyName, string currentName, int tier, PrimerOutputStyle expectedStyle, string expectedSectionText)
+    {
+        var legacyRequest = CreateRequest(legacyName);
+        var currentRequest = CreateRequest(currentName);
+        legacyRequest.PrimerStyle = currentRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
+        legacyRequest.SelectedSectionIds = currentRequest.SelectedSectionIds =
+        [
+            "verified-combos",
+            "budget-cut-ladder",
+            "cedh-meta-macro-matchups"
+        ];
+
+        var legacyService = CreateService();
+        var currentService = CreateService();
+
+        var legacyResult = await legacyService.BuildAsync(legacyRequest);
+        var currentResult = await currentService.BuildAsync(currentRequest);
+        var prompt = legacyResult.PromptTextsByPlatform["ChatGPT"];
+
+        Assert.Equal(currentResult.PromptTextsByPlatform["ChatGPT"], prompt);
+        Assert.Equal(currentResult.RequestContextText, legacyResult.RequestContextText);
+        Assert.Contains($"target_commander_bracket_tier: {tier}", legacyResult.RequestContextText);
+        Assert.Equal(expectedStyle, legacyRequest.PrimerStyle);
+        Assert.Contains(expectedSectionText, prompt);
+
+        var legacyCacheKey = await legacyService.TryComputeCacheKeyAsync(legacyRequest, CancellationToken.None);
+        var currentCacheKey = await currentService.TryComputeCacheKeyAsync(currentRequest, CancellationToken.None);
+        Assert.NotNull(legacyCacheKey);
+        Assert.Equal(currentCacheKey, legacyCacheKey);
+    }
+
     [Fact]
     public void RankingBranch_FallbackEmitsApiOrderInstruction()
     {
