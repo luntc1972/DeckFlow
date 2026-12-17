@@ -3346,6 +3346,23 @@ public sealed class CutLabPageServiceTests
             && (warning.Contains(FlavorName, StringComparison.Ordinal) || warning.Contains(OracleName, StringComparison.Ordinal)));
         Assert.NotNull(result.CurrentSnapshot);
         Assert.NotEmpty(result.CurrentSnapshot.Metrics);
+        Assert.NotNull(result.InitialProposalDeltas);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("unavailable", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FlavorNameInMainboard_DeduplicatesOracleNameInSideboard()
+    {
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(
+            Entry(FlavorName, "mainboard"),
+            Entry(OracleName, "sideboard"));
+
+        Assert.True(result.HasResult, result.ErrorMessage);
+        Assert.Equal(101, result.CardCount);
+        Assert.Equal(0, result.BoardCounts.SideboardCount);
+        Assert.Equal(1, Assert.Single(result.State!.Pool, card => card.Name == OracleName).Quantity);
+        var original = Assert.Single(result.State.OriginalEntries, entry => entry.Name == OracleName);
+        Assert.Equal("mainboard", original.Board);
     }
 
     [Fact]

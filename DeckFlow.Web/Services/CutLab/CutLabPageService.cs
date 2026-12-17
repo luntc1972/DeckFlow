@@ -292,15 +292,15 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         var entries = ReflagInferredCommanders(load.Entries);
         IReadOnlySet<string> analyzedBoards = BuildAnalyzedBoards(request);
-        EntryAnalysis analysis = AnalyzeEntries(entries, analyzedBoards);
-        BoardCounts boardCounts = analysis.BoardCounts;
+        var excludedEntries = entries.Where(entry => !analyzedBoards.Contains(entry.Board)).ToArray();
+        BoardCounts excludedBoardCounts = CountBoards(excludedEntries);
         var boardSelection = new CutLabBoardSelection(
             request.IncludeSideboard,
             request.IncludeMaybeboard,
             load.IncludedBoardsUnavailable,
-            boardCounts.SideboardCount,
-            boardCounts.MaybeboardCount);
-        List<DeckEntry> analyzedEntries = analysis.AnalyzedEntries;
+            excludedBoardCounts.SideboardCount,
+            excludedBoardCounts.MaybeboardCount);
+        List<DeckEntry> analyzedEntries = entries.Where(entry => analyzedBoards.Contains(entry.Board)).ToList();
 
         if (analyzedEntries.Count == 0)
         {
@@ -338,6 +338,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             }
         }
 
+        resolvedEntries = DeduplicateBoards(resolvedEntries, analyzedBoards);
         bool upperBoundValidationDeferred = _analysisContextBuilder.HasUnattemptedCards(resolutionPool);
         var commanderResolution = ResolveCommanderSelection(resolvedEntries, request.SelectedCommander);
 
@@ -358,6 +359,11 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         List<ResolvedCutLabEntry> finalResolvedEntries = ReconcileResolvedEntries(resolvedEntries, finalResolvedCards);
         bool recoveredDuringBuild = resolvedEntries.Zip(finalResolvedEntries, (before, after) => before.Card is null && after.Card is not null).Any(static recovered => recovered);
+        if (recoveredDuringBuild)
+        {
+            finalResolvedEntries = DeduplicateBoards(finalResolvedEntries, analyzedBoards);
+        }
+
         bool commanderIdentityChanged = false;
         if (upperBoundValidationDeferred || recoveredDuringBuild)
         {
@@ -652,7 +658,7 @@ internal sealed class CutLabPageService : ICutLabPageService
             State = state,
             SerializedStateJson = serializedStateJson,
             CardCount = nonCommanderCardCount,
-            BoardCounts = boardCounts,
+            BoardCounts = CountBoards(excludedEntries.Concat(resolvedEntries.Select(entry => entry.Source))),
             BannedCardsPresent = bannedCardsPresent,
             IsLegal = bannedCardsPresent.Count == 0,
             CommanderSelectionRequired = commanderResolution.SelectionRequired,
@@ -1024,79 +1030,61 @@ internal sealed class CutLabPageService : ICutLabPageService
         return boards;
     }
 
-    private static EntryAnalysis AnalyzeEntries(IReadOnlyList<DeckEntry> entries, IReadOnlySet<string> analyzedBoards)
+    private static List<ResolvedCutLabEntry> DeduplicateBoards(
+        List<ResolvedCutLabEntry> entries,
+        IReadOnlySet<string> analyzedBoards)
     {
-        int mainboardCount = 0;
-        int sideboardCount = 0;
-        int maybeboardCount = 0;
-        var analyzedEntries = new List<DeckEntry>(entries.Count);
-
-        var preferredBoards = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (analyzedBoards.Count > AnalyzedBoards.Count)
+        if (analyzedBoards.Count == AnalyzedBoards.Count)
         {
-            // Keep quantities and printings from the highest-priority included board.
-            foreach (string board in PreferredBoardOrder)
-            {
-                if (!analyzedBoards.Contains(board))
-                {
-                    continue;
-                }
+            return entries;
+        }
 
-                foreach (DeckEntry entry in entries)
+        // Keep quantities and printings from the highest-priority included board.
+        var preferredBoards = new Dictionary<string, string>(CutLabCardNames.Comparer);
+        foreach (string board in PreferredBoardOrder)
+        {
+            foreach (ResolvedCutLabEntry entry in entries)
+            {
+                if (string.Equals(entry.Source.Board, board, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (string.Equals(entry.Board, board, StringComparison.OrdinalIgnoreCase))
-                    {
-                        preferredBoards.TryAdd(entry.Name, board);
-                    }
+                    preferredBoards.TryAdd(CutLabCardNames.Normalize(entry.Name), board);
                 }
             }
         }
 
+        return entries.FindAll(entry => string.Equals(
+            entry.Source.Board,
+            preferredBoards[CutLabCardNames.Normalize(entry.Name)],
+            StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static BoardCounts CountBoards(IEnumerable<DeckEntry> entries)
+    {
+        int mainboardCount = 0;
+        int sideboardCount = 0;
+        int maybeboardCount = 0;
+
         foreach (DeckEntry entry in entries)
         {
-            if (analyzedBoards.Contains(entry.Board))
-            {
-                if (preferredBoards.TryGetValue(entry.Name, out string? preferredBoard)
-                    && !string.Equals(entry.Board, preferredBoard, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                analyzedEntries.Add(entry);
-            }
-
             if (string.Equals(entry.Board, "mainboard", StringComparison.OrdinalIgnoreCase))
             {
                 mainboardCount += entry.Quantity;
-                continue;
             }
-
-            if (AnalyzedBoards.Contains(entry.Board))
-            {
-                continue;
-            }
-
-            if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
             {
                 sideboardCount += entry.Quantity;
-                continue;
             }
-
-            if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
             {
                 maybeboardCount += entry.Quantity;
             }
         }
 
-        return new EntryAnalysis
+        return new BoardCounts
         {
-            BoardCounts = new BoardCounts
-            {
-                MainboardCount = mainboardCount,
-                SideboardCount = sideboardCount,
-                MaybeboardCount = maybeboardCount,
-            },
-            AnalyzedEntries = analyzedEntries,
+            MainboardCount = mainboardCount,
+            SideboardCount = sideboardCount,
+            MaybeboardCount = maybeboardCount,
         };
     }
 
@@ -1433,14 +1421,6 @@ internal sealed class CutLabPageService : ICutLabPageService
         IReadOnlyList<string> CommanderChoices,
         bool SelectionRequired,
         bool HasEligibleChoices = false);
-
-    /// <summary>Separates analyzed deck entries from board counts before Scryfall resolution and Cut Lab validation.</summary>
-    private sealed record EntryAnalysis
-    {
-        public required BoardCounts BoardCounts { get; init; }
-
-        public required List<DeckEntry> AnalyzedEntries { get; init; }
-    }
 
     /// <summary>Supplies empty simulation results when Cut Lab simulation is not configured.</summary>
     private sealed class NoOpCutLabSimulationService : ICutLabSimulationService
