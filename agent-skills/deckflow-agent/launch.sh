@@ -139,6 +139,8 @@ import json
 import re
 import sys
 from fnmatch import fnmatchcase
+from itertools import product
+from posixpath import normpath
 from pathlib import Path
 
 def reject_non_json_constant(value):
@@ -161,9 +163,23 @@ def overlaps_input_write(rule, input_dir, repo_root, settings_path):
     pattern = match[1]
     if not pattern:
         return True
-    ancestors = (input_dir, *input_dir.parents)
+    # Why: Unsupported patterns must stop launch before an inherited allow becomes a deny.
+    if not re.fullmatch(r"(?:[^{}\\]|\{[^,{}\\]+(?:,[^,{}\\]+)+\})*", pattern):
+        raise ValueError("unsupported path pattern")
+    alternatives = [
+        part[1:-1].split(",") if part.startswith("{") else [part]
+        for part in re.split(r"(\{[^{}]+\})", pattern)
+    ]
+    candidates = (input_dir, *input_dir.parents, input_dir / "change.json", input_dir / "sub/change.json")
+    for parts in product(*alternatives):
+        if matches_input_pattern("".join(parts), candidates, repo_root, settings_path):
+            return True
+    return False
+
+
+def matches_input_pattern(pattern, candidates, repo_root, settings_path):
     if "/" not in pattern:
-        return any(fnmatchcase(directory.name, pattern) for directory in ancestors)
+        return any(fnmatchcase(path.name, pattern) for path in candidates)
 
     # Why: Claude distinguishes absolute, home-relative, settings-relative, and working-directory rules.
     if pattern.startswith("//"):
@@ -176,7 +192,8 @@ def overlaps_input_write(rule, input_dir, repo_root, settings_path):
         path_pattern = base / pattern[1:]
     else:
         path_pattern = repo_root / pattern
-    return any(matches_path(path_pattern.parts, directory.parts) for directory in ancestors)
+    normalized_parts = Path(normpath(path_pattern)).parts
+    return any(matches_path(normalized_parts, path.parts) for path in candidates)
 
 
 def overlaps_approved_bash(rule, commands):
@@ -228,6 +245,8 @@ approved = set(permissions["allow"])
 approved_commands = [rule[5:-3] for rule in approved]
 # Why: Claude Code matches Write tool calls against Edit rules and ignores path-scoped Write rules.
 permissions["allow"].append(f"Edit(/{input_dir}/**)")
+# Why: An added directory can supply Claude configuration, so the agent must not write it.
+permissions["deny"].extend([f"Edit(/{input_dir}/.claude/**)", f"Edit(/{input_dir}/**/.claude/**)"])
 denied = set(permissions["deny"])
 inherited_files = [
     directory / name
@@ -271,7 +290,12 @@ for path in inherited_files:
                 print(f"Cannot deny inherited Bash rule {rule!r} from {path}: it overlaps an approved DeckFlow agent command.",
                       file=sys.stderr)
                 sys.exit(2)
-            if overlaps_input_write(rule, Path(input_dir), Path(repo_root), path):
+            try:
+                overlaps_input = overlaps_input_write(rule, Path(input_dir), Path(repo_root), path)
+            except ValueError as error:
+                print(f"Cannot interpret inherited write rule {rule!r} from {path}: {error}.", file=sys.stderr)
+                sys.exit(2)
+            if overlaps_input:
                 print(f"Cannot deny inherited write rule {rule!r} from {path}: it overlaps the DeckFlow agent session input directory.",
                       file=sys.stderr)
                 sys.exit(2)
