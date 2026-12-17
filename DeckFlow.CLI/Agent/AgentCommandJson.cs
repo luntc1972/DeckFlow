@@ -39,6 +39,42 @@ internal static class AgentCommandJson
         return bytes.AsSpan(0, length).ToArray();
     }
 
+    internal static byte[] ReadPreviewFile(string? inputDir, string name)
+    {
+        if (string.IsNullOrWhiteSpace(inputDir))
+        {
+            throw new AgentCommandException("--input requires DECKFLOW_AGENT_INPUT_DIR.");
+        }
+
+        // Why: Reject drive and separator syntax even when the CLI runs on Unix.
+        if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || Path.IsPathRooted(name)
+            || name.IndexOfAny(['/', '\\', ':']) >= 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            throw new AgentCommandException("--input requires a plain file name.");
+        }
+
+        try
+        {
+            var directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(inputDir));
+            var path = Path.GetFullPath(Path.Combine(directory, name));
+
+            // Why: A link inside the input directory could otherwise open a file outside it.
+            if (!string.Equals(Path.GetDirectoryName(path), directory, StringComparison.Ordinal)
+                || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0
+                || (File.GetAttributes(path) & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
+            {
+                throw new AgentCommandException("--input requires a regular file directly in DECKFLOW_AGENT_INPUT_DIR.");
+            }
+
+            return ReadFile(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Why: File-system exceptions can include the resolved path.
+            throw new AgentCommandException("--input could not read a file in DECKFLOW_AGENT_INPUT_DIR.");
+        }
+    }
+
     internal static T Parse<T>(ReadOnlySpan<byte> bytes) where T : class
     {
         // Permit a UTF-8 BOM in user files. Budget hashes still include it.

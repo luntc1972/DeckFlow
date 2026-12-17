@@ -34,6 +34,7 @@ internal sealed class AgentCommandSession(
 
     private const int MaximumRationaleLength = 2048;
     private readonly string? _dataDir = getEnvironment("MTG_DATA_DIR");
+    private readonly string? _inputDir = getEnvironment("DECKFLOW_AGENT_INPUT_DIR");
     private readonly bool _isSupervised = getEnvironment("DECKFLOW_AGENT_SUPERVISED") == "1";
 
     internal AgentRunState Open(string runId)
@@ -218,9 +219,15 @@ internal sealed class AgentCommandSession(
         public required string ContentHash { get; init; }
     }
 
-    internal async Task<object?> PreviewAsync(Request request, CancellationToken cancellationToken)
+    // Why: Stdin callers do not need to supply a session file name.
+    internal Task<object?> PreviewAsync(Request request, CancellationToken cancellationToken) =>
+        PreviewAsync(request, inputName: null, cancellationToken);
+
+    internal async Task<object?> PreviewAsync(Request request, string? inputName, CancellationToken cancellationToken)
     {
-        var changes = await AgentCommandJson.ReadAsync<ChangeInput>(stdin, cancellationToken);
+        var changes = inputName is null
+            ? await AgentCommandJson.ReadAsync<ChangeInput>(stdin, cancellationToken)
+            : AgentCommandJson.Parse<ChangeInput>(AgentCommandJson.ReadPreviewFile(_inputDir, inputName));
         if (changes.BaseRevisionId == Guid.Empty || changes.Adds.Any(IsInvalidChange) || changes.Removes.Any(IsInvalidChange)
             || changes.Rationale?.Length > MaximumRationaleLength)
         {

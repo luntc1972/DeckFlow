@@ -81,6 +81,7 @@ internal sealed class AgentCommands : Command
         var role = new Option<string?>("--role", "Discovery role key (required for discover).");
         var against = new Option<string?>("--against", "Second stored revision ID (required for compare and diff).");
         var authorization = new Option<string?>("--authorization", "Path to user rollback authorization JSON.");
+        var previewInput = new Option<string?>("--input", "JSON file name in DECKFLOW_AGENT_INPUT_DIR.");
         var importAuthorization = new Option<string?>("--authorization", "Path to user import authorization JSON.");
 
         Add("init", "Create a user-authorized run.", [spec, budget], null,
@@ -115,8 +116,9 @@ internal sealed class AgentCommands : Command
         Add("import", "Read a user-authorized analyze deck from stdin.", [run, importAuthorization], run,
             (context, request) => _session.ImportAsync(request, context.ParseResult.GetValueForOption(importAuthorization),
                 context.GetCancellationToken()));
-        Add("preview", "Read a typed change set from stdin and evaluate it.", [run], run,
-            (context, request) => _session.PreviewAsync(request, context.GetCancellationToken()));
+        Add("preview", "Evaluate a typed change set from stdin or --input <name>.", [run, previewInput], run,
+            (context, request) => _session.PreviewAsync(request, context.ParseResult.GetValueForOption(previewInput),
+                context.GetCancellationToken()));
         Add("apply", "Apply a stored preview.", [run, preview], run,
             (context, request) => Task.FromResult<object?>(_session.Apply(request, context.ParseResult.GetValueForArgument(preview))));
         Add("reject", "Reject a stored preview with a textual rationale.", [run, preview, rationale], run,

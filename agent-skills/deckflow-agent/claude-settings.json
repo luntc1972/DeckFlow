@@ -28,7 +28,6 @@
       "Bash(dotnet run --project DeckFlow.CLI --no-build -- agent import:*)",
       "Bash(*--authorization*)",
       "Edit",
-      "Write",
       "WebFetch",
       "WebSearch"
     ]

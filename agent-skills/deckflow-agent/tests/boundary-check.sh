@@ -269,11 +269,13 @@ import sys
 from pathlib import Path
 
 capture = Path(sys.argv[1]).read_text(encoding="utf-8")
-_, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
+settings_path, printed_json = capture.split("\nSettings path: ", 1)[1].split("\n", 1)
 permissions = json.loads(printed_json)["permissions"]
 template = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 run_id = sys.argv[3]
-assert permissions["allow"] == [f"{rule[:-3]} {run_id}:*)" for rule in template["permissions"]["allow"]]
+input_dir = Path(settings_path).parent / "input"
+expected_bash = [f"{rule[:-3]} {run_id}:*)" for rule in template["permissions"]["allow"]]
+assert permissions["allow"] == [*expected_bash, f"Write(/{input_dir}/**)"]
 assert {"Bash(npx gsd-core *)", "mcp__x__y", "Read(./repo-shared)", "Read(./repo-local)"}.issubset(permissions["deny"])
 PYTHON
 then

@@ -98,10 +98,6 @@ fi
 if [[ ${DECKFLOW_AGENT_API_URL+x} ]]; then
     wsl_entries+=(DECKFLOW_AGENT_API_URL/w)
 fi
-for entry in "${wsl_entries[@]}"; do
-    export WSLENV="${WSLENV:+$WSLENV:}$entry"
-done
-
 temp_parent=$(cd -P -- "${TMPDIR:-/tmp}" && pwd -P)
 if contains_dir "$repo_root" "$temp_parent"; then
     fail 'TMPDIR must be outside the repository.'
@@ -119,11 +115,26 @@ if $dry_run && [[ -n ${DECKFLOW_AGENT_TEST_MANAGED_ROOT:-} ]]; then
     managed_root=$DECKFLOW_AGENT_TEST_MANAGED_ROOT
 fi
 
+# Why: The temporary directory path is embedded in a Claude permission rule.
+case "$temp_parent" in
+    *'*'*|*'?'*|*'['*|*']'*|*'('*|*')'*|*'\'*|*$'\n'*|*$'\r'*)
+        fail 'TMPDIR contains characters that cannot safely be embedded in permission rules.'
+        ;;
+esac
+
 session_dir=$(mktemp -d "$temp_parent/deckflow-agent.XXXXXXXX")
+input_dir=$session_dir/input
+mkdir -m 700 -- "$input_dir"
+export DECKFLOW_AGENT_INPUT_DIR=$input_dir
+wsl_entries+=(DECKFLOW_AGENT_INPUT_DIR/p)
+for entry in "${wsl_entries[@]}"; do
+    export WSLENV="${WSLENV:+$WSLENV:}$entry"
+done
+
 settings_path=$session_dir/settings.json
 prompt_path=$session_dir/system-prompt.md
 
-python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$claude_config_dir" "$repo_root" "$managed_root" "$run_id" <<'PY'
+python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$claude_config_dir" "$repo_root" "$managed_root" "$run_id" "$input_dir" <<'PY'
 import json
 import re
 import sys
@@ -167,7 +178,7 @@ def on_disk_spelling(path):
     return str(resolved)
 
 
-template, output, private_dir, user_config, repo_root, managed_root, run_id = sys.argv[1:]
+template, output, private_dir, user_config, repo_root, managed_root, run_id, input_dir = sys.argv[1:]
 settings = json.loads(Path(template).read_text(encoding="utf-8"))
 permissions = settings["permissions"]
 permissions["deny"].extend(["Bash(*DECKFLOW_AGENT_API_KEY*)", "Bash(*agent-api.key*)"])
@@ -180,6 +191,7 @@ for path in dict.fromkeys(private_paths):
 permissions["allow"] = [f"{rule[:-3]} {run_id}:*)" for rule in permissions["allow"]]
 approved = set(permissions["allow"])
 approved_commands = [rule[5:-3] for rule in approved]
+permissions["allow"].append(f"Write(/{input_dir}/**)")
 denied = set(permissions["deny"])
 inherited_files = [
     directory / name
@@ -231,6 +243,7 @@ PY
 
 {
     printf 'Use the following local skill for this supervised DeckFlow session. The user supplied run ID %s.\n\n' "$run_id"
+    printf 'The session preview input directory (DECKFLOW_AGENT_INPUT_DIR) is %s.\n\n' "$input_dir"
     sed '1,/^---$/d' "$skill_dir/SKILL.md"
     printf '\n## Appended command reference\n\n'
     cat -- "$skill_dir/references/commands.md"
@@ -250,6 +263,7 @@ if $dry_run; then
     if (( ${#wsl_entries[@]} )); then
         printf '\nWSLENV adds %s' "${wsl_entries[@]}"
     fi
+    printf '\nDECKFLOW_AGENT_INPUT_DIR=%s' "$input_dir"
     printf '\nSettings path: %s\n' "$settings_path"
     cat -- "$settings_path"
     exit 0
