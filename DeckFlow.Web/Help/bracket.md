@@ -24,7 +24,7 @@ Leave the target unset to get a pure classification. Pick a target (B1–B5) to 
 
 - The specific cards that push the deck over the target (**floor violations**).
 - **Starter cuts** — a list of which over-bracket cards to remove and why.
-- A **copy-ready AI prompt** that asks the AI to replace each over-bracket card with a power-equivalent legal swap and re-confirm the bracket.
+- A **copy-ready AI prompt** that gives the AI the classification, floor violations, and starter cuts to guide power-equivalent, Commander-legal swaps.
 
 ## How Brackets Are Determined
 
@@ -45,10 +45,10 @@ Bracket 1 (Exhibition) is self-declared. Zero signals defaults to Bracket 2 (Bat
 
 Two-card win combo detection queries the Commander Spellbook database. If the service is temporarily unavailable, DeckFlow notes this on the result page and the copied prompt asks the AI to double-check for combos — the classification degrades gracefully rather than asserting "no combos."
 
-## Game Changers List Freshness
+## Commander Ruleset Date
 
-The Game Changers list used for classification is dated and shown on the result page. The copied prompt asks the AI to re-confirm current Game Changers membership before suggesting swaps, so a slightly stale list degrades gracefully rather than misclassifying silently.
+The result page shows the effective date of the Commander ruleset used for classification, including its Game Changers list.
 
 ## AI Platform
 
-If you request a balancer prompt (by selecting a target bracket), choose your AI platform — the prompt is pre-formatted for **ChatGPT** or **Claude**. Paste it directly into a new conversation to get fair, power-equivalent card swaps and a re-confirmed bracket.
+If you request a balancer prompt (by selecting a target bracket), choose your AI platform — the prompt is pre-formatted for **ChatGPT** or **Claude**. Paste it directly into a new conversation to get fair, power-equivalent card swaps that address the target bracket’s floor violations.
