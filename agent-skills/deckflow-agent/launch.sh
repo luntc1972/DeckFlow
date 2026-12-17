@@ -226,7 +226,8 @@ for path in dict.fromkeys(private_paths):
 permissions["allow"] = [f"{rule[:-3]} {run_id}:*)" for rule in permissions["allow"]]
 approved = set(permissions["allow"])
 approved_commands = [rule[5:-3] for rule in approved]
-permissions["allow"].append(f"Write(/{input_dir}/**)")
+# Why: Claude Code matches Write tool calls against Edit rules and ignores path-scoped Write rules.
+permissions["allow"].append(f"Edit(/{input_dir}/**)")
 denied = set(permissions["deny"])
 inherited_files = [
     directory / name

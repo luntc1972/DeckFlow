@@ -117,7 +117,9 @@ assert input_dir == Path(settings_path).parent / "input"
 assert argv.count("--add-dir") == 1
 assert argv[argv.index("--add-dir") + 1] == str(input_dir)
 assert (input_dir.stat().st_mode & 0o777) == 0o700
-assert [rule for rule in printed["permissions"]["allow"] if rule.startswith("Write")] == [f"Write(/{input_dir}/**)"]
+allow = printed["permissions"]["allow"]
+assert not any(rule.startswith("Write(") for rule in allow)
+assert [rule for rule in allow if rule.startswith("Edit(")] == [f"Edit(/{input_dir}/**)"]
 assert "Write" not in deny
 assert "Edit" in deny
 assert "NotebookEdit" in deny
@@ -285,7 +287,7 @@ template = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 run_id = sys.argv[3]
 input_dir = Path(settings_path).parent / "input"
 expected_bash = [f"{rule[:-3]} {run_id}:*)" for rule in template["permissions"]["allow"]]
-assert permissions["allow"] == [*expected_bash, f"Write(/{input_dir}/**)"]
+assert permissions["allow"] == [*expected_bash, f"Edit(/{input_dir}/**)"]
 assert {"Bash(npx gsd-core *)", "mcp__x__y", "Write(./repo-only/**)", "Read(./repo-shared)", "Read(./repo-local)"}.issubset(
     permissions["deny"]
 )
@@ -296,7 +298,7 @@ else
     fail 'user and both repository allow lists, including an unrelated Write rule, are denied while the approved allow list is preserved'
 fi
 
-for rule in 'Write' 'Write(//tmp/**)'; do
+for rule in 'Write' 'Write(//tmp/**)' 'Edit(//tmp/**)'; do
     printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
     HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection "launcher rejects inherited $rule that overlaps input" \
         "Cannot deny inherited write rule '$rule' from $fake_home/.claude/settings.local.json: it overlaps the DeckFlow agent session input directory." \
