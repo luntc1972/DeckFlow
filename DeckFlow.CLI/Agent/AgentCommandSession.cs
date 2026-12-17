@@ -572,7 +572,14 @@ internal sealed class AgentCommandSession(
             Zone = card.Zone
         }).OrderBy(card => card.Zone).ThenBy(card => card.Name, StringComparer.Ordinal)
             .ThenBy(card => card.CardId).ToArray();
-        return new { DecklistRevisionId = revision.RevisionId, Decklist = decklist };
+        var isGoldfishValid = AgentGoldfishSettingsValidator.TryValidate(state.RunSpec.ToolSettings,
+            state.RunSpec.Constraints.RequiredPackages, out _, out var goldfishRejection);
+        return new
+        {
+            DecklistRevisionId = revision.RevisionId,
+            Decklist = decklist,
+            Goldfish = new { IsValid = isGoldfishValid, Rejection = goldfishRejection }
+        };
     }
 
     internal object DescribeStatus(Request request)
