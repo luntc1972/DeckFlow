@@ -23,6 +23,8 @@ agent finish <runId>
 
 `agent status <runId>` returns `data.decklistRevisionId` and `data.decklist` for the run's current revision in tune, trim, and analyze modes, including finalized or exhausted runs. Each decklist entry contains `cardId`, `name`, `quantity`, and `zone`, ordered by zone, name, and card ID. The name comes from the stored canonical catalog and is null when unavailable. The list appears only in the status command's `data`.
 
+`data.goldfish` reports sealed goldfish settings validity in the status response. `isValid` is `true` with `rejection: null` when the settings are valid. When `isValid` is `false`, `rejection` contains the rejected `parameterName` and the validator's `reason` as an enum name. Status reports settings validity only. The goldfish observation checks version eligibility when it runs.
+
 Use `data.decklistRevisionId` as the base revision for a tune or trim preview and take the `cardId` and `zone` for preview `removes` from the matching entries in `data.decklist`. Refresh status after a revision change before preparing another preview. Status is free. It uses stored data without charging budget, calling providers, or recording evidence.
 
 ## Observation tools
