@@ -644,6 +644,16 @@ public sealed class AgentAnalyzeTests
 
     /// <summary>Reports sealed goldfish settings validity for an analyze run.</summary>
     [Fact]
+    public async Task Status_AnalyzeRun_ReportsAnalyzeMode()
+    {
+        using var run = new AgentAnalyzeCommandFixture();
+
+        var data = (await AssertOkAsync(run.CommandAsync("status"))).GetProperty("data");
+
+        Assert.Equal("Analyze", data.GetProperty("mode").GetString());
+    }
+
+    [Fact]
     public async Task Status_AnalyzeRun_ReportsGoldfishValidity()
     {
         using var run = new AgentAnalyzeCommandFixture(goldfish: true);

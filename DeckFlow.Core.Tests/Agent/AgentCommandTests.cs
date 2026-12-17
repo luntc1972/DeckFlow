@@ -899,6 +899,28 @@ public sealed class AgentCommandTests
     }
 
     [Fact]
+    public async Task Status_TuneRun_ReportsTuneMode()
+    {
+        using var run = new Fixture(complete: true);
+        await run.InitAsync();
+
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
+
+        Assert.Equal("Tune", Text(data, "mode"));
+    }
+
+    [Fact]
+    public async Task Status_TrimRun_ReportsTrimMode()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
+
+        Assert.Equal("Trim", Text(data, "mode"));
+    }
+
+    [Fact]
     public async Task Status_TuneRun_ReturnsCurrentRevisionDecklistWithNames()
     {
         using var run = new Fixture(complete: true);
@@ -1083,7 +1105,7 @@ public sealed class AgentCommandTests
     }
 
     [Fact]
-    public async Task OtherCommandEnvelope_StatusBlock_HasNoDecklist()
+    public async Task OtherCommandEnvelope_StatusBlock_HasNoDecklistOrMode()
     {
         using var run = new Fixture();
         await run.InitAsync();
@@ -1095,6 +1117,7 @@ public sealed class AgentCommandTests
         Assert.Equal(JsonValueKind.Object, status.ValueKind);
         Assert.False(status.TryGetProperty("decklist", out _));
         Assert.False(status.TryGetProperty("decklistRevisionId", out _));
+        Assert.False(status.TryGetProperty("mode", out _));
     }
 
     [Fact]
