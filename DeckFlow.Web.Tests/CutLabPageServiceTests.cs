@@ -1500,7 +1500,7 @@ public sealed class CutLabPageServiceTests
         Assert.Equal(expectedScale, roundTrip.BracketScale);
         Assert.Equal(4, roundTrip.Intent.Bracket);
         Assert.Equal("cEDH", roundTrip.Intent.PlayExperience);
-        Assert.Equal(expectedScale.HasValue, serialized.Contains(""bracketScale"", StringComparison.Ordinal));
+        Assert.Equal(expectedScale.HasValue, serialized.Contains("\"bracketScale\"", StringComparison.Ordinal));
     }
 
     [Fact]
