@@ -29,6 +29,99 @@ public sealed class AgentCommandTests
     private static readonly Guid Land = Guid.Parse("00000000-0000-0000-0000-000000000002");
     private static readonly Guid Cut = Guid.Parse("00000000-0000-0000-0000-000000000003");
 
+    /// <summary>Verifies that preview parses the selected file like a change sent on stdin.</summary>
+    [Fact]
+    public async Task Preview_InputFileInInputDir_ParsesLikeStdin()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        var input = Change(run.InitialId, removes: [Card(Cut)], rationale: "Cut the test card.");
+        var stdin = AssertOk(await run.InvokeAsync(input, "preview", run.RunId), "preview");
+        run.EnvironmentOverrides["DECKFLOW_AGENT_INPUT_DIR"] = run.Root;
+        File.WriteAllText(Path.Combine(run.Root, "changes.json"), input);
+
+        var file = AssertOk(await run.InvokeAsync("{", "preview", run.RunId, "--input", "changes.json"), "preview");
+
+        var stdinData = stdin.GetProperty("data");
+        var fileData = file.GetProperty("data");
+        Assert.Equal(stdinData.GetProperty("changes").GetRawText(), fileData.GetProperty("changes").GetRawText());
+        Assert.Equal(stdinData.GetProperty("untrusted").GetRawText(), fileData.GetProperty("untrusted").GetRawText());
+    }
+
+    /// <summary>Verifies that preview rejects path syntax before attempting to read a file.</summary>
+    [Theory]
+    [InlineData("../x.json")]
+    [InlineData("sub/x.json")]
+    [InlineData("sub\\x.json")]
+    [InlineData("/x.json")]
+    [InlineData("C:x.json")]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task Preview_InputNameWithDirectory_RejectsInvalidInput(string name)
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        run.EnvironmentOverrides["DECKFLOW_AGENT_INPUT_DIR"] = run.Root;
+
+        var result = await run.InvokeAsync(Change(run.InitialId), "preview", run.RunId, "--input", name);
+
+        AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        Assert.Equal("--input requires a plain file name.", Text(result.Json.GetProperty("error"), "message"));
+    }
+
+    /// <summary>Verifies that preview file input requires a configured session input directory.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task Preview_InputWithoutInputDirEnv_RejectsInvalidInput(string? inputDir)
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        if (inputDir is not null)
+        {
+            run.EnvironmentOverrides["DECKFLOW_AGENT_INPUT_DIR"] = inputDir;
+        }
+
+        var result = await run.InvokeAsync(Change(run.InitialId), "preview", run.RunId, "--input", "changes.json");
+
+        AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+    }
+
+    /// <summary>Verifies that preview file input uses the same byte limit as stdin.</summary>
+    [Fact]
+    public async Task Preview_InputFileOverCap_RejectsInvalidInput()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        run.EnvironmentOverrides["DECKFLOW_AGENT_INPUT_DIR"] = run.Root;
+        // Why: Valid JSON with trailing whitespace isolates the byte cap from parser rejection.
+        var input = Change(run.InitialId, removes: [Card(Cut)]).PadRight(256 * 1024 + 1);
+        File.WriteAllText(Path.Combine(run.Root, "changes.json"), input);
+
+        var result = await run.InvokeAsync("", "preview", run.RunId, "--input", "changes.json");
+
+        AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+    }
+
+    /// <summary>Verifies that a malformed input file does not expose its contents or resolved path.</summary>
+    [Fact]
+    public async Task Preview_InputRejection_DoesNotEchoFileContent()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        const string sentinel = "preview-secret-sentinel";
+        run.EnvironmentOverrides["DECKFLOW_AGENT_INPUT_DIR"] = run.Root;
+        var path = Path.Combine(run.Root, "changes.json");
+        File.WriteAllText(path, sentinel);
+
+        var result = await run.InvokeAsync("", "preview", run.RunId, "--input", "changes.json");
+
+        AssertError(result, "preview", "MalformedInput", AgentCommandExitCodes.MalformedInput);
+        var message = Text(result.Json.GetProperty("error"), "message");
+        Assert.DoesNotContain(sentinel, message);
+        Assert.DoesNotContain(path, message);
+    }
+
     [Theory]
     [InlineData("{")]
     [InlineData("""{"adds":[],"removes":[]}""")]

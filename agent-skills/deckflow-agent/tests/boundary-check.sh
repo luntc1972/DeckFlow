@@ -99,10 +99,20 @@ assert "CLAUDE_CONFIG_DIR" not in output
 prompt_path = Path(argv[argv.index("--append-system-prompt-file") + 1])
 prompt_lines = prompt_path.read_text(encoding="utf-8").splitlines()
 assert "# DeckFlow agent" in prompt_lines
-assert "## Preview standard input" in prompt_lines
+assert "## Appended command reference" in prompt_lines
 printed = json.loads(printed_json)
 assert printed == json.loads(Path(settings_path).read_text(encoding="utf-8"))
 deny = printed["permissions"]["deny"]
+input_dir = Path(next(line.split("=", 1)[1] for line in output.splitlines()
+                      if line.startswith("DECKFLOW_AGENT_INPUT_DIR=")))
+assert input_dir.is_dir()
+assert input_dir == Path(settings_path).parent / "input"
+assert (input_dir.stat().st_mode & 0o777) == 0o700
+assert [rule for rule in printed["permissions"]["allow"] if rule.startswith("Write")] == [f"Write(/{input_dir}/**)"]
+assert "Write" not in deny
+assert "Edit" in deny
+assert "WSLENV adds DECKFLOW_AGENT_INPUT_DIR/p" in output.splitlines()
+assert any(str(input_dir) in line for line in prompt_lines)
 assert f"Read(/{private_dir}/**)" in deny
 assert f"Bash(*{private_dir}*)" in deny
 assert "Bash(*DECKFLOW_AGENT_API_KEY*)" in deny
@@ -110,9 +120,9 @@ assert "Bash(*agent-api.key*)" in deny
 assert "ask" not in printed["permissions"]
 PY
 then
-    pass 'dry run prints manual Claude argv, no CLAUDE_CONFIG_DIR override, and private-directory denies'
+    pass 'dry run prints manual Claude argv, private-directory denies, and scoped input permissions'
 else
-    fail 'dry run prints manual Claude argv, no CLAUDE_CONFIG_DIR override, and private-directory denies'
+    fail 'dry run prints manual Claude argv, private-directory denies, and scoped input permissions'
 fi
 
 key_sentinel=boundary-api-key-sentinel
@@ -384,7 +394,7 @@ assert permissions["defaultMode"] == "manual"
 assert sorted(permissions["allow"]) == sorted(expected_allow)
 assert "ask" not in permissions
 assert set(permissions["deny"]) == {f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in ("init", "import")} | {
-    "Bash(*--authorization*)", "Edit", "Write", "WebFetch", "WebSearch"
+    "Bash(*--authorization*)", "Edit", "WebFetch", "WebSearch"
 }
 PY
 then
