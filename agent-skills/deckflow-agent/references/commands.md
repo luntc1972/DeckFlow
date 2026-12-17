@@ -79,6 +79,8 @@ In analyze runs, use the initial revision or a stored analyze version as `baseRe
 
 An eligible tune preview can resolve added card IDs missing from the stored catalog when the sealed pool allows the additions. Preview charges one proposal before attempting resolution. Resolution requires sealed Scryfall `CardId` and `CardName` authorization. If either permission is missing, preview returns `UnsupportedProvider` before any provider request. Resolution handles at most 75 distinct unlisted IDs and uses at most four nested requests per preview. More than 75 unlisted IDs returns `RevisionEvidenceMissing` before any provider request. A resolution failure also returns `RevisionEvidenceMissing`. If persisting the resolved catalog fails, preview returns the store's error code. Each of these failures retains the proposal charge.
 
+Catalog legality and color identity come from the card resolved by Scryfall ID. If either field is missing, the name lookup can fill it only when the response matches the exact full card name. With `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP=off`, catalog cards still receive legality and color identity present in the ID response.
+
 ## Goal evidence and budget
 
 - Preview and import automatically measure sealed RoleCount and Castability goals when a producer and Observation capacity are available. Measurements cover the baseline and candidate and cost one Observation total. DeckCount and RequiredPackage use built-in evaluation. An exhausted Observation budget leaves unavailable measurements Unknown and still permits preview and import when their other requirements are met.
