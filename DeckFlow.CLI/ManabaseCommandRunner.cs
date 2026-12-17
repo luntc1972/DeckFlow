@@ -182,7 +182,7 @@ internal static class ManabaseCommandRunner
         }
         if (result.CommunityBaseline is { } baseline)
         {
-            string label = ManabaseWording.BracketLabel(baseline.Bracket);
+            string label = baseline.BracketLabel;
             string source = baseline.BracketSource switch
             {
                 ManabaseBracketSource.Override => ", from --bracket",

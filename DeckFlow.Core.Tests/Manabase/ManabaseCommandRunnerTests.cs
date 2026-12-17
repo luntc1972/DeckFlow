@@ -98,6 +98,20 @@ public sealed class ManabaseCommandRunnerTests
         Assert.DoesNotContain("Data from EDHREC", output);
     }
 
+    [Fact]
+    public async Task ExecuteAsync_ApproximateBaseline_PrintsOldRowNote()
+    {
+        var result = Result() with
+        {
+            CommunityBaseline = Baseline() with { Bracket = 5, ApproximateOldRow = 4 },
+        };
+
+        var (code, output, _) = await Execute(result);
+
+        Assert.Equal(0, code);
+        Assert.Contains("Community baseline · B5 Unlimited (approximate, old Optimized row), from --bracket", output);
+    }
+
     [Theory]
     [InlineData(ManabaseBaselineSource.Commander)]
     [InlineData(ManabaseBaselineSource.Blended)]

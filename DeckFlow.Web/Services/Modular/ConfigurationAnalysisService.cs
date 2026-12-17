@@ -132,13 +132,14 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
         }
         var decklistText = DeckModulesDecklistSerializer.BuildAnalysisDecklistText(compilation);
 
+        bool cedhIntent = selectedAlternative?.Profile == DeckModulesProfile.Cedh;
         var analysisResult = await _manabaseAnalysisService.AnalyzeAsync(
             decklistText,
             compilation.SelectedStrategyName,
             new ManabaseAnalysisOptions
             {
-                Mode = request.Mode,
-                CedhIntent = selectedAlternative?.Profile == DeckModulesProfile.Cedh,
+                Mode = cedhIntent ? ManabaseMode.Cedh : request.Mode,
+                CedhIntent = cedhIntent,
                 // ANL-01: this explicit, user-triggered analysis runs once per Analyze press, never on a keystroke, so plan-role lookups are safe here.
                 ClassifyPlanRoles = true,
             },

@@ -140,18 +140,18 @@ public sealed class ConfigurationSignalSummaryTests
     }
 
     [Theory]
-    [InlineData(DeckModulesProfile.Cedh, true)]
-    [InlineData(DeckModulesProfile.Casual, false)]
-    public async Task AnalyzeAsync_SelectedProfileWithDefaultMode_PassesCedhIntentToManabase(
-        DeckModulesProfile profile, bool cedhIntent)
+    [InlineData(DeckModulesProfile.Cedh, ManabaseMode.Casual, ManabaseMode.Cedh, true)]
+    [InlineData(DeckModulesProfile.Casual, ManabaseMode.Focused, ManabaseMode.Focused, false)]
+    public async Task AnalyzeAsync_SelectedProfileAndRequestMode_PassesExpectedManabaseOptions(
+        DeckModulesProfile profile, ManabaseMode requestMode, ManabaseMode expectedMode, bool cedhIntent)
     {
         var manabase = new FakeManabaseAnalysisService();
         var service = CreateService(manabase, [Entry("Commander")], [Entry("Ordinary Card")]);
 
-        await service.AnalyzeAsync(Request(profile));
+        await service.AnalyzeAsync(Request(profile) with { Mode = requestMode });
 
         Assert.NotNull(manabase.LastOptions);
-        Assert.Equal(ManabaseMode.Casual, manabase.LastOptions.Mode);
+        Assert.Equal(expectedMode, manabase.LastOptions.Mode);
         Assert.Equal(cedhIntent, manabase.LastOptions.CedhIntent);
     }
 

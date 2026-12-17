@@ -126,18 +126,20 @@ public sealed class ManabaseBracketResolutionTests
         Assert.Equal(ManabaseBracketSource.Fallback, result.CommunityBaseline.BracketSource);
     }
 
-    [Fact]
-    public async Task AnalyzeAsync_BracketTwo_StrongCommanderCell_UsesCommanderValue()
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task AnalyzeAsync_StrongCommanderCell_UsesCommanderValueWithoutApproximateRow(int bracket)
     {
         ManabaseAnalysisResult result = await AnalyzeAsync(
             new ManabaseAnalysisOptions
             {
                 Mode = ManabaseMode.Casual,
-                Bracket = 2,
+                Bracket = bracket,
             },
             new Dictionary<int, ManabaseBracketBaseline>
             {
-                [2] = new() { Bracket = 2, AvgLands = 35.9, DeckCount = 124221, Source = "edhrec-pilot-aggregate" },
+                [bracket] = new() { Bracket = bracket, AvgLands = 35.9, DeckCount = 124221, Source = "edhrec-pilot-aggregate" },
             },
             new Dictionary<string, ManabaseCommanderBaseline>
             {
@@ -147,6 +149,8 @@ public sealed class ManabaseBracketResolutionTests
         Assert.NotNull(result.Report);
         Assert.NotNull(result.CommunityBaseline);
         Assert.Equal(ManabaseBaselineSource.Commander, result.CommunityBaseline!.ValueSource);
+        Assert.Null(result.CommunityBaseline.ApproximateOldRow);
+        Assert.Equal(ManabaseWording.BracketLabel(bracket), result.CommunityBaseline.BracketLabel);
         Assert.Equal(33, result.CommunityBaseline.AvgLands, 3);
         Assert.Equal(450, result.CommunityBaseline.DeckCount);
         Assert.Equal("Kinnan, Bonder Prodigy", result.CommunityBaseline.CommanderDisplayName);
@@ -154,7 +158,7 @@ public sealed class ManabaseBracketResolutionTests
     }
 
     [Fact]
-    public async Task AnalyzeAsync_BracketThree_MidSample_UsesBlendedValue()
+    public async Task AnalyzeAsync_BracketThreeWithMidSample_UsesBlendedValueWithApproximateRow()
     {
         ManabaseAnalysisResult result = await AnalyzeAsync(
             new ManabaseAnalysisOptions
@@ -174,6 +178,8 @@ public sealed class ManabaseBracketResolutionTests
         Assert.NotNull(result.Report);
         Assert.NotNull(result.CommunityBaseline);
         Assert.Equal(ManabaseBaselineSource.Blended, result.CommunityBaseline!.ValueSource);
+        Assert.Equal(3, result.CommunityBaseline.ApproximateOldRow);
+        Assert.Equal("B3 Clash (approximate, old Upgraded row)", result.CommunityBaseline.BracketLabel);
         Assert.Equal(((150d / 300d) * 34) + ((150d / 300d) * 35.5), result.CommunityBaseline.AvgLands, 3);
         Assert.Equal(250, result.CommunityBaseline.DeckCount);
         Assert.Equal("Kinnan, Bonder Prodigy", result.CommunityBaseline.CommanderDisplayName);

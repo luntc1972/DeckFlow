@@ -703,7 +703,7 @@ public sealed class ManabaseAnalysisService : IManabaseAnalysisService
         {
             Bracket = tier,
             CedhIntent = cedhIntent,
-            ApproximateOldRow = isApproximate ? rowNumber : null,
+            ApproximateOldRow = isApproximate && weighted.Lands.Source != ManabaseBaselineSource.Commander ? rowNumber : null,
             AvgLands = weighted.Lands.Value ?? row.AvgLands,
             DeckCount = commanderContributed ? commanderRow!.DeckCount : row.DeckCount,
             Source = commanderContributed ? ManabaseBaselineSnapshot.EdhrecAveragesSource : row.Source,
