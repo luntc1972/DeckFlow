@@ -3,9 +3,14 @@ using DeckFlow.Core.Agent;
 using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Modular;
 using DeckFlow.Web.Extensions;
+using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using RestSharp;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -90,10 +95,10 @@ internal static class AgentValidationComposition
         IServiceProvider services, IAgentCommanderFacts? commanderFacts, IReadOnlyDictionary<Guid, string?> expectedNames,
         bool requireAll, CancellationToken cancellationToken)
     {
-        // Bind the name-based legality lookup to the card identified by the requested Scryfall ID.
+        // Why: The verified ID response carries legality and identity for the same card.
         var identityResolver = services.GetService<IAgentCardFacts>() ?? (commanderFacts as IAgentCardFacts)
             ?? services.GetRequiredService<AgentCommanderFactsResolver>();
-        var verifiedNames = new Dictionary<Guid, string>();
+        var verifiedCards = new Dictionary<Guid, AgentCardFacts>();
         foreach (var batch in expectedNames.Keys.Chunk(AgentCostTable.MaxScryfallCollectionIds))
         {
             var resolved = await identityResolver.ResolveAsync(batch, cancellationToken);
@@ -106,37 +111,102 @@ internal static class AgentValidationComposition
                             && !string.IsNullOrWhiteSpace(AgentCommandCardCatalog.Normalize(card.Name))
                         : AgentCommandCardCatalog.Normalize(expectedName) == AgentCommandCardCatalog.Normalize(card.Name)))
                 {
-                    verifiedNames[card.CardId] = card.Name;
+                    verifiedCards[card.CardId] = card;
                 }
             }
         }
 
         var cards = new Dictionary<Guid, AgentCommandCardCatalog.Card>();
-        if (requireAll && verifiedNames.Count != expectedNames.Count)
+        if (requireAll && verifiedCards.Count != expectedNames.Count)
         {
             return new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind, cards);
         }
 
-        var resolver = services.GetService<IModularCardLegalityResolver>();
-        var legality = resolver is null || verifiedNames.Count == 0
-            ? null
-            : await resolver.ResolveAsync(verifiedNames.Values.ToArray(), cancellationToken);
+        var fallbackNames = verifiedCards.Values
+            .Where(NeedsLegalityFallback)
+            .Select(card => card.Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var fallback = await ResolveExactLegalityFallbackAsync(services, fallbackNames, cancellationToken);
         foreach (var (id, expectedName) in expectedNames)
         {
-            var verifiedName = verifiedNames.GetValueOrDefault(id);
-            var facts = verifiedName is null ? null : legality?.GetFacts(AgentCommandCardCatalog.Normalize(verifiedName));
+            var verifiedCard = verifiedCards.GetValueOrDefault(id);
+            var fallbackCard = verifiedCard is not null && NeedsLegalityFallback(verifiedCard)
+                ? fallback?.GetValueOrDefault(verifiedCard.Name)
+                : null;
+            var facts = verifiedCard is null
+                ? null
+                : ModularCardLegalityRules.CreateFacts(verifiedCard.Name, verifiedCard.TypeLine,
+                    new[] { verifiedCard.OracleText }.Concat((verifiedCard.Faces ?? []).Select(face => face.OracleText)).ToArray(),
+                    verifiedCard.ColorIdentity ?? fallbackCard?.ColorIdentity,
+                    HasCommanderStatus(verifiedCard) ? verifiedCard.Legalities : fallbackCard?.Legalities);
             if (!requireAll || facts is not null)
             {
                 cards.Add(id, new AgentCommandCardCatalog.Card
                 {
-                    Name = verifiedName ?? expectedName!,
-                    CommanderFacts = requireAll || verifiedName is null ? null : commanderFacts?.GetFacts(id),
+                    Name = verifiedCard?.Name ?? expectedName!,
+                    CommanderFacts = requireAll || verifiedCard is null ? null : commanderFacts?.GetFacts(id),
                     Legality = facts
                 });
             }
         }
 
         return new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind, cards);
+    }
+
+    private static bool NeedsLegalityFallback(AgentCardFacts card) =>
+        card.ColorIdentity is null || !HasCommanderStatus(card);
+
+    private static bool HasCommanderStatus(AgentCardFacts card) =>
+        card.Legalities?.ContainsKey("commander") == true;
+
+    private static async Task<Dictionary<string, ScryfallCard>?> ResolveExactLegalityFallbackAsync(
+        IServiceProvider services, IReadOnlyList<string> names, CancellationToken cancellationToken)
+    {
+        if (names.Count == 0 || services.GetService<IModularCardLegalityResolver>() is null
+            || services.GetService<IScryfallCardResolver>() is not { } transport)
+        {
+            return null;
+        }
+
+        // Why: The name catalog drops source names. Use its bounded lookup and retain only exact response matches.
+        var exact = new ExactLegalityFallback(transport, names.ToHashSet(StringComparer.Ordinal));
+        var resolver = new ModularCardLegalityResolver(exact,
+            services.GetService<ILogger<ModularCardLegalityResolver>>() ?? NullLogger<ModularCardLegalityResolver>.Instance);
+        await resolver.ResolveAsync(names, cancellationToken);
+        return exact.Cards;
+    }
+
+    private sealed class ExactLegalityFallback(IScryfallCardResolver inner, HashSet<string> names) : IScryfallCardResolver
+    {
+        internal Dictionary<string, ScryfallCard> Cards { get; } = new(StringComparer.Ordinal);
+
+        public async Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
+            RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
+        {
+            var response = await inner.ExecuteCollectionAsync(request, cancellationToken, onRequestAdmitted);
+            if ((int)response.StatusCode is >= 200 and < 300 && response.Data?.Data is { } cards)
+            {
+                foreach (var card in cards)
+                {
+                    if (names.Contains(card.Name))
+                    {
+                        Cards.TryAdd(card.Name, card);
+                    }
+                }
+            }
+
+            return response;
+        }
+
+        public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     internal static GameChangerCatalogSnapshot? ReadGameChangerCatalog(IServiceProvider services)

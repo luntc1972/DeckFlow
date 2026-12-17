@@ -4,8 +4,6 @@ using System.Text.Json.Nodes;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
-using DeckFlow.Core.Modular;
-using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -793,12 +791,11 @@ public sealed class AgentGoldfishTests
         private ServiceProvider BuildCardResolutionServices() => new ServiceCollection()
             .AddSingleton<IAgentCommanderFacts>(_facts)
             .AddSingleton<IAgentCardFacts>(_facts)
-            .AddSingleton<IModularCardLegalityResolver>(_facts)
             .BuildServiceProvider();
 
         public void Dispose() => Directory.Delete(Root, recursive: true);
 
-        private sealed class FixtureFacts : IAgentCommanderFacts, IAgentCardFacts, IModularCardLegalityResolver, IModularCardLegalityCatalog
+        private sealed class FixtureFacts : IAgentCommanderFacts, IAgentCardFacts
         {
             internal bool FailFetch { get; set; }
             internal List<IReadOnlyList<Guid>> FetchedBatches { get; } = [];
@@ -815,25 +812,22 @@ public sealed class AgentGoldfishTests
                     return Task.FromResult<IReadOnlyList<AgentCardFacts>?>(null);
                 }
 
-                IReadOnlyList<AgentCardFacts> facts = ids.Select(id => id == IslandId
-                    ? new AgentCardFacts { CardId = id, Name = "Island", TypeLine = "Basic Land — Island", OracleText = "{T}: Add {U}." }
-                    : new AgentCardFacts { CardId = id, Name = "Fixture Commander", TypeLine = "Legendary Creature — Human", ManaCost = "{U}", OracleText = "" })
-                    .ToArray();
+                var legalities = new Dictionary<string, string> { ["commander"] = "legal" };
+                IReadOnlyList<AgentCardFacts> facts = ids.Select(id => new AgentCardFacts
+                {
+                    CardId = id,
+                    Name = id == IslandId ? "Island" : "Fixture Commander",
+                    TypeLine = id == IslandId ? "Basic Land — Island" : "Legendary Creature — Human",
+                    ManaCost = id == IslandId ? null : "{U}",
+                    OracleText = id == IslandId ? "{T}: Add {U}." : "",
+                    ColorIdentity = ["U"],
+                    Legalities = legalities
+                }).ToArray();
                 return Task.FromResult<IReadOnlyList<AgentCardFacts>?>(facts);
             }
 
             public Task<AgentCardRulings?> GetRulingsAsync(Guid canonicalId, CancellationToken cancellationToken) =>
                 throw new InvalidOperationException("Goldfish does not fetch rulings.");
-
-            public Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> names, CancellationToken cancellationToken) =>
-                Task.FromResult<IModularCardLegalityCatalog>(this);
-
-            public ModularCardLegalityFacts GetFacts(string normalizedCardName) => new()
-            {
-                ColorIdentity = ["U"],
-                IsBanned = false,
-                IsSingletonExempt = normalizedCardName == AgentCommandCardCatalog.Normalize("Island")
-            };
         }
 
         private sealed class Probe : IAgentRunRootProbe

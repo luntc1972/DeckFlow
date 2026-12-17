@@ -4,8 +4,6 @@ using System.Text.Json;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
-using DeckFlow.Core.Modular;
-using DeckFlow.Web.Services.Modular;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using static DeckFlow.Core.Tests.Agent.Fixtures.AgentWorkflowFixture;
@@ -133,8 +131,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
     {
         var services = new ServiceCollection()
             .AddSingleton<IAgentCommanderFacts>(_facts)
-            .AddSingleton<IAgentCardFacts>(_facts)
-            .AddSingleton<IModularCardLegalityResolver>(_facts);
+            .AddSingleton<IAgentCardFacts>(_facts);
         if (budget is not null)
         {
             services.AddSingleton<IHttpMessageHandlerBuilderFilter>(budget);
@@ -167,7 +164,7 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
         }
     }
 
-    private sealed class Facts : IAgentCommanderFacts, IAgentCardFacts, IModularCardLegalityResolver, IModularCardLegalityCatalog
+    private sealed class Facts : IAgentCommanderFacts, IAgentCardFacts
     {
         internal IHttpClientFactory? Http { get; set; }
         internal int IdentityAttempts { get; set; } = 1;
@@ -195,31 +192,18 @@ internal sealed class AgentPreviewResolutionFixture(AgentMode mode = AgentMode.T
                     : id == AddedCard && !ReturnMissingCard
                         ? new AgentCardFacts { CardId = ReturnMismatchedId ? OutsideCard : id, Name = ResolvedName, OracleText = "Do not persist" }
                         : null)
-                .OfType<AgentCardFacts>().ToArray();
+                .OfType<AgentCardFacts>()
+                .Select(card => card with
+                {
+                    TypeLine = card.CardId == Land ? "Basic Land — Island" : null,
+                    ColorIdentity = [],
+                    Legalities = new Dictionary<string, string> { ["commander"] = "legal" }
+                }).ToArray();
         }
 
         /// <inheritdoc />
         public Task<AgentCardRulings?> GetRulingsAsync(Guid canonicalId, CancellationToken cancellationToken) =>
             Task.FromResult<AgentCardRulings?>(null);
-
-        /// <inheritdoc />
-        public async Task<IModularCardLegalityCatalog> ResolveAsync(IReadOnlyList<string> names, CancellationToken cancellationToken)
-        {
-            if (Http is not null)
-            {
-                await RequestAsync(cancellationToken);
-            }
-
-            return this;
-        }
-
-        /// <inheritdoc />
-        public ModularCardLegalityFacts? GetFacts(string normalizedCardName) => new()
-        {
-            ColorIdentity = [],
-            IsBanned = false,
-            IsSingletonExempt = normalizedCardName == AgentCommandCardCatalog.Normalize("Island")
-        };
 
         private async Task RequestAsync(CancellationToken cancellationToken)
         {

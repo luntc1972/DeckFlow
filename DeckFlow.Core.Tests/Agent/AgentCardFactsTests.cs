@@ -337,8 +337,10 @@ public sealed class AgentCardFactsTests : IDisposable
             "Armed // Dangerous", "{1}{R} // {3}{G}", "Sorcery // Sorcery", null, null, null, [], ["R", "G"],
             null, null, null, Id: CardId.ToString(),
             Legalities: new Dictionary<string, string> { ["commander"] = "legal" });
+        var transport = new CardFactsCollection(card);
         using var services = new ServiceCollection()
-            .AddSingleton<IAgentCardFacts>(new AgentCommanderFactsResolver(new CardFactsCollection(card)))
+            .AddSingleton<IScryfallCardResolver>(transport)
+            .AddSingleton<IAgentCardFacts>(new AgentCommanderFactsResolver(transport))
             .AddSingleton<IModularCardLegalityResolver>(new FrontFaceLegality())
             .BuildServiceProvider();
 
@@ -347,6 +349,43 @@ public sealed class AgentCardFactsTests : IDisposable
         var legality = Assert.IsType<ModularCardLegalityFacts>(snapshot.Cards[CardId].Legality);
         Assert.False(legality.IsBanned);
         Assert.Equal(new[] { "R", "G" }, legality.ColorIdentity);
+        Assert.Equal(1, transport.Requests);
+    }
+
+    [Theory]
+    [InlineData("Armed // Dangerous", true)]
+    [InlineData("Armed", false)]
+    public async Task ResolveCardCatalog_IncompleteIdFacts_RequiresExactFallbackName(string fallbackName, bool accepted)
+    {
+        var card = new ScryfallCard(
+            "Armed // Dangerous", "{1}{R} // {3}{G}", "Sorcery // Sorcery", null, null, null, [], ["R", "G"],
+            null, null, null, Id: CardId.ToString());
+        var fallback = card with
+        {
+            Name = fallbackName,
+            ColorIdentity = ["R"],
+            Legalities = new Dictionary<string, string> { ["commander"] = "legal" }
+        };
+        var transport = new CardFactsCollection(card, fallback);
+        using var services = new ServiceCollection()
+            .AddSingleton<IScryfallCardResolver>(transport)
+            .AddSingleton<IAgentCardFacts>(new AgentCommanderFactsResolver(transport))
+            .AddSingleton<IModularCardLegalityResolver>(new FrontFaceLegality())
+            .BuildServiceProvider();
+
+        var snapshot = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
+
+        Assert.Equal(2, transport.Requests);
+        if (accepted)
+        {
+            var legality = Assert.IsType<ModularCardLegalityFacts>(snapshot.Cards[CardId].Legality);
+            Assert.False(legality.IsBanned);
+            Assert.Equal(new[] { "R", "G" }, legality.ColorIdentity);
+        }
+        else
+        {
+            Assert.Empty(snapshot.Cards);
+        }
     }
 
     private sealed class FrontFaceLegality : IModularCardLegalityResolver, IModularCardLegalityCatalog
@@ -361,15 +400,21 @@ public sealed class AgentCardFactsTests : IDisposable
                 : null;
     }
 
-    private sealed class CardFactsCollection(ScryfallCard card) : IScryfallCardResolver
+    private sealed class CardFactsCollection(ScryfallCard card, ScryfallCard? fallback = null) : IScryfallCardResolver
     {
+        internal int Requests { get; private set; }
+
         public Task<RestResponse<ScryfallCollectionResponse>> ExecuteCollectionAsync(
-            RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted) =>
-            Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
+            RestRequest request, CancellationToken cancellationToken, Action? onRequestAdmitted)
+        {
+            onRequestAdmitted?.Invoke();
+            var resolved = Requests++ == 0 ? card : fallback ?? card;
+            return Task.FromResult(new RestResponse<ScryfallCollectionResponse>(request)
             {
                 StatusCode = HttpStatusCode.OK,
-                Data = new ScryfallCollectionResponse([card], []),
+                Data = new ScryfallCollectionResponse([resolved], []),
             });
+        }
 
         public Task<ScryfallCard?> SearchFallbackCardAsync(string cardName, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
