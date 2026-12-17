@@ -1455,6 +1455,54 @@ public sealed class CutLabPageServiceTests
         Assert.Contains(roundTrippedState.Packages, package => package.Id == "ramp" && package.Locked);
     }
 
+    [Theory]
+    [InlineData(null, ManabaseBaselineScale.December2026, false)]
+    [InlineData("""{"intent":{"bracket":5}}""", null, true)]
+    [InlineData("""{"bracketScale":"December2026","intent":{"bracket":5}}""", ManabaseBaselineScale.December2026, false)]
+    public async Task ProcessAsync_SessionBracketScale_PreservesTierAndShowsNoticeForUnmarkedRestore(
+        string? priorJson, ManabaseBaselineScale? expectedScale, bool expectNotice)
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 120, commanderName: "Atraxa, Praetors' Voice");
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            new FakeResolver(BuildResolvedCards(entries)),
+            new FakeBanListService([]));
+        var request = new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            Bracket = 5,
+            CutLabStateJson = priorJson,
+        };
+
+        var result = await service.ProcessAsync(request);
+        var state = Assert.IsType<CutLabState>(result.State);
+        var roundTrip = CutLabStateSerializer.Deserialize(result.SerializedStateJson);
+        var model = CutLabViewModel.From(request, result);
+
+        Assert.Equal(expectedScale, state.BracketScale);
+        Assert.Equal(expectedScale, roundTrip.BracketScale);
+        Assert.Equal(5, state.Intent.Bracket);
+        Assert.Equal(5, roundTrip.Intent.Bracket);
+        Assert.Equal(expectNotice, model.Warnings.Contains(CutLabPageService.LegacyBracketScaleNotice));
+    }
+
+    [Theory]
+    [InlineData("""{"intent":{"bracket":4,"playExperience":"cEDH"}}""", null)]
+    [InlineData("""{"bracketScale":"December2026","intent":{"bracket":4,"playExperience":"cEDH"}}""", ManabaseBaselineScale.December2026)]
+    public void Serialize_RestoredBracketScale_RoundTripsMarkerAndIntent(string json, ManabaseBaselineScale? expectedScale)
+    {
+        var restored = CutLabStateSerializer.Deserialize(json);
+        var serialized = CutLabStateSerializer.Serialize(restored);
+        var roundTrip = CutLabStateSerializer.Deserialize(serialized);
+
+        Assert.Equal(expectedScale, restored.BracketScale);
+        Assert.Equal(expectedScale, roundTrip.BracketScale);
+        Assert.Equal(4, roundTrip.Intent.Bracket);
+        Assert.Equal("cEDH", roundTrip.Intent.PlayExperience);
+        Assert.Equal(expectedScale.HasValue, serialized.Contains(""bracketScale"", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task ProcessAsync_SubmittedStateJsonCarriesForwardLocksAndPackages()
     {

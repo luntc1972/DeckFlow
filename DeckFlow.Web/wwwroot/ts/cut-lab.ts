@@ -67,6 +67,7 @@ interface CutLabOriginalEntrySnapshot {
 }
 
 interface CutLabStateSnapshot {
+  bracketScale?: 'Old' | 'December2026' | null;
   originalEntries?: CutLabOriginalEntrySnapshot[];
   roleOverrides?: CutLabRoleOverrideSnapshot[];
   commander: string;
@@ -385,6 +386,12 @@ const SCENARIO_SLOT_PREFIX = 'deckflow.cutlab.scenario.';
 const CUT_LAB_SECTION_STORAGE_KEY = 'deckflow.cutlab.sections.v2';
 const LEGACY_CUT_LAB_SECTION_STORAGE_KEY = 'deckflow.cutlab.sections';
 const MAX_SCENARIO_SLOTS = 20;
+const DECEMBER_2026_BRACKET_SCALE = 'December2026';
+
+function markSavedBracketScale(stateJson: string): string {
+  const state = JSON.parse(stateJson) as Partial<CutLabStateSnapshot>;
+  return JSON.stringify({ ...state, bracketScale: DECEMBER_2026_BRACKET_SCALE });
+}
 
 const formatCountLabel = (count: number, singular: string, plural: string): string =>
   count === 1 ? `1 ${singular}` : `${count} ${plural}`;
@@ -1301,6 +1308,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
           locked: pkg.locked,
         })),
         decisions: snapshot.decisions ?? [],
+        bracketScale: snapshot.bracketScale,
         baselineSnapshot: snapshot.baselineSnapshot,
         baselineRoleSource: snapshot.baselineRoleSource,
         intent: {
@@ -1366,7 +1374,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       };
 
       try {
-        storage.setItem(getScenarioSlotKey(entry.id), stateJson);
+        storage.setItem(getScenarioSlotKey(entry.id), markSavedBracketScale(stateJson));
         storage.setItem(SCENARIO_INDEX_KEY, JSON.stringify([...index, entry]));
         return 'ok';
       } catch (error) {
@@ -2208,6 +2216,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       quantityAdjustments: Array.isArray(persistedState?.quantityAdjustments) ? persistedState.quantityAdjustments : [],
       originalEntries: Array.isArray(persistedState?.originalEntries) ? persistedState.originalEntries : [],
       roleOverrides: Array.isArray(persistedState?.roleOverrides) ? persistedState.roleOverrides : [],
+      bracketScale: persistedState === null ? DECEMBER_2026_BRACKET_SCALE : persistedState.bracketScale,
       baselineSnapshot: persistedState?.baselineSnapshot,
       baselineRoleSource: persistedState?.baselineRoleSource,
       intent: {
@@ -2966,6 +2975,17 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     form.requestSubmit();
   };
 
+  const markWorkingSessionSaved = (stateJson: string): void => {
+    writeDecisionStateToHiddenInputs(stateJson);
+    document.querySelectorAll('[data-cut-lab-legacy-bracket-scale="true"]').forEach(notice => {
+      const banner = notice.closest('.warning-banner');
+      notice.remove();
+      if (banner && !banner.querySelector('li')) {
+        banner.remove();
+      }
+    });
+  };
+
   const downloadPortableSession = (): void => {
     if (typeof Blob !== 'function' || typeof URL.createObjectURL !== 'function' || typeof URL.revokeObjectURL !== 'function') {
       renderScenarioStatus('This browser cannot download session files here.');
@@ -2982,7 +3002,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       .filter(card => card.isCommander)
       .map(card => card.name)
       .join(' '));
-    const stateJson = api.buildCutLabStateJson(snapshot);
+    const stateJson = api.buildCutLabStateJson({ ...snapshot, bracketScale: DECEMBER_2026_BRACKET_SCALE });
     const stamp = new Date();
     const timestamp = [
       stamp.getFullYear().toString(),
@@ -3003,6 +3023,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
     anchor.style.display = 'none';
     document.body.appendChild(anchor);
     anchor.click();
+    markWorkingSessionSaved(stateJson);
     anchor.remove();
     URL.revokeObjectURL(objectUrl);
     renderScenarioStatus('Session file downloaded.');
@@ -3084,6 +3105,7 @@ const formatStructuralFindingsCount = (count: number): string => formatCountLabe
       case 'ok':
         nameInput.value = '';
         renderScenarioList();
+        markWorkingSessionSaved(markSavedBracketScale(stateInput.value));
         renderScenarioStatus('Scenario saved.');
         break;
       case 'cap-reached':

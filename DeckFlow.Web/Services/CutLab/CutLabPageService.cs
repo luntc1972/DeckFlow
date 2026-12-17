@@ -140,6 +140,9 @@ internal sealed class CutLabPageService : ICutLabPageService
     /// </summary>
     public const string CommanderFloorsFlagKey = "analysis.cut-lab.commander-floors";
 
+    public const string LegacyBracketScaleNotice =
+        "This Cut Lab session predates the December 2026 bracket scale. Re-check its bracket before saving.";
+
     private static readonly HashSet<string> AnalyzedBoards =
         new(StringComparer.OrdinalIgnoreCase) { "mainboard", "commander" };
 
@@ -353,6 +356,11 @@ internal sealed class CutLabPageService : ICutLabPageService
         }
 
         var priorState = CutLabStateSerializer.Deserialize(request.CutLabStateJson, request.Bracket);
+        if (priorState.BracketScale is null)
+        {
+            warnings.Add(LegacyBracketScaleNotice);
+        }
+
         EdhrecThemeResult planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<string> initialCommanderNames = commanderResolution.CommanderNames;
         var (preAnalysisState, derivedWorkingList, analysisContext, finalResolvedCards, stillUnresolvedNames, poolKey) = await RunAnalysisPassAsync(priorState, resolvedEntries, commanderResolution.CommanderNames, request, planThemeResult, resolutionPool, cancellationToken).ConfigureAwait(false);
@@ -1142,6 +1150,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         return new CutLabState
         {
+            BracketScale = priorState.BracketScale,
             Commander = commanderNames.Count == 0 ? string.Empty : commanderNames[0],
             Pool = pool,
             Packages = priorState.Packages,
