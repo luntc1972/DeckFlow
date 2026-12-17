@@ -74,13 +74,16 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 | --- | --- | --- |
 | `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
 | `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. |
-| `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`. Builds a primer prompt packet. |
+| `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`, `--cedh-intent` (tier 5 only). Builds a primer prompt packet. |
 | `analysis` | `--deck <input>`, `--bracket <bracket>`, `--question <identifier>` | `--card <name>`, `--budget <amount>`, `--export-format <format>`, `--strategy-notes <text>`, `--meta-notes <text>`, `--ai-platform chatgpt\|claude` (default `claude`). `--question` and `--card` accept multiple values via repeated options. Builds an analysis prompt packet. |
 | `compare` | `--deck-a <input>`, `--deck-b <input>`, `--bracket-a <bracket>`, `--bracket-b <bracket>` | `--deck-a-name <name>`, `--deck-b-name <name>`, `--ai-platform chatgpt\|claude` (default `claude`). Builds a deck-comparison prompt packet. |
+| `bracket` | `--deck <input>` | `--target <1-5>`, `--declared-extra-turn-plan`, `--ai-platform chatgpt\|claude` (default `claude`), `--deck-name <name>`. Classifies a Commander deck and builds a bracket prompt. |
 | `manabase` | `--deck <input>` | `--mode casual\|focused\|cedh` (default `casual`), `--bracket <2-5>` (otherwise auto-classified when enabled), `--commander <name>` (when selection is required), `--deck-name <name>`. Analyzes the manabase. |
 | `diff` | `--moxfield <input>`, `--archidekt <input>` | `--direction MoxfieldToArchidekt\|ArchidektToMoxfield\|MoxfieldToMoxfield\|ArchidektToArchidekt` (default `MoxfieldToArchidekt`), `--mode Loose\|Strict` (default `Loose`), `--category-sync-mode TargetCategories\|SourceTags\|Combined` (default `TargetCategories`). Produces deck-sync differences and import text. |
 | `cutlab` | `--deck <input>` | `--primary-plan <text>`, `--secondary-plan <text>`, `--bracket <1-5>`, `--play-experience <text>`, `--commander <name>` (when selection is required), `--include-sideboard`, `--include-maybeboard`. Recommends cuts; board flags include those cards in the cut pool. |
 | `discover` | `--role <key>` and either `--commander <name>` (repeatable, max 2) or `--deck <input>` | `--min-mana-value <number>`, `--max-mana-value <number>`, `--type <type>`, `--oracle-text <phrase>`, `--exclude <name>` (repeatable), `--play-experience casual\|focused\|cedh`, `--limit <1-50>` (default `10`). Finds ranked Commander-legal cards within the deck color identity, with role and category evidence. |
+
+The `bracket`, `manabase` and `cutlab` JSON responses include the Commander ruleset ID and effective date.
 
 Discovery roles: `ramp`, `draw`, `interaction-targeted`, `interaction-mass`,
 `protection`, `engines`, `payoffs`, `wincons`, `tutor`, `recursion`, and `stax`.
