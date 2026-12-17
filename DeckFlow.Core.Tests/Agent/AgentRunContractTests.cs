@@ -303,6 +303,19 @@ public sealed class AgentRunContractTests
     }
 
     [Fact]
+    public void Initialize_RoleCountGoalWithProductionCategoriesKnowledge_RejectsUnsupportedGoal()
+    {
+        var result = Init(Request() with
+        {
+            KnowledgeSource = AgentProvider.ProductionCategories,
+            Providers = [new AgentProviderPermission { Provider = AgentProvider.ProductionCategories }],
+            Goals = [new AgentGoal { Kind = AgentGoalKind.RoleCount, Subject = "draw", Unit = AgentGoalUnit.Count }]
+        });
+
+        Assert.Equal(AgentErrorCode.UnsupportedGoal, result.Error);
+    }
+
+    [Fact]
     public void Init_ExplicitAllLegalPool_RecordsAuthorization()
     {
         var request = Request() with { Mode = AgentMode.Tune, PoolMode = AgentPoolMode.AllLegal };
