@@ -17,11 +17,14 @@ namespace DeckFlow.Studio.Services;
 /// </summary>
 public sealed class ResilientHttpHandler : DelegatingHandler
 {
+    // Why: periodically replace pooled connections so the shared client picks up DNS changes.
+    internal static readonly TimeSpan DefaultPooledConnectionLifetime = TimeSpan.FromMinutes(5);
+
     private readonly ResiliencePipeline<HttpResponseMessage> _pipeline;
 
     /// <summary>Creates the handler over a fresh <see cref="SocketsHttpHandler"/> with a 1s base retry delay.</summary>
     public ResilientHttpHandler()
-        : this(new SocketsHttpHandler(), TimeSpan.FromSeconds(1))
+        : this(new SocketsHttpHandler { PooledConnectionLifetime = DefaultPooledConnectionLifetime }, TimeSpan.FromSeconds(1))
     {
     }
 
