@@ -59,9 +59,9 @@ public sealed class CutLabFloorDefaultsTests
     }
 
     [Fact]
-    public void ResolveBracket_BracketOneAndDerivedCedh_UseDocumentedFallbacks()
+    public void ResolveBracket_DeclaredBracketOneAndDerivedCedh_DistinguishFallback()
     {
-        Assert.Equal((1, false, true), CutLabFloorDefaults.ResolveBracket(1, "Casual"));
+        Assert.Equal((1, false, false), CutLabFloorDefaults.ResolveBracket(1, "Casual"));
         Assert.Equal((5, true, true), CutLabFloorDefaults.ResolveBracket(null, "cEDH"));
     }
 
@@ -88,15 +88,17 @@ public sealed class CutLabFloorDefaultsTests
             priorFloors: []);
 
         Assert.All(resolved, floor => Assert.Equal(1, floor.ResolvedBracket));
-        Assert.All(resolved, floor => Assert.True(floor.BracketWasFallback));
+        Assert.All(resolved, floor => Assert.False(floor.BracketWasFallback));
         Assert.All(resolved, floor => Assert.Null(floor.ApproximateOldRow));
-        AssertFloor(resolved[0], "lands", 36, false, 36, 36, null, 1, true);
-        AssertFloor(resolved[3], "interaction-targeted", 4, false, 4, 4, null, 1, true);
-        AssertFloor(resolved[4], "interaction-mass", 2, false, 2, 2, null, 1, true);
-        AssertFloor(resolved[5], "protection", 2, false, 2, 2, null, 1, true);
-        AssertFloor(resolved[6], "engines", 4, false, 4, 4, null, 1, true);
-        AssertFloor(resolved[7], "payoffs", 4, false, 4, 4, null, 1, true);
-        AssertFloor(resolved[8], "wincons", 2, false, 2, 2, null, 1, true);
+        AssertFloor(resolved[0], "lands", 36, false, 36, 36, null, 1, false);
+        AssertFloor(resolved[1], "ramp", 8, false, 8, 8, null, 1, false);
+        AssertFloor(resolved[2], "draw", 10, false, 10, 10, null, 1, false);
+        AssertFloor(resolved[3], "interaction-targeted", 4, false, 4, 4, null, 1, false);
+        AssertFloor(resolved[4], "interaction-mass", 2, false, 2, 2, null, 1, false);
+        AssertFloor(resolved[5], "protection", 2, false, 2, 2, null, 1, false);
+        AssertFloor(resolved[6], "engines", 4, false, 4, 4, null, 1, false);
+        AssertFloor(resolved[7], "payoffs", 4, false, 4, 4, null, 1, false);
+        AssertFloor(resolved[8], "wincons", 2, false, 2, 2, null, 1, false);
     }
 
     [Fact]

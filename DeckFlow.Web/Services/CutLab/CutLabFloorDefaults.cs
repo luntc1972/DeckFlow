@@ -44,7 +44,7 @@ public static class CutLabFloorDefaults
         bool cedhIntent = string.Equals(playExperience, "cEDH", StringComparison.OrdinalIgnoreCase);
         if (declaredBracket is >= 1 and <= 5)
         {
-            return (declaredBracket.Value, cedhIntent, declaredBracket.Value == 1);
+            return (declaredBracket.Value, cedhIntent, false);
         }
 
         int tier = playExperience switch

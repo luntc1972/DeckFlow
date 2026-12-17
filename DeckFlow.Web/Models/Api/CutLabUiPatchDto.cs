@@ -201,6 +201,8 @@ public sealed record CutLabResolvedFloorDto
                 SourceLabel = sourceLabel,
                 SourceDetail = floor switch
                 {
+                    { BracketWasFallback: true, ApproximateOldRow: int row } =>
+                        $"Default: {floor.DefaultValue} — based on {FallbackSource(playExperience)} (approximate, old B{row} band)",
                     { BracketWasFallback: true } => $"Default: {floor.DefaultValue} — based on {FallbackSource(playExperience)}",
                     { ApproximateOldRow: int row } => $"Default for B{floor.ResolvedBracket} (approximate, old B{row} band): {floor.DefaultValue}",
                     _ => $"Default for B{floor.ResolvedBracket}: {floor.DefaultValue}",

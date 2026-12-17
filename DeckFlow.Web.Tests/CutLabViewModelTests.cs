@@ -398,8 +398,9 @@ public sealed class CutLabViewModelTests
     }
 
     [Theory]
-    [InlineData(null, "Focused", "Default: 5 — based on Focused")]
-    [InlineData(1, "Focused", "Default: 4 — based on Focused")]
+    [InlineData(null, "Casual", "Default: 4 — based on Casual")]
+    [InlineData(null, "Focused", "Default: 5 — based on Focused (approximate, old B3 band)")]
+    [InlineData(1, "Focused", "Default for B1: 4")]
     [InlineData(2, "Focused", "Default for B2: 4")]
     [InlineData(3, "Focused", "Default for B3 (approximate, old B3 band): 5")]
     [InlineData(4, "Focused", "Default for B4 (approximate, old B4 band): 7")]
