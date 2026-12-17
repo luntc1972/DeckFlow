@@ -121,7 +121,8 @@ public sealed class ManabaseCommandRunnerTests
         var result = Result() with { CommunityBaseline = Baseline() with { Bracket = 2, AvgLands = 37.2, DeckCount = 1500, BracketSource = ManabaseBracketSource.Fallback, ValueSource = source, CommanderDisplayName = "The Ur-Dragon" } };
         var (code, output, _) = await Execute(result);
         Assert.Equal(0, code);
-        Assert.Contains("Community baseline · B2 Battlecruiser, from --mode: EDHREC decks for The Ur-Dragon average ~37.2 lands (1,500 decks).", output);
+        var effectiveDate = CommanderRuleset.LoadEmbedded().EffectiveDate;
+        Assert.Contains(FormattableString.Invariant($"Community baseline · B2 Battlecruiser, from --mode: EDHREC decks for The Ur-Dragon average ~37.2 lands (1,500 decks). Ruleset effective {effectiveDate:yyyy-MM-dd}."), output);
         Assert.Contains("  Data from EDHREC (https://edhrec.com).", output);
     }
 
@@ -290,7 +291,8 @@ public sealed class ManabaseCommandRunnerTests
         };
         var (code, output, _) = await Execute(result);
         Assert.Equal(0, code);
-        Assert.Contains(expected, output);
+        var effectiveDate = CommanderRuleset.LoadEmbedded().EffectiveDate;
+        Assert.Contains(FormattableString.Invariant($"{expected} Ruleset effective {effectiveDate:yyyy-MM-dd}."), output);
     }
 
     [Theory]

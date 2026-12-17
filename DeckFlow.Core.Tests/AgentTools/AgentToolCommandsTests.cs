@@ -36,7 +36,13 @@ public sealed class AgentToolCommandsTests
 
         var help = stdout.ToString();
         Assert.Contains("--bracket", help);
-        foreach (var tier in CommanderRuleset.LoadEmbedded().Tiers.Where(tier => tier.Number >= firstTier && tier.Number <= 5))
+        var ruleset = CommanderRuleset.LoadEmbedded();
+        if (firstTier > 1)
+        {
+            Assert.DoesNotContain(ruleset.GetTier(1).Name, help);
+        }
+
+        foreach (var tier in ruleset.Tiers.Where(tier => tier.Number >= firstTier && tier.Number <= 5))
         {
             Assert.Contains(tier.Name, help);
         }

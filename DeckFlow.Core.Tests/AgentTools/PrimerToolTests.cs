@@ -11,10 +11,11 @@ public sealed class PrimerToolTests
     [Theory]
     [InlineData("chatgpt", "ChatGPT", "5")]
     [InlineData("claude", "Claude", "uNLImITEd")]
+    [InlineData("claude", "Claude", " Unlimited ")]
     public async Task Primer_BuildsRequestWithBracketValueAndPlatform(string option, string key, string bracket)
     {
         using var fixture = new PrimerFixture();
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket {bracket} --ai-platform {option} --format Commander --deck-name Test"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket \"{bracket}\" --ai-platform {option} --format Commander --deck-name Test"));
         var request = Assert.IsType<DeckPrimerRequest>(fixture.Request);
         Assert.Equal(1, request.WorkflowStep);
         Assert.Equal("Unlimited", request.TargetCommanderBracket);

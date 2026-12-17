@@ -59,6 +59,20 @@ public sealed class CompareToolTests
     }
 
     [Fact]
+    public async Task Compare_TrimmedBrackets_MapToTierFive()
+    {
+        using var fixture = new CompareFixture();
+        var tier = CommanderRuleset.LoadEmbedded().GetTier(5);
+
+        Assert.Equal(0, await fixture.InvokeAsync(
+            $"--deck-a https://archidekt.com/decks/123 --deck-b - --bracket-a \"5 \" --bracket-b \" {tier.Name} \""));
+
+        var request = Assert.IsType<DeckComparisonRequest>(fixture.Request);
+        Assert.Equal(5, request.DeckABracketTier);
+        Assert.Equal(5, request.DeckBBracketTier);
+    }
+
+    [Fact]
     public async Task Compare_StdinAndFile_MapsInputsAndDefaults()
     {
         var path = Path.GetTempFileName();

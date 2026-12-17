@@ -69,11 +69,12 @@ public sealed class AnalysisToolTests
     [InlineData("exhibition", "Exhibition", 1)]
     [InlineData("hIgH-pOwEr", "High-Power", 4)]
     [InlineData("unlimited", "Unlimited", 5)]
+    [InlineData("5 ", "Unlimited", 5)]
     public async Task Analysis_TierNumberOrCurrentName_MapsCanonicalBracket(string bracket, string expected, int expectedTier)
     {
         using var fixture = new AnalysisFixture();
         var question = AnalysisQuestionCatalog.AllQuestions[0].Id;
-        Assert.Equal(0, await fixture.InvokeAsync($"--bracket {bracket} --question {question}"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket \"{bracket}\" --question {question}"));
         var request = Assert.IsType<DeckAnalysisRequest>(fixture.Request);
         Assert.Equal(expected, request.TargetCommanderBracket);
         Assert.Equal(expectedTier, request.TargetCommanderBracketTier);
