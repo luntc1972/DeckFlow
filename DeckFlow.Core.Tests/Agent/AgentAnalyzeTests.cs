@@ -624,7 +624,9 @@ public sealed class AgentAnalyzeTests
         var preview = await AssertOkAsync(run.PreviewAsync(imported));
         var previewId = preview.GetProperty("previewId").GetString()!;
         var reservations = run.State.Reservations.Count;
-        await AssertOkAsync(run.CommandAsync("status"));
+        var status = (await AssertOkAsync(run.CommandAsync("status"))).GetProperty("data");
+        Assert.Equal(run.Initial.RevisionId, status.GetProperty("decklistRevisionId").GetGuid());
+        Assert.Equal(run.Initial.Entries.Count, status.GetProperty("decklist").GetArrayLength());
         Assert.Contains(initialEvidence, (await run.CompareAsync()).Ranking.SelectMany(group => group.EvidenceIds));
 
         var input = run.FullDeckJson();

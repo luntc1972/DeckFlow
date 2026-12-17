@@ -899,6 +899,134 @@ public sealed class AgentCommandTests
     }
 
     [Fact]
+    public async Task Status_TuneRun_ReturnsCurrentRevisionDecklistWithNames()
+    {
+        using var run = new Fixture(complete: true);
+        await run.InitAsync();
+
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
+
+        Assert.Equal(run.InitialId, data.GetProperty("decklistRevisionId").GetGuid());
+        Assert.Equal(new[]
+        {
+            (Cut, "Fixture Cut", 1, nameof(AgentZone.MainDeck)),
+            (Land, "Island", 98, nameof(AgentZone.MainDeck)),
+            (Commander, "Fixture Commander", 1, nameof(AgentZone.CommandZone))
+        }, data.GetProperty("decklist").EnumerateArray().Select(entry =>
+            (entry.GetProperty("cardId").GetGuid(), Text(entry, "name"),
+                entry.GetProperty("quantity").GetInt32(), Text(entry, "zone"))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Status_AfterAppliedRevision_ReturnsNewRevisionDecklist(bool finalized)
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        var applied = AssertOk(await run.InvokeAsync("", "apply", run.RunId, await run.PreviewCutAsync()), "apply");
+        if (finalized)
+        {
+            AssertOk(await run.InvokeAsync("", "finish", run.RunId), "finish");
+        }
+
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
+
+        var revisionId = data.GetProperty("decklistRevisionId").GetGuid();
+        Assert.NotEqual(run.InitialId, revisionId);
+        Assert.Equal(applied.GetProperty("revisionId").GetGuid(), revisionId);
+        Assert.Equal(new[] { Land, Commander }, data.GetProperty("decklist").EnumerateArray()
+            .Select(entry => entry.GetProperty("cardId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task Status_CardWithoutStoredName_StillListed()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        var spec = run.State.RunSpec;
+        var revision = Require(run.Store.ReadRevision(run.RunId, run.InitialId));
+        var runId = Guid.NewGuid();
+        Require(run.Store.Create(spec with
+        {
+            RunId = runId,
+            Authorization = spec.Authorization with { RunFamilyId = runId }
+        }, revision));
+
+        var data = AssertOk(await run.InvokeAsync("", "status", runId.ToString("D")), "status").GetProperty("data");
+
+        var entries = data.GetProperty("decklist").EnumerateArray().ToArray();
+        Assert.Equal(3, entries.Length);
+        var unnamed = Assert.Single(entries, entry => entry.GetProperty("cardId").GetGuid() == Cut);
+        Assert.True(!unnamed.TryGetProperty("name", out var name) || name.ValueKind == JsonValueKind.Null);
+        Assert.Equal(1, unnamed.GetProperty("quantity").GetInt32());
+        Assert.Equal(nameof(AgentZone.MainDeck), Text(unnamed, "zone"));
+    }
+
+    [Fact]
+    public async Task Status_DoesNotChargeBudgetOrMutateState()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        run.SpendObservation();
+        var beforeCost = run.State.GetChargedCost();
+        var beforeFiles = SnapshotFiles();
+
+        AssertOk(await run.InvokeAsync("", "status", run.RunId), "status");
+
+        Assert.Equal(beforeCost, run.State.GetChargedCost());
+        Assert.Equal(beforeFiles, SnapshotFiles());
+        Assert.Equal(0, run.ProviderCalls);
+
+        (string Path, string Hash)[] SnapshotFiles() =>
+            Directory.GetFiles(run.Root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+                .Select(path => (path, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))))).ToArray();
+    }
+
+    [Fact]
+    public async Task Status_DecklistOrder_IsDeterministic()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+        var spec = run.State.RunSpec;
+        var revision = Require(run.Store.ReadRevision(run.RunId, run.InitialId));
+        var runId = Guid.NewGuid();
+        var catalog = new AgentCommandCardCatalog.Snapshot(AgentCommandCardCatalog.BlobKind,
+            new Dictionary<Guid, AgentCommandCardCatalog.Card>
+            {
+                [Commander] = new() { Name = "A" },
+                [Cut] = new() { Name = "B" },
+                [Land] = new() { Name = "B" }
+            });
+        Require(run.Store.Create(spec with
+        {
+            RunId = runId,
+            Authorization = spec.Authorization with { RunFamilyId = runId }
+        }, revision with { Entries = revision.Entries.Reverse().ToArray() },
+            [JsonSerializer.SerializeToElement(catalog, AgentCommandJson.Stored)]));
+
+        var data = AssertOk(await run.InvokeAsync("", "status", runId.ToString("D")), "status").GetProperty("data");
+
+        Assert.Equal(new[] { Land, Cut, Commander }, data.GetProperty("decklist").EnumerateArray()
+            .Select(entry => entry.GetProperty("cardId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task OtherCommandEnvelope_StatusBlock_HasNoDecklist()
+    {
+        using var run = new Fixture();
+        await run.InitAsync();
+
+        var envelope = AssertOk(await run.InvokeAsync("", "observe", run.RunId, run.InitialId.ToString("D"),
+            "commander-categories"), "observe");
+
+        var status = envelope.GetProperty("status");
+        Assert.Equal(JsonValueKind.Object, status.ValueKind);
+        Assert.False(status.TryGetProperty("decklist", out _));
+        Assert.False(status.TryGetProperty("decklistRevisionId", out _));
+    }
+
+    [Fact]
     public async Task Budget_CumulativeAcrossProcesses_NoReset()
     {
         using var run = new Fixture();
