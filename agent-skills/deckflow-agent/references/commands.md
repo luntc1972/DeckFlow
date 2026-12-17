@@ -19,6 +19,12 @@ agent finish <runId>
 
 `init`, both of its file arguments, `import` and its authorization argument, and rollback's optional authorization argument are user-only. A supervised model uses rollback without that option. Use nonempty GUIDs in hyphenated D format for `runId` and `revisionId`. A `previewId` is a 64-character lowercase hexadecimal SHA-256 digest. Quote a rejection rationale as one argument. The parser requires a nonblank rationale of at most 2,048 characters. Rollback targets a stored ancestor and requires the expected current revision. A supplied rollback authorization file must be readable JSON with matching `runId` and `targetRevisionId`. Failure returns `UserAuthorizationRequired` without charging budget or changing run state. Rollback without the option uses the ordinary budget and deadline checks. Finish selects from stored evidence.
 
+## Status
+
+`agent status <runId>` returns `data.decklistRevisionId` and `data.decklist` for the run's current revision in tune, trim, and analyze modes, including finalized or exhausted runs. Each decklist entry contains `cardId`, `name`, `quantity`, and `zone`, ordered by zone, name, and card ID. The name comes from the stored canonical catalog and is null when unavailable. The list appears only in the status command's `data`.
+
+Use `data.decklistRevisionId` as the base revision for a tune or trim preview and take the `cardId` and `zone` for preview `removes` from the matching entries in `data.decklist`. Refresh status after a revision change before preparing another preview. Status is free. It uses stored data without charging budget, calling providers, or recording evidence.
+
 ## Observation tools
 
 In analyze runs, `agent compare <runId>` returns diagnosis, ranking, validation failures, goldfish context, trade-offs, unknowns, notices, lineage, and exact deck lists. Each ranking group's `basis` is `ModelJudgment` when a model strategic judgment contributes to its order and `Measured` otherwise. Reuse notices identify the version and goal, the original measurement timestamp, and the later omission reason. It uses stored evidence and remains available after budget exhaustion. Goldfish observations require valid sealed settings and an eligible version. Goldfish results provide context only.
