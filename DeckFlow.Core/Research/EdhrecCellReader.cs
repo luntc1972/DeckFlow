@@ -45,6 +45,11 @@ public sealed record EdhrecCell
     public required int BracketIndex { get; init; }
 
     /// <summary>
+    /// Gets the EDHREC bracket scale, either "old" or "december-2026". Unmarked cells use "old".
+    /// </summary>
+    public string BracketScale { get; init; } = "old";
+
+    /// <summary>
     /// Gets the number of real decks backing the cell.
     /// </summary>
     public required int NDecks { get; init; }
@@ -152,13 +157,21 @@ public sealed record EdhrecReadResult
 public static class EdhrecCellReader
 {
     private static readonly Regex SlugPattern = new("^[a-z0-9-]+$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static readonly IReadOnlyDictionary<string, int> BracketIndexes = new Dictionary<string, int>(StringComparer.Ordinal)
+    private static readonly IReadOnlyDictionary<string, int> OldBracketIndexes = new Dictionary<string, int>(StringComparer.Ordinal)
     {
         ["exhibition"] = 1,
         ["core"] = 2,
         ["upgraded"] = 3,
         ["optimized"] = 4,
         ["cedh"] = 5,
+    };
+    private static readonly IReadOnlyDictionary<string, int> December2026BracketIndexes = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["exhibition"] = 1,
+        ["battlecruiser"] = 2,
+        ["clash"] = 3,
+        ["high-power"] = 4,
+        ["unlimited"] = 5,
     };
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -240,7 +253,7 @@ public static class EdhrecCellReader
                     continue;
                 }
 
-                if (TryReadCell(resolvedPath, minCellDeckCount, out EdhrecCell? cell, out string? invalidReason))
+                if (TryReadCell(resolvedPath, minCellDeckCount, manifest.BracketScale, out EdhrecCell? cell, out string? invalidReason))
                 {
                     cells.Add(cell!);
 
@@ -285,7 +298,12 @@ public static class EdhrecCellReader
         };
     }
 
-    private static bool TryReadCell(string cellPath, int minCellDeckCount, out EdhrecCell? cell, out string? invalidReason)
+    private static bool TryReadCell(
+        string cellPath,
+        int minCellDeckCount,
+        string? expectedBracketScale,
+        out EdhrecCell? cell,
+        out string? invalidReason)
     {
         cell = null;
         invalidReason = null;
@@ -337,7 +355,25 @@ public static class EdhrecCellReader
             return false;
         }
 
-        if (!BracketIndexes.TryGetValue(document.Bracket, out int expectedBracketIndex))
+        IReadOnlyDictionary<string, int>? bracketIndexes = document.BracketScale switch
+        {
+            "old" => OldBracketIndexes,
+            "december-2026" => December2026BracketIndexes,
+            _ => null,
+        };
+        if (bracketIndexes is null)
+        {
+            invalidReason = $"Unknown bracket scale '{document.BracketScale}'.";
+            return false;
+        }
+
+        if (expectedBracketScale is not null && document.BracketScale != expectedBracketScale)
+        {
+            invalidReason = $"Bracket scale '{document.BracketScale}' does not match manifest scale '{expectedBracketScale}'.";
+            return false;
+        }
+
+        if (!bracketIndexes.TryGetValue(document.Bracket, out int expectedBracketIndex))
         {
             invalidReason = $"Unknown bracket '{document.Bracket}'.";
             return false;
@@ -374,6 +410,7 @@ public static class EdhrecCellReader
             Slug = document.Slug,
             Bracket = document.Bracket,
             BracketIndex = document.BracketIndex.Value,
+            BracketScale = document.BracketScale,
             NDecks = document.NDecks.Value,
             Qualifies = qualifies,
             EdhrecLandCount = document.Land ?? 0,
@@ -450,6 +487,8 @@ public static class EdhrecCellReader
     {
         public IReadOnlyList<string>? Brackets { get; init; }
 
+        public string? BracketScale { get; init; }
+
         public int? CommandersSelected { get; init; }
 
         public IReadOnlyList<SelectedCommanderDocument>? SelectedCommanders { get; init; }
@@ -469,6 +508,8 @@ public static class EdhrecCellReader
         public string? Bracket { get; init; }
 
         public int? BracketIndex { get; init; }
+
+        public string BracketScale { get; init; } = "old";
 
         public string? Commander { get; init; }
 

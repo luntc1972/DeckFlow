@@ -15,14 +15,18 @@ Useful variants:
 ```bash
 python3 scripts/edhrec-brackets/fetch.py --dry-run
 python3 scripts/edhrec-brackets/fetch.py --limit 5 --dry-run
-python3 scripts/edhrec-brackets/fetch.py --min-decks 12000 --brackets core,optimized,cedh
+python3 scripts/edhrec-brackets/fetch.py --min-decks 12000 --bracket-scale old --brackets core,optimized,cedh
 ```
 
 Notes:
 
 - Default input: `artifacts/edhrec/averages-jul26-m5o50xfj/averages.csv`
 - Default threshold: `--min-decks 8000`
-- Default brackets: `exhibition,core,upgraded,optimized,cedh`
+- Default scale: `december-2026` with `exhibition,battlecruiser,clash,high-power,unlimited`
+- Old scale: `--bracket-scale old` with `exhibition,core,upgraded,optimized,cedh`
+- Use `--brackets` to request a subset of the chosen scale. The December slugs follow the ruleset tier
+  names and still need verification against live EDHREC routes. `cedh` is old-scale tier 5. The December
+  scale uses `unlimited` for tier 5.
 - Default throttle: `--throttle 1.3`
 - At the default threshold this plans 305 commanders x 5 brackets = 1,525 requests, so the throttle floor
   alone is about 33 minutes before any retries or backoff.
@@ -41,9 +45,11 @@ _edhrec-brackets/
     ...
 ```
 
-- `cells/<slug>__<bracket>.json` is the trimmed record for one bracket cell.
+- `cells/<slug>__<bracket>.json` is the trimmed record for one bracket cell. Each new cell records
+  `bracket_scale` as `old` or `december-2026`. The reader treats unmarked cells as `old`.
 - `manifest.json` records fetch start/end UTC, the user-agent used, input CSV provenance, commander
-  selection, requested brackets, and complete coverage counts for written / skipped / 404 / failed cells.
+  selection, the requested scale and brackets, and coverage counts for written / skipped / 404 / failed
+  cells. A response that declares an unexpected bracket or scale is recorded as a failure in the manifest.
 - `unresolved-slugs.txt` lists commanders whose requested cells all returned `404`, one per line as
   `<commander>\t<slug>`.
 
@@ -51,8 +57,10 @@ _edhrec-brackets/
 
 The fetcher is resumable by design:
 
-- If a cell file already exists and parses as valid JSON, the script skips it without re-requesting.
-- If a cell file exists but is truncated or corrupt, the script re-fetches that cell.
+- The script reuses valid JSON cell files with the requested scale. For cache reuse, an absent
+  marker counts as `old`.
+- The script re-fetches truncated, corrupt, and other-scale cells. Separate output directories
+  preserve both versions of a shared slug such as `exhibition`.
 - Re-running after a full successful fetch should make zero network requests.
 
 ## Coverage And Failure Rules
@@ -105,7 +113,8 @@ path resolves to nothing, so the recorded run had to pass the absolute MAIN-work
 ```bash
 python3 scripts/edhrec-brackets/fetch.py \
   --averages /mnt/c/users/chrislunt/source/personal/deckflow/artifacts/edhrec/averages-jul26-m5o50xfj/averages.csv \
-  --outdir _edhrec-brackets
+  --outdir _edhrec-brackets \
+  --bracket-scale old
 ```
 
 ## `--min-decks` is the SELECTION floor, not the cell floor
@@ -154,6 +163,7 @@ basic
 battle
 bracket
 bracket_index
+bracket_scale
 budget_counts
 commander
 commander_card

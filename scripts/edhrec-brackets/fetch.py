@@ -20,13 +20,25 @@ from pathlib import Path
 
 AVERAGES_DEFAULT = "artifacts/edhrec/averages-jul26-m5o50xfj/averages.csv"
 OUTDIR_DEFAULT = "_edhrec-brackets"
-DEFAULT_BRACKETS = ["exhibition", "core", "upgraded", "optimized", "cedh"]
-BRACKET_INDEX = {
-    "exhibition": 1,
-    "core": 2,
-    "upgraded": 3,
-    "optimized": 4,
-    "cedh": 5,
+DEFAULT_BRACKET_SCALE = "december-2026"
+# December names follow DeckFlow.Core/Commander/commander-ruleset.json. Verify slugs
+# against the EDHREC bracket picker and a known commander's average-decks JSON URLs.
+# Keep cedh on the old scale until EDHREC confirms a December-scale route and meaning.
+BRACKET_INDEXES = {
+    "old": {
+        "exhibition": 1,
+        "core": 2,
+        "upgraded": 3,
+        "optimized": 4,
+        "cedh": 5,
+    },
+    "december-2026": {
+        "exhibition": 1,
+        "battlecruiser": 2,
+        "clash": 3,
+        "high-power": 4,
+        "unlimited": 5,
+    },
 }
 USER_AGENT = "DeckFlow-EDHREC-brackets/1.0 (+https://github.com/luntc1972/DeckFlow/issues)"
 REQUEST_TIMEOUT_SECONDS = 60
@@ -53,9 +65,9 @@ def main() -> int:
             f"No solo commanders met --min-decks {args.min_decks} in {averages_path}."
         )
 
-    cells = build_cells(commanders, args.brackets)
+    cells = build_cells(commanders, args.brackets, args.bracket_scale)
     if args.dry_run:
-        print_dry_run(averages_path, commanders, args.brackets, cells)
+        print_dry_run(averages_path, commanders, args.brackets, args.bracket_scale, cells)
         return 0
 
     csv_size, csv_sha256 = file_metadata(averages_path)
@@ -77,7 +89,7 @@ def main() -> int:
 
     for cell in cells:
         cell_path = cell_output_path(Path(args.outdir), cell["slug"], cell["bracket"])
-        if is_valid_json(cell_path):
+        if is_cached_cell_for_scale(cell_path, args.bracket_scale):
             stats["cells_skipped_existing"] += 1
             commander_statuses[cell["slug"]].append("present")
             print(f"skip existing {cell['slug']} [{cell['bracket']}]", file=sys.stderr)
@@ -116,6 +128,7 @@ def main() -> int:
         },
         "min_decks": args.min_decks,
         "brackets": args.brackets,
+        "bracket_scale": args.bracket_scale,
         "commanders_selected": len(commanders),
         "selected_commanders": [
             {
@@ -174,12 +187,14 @@ def parse_args() -> argparse.Namespace:
         help="Minimum number_decks required to fetch a commander (default: 8000).",
     )
     parser.add_argument(
+        "--bracket-scale",
+        choices=BRACKET_INDEXES,
+        default=DEFAULT_BRACKET_SCALE,
+        help=f"EDHREC bracket scale to request (default: {DEFAULT_BRACKET_SCALE}).",
+    )
+    parser.add_argument(
         "--brackets",
-        default=",".join(DEFAULT_BRACKETS),
-        help=(
-            "Comma-separated bracket slugs to fetch "
-            f"(default: {','.join(DEFAULT_BRACKETS)})."
-        ),
+        help="Comma-separated bracket slugs to fetch (default: all slugs on the selected scale).",
     )
     parser.add_argument(
         "--throttle",
@@ -209,19 +224,23 @@ def parse_args() -> argparse.Namespace:
         raise SystemExit("--throttle must be >= 0.")
     if args.limit is not None and args.limit <= 0:
         raise SystemExit("--limit must be > 0 when provided.")
-    args.brackets = parse_brackets(args.brackets)
+    if args.brackets is None:
+        args.brackets = list(BRACKET_INDEXES[args.bracket_scale])
+    else:
+        args.brackets = parse_brackets(args.brackets, args.bracket_scale)
     return args
 
 
-def parse_brackets(value: str) -> list[str]:
+def parse_brackets(value: str, scale: str) -> list[str]:
+    indexes = BRACKET_INDEXES[scale]
     seen: dict[str, None] = {}
     for raw in value.split(","):
         bracket = raw.strip().lower()
         if not bracket:
             continue
-        if bracket not in BRACKET_INDEX:
+        if bracket not in indexes:
             raise SystemExit(
-                f"Unknown bracket '{raw}'. Expected one of: {', '.join(DEFAULT_BRACKETS)}."
+                f"Unknown bracket '{raw}' for scale '{scale}'. Expected one of: {', '.join(indexes)}."
             )
         seen.setdefault(bracket, None)
     brackets = list(seen)
@@ -265,7 +284,10 @@ def load_selected_commanders(
     return selected
 
 
-def build_cells(commanders: list[dict[str, str]], brackets: list[str]) -> list[dict[str, object]]:
+def build_cells(
+    commanders: list[dict[str, str]], brackets: list[str], scale: str
+) -> list[dict[str, object]]:
+    indexes = BRACKET_INDEXES[scale]
     cells: list[dict[str, object]] = []
     for commander in commanders:
         for bracket in brackets:
@@ -275,7 +297,8 @@ def build_cells(commanders: list[dict[str, str]], brackets: list[str]) -> list[d
                     "slug": commander["slug"],
                     "oracle_id": commander["oracle_id"],
                     "bracket": bracket,
-                    "bracket_index": BRACKET_INDEX[bracket],
+                    "bracket_index": indexes[bracket],
+                    "bracket_scale": scale,
                 }
             )
     return cells
@@ -285,10 +308,12 @@ def print_dry_run(
     averages_path: Path,
     commanders: list[dict[str, str]],
     brackets: list[str],
+    scale: str,
     cells: list[dict[str, object]],
 ) -> None:
     print(f"averages={averages_path}")
     print(f"commanders_selected={len(commanders)}")
+    print(f"bracket_scale={scale}")
     print(f"brackets={','.join(brackets)}")
     print(f"total_requests={len(cells)}")
     for commander in commanders:
@@ -365,6 +390,16 @@ def fetch_cell(
             time.sleep(wait_seconds)
             continue
 
+        response_bracket = payload.get("bracket_slug", payload.get("bracket", cell["bracket"]))
+        response_scale = payload.get("bracket_scale", cell["bracket_scale"])
+        if response_bracket != cell["bracket"] or response_scale != cell["bracket_scale"]:
+            detail = (
+                f"Unexpected response bracket {response_bracket!r} on scale {response_scale!r}; "
+                f"requested {cell['bracket']!r} on scale {cell['bracket_scale']!r}."
+            )
+            print(f"failed {cell['slug']} [{cell['bracket']}] {detail}", file=sys.stderr)
+            return {"status": "failed", "detail": detail, "request_attempts": attempts}
+
         record = trim_payload(cell, payload)
         write_json(cell_path, record)
         print(f"wrote {cell_path}", file=sys.stderr)
@@ -403,6 +438,7 @@ def trim_payload(cell: dict[str, object], payload: dict[str, object]) -> dict[st
         "slug": cell["slug"],
         "bracket": cell["bracket"],
         "bracket_index": cell["bracket_index"],
+        "bracket_scale": cell["bracket_scale"],
         "n_decks": bracket_counts.get(bracket_index) if isinstance(bracket_counts, dict) else None,
         "deck": payload.get("deck") if isinstance(payload.get("deck"), list) else [],
         "land": payload.get("land"),
@@ -472,13 +508,13 @@ def cell_output_path(outdir: Path, slug: object, bracket: object) -> Path:
     return outdir / "cells" / f"{slug}__{bracket}.json"
 
 
-def is_valid_json(path: Path) -> bool:
+def is_cached_cell_for_scale(path: Path, scale: str) -> bool:
     if not path.is_file():
         return False
     try:
         with path.open("r", encoding="utf-8") as handle:
-            json.load(handle)
-        return True
+            cached = json.load(handle)
+        return isinstance(cached, dict) and cached.get("bracket_scale", "old") == scale
     except (OSError, json.JSONDecodeError):
         return False
 
