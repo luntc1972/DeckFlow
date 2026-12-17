@@ -73,7 +73,7 @@ if contains_dir "$claude_config_dir" "$private_dir"; then
 fi
 
 case "$private_dir" in
-    *'*'*|*'?'*|*'['*|*']'*|*'('*|*')'*|*'\'*|*$'\n'*|*$'\r'*)
+    *'*'*|*'?'*|*'['*|*']'*|*'('*|*')'*|*'{'*|*'}'*|*','*|*'\'*|*$'\n'*|*$'\r'*)
         fail '--private-dir contains characters that cannot safely be embedded in permission rules.'
         ;;
 esac
@@ -117,7 +117,7 @@ fi
 
 # Why: The temporary directory path is embedded in a Claude permission rule.
 case "$temp_parent" in
-    *'*'*|*'?'*|*'['*|*']'*|*'('*|*')'*|*'\'*|*$'\n'*|*$'\r'*)
+    *'*'*|*'?'*|*'['*|*']'*|*'('*|*')'*|*'{'*|*'}'*|*','*|*'\'*|*$'\n'*|*$'\r'*)
         fail 'TMPDIR contains characters that cannot safely be embedded in permission rules.'
         ;;
 esac
@@ -138,10 +138,45 @@ python3 - "$skill_dir/claude-settings.json" "$settings_path" "$private_dir" "$cl
 import json
 import re
 import sys
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 def reject_non_json_constant(value):
     raise ValueError(f"invalid JSON constant {value}")
+
+
+def matches_path(pattern, parts):
+    if not pattern:
+        return not parts
+    head, *tail = pattern
+    if head == "**":
+        return any(matches_path(tail, parts[index:]) for index in range(len(parts) + 1))
+    return bool(parts) and fnmatchcase(parts[0], head) and matches_path(tail, parts[1:])
+
+
+def overlaps_input_write(rule, input_dir, repo_root, settings_path):
+    match = re.fullmatch(r"(?:Write|Edit|MultiEdit|NotebookEdit)(?:\((.*)\))?", rule)
+    if match is None:
+        return False
+    pattern = match[1]
+    if not pattern:
+        return True
+    ancestors = (input_dir, *input_dir.parents)
+    if "/" not in pattern:
+        return any(fnmatchcase(directory.name, pattern) for directory in ancestors)
+
+    # Why: Claude distinguishes absolute, home-relative, settings-relative, and working-directory rules.
+    if pattern.startswith("//"):
+        path_pattern = Path(pattern[1:])
+    elif pattern.startswith("~/"):
+        path_pattern = Path.home() / pattern[2:]
+    elif pattern.startswith("/"):
+        settings_dir = settings_path.parent
+        base = repo_root if settings_dir == repo_root / ".claude" else settings_dir
+        path_pattern = base / pattern[1:]
+    else:
+        path_pattern = repo_root / pattern
+    return any(matches_path(path_pattern.parts, directory.parts) for directory in ancestors)
 
 
 def overlaps_approved_bash(rule, commands):
@@ -235,6 +270,10 @@ for path in inherited_files:
                 print(f"Cannot deny inherited Bash rule {rule!r} from {path}: it overlaps an approved DeckFlow agent command.",
                       file=sys.stderr)
                 sys.exit(2)
+            if overlaps_input_write(rule, Path(input_dir), Path(repo_root), path):
+                print(f"Cannot deny inherited write rule {rule!r} from {path}: it overlaps the DeckFlow agent session input directory.",
+                      file=sys.stderr)
+                sys.exit(2)
             permissions["deny"].append(rule)
             denied.add(rule)
 
@@ -252,6 +291,7 @@ PY
 claude_args=(
     --settings "$settings_path"
     --permission-mode manual
+    --add-dir "$input_dir"
     --append-system-prompt-file "$prompt_path"
 )
 if $dry_run; then

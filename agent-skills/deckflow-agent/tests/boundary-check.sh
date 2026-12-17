@@ -56,6 +56,11 @@ test_rejection 'launcher rejects a private directory that contains the repositor
     '--private-dir must be outside the repository and must not contain it.' "$run_id" --private-dir "$(dirname -- "$(pwd -P)")"
 TMPDIR="$private_dir/session" test_rejection 'launcher rejects TMPDIR inside the private directory' \
     'TMPDIR must be outside the private directory and the Claude config directory.' "$run_id" --private-dir "$private_dir"
+mkdir -- "$work_dir/tmp{" "$work_dir/private},"
+TMPDIR="$work_dir/tmp{" test_rejection 'launcher rejects a brace in TMPDIR' \
+    'TMPDIR contains characters that cannot safely be embedded in permission rules.' "$run_id" --private-dir "$private_dir"
+test_rejection 'launcher rejects brace glob characters in the private directory' \
+    '--private-dir contains characters that cannot safely be embedded in permission rules.' "$run_id" --private-dir "$work_dir/private},"
 
 list_global_config() {
     local config_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" path
@@ -81,7 +86,7 @@ if list_global_config > "$work_dir/before"; then
     snapshot_ok=true
 fi
 if bash "$skill_dir/launch.sh" "$run_id" --private-dir "$private_dir" --dry-run > "$work_dir/dry-run" &&
-    python3 - "$work_dir/dry-run" "$private_dir" <<'PY'
+    python3 - "$work_dir/dry-run" "$private_dir" "$skill_dir/references/commands.md" <<'PY'
 import json
 import shlex
 import sys
@@ -91,15 +96,17 @@ capture = Path(sys.argv[1]).read_text(encoding="utf-8")
 private_dir = Path(sys.argv[2]).resolve()
 output, settings = capture.split("\nSettings path: ", 1)
 settings_path, printed_json = settings.split("\n", 1)
-argv = shlex.split(output.split("Claude argv: ", 1)[1])
+argv = shlex.split(output.splitlines()[0].removeprefix("Claude argv: "))
 assert argv[0] == "claude"
 assert argv[argv.index("--settings") + 1] == settings_path
 assert argv[argv.index("--permission-mode") + 1] == "manual"
 assert "CLAUDE_CONFIG_DIR" not in output
 prompt_path = Path(argv[argv.index("--append-system-prompt-file") + 1])
-prompt_lines = prompt_path.read_text(encoding="utf-8").splitlines()
+prompt = prompt_path.read_text(encoding="utf-8")
+prompt_lines = prompt.splitlines()
 assert "# DeckFlow agent" in prompt_lines
 assert "## Appended command reference" in prompt_lines
+assert Path(sys.argv[3]).read_text(encoding="utf-8") in prompt
 printed = json.loads(printed_json)
 assert printed == json.loads(Path(settings_path).read_text(encoding="utf-8"))
 deny = printed["permissions"]["deny"]
@@ -107,10 +114,13 @@ input_dir = Path(next(line.split("=", 1)[1] for line in output.splitlines()
                       if line.startswith("DECKFLOW_AGENT_INPUT_DIR=")))
 assert input_dir.is_dir()
 assert input_dir == Path(settings_path).parent / "input"
+assert argv.count("--add-dir") == 1
+assert argv[argv.index("--add-dir") + 1] == str(input_dir)
 assert (input_dir.stat().st_mode & 0o777) == 0o700
 assert [rule for rule in printed["permissions"]["allow"] if rule.startswith("Write")] == [f"Write(/{input_dir}/**)"]
 assert "Write" not in deny
 assert "Edit" in deny
+assert "NotebookEdit" in deny
 assert "WSLENV adds DECKFLOW_AGENT_INPUT_DIR/p" in output.splitlines()
 assert any(str(input_dir) in line for line in prompt_lines)
 assert f"Read(/{private_dir}/**)" in deny
@@ -252,7 +262,7 @@ HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection 'launche
 HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" TMPDIR="$skill_dir" test_rejection 'launcher rejects TMPDIR inside the repository' \
     'TMPDIR must be outside the repository.' "$run_id" --private-dir "$private_dir"
 
-printf '%s\n' '{"permissions":{"allow":["Bash(npx gsd-core *)","mcp__x__y"]}}' > "$fake_home/.claude/settings.json"
+printf '%s\n' '{"permissions":{"allow":["Bash(npx gsd-core *)","mcp__x__y","Write(./repo-only/**)"]}}' > "$fake_home/.claude/settings.json"
 # Exercise repository settings in a disposable Git fixture using the unmodified launcher.
 fixture_repo=$work_dir/repo
 fixture_skill=$fixture_repo/$skill_dir
@@ -276,13 +286,22 @@ run_id = sys.argv[3]
 input_dir = Path(settings_path).parent / "input"
 expected_bash = [f"{rule[:-3]} {run_id}:*)" for rule in template["permissions"]["allow"]]
 assert permissions["allow"] == [*expected_bash, f"Write(/{input_dir}/**)"]
-assert {"Bash(npx gsd-core *)", "mcp__x__y", "Read(./repo-shared)", "Read(./repo-local)"}.issubset(permissions["deny"])
+assert {"Bash(npx gsd-core *)", "mcp__x__y", "Write(./repo-only/**)", "Read(./repo-shared)", "Read(./repo-local)"}.issubset(
+    permissions["deny"]
+)
 PYTHON
 then
-    pass 'user and both repository allow lists are denied while the approved allow list is preserved'
+    pass 'user and both repository allow lists, including an unrelated Write rule, are denied while the approved allow list is preserved'
 else
-    fail 'user and both repository allow lists are denied while the approved allow list is preserved'
+    fail 'user and both repository allow lists, including an unrelated Write rule, are denied while the approved allow list is preserved'
 fi
+
+for rule in 'Write' 'Write(//tmp/**)'; do
+    printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
+    HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection "launcher rejects inherited $rule that overlaps input" \
+        "Cannot deny inherited write rule '$rule' from $fake_home/.claude/settings.local.json: it overlaps the DeckFlow agent session input directory." \
+        "$run_id" --private-dir "$private_dir"
+done
 
 for rule in 'Bash(dotnet run --project DeckFlow.CLI -- agent status:*)' 'Bash(dotnet run:*)' 'Bash(dotnet:*)' 'Bash(*)' 'Bash' 'Bash(dotnet run * status *)'; do
     printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
@@ -396,7 +415,7 @@ assert permissions["defaultMode"] == "manual"
 assert sorted(permissions["allow"]) == sorted(expected_allow)
 assert "ask" not in permissions
 assert set(permissions["deny"]) == {f"Bash({prefix} {verb}:*)" for prefix in prefixes for verb in ("init", "import")} | {
-    "Bash(*--authorization*)", "Edit", "WebFetch", "WebSearch"
+    "Bash(*--authorization*)", "Edit", "NotebookEdit", "WebFetch", "WebSearch"
 }
 PY
 then
