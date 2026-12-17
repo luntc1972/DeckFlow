@@ -1,13 +1,13 @@
 ---
 title: Commander Bracket Checker
-summary: Classify a Commander deck into its official 1–5 bracket using Game Changers, two-card combos, and mass land denial — computed locally, no AI needed for the bracket number.
+summary: Classify a Commander deck into its official 1–5 bracket using Game Changers, two-card combos, mass land denial, and a declared multi-extra-turn plan — computed locally, no AI needed for the bracket number.
 order: 36
 requires_flag: tool.bracket.enabled
 ---
 
 # Commander Bracket Checker
 
-The Commander Bracket Checker page (`/bracket`) classifies a Commander deck into the official WotC 1–5 bracket system using three measurable signals: Game Changers, two-card win combos, and mass land denial. The classification is **computed directly in DeckFlow** — no AI round-trip is needed for the bracket number itself.
+The Commander Bracket Checker page (`/bracket`) classifies a Commander deck into the official WotC 1–5 bracket system using four signals: Game Changers, two-card win combos, mass land denial, and a declared multi-extra-turn plan. The classification is **computed directly in DeckFlow** — no AI round-trip is needed for the bracket number itself.
 
 ## Step 1 — Load a Deck
 
