@@ -146,6 +146,11 @@ public sealed record EdhrecReadResult
     public required IReadOnlyList<string> Brackets { get; init; }
 
     /// <summary>
+    /// Gets the manifest's bracket scale, defaulting to the old scale for legacy manifests.
+    /// </summary>
+    public string BracketScale { get; init; } = "old";
+
+    /// <summary>
     /// Gets the failure message for a fatal read problem, or <see langword="null"/> on success.
     /// </summary>
     public string? Failure { get; init; }
@@ -215,6 +220,7 @@ public static class EdhrecCellReader
         IReadOnlyList<string> brackets = manifest.Brackets ?? Array.Empty<string>();
         IReadOnlyList<SelectedCommanderDocument> selectedCommanders = manifest.SelectedCommanders ?? Array.Empty<SelectedCommanderDocument>();
 
+        string bracketScale = manifest.BracketScale ?? "old";
         string cellsDirectory = Path.Combine(rootFullPath, "cells");
         HashSet<string> plannedFileNames = [];
         List<EdhrecCell> cells = [];
@@ -253,7 +259,7 @@ public static class EdhrecCellReader
                     continue;
                 }
 
-                if (TryReadCell(resolvedPath, minCellDeckCount, manifest.BracketScale ?? "old", out EdhrecCell? cell, out string? invalidReason))
+                if (TryReadCell(resolvedPath, minCellDeckCount, bracketScale, out EdhrecCell? cell, out string? invalidReason))
                 {
                     cells.Add(cell!);
 
@@ -294,9 +300,25 @@ public static class EdhrecCellReader
             MinCellDeckCount = minCellDeckCount,
             CommandersSelected = manifest.CommandersSelected ?? selectedCommanders.Count,
             Brackets = brackets,
+            BracketScale = bracketScale,
             Failure = null,
         };
     }
+
+    /// <summary>
+    /// Returns the bracket index for a slug on the given scale, or <see langword="null"/> if unrecognized.
+    /// </summary>
+    public static int? GetBracketIndex(string bracketScale, string bracketSlug) =>
+        GetBracketIndexes(bracketScale)?.TryGetValue(bracketSlug, out int bracketIndex) == true
+            ? bracketIndex
+            : null;
+
+    private static IReadOnlyDictionary<string, int>? GetBracketIndexes(string bracketScale) => bracketScale switch
+    {
+        "old" => OldBracketIndexes,
+        "december-2026" => December2026BracketIndexes,
+        _ => null,
+    };
 
     private static bool TryReadCell(
         string cellPath,
@@ -355,12 +377,7 @@ public static class EdhrecCellReader
             return false;
         }
 
-        IReadOnlyDictionary<string, int>? bracketIndexes = document.BracketScale switch
-        {
-            "old" => OldBracketIndexes,
-            "december-2026" => December2026BracketIndexes,
-            _ => null,
-        };
+        IReadOnlyDictionary<string, int>? bracketIndexes = GetBracketIndexes(document.BracketScale);
         if (bracketIndexes is null)
         {
             invalidReason = $"Unknown bracket scale '{document.BracketScale}'.";

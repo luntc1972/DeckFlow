@@ -1,4 +1,5 @@
 using System.Reflection;
+using DeckFlow.CLI;
 using DeckFlow.Core.Research;
 
 namespace DeckFlow.Core.Tests;
@@ -8,6 +9,74 @@ namespace DeckFlow.Core.Tests;
 /// </summary>
 public sealed class EdhrecCellReaderTests
 {
+    [Theory]
+    [InlineData("old", "upgraded", true)]
+    [InlineData("old", "upgraded", false)]
+    [InlineData("december-2026", "clash", true)]
+    [InlineData("december-2026", "clash", false)]
+    public async Task ResearchRunner_ValidatesManifestWithOrWithoutValidCells(string scale, string bracket, bool hasCell)
+    {
+        using var tempRoot = new TempDirectory();
+        WriteManifest(tempRoot.Path, WithBracketScale(CreateManifestJson(["alpha"], [bracket]), scale));
+        if (hasCell)
+        {
+            string cellJson = CreateValidCellJson("alpha", "Alpha", bracket, 3, 1055, 20, 10, 10, ["100 Island"]);
+            WriteCell(tempRoot.Path, $"alpha__{bracket}.json", WithBracketScale(cellJson, scale));
+        }
+
+        (EdhrecReadResult result, string? error) = RoleFloorResearchCommandRunner.ReadAndValidateEdhrecData(tempRoot.Path);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(scale, result.BracketScale);
+        Assert.Equal(hasCell ? 1 : 0, result.Cells.Count);
+        if (scale == "old")
+        {
+            Assert.Null(error);
+            return;
+        }
+
+        const string expectedError = "EDHREC cells must use the old bracket scale because the research baselines are old-scale.";
+        Assert.Equal(expectedError, error);
+        using var stderr = new StringWriter();
+        TextWriter originalError = Console.Error;
+        try
+        {
+            Console.SetError(stderr);
+            int exitCode = await RoleFloorResearchCommandRunner.RunAsync(
+                "invalid connection string",
+                1,
+                "auto",
+                Path.Combine(tempRoot.Path, "cards.json"),
+                Path.Combine(tempRoot.Path, "report.md"),
+                Path.Combine(tempRoot.Path, "report.json"),
+                tempRoot.Path);
+
+            Assert.Equal(1, exitCode);
+            Assert.Equal(expectedError + Environment.NewLine, stderr.ToString());
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+    }
+
+    [Theory]
+    [InlineData("core,upgraded,optimized", new[] { 2, 3, 4 })]
+    [InlineData("optimized,upgraded,core", new[] { 4, 3, 2 })]
+    [InlineData("core,optimized", new[] { 2, 4 })]
+    public void ResearchRunner_BracketCoverageUsesScaleIndexes(string bracketList, int[] indexes)
+    {
+        using var tempRoot = new TempDirectory();
+        string[] brackets = bracketList.Split(',');
+        WriteManifest(tempRoot.Path, CreateManifestJson(["alpha"], brackets));
+        EdhrecReadResult result = EdhrecCellReader.Read(tempRoot.Path, 400);
+
+        var coverage = RoleFloorResearchCommandRunner.BuildEdhrecBracketCoverage(result);
+
+        Assert.Equal(brackets, coverage.Select(bracket => bracket.BracketSlug));
+        Assert.Equal(indexes, coverage.Select(bracket => bracket.BracketIndex));
+    }
+
     [Fact]
     public void Read_ReturnsCellsFromValidManifestAndCellFiles()
     {
