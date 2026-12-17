@@ -1,5 +1,6 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services.CutLab;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,12 +54,13 @@ internal static class CutLabTool
             };
             var result = await services.GetRequiredService<ICutLabPageService>()
                 .ProcessAsync(request, cancellationToken).ConfigureAwait(false);
-            return Map(result);
+            var ruleset = services.GetRequiredService<ICommanderRulesetProvider>().Ruleset;
+            return Map(result, ruleset);
         });
         return command;
     }
 
-    internal static AgentToolOutcome Map(CutLabProcessResult result)
+    internal static AgentToolOutcome Map(CutLabProcessResult result, CommanderRuleset ruleset)
     {
         if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
         {
@@ -73,7 +75,11 @@ internal static class CutLabTool
         var data = new CutLabData(result.DeckName, result.CardCount, result.BoardCounts, result.IsLegal,
             result.BannedCardsPresent, result.CommanderSelectionRequired, result.CommanderChoices,
             result.RoleAssignmentsByCardName, result.ResolvedFloors, result.Findings, result.RoundPlan,
-            result.InitialProposalDeltas, result.Warnings);
+            result.InitialProposalDeltas, result.Warnings)
+        {
+            CommanderRulesetId = ruleset.RulesetId,
+            CommanderRulesetDate = ruleset.EffectiveDate,
+        };
         return new AgentToolOutcome(data, null, result.Warnings, null);
     }
 }
