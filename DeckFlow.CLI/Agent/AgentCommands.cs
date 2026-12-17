@@ -87,8 +87,8 @@ internal sealed class AgentCommands : Command
         Add("init", "Create a user-authorized run.", [spec, budget], null,
             (context, request) => _session.InitAsync(context.ParseResult.GetValueForArgument(spec),
                 context.ParseResult.GetValueForArgument(budget), request, context.GetCancellationToken()));
-        Add("status", "Read state, budget and observation health.", [run], run,
-            (_, _) => Task.FromResult<object?>(null));
+        Add("status", "Read state, budget, observation health, and the current decklist.", [run], run,
+            (_, request) => Task.FromResult<object?>(_session.ReadStatusData(request)));
         Add("compare", "Compare analyze versions using stored evidence.", [run], run,
             (_, request) => Task.FromResult<object?>(_session.Compare(request)));
         Add("observe", "Observe commander-categories, discover, spellbook, cutlab, manabase, analysis, compare, diff, category-suggest, or goldfish on stored revisions.",

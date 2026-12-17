@@ -557,6 +557,24 @@ internal sealed class AgentCommandSession(
         return AgentCommandException.Require(CreateWorkflow(services, request).CompareAnalyzeVersions(request.RunId!));
     }
 
+    internal object ReadStatusData(Request request)
+    {
+        var state = request.State!;
+        using var services = BuildServices();
+        var store = services.GetRequiredService<AgentRunStore>();
+        var revision = AgentCommandException.Require(store.ReadRevision(request.RunId!, state.CurrentRevisionId));
+        var names = ReadCatalog(store, state).Names;
+        IReadOnlyList<AgentStatusCard> decklist = revision.Entries.Select(card => new AgentStatusCard
+        {
+            CardId = card.CardId,
+            Name = names.GetValueOrDefault(card.CardId),
+            Quantity = card.Quantity,
+            Zone = card.Zone
+        }).OrderBy(card => card.Zone).ThenBy(card => card.Name, StringComparer.Ordinal)
+            .ThenBy(card => card.CardId).ToArray();
+        return new { DecklistRevisionId = revision.RevisionId, Decklist = decklist };
+    }
+
     internal object DescribeStatus(Request request)
     {
         using var services = BuildServices();
