@@ -726,7 +726,7 @@ internal static class PacketArtifactStore
         }
 
         request.CommanderRulesetId = commanderRulesetId;
-        var cedhIntent = storedCedhIntent ?? (tier?.Number == 5 && PacketBracketResolver.IsLegacyCedhName(targetCommanderBracket));
+        var cedhIntent = tier?.Number == 5 && (storedCedhIntent ?? PacketBracketResolver.IsLegacyCedhName(targetCommanderBracket));
         request.CedhIntent = cedhIntent;
 
         if (!string.IsNullOrWhiteSpace(targetAiPlatform))

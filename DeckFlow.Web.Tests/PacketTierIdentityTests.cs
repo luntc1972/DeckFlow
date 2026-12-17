@@ -236,6 +236,20 @@ public sealed class PacketTierIdentityTests
         }
     }
 
+    [Fact]
+    public void LoadPrimerFromZip_TierFourContext_DropsStoredCedhIntent()
+    {
+        using var zip = CreateContextZip(PrimerRequestContextEntry, "target_commander_bracket_tier: 4\ncedh_intent: true\n");
+        var request = new DeckPrimerRequest();
+
+        var restore = PacketArtifactStore.LoadPrimerFromZip(zip, request);
+
+        Assert.Equal(4, request.TargetCommanderBracketTier);
+        Assert.Equal(4, restore.TargetCommanderBracketTier);
+        Assert.False(request.CedhIntent);
+        Assert.False(restore.CedhIntent);
+    }
+
     private static MemoryStream CreateContextZip(string entryName, string text)
     {
         var stream = new MemoryStream();
