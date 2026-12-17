@@ -20,6 +20,7 @@ public sealed class PrimerToolTests
         Assert.Equal("Unlimited", request.TargetCommanderBracket);
         Assert.Equal(5, request.TargetCommanderBracketTier);
         Assert.Equal(CommanderRuleset.LoadEmbedded().RulesetId, request.CommanderRulesetId);
+        Assert.False(request.CedhIntent);
         Assert.Equal(key, request.TargetAiPlatform);
         Assert.Equal(DeckInputSource.PasteText, request.DeckInputSource);
         Assert.Equal("1 Sol Ring", request.DeckText);
@@ -31,6 +32,26 @@ public sealed class PrimerToolTests
         Assert.Equal("1 Sol Ring", data.GetProperty("decklistText").GetString());
         Assert.Equal("hash", data.GetProperty("deckMultisetHash").GetString());
         Assert.Equal("summary", data.GetProperty("inputSummary").GetString());
+    }
+
+    [Theory]
+    [InlineData("5")]
+    [InlineData("Unlimited")]
+    public async Task Primer_CedhIntentWithTierFive_SetsRequestIntent(string bracket)
+    {
+        using var fixture = new PrimerFixture();
+        Assert.Equal(0, await fixture.InvokeAsync($"--bracket {bracket} --cedh-intent"));
+        Assert.True(Assert.IsType<DeckPrimerRequest>(fixture.Request).CedhIntent);
+    }
+
+    [Fact]
+    public async Task Primer_CedhIntentWithTierFour_ReturnsInputError()
+    {
+        using var fixture = new PrimerFixture();
+        var tier = CommanderRuleset.LoadEmbedded().GetTier(5);
+        Assert.Equal(4, await fixture.InvokeAsync("--bracket 4 --cedh-intent"));
+        AssertError(fixture, "input", $"--cedh-intent is valid only with tier 5 ({tier.Name}).");
+        Assert.Null(fixture.Request);
     }
 
     [Theory]
