@@ -1,12 +1,47 @@
+using System.CommandLine;
 using System.Text.Json;
+using DeckFlow.CLI;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
+using DeckFlow.Core.Commander;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
 
 public sealed class AgentToolCommandsTests
 {
+    [Theory]
+    [InlineData("tool cutlab --help", 1)]
+    [InlineData("tool manabase --help", 2)]
+    [InlineData("manabase --help", 2)]
+    public async Task HelpOutput_BracketOptions_ListAcceptedTierNames(string arguments, int firstTier)
+    {
+        var root = new RootCommand
+        {
+            new Command("manabase") { ManabaseCommandRunner.CreateBracketOption() },
+            AgentToolCommands.Build(_ => throw new InvalidOperationException("Help should not build a tool host."),
+                (_, _) => Task.CompletedTask, _ => null, TextWriter.Null, TextWriter.Null, TextReader.Null),
+        };
+        using var stdout = new StringWriter();
+        var originalOut = Console.Out;
+        try
+        {
+            Console.SetOut(stdout);
+            Assert.Equal(0, await AgentToolCommandLine.InvokeAsync(root, arguments.Split(' ')));
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        var help = stdout.ToString();
+        Assert.Contains("--bracket", help);
+        foreach (var tier in CommanderRuleset.LoadEmbedded().Tiers.Where(tier => tier.Number >= firstTier && tier.Number <= 5))
+        {
+            Assert.Contains(tier.Name, help);
+        }
+    }
+
     [Theory]
     [InlineData("tool manabase --help", true)]
     [InlineData("tool manabase -h", true)]

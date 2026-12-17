@@ -94,7 +94,8 @@ public sealed class ManabaseCommandRunnerTests
         Assert.Same(options, fake.Options);
         Assert.Null(fake.Name);
         Assert.Equal(1, fake.Calls);
-        Assert.Contains("Community baseline · B4 High-Power, from --bracket (72,399 decks): ~34.5 lands.", output);
+        var effectiveDate = CommanderRuleset.LoadEmbedded().EffectiveDate;
+        Assert.Contains(FormattableString.Invariant($"Community baseline · B4 High-Power, from --bracket (72,399 decks): ~34.5 lands. Ruleset effective {effectiveDate:yyyy-MM-dd}."), output);
         Assert.DoesNotContain("Data from EDHREC", output);
     }
 
@@ -233,7 +234,8 @@ public sealed class ManabaseCommandRunnerTests
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        int code = await ManabaseCommandRunner.ExecuteAsync(service, Url, options ?? new(), prompt, output, error);
+        var rulesetDate = CommanderRuleset.LoadEmbedded().EffectiveDate;
+        int code = await ManabaseCommandRunner.ExecuteAsync(service, Url, options ?? new(), prompt, output, error, rulesetDate);
         return (code, output.ToString(), error.ToString());
     }
 

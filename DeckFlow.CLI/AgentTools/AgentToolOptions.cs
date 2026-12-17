@@ -21,6 +21,10 @@ internal static class AgentToolOptions
     internal static string PlatformKey(string? value) =>
         value == "chatgpt" ? AiPlatform.ChatGpt.Key : AiPlatform.Claude.Key;
 
+    internal static string DescribeBracketRange(int firstTier, int lastTier) =>
+        string.Join(", ", Ruleset.Tiers.Where(tier => tier.Number >= firstTier && tier.Number <= lastTier)
+            .Select(tier => $"{tier.Number} ({tier.Name})"));
+
     internal static CommanderBracketOption RequireBracket(string? value)
     {
         if (TierReferenceParser.TryParse(value, out var tier, out var form)

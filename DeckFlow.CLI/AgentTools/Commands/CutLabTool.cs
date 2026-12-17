@@ -16,7 +16,7 @@ internal static class CutLabTool
         var deck = AgentToolOptions.Deck("--deck");
         var primaryPlan = new Option<string?>("--primary-plan", "Primary plan for the finished deck.");
         var secondaryPlan = new Option<string?>("--secondary-plan", "Secondary plan for the finished deck.");
-        var bracket = new Option<int?>("--bracket", "Commander bracket override (1-5).");
+        var bracket = new Option<int?>("--bracket", $"Commander bracket override: {AgentToolOptions.DescribeBracketRange(1, 5)}.");
         var playExperience = new Option<string?>("--play-experience", "Desired play experience.");
         var commander = new Option<string?>("--commander", "Commander name when selection is required.");
         var includeSideboard = new Option<bool>("--include-sideboard", "Include sideboard cards in the cut pool.");
