@@ -39,6 +39,7 @@ BRACKET_INDEXES = {
         "unlimited": 5,
     },
 }
+SHARED_BRACKET_SLUGS = BRACKET_INDEXES["old"].keys() & BRACKET_INDEXES["december-2026"].keys()
 BRACKET_DISPLAY_NAMES = {
     "old": {
         "exhibition": "Exhibition",
@@ -102,20 +103,30 @@ def main() -> int:
         commander["slug"]: [] for commander in commanders
     }
     gate = RequestGate(args.throttle)
+    served_scale = None
+    ambiguous_cells: list[dict[str, object]] = []
+    if args.bracket_scale != "old":
+        cells.sort(key=lambda cell: cell["bracket"] in SHARED_BRACKET_SLUGS)
 
     for cell in cells:
         cell_path = cell_output_path(Path(args.outdir), cell["slug"], cell["bracket"])
-        if is_cached_cell_for_scale(cell_path, args.bracket_scale):
+        shared_slug = cell["bracket"] in SHARED_BRACKET_SLUGS
+        # A cache written before the shared-slug guard cannot establish its scale.
+        if (args.bracket_scale == "old" or not shared_slug) and is_cached_cell_for_scale(
+            cell_path, args.bracket_scale
+        ):
             stats["cells_skipped_existing"] += 1
             commander_statuses[cell["slug"]].append("present")
             print(f"skip existing {cell['slug']} [{cell['bracket']}]", file=sys.stderr)
             continue
 
         stats["cells_attempted"] += 1
-        fetch_result = fetch_cell(cell, cell_path, args.user_agent, gate)
+        fetch_result = fetch_cell(cell, cell_path, args.user_agent, gate, served_scale)
         stats["request_attempts_total"] += fetch_result["request_attempts"]
 
         if fetch_result["status"] == "written":
+            if not shared_slug:
+                served_scale = args.bracket_scale
             stats["cells_written"] += 1
             commander_statuses[cell["slug"]].append("present")
             continue
@@ -124,6 +135,11 @@ def main() -> int:
             stats["cells_404"] += 1
             commander_statuses[cell["slug"]].append("404")
             missing_cells.append(cell_audit_record(cell, fetch_result["detail"]))
+            continue
+
+        if fetch_result["status"] == "ambiguous":
+            commander_statuses[cell["slug"]].append("ambiguous")
+            ambiguous_cells.append(cell_audit_record(cell, fetch_result["detail"]))
             continue
 
         stats["cells_failed"] += 1
@@ -165,6 +181,11 @@ def main() -> int:
         "missing_cells": missing_cells,
         "unresolved_slug_count": len(unresolved),
     }
+    ambiguity_summary = ""
+    if ambiguous_cells:
+        manifest["cells_ambiguous"] = len(ambiguous_cells)
+        manifest["ambiguous_cells"] = ambiguous_cells
+        ambiguity_summary = f" ambiguous={len(ambiguous_cells)}"
     write_json(Path(args.outdir) / "manifest.json", manifest)
     write_unresolved(Path(args.outdir) / "unresolved-slugs.txt", unresolved)
 
@@ -172,7 +193,8 @@ def main() -> int:
         "Summary: "
         f"selected={len(commanders)} cells={len(cells)} attempted={stats['cells_attempted']} "
         f"written={stats['cells_written']} skipped-existing={stats['cells_skipped_existing']} "
-        f"404={stats['cells_404']} failed={stats['cells_failed']} unresolved={len(unresolved)}",
+        f"404={stats['cells_404']} failed={stats['cells_failed']} unresolved={len(unresolved)}"
+        f"{ambiguity_summary}",
         file=sys.stderr,
     )
 
@@ -351,6 +373,7 @@ def fetch_cell(
     cell_path: Path,
     user_agent: str,
     gate: "RequestGate",
+    established_scale: str | None,
 ) -> dict[str, object]:
     url = cell_url(cell["slug"], cell["bracket"])
     attempts = 0
@@ -416,7 +439,12 @@ def fetch_cell(
             continue
 
         header = payload.get("header")
-        served_scale = match_served_scale(header, cell["bracket"], cell["bracket_scale"])
+        served_scale = match_served_scale(header, cell["bracket"], cell["bracket_scale"], established_scale)
+        if served_scale == "ambiguous":
+            detail = f"Shared bracket {cell['bracket']!r} has no scale confirmation from a unique slug in this run."
+            print(f"ambiguous {cell['slug']} [{cell['bracket']}] {detail}", file=sys.stderr)
+            return {"status": "ambiguous", "detail": detail, "request_attempts": attempts}
+
         if served_scale is None:
             expected = BRACKET_DISPLAY_NAMES[cell["bracket_scale"]][cell["bracket"]]
             detail = (
@@ -438,11 +466,15 @@ def fetch_cell(
     }
 
 
-def match_served_scale(header: object, bracket: str, requested_scale: str) -> str | None:
+def match_served_scale(
+    header: object, bracket: str, requested_scale: str, established_scale: str | None = None
+) -> str | None:
     if isinstance(header, str):
         _, separator, suffix = header.rpartition(" - ")
         expected = BRACKET_DISPLAY_NAMES[requested_scale][bracket]
         if separator and suffix.strip().casefold() == expected.casefold():
+            if requested_scale != "old" and bracket in SHARED_BRACKET_SLUGS and established_scale != requested_scale:
+                return "ambiguous"
             return requested_scale
     return None
 
