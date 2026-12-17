@@ -101,6 +101,8 @@ public sealed class AgentToolCommandsTests
     [InlineData("category-suggest --knowledge-source local")]
     [InlineData("category-suggest --knowledge-source local --card X --mode invalid")]
     [InlineData("category-suggest --knowledge-source invalid --card X")]
+    [InlineData("bracket --deck missing-deck-input")]
+    [InlineData("bracket --knowledge-source local")]
     public async Task Tool_MissingKnowledgeSource_UsageErrorNoEnvelope(string arguments)
     {
         using var fixture = new KnowledgeToolFixture();
@@ -154,6 +156,7 @@ public sealed class AgentToolCommandsTests
     [Theory]
     [InlineData("compare --deck-a missing-deck-input --deck-b missing-deck-input --bracket-a 3 --bracket-b 3")]
     [InlineData("diff --moxfield missing-deck-input --archidekt missing-deck-input")]
+    [InlineData("bracket --deck missing-deck-input")]
     public async Task Tool_WithoutKnowledge_Prod_ReachesInputValidationWithoutPreflight(string command)
     {
         using var fixture = new KnowledgeToolFixture { ApiKey = "unit-test-only" };
@@ -173,6 +176,7 @@ public sealed class AgentToolCommandsTests
     [InlineData("manabase --deck missing-deck-input")]
     [InlineData("cutlab --deck missing-deck-input")]
     [InlineData("discover --commander X --role ramp")]
+    [InlineData("bracket --deck missing-deck-input")]
     public async Task Tool_MissingProdKey_Exit3(string command)
     {
         using var fixture = new KnowledgeToolFixture();
