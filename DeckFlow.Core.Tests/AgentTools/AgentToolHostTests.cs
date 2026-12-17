@@ -126,7 +126,6 @@ public sealed class AgentToolHostTests : IDisposable
         Assert.NotNull(provider.GetRequiredService<ICommanderStapleProvider>());
         Assert.NotNull(provider.GetRequiredService<ICedhLandBaselineProvider>());
         Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>());
-        Assert.NotNull(provider.GetRequiredService<IGameChangerCatalogService>());
         Assert.NotNull(provider.GetRequiredService<IEdhrecCommanderThemeService>());
     }
 
@@ -143,7 +142,6 @@ public sealed class AgentToolHostTests : IDisposable
     public void ContentRoot_ContainsWebBaselineData()
     {
         Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Data", "manabase-baseline", "latest.json")));
-        Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "Data", "bracket-data.json")));
     }
 
     private AgentToolHostOptions Options(AgentKnowledgeSource source) => new(

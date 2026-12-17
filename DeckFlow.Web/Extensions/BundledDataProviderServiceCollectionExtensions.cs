@@ -1,4 +1,3 @@
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.Extensions.Caching.Memory;
@@ -35,9 +34,6 @@ public static class BundledDataProviderServiceCollectionExtensions
             ManabaseBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
             sp.GetRequiredService<IMemoryCache>(),
             sp.GetService<ILogger<ManabaseBaselineProvider>>()));
-        services.AddSingleton<IGameChangerCatalogService>(sp => new GameChangerCatalogService(
-            GameChangerCatalogService.DataFilePathFor(getContentRootPath(sp)),
-            sp.GetRequiredService<IMemoryCache>()));
         services.AddSingleton<IRoleFloorBaselineProvider>(sp => new RoleFloorBaselineProvider(
             RoleFloorBaselineProvider.DataFilePathFor(getContentRootPath(sp)),
             sp.GetRequiredService<IMemoryCache>(),

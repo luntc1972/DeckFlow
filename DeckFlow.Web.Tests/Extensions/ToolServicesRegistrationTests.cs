@@ -31,7 +31,6 @@ public sealed class ToolServicesRegistrationTests
 {
     private static readonly (Type ServiceType, ServiceLifetime Lifetime)[] OriginalServices =
     [
-        (typeof(IGameChangerCatalogService), ServiceLifetime.Singleton),
         (typeof(ICedhLandBaselineProvider), ServiceLifetime.Singleton),
         (typeof(IRoleFloorBaselineProvider), ServiceLifetime.Singleton),
         (typeof(IManabaseBaselineProvider), ServiceLifetime.Singleton),

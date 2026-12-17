@@ -1,7 +1,5 @@
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Extensions;
-using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Manabase;
 using Microsoft.AspNetCore.Hosting;
@@ -22,7 +20,7 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         services.AddDeckFlowBundledDataProviders(AppContext.BaseDirectory);
 
         Assert.DoesNotContain(services, x => x.ServiceType == typeof(IWebHostEnvironment));
-        foreach (var type in new[] { typeof(ICedhLandBaselineProvider), typeof(IManabaseBaselineProvider), typeof(IGameChangerCatalogService), typeof(IRoleFloorBaselineProvider), typeof(ICommanderStapleProvider), typeof(IOracleTagRoleIndexProvider) })
+        foreach (var type in new[] { typeof(ICedhLandBaselineProvider), typeof(IManabaseBaselineProvider), typeof(IRoleFloorBaselineProvider), typeof(ICommanderStapleProvider), typeof(IOracleTagRoleIndexProvider) })
         {
             Assert.Equal(ServiceLifetime.Singleton, Assert.Single(services, x => x.ServiceType == type).Lifetime);
         }
@@ -32,7 +30,6 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         Assert.NotNull(provider.GetRequiredService<IRoleFloorBaselineProvider>());
         Assert.NotNull(provider.GetRequiredService<ICommanderStapleProvider>());
         Assert.NotNull(provider.GetRequiredService<IManabaseBaselineProvider>().TryGetBracketBaseline(4));
-        Assert.NotEmpty(provider.GetRequiredService<IGameChangerCatalogService>().GetCatalog().GameChangers);
     }
 
     [Theory]
@@ -49,17 +46,14 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         using var provider = services.BuildServiceProvider();
         var cedh = provider.GetRequiredService<ICedhLandBaselineProvider>();
         var manabase = provider.GetRequiredService<IManabaseBaselineProvider>();
-        var catalog = provider.GetRequiredService<IGameChangerCatalogService>();
         Assert.Equal(hasBundledData, cedh.TryGetBaseline(["Kinnan, Bonder Prodigy"], out _, out _, out _, out _));
         if (hasBundledData)
         {
             Assert.NotNull(manabase.TryGetBracketBaseline(4));
-            Assert.NotEmpty(catalog.GetCatalog().GameChangers);
         }
         else
         {
             Assert.Null(manabase.TryGetBracketBaseline(4));
-            Assert.Throws<DirectoryNotFoundException>(() => catalog.GetCatalog());
         }
     }
 
@@ -69,7 +63,6 @@ public sealed class BundledDataProviderServiceCollectionExtensionsTests
         var root = AppContext.BaseDirectory;
         Assert.Equal(Path.Combine(root, "Data", "cedh-land-baseline", "latest.json"), CedhLandBaselineProvider.DataFilePathFor(root));
         Assert.Equal(Path.Combine(root, "Data", "manabase-baseline", "latest.json"), ManabaseBaselineProvider.DataFilePathFor(root));
-        Assert.Equal(Path.Combine(root, "Data", "bracket-data.json"), GameChangerCatalogService.DataFilePathFor(root));
         Assert.Equal(Path.Combine(root, "Data", "role-floor-baseline", "latest.json"), RoleFloorBaselineProvider.DataFilePathFor(root));
         Assert.Equal(Path.Combine(root, "Data", "commander-staples", "latest.json"), CommanderStapleProvider.DataFilePathFor(root));
         Assert.Equal(Path.Combine(root, "Data", "oracle-tag-role-index", "latest.json"), OracleTagRoleIndexProvider.DataFilePathFor(root));

@@ -8,7 +8,6 @@ using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Scryfall;
 using RestSharp;
 using DeckFlow.CLI;
-using DeckFlow.Core.Bracket;
 using DeckFlow.Core.Commander;
 using DeckFlow.Web.Services.Bracket;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -312,8 +311,6 @@ public sealed class ManabaseCommandRunnerTests
         services.AddSingleton<IDeckEntryLoader>(inner);
         services.RemoveAll<ICommanderSpellbookService>();
         services.AddSingleton<ICommanderSpellbookService>(new EmptySpellbook());
-        services.RemoveAll<IGameChangerCatalogService>();
-        services.AddSingleton<IGameChangerCatalogService>(new EmptyCatalog());
         services.RemoveAll<IScryfallCardResolver>();
         services.AddSingleton<IScryfallCardResolver>(new FakeResolver(cards));
         services.RemoveAll<IScryfallCollectionProtocol>();
@@ -345,16 +342,6 @@ public sealed class ManabaseCommandRunnerTests
     {
         public Task<CommanderSpellbookResult?> FindCombosAsync(IReadOnlyList<DeckEntry> entries, CancellationToken cancellationToken = default)
             => Task.FromResult<CommanderSpellbookResult?>(null);
-    }
-
-    private sealed class EmptyCatalog : IGameChangerCatalogService
-    {
-        public GameChangerCatalog GetCatalog() => new(new System.DateOnly(2026, 2, 9), [], [], [],
-            [new(1, "Exhibition", "Bracket 1", "Exhibition", "9+ turns", 0),
-             new(2, "Core", "Bracket 2", "Core", "8+ turns", 0),
-             new(3, "Upgraded", "Bracket 3", "Upgraded", "6+ turns", 3),
-             new(4, "Optimized", "Bracket 4", "Optimized", "4+ turns", -1),
-             new(5, "cEDH", "Bracket 5", "cEDH", "Any turn", -1)]);
     }
 
     private static (List<DeckEntry> Entries, List<ScryfallCard> Cards) Fixture()

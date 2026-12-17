@@ -64,8 +64,8 @@ public static class MultiAxisScorer
     private const int Consistency1Tutors = 1;
     private const int Consistency1TwoCardComboCount = 1;
 
-    // Why: Power thresholds intentionally do not alias BracketRubricThresholds;
-    // they are separate scales that agree today.
+    // Why: Power scoring and Commander bracket evaluation use separate scales,
+    // so this scorer defines its own thresholds.
     private static readonly Rule[] PowerRules =
     [
         new(5, static input => input.GameChangerCount >= Power5GameChangerCount,
