@@ -43,6 +43,7 @@ test('full cedh primer radio is bracket-gated and falls back when leaving cedh',
   expect(response?.ok()).toBeTruthy();
 
   const bracketSelect = page.locator('select[name="TargetCommanderBracket"]');
+  const cedhIntent = page.locator('input[name="CedhIntent"][data-primer-cedh-intent]');
   const standardRadio = page.getByRole('radio', { name: 'Standard' });
   const richRadio = page.getByRole('radio', { name: 'Moxfield-style rich' });
   const fullCedhRadio = page.getByRole('radio', { name: 'Full cEDH primer' });
@@ -53,8 +54,19 @@ test('full cedh primer radio is bracket-gated and falls back when leaving cedh',
   await expect(fullCedhRadio).toBeHidden();
 
   await bracketSelect.selectOption('Unlimited');
+  await expect(fullCedhRadio).toBeHidden();
+  await cedhIntent.check();
   await expect(fullCedhRadio).toBeVisible();
 
+  await clickManabasePillRadio(page, 'PrimerStyle', 'FullCedh');
+  await expect(fullCedhRadio).toBeChecked();
+
+  await cedhIntent.uncheck();
+  await expect(fullCedhRadio).toBeHidden();
+  await expect(fullCedhInput).not.toBeChecked();
+  await expect(richRadio).toBeChecked();
+
+  await cedhIntent.check();
   await clickManabasePillRadio(page, 'PrimerStyle', 'FullCedh');
   await expect(fullCedhRadio).toBeChecked();
 
