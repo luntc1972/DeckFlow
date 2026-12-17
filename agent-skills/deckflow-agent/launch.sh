@@ -170,16 +170,29 @@ def overlaps_input_write(rule, input_dir, repo_root, settings_path):
         part[1:-1].split(",") if part.startswith("{") else [part]
         for part in re.split(r"(\{[^{}]+\})", pattern)
     ]
-    candidates = (input_dir, *input_dir.parents, input_dir / "change.json", input_dir / "sub/change.json")
+    directories = (input_dir, *input_dir.parents)
+    subdirectory = input_dir / "sub"
+    candidates = (*directories, input_dir / "change.json", subdirectory / "change.json")
+    directory_candidates = (*directories, subdirectory)
     for parts in product(*alternatives):
-        if matches_input_pattern("".join(parts), candidates, repo_root, settings_path):
+        if matches_input_pattern("".join(parts), candidates, directory_candidates, repo_root, settings_path):
             return True
     return False
 
 
-def matches_input_pattern(pattern, candidates, repo_root, settings_path):
+def matches_input_pattern(pattern, candidates, directory_candidates, repo_root, settings_path):
     if "/" not in pattern:
         return any(fnmatchcase(path.name, pattern) for path in candidates)
+
+    directory_only = pattern.endswith("/")
+    if directory_only and pattern.count("/") == 1 and pattern not in ("/", "./", "../"):
+        return any(fnmatchcase(path.name, pattern[:-1]) for path in directory_candidates)
+    if pattern.startswith("**/"):
+        parts = Path(normpath(pattern)).parts
+        # Why: If ".." removes the leading globstar, retain working-directory resolution.
+        if parts and parts[0] == "**":
+            paths = directory_candidates if directory_only else candidates
+            return any(matches_path(parts, path.parts) for path in paths)
 
     # Why: Claude distinguishes absolute, home-relative, settings-relative, and working-directory rules.
     if pattern.startswith("//"):
@@ -245,8 +258,9 @@ approved = set(permissions["allow"])
 approved_commands = [rule[5:-3] for rule in approved]
 # Why: Claude Code matches Write tool calls against Edit rules and ignores path-scoped Write rules.
 permissions["allow"].append(f"Edit(/{input_dir}/**)")
-# Why: An added directory can supply Claude configuration, so the agent must not write it.
-permissions["deny"].extend([f"Edit(/{input_dir}/.claude/**)", f"Edit(/{input_dir}/**/.claude/**)"])
+# Why: An added directory can supply Claude configuration, and case-insensitive volumes accept any case spelling.
+config_segment = ".[cC][lL][aA][uU][dD][eE]"
+permissions["deny"].extend([f"Edit(/{input_dir}/{config_segment}/**)", f"Edit(/{input_dir}/**/{config_segment}/**)"])
 denied = set(permissions["deny"])
 inherited_files = [
     directory / name
@@ -292,7 +306,7 @@ for path in inherited_files:
                 sys.exit(2)
             try:
                 overlaps_input = overlaps_input_write(rule, Path(input_dir), Path(repo_root), path)
-            except ValueError as error:
+            except (ValueError, RecursionError) as error:
                 print(f"Cannot interpret inherited write rule {rule!r} from {path}: {error}.", file=sys.stderr)
                 sys.exit(2)
             if overlaps_input:
