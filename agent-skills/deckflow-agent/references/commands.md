@@ -10,7 +10,7 @@ agent observe <runId> <revisionId> <tool> [--role <role>] [--against <revisionId
 agent observe <runId> <tool> --revision <revisionId> [--role <role>] [--against <revisionId>]
 agent discover <runId> <revisionId> --role <role>
 agent import <runId> --authorization <file>
-agent preview <runId>
+agent preview <runId> [--input <file-name>]
 agent apply <runId> <previewId>
 agent reject <runId> <previewId> <rationale>
 agent rollback <runId> <expectedCurrentRevisionId> <targetRevisionId> [--authorization <path>]
@@ -58,9 +58,11 @@ The user writes an authorization file with `schemaVersion` set to 1, the target 
 
 A successful import charges one proposal, returns the new version's revision ID, and indexes the snapshot as a child of the initial revision. The run retains its initial current revision.
 
-## Preview standard input
+## Preview change input
 
-Send one JSON object on stdin. The following shape comes from `ChangeInput`, `ChangeCard`, and `PreviewAsync` in `AgentCommandSession.cs`, the JSON parser in `AgentCommandJson.cs`, and the zones in `DeckFlow.Core/Agent/AgentZone.cs`. Replace the example IDs with the stored base revision and canonical card IDs for the run.
+In a supervised session, use the Write tool to save one JSON object in the session input directory (`$DECKFLOW_AGENT_INPUT_DIR`, shown in the system prompt). Run `dotnet run --project DeckFlow.CLI -- agent preview <runId> --input <file-name>` with just the file name, for example `changes.json`. Preview accepts up to 256 KiB. For manual use, omit `--input` and send the same JSON on stdin.
+
+The following shape comes from `ChangeInput`, `ChangeCard`, and `PreviewAsync` in `AgentCommandSession.cs`, the JSON parser in `AgentCommandJson.cs`, and the zones in `DeckFlow.Core/Agent/AgentZone.cs`. Replace the example IDs with the stored base revision and canonical card IDs for the run.
 
 In analyze runs, use the initial revision or a stored analyze version as `baseRevisionId`. In other modes, use the current revision.
 
@@ -79,7 +81,7 @@ In analyze runs, use the initial revision or a stored analyze version as `baseRe
 
 An eligible tune preview can resolve added card IDs missing from the stored catalog when the sealed pool allows the additions. Preview charges one proposal before attempting resolution. Resolution requires sealed Scryfall `CardId` and `CardName` authorization. If either permission is missing, preview returns `UnsupportedProvider` before any provider request. Resolution handles at most 75 distinct unlisted IDs and uses at most four nested requests per preview. More than 75 unlisted IDs returns `RevisionEvidenceMissing` before any provider request. A resolution failure also returns `RevisionEvidenceMissing`. If persisting the resolved catalog fails, preview returns the store's error code. Each of these failures retains the proposal charge.
 
-Catalog legality and color identity come from the card resolved by Scryfall ID. If either field is missing, the name lookup can fill it only when the response matches the exact full card name. With `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP=off`, catalog cards still receive legality and color identity present in the ID response.
+Catalog legality and color identity come from the card resolved by Scryfall ID. If either field is missing, the name lookup can fill it only when the response matches the exact full card name. With `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP=off` (also `false`, `0`, `no`, or `disabled`), the name lookup is disabled. The catalog still uses fields present in the ID response, and missing fields stay missing. If legality facts remain unavailable, preview drops the added card from its catalog extension and reports `RevisionEvidenceMissing`. Init keeps the card with unknown legality.
 
 ## Goal evidence and budget
 
