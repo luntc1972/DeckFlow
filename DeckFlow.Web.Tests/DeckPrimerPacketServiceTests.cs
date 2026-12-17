@@ -322,6 +322,34 @@ public sealed class DeckPrimerPacketServiceTests
     }
 
     [Fact]
+    public async Task PostedTierNumber_OverridesDisagreeingNameForSelectionsAndIntent()
+    {
+        var service = CreateService();
+        var request = CreateRequest("Clash");
+        request.TargetCommanderBracketTier = 5;
+        request.PrimerStyle = PrimerOutputStyle.FullCedh;
+        request.CedhIntent = true;
+
+        var tierFiveRequest = CreateRequest("Unlimited");
+        tierFiveRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
+        tierFiveRequest.CedhIntent = true;
+        var cacheKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+        var tierFiveCacheKey = await service.TryComputeCacheKeyAsync(tierFiveRequest, CancellationToken.None);
+
+        var result = await service.BuildAsync(request);
+        var prompt = result.PromptTextsByPlatform["ChatGPT"];
+        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("Unlimited");
+
+        Assert.NotNull(cacheKey);
+        Assert.Equal(tierFiveCacheKey, cacheKey);
+        Assert.Contains("STYLE: FullCedh", prompt);
+        Assert.Contains($"SECTIONS: {string.Join(", ", expectedSections)}", prompt);
+        Assert.Contains("target_commander_bracket: Unlimited", result.RequestContextText);
+        Assert.Contains("target_commander_bracket_tier: 5", result.RequestContextText);
+        Assert.Contains("cedh_intent: true", result.RequestContextText);
+    }
+
+    [Fact]
     public void RankingBranch_FallbackEmitsApiOrderInstruction()
     {
         var text = DeckPrimerPacketService.BuildComboReferenceText(

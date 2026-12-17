@@ -233,7 +233,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var bracket = ResolveTargetBracket(request.TargetCommanderBracket);
+        var bracket = ResolveTargetBracket(request);
         return bracket is null
             ? null
             : await TryComputeCacheKeyAsync(request, bracket, cancellationToken).ConfigureAwait(false);
@@ -320,7 +320,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         var overallStopwatch = Stopwatch.StartNew();
         var timings = new List<(string Label, long Ms, string? Detail)>();
 
-        var bracket = ResolveTargetBracket(request.TargetCommanderBracket)
+        var bracket = ResolveTargetBracket(request)
             ?? throw new InvalidOperationException("Choose a target Commander bracket before generating the primer packet.");
         var cacheKey = await TryComputeCacheKeyAsync(request, bracket, cancellationToken).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(cacheKey)
@@ -744,8 +744,10 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         return builder.ToString().TrimEnd();
     }
 
-    private CommanderBracketOption? ResolveTargetBracket(string bracketReference)
+    private CommanderBracketOption? ResolveTargetBracket(DeckPrimerRequest request)
     {
+        var bracketReference = request.TargetCommanderBracketTier?.ToString(CultureInfo.InvariantCulture)
+            ?? request.TargetCommanderBracket;
         var tierParser = new CommanderTierReferenceParser(_rulesetProvider.Ruleset);
         return tierParser.TryParse(bracketReference, out var tier, out _)
             ? CommanderBracketCatalog.FindByNumber(tier.Number)
