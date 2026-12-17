@@ -28,6 +28,43 @@ namespace DeckFlow.Web.Tests;
 /// </summary>
 public sealed class ManabaseBracketResolutionTests
 {
+    [Theory]
+    [InlineData(5, ManabaseMode.Cedh, false, ManabaseBaselineScale.Old, 5, null, true, "")]
+    [InlineData(5, ManabaseMode.Casual, true, ManabaseBaselineScale.Old, 5, null, true, "")]
+    [InlineData(5, ManabaseMode.Focused, false, ManabaseBaselineScale.Old, 4, 4, false, " (approximate, old Optimized row)")]
+    [InlineData(3, ManabaseMode.Casual, false, ManabaseBaselineScale.Old, 3, 3, false, " (approximate, old Upgraded row)")]
+    [InlineData(2, ManabaseMode.Casual, false, ManabaseBaselineScale.Old, 2, null, false, "")]
+    [InlineData(5, ManabaseMode.Casual, false, ManabaseBaselineScale.December2026, 5, null, false, "")]
+    public async Task AnalyzeAsync_ExplicitTierAndIntent_MapCommunityBaselineByScale(
+        int tier,
+        ManabaseMode mode,
+        bool explicitCedhIntent,
+        ManabaseBaselineScale scale,
+        int expectedRow,
+        int? approximateOldRow,
+        bool expectedIntent,
+        string expectedLabelSuffix)
+    {
+        var rows = new Dictionary<int, ManabaseBracketBaseline>
+        {
+            [2] = new() { Bracket = 2, AvgLands = 36, DeckCount = 200 },
+            [3] = new() { Bracket = 3, AvgLands = 35, DeckCount = 300 },
+            [4] = new() { Bracket = 4, AvgLands = 34, DeckCount = 400 },
+            [5] = new() { Bracket = 5, AvgLands = 30, DeckCount = 500 },
+        };
+        var result = await AnalyzeAsync(
+            new ManabaseAnalysisOptions { Bracket = tier, Mode = mode, CedhIntent = explicitCedhIntent },
+            rows,
+            baselineScale: scale);
+
+        Assert.NotNull(result.CommunityBaseline);
+        Assert.Equal(tier, result.CommunityBaseline.Bracket);
+        Assert.Equal(expectedIntent, result.CommunityBaseline.CedhIntent);
+        Assert.Equal(rows[expectedRow].AvgLands, result.CommunityBaseline.AvgLands);
+        Assert.Equal(approximateOldRow, result.CommunityBaseline.ApproximateOldRow);
+        Assert.Equal(ManabaseWording.BracketLabel(tier) + expectedLabelSuffix, result.CommunityBaseline.BracketLabel);
+    }
+
     [Fact]
     public async Task AnalyzeAsync_ExplicitAutoBracket_PreservesAutoSource()
     {
@@ -224,6 +261,25 @@ public sealed class ManabaseBracketResolutionTests
         Assert.Null(result.CommunityBaseline.CommanderDisplayName);
     }
 
+    [Theory]
+    [InlineData(ManabaseMode.Cedh, true)]
+    [InlineData(ManabaseMode.Casual, false)]
+    public async Task AnalyzeAsync_AutoTierFourWithLandFlag_UsesCedhMeanOnlyWithIntent(ManabaseMode mode, bool expectedMean)
+    {
+        var result = await AnalyzeAsync(
+            new ManabaseAnalysisOptions { Bracket = 4, BracketSource = ManabaseBracketSource.Auto, Mode = mode },
+            new Dictionary<int, ManabaseBracketBaseline>(),
+            flags: new Dictionary<string, bool>
+            {
+                [ManabaseAnalysisService.CedhLandTargetFlagKey] = true,
+            },
+            cedhLandBaseline: new FakeCedhLandBaselineProvider(success: true, mean: 30.2, deckCount: 42, sd: 1.3, generated: "2026-07"));
+
+        Assert.NotNull(result.Report);
+        Assert.Equal(expectedMean, result.Report.HasCedhMetaRange);
+        Assert.Equal(expectedMean ? 30.2 : (double?)null, result.Report.BaselineLandsMean);
+    }
+
     [Fact]
     public async Task AnalyzeAsync_CedhMetaRange_SuppressesCommunityBaseline()
     {
@@ -401,7 +457,8 @@ public sealed class ManabaseBracketResolutionTests
         IReadOnlyDictionary<string, bool>? flags = null,
         IReadOnlyList<DeckEntry>? entries = null,
         IReadOnlyList<ScryfallCard>? cards = null,
-        ICedhLandBaselineProvider? cedhLandBaseline = null)
+        ICedhLandBaselineProvider? cedhLandBaseline = null,
+        ManabaseBaselineScale baselineScale = ManabaseBaselineScale.Old)
     {
         (List<DeckEntry> fixtureEntries, List<ScryfallCard> fixtureCards) = Fixture();
         var service = new ManabaseAnalysisService(
@@ -411,16 +468,24 @@ public sealed class ManabaseBracketResolutionTests
             {
                 [ManabaseAnalysisService.BaselineFlagKey] = true,
             }).ToDictionary(kvp => kvp.Key, kvp => kvp.Value)),
-            manabaseBaseline: new FakeManabaseBaselineProvider(rows, commanderRows),
+            manabaseBaseline: new FakeManabaseBaselineProvider(rows, commanderRows) { BracketScale = baselineScale },
             cedhLandBaseline: cedhLandBaseline);
 
         return await service.AnalyzeAsync("paste", "Baseline Deck", options);
     }
 
-    [Fact]
-    public async Task RunAsync_AutoClassify_FetchesDeckOnce()
+    [Theory]
+    [InlineData(null, 2, null, 36)]
+    [InlineData("Armageddon", 5, 4, 34)]
+    public async Task RunAsync_AutoClassifiedDeck_UsesMappedBaselineWithOneFetch(
+        string? extraCard, int expectedTier, int? approximateOldRow, double expectedLands)
     {
         var (entries, cards) = Fixture();
+        if (extraCard is not null)
+        {
+            entries.Add(Entry(extraCard, 1, "mainboard"));
+            cards.Add(Spell(extraCard, "{3}{W}", 4, "Sorcery"));
+        }
         var inner = new FakeLoader(entries);
         var memo = new MemoizingDeckEntryLoader(inner);
         var flags = new FakeFeatureFlagCache(new Dictionary<string, bool>
@@ -436,6 +501,8 @@ public sealed class ManabaseBracketResolutionTests
             manabaseBaseline: new FakeManabaseBaselineProvider(new Dictionary<int, ManabaseBracketBaseline>
             {
                 [2] = new() { Bracket = 2, AvgLands = 36, DeckCount = 100 },
+                [4] = new() { Bracket = 4, AvgLands = 34, DeckCount = 100 },
+                [5] = new() { Bracket = 5, AvgLands = 30, DeckCount = 100 },
             }, null));
         var runner = new ManabaseRunService(analyzer, flags, classifier, NullLogger<ManabaseRunService>.Instance);
         var result = await runner.RunAsync(new ManabaseRequest
@@ -444,9 +511,14 @@ public sealed class ManabaseBracketResolutionTests
             DeckText = "fixture",
         }, null);
         Assert.Equal(1, inner.SourceCalls);
-        Assert.Equal(2, result.RequestedBracket);
+        Assert.Equal(expectedTier, result.RequestedBracket);
         Assert.Equal(ManabaseBracketSource.Auto, result.RequestedBracketSource);
-        Assert.Equal(ManabaseBracketSource.Auto, result.Analysis.CommunityBaseline?.BracketSource);
+        Assert.NotNull(result.Analysis.CommunityBaseline);
+        Assert.Equal(expectedTier, result.Analysis.CommunityBaseline.Bracket);
+        Assert.Equal(ManabaseBracketSource.Auto, result.Analysis.CommunityBaseline.BracketSource);
+        Assert.False(result.Analysis.CommunityBaseline.CedhIntent);
+        Assert.Equal(approximateOldRow, result.Analysis.CommunityBaseline.ApproximateOldRow);
+        Assert.Equal(expectedLands, result.Analysis.CommunityBaseline.AvgLands);
     }
 
     private sealed class EmptySpellbook : ICommanderSpellbookService
@@ -637,7 +709,7 @@ public sealed class ManabaseBracketResolutionTests
 
     private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider
     {
-        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+        public ManabaseBaselineScale BracketScale { get; init; } = ManabaseBaselineScale.Old;
 
         private readonly IReadOnlyDictionary<int, ManabaseBracketBaseline> _rows;
         private readonly IReadOnlyDictionary<string, ManabaseCommanderBaseline> _commanderRows;

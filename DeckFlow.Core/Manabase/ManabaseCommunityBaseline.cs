@@ -108,8 +108,25 @@ public enum ManabaseBracketSource
 /// </summary>
 public sealed record ManabaseCommunityBaseline
 {
-    /// <summary>The bracket (2-5) this baseline is for.</summary>
+    private const string OldUpgradedRowName = "Upgraded";
+    private const string OldOptimizedRowName = "Optimized";
+
+    /// <summary>The resolved tier this baseline is for.</summary>
     public required int Bracket { get; init; }
+
+    /// <summary>Whether the deck has explicit cEDH intent.</summary>
+    public bool CedhIntent { get; init; }
+
+    /// <summary>The old-scale row used as an approximation, if any.</summary>
+    public int? ApproximateOldRow { get; init; }
+
+    /// <summary>The resolved tier label with an approximation note when applicable.</summary>
+    public string BracketLabel => ManabaseWording.BracketLabel(Bracket) + (ApproximateOldRow switch
+    {
+        3 => $" (approximate, old {OldUpgradedRowName} row)",
+        4 => $" (approximate, old {OldOptimizedRowName} row)",
+        _ => "",
+    });
 
     /// <summary>Average land count real decks run at this bracket.</summary>
     public required double AvgLands { get; init; }
