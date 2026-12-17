@@ -15,6 +15,10 @@ public sealed record ManabaseBaselineSnapshot
     [JsonPropertyName("schemaVersion")]
     public int SchemaVersion { get; init; }
 
+    /// <summary>Scale used for the bracket rows. Older snapshots omit the marker.</summary>
+    [JsonPropertyName("bracketScale")]
+    public ManabaseBaselineScale BracketScale { get; init; } = ManabaseBaselineScale.Old;
+
     /// <summary>ISO-8601 UTC timestamp the file was generated.</summary>
     [JsonPropertyName("generatedUtc")]
     public string? GeneratedUtc { get; init; }

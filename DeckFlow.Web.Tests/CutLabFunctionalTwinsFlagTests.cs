@@ -480,7 +480,14 @@ public sealed class CutLabFunctionalTwinsFlagTests
     }
 
     private sealed class FakeBanListService : ICommanderBanListService { public Task<IReadOnlyList<string>> GetBannedCardsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>([]); }
-    private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider { public void EnsureLoaded() { } public ManabaseBracketBaseline? TryGetBracketBaseline(int bracket) => null; public ManabaseCommanderBaseline? TryGetCommanderBaseline(IReadOnlyList<string> commanderNames) => null; }
+    private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider
+    {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
+        public void EnsureLoaded() { }
+        public ManabaseBracketBaseline? TryGetBracketBaseline(int bracket) => null;
+        public ManabaseCommanderBaseline? TryGetCommanderBaseline(IReadOnlyList<string> commanderNames) => null;
+    }
     private sealed class FakeCedhLandBaselineProvider : ICedhLandBaselineProvider { public void EnsureLoaded() { } public bool TryGetBaseline(IReadOnlyList<string> commanderNames, out double mean, out int n, out double sd, out string? generated) { mean = 0; n = 0; sd = 0; generated = null; return false; } }
     private sealed class FakeCutLabWhatifService : ICutLabWhatifService
     {

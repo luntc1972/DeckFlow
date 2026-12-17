@@ -480,6 +480,8 @@ public sealed class CutLabFloorDefaultsTests
 
     private sealed class FakeBaselineProvider(params ManabaseBracketBaseline[] rows) : IManabaseBaselineProvider
     {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
         private readonly IReadOnlyDictionary<int, ManabaseBracketBaseline> _rows = rows.ToDictionary(row => row.Bracket);
 
         public void EnsureLoaded()

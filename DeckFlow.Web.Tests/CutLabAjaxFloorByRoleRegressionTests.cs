@@ -566,6 +566,8 @@ public sealed class CutLabAjaxFloorByRoleRegressionTests
 
     private sealed class FakeManabaseBaselineProvider(ManabaseBracketBaseline? baseline = null) : IManabaseBaselineProvider
     {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
         public void EnsureLoaded()
         {
         }

@@ -16,8 +16,11 @@ public interface IManabaseBaselineProvider
     /// <summary>Warm-loads the baseline snapshot into memory, swallowing file/parse failures.</summary>
     void EnsureLoaded();
 
+    /// <summary>Returns the loaded snapshot's bracket scale.</summary>
+    ManabaseBaselineScale BracketScale { get; }
+
     /// <summary>Returns the bundled baseline row for a bracket, or null if absent/unavailable.</summary>
-    /// <param name="bracket">Power bracket (2-5).</param>
+    /// <param name="bracket">Bracket row on the loaded snapshot's scale.</param>
     ManabaseBracketBaseline? TryGetBracketBaseline(int bracket);
 
     /// <summary>Returns the bundled per-commander baseline row, or null if absent/unavailable.</summary>
@@ -64,6 +67,10 @@ public sealed class ManabaseBaselineProvider : IManabaseBaselineProvider
 
     /// <inheritdoc />
     public void EnsureLoaded() => GetOrLoadSnapshot();
+
+    /// <inheritdoc />
+    public ManabaseBaselineScale BracketScale =>
+        GetOrLoadSnapshot()?.Snapshot?.BracketScale ?? ManabaseBaselineScale.Old;
 
     /// <inheritdoc />
     public ManabaseBracketBaseline? TryGetBracketBaseline(int bracket)

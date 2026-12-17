@@ -637,6 +637,8 @@ public sealed class ManabaseBracketResolutionTests
 
     private sealed class FakeManabaseBaselineProvider : IManabaseBaselineProvider
     {
+        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+
         private readonly IReadOnlyDictionary<int, ManabaseBracketBaseline> _rows;
         private readonly IReadOnlyDictionary<string, ManabaseCommanderBaseline> _commanderRows;
 
