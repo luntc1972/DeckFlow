@@ -112,9 +112,11 @@ def main() -> int:
         cell_path = cell_output_path(Path(args.outdir), cell["slug"], cell["bracket"])
         shared_slug = cell["bracket"] in SHARED_BRACKET_SLUGS
         # A cache written before the shared-slug guard cannot establish its scale.
-        if (args.bracket_scale == "old" or not shared_slug) and is_cached_cell_for_scale(
-            cell_path, args.bracket_scale
-        ):
+        if (
+            args.bracket_scale == "old" or not shared_slug or served_scale == args.bracket_scale
+        ) and is_cached_cell_for_scale(cell_path, args.bracket_scale):
+            if args.bracket_scale != "old" and not shared_slug:
+                served_scale = args.bracket_scale
             stats["cells_skipped_existing"] += 1
             commander_statuses[cell["slug"]].append("present")
             print(f"skip existing {cell['slug']} [{cell['bracket']}]", file=sys.stderr)
@@ -139,7 +141,17 @@ def main() -> int:
 
         if fetch_result["status"] == "ambiguous":
             commander_statuses[cell["slug"]].append("ambiguous")
-            ambiguous_cells.append(cell_audit_record(cell, fetch_result["detail"]))
+            audit = cell_audit_record(cell, fetch_result["detail"])
+            if cell_path.is_file():
+                ambiguous_path = cell_path.with_suffix(".json.ambiguous")
+                if ambiguous_path.exists():
+                    previous_index = 1
+                    while (previous_path := ambiguous_path.with_suffix(f".ambiguous.{previous_index}")).exists():
+                        previous_index += 1
+                    ambiguous_path.rename(previous_path)
+                cell_path.rename(ambiguous_path)
+                audit["path"] = str(ambiguous_path)
+            ambiguous_cells.append(audit)
             continue
 
         stats["cells_failed"] += 1
