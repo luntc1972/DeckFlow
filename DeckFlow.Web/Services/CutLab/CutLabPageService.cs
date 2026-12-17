@@ -343,14 +343,12 @@ internal sealed class CutLabPageService : ICutLabPageService
         int nonCommanderCardCount;
         try
         {
-            nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, boardSelection, !upperBoundValidationDeferred);
+            nonCommanderCardCount = ValidateAnalyzedPool(resolvedEntries, commanderResolution, boardSelection, !upperBoundValidationDeferred);
         }
         catch (InvalidOperationException exception)
         {
             return Error(exception.Message, warnings);
         }
-
-        IReadOnlyList<string> bannedCardsPresent = await ResolveBannedCardsPresentAsync(resolvedEntries, banListTask).ConfigureAwait(false);
 
         var priorState = CutLabStateSerializer.Deserialize(request.CutLabStateJson, request.Bracket);
         EdhrecThemeResult planThemeResult = await CutLabSharedHelpers.FetchPlanThemeResultAsync(_themeService, _logger, commanderResolution.CommanderNames, cancellationToken).ConfigureAwait(false);
@@ -373,7 +371,7 @@ internal sealed class CutLabPageService : ICutLabPageService
 
             try
             {
-                nonCommanderCardCount = ValidateAnalyzedPool(analyzedEntries, commanderResolution, boardSelection);
+                nonCommanderCardCount = ValidateAnalyzedPool(finalResolvedEntries, commanderResolution, boardSelection);
             }
             catch (InvalidOperationException exception)
             {
@@ -398,7 +396,8 @@ internal sealed class CutLabPageService : ICutLabPageService
             warnings.Add(BuildUnresolvedCardsWarning(stillUnresolvedNames));
         }
 
-        string? identityWarning = BuildCommanderIdentityWarning(analyzedEntries, commanderResolution.CommanderNames, finalResolvedCards);
+        IReadOnlyList<string> bannedCardsPresent = await ResolveBannedCardsPresentAsync(resolvedEntries, banListTask).ConfigureAwait(false);
+        string? identityWarning = BuildCommanderIdentityWarning(resolvedEntries, commanderResolution.CommanderNames, finalResolvedCards);
         if (identityWarning is not null)
         {
             warnings.Add(identityWarning);
@@ -433,15 +432,15 @@ internal sealed class CutLabPageService : ICutLabPageService
         {
             state = state with
             {
-                OriginalEntries = analyzedEntries
+                OriginalEntries = resolvedEntries
                     .Select(static entry => new CutLabOriginalEntry
                     {
                         Name = entry.Name,
                         Quantity = entry.Quantity,
-                        Board = entry.Board,
-                        SetCode = entry.SetCode,
-                        CollectorNumber = entry.CollectorNumber,
-                        Category = entry.Category,
+                        Board = entry.Source.Board,
+                        SetCode = entry.Source.SetCode,
+                        CollectorNumber = entry.Source.CollectorNumber,
+                        Category = entry.Source.Category,
                     })
                     .ToArray(),
             };
@@ -748,11 +747,11 @@ internal sealed class CutLabPageService : ICutLabPageService
         IReadOnlyList<ScryfallCardData> finalResolvedCards = preResolvedCards
             .Concat(analysisContext.ResolvedCards)
             .ToArray();
-        HashSet<string> resolvedAfterBuild = analysisContext.ResolvedCards
-            .Select(card => CutLabCardNames.Normalize(card.Name))
-            .ToHashSet(CutLabCardNames.Comparer);
+        IReadOnlyDictionary<string, ScryfallCardData> resolvedAfterBuild = CutLabCardNames.ToLastWinsDictionary(
+            analysisContext.ResolvedCards,
+            card => card.Name);
         IReadOnlyList<string> stillUnresolvedNames = unresolvedEntryNames
-            .Where(name => !resolvedAfterBuild.Contains(CutLabCardNames.Normalize(name)))
+            .Where(name => FindResolvedEntryCard(name, resolvedAfterBuild) is null)
             .ToArray();
 
         return new AnalysisPass(preAnalysisState, derivedWorkingList, analysisContext, finalResolvedCards, stillUnresolvedNames, poolKey);
@@ -794,22 +793,19 @@ internal sealed class CutLabPageService : ICutLabPageService
 
         foreach (DeckEntry entry in entries)
         {
-            ScryfallCardData? card = null;
-            string normalizedName = CutLabCardNames.Normalize(entry.Name);
-            cachedCardsByName.TryGetValue(normalizedName, out card);
-
-            resolvedEntries.Add(new ResolvedCutLabEntry(
-                entry.Name,
-                entry.Quantity,
-                card?.TypeLine ?? string.Empty,
-                string.Equals(entry.Board, "commander", StringComparison.OrdinalIgnoreCase),
-                card));
+            resolvedEntries.Add(new ResolvedCutLabEntry(entry, FindResolvedEntryCard(entry.Name, cachedCardsByName)));
         }
 
         return resolvedEntries;
     }
 
-    private static List<ResolvedCutLabEntry> ReconcileResolvedEntries(
+    private ScryfallCardData? FindResolvedEntryCard(string name, IReadOnlyDictionary<string, ScryfallCardData> cardsByName)
+        => cardsByName.GetValueOrDefault(CutLabCardNames.Normalize(name))
+            ?? (_analysisContextBuilder.GetResolvedRequestName(name) is { } oracleName
+                ? cardsByName.GetValueOrDefault(CutLabCardNames.Normalize(oracleName))
+                : null);
+
+    private List<ResolvedCutLabEntry> ReconcileResolvedEntries(
         IReadOnlyList<ResolvedCutLabEntry> entries,
         IEnumerable<ScryfallCardData?> recoveredCards)
     {
@@ -817,14 +813,14 @@ internal sealed class CutLabPageService : ICutLabPageService
             recoveredCards.Where(card => card is not null).Cast<ScryfallCardData>(),
             card => card.Name);
         return entries
-            .Select(entry => recoveredCardsByName.TryGetValue(CutLabCardNames.Normalize(entry.Name), out ScryfallCardData? card)
-                ? entry with { TypeLine = card.TypeLine ?? string.Empty, Card = card }
+            .Select(entry => FindResolvedEntryCard(entry.Name, recoveredCardsByName) is { } card
+                ? entry with { Card = card }
                 : entry)
             .ToList();
     }
 
     private static string? BuildCommanderIdentityWarning(
-        IReadOnlyList<DeckEntry> analyzedEntries,
+        IReadOnlyList<ResolvedCutLabEntry> resolvedEntries,
         IReadOnlyList<string> commanderNames,
         IReadOnlyList<ScryfallCardData> finalResolvedCards)
     {
@@ -839,7 +835,7 @@ internal sealed class CutLabPageService : ICutLabPageService
         }
 
         HashSet<string> commanders = commanderNames.Select(CutLabCardNames.Normalize).ToHashSet(CutLabCardNames.Comparer);
-        var illegalEntries = analyzedEntries
+        var illegalEntries = resolvedEntries
             .Where(entry => !commanders.Contains(CutLabCardNames.Normalize(entry.Name))
                 && resolvedByName.TryGetValue(CutLabCardNames.Normalize(entry.Name), out ScryfallCardData? card)
                 && CommanderIdentityCheck.IsWithinCommanderIdentity(card.ColorIdentity, commanderIdentity) == CommanderIdentityCheckResult.Illegal)
@@ -925,7 +921,8 @@ internal sealed class CutLabPageService : ICutLabPageService
         if (selectedCommanderSupplied)
         {
             var selected = entries.FirstOrDefault(entry =>
-                string.Equals(entry.Name, normalizedSelectedCommander, StringComparison.OrdinalIgnoreCase)
+                (string.Equals(entry.Name, normalizedSelectedCommander, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(entry.Source.Name, normalizedSelectedCommander, StringComparison.OrdinalIgnoreCase))
                 && CommanderEligibility.IsEligible(entry.TypeLine, oracleText: null));
             if (selected is not null)
             {
@@ -957,7 +954,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     }
 
     private static int ValidateAnalyzedPool(
-        IReadOnlyList<DeckEntry> entries,
+        IReadOnlyList<ResolvedCutLabEntry> entries,
         CommanderResolution commanderResolution,
         CutLabBoardSelection boardSelection,
         bool validateMaximum = true)
@@ -966,18 +963,18 @@ internal sealed class CutLabPageService : ICutLabPageService
         int mainboardCount = 0;
         int sideboardCount = 0;
         int maybeboardCount = 0;
-        foreach (DeckEntry entry in entries)
+        foreach (ResolvedCutLabEntry entry in entries)
         {
             if (commanderNames.Contains(entry.Name))
             {
                 continue;
             }
 
-            if (string.Equals(entry.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(entry.Source.Board, "sideboard", StringComparison.OrdinalIgnoreCase))
             {
                 sideboardCount += entry.Quantity;
             }
-            else if (string.Equals(entry.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(entry.Source.Board, "maybeboard", StringComparison.OrdinalIgnoreCase))
             {
                 maybeboardCount += entry.Quantity;
             }
@@ -1116,16 +1113,20 @@ internal sealed class CutLabPageService : ICutLabPageService
             .Select(CutLabCardNames.Normalize)
             .ToHashSet(CutLabCardNames.Comparer);
 
+        // Why: simulation and decisions address one pool row per Oracle card. Original entries
+        // retain their individual boards and printings for export.
         var pool = resolvedEntries
-            .Select(entry =>
+            .GroupBy(entry => CutLabCardNames.Normalize(entry.Name), CutLabCardNames.Comparer)
+            .Select(group =>
             {
-                string normalizedName = CutLabCardNames.Normalize(entry.Name);
+                ResolvedCutLabEntry entry = group.First();
+                string normalizedName = group.Key;
                 bool isCommander = commanderNameSet.Contains(normalizedName);
                 priorCards.TryGetValue(normalizedName, out CutLabPoolCard? priorCard);
                 return new CutLabPoolCard
                 {
                     Name = entry.Name,
-                    Quantity = entry.Quantity,
+                    Quantity = group.Sum(item => item.Quantity),
                     TypeLine = entry.TypeLine,
                     IsCommander = isCommander,
                     IsLocked = !isCommander && priorCard is not null ? priorCard.IsLocked : isCommander,
@@ -1400,12 +1401,13 @@ internal sealed class CutLabPageService : ICutLabPageService
         };
 
     /// <summary>Carries a deck entry's quantity, board role, and resolved Scryfall card through Cut Lab intake.</summary>
-    private sealed record ResolvedCutLabEntry(
-        string Name,
-        int Quantity,
-        string TypeLine,
-        bool IsCommander,
-        ScryfallCardData? Card);
+    private sealed record ResolvedCutLabEntry(DeckEntry Source, ScryfallCardData? Card)
+    {
+        public string Name => Card?.Name ?? Source.Name;
+        public int Quantity => Source.Quantity;
+        public string TypeLine => Card?.TypeLine ?? string.Empty;
+        public bool IsCommander => string.Equals(Source.Board, "commander", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Returns validated commanders and fallback choices so Cut Lab can request ambiguous selections.</summary>
     private sealed record CommanderResolution(

@@ -47,6 +47,9 @@ public interface ICutLabAnalysisContextBuilder
         bool failOpenOnLookupErrors = true,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Returns the Oracle name when a successful lookup matched a different request name.</summary>
+    string? GetResolvedRequestName(string requestName) => null;
+
     /// <summary>Returns whether this builder left any names unattempted after a transient lookup failure.</summary>
     bool HasUnattemptedCards(IReadOnlyList<CutLabPoolCard> workingList) => false;
 
@@ -178,6 +181,7 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
     // avoid recording a transient casualty as a permanent "Scryfall says missing" entry within that
     // same request.
     private readonly Dictionary<string, HashSet<string>> _unattemptedNamesByPoolKey = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _oracleNamesByRequest = new(CutLabCardNames.Comparer);
 
     private readonly IOracleTagRoleIndexProvider? _oracleTagRoles;
     private readonly IFeatureFlagCache? _featureFlags;
@@ -383,6 +387,10 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
 
         return _resolvedCardCache.TryGet(CutLabResolvedCardCache.ComputePoolKey(workingList), out cards);
     }
+
+    /// <inheritdoc />
+    public string? GetResolvedRequestName(string requestName)
+        => _oracleNamesByRequest.GetValueOrDefault(CutLabCardNames.Normalize(requestName));
 
     /// <inheritdoc />
     public bool HasUnattemptedCards(IReadOnlyList<CutLabPoolCard> workingList)
@@ -592,6 +600,20 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
             resolvedByName[CutLabCardNames.Normalize(resolvedCard.Name)] = resolvedCard;
         }
 
+        // Why: the pool cache contains Oracle cards. Recover successful request names from the
+        // shared per-card cache so repeated intake can reuse the same resolution.
+        foreach (CutLabPoolCard poolCard in workingList)
+        {
+            string requestName = CutLabCardNames.Normalize(poolCard.Name);
+            if (!resolvedByName.ContainsKey(requestName)
+                && _resolvedCardCache.FindCard(requestName) is { } card
+                && !CutLabCardNames.Comparer.Equals(requestName, CutLabCardNames.Normalize(card.Name)))
+            {
+                resolvedByName[requestName] = card;
+                _oracleNamesByRequest[requestName] = card.Name;
+            }
+        }
+
         List<CutLabPoolCard> missingPoolCards = EnumerateMissingPoolCards(workingList, resolvedByName, knownMissingNames);
         HashSet<string> knownMissingNamesSet = knownMissingNames.ToHashSet(CutLabCardNames.Comparer);
 
@@ -625,7 +647,16 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
                 foreach (ScryfallReferenceResolution resolution in batchResolution.Resolutions)
                 {
                     ScryfallCardData cardData = ScryfallCardDataMapper.ToCardData(resolution.Card);
-                    resolvedByName[CutLabCardNames.Normalize(cardData.Name)] = cardData;
+                    string oracleName = CutLabCardNames.Normalize(cardData.Name);
+                    string requestName = CutLabCardNames.Normalize(resolution.RequestName);
+                    resolvedByName[oracleName] = cardData;
+                    if (!CutLabCardNames.Comparer.Equals(requestName, oracleName))
+                    {
+                        // Why: intake needs the request identity until it can build the Oracle-named pool.
+                        resolvedByName[requestName] = cardData;
+                        _oracleNamesByRequest[requestName] = cardData.Name;
+                        _resolvedCardCache.RememberCard(requestName, cardData);
+                    }
                 }
 
                 foreach (string unresolvedName in requestNames.Where(name => !resolvedRequestNames.Contains(CutLabCardNames.Normalize(name))))
@@ -735,8 +766,8 @@ internal sealed class CutLabAnalysisContextBuilder : ICutLabAnalysisContextBuild
         foreach (CutLabPoolCard poolCard in workingList)
         {
             string normalizedName = CutLabCardNames.Normalize(poolCard.Name);
-            if (!seen.Add(normalizedName)
-                || !resolvedByName.TryGetValue(normalizedName, out ScryfallCardData? resolvedCard))
+            if (!resolvedByName.TryGetValue(normalizedName, out ScryfallCardData? resolvedCard)
+                || !seen.Add(CutLabCardNames.Normalize(resolvedCard.Name)))
             {
                 continue;
             }
