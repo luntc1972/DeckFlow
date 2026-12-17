@@ -1600,16 +1600,16 @@ const syncPreferredCategoriesField = (form: HTMLFormElement): void => {
 };
 
 const bracketToVersionQuestionId: Readonly<Record<string, string>> = {
-  core: 'bracket-2-version',
-  upgraded: 'bracket-3-version',
-  optimized: 'bracket-4-version',
-  cedh: 'bracket-5-version',
+  '2': 'bracket-2-version',
+  '3': 'bracket-3-version',
+  '4': 'bracket-4-version',
+  '5': 'bracket-5-version',
 };
 
 const syncVersioningBracketOptions = (form: HTMLFormElement): void => {
   const bracketSelect = form.querySelector<HTMLSelectElement>('select[name="TargetCommanderBracket"]');
-  const selectedBracket = (bracketSelect?.value ?? '').toLowerCase();
-  const disabledQuestionId = bracketToVersionQuestionId[selectedBracket] ?? null;
+  const selectedTierNumber = bracketSelect?.selectedOptions[0]?.dataset.tierNumber ?? '';
+  const disabledQuestionId = bracketToVersionQuestionId[selectedTierNumber] ?? null;
 
   Object.values(bracketToVersionQuestionId).forEach(questionId => {
     const checkbox = form.querySelector<HTMLInputElement>(`input[name="SelectedAnalysisQuestions"][value="${questionId}"]`);
