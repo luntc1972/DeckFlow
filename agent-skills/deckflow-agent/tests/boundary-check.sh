@@ -123,6 +123,10 @@ assert [rule for rule in allow if rule.startswith("Edit(")] == [f"Edit(/{input_d
 assert "Write" not in deny
 assert "Edit" in deny
 assert "NotebookEdit" in deny
+for rule in (f"Edit(/{input_dir}/.claude/**)", f"Edit(/{input_dir}/**/.claude/**)"):
+    assert rule in deny
+    assert rule not in allow
+assert not any(input_dir.iterdir())
 assert "WSLENV adds DECKFLOW_AGENT_INPUT_DIR/p" in output.splitlines()
 assert any(str(input_dir) in line for line in prompt_lines)
 assert f"Read(/{private_dir}/**)" in deny
@@ -264,7 +268,7 @@ HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection 'launche
 HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" TMPDIR="$skill_dir" test_rejection 'launcher rejects TMPDIR inside the repository' \
     'TMPDIR must be outside the repository.' "$run_id" --private-dir "$private_dir"
 
-printf '%s\n' '{"permissions":{"allow":["Bash(npx gsd-core *)","mcp__x__y","Write(./repo-only/**)"]}}' > "$fake_home/.claude/settings.json"
+printf '%s\n' '{"permissions":{"allow":["Bash(npx gsd-core *)","mcp__x__y","Write(./repo-only/**)","Edit(//etc/**)","Edit(*.md)","Edit(README)"]}}' > "$fake_home/.claude/settings.json"
 # Exercise repository settings in a disposable Git fixture using the unmodified launcher.
 fixture_repo=$work_dir/repo
 fixture_skill=$fixture_repo/$skill_dir
@@ -288,9 +292,11 @@ run_id = sys.argv[3]
 input_dir = Path(settings_path).parent / "input"
 expected_bash = [f"{rule[:-3]} {run_id}:*)" for rule in template["permissions"]["allow"]]
 assert permissions["allow"] == [*expected_bash, f"Edit(/{input_dir}/**)"]
-assert {"Bash(npx gsd-core *)", "mcp__x__y", "Write(./repo-only/**)", "Read(./repo-shared)", "Read(./repo-local)"}.issubset(
-    permissions["deny"]
-)
+expected_denies = {
+    "Bash(npx gsd-core *)", "mcp__x__y", "Write(./repo-only/**)",
+    "Edit(//etc/**)", "Edit(*.md)", "Edit(README)", "Read(./repo-shared)", "Read(./repo-local)",
+}
+assert expected_denies.issubset(permissions["deny"])
 PYTHON
 then
     pass 'user and both repository allow lists, including an unrelated Write rule, are denied while the approved allow list is preserved'
@@ -298,12 +304,21 @@ else
     fail 'user and both repository allow lists, including an unrelated Write rule, are denied while the approved allow list is preserved'
 fi
 
-for rule in 'Write' 'Write(//tmp/**)' 'Edit(//tmp/**)'; do
+for rule in 'Write' 'Write(//tmp/**)' 'Edit(//tmp/**)' 'Edit(*)' \
+    'Edit(//tmp/**/input/*)' 'Edit(//tmp/**/*.json)' 'Edit(//**/*.json)' \
+    "Edit(/${work_dir}/../${work_dir##*/}/**)" "Write(//tmp/{a,${work_dir##*/}}/**)" \
+    'Edit(*.json)'; do
     printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
     HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection "launcher rejects inherited $rule that overlaps input" \
         "Cannot deny inherited write rule '$rule' from $fake_home/.claude/settings.local.json: it overlaps the DeckFlow agent session input directory." \
         "$run_id" --private-dir "$private_dir"
 done
+
+rule='Edit(//tmp/{a,{b,c}}/**)'
+printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
+HOME="$fake_home" CLAUDE_CONFIG_DIR="$fake_home/.claude" test_rejection 'launcher rejects an unsupported inherited write pattern' \
+    "Cannot interpret inherited write rule '$rule' from $fake_home/.claude/settings.local.json: unsupported path pattern." \
+    "$run_id" --private-dir "$private_dir"
 
 for rule in 'Bash(dotnet run --project DeckFlow.CLI -- agent status:*)' 'Bash(dotnet run:*)' 'Bash(dotnet:*)' 'Bash(*)' 'Bash' 'Bash(dotnet run * status *)'; do
     printf '{"permissions":{"allow":["%s"]}}\n' "$rule" > "$fake_home/.claude/settings.local.json"
