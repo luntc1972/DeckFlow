@@ -4,6 +4,7 @@ using DeckFlow.Core.Knowledge.CardGrounding;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Normalization;
 using DeckFlow.Core.Parsing;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Models.CutLab;
@@ -1403,7 +1404,24 @@ internal sealed class CutLabPageService : ICutLabPageService
     /// <summary>Carries a deck entry's quantity, board role, and resolved Scryfall card through Cut Lab intake.</summary>
     private sealed record ResolvedCutLabEntry(DeckEntry Source, ScryfallCardData? Card)
     {
-        public string Name => Card?.Name ?? Source.Name;
+        public string Name
+        {
+            get
+            {
+                if (Card is not { } card)
+                {
+                    return Source.Name;
+                }
+
+                string sourceName = CutLabCardNames.Normalize(Source.Name);
+                // Why: pasted face names are accepted inputs and must stay in the pool and export.
+                return CutLabCardNames.Comparer.Equals(sourceName, CutLabCardNames.Normalize(card.Name))
+                    || OracleIdentity.Aliases(card.Name, card.CardFaces?.Select(face => face.Name).OfType<string>()).Contains(sourceName)
+                    ? Source.Name
+                    : card.Name;
+            }
+        }
+
         public int Quantity => Source.Quantity;
         public string TypeLine => Card?.TypeLine ?? string.Empty;
         public bool IsCommander => string.Equals(Source.Board, "commander", StringComparison.OrdinalIgnoreCase);

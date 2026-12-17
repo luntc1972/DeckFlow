@@ -3371,11 +3371,44 @@ public sealed class CutLabPageServiceTests
         Assert.Equal(5, Assert.Single(result.State.Pool, card => card.Name == OracleName).Quantity);
     }
 
-    private static async Task<CutLabProcessResult> ProcessFlavorNamePoolAsync(params DeckEntry[] additionalEntries)
+    [Fact]
+    public async Task ProcessAsync_DfcFrontFaceAndFlavorName_PreservesFrontFaceAndCanonicalizesFlavorName()
+    {
+        const string frontFaceName = "Malakir Rebirth";
+        const string fullName = "Malakir Rebirth // Malakir Mire";
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(
+            Spell(fullName, "Instant", manaCost: "{B}", cmc: 1),
+            Entry(frontFaceName, "mainboard"),
+            Entry(FlavorName, "mainboard"));
+
+        Assert.True(result.HasResult);
+        Assert.Contains(result.State!.Pool, card => card.Name == frontFaceName);
+        Assert.DoesNotContain(result.State.Pool, card => card.Name == fullName);
+        Assert.Contains(result.State.OriginalEntries, entry => entry.Name == frontFaceName);
+        Assert.DoesNotContain(result.State.OriginalEntries, entry => entry.Name == fullName);
+        Assert.Contains(result.State.Pool, card => card.Name == OracleName);
+        Assert.DoesNotContain(result.State.Pool, card => card.Name == FlavorName);
+        Assert.Contains(result.State.OriginalEntries, entry => entry.Name == OracleName);
+        Assert.DoesNotContain(result.State.OriginalEntries, entry => entry.Name == FlavorName);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("could not be looked up", StringComparison.Ordinal)
+            && warning.Contains(frontFaceName, StringComparison.Ordinal));
+    }
+
+    private static Task<CutLabProcessResult> ProcessFlavorNamePoolAsync(params DeckEntry[] additionalEntries)
+        => ProcessFlavorNamePoolAsync(null, additionalEntries);
+
+    private static async Task<CutLabProcessResult> ProcessFlavorNamePoolAsync(
+        ScryfallCard? additionalCard,
+        params DeckEntry[] additionalEntries)
     {
         var entries = BuildPoolEntries(nonCommanderCount: 100, commanderName: "Atraxa, Praetors' Voice");
         var cards = BuildResolvedCards(entries);
         cards.Add(Spell(OracleName, "Land", set: "ltr", collectorNumber: "357"));
+        if (additionalCard is not null)
+        {
+            cards.Add(additionalCard);
+        }
+
         entries.AddRange(additionalEntries);
         var resolver = new FakeResolver(cards) { FallbackAlias = (FlavorName, OracleName) };
         var cache = new CutLabResolvedCardCache();
