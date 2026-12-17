@@ -3410,7 +3410,7 @@ public sealed class CutLabPageServiceTests
         }
 
         entries.AddRange(additionalEntries);
-        var resolver = new FakeResolver(cards) { FallbackAlias = (FlavorName, OracleName) };
+        var resolver = new CountingNormalizerResolver(cards) { FallbackAlias = (FlavorName, OracleName) };
         var cache = new CutLabResolvedCardCache();
         var simulationService = new CutLabSimulationService(
             cache,
@@ -4690,8 +4690,6 @@ public sealed class CutLabPageServiceTests
 
     private sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
-        public (string RequestName, string OracleName)? FallbackAlias { get; init; }
-
         /// <summary>
         /// Mutable card list backing collection/fallback lookups -- settable so a test can add a
         /// previously-missing card between two <c>ProcessAsync</c> calls on the same service
@@ -4762,10 +4760,7 @@ public sealed class CutLabPageServiceTests
                 return Task.FromException<ScryfallCard?>(FallbackException);
             }
 
-            string name = FallbackAlias is { } alias && string.Equals(cardName, alias.RequestName, StringComparison.OrdinalIgnoreCase)
-                ? alias.OracleName
-                : cardName;
-            return Task.FromResult(Cards.FirstOrDefault(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase)));
+            return Task.FromResult(Cards.FirstOrDefault(card => string.Equals(card.Name, cardName, StringComparison.OrdinalIgnoreCase)));
         }
 
         public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
@@ -4777,6 +4772,8 @@ public sealed class CutLabPageServiceTests
 
     private sealed class CountingNormalizerResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
+        public (string RequestName, string OracleName)? FallbackAlias { get; init; }
+
         public int ExecuteCollectionCalls { get; private set; }
 
         public Dictionary<string, int> ResolveSingleCallsByName { get; } = new(StringComparer.Ordinal);
@@ -4799,7 +4796,10 @@ public sealed class CutLabPageServiceTests
 
         public Task<ScryfallCard?> ResolveSingleAsync(string cardName, CancellationToken cancellationToken)
         {
-            string normalizedName = DeckFlow.Core.Normalization.CardNormalizer.Normalize(cardName);
+            string name = FallbackAlias is { } alias && string.Equals(cardName, alias.RequestName, StringComparison.OrdinalIgnoreCase)
+                ? alias.OracleName
+                : cardName;
+            string normalizedName = DeckFlow.Core.Normalization.CardNormalizer.Normalize(name);
             ResolveSingleCallsByName[normalizedName] = ResolveSingleCallsByName.TryGetValue(normalizedName, out int count)
                 ? count + 1
                 : 1;
