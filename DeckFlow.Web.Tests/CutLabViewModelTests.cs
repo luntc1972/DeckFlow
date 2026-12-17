@@ -389,12 +389,27 @@ public sealed class CutLabViewModelTests
     {
         IReadOnlyList<CutLabFloorRowView> rows = BuildRows(
         [
-            CreateResolvedFloor("engines", bracketValue: 6, commanderValue: 9, defaultValue: 9, floor: 9, resolvedBracket: 4),
+            CreateResolvedFloor("engines", bracketValue: 6, commanderValue: 9, defaultValue: 9, floor: 9, resolvedBracket: 4) with { ApproximateOldRow = 4 },
             CreateResolvedFloor("payoffs", bracketValue: 6, commanderValue: null, defaultValue: 6, floor: 6, bracketWasFallback: true),
         ]);
 
-        Assert.Equal("Default for B4: 9", rows[0].SourceDetail);
+        Assert.Equal("Default for B4 (approximate, old B4 band): 9", rows[0].SourceDetail);
         Assert.Equal("Default: 6 — based on Focused", rows[1].SourceDetail);
+    }
+
+    [Theory]
+    [InlineData(1, "Focused", "Default: 4 — based on Focused")]
+    [InlineData(2, "Focused", "Default for B2: 4")]
+    [InlineData(3, "Focused", "Default for B3 (approximate, old B3 band): 5")]
+    [InlineData(4, "Focused", "Default for B4 (approximate, old B4 band): 7")]
+    [InlineData(5, "Focused", "Default for B5 (approximate, old B4 band): 7")]
+    [InlineData(5, "cEDH", "Default for B5: 9")]
+    public void BuildFloorRows_MappedTier_DisplaysDefaultSource(int tier, string playExperience, string expected)
+    {
+        var floors = CutLabFloorDefaults.ResolveDefaults(tier, playExperience, 3, [], null, null, null, []);
+        var rows = CutLabViewModel.BuildFloorRows(floors, new Dictionary<string, int>(), playExperience);
+
+        Assert.Equal(expected, Assert.Single(rows, row => row.RoleKey == "interaction-targeted").SourceDetail);
     }
 
     [Fact]

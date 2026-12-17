@@ -33,34 +33,24 @@ public static class CutLabFloorDefaults
     /// <summary>[ASSUMED] Fallback lands floor when no baseline row is available.</summary>
     public const int FallbackLands = 36;
 
-    /// <summary>Resolves the effective floor bracket from the declared bracket and play experience.</summary>
-    /// <param name="declaredBracket">User-declared bracket, when present.</param>
-    /// <param name="playExperience">User-declared play-experience string.</param>
-    /// <param name="wasFallback">True when the returned bracket was normalized or inferred instead of taken directly.</param>
-    /// <returns>The effective bracket used to derive floors.</returns>
-    public static int ResolveBracket(int? declaredBracket, string playExperience, out bool wasFallback)
+    /// <summary>Resolves the tier and cEDH intent independently from the declared bracket and play experience.</summary>
+    public static (int Tier, bool CedhIntent, bool WasFallback) ResolveBracket(int? declaredBracket, string playExperience)
     {
         ArgumentNullException.ThrowIfNull(playExperience);
 
-        if (declaredBracket is >= 2 and <= 5)
+        bool cedhIntent = string.Equals(playExperience, "cEDH", StringComparison.OrdinalIgnoreCase);
+        if (declaredBracket is >= 1 and <= 5)
         {
-            wasFallback = false;
-            return declaredBracket.Value;
+            return (declaredBracket.Value, cedhIntent, declaredBracket.Value == 1);
         }
 
-        if (declaredBracket == 1)
+        int tier = playExperience switch
         {
-            wasFallback = true;
-            return 2;
-        }
-
-        wasFallback = true;
-        return playExperience switch
-        {
-            _ when string.Equals(playExperience, "cEDH", StringComparison.OrdinalIgnoreCase) => 5,
+            _ when cedhIntent => 5,
             _ when string.Equals(playExperience, "Focused", StringComparison.OrdinalIgnoreCase) => 3,
             _ => 2,
         };
+        return (tier, cedhIntent, true);
     }
 
     /// <summary>Resolves all nine Cut Lab role floors in stable role order, merging in any user overrides.</summary>
@@ -91,8 +81,10 @@ public static class CutLabFloorDefaults
 
         IReadOnlyDictionary<string, int> planDeltas = ResolvePlanDeltas(planProfile);
 
-        int resolvedBracket = ResolveBracket(declaredBracket, playExperience, out bool bracketWasFallback);
-        int landsDefault = ResolveLandsDefault(resolvedBracket, commanderNames, baseline, cedhBaseline);
+        var (tier, cedhIntent, bracketWasFallback) = ResolveBracket(declaredBracket, playExperience);
+        var (oldBandRow, bandIsApproximate) = ManabaseBaselineRowMapper.Map(tier, cedhIntent, ManabaseBaselineScale.Old);
+        var landRow = ManabaseBaselineRowMapper.Map(tier, cedhIntent, baseline?.BracketScale ?? ManabaseBaselineScale.Old);
+        var (landsDefault, approximateLandRow) = ResolveLandsDefault(tier, cedhIntent, landRow, commanderNames, baseline, cedhBaseline);
         int rampDefault = ManabaseRampDrawBudgetCalculator.CalculateTargetRamp(commanderManaValue);
         // Why: The draw floor follows the Manabase draw band minimum (user decision 2026-11-12)
         // so both tools state one draw number; the old fixed-sum split had no citation.
@@ -109,7 +101,13 @@ public static class CutLabFloorDefaults
                 "lands" => landsDefault,
                 "ramp" => rampDefault,
                 "draw" => drawDefault,
-                _ => GetBracketBand(role, resolvedBracket),
+                _ => GetBracketBand(role, oldBandRow),
+            };
+            int? approximateOldRow = role switch
+            {
+                "lands" => approximateLandRow,
+                "ramp" or "draw" => null,
+                _ => bandIsApproximate ? oldBandRow : null,
             };
             int? commanderValue = null;
             // Why: lands is deliberately excluded because the Phase 2 Postgres arm measured distinct
@@ -141,7 +139,8 @@ public static class CutLabFloorDefaults
                 DefaultValue = effectiveDefault,
                 BracketValue = bracketValue,
                 CommanderValue = commanderValue,
-                ResolvedBracket = resolvedBracket,
+                ResolvedBracket = tier,
+                ApproximateOldRow = approximateOldRow,
                 BracketWasFallback = bracketWasFallback,
                 PlanDelta = planDelta,
             });
@@ -182,18 +181,10 @@ public static class CutLabFloorDefaults
         return resolved;
     }
 
-    /// <summary>Returns the default targeted-interaction floor for the requested bracket.</summary>
-    internal static int GetDefaultInteractionTargetedFloor(int bracket)
+    /// <summary>Returns the default targeted-interaction floor for the mapped old-scale row.</summary>
+    internal static int GetDefaultInteractionTargetedFloor(int oldBandRow)
     {
-        int normalizedBracket = bracket switch
-        {
-            <= 2 => 2,
-            3 => 3,
-            4 => 4,
-            _ => 5,
-        };
-
-        return normalizedBracket switch
+        return oldBandRow switch
         {
             2 => 4,
             3 => 5,
@@ -202,17 +193,9 @@ public static class CutLabFloorDefaults
         };
     }
 
-    internal static int GetDefaultInteractionMassFloor(int bracket)
+    internal static int GetDefaultInteractionMassFloor(int oldBandRow)
     {
-        int normalizedBracket = bracket switch
-        {
-            <= 2 => 2,
-            3 => 3,
-            4 => 4,
-            _ => 5,
-        };
-
-        return normalizedBracket switch
+        return oldBandRow switch
         {
             2 => 2,
             3 => 3,
@@ -223,32 +206,24 @@ public static class CutLabFloorDefaults
 
     /// <summary>[ASSUMED] Unsigned product constants for non-lands, non-ramp, non-draw role floors.</summary>
     /// <remarks>User-adjustable via FLOOR-02; chosen during planning and awaiting product sign-off.</remarks>
-    private static int GetBracketBand(string role, int bracket)
+    private static int GetBracketBand(string role, int oldBandRow)
     {
-        int normalizedBracket = bracket switch
-        {
-            <= 2 => 2,
-            3 => 3,
-            4 => 4,
-            _ => 5,
-        };
-
         return role switch
         {
             // Why: the split preserves the shipped interaction budget while biasing higher brackets toward targeted answers.
-            "interaction-targeted" => GetDefaultInteractionTargetedFloor(normalizedBracket),
+            "interaction-targeted" => GetDefaultInteractionTargetedFloor(oldBandRow),
             // Why: sweepers matter at every bracket, but the default demand flattens once decks optimize around narrower answers.
-            "interaction-mass" => GetDefaultInteractionMassFloor(normalizedBracket),
+            "interaction-mass" => GetDefaultInteractionMassFloor(oldBandRow),
             // Why: tutors are user-configurable but have no default demand.
             "tutor" => 0,
             // Why: protection scales with combo pressure but stays below interaction because it is narrower.
-            "protection" => normalizedBracket switch { 2 => 2, 3 => 3, 4 => 4, _ => 5 },
+            "protection" => oldBandRow switch { 2 => 2, 3 => 3, 4 => 4, _ => 5 },
             // Why: engine density rises through optimized play, then flattens because engines self-sustain.
-            "engines" => normalizedBracket switch { 2 => 4, 3 => 5, 4 => 6, _ => 6 },
+            "engines" => oldBandRow switch { 2 => 4, 3 => 5, 4 => 6, _ => 6 },
             // Why: payoffs track engines so plans have enough closers without overloading dead finishers.
-            "payoffs" => normalizedBracket switch { 2 => 4, 3 => 5, 4 => 6, _ => 6 },
+            "payoffs" => oldBandRow switch { 2 => 4, 3 => 5, 4 => 6, _ => 6 },
             // Why: most decks need only a small number of true wins even as optimization increases.
-            "wincons" => normalizedBracket switch { 2 => 2, 3 => 2, 4 => 3, _ => 3 },
+            "wincons" => oldBandRow switch { 2 => 2, 3 => 2, 4 => 3, _ => 3 },
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unsupported Cut Lab role key."),
         };
     }
@@ -269,23 +244,26 @@ public static class CutLabFloorDefaults
         return overrides;
     }
 
-    private static int ResolveLandsDefault(
-        int resolvedBracket,
+    private static (int Value, int? ApproximateOldRow) ResolveLandsDefault(
+        int tier,
+        bool cedhIntent,
+        (int Row, bool IsApproximate) landRow,
         IReadOnlyList<string> commanderNames,
         IManabaseBaselineProvider? baseline,
         ICedhLandBaselineProvider? cedhBaseline)
     {
-        if (resolvedBracket == 5
+        if (tier == 5
+            && cedhIntent
             && cedhBaseline is not null
             && cedhBaseline.TryGetBaseline(commanderNames, out double mean, out _, out _, out _))
         {
-            return (int)Math.Round(mean);
+            return ((int)Math.Round(mean), null);
         }
 
-        ManabaseBracketBaseline? row = baseline?.TryGetBracketBaseline(resolvedBracket);
+        ManabaseBracketBaseline? row = baseline?.TryGetBracketBaseline(landRow.Row);
         return row is null
-            ? FallbackLands
-            : (int)Math.Round(row.AvgLands);
+            ? (FallbackLands, null)
+            : ((int)Math.Round(row.AvgLands), landRow.IsApproximate ? landRow.Row : null);
     }
 }
 
@@ -310,10 +288,13 @@ public sealed record CutLabResolvedFloor
     /// <summary>Freshly derived commander-specific floor when one matched; otherwise null.</summary>
     public int? CommanderValue { get; init; }
 
-    /// <summary>Bracket that actually drove the resolved default values.</summary>
+    /// <summary>Tier used to resolve the default values.</summary>
     public int ResolvedBracket { get; init; }
 
-    /// <summary>True when the bracket was derived or normalized instead of taken directly from a 2-5 declaration.</summary>
+    /// <summary>Old-scale row used as an approximation for this floor, if any.</summary>
+    public int? ApproximateOldRow { get; init; }
+
+    /// <summary>True for tier 1 or a tier inferred from play experience.</summary>
     public bool BracketWasFallback { get; init; }
 
     /// <summary>Strategy-plan raise applied after bracket and commander default resolution.</summary>

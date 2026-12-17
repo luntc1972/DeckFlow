@@ -1,3 +1,4 @@
+using DeckFlow.Core.Manabase;
 using DeckFlow.Web.Models.CutLab;
 
 namespace DeckFlow.Web.Services.CutLab;
@@ -149,9 +150,10 @@ public static class CutLabFloorRules
         }
 
         int? declaredBracket = bracketOverride ?? state.Intent.Bracket;
-        int resolvedBracket = CutLabFloorDefaults.ResolveBracket(declaredBracket, state.Intent.PlayExperience, out _);
-        int targetedDefault = CutLabFloorDefaults.GetDefaultInteractionTargetedFloor(resolvedBracket);
-        int massDefault = CutLabFloorDefaults.GetDefaultInteractionMassFloor(resolvedBracket);
+        var (tier, cedhIntent, _) = CutLabFloorDefaults.ResolveBracket(declaredBracket, state.Intent.PlayExperience);
+        var (oldBandRow, _) = ManabaseBaselineRowMapper.Map(tier, cedhIntent, ManabaseBaselineScale.Old);
+        int targetedDefault = CutLabFloorDefaults.GetDefaultInteractionTargetedFloor(oldBandRow);
+        int massDefault = CutLabFloorDefaults.GetDefaultInteractionMassFloor(oldBandRow);
         int totalDefault = targetedDefault + massDefault;
         int migratedTargeted = (int)Math.Round((double)legacyInteraction.Floor * targetedDefault / totalDefault, MidpointRounding.AwayFromZero);
         int migratedMass = legacyInteraction.Floor - migratedTargeted;

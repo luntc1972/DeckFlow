@@ -199,9 +199,12 @@ public sealed record CutLabResolvedFloorDto
                 PlanDelta = floor.PlanDelta,
                 IsUserSet = floor.IsUserSet,
                 SourceLabel = sourceLabel,
-                SourceDetail = floor.BracketWasFallback
-                    ? $"Default: {floor.DefaultValue} — based on {FallbackSource(playExperience)}"
-                    : $"Default for B{floor.ResolvedBracket}: {floor.DefaultValue}",
+                SourceDetail = floor switch
+                {
+                    { ApproximateOldRow: int row } => $"Default for B{floor.ResolvedBracket} (approximate, old B{row} band): {floor.DefaultValue}",
+                    { BracketWasFallback: true } => $"Default: {floor.DefaultValue} — based on {FallbackSource(playExperience)}",
+                    _ => $"Default for B{floor.ResolvedBracket}: {floor.DefaultValue}",
+                },
             };
         }).ToArray();
 

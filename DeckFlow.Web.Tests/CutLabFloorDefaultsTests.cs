@@ -61,16 +61,8 @@ public sealed class CutLabFloorDefaultsTests
     [Fact]
     public void ResolveBracket_BracketOneAndDerivedCedh_UseDocumentedFallbacks()
     {
-        bool b1WasFallback;
-        bool cedhWasFallback;
-
-        var resolvedB1 = CutLabFloorDefaults.ResolveBracket(1, "Casual", out b1WasFallback);
-        var resolvedCedh = CutLabFloorDefaults.ResolveBracket(null, "cEDH", out cedhWasFallback);
-
-        Assert.Equal(2, resolvedB1);
-        Assert.True(b1WasFallback);
-        Assert.Equal(5, resolvedCedh);
-        Assert.True(cedhWasFallback);
+        Assert.Equal((1, false, true), CutLabFloorDefaults.ResolveBracket(1, "Casual"));
+        Assert.Equal((5, true, true), CutLabFloorDefaults.ResolveBracket(null, "cEDH"));
     }
 
     [Theory]
@@ -79,10 +71,7 @@ public sealed class CutLabFloorDefaultsTests
     [InlineData("Anything else", 2)]
     public void ResolveBracket_MissingBracket_MapsPlayExperienceToExpectedBracket(string playExperience, int expectedBracket)
     {
-        var resolved = CutLabFloorDefaults.ResolveBracket(null, playExperience, out var wasFallback);
-
-        Assert.Equal(expectedBracket, resolved);
-        Assert.True(wasFallback);
+        Assert.Equal((expectedBracket, false, true), CutLabFloorDefaults.ResolveBracket(null, playExperience));
     }
 
     [Fact]
@@ -98,15 +87,16 @@ public sealed class CutLabFloorDefaultsTests
             roleFloorBaseline: null,
             priorFloors: []);
 
-        Assert.All(resolved, floor => Assert.Equal(2, floor.ResolvedBracket));
+        Assert.All(resolved, floor => Assert.Equal(1, floor.ResolvedBracket));
         Assert.All(resolved, floor => Assert.True(floor.BracketWasFallback));
-        AssertFloor(resolved[0], "lands", 36, false, 36, 36, null, 2, true);
-        AssertFloor(resolved[3], "interaction-targeted", 4, false, 4, 4, null, 2, true);
-        AssertFloor(resolved[4], "interaction-mass", 2, false, 2, 2, null, 2, true);
-        AssertFloor(resolved[5], "protection", 2, false, 2, 2, null, 2, true);
-        AssertFloor(resolved[6], "engines", 4, false, 4, 4, null, 2, true);
-        AssertFloor(resolved[7], "payoffs", 4, false, 4, 4, null, 2, true);
-        AssertFloor(resolved[8], "wincons", 2, false, 2, 2, null, 2, true);
+        Assert.All(resolved, floor => Assert.Null(floor.ApproximateOldRow));
+        AssertFloor(resolved[0], "lands", 36, false, 36, 36, null, 1, true);
+        AssertFloor(resolved[3], "interaction-targeted", 4, false, 4, 4, null, 1, true);
+        AssertFloor(resolved[4], "interaction-mass", 2, false, 2, 2, null, 1, true);
+        AssertFloor(resolved[5], "protection", 2, false, 2, 2, null, 1, true);
+        AssertFloor(resolved[6], "engines", 4, false, 4, 4, null, 1, true);
+        AssertFloor(resolved[7], "payoffs", 4, false, 4, 4, null, 1, true);
+        AssertFloor(resolved[8], "wincons", 2, false, 2, 2, null, 1, true);
     }
 
     [Fact]
@@ -123,6 +113,8 @@ public sealed class CutLabFloorDefaultsTests
             priorFloors: []);
 
         AssertFloor(resolved[0], "lands", 30, false, 30, 30, null, 5, false);
+        AssertFloor(resolved[3], "interaction-targeted", 9, false, 9, 9, null, 5, false);
+        Assert.All(resolved, floor => Assert.Null(floor.ApproximateOldRow));
     }
 
     [Fact]
@@ -139,6 +131,49 @@ public sealed class CutLabFloorDefaultsTests
             priorFloors: []);
 
         AssertFloor(resolved[0], "lands", 31, false, 31, 31, null, 5, false);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void ResolveBracket_DeclaredTierAndCedhExperience_ResolvesTierAndIntentIndependently(int tier)
+    {
+        Assert.Equal((tier, true, false), CutLabFloorDefaults.ResolveBracket(tier, "cEDH"));
+    }
+
+    [Fact]
+    public void ResolveDefaults_TierFourWithCedhIntent_MatchesPlainTierFour()
+    {
+        var baseline = new FakeBaselineProvider(new ManabaseBracketBaseline { Bracket = 4, AvgLands = 35 });
+        var cedhBaseline = new FakeCedhBaselineProvider(mean: 29.6);
+        var plainFloors = CutLabFloorDefaults.ResolveDefaults(4, "Focused", 3, ["Tymna the Weaver"], baseline, cedhBaseline, null, []);
+        var cedhFloors = CutLabFloorDefaults.ResolveDefaults(4, "cEDH", 3, ["Tymna the Weaver"], baseline, cedhBaseline, null, []);
+
+        Assert.Equal(plainFloors.ToArray(), cedhFloors.ToArray());
+    }
+
+    [Theory]
+    [InlineData(ManabaseBaselineScale.Old, 35, 4)]
+    [InlineData(ManabaseBaselineScale.December2026, 32, null)]
+    public void ResolveDefaults_TierFiveWithoutCedhIntent_UsesOldFourBandAndLandRowByScale(
+        ManabaseBaselineScale scale, int expectedLands, int? approximateLandRow)
+    {
+        var baseline = new FakeBaselineProvider(
+            new ManabaseBracketBaseline { Bracket = 4, AvgLands = 35 },
+            new ManabaseBracketBaseline { Bracket = 5, AvgLands = 32 })
+        {
+            BracketScale = scale
+        };
+        var cedhBaseline = new FakeCedhBaselineProvider(mean: 29.6);
+
+        var floors = CutLabFloorDefaults.ResolveDefaults(5, "Focused", 3, ["Tymna the Weaver"], baseline, cedhBaseline, null, []);
+
+        var lands = Assert.Single(floors, floor => floor.Role == "lands");
+        Assert.Equal(expectedLands, lands.DefaultValue);
+        Assert.Equal(approximateLandRow, lands.ApproximateOldRow);
+        var targeted = Assert.Single(floors, floor => floor.Role == "interaction-targeted");
+        Assert.Equal(7, targeted.DefaultValue);
+        Assert.Equal(4, targeted.ApproximateOldRow);
     }
 
     [Fact]
@@ -480,7 +515,7 @@ public sealed class CutLabFloorDefaultsTests
 
     private sealed class FakeBaselineProvider(params ManabaseBracketBaseline[] rows) : IManabaseBaselineProvider
     {
-        public ManabaseBaselineScale BracketScale => ManabaseBaselineScale.Old;
+        public ManabaseBaselineScale BracketScale { get; init; } = ManabaseBaselineScale.Old;
 
         private readonly IReadOnlyDictionary<int, ManabaseBracketBaseline> _rows = rows.ToDictionary(row => row.Bracket);
 
