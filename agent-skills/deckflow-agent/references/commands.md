@@ -127,6 +127,7 @@ The domain identifiers come from `DeckFlow.Core/Agent/AgentErrorCode.cs`. The CL
 | --- | --- |
 | `MalformedInput`, `InvalidRunInput`, `InvalidChangeSet`, `ObservationUnsupported` | Check syntax, shape, or the supported tool before retrying. |
 | `StaleRevision`, `RevisionNotFound`, `RevisionPreviewNotFound`, `RevisionNotComparable` | Refresh status and use the revision IDs allowed by the command. Reassess before submitting a replacement. |
+| `LineageDepthExceeded` | The sealed `analyze.maxLineageDepth` does not allow a child of this base. The rejected preview costs one Proposal. Try a shallower stored version if time and Proposals remain. |
 | `ImportNotAuthorized` | Have the user authorize the exact input bytes for this run. |
 | `UnresolvedImportName`, `ImportCommanderMismatch` | Verify canonical names and the sealed commander set before asking the user to authorize revised input. |
 | `BudgetExhausted` | Check the operation’s counter in `status`. Use commands with remaining capacity. |
