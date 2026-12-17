@@ -89,6 +89,9 @@ public sealed class ConfigurationAnalysisService : IConfigurationAnalysisService
             GameChangers = facts.GameChangers.Select(static card => card.Name).ToArray(),
             GameChangerCount = facts.GameChangers.Count,
             PermanentFastManaGameChangerCount = facts.GameChangers.Count(static card => card.Category == CommanderGameChangerCategory.PermanentFastMana),
+            GameChangerCategoryCounts = facts.GameChangers
+                .GroupBy(static card => card.Category)
+                .ToDictionary(static group => group.Key.ToString(), static group => group.Count(), StringComparer.Ordinal),
             MassLandDenialCards = facts.MassLandDenialCards,
             ExtraTurnCards = facts.ExtraTurnCards,
             ComboEvidenceStatus = facts.ComboEvidence.Status.ToString(),

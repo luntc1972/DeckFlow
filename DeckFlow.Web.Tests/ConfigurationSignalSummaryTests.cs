@@ -44,6 +44,25 @@ public sealed class ConfigurationSignalSummaryTests
     }
 
     [Fact]
+    public async Task AnalyzeAsync_GameChangersInTwoCategories_ProjectsCategoryCountsThatSumToTotal()
+    {
+        var service = CreateService(
+            new FakeManabaseAnalysisService(),
+            [Entry("Commander")],
+            [Entry("Cyclonic Rift"), Entry("Force of Will"), Entry("Mana Vault")]);
+
+        var result = await service.AnalyzeAsync(Request());
+
+        var signals = Assert.IsType<ConfigurationSignalSummary>(result.Value!.Signals);
+        Assert.Equal(2, signals.GameChangerCategoryCounts.Count);
+        Assert.Equal(2, signals.GameChangerCategoryCounts[nameof(CommanderGameChangerCategory.Disruption)]);
+        Assert.Equal(1, signals.GameChangerCategoryCounts[nameof(CommanderGameChangerCategory.PermanentFastMana)]);
+        Assert.Equal(1, signals.PermanentFastManaGameChangerCount);
+        Assert.Equal(3, signals.GameChangerCount);
+        Assert.Equal(signals.GameChangerCount, signals.GameChangerCategoryCounts.Values.Sum());
+    }
+
+    [Fact]
     public async Task AnalyzeAsync_NoRulesetSignals_ProjectsProvisionalBracketTwoAndCallsManabaseOncePerInvocation()
     {
         var manabase = new FakeManabaseAnalysisService();
@@ -55,6 +74,7 @@ public sealed class ConfigurationSignalSummaryTests
 
         Assert.Equal(2, Assert.IsType<ConfigurationSignalSummary>(first.Value!.Signals).BracketNumber);
         var signals = Assert.IsType<ConfigurationSignalSummary>(second.Value!.Signals);
+        Assert.Empty(signals.GameChangerCategoryCounts);
         Assert.Equal(nameof(CommanderComboEvidenceStatus.Unavailable), signals.ComboEvidenceStatus);
         Assert.True(signals.IsProvisional);
         Assert.Empty(signals.FloorReasonCodes);

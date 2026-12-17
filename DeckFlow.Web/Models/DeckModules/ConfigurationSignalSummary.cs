@@ -30,6 +30,9 @@ public sealed record ConfigurationSignalSummary
     /// <summary>Gets the number of detected Permanent Fast Mana Game Changers.</summary>
     public required int PermanentFastManaGameChangerCount { get; init; }
 
+    /// <summary>Gets the number of detected Game Changers by ruleset category name.</summary>
+    public IReadOnlyDictionary<string, int> GameChangerCategoryCounts { get; init; } = new Dictionary<string, int>();
+
     /// <summary>Gets catalogued mass-land-denial cards detected in the active deck.</summary>
     public IReadOnlyList<string> MassLandDenialCards { get; init; } = Array.Empty<string>();
 
