@@ -37,12 +37,6 @@ public static class CommanderBracketCatalog
         return Options.FirstOrDefault(option => option.Number == number);
     }
 
-    /// <summary>Returns whether the current bracket name resolves to tier five for interim cEDH behavior.</summary>
-    public static bool TierFiveMeansCedh(string? bracketValue)
-    {
-        return Find(bracketValue)?.Number == 5;
-    }
-
     private static IReadOnlyList<CommanderBracketOption> LoadOptions()
     {
         // Why: This static catalog has no DI, and the ruleset provider returns the same embedded ruleset.

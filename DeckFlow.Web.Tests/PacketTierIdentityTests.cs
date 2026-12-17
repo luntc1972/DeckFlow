@@ -212,6 +212,30 @@ public sealed class PacketTierIdentityTests
         Assert.False(restore.CedhIntent);
     }
 
+    [Theory]
+    [InlineData("cEDH", "", true)]
+    [InlineData("cEDH", "cedh_intent: false\n", false)]
+    [InlineData("Unlimited", "cedh_intent: true\n", true)]
+    [InlineData("Unlimited", "", false)]
+    [InlineData("5", "", false)]
+    public void LoadPrimerFromZip_TierFiveContext_RestoresExplicitOrLegacyIntent(
+        string bracket, string intentLine, bool expectedIntent)
+    {
+        using var zip = CreateContextZip(PrimerRequestContextEntry, $"target_commander_bracket: {bracket}\n{intentLine}");
+        var request = new DeckPrimerRequest();
+
+        var restore = PacketArtifactStore.LoadPrimerFromZip(zip, request);
+
+        Assert.Equal("Unlimited", request.TargetCommanderBracket);
+        Assert.Equal(5, request.TargetCommanderBracketTier);
+        Assert.Equal(expectedIntent, request.CedhIntent);
+        Assert.Equal(expectedIntent, restore.CedhIntent);
+        if (bracket == "cEDH")
+        {
+            Assert.Equal("This packet's old cEDH target is now Unlimited (Bracket 5).", restore.BracketNotice);
+        }
+    }
+
     private static MemoryStream CreateContextZip(string entryName, string text)
     {
         var stream = new MemoryStream();

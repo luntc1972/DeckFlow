@@ -60,7 +60,7 @@ internal sealed class ClaudePrimerPromptVariant : IPrimerPromptVariant
         builder.AppendLine("</evidence_rules>");
         builder.AppendLine();
         builder.AppendLine("<matchup_targets>");
-        AppendMatchupBlock(builder, top16Entries, bracketNumber);
+        AppendMatchupBlock(builder, top16Entries, bracketNumber == 5 && request.CedhIntent);
         builder.AppendLine("</matchup_targets>");
         builder.AppendLine();
         builder.AppendLine("<grounded_combos>");
@@ -114,9 +114,9 @@ internal sealed class ClaudePrimerPromptVariant : IPrimerPromptVariant
         return builder.ToString().TrimEnd();
     }
 
-    private static void AppendMatchupBlock(StringBuilder builder, IReadOnlyList<EdhTop16Entry>? top16Entries, int bracketNumber)
+    private static void AppendMatchupBlock(StringBuilder builder, IReadOnlyList<EdhTop16Entry>? top16Entries, bool isCedh)
     {
-        if (bracketNumber == 5 && top16Entries is { Count: > 0 })
+        if (isCedh && top16Entries is { Count: > 0 })
         {
             builder.AppendLine("Use these named cEDH archetypes when discussing matchup posture and mulligan pressure:");
             foreach (var entry in top16Entries)

@@ -648,7 +648,7 @@ internal static class PacketArtifactStore
         string? targetCommanderBracket = null;
         int? targetCommanderBracketTier = null;
         string? commanderRulesetId = null;
-        var cedhIntent = false;
+        bool? storedCedhIntent = null;
         string? targetAiPlatform = null;
         PrimerOutputStyle? primerStyle = null;
 
@@ -675,7 +675,7 @@ internal static class PacketArtifactStore
 
             if (line.StartsWith("cedh_intent:", StringComparison.Ordinal))
             {
-                cedhIntent = RequestContextParser.ParseBool(line["cedh_intent:".Length..]) ?? false;
+                storedCedhIntent = RequestContextParser.ParseBool(line["cedh_intent:".Length..]) ?? false;
                 continue;
             }
 
@@ -726,6 +726,7 @@ internal static class PacketArtifactStore
         }
 
         request.CommanderRulesetId = commanderRulesetId;
+        var cedhIntent = storedCedhIntent ?? (tier?.Number == 5 && PacketBracketResolver.IsLegacyCedhName(targetCommanderBracket));
         request.CedhIntent = cedhIntent;
 
         if (!string.IsNullOrWhiteSpace(targetAiPlatform))

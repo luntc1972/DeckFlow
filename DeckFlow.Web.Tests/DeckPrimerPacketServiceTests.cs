@@ -166,8 +166,10 @@ public sealed class DeckPrimerPacketServiceTests
         Assert.DoesNotContain("CATEGORY_DISTRIBUTION:", prompt);
     }
 
-    [Fact]
-    public async Task Bracket5_RoutesPerSpikeVerdict()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuildAsync_TierFive_GatesCedhSectionsAndTop16ByIntent(bool cedhIntent)
     {
         var callCount = 0;
         var service = CreateService(
@@ -178,11 +180,15 @@ public sealed class DeckPrimerPacketServiceTests
             ],
             onTopArchetypesRequested: () => callCount++);
 
-        var result = await service.BuildAsync(CreateRequest("Unlimited"));
+        var request = CreateRequest("Unlimited");
+        request.CedhIntent = cedhIntent;
+        request.SelectedSectionIds = ["commander-identity", "cedh-meta-macro-matchups"];
+        var result = await service.BuildAsync(request);
 
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
-        Assert.Equal(1, callCount);
-        Assert.Contains("TOP16: Kraum / Tymna, Kinnan", prompt);
+        Assert.Equal(cedhIntent ? 1 : 0, callCount);
+        Assert.Contains(cedhIntent ? "TOP16: Kraum / Tymna, Kinnan" : "TOP16: (none)", prompt);
+        Assert.Equal(cedhIntent, prompt.Contains("cedh-meta-macro-matchups", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -219,10 +225,11 @@ public sealed class DeckPrimerPacketServiceTests
     }
 
     [Fact]
-    public async Task FullCedhStyle_AtCedhBracket_ForcesCedhPresetSections_AndPreservesStyle()
+    public async Task BuildAsync_TierFiveWithIntent_PreservesFullCedhStyleAndForcesPreset()
     {
         var service = CreateService();
         var request = CreateRequest("Unlimited");
+        request.CedhIntent = true;
         request.PrimerStyle = PrimerOutputStyle.FullCedh;
         request.SelectedSectionIds =
         [
@@ -230,6 +237,7 @@ public sealed class DeckPrimerPacketServiceTests
             "mulligan-principles"
         ];
         var secondRequest = CreateRequest("Unlimited");
+        secondRequest.CedhIntent = true;
         secondRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
         secondRequest.SelectedSectionIds =
         [
@@ -241,7 +249,7 @@ public sealed class DeckPrimerPacketServiceTests
         var secondCacheKey = await service.TryComputeCacheKeyAsync(secondRequest, CancellationToken.None);
         var result = await service.BuildAsync(request);
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
-        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("Unlimited");
+        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("Unlimited", cedhIntent: true);
 
         Assert.NotNull(cacheKey);
         Assert.Equal(cacheKey, secondCacheKey);
@@ -254,18 +262,22 @@ public sealed class DeckPrimerPacketServiceTests
         Assert.Contains($"SECTIONS: {string.Join(", ", expectedSections)}", prompt);
     }
 
-    [Fact]
-    public async Task FullCedhStyle_OutsideCedhBracket_FallsBackToMoxfieldRich_WithoutForcedSections()
+    [Theory]
+    [InlineData("High-Power", true)]
+    [InlineData("Unlimited", false)]
+    public async Task BuildAsync_WithoutEffectiveIntent_FallsBackFromFullCedhStyle(string bracket, bool cedhIntent)
     {
         var service = CreateService();
-        var request = CreateRequest("High-Power");
+        var request = CreateRequest(bracket);
+        request.CedhIntent = cedhIntent;
         request.PrimerStyle = PrimerOutputStyle.FullCedh;
         request.SelectedSectionIds =
         [
             "verified-combos",
             "budget-cut-ladder"
         ];
-        var secondRequest = CreateRequest("High-Power");
+        var secondRequest = CreateRequest(bracket);
+        secondRequest.CedhIntent = cedhIntent;
         secondRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
         secondRequest.SelectedSectionIds =
         [
@@ -294,6 +306,7 @@ public sealed class DeckPrimerPacketServiceTests
     {
         var legacyRequest = CreateRequest(legacyName);
         var currentRequest = CreateRequest(currentName);
+        currentRequest.CedhIntent = tier == 5;
         legacyRequest.PrimerStyle = currentRequest.PrimerStyle = PrimerOutputStyle.FullCedh;
         legacyRequest.SelectedSectionIds = currentRequest.SelectedSectionIds =
         [
@@ -313,12 +326,28 @@ public sealed class DeckPrimerPacketServiceTests
         Assert.Equal(currentResult.RequestContextText, legacyResult.RequestContextText);
         Assert.Contains($"target_commander_bracket_tier: {tier}", legacyResult.RequestContextText);
         Assert.Equal(expectedStyle, legacyRequest.PrimerStyle);
+        Assert.Equal(tier == 5, legacyRequest.CedhIntent);
         Assert.Contains(expectedSectionText, prompt);
 
         var legacyCacheKey = await legacyService.TryComputeCacheKeyAsync(legacyRequest, CancellationToken.None);
         var currentCacheKey = await currentService.TryComputeCacheKeyAsync(currentRequest, CancellationToken.None);
         Assert.NotNull(legacyCacheKey);
         Assert.Equal(currentCacheKey, legacyCacheKey);
+    }
+
+    [Fact]
+    public async Task TryComputeCacheKeyAsync_WhenOnlyCedhIntentDiffers_ReturnsDifferentKeys()
+    {
+        var service = CreateService();
+        var request = CreateRequest("Unlimited");
+        request.SelectedSectionIds = ["commander-identity"];
+        var withoutIntent = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+        request.CedhIntent = true;
+        var withIntent = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+
+        Assert.NotNull(withoutIntent);
+        Assert.NotNull(withIntent);
+        Assert.NotEqual(withoutIntent, withIntent);
     }
 
     [Fact]
@@ -338,7 +367,7 @@ public sealed class DeckPrimerPacketServiceTests
 
         var result = await service.BuildAsync(request);
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
-        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("Unlimited");
+        var expectedSections = PrimerSectionCatalog.GetPresetForBracket("Unlimited", cedhIntent: true);
 
         Assert.NotNull(cacheKey);
         Assert.Equal(tierFiveCacheKey, cacheKey);

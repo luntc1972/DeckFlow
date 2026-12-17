@@ -291,7 +291,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return null;
         }
 
-        var primerOptions = NormalizePrimerOptions(request, bracket.Value);
+        var primerOptions = NormalizePrimerOptions(request, bracket);
         request.PrimerStyle = primerOptions.EffectiveStyle;
 
         var selectedSectionIds = primerOptions.SelectedSectionIds;
@@ -300,6 +300,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             Commander: commanderName,
             NormalizedDeckSource: BuildCanonicalDeckSourceText(entries),
             TargetBracket: bracket.Value,
+            CedhIntent: request.CedhIntent,
             PrimerStyle: request.PrimerStyle,
             SelectedSectionIds: selectedSectionIds,
             GeminiEnabled: _aiPlatformOptions.GeminiEnabled);
@@ -330,7 +331,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return cached;
         }
 
-        var primerOptions = NormalizePrimerOptions(request, bracket.Value);
+        var primerOptions = NormalizePrimerOptions(request, bracket);
         request.PrimerStyle = primerOptions.EffectiveStyle;
 
         var selectedSectionIds = primerOptions.SelectedSectionIds;
@@ -396,7 +397,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         timings.Add(("Category knowledge", categoryStopwatch.ElapsedMilliseconds, categoryDistribution is null ? "0 rows" : "grounded counts"));
 
         IReadOnlyList<EdhTop16Entry>? top16Entries = null;
-        if (CommanderBracketCatalog.TierFiveMeansCedh(bracket.Value)
+        if (bracket.Number == 5 && request.CedhIntent
             && string.Equals(CedhArchetypeVerdict, "meta-query-available", StringComparison.Ordinal))
         {
             var top16Stopwatch = Stopwatch.StartNew();
@@ -749,20 +750,28 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         var bracketReference = request.TargetCommanderBracketTier?.ToString(CultureInfo.InvariantCulture)
             ?? request.TargetCommanderBracket;
         var tierParser = new CommanderTierReferenceParser(_rulesetProvider.Ruleset);
-        return tierParser.TryParse(bracketReference, out var tier, out _)
-            ? CommanderBracketCatalog.FindByNumber(tier.Number)
-            : null;
+        if (!tierParser.TryParse(bracketReference, out var tier, out _))
+        {
+            return null;
+        }
+
+        if (tier.Number == 5 && PacketBracketResolver.IsLegacyCedhName(request.TargetCommanderBracket))
+        {
+            request.CedhIntent = true;
+        }
+
+        return CommanderBracketCatalog.FindByNumber(tier.Number);
     }
 
-    private static PrimerPromptOptions NormalizePrimerOptions(DeckPrimerRequest request, string bracketValue)
+    private static PrimerPromptOptions NormalizePrimerOptions(DeckPrimerRequest request, CommanderBracketOption bracket)
     {
-        var isCedh = CommanderBracketCatalog.TierFiveMeansCedh(bracketValue);
+        var isCedh = bracket.Number == 5 && request.CedhIntent;
         var effectiveStyle = request.PrimerStyle == PrimerOutputStyle.FullCedh && !isCedh
             ? PrimerOutputStyle.MoxfieldRich
             : request.PrimerStyle;
         var selectedSectionIds = effectiveStyle == PrimerOutputStyle.FullCedh && isCedh
-            ? PrimerSectionCatalog.GetPresetForBracket(bracketValue)
-            : PrimerSectionCatalog.NormalizeSelections(request.SelectedSectionIds, bracketValue);
+            ? PrimerSectionCatalog.GetPresetForBracket(bracket.Value, request.CedhIntent)
+            : PrimerSectionCatalog.NormalizeSelections(request.SelectedSectionIds, bracket.Value, request.CedhIntent);
 
         return new PrimerPromptOptions(effectiveStyle, selectedSectionIds);
     }
@@ -901,6 +910,7 @@ internal sealed record PrimerCacheInputs(
     string Commander,
     string NormalizedDeckSource,
     string TargetBracket,
+    bool CedhIntent,
     PrimerOutputStyle PrimerStyle,
     IReadOnlyList<string> SelectedSectionIds,
     bool GeminiEnabled);

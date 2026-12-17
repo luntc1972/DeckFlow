@@ -37,31 +37,47 @@ public sealed class PrimerSectionCatalogTests
     }
 
     [Fact]
-    public void GetPreset_Cedh_IncludesCedhOnly_ExcludesCasualOnly()
+    public void GetPresetForBracket_TierFiveWithIntent_IncludesEveryAvailableSection()
     {
-        var preset = PrimerSectionCatalog.GetPresetForBracket("Unlimited");
+        var preset = PrimerSectionCatalog.GetPresetForBracket("Unlimited", cedhIntent: true);
 
-        Assert.All(PrimerSectionCatalog.CedhOnlySectionIds, id => Assert.Contains(id, preset));
+        Assert.Equal(
+            PrimerSectionCatalog.AllSections.Where(section => !PrimerSectionCatalog.CasualOnlySectionIds.Contains(section.Id)).Select(section => section.Id),
+            preset);
         Assert.All(PrimerSectionCatalog.CasualOnlySectionIds, id => Assert.DoesNotContain(id, preset));
     }
 
     [Fact]
     public void GetPreset_Casual_ExcludesCedhOnly()
     {
-        var preset = PrimerSectionCatalog.GetPresetForBracket("Battlecruiser");
+        var preset = PrimerSectionCatalog.GetPresetForBracket("Battlecruiser", cedhIntent: false);
 
         Assert.All(PrimerSectionCatalog.CedhOnlySectionIds, id => Assert.DoesNotContain(id, preset));
     }
 
-    [Fact]
-    public void Normalize_StripsCedhOnly_ForCasualBracket()
+    [Theory]
+    [InlineData("Unlimited", false)]
+    [InlineData("High-Power", true)]
+    public void GetPresetForBracket_WithoutEffectiveIntent_UsesTierFourPreset(string bracket, bool cedhIntent)
+    {
+        Assert.Equal(
+            PrimerSectionCatalog.GetPresetForBracket("High-Power", cedhIntent: false),
+            PrimerSectionCatalog.GetPresetForBracket(bracket, cedhIntent));
+    }
+
+    [Theory]
+    [InlineData("Battlecruiser", false, false)]
+    [InlineData("Unlimited", false, false)]
+    [InlineData("Unlimited", true, true)]
+    public void NormalizeSelections_WithCedhOnlySection_KeepsItOnlyWithEffectiveIntent(string bracket, bool cedhIntent, bool expected)
     {
         var cedhOnlyId = PrimerSectionCatalog.CedhOnlySectionIds.First();
         var commonId = PrimerSectionCatalog.AllSections.First(section => !PrimerSectionCatalog.CedhOnlySectionIds.Contains(section.Id) && !PrimerSectionCatalog.CasualOnlySectionIds.Contains(section.Id)).Id;
 
-        var normalized = PrimerSectionCatalog.NormalizeSelections([cedhOnlyId, commonId], "Battlecruiser");
+        var normalized = PrimerSectionCatalog.NormalizeSelections([cedhOnlyId, commonId], bracket, cedhIntent);
 
-        Assert.Equal([commonId], normalized);
+        Assert.Contains(commonId, normalized);
+        Assert.Equal(expected, normalized.Contains(cedhOnlyId));
     }
 
     [Fact]
@@ -70,7 +86,7 @@ public sealed class PrimerSectionCatalogTests
         var casualOnlyId = PrimerSectionCatalog.CasualOnlySectionIds.First();
         var commonId = PrimerSectionCatalog.AllSections.First(section => !PrimerSectionCatalog.CedhOnlySectionIds.Contains(section.Id) && !PrimerSectionCatalog.CasualOnlySectionIds.Contains(section.Id)).Id;
 
-        var normalized = PrimerSectionCatalog.NormalizeSelections([casualOnlyId, commonId], "Unlimited");
+        var normalized = PrimerSectionCatalog.NormalizeSelections([casualOnlyId, commonId], "Unlimited", cedhIntent: true);
 
         Assert.Equal([commonId], normalized);
     }
@@ -81,7 +97,7 @@ public sealed class PrimerSectionCatalogTests
         var firstId = PrimerSectionCatalog.AllSections[0].Id;
         var secondId = PrimerSectionCatalog.AllSections[1].Id;
 
-        var normalized = PrimerSectionCatalog.NormalizeSelections([secondId, "unknown-id", firstId, secondId], "Battlecruiser");
+        var normalized = PrimerSectionCatalog.NormalizeSelections([secondId, "unknown-id", firstId, secondId], "Battlecruiser", cedhIntent: false);
 
         Assert.Equal([firstId, secondId], normalized);
     }

@@ -112,7 +112,7 @@ public static class PrimerSectionCatalog
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Gets the section IDs available only for brackets 1-4 primers.
+    /// Gets the section IDs available only for primers without effective cEDH intent.
     /// </summary>
     public static IReadOnlySet<string> CasualOnlySectionIds { get; } = AllSections
         .Where(section => string.Equals(section.BracketGate, "casual-only", StringComparison.OrdinalIgnoreCase))
@@ -123,8 +123,9 @@ public static class PrimerSectionCatalog
     /// Returns the default selected primer-section IDs for the supplied bracket.
     /// </summary>
     /// <param name="bracketValue">Commander bracket value posted by the UI.</param>
+    /// <param name="cedhIntent">Whether cEDH was requested. Only applies at tier 5.</param>
     /// <returns>An ordered list of section IDs to pre-select for the bracket, or an empty list when unknown.</returns>
-    public static IReadOnlyList<string> GetPresetForBracket(string bracketValue)
+    public static IReadOnlyList<string> GetPresetForBracket(string bracketValue, bool cedhIntent)
     {
         var bracket = CommanderBracketCatalog.Find(bracketValue);
         if (bracket is null)
@@ -160,7 +161,11 @@ public static class PrimerSectionCatalog
                 "mulligan-principles",
                 "matchup-archetype-plan",
                 "threat-assessment-priorities"),
-            4 => BuildPreset(
+            5 when cedhIntent => AllSections
+                .Where(section => !CasualOnlySectionIds.Contains(section.Id))
+                .Select(section => section.Id)
+                .ToList(),
+            4 or 5 => BuildPreset(
                 bracket.Value,
                 "commander-identity",
                 "color-pie-constraints",
@@ -182,10 +187,6 @@ public static class PrimerSectionCatalog
                 "matchup-archetype-plan",
                 "threat-assessment-priorities",
                 "battlecruiser-politics-and-social-pacing"),
-            _ when CommanderBracketCatalog.TierFiveMeansCedh(bracket.Value) => AllSections
-                .Where(section => !CasualOnlySectionIds.Contains(section.Id))
-                .Select(section => section.Id)
-                .ToList(),
             _ => []
         };
     }
@@ -195,29 +196,31 @@ public static class PrimerSectionCatalog
     /// </summary>
     /// <param name="selections">Raw selected section IDs.</param>
     /// <param name="bracketValue">Commander bracket value posted by the UI.</param>
+    /// <param name="cedhIntent">Whether cEDH was requested. Only applies at tier 5.</param>
     /// <returns>A validated ordered list of section IDs allowed for the active bracket.</returns>
-    public static IReadOnlyList<string> NormalizeSelections(IEnumerable<string>? selections, string bracketValue)
+    public static IReadOnlyList<string> NormalizeSelections(IEnumerable<string>? selections, string bracketValue, bool cedhIntent)
     {
         var allowed = (selections ?? Array.Empty<string>())
             .Where(selection => !string.IsNullOrWhiteSpace(selection))
             .Select(selection => selection.Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        var tier = CommanderBracketCatalog.Find(bracketValue)?.Number;
         return AllSections
             .Where(section => allowed.Contains(section.Id))
-            .Where(section => IsSectionAvailableForBracket(section, bracketValue))
+            .Where(section => IsSectionAvailableForBracket(section, tier, cedhIntent))
             .Select(section => section.Id)
             .ToList();
     }
 
     private static IReadOnlyList<string> BuildPreset(string bracketValue, params string[] sectionIds)
     {
-        return NormalizeSelections(sectionIds, bracketValue);
+        return NormalizeSelections(sectionIds, bracketValue, cedhIntent: false);
     }
 
-    private static bool IsSectionAvailableForBracket(PrimerSectionEntry section, string bracketValue)
+    private static bool IsSectionAvailableForBracket(PrimerSectionEntry section, int? tier, bool cedhIntent)
     {
-        var isCedh = CommanderBracketCatalog.TierFiveMeansCedh(bracketValue);
+        var isCedh = tier == 5 && cedhIntent;
 
         if (CedhOnlySectionIds.Contains(section.Id))
         {

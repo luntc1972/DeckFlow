@@ -19,10 +19,10 @@
         ?? DeckFlow.Web.Models.CommanderBracketCatalog.FindByNumber(4)
         ?? commanderBrackets.First();
     var selectedSectionIds = Model.Request.SelectedSectionIds.Count > 0
-        ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value)
-        : DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value);
+        ? DeckFlow.Web.Models.PrimerSectionCatalog.NormalizeSelections(Model.Request.SelectedSectionIds, selectedBracket.Value, Model.Request.CedhIntent)
+        : DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(selectedBracket.Value, Model.Request.CedhIntent);
     var selectedSectionSet = new HashSet<string>(selectedSectionIds, StringComparer.OrdinalIgnoreCase);
-    var isCedhBracket = DeckFlow.Web.Models.CommanderBracketCatalog.TierFiveMeansCedh(selectedBracket.Value);
+    var isCedhBracket = selectedBracket.Number == 5 && Model.Request.CedhIntent;
     var selectedPrimerStyle = Model.Request.PrimerStyle == DeckFlow.Web.Models.PrimerOutputStyle.FullCedh && !isCedhBracket
         ? DeckFlow.Web.Models.PrimerOutputStyle.MoxfieldRich
         : Model.Request.PrimerStyle;
@@ -193,7 +193,7 @@
                     {
                         <option value="@bracket.Value" data-tier-number="@bracket.Number"
                                 selected="@(string.Equals(selectedBracket.Value, bracket.Value, StringComparison.OrdinalIgnoreCase))"
-                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value))">@bracket.Label</option>
+                                data-preset-ids="@JsonSerializer.Serialize(DeckFlow.Web.Models.PrimerSectionCatalog.GetPresetForBracket(bracket.Value, cedhIntent: false))">@bracket.Label</option>
                     }
                 </select>
                 <small class="sync-column__hint">The bracket preset controls the default primer emphasis and gates cEDH-only versus casual-only sections.</small>

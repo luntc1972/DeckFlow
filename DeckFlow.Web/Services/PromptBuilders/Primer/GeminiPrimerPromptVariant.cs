@@ -70,7 +70,7 @@ internal sealed class GeminiPrimerPromptVariant : IPrimerPromptVariant
         var gameplayBlock = BuildGameplayBlock(selectedSections, decklistText, emittedSectionNumbers);
         AppendIfFits(builder, gameplayBlock, "Gameplay", omittedSections);
 
-        var matchupBlock = BuildMatchupBlock(selectedSections, top16Entries, bracketNumber, emittedSectionNumbers);
+        var matchupBlock = BuildMatchupBlock(selectedSections, top16Entries, bracketNumber == 5 && request.CedhIntent, emittedSectionNumbers);
         AppendIfFits(builder, matchupBlock, "Matchups", omittedSections);
 
         var maintenanceBlock = BuildMaintenanceBlock(selectedSections, emittedSectionNumbers);
@@ -147,7 +147,7 @@ internal sealed class GeminiPrimerPromptVariant : IPrimerPromptVariant
         return builder.ToString();
     }
 
-    private static string BuildMatchupBlock(IReadOnlyList<PrimerSectionEntry> selectedSections, IReadOnlyList<EdhTop16Entry>? top16Entries, int bracketNumber, IReadOnlyDictionary<string, int> emittedSectionNumbers)
+    private static string BuildMatchupBlock(IReadOnlyList<PrimerSectionEntry> selectedSections, IReadOnlyList<EdhTop16Entry>? top16Entries, bool isCedh, IReadOnlyDictionary<string, int> emittedSectionNumbers)
     {
         var matchupSections = selectedSections.Where(section => string.Equals(section.Group, "Matchups", StringComparison.OrdinalIgnoreCase)).ToList();
         if (matchupSections.Count == 0)
@@ -165,7 +165,7 @@ internal sealed class GeminiPrimerPromptVariant : IPrimerPromptVariant
 
         builder.AppendLine();
         builder.AppendLine("## MATCHUP TARGETS");
-        if (bracketNumber == 5 && top16Entries is { Count: > 0 })
+        if (isCedh && top16Entries is { Count: > 0 })
         {
             builder.AppendLine("Use these named cEDH archetypes when discussing matchup posture and mulligan pressure:");
             foreach (var entry in top16Entries)

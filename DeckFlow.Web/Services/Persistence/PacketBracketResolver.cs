@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using DeckFlow.Core.Commander;
-using DeckFlow.Web.Models;
 
 namespace DeckFlow.Web.Services;
 
@@ -29,7 +28,7 @@ internal static class PacketBracketResolver
                 return (tier, unmatchedNumberNotice);
             }
 
-            var legacyNotice = CommanderBracketCatalog.TierFiveMeansCedh(tier.Name)
+            var legacyNotice = tier.Number == 5
                 ? $"This packet's old cEDH target is now {tier.Name} (Bracket {tier.Number})."
                 : $"This packet used the old bracket name \"{storedName?.Trim()}\". It now restores as Bracket {tier.Number} \"{tier.Name}\".";
             return (tier, unmatchedNumberNotice is null ? legacyNotice : $"{unmatchedNumberNotice} {legacyNotice}");
@@ -43,6 +42,11 @@ internal static class PacketBracketResolver
         return tierNumber.HasValue
             ? (null, $"The stored bracket number {tierNumber.Value} could not be matched.")
             : (null, null);
+    }
+
+    internal static bool IsLegacyCedhName(string? bracketName)
+    {
+        return string.Equals(bracketName?.Trim(), "cEDH", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Resolves only a leading bracket number from an AI comparison label.</summary>

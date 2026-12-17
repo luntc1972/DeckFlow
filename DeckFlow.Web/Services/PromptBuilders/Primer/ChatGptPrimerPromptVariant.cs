@@ -59,7 +59,7 @@ internal sealed class ChatGptPrimerPromptVariant : IPrimerPromptVariant
         builder.AppendLine("- If a conclusion depends on inference from the decklist, label it as an inference.");
         builder.AppendLine();
         builder.AppendLine("## MATCHUP TARGETS");
-        AppendMatchupBlock(builder, top16Entries, bracketNumber);
+        AppendMatchupBlock(builder, top16Entries, bracketNumber == 5 && request.CedhIntent);
         builder.AppendLine();
         builder.AppendLine(DeckPrimerPacketService.BuildComboReferenceText(comboResult, "sufficient"));
         builder.AppendLine();
@@ -106,9 +106,9 @@ internal sealed class ChatGptPrimerPromptVariant : IPrimerPromptVariant
         return builder.ToString().TrimEnd();
     }
 
-    private static void AppendMatchupBlock(StringBuilder builder, IReadOnlyList<EdhTop16Entry>? top16Entries, int bracketNumber)
+    private static void AppendMatchupBlock(StringBuilder builder, IReadOnlyList<EdhTop16Entry>? top16Entries, bool isCedh)
     {
-        if (bracketNumber == 5 && top16Entries is { Count: > 0 })
+        if (isCedh && top16Entries is { Count: > 0 })
         {
             builder.AppendLine("Use these named cEDH archetypes when discussing matchup posture and mulligan pressure:");
             foreach (var entry in top16Entries)
