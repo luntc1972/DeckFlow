@@ -189,6 +189,22 @@ public sealed class DeckPrimerPacketServiceTests
         Assert.Equal(cedhIntent ? 1 : 0, callCount);
         Assert.Contains(cedhIntent ? "TOP16: Kraum / Tymna, Kinnan" : "TOP16: (none)", prompt);
         Assert.Equal(cedhIntent, prompt.Contains("cedh-meta-macro-matchups", StringComparison.Ordinal));
+        Assert.Contains(cedhIntent ? "cedh_intent: true" : "cedh_intent: false", result.RequestContextText);
+    }
+
+    [Fact]
+    public async Task BuildAsync_TierFour_IgnoresPostedCedhIntent()
+    {
+        var service = CreateService();
+        var withIntent = CreateRequest("High-Power");
+        withIntent.CedhIntent = true;
+        var withoutIntent = CreateRequest("High-Power");
+
+        var result = await service.BuildAsync(withIntent);
+        var cached = await service.BuildAsync(withoutIntent);
+
+        Assert.Same(result, cached);
+        Assert.Contains("cedh_intent: false", result.RequestContextText);
     }
 
     [Fact]

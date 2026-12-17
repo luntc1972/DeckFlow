@@ -397,7 +397,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         timings.Add(("Category knowledge", categoryStopwatch.ElapsedMilliseconds, categoryDistribution is null ? "0 rows" : "grounded counts"));
 
         IReadOnlyList<EdhTop16Entry>? top16Entries = null;
-        if (bracket.Number == 5 && request.CedhIntent
+        if (request.CedhIntent
             && string.Equals(CedhArchetypeVerdict, "meta-query-available", StringComparison.Ordinal))
         {
             var top16Stopwatch = Stopwatch.StartNew();
@@ -755,23 +755,21 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return null;
         }
 
-        if (tier.Number == 5 && PacketBracketResolver.IsLegacyCedhName(request.TargetCommanderBracket))
-        {
-            request.CedhIntent = true;
-        }
+        request.CedhIntent = tier.Number == 5
+            && (request.CedhIntent || PacketBracketResolver.IsLegacyCedhName(request.TargetCommanderBracket));
 
         return CommanderBracketCatalog.FindByNumber(tier.Number);
     }
 
     private static PrimerPromptOptions NormalizePrimerOptions(DeckPrimerRequest request, CommanderBracketOption bracket)
     {
-        var isCedh = bracket.Number == 5 && request.CedhIntent;
+        var isCedh = request.CedhIntent;
         var effectiveStyle = request.PrimerStyle == PrimerOutputStyle.FullCedh && !isCedh
             ? PrimerOutputStyle.MoxfieldRich
             : request.PrimerStyle;
         var selectedSectionIds = effectiveStyle == PrimerOutputStyle.FullCedh && isCedh
-            ? PrimerSectionCatalog.GetPresetForBracket(bracket.Value, request.CedhIntent)
-            : PrimerSectionCatalog.NormalizeSelections(request.SelectedSectionIds, bracket.Value, request.CedhIntent);
+            ? PrimerSectionCatalog.GetPresetForBracket(bracket.Value, isCedh)
+            : PrimerSectionCatalog.NormalizeSelections(request.SelectedSectionIds, bracket.Value, isCedh);
 
         return new PrimerPromptOptions(effectiveStyle, selectedSectionIds);
     }
