@@ -8,7 +8,10 @@ beforeAll(async () => {
     <form data-prompt-packets-form>
       <select name="TargetCommanderBracket">
         <option value="Exhibition" data-tier-number="1">Exhibition</option>
+        <option value="Battlecruiser" data-tier-number="2">Battlecruiser</option>
+        <option value="Clash" data-tier-number="3">Clash</option>
         <option value="High-Power" data-tier-number="4">High-Power</option>
+        <option value="Unlimited" data-tier-number="5">Unlimited</option>
         <option value="Optimized">Optimized</option>
       </select>
       ${versionTiers.map(tier => `
@@ -27,7 +30,10 @@ afterAll(() => vi.unstubAllGlobals());
 
 describe('deck-sync bracket-version questions', () => {
   it.each([
+    ['Battlecruiser', 'bracket-2-version'],
+    ['Clash', 'bracket-3-version'],
     ['High-Power', 'bracket-4-version'],
+    ['Unlimited', 'bracket-5-version'],
     ['Exhibition', null],
     ['Optimized', null],
   ])('syncs questions when selecting %s', (bracket, disabledQuestionId) => {
@@ -44,7 +50,7 @@ describe('deck-sync bracket-version questions', () => {
     checkboxes.forEach(checkbox => {
       const shouldDisable = checkbox.value === disabledQuestionId;
       expect(checkbox.disabled).toBe(shouldDisable);
-      expect(checkbox.checked).toBe(checkbox.value !== 'bracket-4-version');
+      expect(checkbox.checked).toBe(checkbox.value !== 'bracket-4-version' && !shouldDisable);
       expect(checkbox.closest('label')?.classList.contains('prompt-question-option--disabled')).toBe(shouldDisable);
     });
   });
