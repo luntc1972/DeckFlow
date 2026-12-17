@@ -9,7 +9,7 @@ namespace DeckFlow.Web.Controllers;
 
 /// <summary>
 /// Serves the standalone bracket classification page. Loads a deck, classifies it into the
-/// official 1–5 Commander bracket using Game Changers, two-card combos, and mass land denial,
+/// official 1–5 Commander bracket using Game Changers, two-card combos, mass land denial, and declared extra-turn plans,
 /// and renders floor violations plus a balancer prompt targeting a user-supplied bracket.
 /// </summary>
 public sealed class BracketController : DeckToolControllerBase

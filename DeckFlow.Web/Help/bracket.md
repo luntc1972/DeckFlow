@@ -43,7 +43,7 @@ Bracket 1 (Exhibition) is self-declared. Zero signals defaults to Bracket 2 (Bat
 
 ## Combo Detection
 
-Two-card win combo detection queries the Commander Spellbook database. If the service is temporarily unavailable, DeckFlow notes this on the result page and the copied prompt asks the AI to double-check for combos — the classification degrades gracefully rather than asserting "no combos."
+Two-card win combo detection queries the Commander Spellbook database. If the service is temporarily unavailable, DeckFlow notes this on the result page and the copied prompt states that combo detection was unavailable — the classification degrades gracefully rather than asserting "no combos."
 
 ## Commander Ruleset Date
 
