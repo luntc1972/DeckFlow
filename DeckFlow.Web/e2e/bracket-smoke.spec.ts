@@ -133,11 +133,12 @@ test('POST classifies a high-power deck and renders badge / reasons / violations
   await expect(badge).toContainText('Unlimited');
 
   // ── WHY THIS BRACKET reasons ──
-  await expect(page.locator('.manabase-verdict')).toBeVisible();
+  const whyThisBracket = page.getByRole('region', { name: 'Why this bracket' });
+  await expect(whyThisBracket).toBeVisible();
   await expect(
-    page.locator('.manabase-verdict-heading', { hasText: 'WHY THIS BRACKET' }),
+    whyThisBracket.locator('.manabase-verdict-heading', { hasText: 'WHY THIS BRACKET' }),
   ).toBeVisible();
-  await expect(page.locator('.manabase-verdict .manabase-verdict-list li').first()).toBeVisible();
+  await expect(whyThisBracket.locator('.manabase-verdict-list li').first()).toBeVisible();
 
   // ── FLOOR VIOLATIONS (IsOverTarget is true: B5 > B3) ──
   await expect(

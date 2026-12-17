@@ -126,7 +126,7 @@
             }
         }
 
-        <div class="manabase-verdict">
+        <section class="manabase-verdict" aria-label="Why this bracket">
             <p class="manabase-verdict-heading">WHY THIS BRACKET</p>
             <ul class="manabase-verdict-list">
                 <li>@cl.Facts.GameChangers.Count Game Changer@(cl.Facts.GameChangers.Count == 1 ? "" : "s")</li>
@@ -195,7 +195,7 @@
             {
                 <p class="manabase-help">Provisional floor: a complete two-card combo could raise this floor.</p>
             }
-        </div>
+        </section>
 
         @if (Model.IsOverTarget && targetTier is not null)
         {
