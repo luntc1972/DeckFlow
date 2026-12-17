@@ -292,7 +292,6 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         }
 
         var primerOptions = NormalizePrimerOptions(request, bracket, cedhIntent);
-        request.PrimerStyle = primerOptions.EffectiveStyle;
 
         var selectedSectionIds = primerOptions.SelectedSectionIds;
 
@@ -301,7 +300,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             NormalizedDeckSource: BuildCanonicalDeckSourceText(entries),
             TargetBracket: bracket.Value,
             CedhIntent: cedhIntent,
-            PrimerStyle: request.PrimerStyle,
+            PrimerStyle: primerOptions.EffectiveStyle,
             SelectedSectionIds: selectedSectionIds,
             GeminiEnabled: _aiPlatformOptions.GeminiEnabled);
 
@@ -332,7 +331,6 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         }
 
         var primerOptions = NormalizePrimerOptions(request, bracket, cedhIntent);
-        request.PrimerStyle = primerOptions.EffectiveStyle;
 
         var selectedSectionIds = primerOptions.SelectedSectionIds;
         var selectedSections = PrimerSectionCatalog.AllSections
@@ -440,7 +438,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         var result = new DeckPrimerPacketResult(
             InputSummary: BuildInputSummary(request, playableEntries, possibleIncludeEntries, commanderName, bracket, enabledPlatforms),
             SuggestedChatTitle: BuildSuggestedChatTitle(request, commanderName),
-            RequestContextText: BuildRequestContextText(request, commanderName, bracket, cedhIntent, selectedSectionIds),
+            RequestContextText: BuildRequestContextText(request, commanderName, bracket, cedhIntent, primerOptions.EffectiveStyle, selectedSectionIds),
             PromptTextsByPlatform: promptTextsByPlatform,
             TimingSummary: BuildTimingSummary(timings, overallStopwatch.ElapsedMilliseconds),
             ImportWarning: _lastImportNotice,
@@ -729,6 +727,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         string commanderName,
         CommanderBracketOption bracket,
         bool cedhIntent,
+        PrimerOutputStyle effectiveStyle,
         IReadOnlyList<string> selectedSectionIds)
     {
         var builder = new StringBuilder();
@@ -741,7 +740,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
         PacketTextAssembler.AppendKeyValueLine(builder, "commander_ruleset", _rulesetProvider.Ruleset.RulesetId, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "cedh_intent", cedhIntent ? "true" : "false", string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_ai_platform", request.TargetAiPlatform, AiPlatform.Default.Key, NormalizeSingleLine);
-        builder.AppendLine($"primer_style: {request.PrimerStyle}");
+        builder.AppendLine($"primer_style: {effectiveStyle}");
         builder.AppendLine("selected_section_ids:");
         foreach (var sectionId in selectedSectionIds)
         {

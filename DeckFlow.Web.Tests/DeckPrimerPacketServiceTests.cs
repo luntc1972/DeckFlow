@@ -300,12 +300,23 @@ public sealed class DeckPrimerPacketServiceTests
             "verified-combos"
         ];
 
+        var effectiveStyleRequest = CreateRequest(bracket);
+        effectiveStyleRequest.CedhIntent = cedhIntent;
+        effectiveStyleRequest.PrimerStyle = PrimerOutputStyle.MoxfieldRich;
+        effectiveStyleRequest.SelectedSectionIds = request.SelectedSectionIds;
+
         var cacheKey = await service.TryComputeCacheKeyAsync(request, CancellationToken.None);
+        Assert.Equal(PrimerOutputStyle.FullCedh, request.PrimerStyle);
+
+        var effectiveStyleCacheKey = await service.TryComputeCacheKeyAsync(effectiveStyleRequest, CancellationToken.None);
         var secondCacheKey = await service.TryComputeCacheKeyAsync(secondRequest, CancellationToken.None);
         var result = await service.BuildAsync(request);
+        Assert.Equal(PrimerOutputStyle.FullCedh, request.PrimerStyle);
+
         var prompt = result.PromptTextsByPlatform["ChatGPT"];
 
         Assert.NotNull(cacheKey);
+        Assert.Equal(effectiveStyleCacheKey, cacheKey);
         Assert.NotEqual(cacheKey, secondCacheKey);
         Assert.Contains("STYLE: MoxfieldRich", prompt);
         Assert.Contains("primer_style: MoxfieldRich", result.RequestContextText);
