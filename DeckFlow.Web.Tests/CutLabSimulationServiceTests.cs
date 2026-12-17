@@ -157,6 +157,33 @@ public sealed class CutLabSimulationServiceTests
     }
 
     [Theory]
+    [InlineData("cEDH", true)]
+    [InlineData("Focused", false)]
+    public async Task GetLandCountsAsync_PlayExperience_SelectsLandFormulaAndContext(
+        string playExperience, bool cedhIntent)
+    {
+        TestPool pool = BuildCedhPool();
+        CutLabPoolCard[] workingList = pool.WorkingList
+            .Where(card => card.IsCommander || card.Name is "Island" or "Fast Interaction")
+            .ToArray();
+        var service = CreateService(new FakeResolver(pool.Cards));
+        ManabaseDeck deck = BuildDirectProjection(workingList, playExperience, 32, pool.Cards).Deck;
+        int commanderCount = deck.CommanderCount;
+        double expected = cedhIntent
+            ? KarstenManabase.CedhLandTarget(
+                deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana,
+                new CedhLandContext(null, 0, Enabled: true), deck.OneShots.Count, ritualLandCredit: true)
+            : KarstenManabase.SingletonLandTarget(
+                deck.TotalCards, commanderCount, deck.AverageManaValue, deck.RampAndDrawUnderThree, deck.FastMana);
+
+        var (_, target) = await service.GetLandCountsAsync(workingList, playExperience);
+        var snapshot = await service.BuildSnapshotResult(workingList, playExperience, trialsOverride: 32);
+
+        Assert.Equal(expected, target);
+        Assert.Equal(expected, snapshot.TargetLands);
+    }
+
+    [Theory]
     [InlineData("cEDH")]
     [InlineData("Casual")]
     public async Task GetLandCountsAsync_QuantityChanged_MatchesFullSnapshot(string playExperience)
