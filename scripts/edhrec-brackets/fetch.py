@@ -110,7 +110,7 @@ def main() -> int:
     for cell in cells:
         cell_path = cell_output_path(Path(args.outdir), cell["slug"], cell["bracket"])
         shared_slug = cell["bracket"] in SHARED_BRACKET_SLUGS
-        if (not shared_slug or served_scale == args.bracket_scale) and is_cached_cell_for_scale(
+        if is_cached_cell_for_scale(
             cell_path, args.bracket_scale, require_provenance=shared_slug
         ):
             if not shared_slug:
