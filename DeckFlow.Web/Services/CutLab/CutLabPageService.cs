@@ -140,6 +140,7 @@ internal sealed class CutLabPageService : ICutLabPageService
     /// </summary>
     public const string CommanderFloorsFlagKey = "analysis.cut-lab.commander-floors";
 
+    /// <summary>Warning shown for a stored session with no bracket scale marker.</summary>
     public const string LegacyBracketScaleNotice =
         "This Cut Lab session predates the December 2026 bracket scale. Re-check its bracket before saving.";
 

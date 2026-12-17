@@ -67,6 +67,7 @@ interface CutLabOriginalEntrySnapshot {
 }
 
 interface CutLabStateSnapshot {
+  /** Scale recorded when the session was created or saved. Legacy payloads may omit it. */
   bracketScale?: 'Old' | 'December2026' | null;
   originalEntries?: CutLabOriginalEntrySnapshot[];
   roleOverrides?: CutLabRoleOverrideSnapshot[];

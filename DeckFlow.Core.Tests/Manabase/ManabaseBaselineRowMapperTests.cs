@@ -32,4 +32,17 @@ public sealed class ManabaseBaselineRowMapperTests
         Assert.Equal((tier, false), ManabaseBaselineRowMapper.Map(tier, false, ManabaseBaselineScale.December2026));
         Assert.Equal((tier, false), ManabaseBaselineRowMapper.Map(tier, true, ManabaseBaselineScale.December2026));
     }
+
+    [Theory]
+    [InlineData(0, ManabaseBaselineScale.Old)]
+    [InlineData(6, ManabaseBaselineScale.Old)]
+    [InlineData(0, ManabaseBaselineScale.December2026)]
+    [InlineData(6, ManabaseBaselineScale.December2026)]
+    public void Map_InvalidTier_Throws(int tier, ManabaseBaselineScale scale)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("tier", () =>
+        {
+            ManabaseBaselineRowMapper.Map(tier, false, scale);
+        });
+    }
 }

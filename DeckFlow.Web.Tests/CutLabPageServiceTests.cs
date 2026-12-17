@@ -1840,6 +1840,7 @@ public sealed class CutLabPageServiceTests
             DeckText = "pool",
             CutLabStateJson = CutLabStateSerializer.Serialize(new CutLabState
             {
+                BracketScale = ManabaseBaselineScale.December2026,
                 Intent = new CutLabIntent { PlanProfile = new CutLabPlanProfile { Archetype = null } },
             }),
         };
