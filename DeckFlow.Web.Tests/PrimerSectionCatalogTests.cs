@@ -76,8 +76,8 @@ public sealed class PrimerSectionCatalogTests
 
         var normalized = PrimerSectionCatalog.NormalizeSelections([cedhOnlyId, commonId], bracket, cedhIntent);
 
-        Assert.Contains(commonId, normalized);
-        Assert.Equal(expected, normalized.Contains(cedhOnlyId));
+        string[] expectedIds = expected ? [commonId, cedhOnlyId] : [commonId];
+        Assert.Equal(expectedIds, normalized);
     }
 
     [Fact]

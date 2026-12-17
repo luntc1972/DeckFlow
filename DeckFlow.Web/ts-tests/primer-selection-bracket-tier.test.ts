@@ -15,7 +15,6 @@ beforeEach(() => {
         <option value="Renamed" data-tier-number="5" data-preset-ids='["casual"]' data-cedh-preset-ids='["cedh"]'>Renamed</option>
       </select>
       <input type="checkbox" name="CedhIntent" value="true" data-primer-cedh-intent>
-      <input type="hidden" name="CedhIntent" value="false">
       <input type="radio" name="PrimerStyle" value="MoxfieldRich" checked>
       <label data-primer-cedh-style>
         <input type="radio" name="PrimerStyle" value="FullCedh">
@@ -78,7 +77,7 @@ describe('Primer cEDH intent', () => {
     expect(document.querySelector<HTMLInputElement>('input[value="MoxfieldRich"]')!.checked).toBe(true);
   });
 
-  it('initPrimerSelection_TierFourWithCheckedToggle_PostsFalseAndKeepsGatesClosed', () => {
+  it('initPrimerSelection_TierFourWithCheckedToggle_OmitsIntentAndKeepsGatesClosed', () => {
     const select = initPrimer('Unlimited');
     intentToggle().checked = true;
     intentToggle().dispatchEvent(new Event('change'));
@@ -88,7 +87,7 @@ describe('Primer cEDH intent', () => {
     expect(intentToggle().disabled).toBe(true);
     expect(fullCedhStyle().disabled).toBe(true);
     expect(cedhSection().disabled).toBe(true);
-    expect(new FormData(select.form!).getAll('CedhIntent')).toEqual(['false']);
+    expect(new FormData(select.form!).getAll('CedhIntent')).toEqual([]);
   });
 
   it('initPrimerSelection_BracketChange_PersistsOutgoingSelectionsUnderTheirTier', () => {

@@ -242,12 +242,12 @@ public sealed class DeckPrimerBannerRenderTests
             cedhIntent: cedhIntent));
         var document = new HtmlParser().ParseDocument(html);
 
-        var toggle = Assert.Single(document.QuerySelectorAll("input[data-primer-cedh-intent]"));
-        Assert.Equal("CedhIntent", toggle.GetAttribute("name"));
+        var toggle = Assert.Single(document.QuerySelectorAll("form[data-primer-form] input[name=CedhIntent]"));
+        Assert.Equal("checkbox", toggle.GetAttribute("type"));
+        Assert.Equal("true", toggle.GetAttribute("value"));
+        Assert.True(toggle.HasAttribute("data-primer-cedh-intent"));
         Assert.Equal(cedhIntent, toggle.HasAttribute("checked"));
         Assert.Equal(toggleDisabled, toggle.HasAttribute("disabled"));
-        var fallback = Assert.Single(document.QuerySelectorAll("input[type=hidden][name=CedhIntent]"));
-        Assert.Equal("false", fallback.GetAttribute("value"));
 
         var tierFive = Assert.Single(document.QuerySelectorAll("option[data-tier-number='5']"));
         Assert.DoesNotContain("cedh-meta-macro-matchups", tierFive.GetAttribute("data-preset-ids"));
