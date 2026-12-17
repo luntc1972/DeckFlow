@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Xunit;
@@ -60,21 +61,23 @@ public sealed class AnalysisToolTests
     }
 
     [Theory]
-    [InlineData("1", "Exhibition")]
-    [InlineData("2", "Battlecruiser")]
-    [InlineData("3", "Clash")]
-    [InlineData("4", "High-Power")]
-    [InlineData("5", "Unlimited")]
-    [InlineData("exhibition", "Exhibition")]
-    [InlineData("hIgH-pOwEr", "High-Power")]
-    [InlineData("unlimited", "Unlimited")]
-    public async Task Analysis_TierNumberOrCurrentName_MapsCanonicalBracket(string bracket, string expected)
+    [InlineData("1", "Exhibition", 1)]
+    [InlineData("2", "Battlecruiser", 2)]
+    [InlineData("3", "Clash", 3)]
+    [InlineData("4", "High-Power", 4)]
+    [InlineData("5", "Unlimited", 5)]
+    [InlineData("exhibition", "Exhibition", 1)]
+    [InlineData("hIgH-pOwEr", "High-Power", 4)]
+    [InlineData("unlimited", "Unlimited", 5)]
+    public async Task Analysis_TierNumberOrCurrentName_MapsCanonicalBracket(string bracket, string expected, int expectedTier)
     {
         using var fixture = new AnalysisFixture();
         var question = AnalysisQuestionCatalog.AllQuestions[0].Id;
         Assert.Equal(0, await fixture.InvokeAsync($"--bracket {bracket} --question {question}"));
         var request = Assert.IsType<DeckAnalysisRequest>(fixture.Request);
         Assert.Equal(expected, request.TargetCommanderBracket);
+        Assert.Equal(expectedTier, request.TargetCommanderBracketTier);
+        Assert.Equal(CommanderRuleset.LoadEmbedded().RulesetId, request.CommanderRulesetId);
     }
 
     [Theory]

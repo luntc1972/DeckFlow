@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Xunit;
@@ -17,6 +18,8 @@ public sealed class PrimerToolTests
         var request = Assert.IsType<DeckPrimerRequest>(fixture.Request);
         Assert.Equal(1, request.WorkflowStep);
         Assert.Equal("Unlimited", request.TargetCommanderBracket);
+        Assert.Equal(5, request.TargetCommanderBracketTier);
+        Assert.Equal(CommanderRuleset.LoadEmbedded().RulesetId, request.CommanderRulesetId);
         Assert.Equal(key, request.TargetAiPlatform);
         Assert.Equal(DeckInputSource.PasteText, request.DeckInputSource);
         Assert.Equal("1 Sol Ring", request.DeckText);

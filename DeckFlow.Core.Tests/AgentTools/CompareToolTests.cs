@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Xunit;
@@ -13,7 +14,7 @@ public sealed class CompareToolTests
     public async Task Compare_BothDecksAndBrackets_RequestNormalized(string platform, string key)
     {
         using var fixture = new CompareFixture();
-        Assert.Equal(0, await fixture.InvokeAsync($"--deck-a https://archidekt.com/decks/123 --deck-b - --bracket-a 5 --bracket-b uNLImITEd --deck-a-name Alpha --deck-b-name Beta --ai-platform {platform}"));
+        Assert.Equal(0, await fixture.InvokeAsync($"--deck-a https://archidekt.com/decks/123 --deck-b - --bracket-a 5 --bracket-b hIgH-pOwEr --deck-a-name Alpha --deck-b-name Beta --ai-platform {platform}"));
         var request = Assert.IsType<DeckComparisonRequest>(fixture.Request);
         Assert.Equal(DeckInputSource.PublicUrl, request.DeckAInputSource);
         Assert.Equal("https://archidekt.com/decks/123", request.DeckAUrl);
@@ -24,7 +25,10 @@ public sealed class CompareToolTests
         Assert.Equal(request.DeckBText, request.DeckBSource);
         Assert.Equal(string.Empty, request.DeckBUrl);
         Assert.Equal("Unlimited", request.DeckABracket);
-        Assert.Equal(request.DeckABracket, request.DeckBBracket);
+        Assert.Equal("High-Power", request.DeckBBracket);
+        Assert.Equal(5, request.DeckABracketTier);
+        Assert.Equal(4, request.DeckBBracketTier);
+        Assert.Equal(CommanderRuleset.LoadEmbedded().RulesetId, request.CommanderRulesetId);
         Assert.Equal("Alpha", request.DeckAName);
         Assert.Equal("Beta", request.DeckBName);
         Assert.Equal(key, request.TargetAiPlatform);

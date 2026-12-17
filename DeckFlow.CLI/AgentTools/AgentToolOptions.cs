@@ -1,4 +1,5 @@
 using System.CommandLine;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 
 namespace DeckFlow.CLI.AgentTools;
@@ -6,6 +7,10 @@ namespace DeckFlow.CLI.AgentTools;
 /// <summary>Shared option definitions and parsing for agent tools.</summary>
 internal static class AgentToolOptions
 {
+    internal static CommanderRuleset Ruleset { get; } = CommanderRuleset.LoadEmbedded();
+
+    private static readonly CommanderTierReferenceParser TierReferenceParser = new(Ruleset);
+
     internal static Option<string> Deck(string name = "--deck") =>
         new(name, "Public deck URL, text file, or '-' for stdin.") { IsRequired = true };
 
@@ -18,10 +23,13 @@ internal static class AgentToolOptions
 
     internal static CommanderBracketOption RequireBracket(string? value)
     {
-        var bracket = value is [>= '1' and <= '5']
-            ? CommanderBracketCatalog.FindByNumber(value[0] - '0')
-            : CommanderBracketCatalog.Find(value);
-        return bracket ?? throw new AgentToolInputException($"Unknown bracket. Valid values: {string.Join(", ", CommanderBracketCatalog.Options.Select(option => $"{option.Number} ({option.Value})"))}.");
+        if (TierReferenceParser.TryParse(value, out var tier, out var form)
+            && form != CommanderTierReferenceForm.LegacyName)
+        {
+            return CommanderBracketCatalog.FindByNumber(tier.Number)!;
+        }
+
+        throw new AgentToolInputException($"Unknown bracket. Valid values: {string.Join(", ", Ruleset.Tiers.Select(option => $"{option.Number} ({option.Name})"))}.");
     }
 
     internal static (AgentDeckInput A, AgentDeckInput B) ParseDeckPair(

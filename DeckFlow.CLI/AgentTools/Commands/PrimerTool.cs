@@ -35,6 +35,8 @@ internal static class PrimerTool
                 DeckUrl = input.Url,
                 DeckText = input.Text,
                 TargetCommanderBracket = selectedBracket.Value,
+                TargetCommanderBracketTier = selectedBracket.Number,
+                CommanderRulesetId = AgentToolOptions.Ruleset.RulesetId,
                 TargetAiPlatform = platformKey,
                 Format = parsed.GetValueForOption(format)!,
                 DeckName = parsed.GetValueForOption(deckName) ?? string.Empty,
