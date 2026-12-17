@@ -109,6 +109,12 @@ public static class AgentRunInitializer
                 return Reject(AgentErrorCode.UnsupportedGoal);
             }
 
+            // Why: Production knowledge has no identifiable snapshot, so RoleCount cannot be measured and would block apply.
+            if (goal.Kind == AgentGoalKind.RoleCount && request.KnowledgeSource != AgentProvider.Local)
+            {
+                return Reject(AgentErrorCode.UnsupportedGoal);
+            }
+
             if (goal.Kind == AgentGoalKind.RoleCount && roleCountSubjects is not null
                 && (goal.Subject is null || !roleCountSubjects.Contains(goal.Subject)))
             {

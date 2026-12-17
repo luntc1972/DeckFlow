@@ -399,14 +399,13 @@ public sealed class AgentCommandTests
     public async Task RoleCount_ProdSource_Omitted(bool useDefaultProducer)
     {
         using var fixture = new AgentRoleCountProducerFixture();
-        using var run = new Fixture(complete: true, goals: [AgentAnalyzeWorkflowFixture.RoleGoal()],
-            knowledgeSource: AgentProvider.ProductionCategories,
+        using var run = new Fixture(complete: true, knowledgeSource: AgentProvider.ProductionCategories,
             providers:
             [
                 new AgentProviderPermission { Provider = AgentProvider.Scryfall, AllowedData = [AgentProviderData.CardName] },
                 new AgentProviderPermission { Provider = AgentProvider.ProductionCategories, AllowedData = [AgentProviderData.CardName] }
             ]);
-        await run.InitAsync();
+        await run.InitLegacyRunWithGoalsAsync([AgentAnalyzeWorkflowFixture.RoleGoal()]);
         var change = Change(run.InitialId, [Card(Land)], [Card(Cut)]);
         var preview = AssertOk(await run.InvokeWithGoalEvidenceFactoryAsync(change,
             useDefaultProducer ? (Func<IAgentGoalEvidenceProducer?>?)null :
@@ -1399,6 +1398,32 @@ public sealed class AgentCommandTests
             RunId = Text(json, "runId");
             InitialId = json.GetProperty("revisionId").GetGuid();
             Assert.Equal(State.RunSpec.InitialDeckHash, Require(Store.ReadRevision(RunId, InitialId)).DeckHash);
+        }
+
+        internal async Task InitLegacyRunWithGoalsAsync(IReadOnlyList<AgentGoal> goals)
+        {
+            await InitAsync();
+            var store = Store;
+            var state = State;
+            var revision = Require(store.ReadRevision(RunId, InitialId));
+            var blobs = state.BlobHashes.Except(state.RevisionHashes.Values, StringComparer.Ordinal)
+                .Select(hash =>
+                {
+                    var blob = store.ReadBlob(RunId, hash);
+                    Assert.Null(blob.Error);
+                    return blob.Value;
+                }).ToArray();
+            var runId = Guid.NewGuid();
+            var spec = state.RunSpec with
+            {
+                RunId = runId,
+                Authorization = state.RunSpec.Authorization with { RunFamilyId = runId },
+                Goals = goals
+            };
+
+            // Seed a legacy run with goals that current initialization rejects.
+            Require(store.Create(spec, revision, blobs));
+            RunId = runId.ToString("D");
         }
 
         internal async Task<string> PreviewCutAsync() =>
