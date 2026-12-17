@@ -278,8 +278,10 @@ public sealed class CutLabFloorDefaultsTests
             }),
             priorFloors: []);
 
+        var engines = Assert.Single(resolved, floor => floor.Role == "engines");
+        Assert.Null(engines.ApproximateOldRow);
         AssertFloor(
-            resolved.Single(floor => floor.Role == "engines"),
+            engines,
             "engines",
             9,
             false,
@@ -307,8 +309,10 @@ public sealed class CutLabFloorDefaultsTests
             priorFloors: []);
 
         // Why: RFLR-08 requires the commander number on screen at every bracket even when it loses the max.
+        var payoffs = Assert.Single(resolved, floor => floor.Role == "payoffs");
+        Assert.Equal(4, payoffs.ApproximateOldRow);
         AssertFloor(
-            resolved.Single(floor => floor.Role == "payoffs"),
+            payoffs,
             "payoffs",
             6,
             false,

@@ -34,6 +34,9 @@ public static class CutLabFloorDefaults
     public const int FallbackLands = 36;
 
     /// <summary>Resolves the tier and cEDH intent independently from the declared bracket and play experience.</summary>
+    /// <param name="declaredBracket">The deck's declared tier, if present.</param>
+    /// <param name="playExperience">The selected play experience, which can supply a fallback tier and cEDH intent.</param>
+    /// <returns>The resolved tier, explicit cEDH intent, and whether a fallback label is needed.</returns>
     public static (int Tier, bool CedhIntent, bool WasFallback) ResolveBracket(int? declaredBracket, string playExperience)
     {
         ArgumentNullException.ThrowIfNull(playExperience);
@@ -140,7 +143,7 @@ public static class CutLabFloorDefaults
                 BracketValue = bracketValue,
                 CommanderValue = commanderValue,
                 ResolvedBracket = tier,
-                ApproximateOldRow = approximateOldRow,
+                ApproximateOldRow = commanderValue > bracketValue ? null : approximateOldRow,
                 BracketWasFallback = bracketWasFallback,
                 PlanDelta = planDelta,
             });

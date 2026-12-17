@@ -145,6 +145,9 @@ describe('cut-lab scenario storage', () => {
     `;
 
     document.dispatchEvent(new Event('DOMContentLoaded'));
+    const rebuiltState = document.querySelector<HTMLInputElement>('input[name="CutLabStateJson"]')?.value;
+    expect(JSON.parse(rebuiltState ?? '{}')).toMatchObject({ commander: 'Zur the Enchanter' });
+    expect(rebuiltState).not.toContain('"bracketScale"');
     document.querySelector<HTMLElement>('[data-cut-lab-scenario-save]')?.click();
 
     const [scenario] = scenarioApi().listScenarios();
