@@ -917,6 +917,77 @@ public sealed class AgentCommandTests
                 entry.GetProperty("quantity").GetInt32(), Text(entry, "zone"))));
     }
 
+    [Fact]
+    public async Task Status_RunWithValidGoldfishSettings_ReportsValid()
+    {
+        using var run = new AgentGoldfishTests.GoldfishFixture();
+        await run.InitAsync(AgentGoldfishTests.GoldfishParameters());
+
+        var goldfish = (await ReadGoldfishRunStatusDataAsync(run)).GetProperty("goldfish");
+
+        Assert.True(goldfish.GetProperty("isValid").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, goldfish.GetProperty("rejection").ValueKind);
+
+        var (code, observation) = await run.ObserveAsync();
+        Assert.True(code == AgentCommandExitCodes.Ok, observation.GetRawText());
+        Assert.False(observation.GetProperty("status").TryGetProperty("goldfish", out _));
+    }
+
+    [Fact]
+    public async Task Status_RunWithoutGoldfishSettings_ReportsMissingParameter()
+    {
+        using var run = new Fixture(complete: true);
+        await run.InitAsync();
+
+        var data = AssertOk(await run.InvokeAsync("", "status", run.RunId), "status").GetProperty("data");
+        var goldfish = data.GetProperty("goldfish");
+
+        Assert.False(goldfish.GetProperty("isValid").GetBoolean());
+        var rejection = goldfish.GetProperty("rejection");
+        Assert.Equal(AgentGoldfishSettings.PackageParameter, Text(rejection, "parameterName"));
+        Assert.Equal(nameof(AgentGoldfishSettingsRejectionReason.Missing), Text(rejection, "reason"));
+    }
+
+    [Fact]
+    public async Task Status_RunWithInvalidGoldfishSetting_ReportsThatParameterAndReason()
+    {
+        using var run = new AgentGoldfishTests.GoldfishFixture();
+        await run.InitAsync(AgentGoldfishTests.GoldfishParameters(trials: "2.5"));
+
+        var goldfish = (await ReadGoldfishRunStatusDataAsync(run)).GetProperty("goldfish");
+
+        Assert.False(goldfish.GetProperty("isValid").GetBoolean());
+        var rejection = goldfish.GetProperty("rejection");
+        Assert.Equal(AgentGoldfishSettings.TrialsParameter, Text(rejection, "parameterName"));
+        Assert.Equal(nameof(AgentGoldfishSettingsRejectionReason.InvalidInteger), Text(rejection, "reason"));
+    }
+
+    [Fact]
+    public async Task Status_GoldfishValidity_DoesNotExposeSettingValues()
+    {
+        using var run = new AgentGoldfishTests.GoldfishFixture();
+        await run.InitAsync(AgentGoldfishTests.GoldfishParameters(trials: "173", maxTurn: "19"), seed: 7519);
+
+        var data = await ReadGoldfishRunStatusDataAsync(run);
+        Assert.True(data.GetProperty("goldfish").GetProperty("isValid").GetBoolean());
+
+        var serialized = JsonSerializer.Serialize(data);
+        foreach (var value in new[] { "island", "173", "19", "7519" })
+        {
+            Assert.DoesNotContain(JsonSerializer.Serialize(value), serialized);
+        }
+        Assert.DoesNotContain(":173", serialized);
+        Assert.DoesNotContain(":19", serialized);
+        Assert.DoesNotContain(":7519", serialized);
+    }
+
+    private static async Task<JsonElement> ReadGoldfishRunStatusDataAsync(AgentGoldfishTests.GoldfishFixture run)
+    {
+        var (code, output) = await run.InvokeAsync("status", run.RunId);
+        Assert.True(code == AgentCommandExitCodes.Ok, output.GetRawText());
+        return output.GetProperty("data");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

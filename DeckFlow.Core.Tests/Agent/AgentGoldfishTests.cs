@@ -661,7 +661,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(2, Assert.Single(run.FetchedBatches).Count);
     }
 
-    private static Dictionary<string, string> GoldfishParameters(string trials = "2", string maxTurn = "1", string? package = "island")
+    internal static Dictionary<string, string> GoldfishParameters(string trials = "2", string maxTurn = "1", string? package = "island")
     {
         var parameters = new Dictionary<string, string>
         {
@@ -693,7 +693,7 @@ public sealed class AgentGoldfishTests
         Assert.Equal(0, run.ProviderCalls);
     }
 
-    private sealed class GoldfishFixture : IDisposable
+    internal sealed class GoldfishFixture : IDisposable
     {
         private static readonly Guid CommanderId = new(1, 0, 0, new byte[8]);
         private static readonly Guid IslandId = new(2, 0, 0, new byte[8]);
@@ -758,7 +758,7 @@ public sealed class AgentGoldfishTests
                 output.GetProperty("data").Deserialize<AgentEvidence<AgentGoldfishResult>>(AgentCommandJson.Output));
         }
 
-        private async Task<(int Code, JsonElement Output)> InvokeAsync(params string[] args)
+        internal async Task<(int Code, JsonElement Output)> InvokeAsync(params string[] args)
         {
             using var stdout = new StringWriter();
             using var stderr = new StringWriter();
