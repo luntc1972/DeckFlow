@@ -52,7 +52,7 @@ public sealed class ContentTagVocabularyTests
     }
 
     /// <summary>
-    /// Verifies every declared allowlist value is accepted for its dimension.
+    /// Verifies that the bracket allowlist contains exactly the embedded ruleset tier names and the cEDH content tag.
     /// </summary>
     [Fact]
     public void Brackets_EmbeddedRuleset_ContainsTierNamesFollowedByCedh()
@@ -74,6 +74,9 @@ public sealed class ContentTagVocabularyTests
         Assert.False(ContentTagVocabulary.IsValid(ContentTagDimension.Bracket, legacyName));
     }
 
+    /// <summary>
+    /// Verifies every declared allowlist value is accepted for its dimension.
+    /// </summary>
     [Fact]
     public void IsValid_AcceptsEveryDeclaredValueAcrossAllDimensions()
     {
