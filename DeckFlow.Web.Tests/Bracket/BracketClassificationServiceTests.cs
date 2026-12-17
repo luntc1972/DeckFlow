@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using DeckFlow.Core.Commander;
 using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
+using DeckFlow.Core.Tests.Commander;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.PromptBuilders.Bracket;
@@ -322,6 +323,23 @@ public sealed class BracketClassificationServiceTests
         Assert.Equal(baseline.PromptArtifact, result.PromptArtifact);
     }
 
+    [Theory]
+    [MemberData(nameof(SharedBracketFixture.Cases), MemberType = typeof(SharedBracketFixture))]
+    public async Task ClassifyAsync_SharedBracketFixture_MatchesExpectedAssessment(string name)
+    {
+        var fixture = SharedBracketFixture.Decks[name];
+        var service = BuildService(FakeSpellbookService.None, fixture.Cards.Select(Entry).ToList(), fixture.Companion);
+
+        var result = await service.ClassifyAsync(
+            "paste", null, "ChatGPT", null, declaredExtraTurnPlan: fixture.DeclaredExtraTurnPlan);
+        var assessment = result.Assessment;
+
+        Assert.Equal(SharedBracketFixture.RulesetId, assessment.RulesetId);
+        Assert.Equal(fixture.Floor, assessment.Floor);
+        Assert.Equal<CommanderConstraintCode>(fixture.FloorReasonCodes, assessment.FloorReasons.Select(reason => reason.Code));
+        Assert.Equal<CommanderBanFinding>(fixture.BanFindings, assessment.BanFindings);
+    }
+
     // ── Test doubles ───────────────────────────────────────────────────────
 
     private sealed class FakeDeckEntryLoader(List<DeckEntry> entries, string? detectedCompanionName) : IDeckEntryLoader
@@ -344,18 +362,5 @@ public sealed class BracketClassificationServiceTests
             int requiredDeckSize = 100)
         {
         }
-    }
-
-    private sealed class FakeSpellbookService : ICommanderSpellbookService
-    {
-        private readonly CommanderSpellbookResult? _comboResult;
-
-        public FakeSpellbookService(CommanderSpellbookResult? comboResult) =>
-            _comboResult = comboResult;
-
-        public Task<CommanderSpellbookResult?> FindCombosAsync(
-            IReadOnlyList<DeckEntry> entries,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(_comboResult);
     }
 }

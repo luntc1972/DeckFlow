@@ -70,6 +70,23 @@ public sealed class CommanderEvaluationTests
     }
 
     [Theory]
+    [MemberData(nameof(SharedBracketFixture.Cases), MemberType = typeof(SharedBracketFixture))]
+    public void Evaluate_SharedBracketFixture_MatchesExpectedAssessment(string name)
+    {
+        var fixture = SharedBracketFixture.Decks[name];
+        var assessment = new CommanderEvaluator(Ruleset).Evaluate(
+            fixture.Cards,
+            CommanderComboEvidence.CheckedNone,
+            declaredExtraTurnPlan: fixture.DeclaredExtraTurnPlan,
+            companionName: fixture.Companion);
+
+        Assert.Equal(SharedBracketFixture.RulesetId, assessment.RulesetId);
+        Assert.Equal(fixture.Floor, assessment.Floor);
+        Assert.Equal<CommanderConstraintCode>(fixture.FloorReasonCodes, assessment.FloorReasons.Select(reason => reason.Code));
+        Assert.Equal<CommanderBanFinding>(fixture.BanFindings, assessment.BanFindings);
+    }
+
+    [Theory]
     [MemberData(nameof(PhaseOneCases))]
     public void Evaluate_PhaseOneFixture_ReturnsExpectedFloorAndFindings(string name)
     {
