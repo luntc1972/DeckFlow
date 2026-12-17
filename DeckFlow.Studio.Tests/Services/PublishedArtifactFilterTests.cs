@@ -6,14 +6,14 @@ public sealed class PublishedArtifactFilterTests
 {
     private static readonly PublishedArtifactSummary[] Items =
     [
-        new("a", "one", "One", "A", null, null, null, ["Midrange"], ["Core"], ["Draw"], "Alpha beta", false),
+        new("a", "one", "One", "A", null, null, null, ["Midrange"], ["Battlecruiser"], ["Draw"], "Alpha beta", false),
         new("b", "two", "Two", "B", null, null, null, ["Midrange"], ["Other"], [], "Alpha gamma", false),
-        new("c", "two", "Two", "C", null, null, null, [], ["Core"], [], "Beta gamma", false),
+        new("c", "two", "Two", "C", null, null, null, [], ["Battlecruiser"], [], "Beta gamma", false),
     ];
 
     [Fact]
     public void Apply_RequiresAllTagsAcrossDimensionsIgnoringCase()
-        => Assert.Equal(Items[0], Assert.Single(PublishedArtifactFilter.Apply(Items, [("ARCHETYPE", "midrange"), ("bracket", "CORE")], null)));
+        => Assert.Equal(Items[0], Assert.Single(PublishedArtifactFilter.Apply(Items, [("ARCHETYPE", "midrange"), ("bracket", "BATTLECRUISER")], null)));
 
     [Fact]
     public void Apply_RequiresAllWhitespaceSeparatedQueryTermsIgnoringCase()
@@ -28,17 +28,17 @@ public sealed class PublishedArtifactFilterTests
     {
         var items = new[]
         {
-            Items[0] with { Archetype = ["Aggro", "Control", "control"], Bracket = ["Core"] },
-            Items[1] with { Archetype = ["Aggro"], Bracket = ["Upgraded"] },
-            Items[2] with { Archetype = ["Control"], Bracket = ["Core"] },
+            Items[0] with { Archetype = ["Aggro", "Control", "control"], Bracket = ["Battlecruiser"] },
+            Items[1] with { Archetype = ["Aggro"], Bracket = ["Clash"] },
+            Items[2] with { Archetype = ["Control"], Bracket = ["Battlecruiser"] },
         };
         var filtered = PublishedArtifactFilter.Apply(items,
-            [("archetype", "aggro"), ("archetype", "control"), ("bracket", "core")], "beta");
+            [("archetype", "aggro"), ("archetype", "control"), ("bracket", "battlecruiser")], "beta");
 
         Assert.Equal(items[0], Assert.Single(filtered));
         Assert.Equal(new[] { ("Aggro", 1), ("Control", 1) },
             PublishedArtifactFacets.GetCounts(items, filtered, "archetype"));
-        Assert.Equal(new[] { ("Core", 1), ("Upgraded", 0) },
+        Assert.Equal(new[] { ("Battlecruiser", 1), ("Clash", 0) },
             PublishedArtifactFacets.GetCounts(items, filtered, "bracket"));
         Assert.All(PublishedArtifactFacets.GetCounts(items,
             PublishedArtifactFilter.Apply(items, [], "no-match"), "bracket"), tag => Assert.Equal(0, tag.Count));
@@ -47,7 +47,7 @@ public sealed class PublishedArtifactFilterTests
     [Fact]
     public void GetCounts_CountsArtifactsAndHandlesEmptyCatalog()
     {
-        Assert.Equal(new[] { ("Core", 2), ("Other", 1) },
+        Assert.Equal(new[] { ("Battlecruiser", 2), ("Other", 1) },
             PublishedArtifactFacets.GetCounts(Items, Items, "bracket"));
         Assert.Empty(PublishedArtifactFacets.GetCounts([], [], "bracket"));
     }

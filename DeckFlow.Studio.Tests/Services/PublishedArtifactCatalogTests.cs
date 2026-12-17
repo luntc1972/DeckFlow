@@ -20,7 +20,7 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
             generated_utc: "2026-12-09T21:12:26Z"
             tags:
               archetype: ["midrange"]
-              bracket: ["Core"]
+              bracket: ["Battlecruiser"]
               card_category: ["draw"]
             ---
             ## Summary
@@ -44,7 +44,7 @@ public sealed class PublishedArtifactCatalogTests : IDisposable
         Assert.Equal("abc", a.VideoId);
         Assert.Equal(DateTimeOffset.Parse("2026-12-09T21:12:26Z"), a.GeneratedUtc);
         Assert.Equal(["midrange"], a.Archetype);
-        Assert.Equal(["Core"], a.Bracket);
+        Assert.Equal(["Battlecruiser"], a.Bracket);
         Assert.Equal(["draw"], a.CardCategory);
         Assert.Contains("searchable body", a.SearchText);
         Assert.False(a.ParseWarning);
