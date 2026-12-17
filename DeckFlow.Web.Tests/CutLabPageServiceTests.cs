@@ -3327,6 +3327,87 @@ public sealed class CutLabPageServiceTests
         Assert.Empty(resolver.ResolveSingleCallsByName);
     }
 
+    private const string FlavorName = "Dol Amroth";
+    private const string OracleName = "Minamo, School at Water's Edge";
+
+    [Fact]
+    public async Task ProcessAsync_FlavorName_CanonicalizesIntakeAndBuildsCurrentSnapshot()
+    {
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(Entry(FlavorName, "mainboard", "ltr", "357"));
+
+        Assert.True(result.HasResult);
+        Assert.Contains(result.State!.Pool, card => card.Name == OracleName);
+        Assert.DoesNotContain(result.State.Pool, card => card.Name == FlavorName);
+        Assert.DoesNotContain(result.State.OriginalEntries, entry => entry.Name == FlavorName);
+        var original = Assert.Single(result.State.OriginalEntries, entry => entry.Name == OracleName);
+        Assert.Equal("ltr", original.SetCode);
+        Assert.Equal("357", original.CollectorNumber);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("could not be looked up", StringComparison.Ordinal)
+            && (warning.Contains(FlavorName, StringComparison.Ordinal) || warning.Contains(OracleName, StringComparison.Ordinal)));
+        Assert.NotNull(result.CurrentSnapshot);
+        Assert.NotEmpty(result.CurrentSnapshot.Metrics);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FlavorNameInSideboard_PreservesBoard()
+    {
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(Entry(FlavorName, "sideboard"));
+
+        Assert.True(result.HasResult);
+        Assert.Contains(result.State!.Pool, card => card.Name == OracleName);
+        var original = Assert.Single(result.State.OriginalEntries, entry => entry.Name == OracleName);
+        Assert.Equal("sideboard", original.Board);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_FlavorAndOracleNames_MergePoolQuantities()
+    {
+        CutLabProcessResult result = await ProcessFlavorNamePoolAsync(
+            Entry(FlavorName, "mainboard") with { Quantity = 2 },
+            Entry(OracleName, "mainboard") with { Quantity = 3 });
+
+        Assert.True(result.HasResult);
+        Assert.DoesNotContain(result.State!.Pool, card => card.Name == FlavorName);
+        Assert.Equal(5, Assert.Single(result.State.Pool, card => card.Name == OracleName).Quantity);
+    }
+
+    private static async Task<CutLabProcessResult> ProcessFlavorNamePoolAsync(params DeckEntry[] additionalEntries)
+    {
+        var entries = BuildPoolEntries(nonCommanderCount: 100, commanderName: "Atraxa, Praetors' Voice");
+        var cards = BuildResolvedCards(entries);
+        cards.Add(Spell(OracleName, "Land", set: "ltr", collectorNumber: "357"));
+        entries.AddRange(additionalEntries);
+        var resolver = new FakeResolver(cards) { FallbackAlias = (FlavorName, OracleName) };
+        var cache = new CutLabResolvedCardCache();
+        var simulationService = new CutLabSimulationService(
+            cache,
+            new CutLabDeltaCache(),
+            resolver,
+            NullLogger<CutLabSimulationService>.Instance);
+        var analysisBuilder = new CutLabAnalysisContextBuilder(
+            resolver,
+            cache,
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            new FakeSpellbookService(),
+            new FakeCategoryKnowledgeStore());
+        var service = new CutLabPageService(
+            new FakeLoader(entries),
+            resolver,
+            new FakeBanListService([]),
+            new FakeManabaseBaselineProvider(),
+            new FakeCedhLandBaselineProvider(),
+            analysisContextBuilder: analysisBuilder,
+            simulationService: simulationService);
+
+        return await service.ProcessAsync(new CutLabRequest
+        {
+            DeckInputSource = DeckInputSource.PasteText,
+            DeckText = "pool",
+            IncludeSideboard = true,
+            PlayExperience = "Focused",
+        });
+    }
+
     [Fact]
     public async Task ProcessAsync_IntakeWithOneUnresolvableCard_FallsBackOnceAndDoesNotRefetchKnownMissingOnRepeatBuild()
     {
@@ -4576,6 +4657,8 @@ public sealed class CutLabPageServiceTests
 
     private sealed class FakeResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
+        public (string RequestName, string OracleName)? FallbackAlias { get; init; }
+
         /// <summary>
         /// Mutable card list backing collection/fallback lookups -- settable so a test can add a
         /// previously-missing card between two <c>ProcessAsync</c> calls on the same service
@@ -4646,7 +4729,10 @@ public sealed class CutLabPageServiceTests
                 return Task.FromException<ScryfallCard?>(FallbackException);
             }
 
-            return Task.FromResult(Cards.FirstOrDefault(card => string.Equals(card.Name, cardName, StringComparison.OrdinalIgnoreCase)));
+            string name = FallbackAlias is { } alias && string.Equals(cardName, alias.RequestName, StringComparison.OrdinalIgnoreCase)
+                ? alias.OracleName
+                : cardName;
+            return Task.FromResult(Cards.FirstOrDefault(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase)));
         }
 
         public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)

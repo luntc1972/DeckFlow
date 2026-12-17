@@ -1407,6 +1407,29 @@ public sealed class CutLabAnalysisContextBuilderTests
     }
 
     [Fact]
+    public async Task ResolvePoolCardsAsync_FlavorName_DoesNotMarkSuccessfulResolutionUnattempted()
+    {
+        const string flavorName = "Dol Amroth";
+        const string oracleName = "Minamo, School at Water's Edge";
+        ScryfallCard card = Spell(oracleName, "Land");
+        IReadOnlyList<CutLabPoolCard> pool = [PoolCard(flavorName, "Land")];
+        var resolver = new CountingResolver([card]) { FallbackAlias = (flavorName, oracleName) };
+        var logger = new FakeLogger<CutLabAnalysisContextBuilder>();
+        var builder = new CutLabAnalysisContextBuilder(
+            resolver,
+            new CutLabResolvedCardCache(),
+            new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()),
+            logger: logger);
+
+        IReadOnlyList<ScryfallCardData> result = await builder.ResolvePoolCardsAsync(pool);
+
+        Assert.False(builder.HasUnattemptedCards(pool));
+        Assert.Equal(oracleName, Assert.Single(result).Name);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Warning
+            && entry.Message.Contains("unattempted after a transient failure", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task TrySeedDerivedPool_RestoreWithWarmFullPoolCache_AvoidsAdditionalResolverCalls()
     {
         IReadOnlyList<CutLabPoolCard> fullPool =
@@ -1935,6 +1958,8 @@ public sealed class CutLabAnalysisContextBuilderTests
 
     private sealed class CountingResolver(IReadOnlyList<ScryfallCard> cards) : IScryfallCardResolver
     {
+        public (string RequestName, string OracleName)? FallbackAlias { get; init; }
+
         public int ExecuteCollectionCalls { get; private set; }
 
         public int ResolveSingleCalls { get; private set; }
@@ -1981,7 +2006,10 @@ public sealed class CutLabAnalysisContextBuilderTests
                 throw FallbackException;
             }
 
-            return Task.FromResult(cards.FirstOrDefault(card => string.Equals(card.Name, cardName, StringComparison.OrdinalIgnoreCase)));
+            string name = FallbackAlias is { } alias && string.Equals(cardName, alias.RequestName, StringComparison.OrdinalIgnoreCase)
+                ? alias.OracleName
+                : cardName;
+            return Task.FromResult(cards.FirstOrDefault(card => string.Equals(card.Name, name, StringComparison.OrdinalIgnoreCase)));
         }
 
         public Task<ScryfallCard?> SearchPrintingFallbackCardAsync(string cardName, CancellationToken cancellationToken)
