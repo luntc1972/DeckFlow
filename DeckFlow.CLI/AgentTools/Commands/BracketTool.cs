@@ -52,7 +52,13 @@ internal static class BracketTool
                 ReviewExtraTurnCards = assessment.ReviewExtraTurnCards,
                 ImportWarning = result.ImportWarning,
             };
-            return new AgentToolOutcome(data, result.PromptArtifact, AgentToolOutcome.WarningsFrom(result.ImportWarning), null);
+            IReadOnlyList<string> warnings = AgentToolOutcome.WarningsFrom(result.ImportWarning);
+            if (assessment.IsProvisional)
+            {
+                warnings = [.. warnings, "Combo lookup was unavailable, so the bracket floor may be higher."];
+            }
+
+            return new AgentToolOutcome(data, result.PromptArtifact, warnings, null);
         }, requiresKnowledge: false);
         return command;
     }

@@ -15,6 +15,8 @@ namespace DeckFlow.Core.Tests.AgentTools;
 [Collection(BracketWorkingDirectoryCollection.Name)]
 public sealed class BracketToolTests
 {
+    private const string ProvisionalWarning = "Combo lookup was unavailable, so the bracket floor may be higher.";
+
     [Theory]
     [MemberData(nameof(SharedBracketFixture.Cases), MemberType = typeof(SharedBracketFixture))]
     public async Task Tool_SharedBracketFixture_MatchesExpectedAssessment(string name)
@@ -40,6 +42,12 @@ public sealed class BracketToolTests
                 (finding.GetProperty("cardName").GetString()!, finding.GetProperty("source").GetString()!,
                     finding.GetProperty("placement").GetString()!)));
         Assert.Equal(deck.Companion is null ? null : BracketFixture.ImportWarning, data.GetProperty("importWarning").GetString());
+        if (deck.Companion is not null)
+        {
+            var warning = Assert.Single(json.RootElement.GetProperty("warnings").EnumerateArray());
+            Assert.Equal(BracketFixture.ImportWarning, warning.GetString());
+        }
+
         Assert.Equal(JsonValueKind.Null, data.GetProperty("targetTier").ValueKind);
         Assert.Contains("Bracket Classification: Fixture Deck", json.RootElement.GetProperty("packet").GetString());
     }
@@ -65,6 +73,9 @@ public sealed class BracketToolTests
         var data = json.RootElement.GetProperty("data");
         Assert.Equal(floor, data.GetProperty("floor").GetInt32());
         Assert.Equal(provisional, data.GetProperty("isProvisional").GetBoolean());
+        string[] expectedWarnings = provisional ? [ProvisionalWarning] : [];
+        Assert.Equal(expectedWarnings,
+            json.RootElement.GetProperty("warnings").EnumerateArray().Select(warning => warning.GetString()));
         Assert.Equal(2, data.GetProperty("targetTier").GetInt32());
 
         var floorReasons = data.GetProperty("floorReasons");
@@ -85,6 +96,22 @@ public sealed class BracketToolTests
             Assert.Empty(floorReasons.EnumerateArray());
             Assert.Empty(targetReasons.EnumerateArray());
         }
+    }
+
+    [Fact]
+    public async Task Tool_TargetBelowFloor_ReturnsDistinctFloorAndTargetReasons()
+    {
+        using var fixture = new BracketFixture();
+        Assert.Equal(0, await fixture.InvokeAsync("--deck - --target 2", "1 Mana Vault"));
+
+        using var json = JsonDocument.Parse(fixture.Stdout.ToString());
+        var data = json.RootElement.GetProperty("data");
+        Assert.Equal(4, data.GetProperty("floor").GetInt32());
+        Assert.Equal(2, data.GetProperty("targetTier").GetInt32());
+        Assert.Equal(new[] { nameof(CommanderConstraintCode.GameChangerCategoryCap) },
+            data.GetProperty("floorReasons").EnumerateArray().Select(reason => reason.GetProperty("code").GetString()));
+        Assert.Equal(new[] { nameof(CommanderConstraintCode.GameChangerTotal), nameof(CommanderConstraintCode.GameChangerCategoryCap) },
+            data.GetProperty("targetReasons").EnumerateArray().Select(reason => reason.GetProperty("code").GetString()));
     }
 
     [Theory]
