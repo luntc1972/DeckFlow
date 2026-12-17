@@ -75,6 +75,7 @@ test('community baseline selector and line render when the flag is on', async ({
   await expect(selector).toContainText('B2 Battlecruiser');
   await expect(selector).toContainText('B5 Unlimited');
   await expect(selector.locator('input[type="radio"][name="Bracket"][value="1"]')).toHaveCount(0);
+  await expect(selector).not.toContainText('Exhibition');
   await selector.screenshot({ path: await screenshotPath(testInfo, 'selector.png', 'baseline-selector') });
 
   // Full analysis -> the community-baseline line renders beside the Karsten line.
