@@ -31,5 +31,6 @@ public sealed class FollowUpPromptContractTests
         Assert.Contains("\"deck_a_bracket\": \"Bracket 3: Clash\"", prompt, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("\"deck_b_bracket\": \"Bracket 4: High-Power\"", prompt, StringComparison.OrdinalIgnoreCase);
         CommanderPromptContractAssertions.AssertCurrentWording(prompt, platform);
+        CommanderPromptContractAssertions.AssertNoCedh(prompt);
     }
 }

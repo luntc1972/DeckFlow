@@ -38,5 +38,6 @@ public sealed class SetUpgradePromptContractTests
 
         Assert.Contains("target_bracket: Bracket 3: Clash", prompt, StringComparison.OrdinalIgnoreCase);
         CommanderPromptContractAssertions.AssertCurrentWording(prompt, platform);
+        CommanderPromptContractAssertions.AssertNoCedh(prompt);
     }
 }

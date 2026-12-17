@@ -175,6 +175,30 @@ public sealed class ManabaseViewRenderTests
         Assert.DoesNotContain("EDHREC decks for", html, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(4, " (approximate, old Optimized row)")]
+    [InlineData(null, "")]
+    public async Task CommunityBaseline_RendersApproximationNoteOnlyForApproximateRow(
+        int? approximateOldRow, string expectedNote)
+    {
+        string html = await RenderManabaseViewAsync(
+            BuildPopulatedModel(
+                showTapAnalyzer: false,
+                showCommunityBaseline: true,
+                communityBaseline: new ManabaseCommunityBaseline
+                {
+                    Bracket = 5,
+                    ApproximateOldRow = approximateOldRow,
+                    AvgLands = 35.9,
+                    DeckCount = 250,
+                    Source = "edhrec-pilot-aggregate",
+                    BracketSource = ManabaseBracketSource.Fallback,
+                    ValueSource = ManabaseBaselineSource.Global,
+                }));
+
+        Assert.Contains($"Community baseline</strong> · B5 Unlimited{expectedNote} (250 decks):", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task CommunityBaseline_GlobalValueSource_DoesNotRenderEdhrecAttribution_WhenSourceMatchesPrefix()
     {

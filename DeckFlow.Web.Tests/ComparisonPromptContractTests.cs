@@ -36,6 +36,7 @@ public sealed class ComparisonPromptContractTests
         Assert.Contains("Bracket 3: Clash", prompt, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Bracket 4: High-Power", prompt, StringComparison.OrdinalIgnoreCase);
         CommanderPromptContractAssertions.AssertCurrentWording(prompt, platform);
+        CommanderPromptContractAssertions.AssertNoCedh(prompt);
     }
 
     private static DeckComparisonService.DeckComparisonDeckSummary CreateDeckSummary(

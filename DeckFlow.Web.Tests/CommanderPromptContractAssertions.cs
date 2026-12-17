@@ -4,6 +4,9 @@ namespace DeckFlow.Web.Tests;
 
 internal static class CommanderPromptContractAssertions
 {
+    internal static void AssertNoCedh(string prompt) =>
+        Assert.DoesNotContain("cEDH", prompt, StringComparison.OrdinalIgnoreCase);
+
     public static void AssertCurrentWording(string prompt, string platform)
     {
         string[] stalePhrases =

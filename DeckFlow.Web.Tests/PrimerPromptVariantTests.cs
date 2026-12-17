@@ -94,7 +94,7 @@ public sealed class PrimerPromptVariantTests
         var sections = AllSections.Where(section => preset.Contains(section.Id)).ToList();
         var prompt = BuildPrompt(platform, sections, SampleComboResult, SampleTop16Entries, bracketNumber: 5);
 
-        Assert.DoesNotContain("cEDH", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("cEDH", prompt, StringComparison.OrdinalIgnoreCase);
         AssertGenericBuckets(prompt);
     }
 

@@ -38,6 +38,7 @@ public sealed class AnalysisPromptContractTests
             Assert.DoesNotContain(fragment, prompt, StringComparison.OrdinalIgnoreCase);
         }
 
+        CommanderPromptContractAssertions.AssertNoCedh(prompt);
         Assert.DoesNotMatch(@"(?i)below\s+\d", prompt);
         Assert.Contains($"Commander ruleset effective {ruleset.EffectiveDate:yyyy-MM-dd}.", prompt, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("lower bound set by the deck's cards under the Commander ruleset", prompt, StringComparison.OrdinalIgnoreCase);
