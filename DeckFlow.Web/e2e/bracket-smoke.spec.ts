@@ -161,7 +161,7 @@ test('POST classifies a high-power deck and renders badge / reasons / violations
   // ── Effective-date stamp (BRACKET-05) ──
   const stamp = page.locator('.bracket-stamp');
   await expect(stamp).toBeVisible();
-  await expect(stamp).toContainText('Game Changers list effective');
+  await expect(stamp).toContainText('Commander ruleset effective');
 
   // ── Copy-prompt textarea (balancer artifact must be non-empty) ──
   // The collapsible may be closed; open it if necessary before reading the value.
