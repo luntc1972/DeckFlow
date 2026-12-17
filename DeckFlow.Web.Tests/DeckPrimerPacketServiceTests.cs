@@ -352,7 +352,8 @@ public sealed class DeckPrimerPacketServiceTests
         Assert.Equal(currentResult.PromptTextsByPlatform["ChatGPT"], prompt);
         Assert.Equal(currentResult.RequestContextText, legacyResult.RequestContextText);
         Assert.Contains($"target_commander_bracket_tier: {tier}", legacyResult.RequestContextText);
-        Assert.Equal(expectedStyle, legacyRequest.PrimerStyle);
+        Assert.Equal(PrimerOutputStyle.FullCedh, legacyRequest.PrimerStyle);
+        Assert.Contains($"primer_style: {expectedStyle}", legacyResult.RequestContextText);
         Assert.False(legacyRequest.CedhIntent);
         Assert.Contains(tier == 5 ? "cedh_intent: true" : "cedh_intent: false", legacyResult.RequestContextText);
         Assert.Contains(expectedSectionText, prompt);
