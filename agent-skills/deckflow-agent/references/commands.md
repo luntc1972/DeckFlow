@@ -74,7 +74,7 @@ In a supervised session, use the Write tool to save one JSON object in the sessi
 
 The following shape comes from `ChangeInput`, `ChangeCard`, and `PreviewAsync` in `AgentCommandSession.cs`, the JSON parser in `AgentCommandJson.cs`, and the zones in `DeckFlow.Core/Agent/AgentZone.cs`. Replace the example IDs with the stored base revision and canonical card IDs for the run.
 
-In analyze runs, use the initial revision or a stored analyze version as `baseRevisionId`. In other modes, use the current revision.
+In analyze runs, use the initial revision or a stored analyze version as `baseRevisionId`. A refinement uses the stored version's revision ID as `baseRevisionId`. In other modes, use the current revision.
 
 ```json
 {
