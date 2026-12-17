@@ -2,6 +2,7 @@ using System.Net;
 using DeckFlow.CLI.Agent;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
+using DeckFlow.Core.Modular;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Modular;
 using DeckFlow.Web.Services.Scryfall;
@@ -328,6 +329,37 @@ public sealed class AgentCardFactsTests : IDisposable
         Legalities = new Dictionary<string, string> { ["commander"] = "legal" },
         Faces = [],
     };
+
+    [Fact]
+    public async Task ResolveCardCatalog_SplitCardFrontFaceCollidesInNameLookup_UsesIdResolvedLegality()
+    {
+        var card = new ScryfallCard(
+            "Armed // Dangerous", "{1}{R} // {3}{G}", "Sorcery // Sorcery", null, null, null, [], ["R", "G"],
+            null, null, null, Id: CardId.ToString(),
+            Legalities: new Dictionary<string, string> { ["commander"] = "legal" });
+        using var services = new ServiceCollection()
+            .AddSingleton<IAgentCardFacts>(new AgentCommanderFactsResolver(new CardFactsCollection(card)))
+            .AddSingleton<IModularCardLegalityResolver>(new FrontFaceLegality())
+            .BuildServiceProvider();
+
+        var snapshot = await AgentValidationComposition.ResolveCardCatalogAsync(services, [CardId], CancellationToken.None);
+
+        var legality = Assert.IsType<ModularCardLegalityFacts>(snapshot.Cards[CardId].Legality);
+        Assert.False(legality.IsBanned);
+        Assert.Equal(new[] { "R", "G" }, legality.ColorIdentity);
+    }
+
+    private sealed class FrontFaceLegality : IModularCardLegalityResolver, IModularCardLegalityCatalog
+    {
+        public Task<IModularCardLegalityCatalog> ResolveAsync(
+            IReadOnlyList<string> cardNames, CancellationToken cancellationToken) =>
+            Task.FromResult<IModularCardLegalityCatalog>(this);
+
+        public ModularCardLegalityFacts? GetFacts(string normalizedCardName) =>
+            normalizedCardName == "armed"
+                ? new ModularCardLegalityFacts { IsBanned = true, ColorIdentity = [], IsSingletonExempt = false }
+                : null;
+    }
 
     private sealed class CardFactsCollection(ScryfallCard card) : IScryfallCardResolver
     {
