@@ -24,6 +24,10 @@ Notes:
 
 - Tournament data comes from [TopDeck.gg](https://topdeck.gg/) v2. `TOPDECK_API_KEY` must be set; the broker command above supplies it without exposing it. Authorization uses the raw key, without a Bearer prefix.
 - Enumeration uses weekly windows and minimal columns. Final placements come from per-tournament standings, cached under `<outdir>/topdeck_cache/` for resumable reruns. Requests are paced below 60 per minute, with retries and `Retry-After` handling. Cached standings are reused; remove a tournament cache file to refresh corrected results.
+- **Keep `_calib/topdeck_cache/` between monthly runs.** Standings are cached per tournament and never
+  re-fetched, so a run with the cache intact only downloads tournaments added since the last run. Clearing
+  it forces a full re-fetch of the 12-month `--supplement-since` window, which takes hours at the
+  60-requests-per-minute pace. `_calib/` is gitignored, so the cache stays local.
 - **Attribution:** TopDeck credit and a link to https://topdeck.gg/ must be visible wherever these data are shown. It is currently shown on the Mana Base cEDH meta range line (`DeckFlow.Web/Views/Deck/Manabase.cshtml`) and in the About page credits (`AboutController.Credits`). Add the same credit to any new view that displays this data.
 
 - `fetch.py` defaults to a **6-month** window (`--since` today−6mo). The wider window gives lower-play
