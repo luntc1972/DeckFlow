@@ -122,14 +122,8 @@ public sealed class ContentVideoStore : IContentVideoStore
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(
+    public async Task<IReadOnlyList<LegacyBracketTaggedItem>> ListLegacyBracketTaggedItemsAsync(
         CancellationToken cancellationToken = default)
-        => ListLegacyBracketTaggedItemsAsync((item, _) => item, cancellationToken);
-
-    /// <summary>Projects legacy-tagged items and their latest transcripts without initializing the schema.</summary>
-    internal async Task<IReadOnlyList<T>> ListLegacyBracketTaggedItemsAsync<T>(
-        Func<LegacyBracketTaggedItem, string?, T> project,
-        CancellationToken cancellationToken)
     {
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await CheckRetagSchemaAsync(connection, cancellationToken).ConfigureAwait(false);
@@ -151,10 +145,10 @@ public sealed class ContentVideoStore : IContentVideoStore
         return rows.GroupBy(row => (row.KeyType, row.Key))
             .OrderBy(group => group.Key.KeyType, StringComparer.Ordinal)
             .ThenBy(group => group.Key.Key, StringComparer.Ordinal)
-            .Select(group => project(new LegacyBracketTaggedItem(
+            .Select(group => new LegacyBracketTaggedItem(
                 group.Key.KeyType,
                 group.Key.Key,
-                group.Select(row => row.TagValue).OrderBy(tag => tag, StringComparer.Ordinal).ToArray()),
+                group.Select(row => row.TagValue).OrderBy(tag => tag, StringComparer.Ordinal).ToArray(),
                 group.First().Transcript))
             .ToArray();
     }

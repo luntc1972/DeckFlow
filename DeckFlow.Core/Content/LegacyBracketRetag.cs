@@ -7,7 +7,7 @@ namespace DeckFlow.Core.Content;
 /// <summary>Previews legacy bracket tags and re-distills the items from a saved preview.</summary>
 /// <param name="videoStore">The content video store.</param>
 /// <param name="distillOrchestrator">The targeted distillation orchestrator.</param>
-public sealed class LegacyBracketRetag(ContentVideoStore videoStore, IDistillOrchestrator distillOrchestrator)
+public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOrchestrator distillOrchestrator)
 {
     private const int FormatVersion = 1;
     private static readonly JsonSerializerOptions ReportJsonOptions = new() { WriteIndented = true };
@@ -23,14 +23,13 @@ public sealed class LegacyBracketRetag(ContentVideoStore videoStore, IDistillOrc
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
-        var items = await videoStore.ListLegacyBracketTaggedItemsAsync(
-            (item, transcript) => new LegacyBracketRetagPreviewItem(
-                item.KeyType,
-                item.Key,
-                item.BracketTags,
-                transcript is null ? 0m : DistillationValidation.ComputeProjectedVideoCostUsd(transcript),
-                transcript is not null),
-            cancellationToken).ConfigureAwait(false);
+        var taggedItems = await videoStore.ListLegacyBracketTaggedItemsAsync(cancellationToken).ConfigureAwait(false);
+        var items = taggedItems.Select(item => new LegacyBracketRetagPreviewItem(
+            item.KeyType,
+            item.Key,
+            item.BracketTags,
+            item.LatestTranscriptBody is { } transcript ? DistillationValidation.ComputeProjectedVideoCostUsd(transcript) : 0m,
+            item.LatestTranscriptBody is not null)).ToArray();
 
         var tagCounts = items.SelectMany(item => item.BracketTags.Distinct(StringComparer.OrdinalIgnoreCase))
             .GroupBy(tag => tag, StringComparer.OrdinalIgnoreCase)
