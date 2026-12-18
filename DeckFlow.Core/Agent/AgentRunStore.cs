@@ -897,18 +897,18 @@ public sealed partial class AgentRunStore
     private static bool IsValidState([NotNullWhen(true)] AgentRunState? state, Guid runId, bool creating = false)
     {
         if (state is not
-        {
-            SchemaVersion: 1,
-            RunSpec: { SchemaVersion: 1, Authorization.Budget.Limits: not null } spec,
-            BlobHashes: { } hashes,
-            CatalogExtensionHashes: { } extensions,
-            Reservations: not null,
-            Decisions: not null,
-            RevisionHashes: { } revisions,
-            IntentRevisions: not null,
-            ObservationHealth: not null,
-            ObservationCache: { } observationCache,
-        }
+            {
+                SchemaVersion: 1,
+                RunSpec: { SchemaVersion: 1, Authorization.Budget.Limits: not null } spec,
+                BlobHashes: { } hashes,
+                CatalogExtensionHashes: { } extensions,
+                Reservations: not null,
+                Decisions: not null,
+                RevisionHashes: { } revisions,
+                IntentRevisions: not null,
+                ObservationHealth: not null,
+                ObservationCache: { } observationCache,
+            }
             || state.RunId != runId
             || spec.RunId != runId)
         {
