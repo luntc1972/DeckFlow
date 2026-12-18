@@ -1,3 +1,4 @@
+using DeckFlow.Core.Content;
 using DeckFlow.Core.Orchestration;
 
 namespace DeckFlow.Studio.Tests;
@@ -74,6 +75,15 @@ internal sealed class FakeContentKbOrchestrator : IContentKbOrchestrator
         => throw new NotImplementedException();
 
     // ── IDistillOrchestrator ────────────────────────────────────────────────
+    /// <inheritdoc />
+    public Task<RedistillItemResult> RedistillItemAsync(
+        string keyType,
+        string key,
+        bool isSubscriptionProvider,
+        IOrchestratorProgress? progress = null,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException();
+
     public Task<DistillResult> DistillAsync(
         int limit,
         bool dryRun,

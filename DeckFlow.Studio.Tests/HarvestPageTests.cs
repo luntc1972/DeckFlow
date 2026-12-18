@@ -3282,6 +3282,15 @@ namespace DeckFlow.Studio.Tests
             /// <summary>Whether any non-dry-run DistillAsync call was made.</summary>
             public bool LiveDistillCalled => DistillCalls.Count > 0;
 
+            /// <inheritdoc />
+            public Task<RedistillItemResult> RedistillItemAsync(
+                string keyType,
+                string key,
+                bool isSubscriptionProvider,
+                IOrchestratorProgress? progress = null,
+                CancellationToken cancellationToken = default)
+                => throw new NotSupportedException();
+
             public Task<DistillResult> DistillAsync(
                 int limit,
                 bool dryRun,
