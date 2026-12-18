@@ -21,7 +21,7 @@ agent finish <runId>
 
 ## Status
 
-`agent status <runId>` reports the run mode in `data.mode` as `Tune`, `Trim`, or `Analyze`.
+`agent status <runId>` reports the run mode in `data.mode` as `Tune`, `Trim`, or `Analyze`. It lists every sealed goal in order in `data.goals`, with its zero-based `goalIndex` and `kind`, regardless of evaluation state.
 
 `agent status <runId>` returns `data.decklistRevisionId` and `data.decklist` for the run's current revision in tune, trim, and analyze modes, including finalized or exhausted runs. Each decklist entry contains `cardId`, `name`, `quantity`, and `zone`, ordered by zone, name, and card ID. The name comes from the stored canonical catalog and is null when unavailable. The list appears only in the status command's `data`.
 
@@ -99,7 +99,7 @@ Catalog legality and color identity come from the card resolved by Scryfall ID. 
 - If a later measurement is omitted, an earlier measurement is reused only when its recorded deck checksum matches the current revision. The goal reason identifies the reuse, the original measurement timestamp, and the later omission reason.
 - RoleCount supports Cut Lab scorable roles except `wincons` and uses local category knowledge. The sealed `analysis.cut-lab.oracle-tag-roles` flag enables roles from the bundled oracle-tag index, and evidence records the enabled state and any loaded index’s role content hash. `agent init` rejects RoleCount goals with `UnsupportedGoal` unless the knowledge source is `local`.
 - Castability measures mean on-curve cast percentage. It excludes X-cost cards, spells with board-scaled costs that the mana-base analyzer leaves unscored, and cards the user marked `Never` or `Conditional` in sealed intent.
-- Add `strategicAssessments` to preview JSON as an array of entries with `goalIndex` and required `baseline` and `candidate` judgments. `goalIndex` is the zero-based index of a sealed goal whose kind is `StrategicAssessment`. Each index may appear at most once. An entry for any other goal kind (such as `Castability` or `RoleCount`), or a nonempty array on a run with no strategic goals, makes preview fail with `MalformedInput` before a Proposal is spent. Each judgment requires an `assessment` (`Unfavorable`, `Neutral`, or `Favorable`) and a `reason`. Judgments cost no budget and never count as measured success.
+- Add `strategicAssessments` to preview JSON as an array of entries with `goalIndex` and required `baseline` and `candidate` judgments. `goalIndex` is the zero-based index of a sealed goal whose `kind` in `data.goals` from `status <runId>` is `StrategicAssessment`. Each index may appear at most once. An entry for any other goal kind (such as `Castability` or `RoleCount`), or a nonempty array on a run with no strategic goals, makes preview fail with `MalformedInput` before a Proposal is spent. Each judgment requires an `assessment` (`Unfavorable`, `Neutral`, or `Favorable`) and a `reason`. Judgments cost no budget and never count as measured success.
 - New previews and imports require Proposal capacity. An existing preview can be replayed without spending another Proposal. Apply requires AcceptedRevisions capacity. Measurement spends only the single Observation.
 - The preview report gives reasons for omitted measurements in its goal evaluations. Analyze compare uses the latest stored evidence for each revision and reports the goals that prevent ordering.
 

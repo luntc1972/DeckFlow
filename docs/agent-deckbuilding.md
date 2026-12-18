@@ -19,7 +19,7 @@ Set `MTG_DATA_DIR` to an existing private data directory on a local fixed NTFS v
 
 Prepare a user-owned run spec and a separate budget JSON file. The run spec uses `schemaVersion: 1`. It identifies the `mode`, `commanders`, `initialDeck`, `canonicalCards`, and `knowledgeSource`. Seal any goals, constraints, card intents, tool settings, and provider permissions needed for the run. See the [run spec fields](../DeckFlow.CLI/Agent/AgentCommandRunSpec.cs). Keep the spec, budget, and authorization files in the private directory.
 
-Use `initialStrategy` to describe how the deck plans to play. For example, a ramp deck might aim to cast its commander early and preserve a named payoff package. Set measurable goals for the changes you want, and use constraints or required packages to protect cards that the strategy depends on. Preview also accepts `strategicAssessments` for qualitative judgments about the baseline and candidate. These are free and never count as measured success.
+Use `initialStrategy` to describe how the deck plans to play. For example, a ramp deck might aim to cast its commander early and preserve a named payoff package. Set measurable goals for the changes you want, and use constraints or required packages to protect cards that the strategy depends on. Preview also accepts `strategicAssessments` for qualitative judgments about the baseline and candidate, with entries allowed only for goals of kind `StrategicAssessment`. These are free and never count as measured success.
 
 - `OriginalOnly` is the default pool and the only pool for trim. It uses the initial deck as the pool.
 - `ApprovedList` uses the user-supplied `approvedPool` and requires a nonempty list.
