@@ -577,6 +577,7 @@ internal sealed class AgentCommandSession(
         return new
         {
             Mode = state.RunSpec.Mode,
+            Goals = state.RunSpec.Goals.Select((goal, index) => new { GoalIndex = index, goal.Kind }).ToArray(),
             DecklistRevisionId = revision.RevisionId,
             Decklist = decklist,
             Goldfish = new { IsValid = isGoldfishValid, Rejection = goldfishRejection }
