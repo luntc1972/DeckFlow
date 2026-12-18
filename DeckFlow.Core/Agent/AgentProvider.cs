@@ -15,5 +15,8 @@ public enum AgentProvider
     Scryfall = 2,
 
     /// <summary>Spellbook known combo data.</summary>
-    Spellbook = 3
+    Spellbook = 3,
+
+    /// <summary>EDHREC commander recommendations.</summary>
+    Edhrec = 4
 }

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace DeckFlow.Core.Agent;
 
 /// <summary>
@@ -37,6 +39,10 @@ public sealed record AgentRunSpec
 
     /// <summary>User-confirmed P0 intent.</summary>
     public IReadOnlyList<AgentCardIntent> CardIntents { get; init; } = Array.Empty<AgentCardIntent>();
+
+    /// <summary>Optional candidate boards sealed in priority order.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AgentCandidateBoard>? CandidateBoards { get; init; }
 
     /// <summary>Tool settings for comparable observations.</summary>
     public AgentToolSettings ToolSettings { get; init; } = new();

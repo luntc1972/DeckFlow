@@ -35,6 +35,12 @@ public sealed record AgentRunInitRequest
     /// <summary>User-confirmed P0 intent.</summary>
     public IReadOnlyList<AgentCardIntent> CardIntents { get; init; } = Array.Empty<AgentCardIntent>();
 
+    /// <summary>Optional candidate boards in priority order.</summary>
+    public IReadOnlyList<AgentCandidateBoard>? CandidateBoards { get; init; }
+
+    /// <summary>Canonical card table IDs used to validate candidate boards.</summary>
+    public IReadOnlyList<Guid> CanonicalCardIds { get; init; } = Array.Empty<Guid>();
+
     /// <summary>Tool settings for comparable observations.</summary>
     public AgentToolSettings ToolSettings { get; init; } = new();
 

@@ -61,6 +61,7 @@ public static class AgentRunInitializer
         }
 
         if (HasInvalidQuantities(request.InitialDeck) || HasInvalidQuantities(request.ApprovedPool)
+            || HasInvalidCandidateBoards(request)
             || request.Constraints.LockedCards.Any(entry => entry.Quantity <= 0)
             || request.Constraints.LockedCards.GroupBy(entry => (entry.CardId, entry.Zone))
                 .Any(group => group.GroupBy(entry => entry.Quantity).Any(quantity => quantity.Count() > 1))
@@ -201,6 +202,9 @@ public static class AgentRunInitializer
                     Roles = Freeze(intent.Roles),
                     EvidenceIds = Freeze(intent.EvidenceIds)
                 })),
+                CandidateBoards = request.CandidateBoards is { } boards
+                    ? Freeze(boards.Select(board => board with { CardIds = Freeze(board.CardIds) }))
+                    : null,
                 ToolSettings = request.ToolSettings with
                 {
                     FeatureFlags = Freeze(request.ToolSettings.FeatureFlags),
@@ -240,8 +244,10 @@ public static class AgentRunInitializer
 
     private static bool IsSupported(AgentProviderPermission permission) =>
         Enum.IsDefined(permission.Provider)
-        && permission.AllowedData.All(data => Enum.IsDefined(data) && (data != AgentProviderData.CardId
-            || permission.Provider is AgentProvider.Local or AgentProvider.Scryfall or AgentProvider.Spellbook))
+        && permission.AllowedData.All(data => Enum.IsDefined(data)
+            && (permission.Provider != AgentProvider.Edhrec || data == AgentProviderData.CommanderName)
+            && (data != AgentProviderData.CardId
+                || permission.Provider is AgentProvider.Local or AgentProvider.Scryfall or AgentProvider.Spellbook))
         && (permission.Provider == AgentProvider.Local || permission.ApprovedLocalPaths.Count == 0);
 
     private static bool IsSupported(AgentGoal goal)
@@ -259,6 +265,33 @@ public static class AgentRunInitializer
                 && goal.Floor is null && goal.Ceiling is null && goal.MinimumImprovement is null && goal.RegressionTolerance is null,
             _ => false
         };
+    }
+
+    private static bool HasInvalidCandidateBoards(AgentRunInitRequest request)
+    {
+        if (request.CandidateBoards is not { Count: > 0 } boards)
+        {
+            return false;
+        }
+
+        var canonicalIds = request.CanonicalCardIds.ToHashSet();
+        var commanderIds = request.Commanders.Select(commander => commander.CardId).ToHashSet();
+        var kinds = new HashSet<AgentCandidateBoardKind>();
+        var remaining = AgentCostTable.MaxCandidateBoardCards;
+        foreach (var board in boards)
+        {
+            if (board is null || !Enum.IsDefined(board.Kind) || !kinds.Add(board.Kind)
+                || board.CardIds is null || board.CardIds.Count > remaining
+                || board.CardIds.Distinct().Count() != board.CardIds.Count
+                || board.CardIds.Any(id => !canonicalIds.Contains(id) || commanderIds.Contains(id)))
+            {
+                return true;
+            }
+
+            remaining -= board.CardIds.Count;
+        }
+
+        return false;
     }
 
     private static bool HasInvalidQuantities(IReadOnlyList<AgentCardQuantity> entries) =>

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DeckFlow.Core.Agent;
 
 namespace DeckFlow.CLI.Agent;
@@ -22,6 +23,9 @@ internal sealed record AgentCommandRunSpec
     public AgentConstraints Constraints { get; init; } = new();
     /// <summary>Gets the user-confirmed card intents.</summary>
     public IReadOnlyList<AgentCardIntent> CardIntents { get; init; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AgentCandidateBoard>? CandidateBoards { get; init; }
     /// <summary>Gets the tool settings to seal for the run.</summary>
     public AgentToolSettings ToolSettings { get; init; } = new();
     /// <summary>Gets the canonical card quantities and zones for the initial deck.</summary>
@@ -58,6 +62,8 @@ internal sealed record AgentCommandRunSpec
         Goals = Goals,
         Constraints = Constraints,
         CardIntents = CardIntents,
+        CandidateBoards = CandidateBoards,
+        CanonicalCardIds = CandidateBoards is null ? [] : CanonicalCards.Keys.ToArray(),
         ToolSettings = ToolSettings,
         InitialDeck = InitialDeck,
         PoolMode = PoolMode,

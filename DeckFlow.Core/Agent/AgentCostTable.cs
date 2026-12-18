@@ -14,6 +14,9 @@ public static class AgentCostTable
     /// <summary>Maximum card IDs in a single Scryfall collection request.</summary>
     public const int MaxScryfallCollectionIds = 75;
 
+    /// <summary>Maximum total number of card IDs across a run's candidate boards.</summary>
+    public const int MaxCandidateBoardCards = 250;
+
     /// <summary>Returns the cost of one operation; cache hits and failures still cost an observation.</summary>
     public static AgentCost For(AgentOperation operation) => operation switch
     {
