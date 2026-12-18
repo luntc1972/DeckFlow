@@ -60,7 +60,7 @@ public sealed partial class AgentCommandTests
                     new AgentProviderPermission
                     {
                         Provider = AgentProvider.ProductionCategories,
-                        AllowedData = [AgentProviderData.CardName]
+                        AllowedData = []
                     }
                 ]
             });
@@ -117,6 +117,22 @@ public sealed partial class AgentCommandTests
         var later = Sources(await ObserveCandidatesAsync(run, run.State.CurrentRevisionId));
         Assert.Equal(new[] { "Fixture Cut", "Fixture Maybe" }, Names(later[0]));
         Assert.Equal(new[] { "Sol Ring" }, Names(later[1]));
+
+        // Store a revision with no commander entry to isolate the exclusion from the sealed commander slot.
+        var current = Require(run.Store.ReadRevision(run.RunId, run.State.CurrentRevisionId));
+        var entries = current.Entries.Where(entry => entry.CardId != Commander).ToArray();
+        Assert.DoesNotContain(entries, entry => entry.CardId == Commander);
+        var withoutCommander = current with
+        {
+            RevisionId = Guid.NewGuid(),
+            BaseRevisionId = current.RevisionId,
+            Entries = entries,
+            DeckHash = AgentRunStore.ComputeDeckContentHash(entries)
+        };
+        Require(run.Store.Apply(run.RunId, current.RevisionId, withoutCommander));
+
+        var withoutCommanderSources = Sources(await ObserveCandidatesAsync(run, withoutCommander.RevisionId));
+        Assert.Equal(new[] { "Sol Ring" }, Names(withoutCommanderSources[1]));
     }
 
     [Fact]
@@ -261,8 +277,10 @@ public sealed partial class AgentCommandTests
         using var run = CandidateRun(transport, pool: AgentPoolMode.OriginalOnly);
         await run.InitAsync();
 
+        var chargedBefore = run.State.GetChargedCost();
         AssertError(await InvokeCandidatesAsync(run), "observe", nameof(AgentErrorCode.UnsupportedPool),
             AgentCommandExitCodes.Rejected);
+        Assert.Equal(chargedBefore, run.State.GetChargedCost());
         Assert.Empty(transport.Requests);
     }
 
@@ -323,14 +341,19 @@ public sealed partial class AgentCommandTests
                 using var host = AgentToolHost.Build(options, budget, run.State.RunSpec.ToolSettings.FeatureFlags,
                     needsLocalKnowledge: false);
                 using var client = host.GetRequiredService<IHttpClientFactory>().CreateClient("edhrec");
-                var blocked = await Assert.ThrowsAsync<HttpRequestException>(() =>
-                    client.GetStringAsync("https://outside.example/pages/commanders/fixture-commander.json", token));
-                Assert.Equal(AgentObservationRequestBudget.BlockedRequestReason, blocked.Message);
-                return new AgentToolEnvelope { Ok = true, Tool = "candidates", KnowledgeSource = "local" };
+                await client.GetStringAsync("https://outside.example/pages/commanders/fixture-commander.json", token);
+                return new AgentToolEnvelope
+                {
+                    Ok = true,
+                    Tool = "candidates",
+                    KnowledgeSource = "local",
+                    Data = new ObservedCandidates { Sources = [], Note = "No candidates." }
+                };
             }, transportHandlerFactory: () => transport);
 
         var error = await Assert.ThrowsAsync<AgentCommandException>(() => ObserveCandidatesDirectAsync(run, Session));
         Assert.Equal(AgentErrorCode.ObservationFailed, error.Code);
+        Assert.Equal(AgentObservationRequestBudget.BlockedRequestReason, Assert.Single(run.State.ObservationHealth).Reason);
         Assert.Empty(transport.Requests);
     }
 
