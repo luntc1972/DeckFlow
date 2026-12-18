@@ -68,43 +68,54 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
         ArgumentException.ThrowIfNullOrWhiteSpace(reportPath);
 
         var outcomes = new List<RedistillItemResult>();
-        string? refusal = null;
-        if (!isSubscriptionProvider)
+        try
         {
-            refusal = "The classifier requires a subscription LLM provider.";
-        }
-        else
-        {
-            var preview = await ReadPreviewAsync(previewPath, cancellationToken).ConfigureAwait(false);
-            // Why: Validate the whole selection before calling the orchestrator for any item.
-            if (preview is null || preview.FormatVersion != FormatVersion || preview.Items is not { Count: > 0 }
-                || preview.Items.Any(item => item is null || string.IsNullOrWhiteSpace(item.Key)
-                    || item.KeyType is not (ContentSourceType.Youtube or ContentSourceType.Podcast)))
+            string? refusal = null;
+            if (!isSubscriptionProvider)
             {
-                refusal = "A readable preview with a supported format version and a nonempty list of valid keys is required.";
+                refusal = "The classifier requires a subscription LLM provider.";
             }
             else
             {
-                foreach (var item in preview.Items)
+                var preview = await ReadPreviewAsync(previewPath, cancellationToken).ConfigureAwait(false);
+                // Why: Validate the whole selection before calling the orchestrator for any item.
+                if (preview is null || preview.FormatVersion != FormatVersion || preview.Items is not { Count: > 0 }
+                    || preview.Items.Any(item => item is null || string.IsNullOrWhiteSpace(item.Key)
+                        || item.KeyType is not (ContentSourceType.Youtube or ContentSourceType.Podcast)))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    try
+                    refusal = "A readable preview with a supported format version and a nonempty list of valid keys is required.";
+                }
+                else
+                {
+                    foreach (var item in preview.Items)
                     {
-                        outcomes.Add(await distillOrchestrator.RedistillItemAsync(
-                            item.KeyType, item.Key, isSubscriptionProvider, cancellationToken: cancellationToken).ConfigureAwait(false));
-                    }
-                    catch (Exception exception) when (exception is not OperationCanceledException)
-                    {
-                        // Why: The reviewed list can contain independent failures; keep processing it in order.
-                        outcomes.Add(new RedistillItemResult(item.KeyType, item.Key, "failed", exception.Message));
+                        cancellationToken.ThrowIfCancellationRequested();
+                        try
+                        {
+                            outcomes.Add(await distillOrchestrator.RedistillItemAsync(
+                                item.KeyType, item.Key, isSubscriptionProvider, cancellationToken: cancellationToken).ConfigureAwait(false));
+                        }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        {
+                            // Why: The reviewed list can contain independent failures; keep processing it in order.
+                            outcomes.Add(new RedistillItemResult(item.KeyType, item.Key, RedistillItemResult.Failed, exception.Message));
+                        }
                     }
                 }
             }
-        }
 
-        var report = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, refusal);
-        await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, ReportJsonOptions), cancellationToken).ConfigureAwait(false);
-        return report;
+            var report = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, refusal);
+            await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, ReportJsonOptions), cancellationToken).ConfigureAwait(false);
+            return report;
+        }
+        catch (OperationCanceledException)
+        {
+            var report = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, RefusalReason: null);
+            var cancelledReport = JsonSerializer.SerializeToNode(report, ReportJsonOptions)!.AsObject();
+            cancelledReport["Cancelled"] = true;
+            await File.WriteAllTextAsync(reportPath, cancelledReport.ToJsonString(ReportJsonOptions), CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
     }
 
     private static async Task<LegacyBracketRetagPreviewReport?> ReadPreviewAsync(string path, CancellationToken cancellationToken)
@@ -121,6 +132,10 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
         }
     }
 
+    /// <remarks>
+    /// Current artifact front matter stores only <c>video_id</c> and <c>url</c> for identity.
+    /// The scan infers the key type from the URL host when no typed identifier is present.
+    /// </remarks>
     private static async Task<int> CountPublishedFileGapsAsync(
         string root,
         IReadOnlyList<LegacyBracketRetagPreviewItem> items,

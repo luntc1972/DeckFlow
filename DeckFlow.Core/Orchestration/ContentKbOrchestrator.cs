@@ -1092,20 +1092,25 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
         if (!isSubscriptionProvider)
         {
             return new RedistillItemResult(
-                keyType, key, "refused-metered",
+                keyType, key, RedistillItemResult.RefusedMetered,
                 "The classifier requires a subscription LLM provider.");
+        }
+
+        if (keyType is not (ContentSourceType.Youtube or ContentSourceType.Podcast))
+        {
+            return new RedistillItemResult(keyType, key, RedistillItemResult.NotFound);
         }
 
         var video = await _videoStore.GetVideoByNaturalKeyAsync(keyType, key, cancellationToken).ConfigureAwait(false);
         if (video is null)
         {
-            return new RedistillItemResult(keyType, key, "not-found");
+            return new RedistillItemResult(keyType, key, RedistillItemResult.NotFound);
         }
 
         var source = await _sourceStore.GetSourceAsync(video.SourceId, cancellationToken).ConfigureAwait(false);
         if (source is null)
         {
-            return new RedistillItemResult(keyType, key, "failed", "Content source is missing.");
+            return new RedistillItemResult(keyType, key, RedistillItemResult.Failed, "Content source is missing.");
         }
 
         var generatedUtc = _utcNow().ToUniversalTime();
@@ -1114,7 +1119,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             generatedUtc, progress, cancellationToken, isSubscriptionProvider, targeted: true).ConfigureAwait(false);
 
         return new RedistillItemResult(
-            keyType, key, outcome.IsDistilled ? "distilled" : "failed",
+            keyType, key, outcome.IsDistilled ? RedistillItemResult.Distilled : RedistillItemResult.Failed,
             outcome.FailureReason ?? outcome.AbortedReason, outcome.BracketTags, outcome.ClassifierAdvisory);
     }
 

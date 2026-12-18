@@ -74,6 +74,18 @@ public sealed class LegacyBracketRetagTests : IDisposable
     }
 
     [Fact]
+    public async Task RedistillItemAsync_UnknownKeyType_ReturnsNotFound()
+    {
+        var distiller = new CountingDistillationService();
+        var orchestrator = CreateOrchestrator(distiller);
+
+        var result = await orchestrator.RedistillItemAsync("unknown", "item", isSubscriptionProvider: true);
+
+        Assert.Equal(RedistillItemResult.NotFound, result.Outcome);
+        Assert.Equal(0, distiller.Calls);
+    }
+
+    [Fact]
     public async Task RedistillItemAsync_ClassifierDrop_PreservesIndexRowAndReportsAdvisory()
     {
         var sourceId = await InsertSourceAsync();
@@ -168,6 +180,30 @@ public sealed class LegacyBracketRetagTests : IDisposable
         Assert.Equal(pendingBefore.ToArray(), pendingAfter.ToArray());
         var nextPreview = await retag.PreviewAsync(PreviewPath);
         Assert.Equal("a-failing", Assert.Single(nextPreview.Items).Key);
+    }
+
+    [Fact]
+    public async Task ApplyAsync_CancelledAfterFirstItem_WritesPartialReportAndRethrows()
+    {
+        var sourceId = await InsertSourceAsync();
+        await InsertVideoAsync(sourceId, "first", "Optimized", Distilled);
+        await InsertVideoAsync(sourceId, "second", "Optimized", Distilled);
+        using var cancellation = new CancellationTokenSource();
+        var recording = new RecordingDistillOrchestrator(
+            CreateOrchestrator(new ConfigurableDistillationService(clipCount: 3)), cancellation.Cancel);
+        var retag = new LegacyBracketRetag(_videos, recording);
+        var preview = await retag.PreviewAsync(PreviewPath);
+        Assert.Equal(2, preview.Items.Count);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            retag.ApplyAsync(PreviewPath, ApplyPath, isSubscriptionProvider: true, cancellationToken: cancellation.Token));
+
+        Assert.Single(recording.Keys);
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(ApplyPath));
+        Assert.True(saved.RootElement.GetProperty("Cancelled").GetBoolean());
+        var outcome = Assert.Single(saved.RootElement.GetProperty("Items").EnumerateArray());
+        Assert.Equal(preview.Items[0].Key, outcome.GetProperty("Key").GetString());
+        Assert.Equal(RedistillItemResult.Distilled, outcome.GetProperty("Outcome").GetString());
     }
 
     [Fact]
@@ -273,6 +309,8 @@ public sealed class LegacyBracketRetagTests : IDisposable
     {
         var sourceId = await InsertSourceAsync();
         await InsertVideoAsync(sourceId, "selected", "Optimized", Distilled);
+        await InsertVideoAsync(await InsertSourceAsync(ContentSourceType.Podcast), "episode", "Optimized", Distilled,
+            keyType: ContentSourceType.Podcast);
         var published = Directory.CreateDirectory(Path.Combine(_root, "published", "nested")).FullName;
         await File.WriteAllTextAsync(Path.Combine(published, "selected.md"), ContentArtifactWriter.ToText(
             new ContentArtifactMetadata
@@ -287,6 +325,20 @@ public sealed class LegacyBracketRetagTests : IDisposable
                 GeneratedUtc = DateTimeOffset.UtcNow,
             },
             "Selected item summary",
+            []));
+        await File.WriteAllTextAsync(Path.Combine(published, "episode.md"), ContentArtifactWriter.ToText(
+            new ContentArtifactMetadata
+            {
+                Source = "Podcast",
+                Title = "Episode",
+                Url = "https://example.test/episode",
+                RssGuid = "episode",
+                ArchetypeTags = [],
+                BracketTags = ["Optimized"],
+                CardCategoryTags = [],
+                GeneratedUtc = DateTimeOffset.UtcNow,
+            },
+            "Selected podcast summary",
             []));
         await File.WriteAllTextAsync(Path.Combine(published, "legacy.md"),
             "---\nrss_guid: \"selected\"\ntags:\n  bracket: [\"cedh\"]\n---\n");
@@ -417,11 +469,11 @@ public sealed class LegacyBracketRetagTests : IDisposable
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    private sealed class RecordingDistillOrchestrator(IDistillOrchestrator inner) : IDistillOrchestrator
+    private sealed class RecordingDistillOrchestrator(IDistillOrchestrator inner, Action? afterItem = null) : IDistillOrchestrator
     {
         public List<(string KeyType, string Key)> Keys { get; } = [];
 
-        public Task<RedistillItemResult> RedistillItemAsync(
+        public async Task<RedistillItemResult> RedistillItemAsync(
             string keyType,
             string key,
             bool isSubscriptionProvider,
@@ -429,7 +481,9 @@ public sealed class LegacyBracketRetagTests : IDisposable
             CancellationToken cancellationToken = default)
         {
             Keys.Add((keyType, key));
-            return inner.RedistillItemAsync(keyType, key, isSubscriptionProvider, progress, cancellationToken);
+            var outcome = await inner.RedistillItemAsync(keyType, key, isSubscriptionProvider, progress, cancellationToken);
+            afterItem?.Invoke();
+            return outcome;
         }
 
         public Task<DistillResult> DistillAsync(

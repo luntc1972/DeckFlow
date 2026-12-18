@@ -15,4 +15,10 @@ public sealed record RedistillItemResult(
     string Outcome,
     string? FailureReason = null,
     IReadOnlyList<string>? BracketTags = null,
-    ClassificationResult? ClassifierAdvisory = null);
+    ClassificationResult? ClassifierAdvisory = null)
+{
+    public const string Distilled = "distilled";
+    public const string Failed = "failed";
+    public const string NotFound = "not-found";
+    public const string RefusedMetered = "refused-metered";
+}
