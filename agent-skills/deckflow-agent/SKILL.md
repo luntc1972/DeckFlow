@@ -32,7 +32,7 @@ Use the repository root for CLI calls. Read the command reference appended below
 
 Preview and user-authorized import automatically measure sealed RoleCount and Castability goals when the producer and Observation capacity are available. A measurement of the baseline and candidate costs one Observation total. New previews and imports require Proposal capacity. Apply requires AcceptedRevisions capacity.
 
-Supply strategic judgments for the baseline and candidate through `strategicAssessments` on preview. Judgments are free and never count as measured success. Use the preview report’s reasons to explain omitted measurements. See [goal evidence in the command reference](references/commands.md#goal-evidence-and-budget) for measurement details.
+Supply strategic judgments for the baseline and candidate through `strategicAssessments` on preview only for goal indexes whose `kind` in `agent status` is `StrategicAssessment`. If the run has no such goal, omit the field and put strategic judgments in the report instead. Judgments are free and never count as measured success. Use the preview report’s reasons to explain omitted measurements. See [goal evidence in the command reference](references/commands.md#goal-evidence-and-budget) for measurement details.
 
 ## Analyze workflow
 
