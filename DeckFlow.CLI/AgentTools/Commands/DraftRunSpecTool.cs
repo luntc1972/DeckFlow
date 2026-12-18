@@ -10,6 +10,7 @@ using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
+using Polly.Registry;
 using RestSharp;
 
 namespace DeckFlow.CLI.AgentTools.Commands;
@@ -19,6 +20,8 @@ internal static class DraftRunSpecTool
 {
     private const string Commander = "commander";
     private const string Mainboard = "mainboard";
+    private const string AnalyzeMaxLineageDepth = "analyze.maxLineageDepth";
+    private const string DefaultLineageDepth = "4";
 
     internal static Command Create(AgentToolCommandContext context)
     {
@@ -28,24 +31,46 @@ internal static class DraftRunSpecTool
         command.AddOption(deck);
         command.AddOption(output);
         AgentToolCommands.Configure(command, context, (parsed, services, cancellationToken) => DraftAsync(
-            AgentDeckInput.Parse(parsed.GetValueForOption(deck)!, context.Stdin), parsed.GetValueForOption(output)!,
-            services, cancellationToken), requiresKnowledge: false, localOnly: true);
+            parsed.GetValueForOption(deck)!, parsed.GetValueForOption(output)!, context.Stdin, services, cancellationToken),
+            requiresKnowledge: false, localOnly: true);
         return command;
     }
 
-    private static async Task<AgentToolOutcome> DraftAsync(AgentDeckInput input, string output, IServiceProvider services,
+    private static async Task<AgentToolOutcome> DraftAsync(string deck, string output, TextReader stdin, IServiceProvider services,
         CancellationToken cancellationToken = default)
     {
+        var path = Path.GetFullPath(output);
+        if (File.Exists(path))
+        {
+            throw new AgentToolInputException($"Output file already exists at '{path}'.");
+        }
+
+        if (!Directory.Exists(Path.GetDirectoryName(path)))
+        {
+            throw new AgentToolInputException($"Output directory does not exist for '{path}'.");
+        }
+
+        var input = AgentDeckInput.Parse(deck, stdin);
         var isUrl = input.Source != DeckInputSource.PasteText;
         var source = isUrl ? input.Url : input.Text;
         var loaded = await services.GetRequiredService<IDeckEntryLoader>()
             .LoadFromSourceAsync(source, cancellationToken: cancellationToken);
-        var boardKinds = BoardKinds(isUrl ? new Uri(input.Url) : null);
+        var sourceUri = isUrl ? new Uri(input.Url) : null;
+        var boardKinds = BoardKinds(sourceUri);
         var entries = loaded.Entries.Where(entry => entry.Board is Commander or Mainboard
             || boardKinds.Any(board => board.Zone == entry.Board)).ToArray();
         var warnings = AgentToolOutcome.WarningsFrom(loaded.FallbackNotice).ToList();
+        if (sourceUri is not null && DeckSourceHost.IsArchidekt(sourceUri))
+        {
+            var omitted = loaded.Entries.Where(entry => entry.Board == "sideboard").Sum(entry => (long)entry.Quantity);
+            if (omitted > 0)
+            {
+                warnings.Add($"Omitted {omitted} Archidekt sideboard cards because only Maybeboard is supported.");
+            }
+        }
+
         var (ids, canonicalCards) = await ResolveAsync(entries, services.GetRequiredService<IScryfallRestClientFactory>(),
-            cancellationToken);
+            services.GetRequiredService<ResiliencePipelineProvider<string>>(), cancellationToken);
         var unresolvedDeck = new List<string>();
         foreach (var group in entries.GroupBy(entry => CardNormalizer.Normalize(entry.Name)))
         {
@@ -104,14 +129,13 @@ internal static class DraftRunSpecTool
             KnowledgeSource = AgentProvider.Local,
             ToolSettings = new()
             {
-                Parameters = new Dictionary<string, string> { ["analyze.maxLineageDepth"] = "4" }
+                Parameters = new Dictionary<string, string> { [AnalyzeMaxLineageDepth] = DefaultLineageDepth }
             },
             Commanders = commanders,
             InitialDeck = initialDeck,
             CanonicalCards = canonicalCards,
             CandidateBoards = boards.Count > 0 ? boards : null,
         };
-        var path = Path.GetFullPath(output);
         await WriteDraftAsync(path, AgentCommandJson.SerializeDraft(spec), cancellationToken);
         return new AgentToolOutcome(new
         {
@@ -120,6 +144,7 @@ internal static class DraftRunSpecTool
             OwnerSettings = new[]
             {
                 "Review mode (Analyze) and knowledge source (Local).",
+                $"You may change {AnalyzeMaxLineageDepth} (default {DefaultLineageDepth}), and must remove it when changing the mode from Analyze.",
                 "Set goals, constraints, tool settings (including bracket), pool mode, and any provider permissions.",
                 "An omitted pool mode seals OriginalOnly, so candidates is refused with UnsupportedPool.",
                 "With a pool that allows additions, the EDHREC source reports NotAuthorized unless you grant Edhrec permission."
@@ -128,14 +153,17 @@ internal static class DraftRunSpecTool
     }
 
     private static async Task<(Dictionary<string, Guid> Ids, Dictionary<Guid, AgentCommandRunSpec.CardIdentity> Cards)> ResolveAsync(
-        IReadOnlyList<DeckEntry> entries, IScryfallRestClientFactory factory, CancellationToken cancellationToken = default)
+        IReadOnlyList<DeckEntry> entries, IScryfallRestClientFactory factory, ResiliencePipelineProvider<string> pipelineProvider,
+        CancellationToken cancellationToken = default)
     {
         var distinct = entries.GroupBy(entry => CardNormalizer.Normalize(entry.Name))
             .Select(group => group.FirstOrDefault(entry => PrintingKey(entry) is not null) ?? group.First()).ToArray();
         using var client = factory.Create();
+        var pipeline = pipelineProvider.GetPipeline<RestResponse>("scryfall");
         var resolved = await ScryfallCollectionResolver.ResolveCardsAsync(distinct, (request, token) =>
             ScryfallThrottle.ExecuteAsync(ScryfallEndpoint.Collection,
-                ct => client.ExecuteAsync<ScryfallCollectionResponse>(request, ct), token),
+                ct => pipeline.ExecuteAsync(
+                    async pollyCt => await client.ExecuteAsync<ScryfallCollectionResponse>(request, pollyCt), ct).AsTask(), token),
             "agent run-spec drafting", cancellationToken);
         var cardsByPrinting = resolved.ToLookup(card => ScryfallCardNameIndex.PrintingKey(card.SetCode, card.CollectorNumber));
         var cardsByName = resolved.ToLookup(card => CardNormalizer.Normalize(card.Name));
@@ -184,8 +212,7 @@ internal static class DraftRunSpecTool
             return [("sideboard", AgentCandidateBoardKind.Sideboard), ("maybeboard", AgentCandidateBoardKind.Considering)];
         }
 
-        return [("sideboard", AgentCandidateBoardKind.Sideboard), ("maybeboard", AgentCandidateBoardKind.Maybeboard),
-            ("considering", AgentCandidateBoardKind.Considering)];
+        return [("sideboard", AgentCandidateBoardKind.Sideboard), ("maybeboard", AgentCandidateBoardKind.Maybeboard)];
     }
 
     private static IReadOnlyList<AgentCandidateBoard> BuildBoards(IReadOnlyList<DeckEntry> entries,

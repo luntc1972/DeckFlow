@@ -11,6 +11,7 @@ using DeckFlow.Core.Loading;
 using DeckFlow.Core.Models;
 using DeckFlow.Core.Normalization;
 using DeckFlow.Web.Services;
+using DeckFlow.Web.Services.Http;
 using DeckFlow.Web.Services.Scryfall;
 using Microsoft.Extensions.DependencyInjection;
 using RestSharp;
@@ -87,8 +88,26 @@ public sealed class DraftRunSpecToolTests
         using var fixture = new Fixture(Deck(), boardsUnavailable: true);
         Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
         Assert.Null(fixture.Read().CandidateBoards);
-        Assert.Contains("fallback", fixture.Output, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("candidate boards", fixture.Output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("No candidate boards: the fallback import did not provide boards.", fixture.Warnings.Split('\n'));
+    }
+
+    [Fact]
+    public async Task Draft_NoBoardEntries_ReportsSourceSuppliedNone()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        Assert.Null(fixture.Read().CandidateBoards);
+        Assert.Contains("No candidate boards: the deck source supplied no candidate board entries.", fixture.Warnings.Split('\n'));
+    }
+
+    [Fact]
+    public async Task Draft_AllBoardCardsFiltered_ReportsNoneRemained()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99),
+            Entry(Unknown, "maybeboard")]);
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        Assert.Null(fixture.Read().CandidateBoards);
+        Assert.Contains("No candidate boards: no board cards remained after filtering.", fixture.Warnings.Split('\n'));
     }
 
     /// <summary>Checks that an unresolved board card is warning-only.</summary>
@@ -148,7 +167,7 @@ public sealed class DraftRunSpecToolTests
         var entry = Assert.Single(spec.InitialDeck, card => card.CardId == canonical.Key);
         Assert.Equal(AgentZone.MainDeck, entry.Zone);
         Assert.Equal(99, entry.Quantity);
-        Assert.NotNull(fixture.Initialize(spec).Spec);
+        Assert.Equal(AgentPoolMode.OriginalOnly, await fixture.RunInitAsync(spec));
     }
 
     /// <summary>Checks the real collection throttle holds its gate for all three offline requests.</summary>
@@ -173,7 +192,7 @@ public sealed class DraftRunSpecToolTests
         AssertBoard(spec, 0, AgentCandidateBoardKind.Maybeboard, "Repeated");
         Assert.Contains($"Commander omitted from Maybeboard: {Commander}", fixture.Warnings);
         Assert.Contains("Duplicate omitted from Maybeboard: Repeated", fixture.Warnings);
-        Assert.NotNull(fixture.Initialize(spec).Spec);
+        Assert.Equal(AgentPoolMode.OriginalOnly, await fixture.RunInitAsync(spec));
     }
 
     /// <summary>Checks the shared cap retains Sideboard before Considering and preserves source order.</summary>
@@ -189,7 +208,107 @@ public sealed class DraftRunSpecToolTests
         AssertBoard(spec, 0, AgentCandidateBoardKind.Sideboard, "Side Z", "Side A");
         AssertBoard(spec, 1, AgentCandidateBoardKind.Considering, considering[..^2]);
         Assert.Contains("Dropped 2 candidate cards", fixture.Warnings);
-        Assert.NotNull(fixture.Initialize(spec).Spec);
+        Assert.Equal(AgentPoolMode.OriginalOnly, await fixture.RunInitAsync(spec));
+    }
+
+    [Fact]
+    public async Task Draft_CollectionReturnsServiceUnavailable_RetriesInsideThrottleAndWritesDraft()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)],
+            checkThrottle: true, failFirstRequest: true);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        Assert.Equal(new[] { 2, 2 }, fixture.Transport.BatchSizes);
+        Assert.True(File.Exists(fixture.DraftPath));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Draft_FrontFaceEntry_UsesFullCanonicalNameAndMergesQuantities(bool includeFullName)
+    {
+        var commander = Entry(Commander, "commander");
+        var fullName = Entry("Fire // Ice", "mainboard", 58);
+        var frontFace = Entry("Fire", "mainboard", includeFullName ? 41 : 99);
+        DeckEntry[] entries = includeFullName ? [commander, frontFace, fullName] : [commander, frontFace];
+        using var fixture = new Fixture(entries, collectionEntries: [commander, fullName]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        var spec = fixture.Read();
+        var canonical = Assert.Single(spec.CanonicalCards, pair => pair.Value.Name != Commander);
+        Assert.Equal("Fire // Ice", canonical.Value.Name);
+        var mainDeck = Assert.Single(spec.InitialDeck, card => card.Zone == AgentZone.MainDeck);
+        Assert.Equal(canonical.Key, mainDeck.CardId);
+        Assert.Equal(99, mainDeck.Quantity);
+        Assert.DoesNotContain("unresolved", fixture.Output, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Draft_DefaultAnalyzeMode_ReportsEditableLineageDepthAndRemovalRule()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Moxfield));
+        using var json = JsonDocument.Parse(fixture.Output);
+        var ownerSettings = json.RootElement.GetProperty("data").GetProperty("ownerSettings");
+        Assert.Equal("4", fixture.Read().ToolSettings.Parameters[AgentToolSettings.AnalyzeMaxLineageDepth]);
+        Assert.Contains(ownerSettings.EnumerateArray(), setting => setting.GetString() ==
+            "You may change analyze.maxLineageDepth (default 4), and must remove it when changing the mode from Analyze.");
+    }
+
+    [Theory]
+    [InlineData(true, "Output file already exists")]
+    [InlineData(false, "Output directory does not exist")]
+    public async Task Draft_InvalidOutputPath_RejectsBeforeLoadingOrSending(bool existingFile, string reason)
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99)]);
+        var output = existingFile ? fixture.DraftPath : Path.Combine(fixture.Root, "missing", "draft.json");
+        byte[] original = [0, 255, 13, 10];
+        if (existingFile)
+        {
+            File.WriteAllBytes(output, original);
+        }
+
+        Assert.NotEqual(0, await fixture.InvokeAsync(Moxfield, output));
+        if (existingFile)
+        {
+            Assert.Equal(original, File.ReadAllBytes(output));
+        }
+        else
+        {
+            Assert.False(File.Exists(output));
+            Assert.False(Directory.Exists(Path.GetDirectoryName(output)));
+        }
+
+        Assert.Empty(fixture.Transport.BatchSizes);
+        Assert.Null(fixture.Loader.Source);
+        using var json = JsonDocument.Parse(fixture.Output);
+        var message = json.RootElement.GetProperty("error").GetProperty("message").GetString();
+        Assert.Contains(reason, message);
+        Assert.Contains(output, message);
+    }
+
+    [Fact]
+    public async Task Draft_ArchidektSideboard_OmitsCardsAndReportsQuantityOnce()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99),
+            Entry("Side A", "sideboard", 2), Entry("Side B", "sideboard"), Entry("Maybe", "maybeboard")]);
+
+        Assert.Equal(0, await fixture.InvokeAsync(Archidekt));
+        var spec = fixture.Read();
+        AssertBoard(spec, 0, AgentCandidateBoardKind.Maybeboard, "Maybe");
+        Assert.Single(spec.CandidateBoards!);
+        Assert.Equal("Omitted 3 Archidekt sideboard cards because only Maybeboard is supported.", fixture.Warnings);
+    }
+
+    [Fact]
+    public async Task Draft_TextConsideringZone_OmitsUnsupportedBoard()
+    {
+        using var fixture = new Fixture([Entry(Commander, "commander"), Entry("Island", "mainboard", 99),
+            Entry("Unsupported", "considering")], text: "deck text");
+
+        Assert.Equal(0, await fixture.InvokeAsync("-"));
+        Assert.Null(fixture.Read().CandidateBoards);
     }
 
     /// <summary>Checks drafting creates only the requested file and grants no permission.</summary>
@@ -229,12 +348,13 @@ public sealed class DraftRunSpecToolTests
         private readonly StringWriter _stderr = new();
         private readonly StringReader _stdin;
 
-        internal Fixture(DeckEntry[] entries, string text = "", bool boardsUnavailable = false, bool checkThrottle = false)
+        internal Fixture(DeckEntry[] entries, string text = "", bool boardsUnavailable = false, bool checkThrottle = false,
+            bool failFirstRequest = false, DeckEntry[]? collectionEntries = null)
         {
             _stdin = new StringReader(text);
             Loader = new FakeDeckLoader(new DeckSourceLoadResult(entries.ToList(),
                 boardsUnavailable ? "Fallback import did not return boards." : null, IncludedBoardsUnavailable: boardsUnavailable));
-            Transport = new CollectionTransport(entries, checkThrottle);
+            Transport = new CollectionTransport(collectionEntries ?? entries, checkThrottle, failFirstRequest);
         }
 
         internal string Root { get; } = Directory.CreateTempSubdirectory("draft-run-spec-").FullName;
@@ -253,22 +373,20 @@ public sealed class DraftRunSpecToolTests
         internal FakeDeckLoader Loader { get; }
         internal CollectionTransport Transport { get; }
 
-        internal Task<int> InvokeAsync(string source)
+        internal Task<int> InvokeAsync(string source, string? output = null)
         {
             var root = new RootCommand
             {
                 AgentToolCommands.Build(_ => new ServiceCollection()
                     .AddSingleton<IDeckEntryLoader>(Loader)
                     .AddSingleton<IScryfallRestClientFactory>(Transport)
+                    .AddDeckFlowResiliencePipelines()
                     .BuildServiceProvider(), (_, _) => Task.CompletedTask, GetEnvironment, _stdout, _stderr, _stdin)
             };
-            return AgentToolCommandLine.InvokeAsync(root, ["tool", "draft-run-spec", "--deck", source, "--output", DraftPath]);
+            return AgentToolCommandLine.InvokeAsync(root, ["tool", "draft-run-spec", "--deck", source, "--output", output ?? DraftPath]);
         }
 
         internal AgentCommandRunSpec Read() => AgentCommandJson.Parse<AgentCommandRunSpec>(AgentCommandJson.ReadFile(DraftPath));
-
-        internal AgentRunInitResult Initialize(AgentCommandRunSpec spec) =>
-            AgentRunInitializer.Initialize(spec.ToRequest(WriteBudget()), new AgentCommandBudgetFiles(), DateTimeOffset.UtcNow);
 
         internal async Task<AgentPoolMode> RunInitAsync(AgentCommandRunSpec spec)
         {
@@ -332,7 +450,7 @@ public sealed class DraftRunSpecToolTests
             throw new NotSupportedException();
     }
 
-    private sealed class CollectionTransport(DeckEntry[] entries, bool checkThrottle)
+    private sealed class CollectionTransport(DeckEntry[] entries, bool checkThrottle, bool failFirstRequest)
         : HttpMessageHandler, IScryfallRestClientFactory
     {
         internal IReadOnlyList<ScryfallCard> Cards { get; } = entries.Where(entry => entry.Name != Unknown)
@@ -367,8 +485,14 @@ public sealed class DraftRunSpecToolTests
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             var identifiers = json.RootElement.GetProperty("identifiers");
             BatchSizes.Add(identifiers.GetArrayLength());
+            if (failFirstRequest && BatchSizes.Count == 1)
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
             var cards = identifiers.EnumerateArray().Select(identifier => identifier.TryGetProperty("name", out var name)
                     ? Cards.FirstOrDefault(card => card.Name == name.GetString())
+                        ?? Cards.FirstOrDefault(card => card.Name.StartsWith($"{name.GetString()} // ", StringComparison.Ordinal))
                     : Cards.Single(card => card.SetCode == identifier.GetProperty("set").GetString()
                         && card.CollectorNumber == identifier.GetProperty("collector_number").GetString()))
                 .OfType<ScryfallCard>().ToList();
