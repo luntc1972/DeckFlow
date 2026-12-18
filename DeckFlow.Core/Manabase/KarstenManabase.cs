@@ -39,9 +39,9 @@ public static class KarstenManabase
     public const double CedhDisabledFloor = 28.0;
 
     /// <summary>Land offset subtracted from the singleton curve when cEDH recalibration is enabled.</summary>
-    public const double CedhCurveOffset = 5.5;
     // Why: Re-fit after the conditional-Mox change (487f2729). On 3,768 decks in 2026-12,
     // 22.6% were under target, or 10.6% with ritual credit.
+    public const double CedhCurveOffset = 5.5;
 
     /// <summary>Historic land offset subtracted from the singleton curve when cEDH recalibration is disabled.</summary>
     public const double CedhDisabledCurveOffset = 3.5;
