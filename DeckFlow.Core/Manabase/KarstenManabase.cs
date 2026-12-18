@@ -40,6 +40,9 @@ public static class KarstenManabase
 
     private const double CedhTargetCeiling = 45.0;
     private const double CedhBaselineBlendWeight = 0.5;
+    // Why: Re-fit after the conditional-Mox change (487f2729). On 3,768 decks in 2026-12,
+    // 22.6% were under target, or 10.6% with ritual credit.
+    private const double CedhCurveOffset = 5.5;
     private const double RitualLandCreditWeight = 0.5;
     private const double RitualLandCreditCap = 3.0;
     private const double ScrySourceCreditPerCopy = 0.2;
@@ -69,8 +72,8 @@ public static class KarstenManabase
 
     /// <summary>
     /// Competitive (cEDH) land target. With the default disabled context this preserves the historic
-    /// singleton-minus-3.5 path clamped to a 28 floor. With the Phase-A July 2026 cEDH baseline
-    /// enabled, the flat 28 floor is superseded by a curve-anchored target with a tunable safety
+    /// singleton-minus-3.5 path clamped to a 28 floor. With the cEDH recalibration
+    /// enabled, the target starts at singleton minus 5.5 with a safety
     /// floor and an optional midpoint nudge toward the commander's real meta land mean when the
     /// baseline sample is deep enough. Fast mana / rocks are already credited inside
     /// <see cref="SingletonLandTarget"/>.
@@ -149,7 +152,7 @@ public static class KarstenManabase
             return Math.Max(CedhDisabledFloor, singleton - 3.5);
         }
 
-        double curveTarget = singleton - 3.5;
+        double curveTarget = singleton - CedhCurveOffset;
         double mean = context.BaselineMean.GetValueOrDefault();
         bool useBaseline = context.BaselineN >= 10
             && context.BaselineMean.HasValue
