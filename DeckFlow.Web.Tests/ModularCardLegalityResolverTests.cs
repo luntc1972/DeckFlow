@@ -386,7 +386,9 @@ public sealed class ModularCardLegalityResolverTests
         var lookup = resolver.ResolveAsync(names, caller.Token);
         try
         {
-            Assert.Same(lookup, await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(2))));
+            // Why: The guard only proves the 50 ms budget returns before caller cancellation.
+            // A 2 s guard lost the race on a loaded CI runner.
+            Assert.Same(lookup, await Task.WhenAny(lookup, Task.Delay(TimeSpan.FromSeconds(30))));
             var catalog = await lookup;
             Assert.All(names, name => Assert.Null(catalog.GetFacts(CardNormalizer.Normalize(name))));
         }
