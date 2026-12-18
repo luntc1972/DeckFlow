@@ -110,10 +110,8 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
         }
         catch (OperationCanceledException)
         {
-            var report = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, RefusalReason: null);
-            var cancelledReport = JsonSerializer.SerializeToNode(report, ReportJsonOptions)!.AsObject();
-            cancelledReport["Cancelled"] = true;
-            await File.WriteAllTextAsync(reportPath, cancelledReport.ToJsonString(ReportJsonOptions), CancellationToken.None).ConfigureAwait(false);
+            var report = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, RefusalReason: null, Cancelled: true);
+            await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, ReportJsonOptions), CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }

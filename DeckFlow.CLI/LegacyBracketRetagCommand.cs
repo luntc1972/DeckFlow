@@ -8,10 +8,12 @@ using static DeckFlow.CLI.ContentKbCommandRunners;
 
 namespace DeckFlow.CLI;
 
+/// <summary>Defines the command that previews or applies legacy bracket retagging.</summary>
 internal static class LegacyBracketRetagCommand
 {
     private const string ConnectionStringVariable = "DECKFLOW_DATABASE_CONNECTION_STRING";
 
+    /// <summary>Creates the retag command. Tests can supply isolated environment and output streams.</summary>
     public static Command Create(
         Func<string, string?>? readEnvironment = null, TextWriter? output = null, TextWriter? error = null)
     {

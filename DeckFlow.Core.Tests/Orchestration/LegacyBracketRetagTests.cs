@@ -199,11 +199,12 @@ public sealed class LegacyBracketRetagTests : IDisposable
             retag.ApplyAsync(PreviewPath, ApplyPath, isSubscriptionProvider: true, cancellationToken: cancellation.Token));
 
         Assert.Single(recording.Keys);
-        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(ApplyPath));
-        Assert.True(saved.RootElement.GetProperty("Cancelled").GetBoolean());
-        var outcome = Assert.Single(saved.RootElement.GetProperty("Items").EnumerateArray());
-        Assert.Equal(preview.Items[0].Key, outcome.GetProperty("Key").GetString());
-        Assert.Equal(RedistillItemResult.Distilled, outcome.GetProperty("Outcome").GetString());
+        var saved = JsonSerializer.Deserialize<LegacyBracketRetagApplyReport>(await File.ReadAllTextAsync(ApplyPath));
+        Assert.NotNull(saved);
+        Assert.True(saved.Cancelled);
+        var outcome = Assert.Single(saved.Items);
+        Assert.Equal(preview.Items[0].Key, outcome.Key);
+        Assert.Equal(RedistillItemResult.Distilled, outcome.Outcome);
     }
 
     [Fact]

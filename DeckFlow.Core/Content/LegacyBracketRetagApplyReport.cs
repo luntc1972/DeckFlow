@@ -5,8 +5,10 @@ namespace DeckFlow.Core.Content;
 /// <param name="GeneratedUtc">When the report was generated in UTC.</param>
 /// <param name="Items">The item outcomes in preview order.</param>
 /// <param name="RefusalReason">The reason apply was refused, or null if it ran.</param>
+/// <param name="Cancelled">Whether cancellation interrupted apply.</param>
 public sealed record LegacyBracketRetagApplyReport(
     int FormatVersion,
     DateTimeOffset GeneratedUtc,
     IReadOnlyList<RedistillItemResult> Items,
-    string? RefusalReason);
+    string? RefusalReason,
+    bool Cancelled = false);
