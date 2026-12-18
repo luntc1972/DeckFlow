@@ -3,6 +3,7 @@ using System.Text.Json;
 using DeckFlow.Core.Integration;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.Http;
+using Microsoft.Extensions.Logging;
 using Polly;
 using Polly.Registry;
 using Polly.Timeout;
@@ -17,14 +18,19 @@ public sealed class EdhrecCommanderCardListSource : IEdhrecCommanderCardListSour
 
     private readonly RestClient _client;
     private readonly ResiliencePipeline<RestResponse> _pipeline;
+    private readonly ILogger<EdhrecCommanderCardListSource>? _logger;
 
     /// <summary>Creates a source using the registered EDHREC client and commander card-list pipeline.</summary>
     /// <param name="httpClientFactory">The factory for named HTTP clients.</param>
     /// <param name="pipelineProvider">The provider for named resilience pipelines.</param>
-    public EdhrecCommanderCardListSource(IHttpClientFactory httpClientFactory, ResiliencePipelineProvider<string> pipelineProvider)
+    /// <param name="logger">An optional logger for upstream failures.</param>
+    public EdhrecCommanderCardListSource(
+        IHttpClientFactory httpClientFactory, ResiliencePipelineProvider<string> pipelineProvider,
+        ILogger<EdhrecCommanderCardListSource>? logger = null)
     {
         _pipeline = pipelineProvider.GetPipeline<RestResponse>(ResiliencePipelineFactory.EdhrecCommanderCardsPipeline);
         _client = new RestClient(httpClientFactory.CreateClient("edhrec"), disposeHttpClient: true);
+        _logger = logger;
     }
 
     /// <summary>Maps a sealed bracket number to its EDHREC slug.</summary>
@@ -91,23 +97,47 @@ public sealed class EdhrecCommanderCardListSource : IEdhrecCommanderCardListSour
                 ExceptionDispatchInfo.Throw(error);
             }
 
-            if (!response.IsSuccessful || string.IsNullOrWhiteSpace(response.Content) ||
-                response.Content.Length > EdhrecCommanderThemeService.MaxResponseCharacters ||
+            if (!response.IsSuccessful)
+            {
+                LogFailure(
+                    resource, response.ErrorException?.GetType().Name ?? response.StatusCode.ToString(),
+                    response.ErrorException);
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(response.Content))
+            {
+                LogFailure(resource, "empty response");
+                return null;
+            }
+
+            if (response.Content.Length > EdhrecCommanderThemeService.MaxResponseCharacters ||
                 response.RawBytes?.Length > EdhrecCommanderThemeService.MaxResponseBytes)
             {
+                LogFailure(resource, "oversized response");
                 return null;
             }
 
             var entries = ParseEntries(response.Content);
             cancellationToken.ThrowIfCancellationRequested();
+            if (entries is null)
+            {
+                LogFailure(resource, "missing card lists");
+            }
+
             return entries;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutRejectedException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TimeoutRejectedException
+            or OperationCanceledException or JsonException)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            LogFailure(resource, ex.GetType().Name, ex);
             return null;
         }
     }
+
+    private void LogFailure(string resource, string failureKind, Exception? exception = null) =>
+        _logger?.LogDebug(exception, "EDHREC fetch failed for {Resource}: {FailureKind}", resource, failureKind);
 
     private static IReadOnlyList<EdhrecCommanderCardListEntry>? ParseEntries(string content)
     {

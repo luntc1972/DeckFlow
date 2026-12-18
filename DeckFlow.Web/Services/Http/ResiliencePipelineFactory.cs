@@ -38,6 +38,7 @@ namespace DeckFlow.Web.Services.Http
         public static IServiceCollection AddDeckFlowResiliencePipelines(this IServiceCollection services)
         {
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "edhrec", builder => BuildEdhrec(builder));
+            // Why: The agent's observation budget counts every HTTP attempt, so each page gets one attempt without retries.
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, EdhrecCommanderCardsPipeline, builder => builder
                 .AddTimeout(new TimeoutStrategyOptions { Timeout = EdhrecTotalTimeout, Name = "edhrec-total" })
                 .AddTimeout(EdhrecAttemptTimeout));
