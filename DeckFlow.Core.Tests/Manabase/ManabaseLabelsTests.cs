@@ -1,6 +1,6 @@
 using DeckFlow.Core.Manabase;
 
-namespace DeckFlow.Core.Tests.Commander;
+namespace DeckFlow.Core.Tests.Manabase;
 
 /// <summary>Tests the labels shared by Manabase reports and play-experience selection.</summary>
 public sealed class ManabaseLabelsTests
