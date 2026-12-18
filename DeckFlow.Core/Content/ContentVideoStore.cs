@@ -137,7 +137,7 @@ public sealed class ContentVideoStore : IContentVideoStore
                 core = "Core",
                 upgraded = "Upgraded",
                 optimized = "Optimized",
-                cedh = "cEDH",
+                cedh = ContentTagVocabulary.Cedh,
                 unlimited = "Unlimited"
             },
             cancellationToken: cancellationToken)).ConfigureAwait(false);

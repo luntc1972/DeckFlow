@@ -211,6 +211,6 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
     {
         var comparer = StringComparer.OrdinalIgnoreCase;
         return tags.Contains("Core", comparer) || tags.Contains("Upgraded", comparer) || tags.Contains("Optimized", comparer)
-            || (tags.Contains("cEDH", comparer) && !tags.Contains("Unlimited", comparer));
+            || (tags.Contains(ContentTagVocabulary.Cedh, comparer) && !tags.Contains("Unlimited", comparer));
     }
 }
