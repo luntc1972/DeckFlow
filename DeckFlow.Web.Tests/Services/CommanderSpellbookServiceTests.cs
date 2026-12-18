@@ -303,6 +303,44 @@ public sealed class CommanderSpellbookServiceTests
     }
 
     [Fact]
+    public async Task FindCombosAsync_RawAndFilteredManabaseEntries_ShareOneNetworkCall()
+    {
+        const string json = """
+            {
+              "results": {
+                "included": [
+                  {
+                    "uses": [{"card": {"name": "Thrasios, Triton Hero"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}],
+                    "description": ""
+                  }
+                ],
+                "almostIncluded": []
+              }
+            }
+            """;
+        var stub = new StubHttpMessageHandler();
+        stub.Enqueue(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+        });
+
+        var sut = BuildService(stub);
+        var commander = CommanderEntry("Thrasios, Triton Hero");
+        var mainboard = MainboardEntry("Sol Ring");
+        var sideboard = MainboardEntry("Force of Will") with { Board = "sideboard" };
+        var maybeboard = MainboardEntry("Mana Drain") with { Board = "maybeboard" };
+
+        var first = await sut.FindCombosAsync([maybeboard, mainboard, sideboard, commander]);
+        var second = await sut.FindCombosAsync([commander, mainboard]);
+
+        Assert.Single(stub.RecordedRequests);
+        Assert.NotNull(first);
+        Assert.Single(first.IncludedCombos);
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
     public async Task FindCombosAsync_ApiFailure_ReturnsNull()
     {
         var stub = new StubHttpMessageHandler();
