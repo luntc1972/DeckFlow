@@ -400,7 +400,7 @@ public sealed partial class EdhrecCommanderThemeService : IEdhrecCommanderThemeS
         return new(body, body is not null);
     }
 
-    private static bool IsValidSlug(string slug) => SlugPattern().IsMatch(slug);
+    internal static bool IsValidSlug(string slug) => SlugPattern().IsMatch(slug);
 
     private string GetCachePath(string fileName)
     {

@@ -30,6 +30,7 @@ namespace DeckFlow.Web.Services.Http
         // starves every retry (WR-03). 3*4s + 2*200ms = 12.4s against a 14s total budget.
         internal static readonly TimeSpan EdhrecTotalTimeout = TimeSpan.FromSeconds(14);
         internal static readonly TimeSpan EdhrecAttemptTimeout = TimeSpan.FromSeconds(4);
+        internal const string EdhrecCommanderCardsPipeline = "edhrec-commander-cards";
 
         internal const int ScryfallMaxRetryAttempts = 2;
 
@@ -37,6 +38,9 @@ namespace DeckFlow.Web.Services.Http
         public static IServiceCollection AddDeckFlowResiliencePipelines(this IServiceCollection services)
         {
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "edhrec", builder => BuildEdhrec(builder));
+            DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, EdhrecCommanderCardsPipeline, builder => builder
+                .AddTimeout(new TimeoutStrategyOptions { Timeout = EdhrecTotalTimeout, Name = "edhrec-total" })
+                .AddTimeout(EdhrecAttemptTimeout));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "spellbook", builder => BuildSpellbook(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "tagger", builder => BuildTagger(builder));
             DeckFlowResiliencePipelineRegistry.AddResiliencePipeline<string, RestResponse>(services, "tagger-post", builder => BuildTaggerPost(builder));

@@ -59,6 +59,7 @@ public static class ToolServicesServiceCollectionExtensions
         services.AddScoped<ICutLabPageService, CutLabPageService>();
         services.AddScoped<ICutLabFloorResolver, CutLabFloorResolver>();
         services.AddDeckFlowCutLabServices();
+        services.AddSingleton<IEdhrecCommanderCardListSource, EdhrecCommanderCardListSource>();
         services.AddSingleton<IEdhrecCommanderThemeService>(sp => new EdhrecCommanderThemeService(
             sp.GetRequiredService<IHttpClientFactory>(),
             sp.GetRequiredService<ResiliencePipelineProvider<string>>(),
