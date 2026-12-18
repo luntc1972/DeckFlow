@@ -389,6 +389,35 @@ public sealed class LegacyBracketRetagTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyAsync_FailedReplacement_LeavesItemSelectableByNextPreview()
+    {
+        var sourceId = await InsertSourceAsync();
+        var videoId = await InsertVideoAsync(sourceId, "retry", "Optimized", Distilled);
+        var retag = new LegacyBracketRetag(_videos, CreateOrchestrator(new ConfigurableDistillationService(clipCount: 3)));
+        await retag.PreviewAsync(PreviewPath);
+        await using (var connection = new SqliteConnection($"Data Source={_databasePath}"))
+        {
+            await connection.ExecuteAsync("""
+                CREATE TRIGGER fail_retag_replace BEFORE INSERT ON content_summaries
+                BEGIN
+                    SELECT RAISE(ABORT, 'simulated retag replacement failure');
+                END;
+                """);
+        }
+
+        var apply = await retag.ApplyAsync(PreviewPath, ApplyPath, isSubscriptionProvider: true);
+
+        var outcome = Assert.Single(apply.Items);
+        Assert.Equal(RedistillItemResult.Failed, outcome.Outcome);
+        Assert.Contains("simulated retag replacement failure", outcome.FailureReason);
+        await AssertOldOutputAsync(videoId, "Optimized");
+        var retry = Assert.Single((await retag.PreviewAsync(PreviewPath)).Items);
+        Assert.Equal(ContentSourceType.Youtube, retry.KeyType);
+        Assert.Equal("retry", retry.Key);
+        Assert.Equal("Optimized", Assert.Single(retry.BracketTags));
+    }
+
+    [Fact]
     public async Task ReplaceDistillOutputAsync_CancelsAfterFirstInsert_RollsBackAllOutput()
     {
         var videoId = await InsertVideoAsync(await InsertSourceAsync(), "rollback", "Optimized", Distilled);
