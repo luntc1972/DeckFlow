@@ -207,13 +207,8 @@ internal sealed class AgentRoleCountGoalProducer(
             return Omit(BudgetOmission(budget) ?? "Role assignment failed.");
         }
 
-        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Omit(string reason)
-        {
-            var omissions = indexes.ToDictionary(index => index, _ => new AgentGoalMeasurement { OmissionReason = reason });
-            measurements[baseline.RevisionId] = omissions;
-            measurements[candidate.RevisionId] = omissions;
-            return measurements;
-        }
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, AgentGoalMeasurement>> Omit(string reason) =>
+            AgentGoalMeasurementOmissions.Omit(measurements, indexes, baseline.RevisionId, candidate.RevisionId, reason);
     }
 
     private async Task<string> ReadSnapshotAsync(CancellationToken cancellationToken)
