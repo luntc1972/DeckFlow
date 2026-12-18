@@ -74,8 +74,12 @@ internal static class LegacyBracketRetagCommand
             var reportPath = reportFile?.FullName ?? Path.GetFullPath(
                 $"legacy-bracket-retag-{(apply ? "apply" : "preview")}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}.json");
             var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var reportFile = new FileInfo(reportPath);
+            var reportTarget = reportFile.Exists ? reportFile.ResolveLinkTarget(returnFinalTarget: true)?.FullName : null;
             if (string.Equals(reportPath, expected?.FullName, pathComparison)
-                || string.Equals(reportPath, sqlitePath, pathComparison))
+                || string.Equals(reportPath, sqlitePath, pathComparison)
+                || (reportTarget is not null && (string.Equals(reportTarget, expected?.FullName, pathComparison)
+                    || string.Equals(reportTarget, sqlitePath, pathComparison))))
             {
                 error.WriteLine("--report must differ from the SQLite database and the reviewed preview report.");
                 return 2;
