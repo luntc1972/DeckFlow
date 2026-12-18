@@ -102,6 +102,10 @@ internal static class DraftRunSpecTool
             SchemaVersion = 1,
             Mode = AgentMode.Analyze,
             KnowledgeSource = AgentProvider.Local,
+            ToolSettings = new()
+            {
+                Parameters = new Dictionary<string, string> { ["analyze.maxLineageDepth"] = "4" }
+            },
             Commanders = commanders,
             InitialDeck = initialDeck,
             CanonicalCards = canonicalCards,
