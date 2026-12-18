@@ -111,7 +111,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
         IMemoryCache memoryCache,
         ICanonicalCardNameResolver canonicalCardNameResolver,
         ILogger<CommanderSpellbookService>? logger = null,
-        Func<string, CancellationToken, Task<string?>>? postJsonAsync = null)
+        Func<string, CancellationToken, Task<string?>>? postJsonAsync = null,
+        bool includeAgentDetail = false)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
         ArgumentNullException.ThrowIfNull(pipelineProvider);
@@ -286,7 +287,8 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     /// <summary>Parses combos while preserving Spellbook's original card names.</summary>
     /// <param name="json">The Spellbook response JSON.</param>
     /// <param name="deckCardNames">Raw owned card names, normalized internally with <see cref="CardNormalizer.Normalize"/>.</param>
-    internal static CommanderSpellbookResult? ParseResponse(string json, IReadOnlyList<string> deckCardNames)
+    internal static CommanderSpellbookResult? ParseResponse(
+        string json, IReadOnlyList<string> deckCardNames, bool includeAgentDetail = false)
     {
         var deckCardKeys = new HashSet<string>(deckCardNames.Select(CardNormalizer.Normalize), StringComparer.Ordinal);
         using var doc = JsonDocument.Parse(json);

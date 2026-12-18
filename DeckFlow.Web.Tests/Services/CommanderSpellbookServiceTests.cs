@@ -138,7 +138,7 @@ public sealed class CommanderSpellbookServiceTests
             """;
 
         var result = CommanderSpellbookService.ParseResponse(
-            json, ["Sol Ring", "Island", "Forest", "Isochron Scepter", "Dramatic Reversal"]);
+            json, ["Sol Ring", "Island", "Forest", "Isochron Scepter", "Dramatic Reversal"], includeAgentDetail: true);
 
         Assert.NotNull(result);
         Assert.Equal(20, result.IncludedCombos.Count);
@@ -154,6 +154,113 @@ public sealed class CommanderSpellbookServiceTests
         {
             Assert.Equal(["Isochron Scepter", "Dramatic Reversal"], Assert.Single(twoCardCombos).CardNames);
         }
+    }
+
+    [Fact]
+    public void ParseResponse_DefaultDetail_OmitsTotalsAndInventoryDetails()
+    {
+        var result = CommanderSpellbookService.ParseResponse(BuildDetailResponse(), ["Sol Ring", "Island"]);
+
+        Assert.NotNull(result);
+        Assert.NotNull(result.Truncation);
+        Assert.Null(Assert.Single(result.IncludedCombos).InventoryDetails);
+        Assert.Equal(15, result.AlmostIncludedCombos.Count);
+        Assert.All(result.AlmostIncludedCombos, combo => Assert.Null(combo.InventoryDetails));
+        Assert.Equal(1, result.Truncation.IncludedReturned);
+        Assert.Equal(15, result.Truncation.AlmostReturned);
+        Assert.Null(result.Truncation.IncludedTotal);
+        Assert.Null(result.Truncation.AlmostTotal);
+        Assert.Null(result.Truncation.IncludedTruncated);
+        Assert.Null(result.Truncation.AlmostTruncated);
+    }
+
+    [Fact]
+    public void ParseResponse_DefaultDetail_IgnoresMalformedVariantPastCap()
+    {
+        var json = BuildDetailResponse(includeMalformedVariant: true);
+        var result = CommanderSpellbookService.ParseResponse(json, ["Sol Ring", "Island"]);
+        var agentResult = CommanderSpellbookService.ParseResponse(json, ["Sol Ring", "Island"], includeAgentDetail: true);
+
+        Assert.NotNull(agentResult);
+        Assert.NotNull(agentResult.Truncation);
+        Assert.Equal(17, agentResult.Truncation.AlmostTotal);
+        Assert.NotNull(result);
+        Assert.NotNull(result.Truncation);
+        Assert.Equal(15, result.AlmostIncludedCombos.Count);
+        Assert.Null(result.Truncation.AlmostTotal);
+    }
+
+    [Fact]
+    public void ParseResponse_AgentDetail_ReportsTotalsAndInventoryDetails()
+    {
+        var result = CommanderSpellbookService.ParseResponse(
+            BuildDetailResponse(), ["Sol Ring", "Island"], includeAgentDetail: true);
+
+        Assert.NotNull(result);
+        Assert.NotNull(result.Truncation);
+        Assert.Equal(1, result.Truncation.IncludedTotal);
+        Assert.Equal(16, result.Truncation.AlmostTotal);
+        Assert.NotNull(Assert.Single(result.IncludedCombos).InventoryDetails);
+        Assert.Equal(15, result.AlmostIncludedCombos.Count);
+        Assert.All(result.AlmostIncludedCombos, combo => Assert.NotNull(combo.InventoryDetails));
+    }
+
+    [Fact]
+    public async Task FindCombosAsync_DefaultThenAgentDetailInstancesSharingCache_DoNotShareResults()
+    {
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var factory = new FakeHttpClientFactory([]);
+        var pipelines = new FakeResiliencePipelineProvider();
+        var canonicalNames = new FakeCanonicalCardNameResolver();
+        var json = BuildDetailResponse();
+        var calls = 0;
+        Task<string?> PostJsonAsync(string body, CancellationToken token)
+        {
+            calls++;
+            return Task.FromResult<string?>(json);
+        }
+
+        var defaultService = new CommanderSpellbookService(factory, pipelines, cache, canonicalNames, postJsonAsync: PostJsonAsync);
+        var agentService = new CommanderSpellbookService(
+            factory, pipelines, cache, canonicalNames, postJsonAsync: PostJsonAsync, includeAgentDetail: true);
+        DeckEntry[] entries = [MainboardEntry("Sol Ring"), MainboardEntry("Island")];
+
+        var defaultResult = await defaultService.FindCombosAsync(entries);
+        var agentResult = await agentService.FindCombosAsync(entries);
+
+        Assert.Equal(2, calls);
+        Assert.NotNull(defaultResult);
+        Assert.NotNull(defaultResult.Truncation);
+        Assert.Null(defaultResult.Truncation.AlmostTotal);
+        Assert.Null(Assert.Single(defaultResult.IncludedCombos).InventoryDetails);
+        Assert.NotNull(agentResult);
+        Assert.NotNull(agentResult.Truncation);
+        Assert.Equal(1, agentResult.Truncation.IncludedTotal);
+        Assert.Equal(16, agentResult.Truncation.AlmostTotal);
+        Assert.NotNull(Assert.Single(agentResult.IncludedCombos).InventoryDetails);
+        Assert.All(agentResult.AlmostIncludedCombos, combo => Assert.NotNull(combo.InventoryDetails));
+    }
+
+    private static string BuildDetailResponse(bool includeMalformedVariant = false)
+    {
+        const string almostVariant = """
+            {
+              "uses": [{"card": {"name": "Sol Ring"}}, {"card": {"name": "Dramatic Reversal"}}],
+              "produces": [{"feature": {"name": "Infinite mana"}}]
+            }
+            """;
+        var lastVariants = includeMalformedVariant ? $"null, {almostVariant}" : almostVariant;
+        return $$"""
+            {
+              "results": {
+                "included": [{
+                  "uses": [{"card": {"name": "Sol Ring"}}, {"card": {"name": "Island"}}],
+                  "produces": [{"feature": {"name": "Infinite mana"}}]
+                }],
+                "almostIncluded": [{{string.Join(", ", Enumerable.Repeat(almostVariant, 15))}}, {{lastVariants}}]
+              }
+            }
+            """;
     }
 
     [Fact]
