@@ -1,4 +1,5 @@
 using System.Text;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 
@@ -60,7 +61,7 @@ internal sealed class ClaudePrimerPromptVariant : IPrimerPromptVariant
         builder.AppendLine("</evidence_rules>");
         builder.AppendLine();
         builder.AppendLine("<matchup_targets>");
-        AppendMatchupBlock(builder, top16Entries, bracketNumber == 5 && request.CedhIntent);
+        AppendMatchupBlock(builder, top16Entries, bracketNumber == CommanderRuleset.CedhTierNumber && request.CedhIntent);
         builder.AppendLine("</matchup_targets>");
         builder.AppendLine();
         builder.AppendLine("<grounded_combos>");

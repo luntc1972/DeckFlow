@@ -28,7 +28,7 @@ internal static class PacketBracketResolver
                 return (tier, unmatchedNumberNotice);
             }
 
-            var legacyNotice = tier.Number == 5
+            var legacyNotice = tier.Number == CommanderRuleset.CedhTierNumber
                 ? $"This packet's old cEDH target is now {tier.Name} (Bracket {tier.Number})."
                 : $"This packet used the old bracket name \"{storedName?.Trim()}\". It now restores as Bracket {tier.Number} \"{tier.Name}\".";
             return (tier, unmatchedNumberNotice is null ? legacyNotice : $"{unmatchedNumberNotice} {legacyNotice}");

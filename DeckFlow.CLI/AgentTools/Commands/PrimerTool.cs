@@ -1,5 +1,6 @@
 using System.CommandLine;
 using DeckFlow.CLI.AgentTools.Dto;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,10 +30,9 @@ internal static class PrimerTool
         {
             var selectedBracket = AgentToolOptions.RequireBracket(parsed.GetValueForOption(bracket));
             var hasCedhIntent = parsed.GetValueForOption(cedhIntent);
-            const int cedhTier = 5;
-            if (hasCedhIntent && selectedBracket.Number != cedhTier)
+            if (hasCedhIntent && selectedBracket.Number != CommanderRuleset.CedhTierNumber)
             {
-                throw new AgentToolInputException($"--cedh-intent is valid only with tier {cedhTier} ({AgentToolOptions.Ruleset.GetTier(cedhTier).Name}).");
+                throw new AgentToolInputException($"--cedh-intent is valid only with tier {CommanderRuleset.CedhTierNumber} ({AgentToolOptions.Ruleset.GetTier(CommanderRuleset.CedhTierNumber).Name}).");
             }
 
             var platformKey = AgentToolOptions.PlatformKey(parsed.GetValueForOption(platform));

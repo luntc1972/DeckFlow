@@ -1391,7 +1391,7 @@ public sealed class ContentKbOrchestrator : IContentKbOrchestrator
             return bracketTags;
         }
 
-        var unlimited = CommanderRuleset.LoadEmbedded().GetTier(5).Name;
+        var unlimited = CommanderRuleset.LoadEmbedded().GetTier(CommanderRuleset.CedhTierNumber).Name;
         return bracketTags.Contains(unlimited, StringComparer.OrdinalIgnoreCase)
             ? bracketTags
             : [.. bracketTags, unlimited];

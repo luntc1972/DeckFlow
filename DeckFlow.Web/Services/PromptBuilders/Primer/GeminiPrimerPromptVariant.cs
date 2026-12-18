@@ -1,4 +1,5 @@
 using System.Text;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 
@@ -70,7 +71,7 @@ internal sealed class GeminiPrimerPromptVariant : IPrimerPromptVariant
         var gameplayBlock = BuildGameplayBlock(selectedSections, decklistText, emittedSectionNumbers);
         AppendIfFits(builder, gameplayBlock, "Gameplay", omittedSections);
 
-        var matchupBlock = BuildMatchupBlock(selectedSections, top16Entries, bracketNumber == 5 && request.CedhIntent, emittedSectionNumbers);
+        var matchupBlock = BuildMatchupBlock(selectedSections, top16Entries, bracketNumber == CommanderRuleset.CedhTierNumber && request.CedhIntent, emittedSectionNumbers);
         AppendIfFits(builder, matchupBlock, "Matchups", omittedSections);
 
         var maintenanceBlock = BuildMaintenanceBlock(selectedSections, emittedSectionNumbers);

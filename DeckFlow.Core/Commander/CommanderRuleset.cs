@@ -9,6 +9,9 @@ namespace DeckFlow.Core.Commander;
 /// <summary>Holds an immutable Commander ruleset snapshot and its card-name lookups.</summary>
 public sealed class CommanderRuleset
 {
+    /// <summary>The tier on which cEDH intent is valid.</summary>
+    public const int CedhTierNumber = 5;
+
     private const string ResourceName = "DeckFlow.Core.Commander.Ruleset.json";
     private static readonly Lazy<CommanderRuleset> Embedded = new(ReadEmbedded);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };

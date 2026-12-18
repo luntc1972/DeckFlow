@@ -1,4 +1,5 @@
 using DeckFlow.Core.Analysis;
+using DeckFlow.Core.Commander;
 using DeckFlow.Core.Manabase;
 using DeckFlow.Core.Research;
 using DeckFlow.Web.Models.CutLab;
@@ -42,14 +43,14 @@ public static class CutLabFloorDefaults
         ArgumentNullException.ThrowIfNull(playExperience);
 
         bool cedhIntent = string.Equals(playExperience, "cEDH", StringComparison.OrdinalIgnoreCase);
-        if (declaredBracket is >= 1 and <= 5)
+        if (declaredBracket is >= 1 and <= CommanderRuleset.CedhTierNumber)
         {
             return (declaredBracket.Value, cedhIntent, false);
         }
 
         int tier = playExperience switch
         {
-            _ when cedhIntent => 5,
+            _ when cedhIntent => CommanderRuleset.CedhTierNumber,
             _ when string.Equals(playExperience, "Focused", StringComparison.OrdinalIgnoreCase) => 3,
             _ => 2,
         };
@@ -255,7 +256,7 @@ public static class CutLabFloorDefaults
         IManabaseBaselineProvider? baseline,
         ICedhLandBaselineProvider? cedhBaseline)
     {
-        if (tier == 5
+        if (tier == CommanderRuleset.CedhTierNumber
             && cedhIntent
             && cedhBaseline is not null
             && cedhBaseline.TryGetBaseline(commanderNames, out double mean, out _, out _, out _))

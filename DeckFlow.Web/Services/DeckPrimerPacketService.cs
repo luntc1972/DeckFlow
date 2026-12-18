@@ -762,7 +762,7 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
             return null;
         }
 
-        var cedhIntent = tier.Number == 5
+        var cedhIntent = tier.Number == CommanderRuleset.CedhTierNumber
             && (request.CedhIntent || PacketBracketResolver.IsLegacyCedhName(request.TargetCommanderBracket));
 
         var bracket = CommanderBracketCatalog.FindByNumber(tier.Number);

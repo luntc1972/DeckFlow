@@ -1,4 +1,5 @@
 using System.Text;
+using DeckFlow.Core.Commander;
 using DeckFlow.Web.Models;
 using DeckFlow.Web.Services;
 
@@ -59,7 +60,7 @@ internal sealed class ChatGptPrimerPromptVariant : IPrimerPromptVariant
         builder.AppendLine("- If a conclusion depends on inference from the decklist, label it as an inference.");
         builder.AppendLine();
         builder.AppendLine("## MATCHUP TARGETS");
-        AppendMatchupBlock(builder, top16Entries, bracketNumber == 5 && request.CedhIntent);
+        AppendMatchupBlock(builder, top16Entries, bracketNumber == CommanderRuleset.CedhTierNumber && request.CedhIntent);
         builder.AppendLine();
         builder.AppendLine(DeckPrimerPacketService.BuildComboReferenceText(comboResult, "sufficient"));
         builder.AppendLine();

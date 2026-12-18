@@ -1,3 +1,5 @@
+using DeckFlow.Core.Commander;
+
 namespace DeckFlow.Web.Models;
 
 /// <summary>
@@ -161,11 +163,11 @@ public static class PrimerSectionCatalog
                 "mulligan-principles",
                 "matchup-archetype-plan",
                 "threat-assessment-priorities"),
-            5 when cedhIntent => AllSections
+            CommanderRuleset.CedhTierNumber when cedhIntent => AllSections
                 .Where(section => !CasualOnlySectionIds.Contains(section.Id))
                 .Select(section => section.Id)
                 .ToList(),
-            4 or 5 => BuildPreset(
+            4 or CommanderRuleset.CedhTierNumber => BuildPreset(
                 bracket.Value,
                 "commander-identity",
                 "color-pie-constraints",
@@ -220,7 +222,7 @@ public static class PrimerSectionCatalog
 
     private static bool IsSectionAvailableForBracket(PrimerSectionEntry section, int? tier, bool cedhIntent)
     {
-        var isCedh = tier == 5 && cedhIntent;
+        var isCedh = tier == CommanderRuleset.CedhTierNumber && cedhIntent;
 
         if (CedhOnlySectionIds.Contains(section.Id))
         {
