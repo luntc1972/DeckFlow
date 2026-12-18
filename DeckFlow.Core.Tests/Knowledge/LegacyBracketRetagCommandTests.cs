@@ -39,6 +39,26 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
         Assert.Equal("legacy-video", item.GetProperty("Key").GetString());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingDatabase_RefusesWithoutCreatingFile(bool apply)
+    {
+        var args = new List<string> { "--db", DatabasePath, "--report", apply ? ApplyPath : PreviewPath };
+        if (apply)
+        {
+            await File.WriteAllTextAsync(PreviewPath,
+                JsonSerializer.Serialize(new { FormatVersion = 1, Items = new[] { new { KeyType = ContentSourceType.Youtube, Key = "legacy-video" } } }));
+            args.AddRange(["--apply", "--expect-report", PreviewPath]);
+        }
+
+        var result = await InvokeAsync(args.ToArray(), provider: "claude");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains(DatabasePath, result.Error);
+        Assert.False(File.Exists(DatabasePath));
+    }
+
     [Fact]
     public async Task Apply_WithoutExpectedReport_RefusesBeforeCreatingDatabaseOrReport()
     {
