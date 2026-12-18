@@ -84,14 +84,7 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
                 {
                     // Why: A report destination failure must stop apply before it changes any items.
                     var initialReport = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, RefusalReason: null);
-                    try
-                    {
-                        await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(initialReport, ReportJsonOptions), cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        throw new RetagReportDestinationException(reportPath, exception);
-                    }
+                    await WriteApplyReportAsync(reportPath, initialReport, cancellationToken).ConfigureAwait(false);
                     foreach (var item in preview.Items)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
@@ -110,14 +103,30 @@ public sealed class LegacyBracketRetag(IContentVideoStore videoStore, IDistillOr
             }
 
             var report = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, refusal);
-            await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, ReportJsonOptions), cancellationToken).ConfigureAwait(false);
+            await WriteApplyReportAsync(reportPath, report, cancellationToken).ConfigureAwait(false);
             return report;
         }
         catch (OperationCanceledException)
         {
             var report = new LegacyBracketRetagApplyReport(FormatVersion, DateTimeOffset.UtcNow, outcomes, RefusalReason: null, Cancelled: true);
-            await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, ReportJsonOptions), CancellationToken.None).ConfigureAwait(false);
+            await WriteApplyReportAsync(reportPath, report, CancellationToken.None).ConfigureAwait(false);
             throw;
+        }
+    }
+
+    private static async Task WriteApplyReportAsync(
+        string reportPath,
+        LegacyBracketRetagApplyReport report,
+        CancellationToken cancellationToken)
+    {
+        var json = JsonSerializer.Serialize(report, ReportJsonOptions);
+        try
+        {
+            await File.WriteAllTextAsync(reportPath, json, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new RetagReportDestinationException(reportPath, exception);
         }
     }
 
