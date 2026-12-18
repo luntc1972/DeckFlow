@@ -23,7 +23,7 @@ using Xunit;
 
 namespace DeckFlow.Core.Tests.Agent;
 
-public sealed class AgentCommandTests
+public sealed partial class AgentCommandTests
 {
     private static readonly Guid Commander = Guid.Parse("00000000-0000-0000-0000-000000000001");
     private static readonly Guid Land = Guid.Parse("00000000-0000-0000-0000-000000000002");
@@ -1840,6 +1840,8 @@ public sealed class AgentCommandTests
         private readonly ConcurrentQueue<Uri>? _requests;
         private readonly AgentGoalEvidenceProducerFixture? _goalEvidenceProducer;
         private readonly HttpStatusCode _spellbookStatusCode;
+        private readonly Func<HttpMessageHandler>? _candidateTransport;
+        private readonly int _candidateRequestCap;
 
         internal Fixture(int proposals = 10, bool complete = false, IReadOnlyList<AgentGoal>? goals = null,
             bool hasCommanderFacts = true, DeckToolFakes? deckTools = null,
@@ -1847,7 +1849,9 @@ public sealed class AgentCommandTests
             IReadOnlyDictionary<Guid, AgentCommandRunSpec.CardIdentity>? fullDeck = null,
             IReadOnlyList<AgentProviderPermission>? providers = null,
             AgentGoalEvidenceProducerFixture? goalEvidenceProducer = null, bool resolveReplacement = false,
-            int observations = 10, int acceptedRevisions = 6, HttpStatusCode spellbookStatusCode = HttpStatusCode.OK)
+            int observations = 10, int acceptedRevisions = 6, HttpStatusCode spellbookStatusCode = HttpStatusCode.OK,
+            Func<AgentCommandRunSpec, AgentCommandRunSpec>? configureSpec = null,
+            Func<HttpMessageHandler>? candidateTransport = null, int candidateRequestCap = AgentCostTable.MaxNestedRequests)
         {
             _facts = new FixtureFacts(hasCommanderFacts, fullDeck?.ToDictionary(card => card.Key, card => card.Value.Name),
                 resolveReplacement);
@@ -1911,6 +1915,9 @@ public sealed class AgentCommandTests
                     }
                 }
             };
+            Spec = configureSpec?.Invoke(Spec) ?? Spec;
+            _candidateTransport = candidateTransport;
+            _candidateRequestCap = candidateRequestCap;
             SpecPath = WriteFile("spec.json", JsonSerializer.Serialize(Spec, AgentCommandJson.Output));
             BudgetPath = WriteFile("budget.json",
                 $$"""{"observations":{{observations}},"proposals":{{proposals}},"acceptedRevisions":{{acceptedRevisions}},"durationMinutes":20}""" + "\n");
@@ -2062,8 +2069,16 @@ public sealed class AgentCommandTests
 
         public void Dispose() => Directory.Delete(Root, recursive: true);
 
-        private AgentObservationSession Observe(AgentRunStore store, string runId, string root)
+        internal AgentObservationSession Observe(AgentRunStore store, string runId, string root)
         {
+            if (_candidateTransport is not null)
+            {
+                return new AgentObservationSession(store, runId, root, root, Clock,
+                    name => name == CategoryKnowledgeApiClientOptions.UrlEnvVar ? "https://fixture-categories.example/" : null,
+                    transportHandlerFactory: _candidateTransport, sealedFeatureFlags: State.RunSpec.ToolSettings.FeatureFlags,
+                    maxNestedRequests: _candidateRequestCap);
+            }
+
             if (_requests is { } requests)
             {
                 return new AgentObservationSession(store, runId, root, root, Clock, name => name switch
