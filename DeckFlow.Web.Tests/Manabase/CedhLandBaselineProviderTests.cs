@@ -27,10 +27,11 @@ public sealed class CedhLandBaselineProviderTests
         Assert.Equal(25.8, mean, 1);
         // Floor rather than equality: sample counts move every refresh as the 6-month window
         // slides, which is churn, not signal. CedhBaselineDriftCheck now guards population sanity.
-        // 200 is ~60% of the 2026-07 value (337), mirroring the 40% maxSampleDropPct limit.
-        Assert.True(n >= 200, $"Kinnan sample fell to {n}; expected at least 200.");
-        Assert.Equal(1.0, sd, 1);
-        Assert.Equal("2026-07", generated);
+        // 182 is ~60% of the 2026-12 value (304), mirroring the 40% maxSampleDropPct limit
+        // for samples at or above smallSampleBelowN (50).
+        Assert.True(n >= 182, $"Kinnan sample fell to {n}; expected at least 182.");
+        Assert.Equal(1.3, sd, 1);
+        Assert.Equal("2026-12", generated);
     }
 
     [Fact]
@@ -44,7 +45,7 @@ public sealed class CedhLandBaselineProviderTests
 
         Assert.True(found);
         Assert.True(n >= 10, "Plagon must stay at a usable sample size (N>=10).");
-        Assert.Equal(26.0, mean, 1);
+        Assert.Equal(27.0, mean, 1);
         Assert.True(sd > 0);
     }
 
@@ -60,14 +61,14 @@ public sealed class CedhLandBaselineProviderTests
 
         Assert.True(reverseFound);
         Assert.True(forwardFound);
-        Assert.Equal(27.3, reverseMean, 1);
+        Assert.Equal(27.1, reverseMean, 1);
         Assert.Equal(reverseMean, forwardMean, 1);
-        // Floor rather than equality; 150 is ~60% of the 2026-07 value (255).
-        Assert.True(reverseN >= 150, $"Rograkh/Thrasios sample fell to {reverseN}; expected at least 150.");
+        // Floor rather than equality; 156 is ~60% of the 2026-12 value (260).
+        Assert.True(reverseN >= 156, $"Rograkh/Thrasios sample fell to {reverseN}; expected at least 156.");
         Assert.Equal(reverseN, forwardN);
-        Assert.Equal(1.5, reverseSd, 1);
+        Assert.Equal(1.4, reverseSd, 1);
         Assert.Equal(reverseSd, forwardSd, 1);
-        Assert.Equal("2026-07", reverseGenerated);
+        Assert.Equal("2026-12", reverseGenerated);
         Assert.Equal(reverseGenerated, forwardGenerated);
     }
 
@@ -79,7 +80,7 @@ public sealed class CedhLandBaselineProviderTests
         bool found = provider.TryGetBaseline(["Not A Real Commander"], out _, out _, out _, out string? generated);
 
         Assert.False(found);
-        Assert.Equal("2026-07", generated);
+        Assert.Equal("2026-12", generated);
     }
 
     [Fact]
