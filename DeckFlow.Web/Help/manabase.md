@@ -119,6 +119,8 @@ The **Deck type** selector has three profiles:
 - **Focused** — a mid-power profile behind `analysis.manabase.focused-tier` (default **OFF**). It behaves exactly like Casual except the color-support reliability bar is **85%** instead of 80%.
 - **cEDH** — lower land count, fast-mana heavy, tighter early-color expectations, and cEDH-only lenses.
 
+The **cEDH** mode sets competitive intent independently of your bracket. The community baseline selector offers **Auto** and tiers **2–5** on the December 2026 scale. When the community data still uses the older scale, tiers 3 and 4 use approximate old rows 3 and 4. Tier 5 uses old row 5 with cEDH intent and approximate old row 4 otherwise. The baseline identifies an approximate row when one is shown.
+
 With the Focused flag **OFF**, the radio stays hidden and a hand-crafted Focused form post falls back to Casual, so the page remains byte-identical to the historic two-mode behavior.
 
 ### cEDH keep shapes and casual curve coverage

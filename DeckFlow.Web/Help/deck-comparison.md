@@ -13,6 +13,8 @@ The Deck Comparison page (`/deck-comparison`) generates structured AI prompts fo
 
 Paste two decklists (Moxfield / Archidekt URL or Moxfield, Archidekt, or MTG Arena export text) and select a Commander Bracket for each deck. Optionally name each deck — the service falls back to the commander name if left blank. Both decks must have the same commander set; partner order does not matter.
 
+Choose a tier on the December 2026 scale for each deck: 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, or 5 Unlimited. Packets record the ruleset ID. If an uploaded packet contains a saved prompt with an older or missing ruleset ID, regenerate it to enable copying that prompt.
+
 ## Step 2 — Generate Comparison Packet
 
 The service builds a comparison context document with bracket definitions, role counts (ramp, draw, interaction, wipes, recursion, closing power), mana curves, color identity, category overlap, and combo gaps. It generates a structured comparison prompt with sections for task, rules, comparison axes, output format, deck sections, and comparison context. The prompt instructs your AI to produce both a human-readable comparison and a fenced `json` block matching a `deck_comparison` schema. A follow-up prompt is also generated for iterative refinement.

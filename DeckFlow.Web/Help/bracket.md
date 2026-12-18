@@ -37,9 +37,11 @@ The Commander Brackets Beta ruleset effective December 14, 2026 determines the l
 | **Mass land denial** | Allowed only in bracket 5 (e.g. Armageddon, Ravages of War). |
 | **Extra turns** | A declared multi-extra-turn plan is allowed in brackets 4–5. Inferred extra-turn signals are informational. |
 
-Tutors on the Game Changers list count toward the Game Changer cap.
+DeckFlow uses the bundled list of 59 Game Changers. Tutors on that list count toward the cap.
 
 Bracket 1 (Exhibition) is self-declared. Zero signals defaults to Bracket 2 (Battlecruiser).
+
+The full scale is 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. A deck can reach Unlimited through mass land denial or other bracket signals. Check with your pod about competitive play.
 
 ## Combo Detection
 
@@ -48,6 +50,8 @@ Two-card win combo detection queries the Commander Spellbook database. If the se
 ## Commander Ruleset Date
 
 The result page shows the effective date of the Commander ruleset used for classification, including its Game Changers list.
+
+Ban findings are listed separately from the bracket floor. DeckFlow uses the bundled Commander ban list and dated unban overrides, so stale card data does not block Griselbrand or Sylvan Primordial. Lutri, the Spellchaser is banned only as a companion.
 
 ## AI Platform
 

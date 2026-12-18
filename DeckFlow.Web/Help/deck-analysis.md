@@ -32,7 +32,7 @@ Configure the analysis:
 
 | Setting | Purpose |
 |---|---|
-| **Target Commander Bracket** | Bracket 1–5. Your AI uses this when evaluating card quality, interaction density, and upgrade suggestions. |
+| **Target Commander Bracket** | Choose 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, or 5 Unlimited. Your AI uses this when evaluating card quality, interaction density, and upgrade suggestions. |
 | **Analysis questions** | Select one or more questions from the buckets below. |
 | **Card name** | Required when card-specific questions are selected. |
 | **Budget amount** | Required when the budget-upgrade question is selected. |
@@ -42,6 +42,8 @@ Configure the analysis:
 | **Protected cards** | Cards that must appear in every generated deck version. |
 
 Click **Generate Analysis Packet** to build the reference data and analysis prompt. The generated prompt uses `##` section headings (TASK, EVIDENCE RULES, BRACKET GUIDANCE, ANALYSIS QUESTIONS, OUTPUT FORMAT, REFERENCE DATA, DECKLIST) to keep long prompts structured.
+
+The packet records the ruleset ID in `commander_ruleset` (currently `commander-2026-12-14`).
 
 The REFERENCE DATA block lists every deck card with its mana cost, type, and Oracle text. If the site operator has enabled the reference recency gate, Oracle text is condensed to mana cost and type for cards older than a year — these are already well known to the AI — while recent cards keep their full text. This trims prompt length without changing the analysis; by default the full Oracle text is included for every card.
 
