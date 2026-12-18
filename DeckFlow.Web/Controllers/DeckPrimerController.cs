@@ -21,6 +21,8 @@ public sealed class DeckPrimerController : DeckToolControllerBase
     private readonly ICommanderRulesetProvider _rulesetProvider;
     private readonly IFeatureFlagCache? _flagCache;
 
+    private static string DefaultBracket => CommanderBracketCatalog.FindByNumber(4)?.Value ?? string.Empty;
+
     /// <summary>
     /// Creates the deck-primer controller.
     /// </summary>
@@ -54,13 +56,12 @@ public sealed class DeckPrimerController : DeckToolControllerBase
     [FeatureFlagGate("tool.deck-primer.enabled")]
     public IActionResult DeckPrimer()
     {
-        var defaultBracket = CommanderBracketCatalog.FindByNumber(4)?.Value ?? string.Empty;
         return View("DeckPrimer", new DeckPrimerViewModel
         {
             ActiveTab = DeckPageTab.DeckPrimer,
             Request = new DeckPrimerRequest
             {
-                TargetCommanderBracket = defaultBracket,
+                TargetCommanderBracket = DefaultBracket,
             },
         });
     }
@@ -220,7 +221,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.FindByNumber(4)?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
                 ErrorMessage = "Choose a .zip file produced by Download to import."
             });
@@ -233,7 +234,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.FindByNumber(4)?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
                 ErrorMessage = "Only .zip files produced by Download are accepted."
             });
@@ -332,7 +333,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.FindByNumber(4)?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
                 ImportWarning = bracketNotice,
                 ErrorMessage = errorMessage,
@@ -345,7 +346,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.FindByNumber(4)?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
                 ErrorMessage = "The uploaded file is not a valid .zip archive."
             });
@@ -369,7 +370,7 @@ public sealed class DeckPrimerController : DeckToolControllerBase
                 ActiveTab = DeckPageTab.DeckPrimer,
                 Request = new DeckPrimerRequest
                 {
-                    TargetCommanderBracket = CommanderBracketCatalog.FindByNumber(4)?.Value ?? string.Empty,
+                    TargetCommanderBracket = DefaultBracket,
                 },
                 ImportWarning = bracketNotice,
                 ErrorMessage = "Deck primer upload failed unexpectedly. Try again shortly.",
