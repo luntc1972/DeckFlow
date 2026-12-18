@@ -681,7 +681,8 @@ public sealed class ContentVideoStore : IContentVideoStore
         SELECT CASE WHEN v.youtube_video_id IS NOT NULL THEN @youtube ELSE @podcast END,
                COALESCE(v.youtube_video_id, v.rss_guid),
                t.tag_value,
-               (SELECT body FROM content_transcripts WHERE video_id = v.id ORDER BY id DESC LIMIT 1)          FROM legacy_items l
+               (SELECT body FROM content_transcripts WHERE video_id = v.id ORDER BY id DESC LIMIT 1)
+          FROM legacy_items l
           JOIN content_videos v ON v.id = l.video_id
           JOIN bracket_tags t ON t.video_id = l.video_id;
         """;
