@@ -40,7 +40,7 @@ internal static class BracketClassificationFactsRenderer
             builder.AppendLine($"  - {categoryName}: {BracketCardNameList.Join(category.Select(card => card.Name))}.");
         }
 
-        var fastManaCount = gameChangers.Count(card => card.Category == CommanderGameChangerCategory.PermanentFastMana);
+        var fastManaCount = facts.CountPermanentFastManaGameChangers();
         var fastManaLimit = tier.Number == 5 ? string.Empty
             : $" (B{tier.Number}: {FormatCap(tier.MaxPermanentFastManaGameChangers)})";
         builder.AppendLine($"- {fastManaCount} Permanent Fast Mana Game Changer{(fastManaCount == 1 ? string.Empty : "s")}{fastManaLimit}.");

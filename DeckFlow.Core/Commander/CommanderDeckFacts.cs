@@ -20,6 +20,10 @@ public sealed class CommanderDeckFacts
     /// <summary>Gets the detected Game Changers with their ruleset categories.</summary>
     public IReadOnlyList<CommanderGameChanger> GameChangers { get; }
 
+    /// <summary>Counts the detected Permanent Fast Mana Game Changers.</summary>
+    public int CountPermanentFastManaGameChangers() =>
+        GameChangers.Count(static card => card.Category == CommanderGameChangerCategory.PermanentFastMana);
+
     /// <summary>Gets the detected mass land denial cards.</summary>
     public IReadOnlyList<string> MassLandDenialCards { get; }
 

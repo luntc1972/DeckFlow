@@ -35,17 +35,15 @@ internal static class CommanderConstraintChecks
 
     private static CommanderConstraintReason? CheckGameChangerCategoryCaps(CommanderDeckFacts facts, CommanderTier tier)
     {
-        if (tier.MaxPermanentFastManaGameChangers is not int limit)
+        if (tier.MaxPermanentFastManaGameChangers is not int limit || facts.CountPermanentFastManaGameChangers() <= limit)
         {
             return null;
         }
 
         const CommanderGameChangerCategory category = CommanderGameChangerCategory.PermanentFastMana;
-        var cards = facts.GameChangers.Where(card => card.Category == category).Select(card => card.Name).ToArray();
-        return cards.Length > limit
-            ? new CommanderConstraintReason(
-                CommanderConstraintCode.GameChangerCategoryCap, Array.AsReadOnly(cards), cards.Length, limit, category)
-            : null;
+        var cards = Array.AsReadOnly(facts.GameChangers.Where(card => card.Category == category).Select(card => card.Name).ToArray());
+        return new CommanderConstraintReason(
+            CommanderConstraintCode.GameChangerCategoryCap, cards, cards.Count, limit, category);
     }
 
     private static CommanderConstraintReason? CheckTwoCardCombos(CommanderDeckFacts facts, CommanderTier tier)
