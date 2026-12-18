@@ -6,7 +6,7 @@ DeckFlow release history.
 
 Releases are tagged with CalVer (`YYYY.MM.PATCH`); the pre-CalVer `v1.x` tags are kept for history. Newest first.
 
-### Unreleased
+### 2026.12.10 — December 2026 Commander brackets (2026-12-18)
 
 - **Cut Lab:** Pasted flavor names resolve to their Oracle card names so metrics and cut proposals work while exports retain the original printings.
 - **Commander ruleset:** Griselbrand and Sylvan Primordial are legal through unban overrides following the 2026-12-14 announcement. Lutri, the Spellchaser is banned as companion only. The Game Changer list now has 59 cards, with 10 additions and 4 removals. The embedded ruleset replaces the Wizards banned-list scrape.
