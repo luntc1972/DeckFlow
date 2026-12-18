@@ -198,15 +198,7 @@ public static class MultiAxisScorer
 
         if (floorReasonCodes.Count > 0)
         {
-            var floorReasons = floorReasonCodes.Distinct().Select(code => code switch
-            {
-                CommanderConstraintCode.GameChangerTotal => "Game Changer count",
-                CommanderConstraintCode.GameChangerCategoryCap => "Permanent Fast Mana",
-                CommanderConstraintCode.TwoCardCombo => "two-card win combos",
-                CommanderConstraintCode.MassLandDenial => "mass land denial",
-                CommanderConstraintCode.DeclaredExtraTurns => "declared multi-extra-turn plan",
-                _ => code.ToString()
-            });
+            var floorReasons = floorReasonCodes.Distinct().Select(code => code.ToLabel());
             bracketCrossCheckText += $" Floor reasons: {string.Join("; ", floorReasons)}.";
 
             if (!scoreAlignsBracket)

@@ -99,15 +99,9 @@ internal static class BracketClassificationFactsRenderer
 
     internal static string DescribeTierFourExclusion(CommanderAssessment assessment)
     {
-        var reasons = assessment.FloorReasons.Select(reason => reason.Code switch
-        {
-            CommanderConstraintCode.GameChangerTotal => "Game Changer count",
-            CommanderConstraintCode.GameChangerCategoryCap => "Permanent Fast Mana",
-            CommanderConstraintCode.TwoCardCombo => "two-card win combos",
-            CommanderConstraintCode.MassLandDenial => "mass land denial",
-            CommanderConstraintCode.DeclaredExtraTurns => "a declared multi-extra-turn plan",
-            _ => reason.Code.ToString()
-        }).Distinct();
+        var reasons = assessment.FloorReasons.Select(reason => reason.Code == CommanderConstraintCode.DeclaredExtraTurns
+            ? $"a {reason.Code.ToLabel()}"
+            : reason.Code.ToLabel()).Distinct();
 
         return $"Tier 4 is ruled out by {string.Join("; ", reasons)}.";
     }
