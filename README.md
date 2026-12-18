@@ -19,6 +19,7 @@ End-user documentation is served by the running web app at `/help` (feature guid
 - [Studio setup](DeckFlow.Studio/STUDIO-SETUP.md) — local-only content knowledge base and creator tools.
 - [Integrations](docs/integrations.md) — integrations, APIs, command-line, and browser extension guidance.
 - [Release notes](docs/release-notes.md) — release history.
+- [Legacy bracket retag runbook](docs/ops/legacy-bracket-retag.md) — preview, re-distill, and republish Content KB items with legacy bracket tags.
 
 ## Form behavior conventions
 
