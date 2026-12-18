@@ -9,7 +9,6 @@
 
 <div id="studio-nav-menu" class="@NavMenuCssClass" @onclick="CollapseNavMenu">
     <nav class="flex-column">
-        <div class="nav-section-header px-3 pt-2 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Pipeline">Pipeline</div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
                 <span class="oi oi-home" aria-hidden="true"></span> Home
@@ -20,34 +19,16 @@
                 <span class="oi oi-book" aria-hidden="true"></span> Workflow Guide
             </NavLink>
         </div>
+        <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
+        <div class="nav-section-header px-3 pt-2 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Content Pipeline">Content Pipeline</div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="creators">
+                <span class="oi oi-people" aria-hidden="true"></span> Harvest Creators
+            </NavLink>
+        </div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="harvest">
                 <span class="oi oi-cloud-download" aria-hidden="true"></span> Harvest
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="creator-style">
-                <span class="oi oi-pencil" aria-hidden="true"></span> Creator Style
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="creator-profile">
-                <span class="oi oi-person" aria-hidden="true"></span> Creator Profile
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="deck-builders">
-                <span class="oi oi-list" aria-hidden="true"></span> Deck Builders
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="youtube-export">
-                <span class="oi oi-data-transfer-download" aria-hidden="true"></span> YouTube Export
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="creators">
-                <span class="oi oi-people" aria-hidden="true"></span> Creators
             </NavLink>
         </div>
         <div class="nav-item px-3">
@@ -66,7 +47,31 @@
             </NavLink>
         </div>
         <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
-        <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Support">Support</div>
+        <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Creator Style">Creator Style</div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="creator-profile">
+                <span class="oi oi-person" aria-hidden="true"></span> Creator Profile
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="deck-builders">
+                <span class="oi oi-list" aria-hidden="true"></span> Deck Builders
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="creator-style">
+                <span class="oi oi-pencil" aria-hidden="true"></span> Creator Style
+            </NavLink>
+        </div>
+        <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
+        <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Tools">Tools</div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="youtube-export">
+                <span class="oi oi-data-transfer-download" aria-hidden="true"></span> YouTube Export
+            </NavLink>
+        </div>
+        <div class="nav-section-divider mx-3 my-1" aria-hidden="true"></div>
+        <div class="nav-section-header px-3 pt-1 pb-1 text-uppercase small fw-semibold text-muted" aria-label="Harvest Exclusions">Harvest Exclusions</div>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="skipped">
                 <span class="oi oi-media-skip-forward" aria-hidden="true"></span> Skipped
