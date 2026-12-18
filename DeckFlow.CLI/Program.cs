@@ -369,6 +369,7 @@ foreach (var command in new Command[]
     listBlockedCommand,
     NonDeckCardListsCommand.Create(),
     NonDeckCardFactPurgeCommand.Create(),
+    LegacyBracketRetagCommand.Create(),
     corpusResetCommand,
     distillCommand,
     contentKbCheckCommand,

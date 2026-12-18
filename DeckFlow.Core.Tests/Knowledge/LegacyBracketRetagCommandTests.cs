@@ -1,0 +1,103 @@
+using System.CommandLine;
+using System.Text.Json;
+using DeckFlow.CLI;
+using DeckFlow.CLI.AgentTools;
+using DeckFlow.Core.Content;
+using DeckFlow.Core.Integration;
+using DeckFlow.Core.Knowledge;
+using Microsoft.Data.Sqlite;
+
+namespace DeckFlow.Core.Tests.Knowledge;
+
+public sealed class LegacyBracketRetagCommandTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("deckflow-retag-cli-").FullName;
+
+    private string DatabasePath => Path.Combine(_directory, "content.db");
+    private string PreviewPath => Path.Combine(_directory, "preview.json");
+    private string ApplyPath => Path.Combine(_directory, "apply.json");
+
+    [Fact]
+    public async Task Preview_WritesSelectedKeyToReport()
+    {
+        var sources = new ContentSourceStore(DatabasePath);
+        var videos = new ContentVideoStore(DatabasePath);
+        var sourceId = await sources.InsertSourceAsync("test-channel", "Test channel", ContentSourceType.Youtube,
+            "https://www.youtube.com/@test-channel");
+        var videoId = await videos.InsertVideoAsync(sourceId, "legacy-video", null, "Test video",
+            "https://www.youtube.com/watch?v=legacy-video", null, TranscriptStatus.Pending);
+        await videos.InsertTagAsync(videoId, ContentTagDimension.Bracket, "Optimized");
+
+        // Preview must work even when the configured distillation provider cannot be resolved.
+        var result = await InvokeAsync(["--db", DatabasePath, "--report", PreviewPath], provider: "unsupported");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains(PreviewPath, result.Output);
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(PreviewPath));
+        var item = Assert.Single(saved.RootElement.GetProperty("Items").EnumerateArray());
+        Assert.Equal(ContentSourceType.Youtube, item.GetProperty("KeyType").GetString());
+        Assert.Equal("legacy-video", item.GetProperty("Key").GetString());
+    }
+
+    [Fact]
+    public async Task Apply_WithoutExpectedReport_RefusesBeforeCreatingDatabaseOrReport()
+    {
+        var result = await InvokeAsync(["--db", DatabasePath, "--apply", "--report", ApplyPath]);
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("--apply requires --expect-report.", result.Error);
+        Assert.False(File.Exists(DatabasePath));
+        Assert.False(File.Exists(ApplyPath));
+    }
+
+    [Fact]
+    public async Task Apply_WithMeteredProvider_WritesRefusalWithoutOpeningDatabase()
+    {
+        await File.WriteAllTextAsync(PreviewPath,
+            JsonSerializer.Serialize(new { FormatVersion = 1, Items = new[] { new { KeyType = ContentSourceType.Youtube, Key = "legacy-video" } } }));
+
+        var result = await InvokeAsync(
+            ["--db", DatabasePath, "--apply", "--expect-report", PreviewPath, "--report", ApplyPath], provider: "openai");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("subscription LLM provider", result.Error);
+        Assert.Contains(ApplyPath, result.Output);
+        Assert.False(File.Exists(DatabasePath));
+        using var saved = JsonDocument.Parse(await File.ReadAllTextAsync(ApplyPath));
+        Assert.Contains("subscription LLM provider", saved.RootElement.GetProperty("RefusalReason").GetString()!);
+        Assert.Equal(0, saved.RootElement.GetProperty("Items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Apply_WithInvalidPreview_RefusesWithoutOpeningDatabase()
+    {
+        await File.WriteAllTextAsync(PreviewPath, "{");
+
+        var result = await InvokeAsync(
+            ["--db", DatabasePath, "--apply", "--expect-report", PreviewPath, "--report", ApplyPath], provider: "claude");
+
+        Assert.Equal(2, result.ExitCode);
+        Assert.Contains("A readable preview", result.Error);
+        Assert.True(File.Exists(ApplyPath));
+        Assert.False(File.Exists(DatabasePath));
+    }
+
+    public void Dispose()
+    {
+        using var connection = new SqliteConnection($"Data Source={DatabasePath}");
+        SqliteConnection.ClearPool(connection);
+        Directory.Delete(_directory, recursive: true);
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> InvokeAsync(string[] args, string? provider = null)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var root = new RootCommand();
+        root.AddCommand(LegacyBracketRetagCommand.Create(
+            name => name == LlmDistillationProviderFactory.EnvironmentVariableName ? provider : null, output, error));
+
+        var exitCode = await AgentToolCommandLine.InvokeAsync(root, ["retag-legacy-bracket-content", .. args]);
+        return (exitCode, output.ToString(), error.ToString());
+    }
+}
