@@ -213,8 +213,15 @@ public sealed class DraftRunSpecToolTests
         [Entry(Commander, "commander"), .. Enumerable.Range(1, 99).Select(index => Entry($"Deck {index}", "mainboard")), .. extras];
 
     private static DeckEntry Entry(string name, string board, int quantity = 1, string? set = null, string? collector = null) =>
-        new() { Name = name, NormalizedName = CardNormalizer.Normalize(name), Board = board, Quantity = quantity,
-            SetCode = set, CollectorNumber = collector };
+        new()
+        {
+            Name = name,
+            NormalizedName = CardNormalizer.Normalize(name),
+            Board = board,
+            Quantity = quantity,
+            SetCode = set,
+            CollectorNumber = collector
+        };
 
     private sealed class Fixture : IDisposable
     {
