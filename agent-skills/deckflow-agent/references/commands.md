@@ -39,6 +39,7 @@ In an analyze run, pass the initial revision or any indexed version as `<revisio
 | --- | --- |
 | `commander-categories` | None |
 | `discover` | `--role <role>` |
+| `candidates` | None |
 | `spellbook` | None |
 | `cutlab` | None |
 | `manabase` | None |
@@ -48,7 +49,13 @@ In an analyze run, pass the initial revision or any indexed version as `<revisio
 | `category-suggest` | None |
 | `goldfish` | None |
 
-`--role` is valid only for discovery. Use a case-sensitive scorable key from `DeckFlow.Web/Services/CutLab/CutLabRoleKeys.cs` and `CutLabFloorRules.cs`, such as `ramp`, `draw`, or `interaction-targeted`. `other` is display-only. Discovery is rejected before reservation under an original-pool-only trim seal, whether called directly or through `observe`. `--against` is valid only for `compare` and `diff`.
+`--role` is valid only for discovery. Use a case-sensitive scorable key from `DeckFlow.Web/Services/CutLab/CutLabRoleKeys.cs` and `CutLabFloorRules.cs`, such as `ramp`, `draw`, or `interaction-targeted`. `other` is display-only. Discovery is rejected before reservation under an original-pool-only trim seal, whether called directly or through `observe`. `candidates` is refused with `UnsupportedPool` under any original-pool-only seal. `--against` is valid only for `compare` and `diff`.
+
+`agent observe <runId> <revisionId> candidates` returns all sources in `result.sources` with one-based source ranks. Boards appear in sealed order, followed by EDHREC (`Edhrec`). Drafts from Archidekt use Maybeboard. Drafts from Moxfield use Sideboard, then Considering. Board entries retain their order within a board. All sources omit commanders and cards already in the selected revision, and earlier sources take precedence when card names repeat. The normal observation evidence reuse rules apply.
+
+Each candidate has `cardName`, a one-based `rank` within the source, `inPool`, and `isNew`. `inPool` reflects the sealed pool. With an approved list, it uses the board card ID or the normalized EDHREC name. Preview still validates proposed adds. A board candidate includes `canonicalCardId`. EDHREC candidates have no canonical ID and can include `listHeader`, `decks` (deck count), `potentialDecks` (eligible deck count), `lift`, and `synergy`. Deck share is `decks / potentialDecks` when the eligible deck count is positive. EDHREC ranks its main entries by descending deck share, then descending deck count, then name, and caps them at 75. Eligible, distinct New Cards entries are included beyond the cap if they were not already returned. A card found in EDHREC's New Cards list is flagged with `isNew` even if it appears on a board or in the main EDHREC list. Lift does not affect rank.
+
+Each source has a `kind`, `rank`, `status`, `note`, and `candidates` list. `Ok` means the source returned eligible cards. `Empty` means it returned none. EDHREC reports the actual `page` used (a bracket slug or `unfiltered`) and sets `fallbackReason` when it successfully falls back after a failed or empty bracket page. It reports `NotAuthorized` without commander-name permission, or `Unavailable` with a note if it cannot supply a page, including for multi-commander runs. Both statuses return an empty EDHREC list and preserve board results. Provider calls, including a fallback request, are subject to the observation request cap.
 
 ## Import standard input and authorization
 
@@ -89,7 +96,7 @@ In analyze runs, use the initial revision or a stored analyze version as `baseRe
 
 `baseRevisionId`, `adds`, and `removes` are required. Use an empty array for either list with no entries. Each entry requires a nonempty `cardId`, a positive integer `quantity`, and a string `zone` of `MainDeck` or `CommandZone`, subject to the sealed domain constraints. `rationale` is optional, may be null, and has a 2,048-character limit. Keep stdin within 256 KiB of UTF-8 and use the exact property casing shown. Unknown and duplicate fields are rejected.
 
-An eligible tune preview can resolve added card IDs missing from the stored catalog when the sealed pool allows the additions. Preview charges one proposal before attempting resolution. Resolution requires sealed Scryfall `CardId` and `CardName` authorization. If either permission is missing, preview returns `UnsupportedProvider` before any provider request. Resolution handles at most 75 distinct unlisted IDs and uses at most four nested requests per preview. More than 75 unlisted IDs returns `RevisionEvidenceMissing` before any provider request. A resolution failure also returns `RevisionEvidenceMissing`. If persisting the resolved catalog fails, preview returns the store's error code. Each of these failures retains the proposal charge.
+An eligible tune or analyze preview can resolve added card IDs missing from the stored catalog when the sealed pool allows the additions. Preview charges one proposal before attempting resolution. Resolution requires sealed Scryfall `CardId` and `CardName` authorization. If either permission is missing, preview returns `UnsupportedProvider` before any provider request. Resolution handles at most 75 distinct unlisted IDs and uses at most four nested requests per preview. More than 75 unlisted IDs returns `RevisionEvidenceMissing` before any provider request. A resolution failure also returns `RevisionEvidenceMissing`. If persisting the resolved catalog fails, preview returns the store's error code. Each of these failures retains the proposal charge.
 
 Catalog legality and color identity come from the card resolved by Scryfall ID. If either field is missing, the name lookup can fill it only when the response matches the exact full card name. With `DECKFLOW_DECK_MODULES_LEGALITY_LOOKUP=off` (also `false`, `0`, `no`, or `disabled`), the name lookup is disabled. The catalog still uses fields present in the ID response, and missing fields stay missing. If legality facts remain unavailable, preview drops the added card from its catalog extension and reports `RevisionEvidenceMissing`. Init keeps the card with unknown legality.
 

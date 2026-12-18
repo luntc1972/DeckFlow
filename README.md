@@ -61,11 +61,11 @@ Run `dotnet run --project DeckFlow.CLI -- tool <name> [options]` to call a site
 service and print one JSON envelope. Run one tool command at a time.
 Use `dotnet run --project DeckFlow.CLI -- tool <name> --help` for command help.
 
-Every command accepts these common options:
+The tool commands share these options. `draft-run-spec` does not accept `--knowledge-source` or require category knowledge.
 
 | Option | Meaning |
 | --- | --- |
-| `--knowledge-source prod\|local` | **Required.** Read category knowledge from the live API (`prod`) or local `category-knowledge.db` (`local`). |
+| `--knowledge-source prod\|local` | **Required where accepted.** Read category knowledge from the live API (`prod`) or local `category-knowledge.db` (`local`). |
 | `--data-dir <path>` | Existing local data directory; overrides `MTG_DATA_DIR`. Required through this option or the environment in **both** knowledge modes. Local mode also requires `category-knowledge.db` in this directory. |
 | `--content-root <path>` | Root containing shipped content and baselines; defaults to the CLI application's base directory (`AppContext.BaseDirectory`). |
 | `--pretty` | Indent the JSON envelope; otherwise output is compact. |
@@ -76,6 +76,7 @@ are optional. Deck inputs (`--deck`, `--deck-a`, `--deck-b`, `--reference-deck`,
 
 | Command | Required options | Optional options |
 | --- | --- | --- |
+| `draft-run-spec` | `--deck <url\|file\|->`, `--output <path>` | Writes a new run spec before `agent init`. See [draft a run spec](docs/agent-deckbuilding.md#draft-a-run-spec). |
 | `commander-categories` | `--commander <name>` | None. Returns category knowledge for a commander. |
 | `category-suggest` | `--card <name>` | `--mode cached\|reference\|tagger\|all` (default `all`); `--reference-deck <input>` (required with `--mode reference`; reference mode only). Suggests categories for a card. |
 | `primer` | `--deck <input>`, `--bracket <bracket>` | `--ai-platform chatgpt\|claude` (default `claude`), `--format <format>` (default `Commander`), `--deck-name <name>`. Builds a primer prompt packet. |

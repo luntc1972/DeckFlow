@@ -25,6 +25,28 @@ Use `initialStrategy` to describe how the deck plans to play. For example, a ram
 - `ApprovedList` uses the user-supplied `approvedPool` and requires a nonempty list.
 - `AllLegal` requires explicit user approval through `approveAllLegal`. Legality, constraints, and batch limits still apply.
 
+### Draft a run spec
+
+As the owner, run this command before `agent init`.
+
+```bash
+dotnet run --project DeckFlow.CLI -- tool draft-run-spec --deck "$DECK_URL" --output "$SPEC"
+```
+
+`--deck` accepts a deck URL, a decklist file, or `-` for a decklist on standard input. `--output` must name a new file in an existing directory. An existing file, an existing directory at that path, or a missing parent directory is rejected before loading the deck or sending requests. The command never overwrites a file.
+
+The draft contains the commanders, initial deck, canonical card identities, and any surviving candidate boards. It explicitly sets `mode` to `Analyze`, `knowledgeSource` to `Local`, and `toolSettings.parameters["analyze.maxLineageDepth"]` to `"4"`. You can change the depth to an integer from 1 to 16. If you change the mode from `Analyze`, remove that parameter because init rejects it in other modes.
+
+Review the draft and set your goals, constraints, tool settings (including `toolSettings.bracket`), pool mode, and any provider permissions. The draft grants no provider permissions. If you omit the pool mode, init seals `OriginalOnly` and `candidates` returns `UnsupportedPool`. With a pool that allows additions, the EDHREC source reports `NotAuthorized` unless you grant permission in the spec's `providers` list. Add `{"provider":"Edhrec","allowedData":["CommanderName"]}` to allow that lookup.
+
+Unresolved commander or mainboard cards cause exit status 4 and no draft. Unresolved board cards, commanders on boards, and duplicate cards within a board are omitted with warnings. The command keeps board order and card order when applying the combined 250-card cap and reports how many cards it drops beyond that cap. Archidekt Sideboard cards are omitted with one warning giving their total count. When no board cards survive or the import supplies no boards, the draft omits `candidateBoards` and reports why.
+
+### Seal candidate boards
+
+Set `candidateBoards` to an ordered list of objects with `kind` and `cardIds`. The supported kinds are `Maybeboard`, `Sideboard`, and `Considering`. Use canonical IDs from `canonicalCards`. Archidekt drafts use Maybeboard. Moxfield drafts use Sideboard, then Considering. File and standard-input drafts use Sideboard, then Maybeboard. EDHREC follows all sealed boards in observation results.
+
+Init returns `InvalidRunInput` for null board entries or card ID lists, unsupported or repeated kinds, duplicate IDs within a board, IDs missing from the canonical catalog, commander IDs, and more than 250 card IDs across all boards. Init seals the supplied boards and their order. Board entries provide suggestions and do not change the candidate pool. Agent runs make no deck-site requests.
+
 Initialize from the repository root as the user. Save the returned run ID and initial revision ID.
 
 ```bash
@@ -40,6 +62,7 @@ Run these commands from the repository root. Set shell variables to the IDs retu
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" cutlab
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" goldfish
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" commander-categories --revision "$REVISION_ID"
+dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" candidates
 dotnet run --project DeckFlow.CLI -- agent discover "$RUN_ID" "$REVISION_ID" --role ramp
 dotnet run --project DeckFlow.CLI -- agent observe "$RUN_ID" "$REVISION_ID" diff --against "$OTHER_REVISION_ID"
 dotnet run --project DeckFlow.CLI -- agent preview "$RUN_ID" < "$CHANGE_FILE"
@@ -59,6 +82,8 @@ Rollback takes the expected current revision and an ancestor to restore. A user 
 
 Only the user may import. Run import outside the supervised session. Supply a JSON deck on standard input with `schemaVersion: 1`, `commanders`, and `cards`. Each commander or card entry has an exact canonical `name` and a `quantity`. Include all sealed commanders. The authorization file contains `schemaVersion: 1`, the target `runId`, and `contentHash`, the lowercase SHA-256 of the exact bytes sent on standard input. The [import reference](../agent-skills/deckflow-agent/references/commands.md#import-standard-input-and-authorization) shows the format.
 
+`candidates` returns ranked sources in sealed board order with EDHREC last. It excludes commanders and cards in the selected revision, and uses the normal observation evidence reuse rules. EDHREC tries the sealed bracket page for brackets 1 through 5 and goes directly to the unfiltered page otherwise. If that page fails or has no cards, it tries the unfiltered commander page. Use the [observation reference](../agent-skills/deckflow-agent/references/commands.md#observation-tools) to read the returned ranks, New Cards flag, deck share, and source status. Treat EDHREC names as unverified until preview resolves and validates the proposed card IDs. Resolving IDs missing from the run catalog requires Scryfall `CardId` and `CardName` permissions.
+
 ## Privacy and provider access
 
 The run seals the allowed providers and data types. Local knowledge reads category data from disk. Local knowledge can still be used alongside authorized network calls.
@@ -68,7 +93,10 @@ The run seals the allowed providers and data types. Local knowledge reads catego
 | Scryfall | Authorized discovery sends card queries. Card resolution and fact lookups can send card IDs or names. |
 | Commander Spellbook | Authorized combo observations and the `cutlab`, `manabase`, `analysis`, and `compare` deck tools can send deck card names. These observations also require Scryfall card-name permission. |
 | DeckFlow production API | Production knowledge calls can send commander names or card names, depending on the tool, along with the API credential. |
-| EDHREC, EDHTop16, Scryfall Tagger | Sealed deck tools suppress these lookups locally and can report the resulting evidence gaps. |
+| EDHREC | Only `candidates` can send a commander name (in the page URL), and only when the run spec authorizes `Edhrec` for `CommanderName`. A bracketed request also includes the bracket slug. Sealed deck tools suppress EDHREC. |
+| EDHTop16, Scryfall Tagger | Sealed deck tools suppress these lookups locally and can report the resulting evidence gaps. |
+
+Outside a run, `tool draft-run-spec` loads a deck URL from its deck site and sends card names or printing hints (set code and collector number) to Scryfall's collection endpoint to resolve the deck and boards. Collection requests retry transient failures through the shared Scryfall pipeline.
 
 Run authorization files and budget files are user inputs. Observe only the deck and tools needed for the run. Observations consume budget even on cache hits and can stay charged after a provider failure.
 
