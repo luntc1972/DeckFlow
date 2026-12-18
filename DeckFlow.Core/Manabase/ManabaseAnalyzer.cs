@@ -624,6 +624,9 @@ public static class ManabaseAnalyzer
         double cedhSafetyFloor = mode == ManabaseMode.Cedh
             ? (cedhContext.Enabled ? KarstenManabase.CedhSafetyFloor : KarstenManabase.CedhDisabledFloor)
             : 0.0;
+        double cedhCurveOffset = mode == ManabaseMode.Cedh
+            ? (cedhContext.Enabled ? KarstenManabase.CedhCurveOffset : KarstenManabase.CedhDisabledCurveOffset)
+            : 0.0;
 
         return new ManabaseLandTargetBreakdown
         {
@@ -636,6 +639,7 @@ public static class ManabaseAnalyzer
             // The cEDH adjustment is the signed delta after the applied floor/clamp.
             CedhAdjustment = finalTarget - baseTarget,
             CedhSafetyFloor = cedhSafetyFloor,
+            CedhCurveOffset = cedhCurveOffset,
             CedhBaselineBlended = cedhBaselineBlended,
             RitualLandCredit = ritualLandCredit,
             NetPositiveRitualCount = netPositiveRitualCount,

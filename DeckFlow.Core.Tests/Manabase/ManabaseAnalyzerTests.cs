@@ -251,6 +251,7 @@ public sealed class ManabaseAnalyzerTests
         Assert.Null(report.BaselineLandsSd);
         Assert.Null(report.BaselineMonth);
         Assert.Equal(enabled ? 22.0 : 28.0, report.LandTarget!.CedhSafetyFloor);
+        Assert.Equal(enabled ? 5.5 : 3.5, report.LandTarget.CedhCurveOffset);
         Assert.False(report.LandTarget.CedhBaselineBlended);
     }
 

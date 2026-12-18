@@ -1136,11 +1136,11 @@
                     {
                         if (lt.CedhBaselineBlended && report.BaselineDeckCount is { } n && report.BaselineLandsMean is { } bmean)
                         {
-                            <li>cEDH adjustment: −5.5 off the curve base @lt.BaseTarget.ToString("F1"), then nudged 50% toward this commander's tournament land mean (@bmean.ToString("F1") from @n cEDH decks@(string.IsNullOrWhiteSpace(report.BaselineMonth) ? "" : $", {report.BaselineMonth}")); safety floor @lt.CedhSafetyFloor.ToString("F0") = net <strong>@lt.CedhAdjustment.ToString("0.0;-0.0;0.0")</strong>, target ~@lt.FinalTarget.ToString("F1").</li>
+                            <li>cEDH adjustment: −@lt.CedhCurveOffset.ToString("0.0") off the curve base @lt.BaseTarget.ToString("F1"), then nudged 50% toward this commander's tournament land mean (@bmean.ToString("F1") from @n cEDH decks@(string.IsNullOrWhiteSpace(report.BaselineMonth) ? "" : $", {report.BaselineMonth}")); safety floor @lt.CedhSafetyFloor.ToString("F0") = net <strong>@lt.CedhAdjustment.ToString("0.0;-0.0;0.0")</strong>, target ~@lt.FinalTarget.ToString("F1").</li>
                         }
                         else
                         {
-                            <li>cEDH adjustment (@(lt.CedhSafetyFloor == KarstenManabase.CedhSafetyFloor ? "−5.5" : "−3.5"), floor @lt.CedhSafetyFloor.ToString("F0") lands): <strong>@lt.CedhAdjustment.ToString("0.0;-0.0;0.0")</strong> from a base of @lt.BaseTarget.ToString("F1").</li>
+                            <li>cEDH adjustment (−@lt.CedhCurveOffset.ToString("0.0"), floor @lt.CedhSafetyFloor.ToString("F0") lands): <strong>@lt.CedhAdjustment.ToString("0.0;-0.0;0.0")</strong> from a base of @lt.BaseTarget.ToString("F1").</li>
                         }
                         @if (lt.RitualLandCredit > 0)
                         {
