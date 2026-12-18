@@ -58,6 +58,10 @@ Run `dotnet run --project DeckFlow.CLI -- tool <name> [options]` to call a site
 service and print one JSON envelope. Run one tool command at a time.
 Use `dotnet run --project DeckFlow.CLI -- tool <name> --help` for command help.
 
+Commander tiers under the December 14, 2026 ruleset are 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, and 5 Unlimited. Pass a tier number or current name to `tool analysis`, `tool compare`, or `tool primer`. For example, replace the legacy label `Optimized` with `4` or `High-Power`. Manabase takes numeric overrides from 2 to 5. Cut Lab and `tool bracket --target` also take numeric tiers.
+
+Use `tool primer --bracket 5 --cedh-intent` with your deck input for a competitive primer. `tool bracket` runs the same assessment as the web checker, including the optional `--declared-extra-turn-plan`. Bracket, Cut Lab, and Manabase output show the ruleset date. Analysis, Comparison, and Primer packets identify the ruleset by ID.
+
 Every command accepts these common options:
 
 | Option | Meaning |

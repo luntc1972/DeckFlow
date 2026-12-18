@@ -2,6 +2,8 @@
 
 Use these prompts outside the app when you want a fast comparison between two MTG decks. Replace the bracketed placeholders before sending them to ChatGPT.
 
+When comparing Commander decks, tag each list with its December 2026 tier: 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, or 5 Unlimited. State cEDH intent explicitly if it matters to the matchup. DeckFlow comparison packets identify the scale with `commander_ruleset: commander-2026-12-14`.
+
 ## Best-Practice Header
 
 Add this block at the top of any comparison prompt when you want cleaner, more disciplined answers.

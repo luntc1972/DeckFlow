@@ -125,6 +125,20 @@ count as real lands, §1.4 — so the old `MdfcCommonCredit`/`MdfcMythicCredit` 
 
 ---
 
+### Commander community baselines
+
+The Manabase selector and CLI override support December 2026 tiers 2–5. The cEDH mode sets competitive intent independently of the tier. A baseline marked as December 2026 uses the tier directly. For older community data, the row mapping is:
+
+| December tier | Old row | Approximate |
+| --- | --- | --- |
+| 1 Exhibition or 2 Battlecruiser | 2 | No |
+| 3 Clash | 3 | Yes |
+| 4 High-Power | 4 | Yes |
+| 5 Unlimited with cEDH intent | 5 | No |
+| 5 Unlimited without cEDH intent | 4 | Yes |
+
+Manabase can mark a displayed community row as approximate. Cut Lab uses this mapping for its old-scale product bands even when its land baseline uses the December scale. Commander-specific data can supply a separate land baseline.
+
 ## 3. Per-color source requirements + findings
 
 ### 3.1 Karsten mulligan-blind "ceiling"
