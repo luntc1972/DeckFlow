@@ -48,7 +48,7 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
 
         Assert.Equal(2, result.ExitCode);
         Assert.Contains("content schema", result.Error);
-        await using var connection = new SqliteConnection($"Data Source={DatabasePath};Mode=ReadOnly");
+        await using var connection = new SqliteConnection($"Data Source={DatabasePath};Mode=ReadOnly;Pooling=False");
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table';";
@@ -59,6 +59,8 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
     public async Task Preview_ReportSymlinkToDatabase_RefusesWithoutOverwritingDatabase()
     {
         await new ContentVideoStore(DatabasePath).EnsureSchemaAsync();
+        using var connection = new SqliteConnection($"Data Source={DatabasePath}");
+        SqliteConnection.ClearPool(connection);
         var original = await File.ReadAllBytesAsync(DatabasePath);
         try
         {
@@ -73,6 +75,7 @@ public sealed class LegacyBracketRetagCommandTests : IDisposable
         var result = await InvokeAsync(["--db", DatabasePath, "--report", PreviewPath]);
 
         Assert.Equal(2, result.ExitCode);
+        SqliteConnection.ClearPool(connection);
         Assert.Equal(original, await File.ReadAllBytesAsync(DatabasePath));
     }
 
