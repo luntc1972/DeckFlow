@@ -342,7 +342,7 @@ public sealed class LegacyBracketRetagTests : IDisposable
         await retag.PreviewAsync(PreviewPath);
         var reportPath = Path.Combine(_root, "missing", "apply.json");
 
-        await Assert.ThrowsAnyAsync<IOException>(() =>
+        await Assert.ThrowsAsync<RetagReportDestinationException>(() =>
             retag.ApplyAsync(PreviewPath, reportPath, isSubscriptionProvider: true));
 
         Assert.Empty(recording.Keys);
