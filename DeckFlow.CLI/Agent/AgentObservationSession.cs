@@ -308,7 +308,7 @@ public sealed partial class AgentObservationSession
             return Failure<T>(AgentErrorCode.DeadlineExpired);
         }
 
-        var parameterHash = Hash(parameters);
+        var parameterHash = AgentLocalFingerprint.Hash(parameters);
         var reserved = _store.Reserve(_runId, AgentOperation.Observe, context, revision.RevisionId,
             bindObservationSource: !goldfish);
         if (reserved.Value is not { } reservation)
@@ -369,7 +369,7 @@ public sealed partial class AgentObservationSession
             var localHash = usesLocalKnowledge ? await ReadLocalFingerprintAsync("category-knowledge.db", token) : null;
             var flagsHash = await ReadLocalFingerprintAsync("feedback.db", token);
             evidence = evidence with { Fingerprint = evidence.Fingerprint with { LocalContentHash = localHash } };
-            var key = Hash(new
+            var key = AgentLocalFingerprint.Hash(new
             {
                 evidence.SchemaVersion,
                 evidence.Tool,
@@ -503,7 +503,7 @@ public sealed partial class AgentObservationSession
                         Diagnostic = diagnostic,
                         Warnings = truncated ? [.. warnings, diagnostic!] : warnings,
                         Fingerprint = remote
-                            ? fingerprint with { ResponseHash = Hash(safePayload), ResponseObservedAt = evidence.ObservedAt }
+                            ? fingerprint with { ResponseHash = AgentLocalFingerprint.Hash(safePayload), ResponseObservedAt = evidence.ObservedAt }
                             : fingerprint,
                     };
                     var finalLocalHash = usesLocalKnowledge
@@ -730,9 +730,7 @@ public sealed partial class AgentObservationSession
 
     private static AgentRunStoreResult<AgentEvidence<T>> Failure<T>(AgentErrorCode error) => new() { Error = error };
 
-    private static string KnowledgeDependency(string name) => Hash(name.ToUpperInvariant());
-
-    private static string Hash<T>(T value) => AgentLocalFingerprint.Hash(value);
+    private static string KnowledgeDependency(string name) => AgentLocalFingerprint.Hash(name.ToUpperInvariant());
 
     private sealed class ObservationDeadline : IDisposable
     {

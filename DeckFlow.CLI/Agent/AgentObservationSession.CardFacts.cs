@@ -69,7 +69,7 @@ public sealed partial class AgentObservationSession
             var count = canonicalIds.Count;
             Guid?[] ids = count <= MaxCardFactsPerCall
                 ? canonicalIds.Select(id => id == Guid.Empty ? null : id).ToArray() : [];
-            evidence = evidence with { ParameterHash = Hash(new { count, ids, includeRulings }) };
+            evidence = evidence with { ParameterHash = AgentLocalFingerprint.Hash(new { count, ids, includeRulings }) };
             ThrowIfExpired(deadline);
             using var deadlineCancellation = new ObservationDeadline(deadline, _clock);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadlineCancellation.Token);
@@ -185,7 +185,7 @@ public sealed partial class AgentObservationSession
                 var id = row.CanonicalId!.Value;
                 var fingerprint = CardFactsSource with
                 {
-                    ResponseHash = Hash(new { row.Facts, row.Rulings }),
+                    ResponseHash = AgentLocalFingerprint.Hash(new { row.Facts, row.Rulings }),
                     ResponseObservedAt = responseAt,
                 };
                 rows.Add(id, row with { Fingerprint = fingerprint });
@@ -210,7 +210,7 @@ public sealed partial class AgentObservationSession
         {
             Source = authorization.KnowledgeSource,
             RemoteEndpoint = endpoint,
-            ContextHash = Hash(new
+            ContextHash = AgentLocalFingerprint.Hash(new
             {
                 DataDirectory = _dataDir,
                 ContentRoot = _contentRoot,
@@ -222,7 +222,7 @@ public sealed partial class AgentObservationSession
     private static Dictionary<Guid, string> CardFactsCacheKeys(IEnumerable<Guid> ids, Guid deckRevisionId,
         Guid intentRevisionId, AgentToolSettings settings, bool includeRulings)
     {
-        var cacheScope = Hash(new
+        var cacheScope = AgentLocalFingerprint.Hash(new
         {
             SchemaVersion = CardFactsSchemaVersion,
             Tool = CardFactsTool,
@@ -232,7 +232,7 @@ public sealed partial class AgentObservationSession
             SourceFingerprint = CardFactsSource,
             includeRulings,
         });
-        return ids.ToDictionary(id => id, id => Hash(new { id, cacheScope }));
+        return ids.ToDictionary(id => id, id => AgentLocalFingerprint.Hash(new { id, cacheScope }));
     }
 
     internal static Dictionary<Guid, AgentCardFactEvidence> ReadDeckCardFactsCache(
@@ -367,7 +367,7 @@ public sealed partial class AgentObservationSession
             ObservedAt = responseAt ?? _clock.GetUtcNow(),
             Fingerprint = CardFactsSource with
             {
-                ResponseHash = responseAt is null ? null : Hash(rows.Select(row => new { row.CanonicalId, ResponseHash = row.Fingerprint?.ResponseHash })
+                ResponseHash = responseAt is null ? null : AgentLocalFingerprint.Hash(rows.Select(row => new { row.CanonicalId, ResponseHash = row.Fingerprint?.ResponseHash })
                     .ToArray()),
                 ResponseObservedAt = responseAt,
             },

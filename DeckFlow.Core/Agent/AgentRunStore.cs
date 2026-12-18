@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security;
 using System.Security.AccessControl;
-using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
 using DeckFlow.Core.Bracket;
@@ -880,7 +879,7 @@ public sealed partial class AgentRunStore
             || hash.ValueKind != JsonValueKind.String
             || !envelope.TryGetProperty("payload", out var payload)
             || payload.ValueKind != JsonValueKind.Object
-            || !string.Equals(hash.GetString(), Hash(Canonicalize(payload)), StringComparison.Ordinal))
+            || !string.Equals(hash.GetString(), AgentHash.Sha256(Canonicalize(payload)), StringComparison.Ordinal))
         {
             throw new StoreException(AgentErrorCode.StateCorrupt);
         }
@@ -941,7 +940,7 @@ public sealed partial class AgentRunStore
         using (var writer = new Utf8JsonWriter(envelope))
         {
             writer.WriteStartObject();
-            writer.WriteString("sha256", Hash(payload));
+            writer.WriteString("sha256", AgentHash.Sha256(payload));
             writer.WritePropertyName("payload");
             writer.WriteRawValue(payload);
             writer.WriteEndObject();
@@ -954,7 +953,7 @@ public sealed partial class AgentRunStore
     private string WriteBlob(string runDirectory, JsonElement blob)
     {
         var bytes = Canonicalize(blob);
-        var hash = Hash(bytes);
+        var hash = AgentHash.Sha256(bytes);
         var path = BlobPath(runDirectory, hash);
         if (ReadVerifiedBlob(path, hash) is null)
         {
@@ -987,7 +986,7 @@ public sealed partial class AgentRunStore
         }
 
         var bytes = File.ReadAllBytes(path);
-        if (!string.Equals(hash, Hash(bytes), StringComparison.Ordinal))
+        if (!string.Equals(hash, AgentHash.Sha256(bytes), StringComparison.Ordinal))
         {
             throw new StoreException(AgentErrorCode.StateCorrupt);
         }
@@ -1064,8 +1063,6 @@ public sealed partial class AgentRunStore
 
     private static bool IsHash(string? hash) =>
         hash is { Length: 64 } && hash.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
-
-    private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     private static byte[] Canonicalize(JsonElement element)
     {

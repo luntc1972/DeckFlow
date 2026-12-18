@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using DeckFlow.Core.Agent;
 
 namespace DeckFlow.CLI.Agent;
 
@@ -33,5 +34,5 @@ internal static class AgentLocalFingerprint
         }
     }
 
-    internal static string Hash<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions))).ToLowerInvariant();
+    internal static string Hash<T>(T value) => AgentHash.Sha256(JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions));
 }

@@ -77,7 +77,7 @@ public sealed partial class AgentObservationSession
         var catalogNames = catalog.Names.Values.ToLookup(AgentCommandCardCatalog.Normalize, StringComparer.Ordinal);
         var categoryLookup = tool == "cutlab" ? CategoryLookupOptions.CutLabMeaningful : null;
         var suppressionReasons = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
-        var settingsFingerprint = Hash(new
+        var settingsFingerprint = AgentLocalFingerprint.Hash(new
         {
             // Older cached evidence may omit suppression reasons or include unattributed requests.
             ProviderPolicyVersion = 2,

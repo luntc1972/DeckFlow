@@ -7,7 +7,7 @@ public sealed partial class AgentRunStore
     internal DateTimeOffset RevisionTime => _timeProvider.GetUtcNow();
 
     internal static string RevisionContentHash<T>(T value) =>
-        Hash(CanonicalBytes(value));
+        AgentHash.Sha256(CanonicalBytes(value));
 
     internal AgentRunStoreResult<AgentReservation> ReserveRevisionProposal(
         string runId, Guid baseId, string? previewId = null, bool reuseReservation = true, bool forRollback = false)

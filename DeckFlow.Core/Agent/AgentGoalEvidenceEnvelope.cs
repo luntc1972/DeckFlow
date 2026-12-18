@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace DeckFlow.Core.Agent;
@@ -35,7 +34,7 @@ public static class AgentGoalEvidenceEnvelope
             DeckRevisionId = revision.RevisionId,
             DeckHash = revision.DeckHash,
             IntentRevisionId = revision.IntentRevisionId,
-            ParameterHash = Convert.ToHexString(SHA256.HashData(parameters)).ToLowerInvariant(),
+            ParameterHash = AgentHash.Sha256(parameters),
             Settings = spec.ToolSettings,
             ObservedAt = observedAt,
             Fingerprint = new AgentSourceFingerprint

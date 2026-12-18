@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using DeckFlow.Core.Agent;
 
 namespace DeckFlow.CLI.Agent;
@@ -34,7 +33,7 @@ internal sealed class AgentCommandBudgetFiles : IAgentUserBudgetFiles
                 AcceptedRevisions = budget.AcceptedRevisions,
                 Duration = TimeSpan.FromMinutes(budget.DurationMinutes)
             },
-            ContentHash = Convert.ToHexStringLower(SHA256.HashData(bytes))
+            ContentHash = AgentHash.Sha256(bytes)
         };
     }
 

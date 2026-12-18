@@ -1,5 +1,4 @@
 using DeckFlow.Web.Services.CutLab;
-using System.Security.Cryptography;
 using System.Text.Json;
 using DeckFlow.CLI.AgentTools;
 using DeckFlow.Core.Agent;
@@ -190,7 +189,7 @@ internal sealed class AgentCommandSession(
         {
             var authorization = AgentCommandJson.Parse<ImportAuthorization>(AgentCommandJson.ReadFile(path));
             return authorization.SchemaVersion == 1 && authorization.RunId == runId
-                && authorization.ContentHash == Convert.ToHexStringLower(SHA256.HashData(bytes));
+                && authorization.ContentHash == AgentHash.Sha256(bytes);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or JsonException or AgentCommandException)

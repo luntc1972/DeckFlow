@@ -8,7 +8,7 @@ public sealed partial class AgentRunStore
 
     /// <summary>Identifies the run's pinned facts independently of the measured revisions.</summary>
     public static string GoalFactsSnapshotId(Guid runId) =>
-        Hash(CanonicalBytes(new { runId, schema = GoalFactsSnapshotSchema }));
+        AgentHash.Sha256(CanonicalBytes(new { runId, schema = GoalFactsSnapshotSchema }));
 
     /// <summary>Loads pinned facts, fetches extensions, and returns the merged snapshot.</summary>
     public async Task<(TResult Result, AgentPinnedGoalFacts Facts)> WithPinnedGoalFactsAsync<TResult>(
