@@ -38,16 +38,16 @@ public static class KarstenManabase
     /// <summary>Historic safety floor for the disabled cEDH path.</summary>
     public const double CedhDisabledFloor = 28.0;
 
-    private const double CedhTargetCeiling = 45.0;
-    private const double CedhBaselineBlendWeight = 0.5;
-    // Why: Re-fit after the conditional-Mox change (487f2729). On 3,768 decks in 2026-12,
-    // 22.6% were under target, or 10.6% with ritual credit.
     /// <summary>Land offset subtracted from the singleton curve when cEDH recalibration is enabled.</summary>
     public const double CedhCurveOffset = 5.5;
+    // Why: Re-fit after the conditional-Mox change (487f2729). On 3,768 decks in 2026-12,
+    // 22.6% were under target, or 10.6% with ritual credit.
 
     /// <summary>Historic land offset subtracted from the singleton curve when cEDH recalibration is disabled.</summary>
     public const double CedhDisabledCurveOffset = 3.5;
 
+    private const double CedhTargetCeiling = 45.0;
+    private const double CedhBaselineBlendWeight = 0.5;
     private const double RitualLandCreditWeight = 0.5;
     private const double RitualLandCreditCap = 3.0;
     private const double ScrySourceCreditPerCopy = 0.2;
@@ -75,11 +75,16 @@ public static class KarstenManabase
             - 1.35;
     }
 
+    /// <summary>Selects <see cref="CedhCurveOffset"/> when recalibration is enabled and
+    /// <see cref="CedhDisabledCurveOffset"/> otherwise.</summary>
+    public static double CedhCurveOffsetFor(bool enabled) => enabled ? CedhCurveOffset : CedhDisabledCurveOffset;
+
     /// <summary>
-    /// Competitive (cEDH) land target. With the default disabled context this preserves the historic
-    /// singleton-minus-3.5 path clamped to a 28 floor. With the cEDH recalibration
-    /// enabled, the target starts at singleton minus 5.5 with a safety
-    /// floor and an optional midpoint nudge toward the commander's real meta land mean when the
+    /// Competitive (cEDH) land target. The default disabled context subtracts
+    /// <see cref="CedhDisabledCurveOffset"/> from the singleton target and applies
+    /// <see cref="CedhDisabledFloor"/>. With recalibration enabled, the target starts at singleton
+    /// minus <see cref="CedhCurveOffset"/> with <see cref="CedhSafetyFloor"/> and an optional
+    /// midpoint nudge toward the commander's real meta land mean when the
     /// baseline sample is deep enough. Fast mana / rocks are already credited inside
     /// <see cref="SingletonLandTarget"/>.
     /// </summary>
@@ -154,10 +159,10 @@ public static class KarstenManabase
 
         if (!context.Enabled)
         {
-            return Math.Max(CedhDisabledFloor, singleton - CedhDisabledCurveOffset);
+            return Math.Max(CedhDisabledFloor, singleton - CedhCurveOffsetFor(context.Enabled));
         }
 
-        double curveTarget = singleton - CedhCurveOffset;
+        double curveTarget = singleton - CedhCurveOffsetFor(context.Enabled);
         double mean = context.BaselineMean.GetValueOrDefault();
         bool useBaseline = context.BaselineN >= 10
             && context.BaselineMean.HasValue

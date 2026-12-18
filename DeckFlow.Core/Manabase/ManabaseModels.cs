@@ -827,7 +827,8 @@ public sealed record ManabaseLandTargetBreakdown
     /// </summary>
     public double CedhSafetyFloor { get; init; }
 
-    /// <summary>Land offset from the cEDH curve: 5.5 when enabled, 3.5 when disabled, and 0 outside cEDH mode.</summary>
+    /// <summary>Land offset from the cEDH curve: <see cref="KarstenManabase.CedhCurveOffset"/> when enabled,
+    /// <see cref="KarstenManabase.CedhDisabledCurveOffset"/> when disabled, and 0 outside cEDH mode.</summary>
     public double CedhCurveOffset { get; init; }
 
     /// <summary>

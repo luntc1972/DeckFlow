@@ -716,9 +716,15 @@ public sealed class ManabaseViewRenderTests
     [Fact]
     public async Task CedhHowItWorks_FlagOffStyleTarget_RendersFloor28WithoutBlendWording()
     {
-        string html = await RenderManabaseViewAsync(
-            BuildPopulatedModel(showTapAnalyzer: false, mode: ManabaseMode.Cedh, includeCedhRange: false,
-                cedhSafetyFloor: 28.0, cedhCurveOffset: 3.5, cedhBaselineBlended: false));
+        var model = BuildPopulatedModel(showTapAnalyzer: false, mode: ManabaseMode.Cedh, includeCedhRange: false,
+            cedhSafetyFloor: 28.0, cedhBaselineBlended: false);
+        var report = model.Report!;
+        string html = await RenderManabaseViewAsync(new ManabaseViewModel
+        {
+            Request = model.Request,
+            InputSummary = model.InputSummary,
+            Report = report with { LandTarget = report.LandTarget! with { CedhCurveOffset = 3.5 } },
+        });
 
         Assert.Contains("cEDH adjustment (−3.5, floor 28 lands)", html, StringComparison.Ordinal);
         Assert.DoesNotContain("nudged 50% toward this commander's tournament land mean", html, StringComparison.Ordinal);
@@ -979,7 +985,6 @@ public sealed class ManabaseViewRenderTests
         ManabaseMode mode = ManabaseMode.Casual,
         bool includeCedhRange = false,
         double? cedhSafetyFloor = null,
-        double? cedhCurveOffset = null,
         bool? cedhBaselineBlended = null,
         double ritualLandCredit = 0.0,
         int netPositiveRitualCount = 0,
@@ -998,7 +1003,6 @@ public sealed class ManabaseViewRenderTests
                 mode,
                 includeCedhRange,
                 cedhSafetyFloor,
-                cedhCurveOffset,
                 cedhBaselineBlended,
                 ritualLandCredit,
                 netPositiveRitualCount,
@@ -1044,7 +1048,6 @@ public sealed class ManabaseViewRenderTests
         ManabaseMode mode,
         bool includeCedhRange,
         double? cedhSafetyFloor,
-        double? cedhCurveOffset,
         bool? cedhBaselineBlended,
         double ritualLandCredit,
         int netPositiveRitualCount,
@@ -1094,7 +1097,7 @@ public sealed class ManabaseViewRenderTests
                 BaseTarget = 31.0,
                 CedhAdjustment = mode == ManabaseMode.Cedh ? -3.0 : 0.0,
                 CedhSafetyFloor = cedhSafetyFloor ?? (mode == ManabaseMode.Cedh ? 22.0 : 0.0),
-                CedhCurveOffset = cedhCurveOffset ?? (mode == ManabaseMode.Cedh ? KarstenManabase.CedhCurveOffset : 0.0),
+                CedhCurveOffset = mode == ManabaseMode.Cedh ? KarstenManabase.CedhCurveOffset : 0.0,
                 CedhBaselineBlended = cedhBaselineBlended ?? (mode == ManabaseMode.Cedh && includeCedhRange),
                 RitualLandCredit = ritualLandCredit,
                 NetPositiveRitualCount = netPositiveRitualCount,

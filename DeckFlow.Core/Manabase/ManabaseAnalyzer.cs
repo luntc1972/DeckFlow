@@ -625,7 +625,7 @@ public static class ManabaseAnalyzer
             ? (cedhContext.Enabled ? KarstenManabase.CedhSafetyFloor : KarstenManabase.CedhDisabledFloor)
             : 0.0;
         double cedhCurveOffset = mode == ManabaseMode.Cedh
-            ? (cedhContext.Enabled ? KarstenManabase.CedhCurveOffset : KarstenManabase.CedhDisabledCurveOffset)
+            ? KarstenManabase.CedhCurveOffsetFor(cedhContext.Enabled)
             : 0.0;
 
         return new ManabaseLandTargetBreakdown
