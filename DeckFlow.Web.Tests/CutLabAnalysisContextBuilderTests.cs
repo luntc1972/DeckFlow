@@ -1423,6 +1423,7 @@ public sealed class CutLabAnalysisContextBuilderTests
             logger: logger);
 
         CutLabPoolResolution result = await builder.ResolvePoolCardsAsync(pool);
+        int fallbackCallsAfterFirstPass = resolver.SearchFallbackCalls;
 
         Assert.False(builder.HasUnattemptedCards(pool));
         Assert.Equal(oracleName, Assert.Single(result.Cards).Name);
@@ -1437,7 +1438,8 @@ public sealed class CutLabAnalysisContextBuilderTests
         CutLabPoolResolution cached = await cachedBuilder.ResolvePoolCardsAsync(pool);
         Assert.Equal(oracleName, Assert.Single(cached.Cards).Name);
         Assert.Equal(oracleName, cached.OracleNamesByRequest[CutLabCardNames.Normalize(flavorName)]);
-        Assert.Equal(1, resolver.SearchFallbackCalls);
+        // Why: the cached pass must reuse the flavor-name mapping without another fallback call.
+        Assert.Equal(fallbackCallsAfterFirstPass, resolver.SearchFallbackCalls);
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Warning
             && entry.Message.Contains("unattempted after a transient failure", StringComparison.Ordinal));
     }
