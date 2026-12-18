@@ -1827,7 +1827,7 @@ public sealed class CutLabAnalysisContextBuilderTests
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
         var oldPathBuilder = new CutLabAnalysisContextBuilder(resolver, new CutLabResolvedCardCache(),
             new ScryfallReferenceResolver(resolver, new ScryfallCollectionCardCache()));
-        var expected = await oldPathBuilder.ResolvePoolCardsAsync(pool, preResolvedCards: [solRing, island]);
+        var expected = (await oldPathBuilder.ResolvePoolCardsAsync(pool, preResolvedCards: [solRing, island])).Cards;
 
         var actual = (await builder.ResolvePoolCardsAsync(pool)).Cards;
 
@@ -1854,7 +1854,7 @@ public sealed class CutLabAnalysisContextBuilderTests
         var oldPathProtocol = new RecordingCollectionProtocol([signet]);
         var oldPathBuilder = new CutLabAnalysisContextBuilder(oldPathResolver, new CutLabResolvedCardCache(),
             new ScryfallReferenceResolver(oldPathProtocol, new ScryfallCollectionCardCache()));
-        var expected = await oldPathBuilder.ResolvePoolCardsAsync(pool, preResolvedCards: [solRing]);
+        var expected = (await oldPathBuilder.ResolvePoolCardsAsync(pool, preResolvedCards: [solRing])).Cards;
 
         var actual = (await builder.ResolvePoolCardsAsync(pool)).Cards;
 
