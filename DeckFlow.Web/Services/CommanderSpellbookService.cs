@@ -289,6 +289,7 @@ public sealed class CommanderSpellbookService : ICommanderSpellbookService
     /// <summary>Parses combos while preserving Spellbook's original card names.</summary>
     /// <param name="json">The Spellbook response JSON.</param>
     /// <param name="deckCardNames">Raw owned card names, normalized internally with <see cref="CardNormalizer.Normalize"/>.</param>
+    /// <param name="includeAgentDetail">Whether to build inventory details and count variants beyond the display caps.</param>
     internal static CommanderSpellbookResult? ParseResponse(
         string json, IReadOnlyList<string> deckCardNames, bool includeAgentDetail = false)
     {

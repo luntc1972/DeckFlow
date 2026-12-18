@@ -250,14 +250,14 @@ public sealed class CommanderSpellbookServiceTests
             }
             """;
         var lastVariants = includeMalformedVariant ? $"null, {almostVariant}" : almostVariant;
-        return $$"""
+        return $$$"""
             {
               "results": {
                 "included": [{
                   "uses": [{"card": {"name": "Sol Ring"}}, {"card": {"name": "Island"}}],
                   "produces": [{"feature": {"name": "Infinite mana"}}]
                 }],
-                "almostIncluded": [{{string.Join(", ", Enumerable.Repeat(almostVariant, 15))}}, {{lastVariants}}]
+                "almostIncluded": [{{{string.Join(", ", Enumerable.Repeat(almostVariant, 15))}}}, {{{lastVariants}}}]
               }
             }
             """;
