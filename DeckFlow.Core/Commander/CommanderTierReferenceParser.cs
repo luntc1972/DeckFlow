@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace DeckFlow.Core.Commander;
 
@@ -14,6 +15,14 @@ public sealed class CommanderTierReferenceParser
         ArgumentNullException.ThrowIfNull(ruleset);
         _ruleset = ruleset;
     }
+
+    /// <summary>Resolves a tier using the number when supplied, or the name when the number is absent.</summary>
+    /// <param name="number">The tier number, if supplied.</param>
+    /// <param name="name">The tier name to use when no number is supplied.</param>
+    /// <param name="tier">The resolved tier, or null when the reference is unknown.</param>
+    /// <returns>Whether the reference resolves to a tier.</returns>
+    public bool TryResolveTier(int? number, string? name, [NotNullWhen(true)] out CommanderTier? tier) =>
+        TryParse(number?.ToString(CultureInfo.InvariantCulture) ?? name, out tier, out _);
 
     /// <summary>Resolves a trimmed, case-insensitive tier reference, preferring current names over legacy names.</summary>
     /// <param name="reference">The tier number or name.</param>

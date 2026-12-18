@@ -2202,7 +2202,7 @@ public sealed partial class DeckAnalysisPacketService : IDeckAnalysisPacketServi
         PacketTextAssembler.AppendKeyValueLine(builder, "commander", commanderName, string.Empty, NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket", request.TargetCommanderBracket, string.Empty, NormalizeSingleLine);
         var tierParser = new CommanderTierReferenceParser(ruleset);
-        if (tierParser.TryParse(request.TargetCommanderBracketTier?.ToString(CultureInfo.InvariantCulture) ?? request.TargetCommanderBracket, out var tier, out _))
+        if (tierParser.TryResolveTier(request.TargetCommanderBracketTier, request.TargetCommanderBracket, out var tier))
         {
             PacketTextAssembler.AppendKeyValueLine(builder, "target_commander_bracket_tier", tier.Number.ToString(CultureInfo.InvariantCulture), string.Empty, NormalizeSingleLine);
         }

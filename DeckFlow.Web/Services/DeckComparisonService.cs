@@ -314,13 +314,13 @@ public sealed class DeckComparisonService : IDeckComparisonService
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_b_name", request.DeckBName, string.Empty, JsonTextFormatterService.NormalizeSingleLine);
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_a_bracket", request.DeckABracket, string.Empty, JsonTextFormatterService.NormalizeSingleLine);
         var tierParser = new CommanderTierReferenceParser(ruleset);
-        if (tierParser.TryParse(request.DeckABracketTier?.ToString(CultureInfo.InvariantCulture) ?? request.DeckABracket, out var deckATier, out _))
+        if (tierParser.TryResolveTier(request.DeckABracketTier, request.DeckABracket, out var deckATier))
         {
             PacketTextAssembler.AppendKeyValueLine(builder, "deck_a_bracket_tier", deckATier.Number.ToString(CultureInfo.InvariantCulture), string.Empty, JsonTextFormatterService.NormalizeSingleLine);
         }
 
         PacketTextAssembler.AppendKeyValueLine(builder, "deck_b_bracket", request.DeckBBracket, string.Empty, JsonTextFormatterService.NormalizeSingleLine);
-        if (tierParser.TryParse(request.DeckBBracketTier?.ToString(CultureInfo.InvariantCulture) ?? request.DeckBBracket, out var deckBTier, out _))
+        if (tierParser.TryResolveTier(request.DeckBBracketTier, request.DeckBBracket, out var deckBTier))
         {
             PacketTextAssembler.AppendKeyValueLine(builder, "deck_b_bracket_tier", deckBTier.Number.ToString(CultureInfo.InvariantCulture), string.Empty, JsonTextFormatterService.NormalizeSingleLine);
         }

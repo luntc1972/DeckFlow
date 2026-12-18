@@ -754,10 +754,8 @@ public sealed partial class DeckPrimerPacketService : IDeckPrimerPacketService
 
     private (CommanderBracketOption Bracket, bool CedhIntent)? ResolveTargetBracket(DeckPrimerRequest request)
     {
-        var bracketReference = request.TargetCommanderBracketTier?.ToString(CultureInfo.InvariantCulture)
-            ?? request.TargetCommanderBracket;
         var tierParser = new CommanderTierReferenceParser(_rulesetProvider.Ruleset);
-        if (!tierParser.TryParse(bracketReference, out var tier, out _))
+        if (!tierParser.TryResolveTier(request.TargetCommanderBracketTier, request.TargetCommanderBracket, out var tier))
         {
             return null;
         }
