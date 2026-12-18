@@ -74,12 +74,9 @@ internal static class LegacyBracketRetagCommand
             var reportPath = reportFile?.FullName ?? Path.GetFullPath(
                 $"legacy-bracket-retag-{(apply ? "apply" : "preview")}-{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}.json");
             var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            var reportInfo = new FileInfo(reportPath);
-            var reportTarget = reportInfo.Exists ? reportInfo.ResolveLinkTarget(returnFinalTarget: true)?.FullName : null;
             if (string.Equals(reportPath, expected?.FullName, pathComparison)
                 || string.Equals(reportPath, sqlitePath, pathComparison)
-                || (reportTarget is not null && (string.Equals(reportTarget, expected?.FullName, pathComparison)
-                    || string.Equals(reportTarget, sqlitePath, pathComparison))))
+                || ReportContainsProtectedContent(reportPath, apply ? expected?.FullName : null))
             {
                 error.WriteLine("--report must differ from the SQLite database and the reviewed preview report.");
                 return 2;
@@ -139,6 +136,70 @@ internal static class LegacyBracketRetagCommand
         {
             error.WriteLine(exception.Message);
             return 1;
+        }
+    }
+
+    private static bool ReportContainsProtectedContent(string reportPath, string? previewPath)
+    {
+        if (!File.Exists(reportPath))
+        {
+            return false;
+        }
+
+        const FileShare share = FileShare.ReadWrite | FileShare.Delete;
+        try
+        {
+            using var report = File.Open(reportPath, FileMode.Open, FileAccess.Read, share);
+            var sqliteHeader = "SQLite format 3\0"u8;
+            Span<byte> header = stackalloc byte[sqliteHeader.Length];
+            if (report.ReadAtLeast(header, header.Length, throwIfEndOfStream: false) == header.Length
+                && header.SequenceEqual(sqliteHeader))
+            {
+                return true;
+            }
+
+            if (previewPath is null)
+            {
+                return false;
+            }
+
+            FileStream preview;
+            try
+            {
+                preview = File.Open(previewPath, FileMode.Open, FileAccess.Read, share);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Why: Apply already handles an unreadable reviewed preview as a refusal.
+                return false;
+            }
+
+            using (preview)
+            {
+                if (report.Length != preview.Length)
+                {
+                    return false;
+                }
+
+                report.Position = 0;
+                Span<byte> reportBuffer = stackalloc byte[4096];
+                Span<byte> previewBuffer = stackalloc byte[4096];
+                int count;
+                while ((count = report.ReadAtLeast(reportBuffer, reportBuffer.Length, throwIfEndOfStream: false)) > 0)
+                {
+                    if (preview.ReadAtLeast(previewBuffer, count, throwIfEndOfStream: false) != count
+                        || !reportBuffer[..count].SequenceEqual(previewBuffer[..count]))
+                    {
+                        return false;
+                    }
+                }
+
+                return preview.ReadByte() == -1;
+            }
+        }
+        catch (Exception exception) when (previewPath is not null && exception is IOException or UnauthorizedAccessException)
+        {
+            throw new RetagReportDestinationException(reportPath, exception);
         }
     }
 
