@@ -18,8 +18,7 @@ public static class ManabaseBaselineRowMapper
         return tier switch
         {
             >= 1 and <= 5 when scale == ManabaseBaselineScale.December2026 => (tier, false),
-            1 => (2, false),
-            2 => (2, false),
+            1 or 2 => (2, false),
             3 => (3, true),
             4 => (4, true),
             5 when cedhIntent => (5, false),
