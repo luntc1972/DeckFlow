@@ -8,7 +8,11 @@ Reports identify items by typed natural keys. A `youtube_channel` key contains t
 
 1. Run the preview to write a JSON report with the selected items, counts by tag, and projected spend at full distillation cost per item. An item without a stored transcript has a zero projection. Preview makes no LLM calls and leaves stored content and artifacts unchanged. The existing store can initialize missing schema.
 2. Review the selected keys and projected spend. Pass the reviewed preview file to `--expect-report` with `--apply`. Apply processes only the keys listed in that file, in report order. Use a separate path for the apply report. If the preview is empty, there is nothing to apply.
-3. Read the apply report before exporting or publishing. Apply requires a subscription provider. Set `DECKFLOW_LLM_PROVIDER=claude` with a working Claude CLI subscription. The default metered OpenAI provider is refused. Apply writes artifacts to the same location as the distill command, using the Content KB directory resolved from `MTG_DATA_DIR` or `DECKFLOW_KB_ROOT`.
+3. Read the apply report before exporting or publishing.
+
+Apply requires `DECKFLOW_LLM_PROVIDER=claude` and a working Claude CLI subscription. The provider value is case-insensitive and surrounding whitespace is ignored. An unset or blank value selects metered OpenAI, and apply refuses it with exit code 2, as it does an explicit `openai` value.
+
+Set `MTG_DATA_DIR` or `DECKFLOW_KB_ROOT` so apply can write artifacts to the same `content-kb` directory as the distill command. `MTG_DATA_DIR` takes precedence. If both settings are unset or blank, each reviewed item fails with the same artifact-root error, apply exits 1, and the database stays unchanged. With an artifact root configured, unsupported provider values such as `codex` likewise fail every reviewed item with the same provider error and exit 1, leaving the database unchanged.
 
 For SQLite, `--db` defaults to `artifacts/content-kb.db`.
 
@@ -31,10 +35,10 @@ Pass `--published-root <directory>` to preview to count Markdown files with a le
 
 A failed item keeps its old database output and distill status, so its legacy tags leave it eligible for the next preview. If the final database write fails, the regenerated artifact and content-site-index row can already be ahead of the database. **Re-run preview and apply until the apply report shows no failures.**
 
-When apply is cancelled, its report records the completed outcomes and sets `Cancelled` to `true`. Run a fresh preview before resuming.
+When Ctrl+C cancels apply, the apply report records the completed outcomes and sets `Cancelled` to `true`. The command does not guarantee a nonzero exit code for cancellation. Check the report's `Cancelled` field and run a fresh preview before resuming.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Preview report saved, or every apply item distilled. |
 | 1 | An apply item failed or was not found, or the command encountered an operational error. |
-| 2 | Request refused, including a metered provider, a missing or invalid reviewed report, or conflicting arguments. |
+| 2 | Request refused, including a missing SQLite database at the resolved path, a metered provider, a missing or invalid reviewed report, or conflicting arguments. The command does not create a missing SQLite database. |
