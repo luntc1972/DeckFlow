@@ -157,6 +157,49 @@ public sealed class CommanderSpellbookServiceTests
     }
 
     [Fact]
+    public void ParseResponse_DefaultDetail_TwoCardComboPastDisplayCap_StillCollected()
+    {
+        const string fillerVariant = """
+            {
+              "uses": [{"card": {"name": "Sol Ring"}}, {"card": {"name": "Island"}}, {"card": {"name": "Forest"}}],
+              "produces": [{"feature": {"name": "Infinite untaps"}}]
+            }
+            """;
+        var json = $$$"""
+            {
+              "results": {
+                "included": [
+                  {{{string.Join(", ", Enumerable.Repeat(fillerVariant, 20))}}},
+                  {
+                    "uses": [{"card": {"name": "Isochron Scepter"}}, {"card": {"name": "Dramatic Reversal"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}]
+                  },
+                  {
+                    "uses": [{"card": {"name": "Basalt Monolith"}}, {"card": {"name": "Rings of Brighthearth"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}],
+                    "requires": [{"template": {"name": "Additional permanent"}, "quantity": 1}]
+                  },
+                  {
+                    "uses": [{"card": {"name": "Forest"}}, {"card": {"name": "Island"}}, {"card": {"name": "Basalt Monolith"}}],
+                    "produces": [{"feature": {"name": "Infinite mana"}}]
+                  }
+                ]
+              }
+            }
+            """;
+
+        var result = CommanderSpellbookService.ParseResponse(
+            json, ["Sol Ring", "Island", "Forest", "Isochron Scepter", "Dramatic Reversal", "Basalt Monolith", "Rings of Brighthearth"]);
+
+        Assert.NotNull(result);
+        Assert.Equal(20, result.IncludedCombos.Count);
+        Assert.NotNull(result.Truncation);
+        Assert.Null(result.Truncation.IncludedTotal);
+        Assert.NotNull(result.TwoCardCombos);
+        Assert.Equal(["Isochron Scepter", "Dramatic Reversal"], Assert.Single(result.TwoCardCombos).CardNames);
+    }
+
+    [Fact]
     public void ParseResponse_DefaultDetail_OmitsTotalsAndInventoryDetails()
     {
         var result = CommanderSpellbookService.ParseResponse(BuildDetailResponse(), ["Sol Ring", "Island"]);
