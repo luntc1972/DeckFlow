@@ -3,15 +3,20 @@ using DeckFlow.CLI.AgentTools;
 using DeckFlow.CLI.CategoryKnowledgeApi;
 using DeckFlow.Core.Agent;
 using DeckFlow.Core.Knowledge;
+using DeckFlow.Core.Models;
+using DeckFlow.Core.Tests.CategoryKnowledgeApi;
 using DeckFlow.Web.Services;
 using DeckFlow.Web.Services.Bracket;
 using DeckFlow.Web.Services.CutLab;
 using DeckFlow.Web.Services.FeatureFlags;
 using DeckFlow.Web.Services.Manabase;
 using DeckFlow.Web.Services.Modular;
+using DeckFlow.Web.Services.Scryfall;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using System.Net;
+using System.Text;
 using Xunit;
 
 namespace DeckFlow.Core.Tests.AgentTools;
@@ -95,6 +100,34 @@ public sealed class AgentToolHostTests : IDisposable
     {
         using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod));
         Assert.Equal(_directory, Environment.GetEnvironmentVariable("MTG_DATA_DIR"));
+    }
+
+    [Fact]
+    public async Task Build_SpellbookService_IncludesAgentDetail()
+    {
+        using var provider = AgentToolHost.Build(Options(AgentKnowledgeSource.Prod), requestBudget: null,
+            configureServices: services =>
+            {
+                services.AddSingleton<ICanonicalCardNameResolver>(new FixtureCanonicalNames());
+                services.AddHttpClient("commander-spellbook")
+                    .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"results":{"included":[]}}""", Encoding.UTF8, "application/json"),
+                    }));
+            });
+
+        var spellbook = provider.GetRequiredService<ICommanderSpellbookService>();
+        var result = await spellbook.FindCombosAsync(
+            [new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }]);
+
+        Assert.Equal(0, result?.Truncation?.IncludedTotal);
+    }
+
+    private sealed class FixtureCanonicalNames : ICanonicalCardNameResolver
+    {
+        public Task<IReadOnlyDictionary<string, string>> ResolveCanonicalNamesAsync(
+            IReadOnlyList<string> cardNames, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<string, string>>(cardNames.ToDictionary(name => name, StringComparer.OrdinalIgnoreCase));
     }
 
     [Fact]

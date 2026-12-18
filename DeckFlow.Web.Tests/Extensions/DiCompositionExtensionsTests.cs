@@ -21,7 +21,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using System.Net;
 using System.Reflection;
+using System.Text;
 using Xunit;
 
 namespace DeckFlow.Web.Tests.Extensions;
@@ -112,7 +114,7 @@ public sealed class DiCompositionExtensionsTests
     }
 
     [Fact]
-    public void AddDeckFlowScryfallServices_ResolverUsesCollectionCacheSingleton()
+    public async Task AddDeckFlowScryfallServices_ResolverUsesCollectionCacheSingleton()
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -122,11 +124,25 @@ public sealed class DiCompositionExtensionsTests
         services.AddDeckFlowResiliencePipelines();
         services.AddDeckFlowHttpClients();
         services.AddDeckFlowScryfallServices();
+        services.AddSingleton<ICanonicalCardNameResolver>(new FakeCanonicalCardNameResolver());
+        var handler = new StubHttpMessageHandler();
+        handler.Enqueue(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"results":{"included":[]}}""", Encoding.UTF8, "application/json"),
+        });
+        services.AddHttpClient("commander-spellbook").ConfigurePrimaryHttpMessageHandler(() => handler);
 
         using var serviceProvider = services.BuildServiceProvider();
         var resolver = serviceProvider.GetRequiredService<ScryfallReferenceResolver>();
 
         AssertUsesCollectionCacheSingleton(serviceProvider, resolver);
+
+        var spellbook = serviceProvider.GetRequiredService<ICommanderSpellbookService>();
+        var result = await spellbook.FindCombosAsync(
+            [new DeckEntry { Name = "Sol Ring", NormalizedName = "sol ring", Quantity = 1, Board = "mainboard" }]);
+
+        Assert.NotNull(result?.Truncation);
+        Assert.Null(result.Truncation.IncludedTotal);
     }
 
     [Fact]
